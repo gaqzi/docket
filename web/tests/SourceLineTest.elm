@@ -132,7 +132,7 @@ toggling =
             \_ ->
                 Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (Main.BriefingToggled "invoice-flow" "shop-42" True)
                     |> Expect.equal []
-        , test "restoring a BriefingToggled message opens the briefing, as a report replay does" <|
+        , test "folding a BriefingToggled message into a fresh page opens the briefing" <|
             \_ ->
                 Main.restore [ loaded [ invoiceFlow ], Main.BriefingToggled "invoice-flow" "shop-42" True ] Fixtures.fresh
                     |> viewing
@@ -173,16 +173,23 @@ askingTitles =
                     , Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = [] }
                     ]
                     |> Expect.equal [ [], [ titleRequest "shop-42" ] ]
-        , test "a page restored by replaying a report asks for a title whose reply the report does not hold" <|
+        , test "a page restored from a report asks for a title whose reply the report does not hold" <|
             \_ ->
                 let
                     restoring : Main.Model
                     restoring =
                         Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
 
+                    saved : Maybe Main.Model
+                    saved =
+                        modelAfter [ loaded [ invoiceFlow ] ]
+                            |> Main.encodeModel
+                            |> Decode.decodeValue Main.modelDecoder
+                            |> Result.toMaybe
+
                     restored : Main.Model
                     restored =
-                        update (Main.ReportLoaded (Ok { messages = [ loaded [ invoiceFlow ] ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
+                        update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = saved })) restoring
                 in
                 Main.requestsFor restored (changed [])
                     |> Expect.equal [ titleRequest "shop-42" ]

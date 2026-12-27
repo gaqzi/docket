@@ -13,7 +13,6 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, id, tag, text)
-import Time
 
 
 suite : Test
@@ -449,7 +448,7 @@ searchState =
                 loaded
                     |> update (Main.BacklogLabelsTyped "ui")
                     |> Main.messages
-                    |> Expect.equal [ backlogArrives, Main.BacklogLabelsTyped "ui" ]
+                    |> Expect.equal [ "BacklogLoaded", "BacklogLabelsTyped" ]
         , test "the snapshot holds the field's text only while there is some" <|
             \_ ->
                 searchable
@@ -461,7 +460,7 @@ searchState =
         , test "a restored report shows the search its snapshot held" <|
             \_ ->
                 restoring
-                    |> update (reportArrives [] (update (Main.BacklogLabelsTyped "triage") searchable))
+                    |> update (reportArrives (update (Main.BacklogLabelsTyped "triage") searchable))
                     |> viewing
                     |> Expect.all
                         [ Query.find [ tag "input", findField ] >> Query.has [ attribute (Html.Attributes.value "triage") ]
@@ -664,10 +663,9 @@ reading =
         , test "by the clock, every tab reads the board and, at its own interval, the backlog" <|
             \_ ->
                 Main.ticks
-                    |> List.map (\( interval, tick ) -> ( interval, tick (Time.millisToPosix 0) ))
                     |> Expect.equal
-                        [ ( Main.pollInterval, Main.Tick (Time.millisToPosix 0) )
-                        , ( Main.backlogInterval, Main.BacklogTick (Time.millisToPosix 0) )
+                        [ ( Main.pollInterval, Main.Tick )
+                        , ( Main.backlogInterval, Main.BacklogTick )
                         ]
         , describe "on a tick"
             (List.map
@@ -680,22 +678,22 @@ reading =
                 )
                 [ { name = "the backlog page's board poll goes on"
                   , view = "backlog"
-                  , msg = Main.Tick (Time.millisToPosix 0)
+                  , msg = Main.Tick
                   , want = [ readBoard ]
                   }
                 , { name = "the board page reads the backlog on the backlog's tick"
                   , view = "board"
-                  , msg = Main.BacklogTick (Time.millisToPosix 0)
+                  , msg = Main.BacklogTick
                   , want = [ readBacklog ]
                   }
                 , { name = "the Work page reads the backlog on the backlog's tick"
                   , view = "work"
-                  , msg = Main.BacklogTick (Time.millisToPosix 0)
+                  , msg = Main.BacklogTick
                   , want = [ readBacklog ]
                   }
                 , { name = "the backlog page reads the backlog on the backlog's tick"
                   , view = "backlog"
-                  , msg = Main.BacklogTick (Time.millisToPosix 0)
+                  , msg = Main.BacklogTick
                   , want = [ readBacklog ]
                   }
                 ]
@@ -703,7 +701,7 @@ reading =
         , test "a page loading a report reads nothing on the backlog's tick" <|
             \_ ->
                 restoring
-                    |> requested (Main.BacklogTick (Time.millisToPosix 0))
+                    |> requested Main.BacklogTick
                     |> Expect.equal []
         ]
 
@@ -1188,7 +1186,7 @@ folding =
         , test "a restored report shows the folds its snapshot held" <|
             \_ ->
                 restoring
-                    |> update (reportArrives [] (update toggleAlpha foldable))
+                    |> update (reportArrives (update toggleAlpha foldable))
                     |> viewing
                     |> inSection 0
                     |> Query.find [ part "header" ]
@@ -1307,7 +1305,7 @@ recording =
                 opened "backlog" Nothing
                     |> update noProjects
                     |> Main.messages
-                    |> Expect.equal [ noProjects ]
+                    |> Expect.equal [ "BacklogLoaded" ]
             )
             :: List.map
                 (\row ->
@@ -1320,15 +1318,15 @@ recording =
                 )
                 [ { name = "a read that changes a bead is recorded after the first read"
                   , msg = changedRead
-                  , want = [ backlogArrives, changedRead ]
+                  , want = [ "BacklogLoaded", "BacklogLoaded" ]
                   }
                 , { name = "a read of the backlog already shown is left out"
                   , msg = backlogArrives
-                  , want = [ backlogArrives ]
+                  , want = [ "BacklogLoaded" ]
                   }
                 , { name = "a failed read is left out"
                   , msg = Main.BacklogLoaded (Err "Cannot reach the server")
-                  , want = [ backlogArrives ]
+                  , want = [ "BacklogLoaded" ]
                   }
                 ]
         )
@@ -1371,12 +1369,34 @@ beside =
 snapshots : Test
 snapshots =
     describe "the backlog page in a report"
-        [ test "a restored snapshot shows the backlog it held, and sets off no request" <|
+        [ test "an encoded backlog decodes to the same backlog, every field of its projects, beads and report beads kept" <|
+            \_ ->
+                let
+                    backlog : Backlog.Backlog
+                    backlog =
+                        { seq = 4
+                        , workspace = "~/workspace"
+                        , projects =
+                            [ { project = "/w/alpha"
+                              , name = "alpha"
+                              , startAs = Just "alpha-start"
+                              , beads = [ { id = "al-1", title = "Fix the login", status = "open", priority = 1, kind = "task", parent = Just "al-9", labels = [ "ui" ], ready = True } ]
+                              , error = Just "bd could not list the beads"
+                              , readyError = Just "bd did not answer in time"
+                              }
+                            ]
+                        , reportBeads = [ { id = "dk-7", title = "Keep a log", status = "in_progress", error = "docket does not know its project" } ]
+                        }
+                in
+                Backlog.encode backlog
+                    |> Decode.decodeValue Backlog.decoder
+                    |> Expect.equal (Ok backlog)
+        , test "a restored snapshot shows the backlog it held, and sets off no request" <|
             \_ ->
                 let
                     arrival : Main.Msg
                     arrival =
-                        reportArrives [] loaded
+                        reportArrives loaded
                 in
                 restoring
                     |> Expect.all
@@ -1387,23 +1407,6 @@ snapshots =
                                 [ Query.findAll [ part "bead" ] >> Query.count (Expect.equal 2)
                                 , Query.hasNot [ piece "lanes" ]
                                 ]
-                        ]
-        , test "after 20 board loads the history is cut to the last 10, and a report filed then still restores the backlog" <|
-            \_ ->
-                let
-                    polled : Main.Model
-                    polled =
-                        List.foldl update loaded (List.map boardLoad (List.range 1 20))
-                in
-                polled
-                    |> Expect.all
-                        [ Main.messages >> Expect.equal (List.map boardLoad (List.range 11 20))
-                        , \page ->
-                            restoring
-                                |> update (reportArrives (Main.messages page) page)
-                                |> viewing
-                                |> Query.findAll [ part "bead" ]
-                                |> Query.count (Expect.equal 2)
                         ]
         , test "a snapshot saved without the backlog fields is the board page" <|
             \_ ->
@@ -1873,22 +1876,17 @@ restoring =
     Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
 
 
-{-| The arrival of a report with these messages, filed from this page.
+{-| The arrival of a report filed from this page.
 -}
-reportArrives : List Main.Msg -> Main.Model -> Main.Msg
-reportArrives messages filed =
+reportArrives : Main.Model -> Main.Msg
+reportArrives filed =
     Main.ReportLoaded
         (Ok
-            { messages = messages
+            { messages = []
             , scroll = { x = 0, y = 0 }
             , model = Decode.decodeValue Main.modelDecoder (Main.encodeModel filed) |> Result.toMaybe
             }
         )
-
-
-boardLoad : Int -> Main.Msg
-boardLoad n =
-    Main.BoardLoaded (Just ("B" ++ String.fromInt n)) (Ok Fixtures.board)
 
 
 backlogArrives : Main.Msg

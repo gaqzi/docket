@@ -363,7 +363,7 @@ persistence =
             \_ -> roundTripView withBoard |> Query.hasNot [ piece "bead-panel" ]
         , test "the prefixes survive the round trip, so ids still link" <|
             \_ -> roundTripView withBoard |> Query.has [ part "bead-link", exactText "sh-12" ]
-        , test "replaying the opening and the arrival recreates the open panel" <|
+        , test "the opening and the arrival show the open panel" <|
             \_ ->
                 Main.restore
                     [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Ok shopBead) ]
@@ -374,7 +374,7 @@ persistence =
                         [ Query.has [ state "shown" ]
                         , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
                         ]
-        , test "replaying an opening, an arrival and a close leaves no panel" <|
+        , test "an opening, an arrival and a close leave no panel" <|
             \_ ->
                 Main.restore
                     [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Ok shopBead), Main.BeadClosed ]
@@ -388,7 +388,7 @@ persistence =
                     |> update Main.EscapePressed
                     |> Main.messages
                     |> List.drop 1
-                    |> Expect.equal [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Ok shopBead), Main.EscapePressed ]
+                    |> Expect.equal [ "BeadOpened", "BeadLoaded", "EscapePressed" ]
         ]
 
 

@@ -62,7 +62,7 @@ suite =
                 , { name = "an unreadable body between two does not count as a success", msgs = [ failed, failedWith (Http.BadBody "no board"), failed ], want = Just since1534 }
                 , { name = "a bad URL between two does not count as a success", msgs = [ failed, failedWith (Http.BadUrl "nowhere"), failed ], want = Just since1534 }
                 , { name = "a 404 after two does not remove the sentence", msgs = [ failed, failed, failedWith (Http.BadStatus 404) ], want = Just since1534 }
-                , { name = "ticks between and after two do not move the time", msgs = [ Main.Tick (at 15 35 0), failed, Main.Tick (at 15 36 0), failed, Main.Tick (at 15 37 0) ], want = Just since1534 }
+                , { name = "ticks between and after two do not move the time", msgs = [ Main.Tick, failed, Main.Tick, failed, Main.Tick ], want = Just since1534 }
                 ]
             )
         , describe "a success"
@@ -106,7 +106,7 @@ suite =
                 , { name = "a 404 does not", msg = Main.boardResponse (refused 404), want = False }
                 , { name = "a bad URL does not", msg = Main.boardResponse (Http.BadUrl_ "nowhere"), want = False }
                 , { name = "an unreadable body does not", msg = Main.boardResponse (replied "no board"), want = False }
-                , { name = "a tick does not", msg = Main.Tick (at 15 35 0), want = False }
+                , { name = "a tick does not", msg = Main.Tick, want = False }
                 , { name = "the reply's time itself does not", msg = Main.ReplyTimed (at 15 35 0), want = False }
                 , { name = "the clock's offset does not", msg = Main.ClockRead 0, want = False }
                 , { name = "a landed change's reply does not", msg = Main.ChangeReplied "page-1:1" (Sync.Landed 2), want = False }
@@ -121,9 +121,9 @@ suite =
                                 |> apply msgs
                                 |> syncLine (Just ("No connection since " ++ want ++ ": the board may be out of date."))
                 )
-                [ { name = "when it was timed, not the tick before it", msgs = [ Main.Tick (afterHalf (at 15 34 59)), Main.BoardUnchanged, Main.ReplyTimed (Time.millisToPosix (Time.posixToMillis (at 15 35 0) + 400)), failed, failed ], want = "15:35" }
-                , { name = "a later reply's replaces an earlier one's, and a tick after it does not", msgs = [ Main.BoardUnchanged, Main.ReplyTimed (at 16 2 0), Main.Tick (at 16 3 0), failed, failed ], want = "16:02" }
-                , { name = "the earlier one's while a later reply is not yet timed", msgs = [ Main.Tick (at 16 2 0), Main.BoardUnchanged, failed, failed ], want = "15:34" }
+                [ { name = "when it was timed, not the tick before it", msgs = [ Main.Tick, Main.BoardUnchanged, Main.ReplyTimed (Time.millisToPosix (Time.posixToMillis (at 15 35 0) + 400)), failed, failed ], want = "15:35" }
+                , { name = "a later reply's replaces an earlier one's, and a tick after it does not", msgs = [ Main.BoardUnchanged, Main.ReplyTimed (at 16 2 0), Main.Tick, failed, failed ], want = "16:02" }
+                , { name = "the earlier one's while a later reply is not yet timed", msgs = [ Main.Tick, Main.BoardUnchanged, failed, failed ], want = "15:34" }
                 ]
             )
         , describe "the time of the last reply, in the page's local HH:MM"
@@ -155,8 +155,8 @@ suite =
                                 |> syncLine want
                 )
                 [ { name = "one failure shows nothing", msgs = [ Main.ClockRead 0, failed ], want = Nothing }
-                , { name = "two failures name no time", msgs = [ Main.ClockRead 0, failed, Main.Tick (at 15 1 0), failed ], want = Just neverReplied }
-                , { name = "a success never timed names no time, whatever the ticks", msgs = [ Main.ClockRead 0, Main.Tick (at 15 0 0), Main.BoardUnchanged, Main.Tick (at 15 1 0), failed, failed ], want = Just neverReplied }
+                , { name = "two failures name no time", msgs = [ Main.ClockRead 0, failed, Main.Tick, failed ], want = Just neverReplied }
+                , { name = "a success never timed names no time, whatever the ticks", msgs = [ Main.ClockRead 0, Main.Tick, Main.BoardUnchanged, Main.Tick, failed, failed ], want = Just neverReplied }
                 , { name = "a 404 is no reply", msgs = [ Main.ClockRead 0, failedWith (Http.BadStatus 404), failed, failed ], want = Just neverReplied }
                 , { name = "the first success removes the sentence", msgs = [ Main.ClockRead 0, failed, failed, Main.BoardUnchanged ], want = Nothing }
                 ]
@@ -259,7 +259,7 @@ suite =
                 loaded
                     |> apply [ failed, failed ]
                     |> Expect.all
-                        [ \m -> Main.requestsFor m (Main.Tick (at 15 35 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
+                        [ \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
                         , \m -> Main.requestsFor m failed |> Expect.equal []
                         ]
         , describe "a report keeps the state"
@@ -306,11 +306,6 @@ savedBefore =
 at : Int -> Int -> Int -> Time.Posix
 at hour minute second =
     Time.millisToPosix ((20000 * 86400 + hour * 3600 + minute * 60 + second) * 1000)
-
-
-afterHalf : Time.Posix -> Time.Posix
-afterHalf time =
-    Time.millisToPosix (Time.posixToMillis time + 500)
 
 
 boardAt : Int -> List Board.Card -> Board.Board

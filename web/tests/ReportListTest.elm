@@ -419,7 +419,7 @@ following =
                     |> update (backlogArrives [ renameBead ])
                     |> update (backlogArrives [ startedBead ])
                     |> Main.messages
-                    |> Expect.equal [ backlogArrives [ renameBead ], backlogArrives [ startedBead ] ]
+                    |> Expect.equal [ "BacklogLoaded", "BacklogLoaded" ]
         ]
 
 
@@ -439,6 +439,12 @@ saved =
                                 ]
                         )
                     |> Result.withDefault (Expect.fail "the model did not decode")
+        , test "a saved page holds each report's time in milliseconds, left out when unknown" <|
+            \_ ->
+                opened [ missed, """{"id":"r1","bead":"dk-abc1"}""" ] []
+                    |> Main.encodeModel
+                    |> Decode.decodeValue (Decode.at [ "board", "reports" ] (Decode.list (Decode.maybe (Decode.field "at" Decode.int))))
+                    |> Expect.equal (Ok [ Just 1798291620000, Nothing ])
         , test "saved before the list existed opens with it closed and no report" <|
             \_ ->
                 Decode.decodeString Main.modelDecoder

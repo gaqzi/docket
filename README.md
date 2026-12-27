@@ -81,10 +81,11 @@ refuses stays listed, to put back in the box or discard.
 
 The report is filed as a `report.filed` line in the session log and as a
 folder `reports/<id>/` beside the log file, holding the attachments, the
-page as it stood (`page.json`: its model, messages and scroll) and the
-number of the report's log line (`seq`). The log line holds the server's
-commit and the commit of the page the report was filed from, and
-`script/reports` shows both, saying when they differ.
+page as it stood (`page.json`: its model, the names of its last steps as
+`messages`, and its scroll) and the number of the report's log line
+(`seq`). The log line holds the server's commit and the commit of the
+page the report was filed from, and `script/reports` shows both, saying
+when they differ.
 
 A report also carries when the last page loads happened and how their
 checks for the board failed, which is read with `script/reports`; this
@@ -186,9 +187,11 @@ points to rows of older files in its first line, and keeps those too.)
    scheduler switched on. It says that it built its state files again,
    as the copy has no `projection`.
 
-3. Open `/?report=r1`. The page folds the messages the report recorded
-   through its update, sends no request but the report fetch, and
-   scrolls to the recorded position. Work on the copy only: it is a
+3. Open `/?report=r1`. The page is restored from the state the report
+   saved, sends no request but the report fetch, and scrolls to the
+   recorded position. The report's messages only name the last steps
+   taken. A report that saved no state is too old to open, and the page
+   says so and shows the present board. Work on the copy only: it is a
    disposable folder, and the page then works as normal against it.
 
 A report filed before the folder format has a `log.jsonl` in its folder

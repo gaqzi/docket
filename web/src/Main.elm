@@ -1,4 +1,4 @@
-module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, stepName, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -8,7 +8,6 @@ import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Browser.Navigation
-import Bytes.Encode
 import Connection
 import ConnectionRecord
 import Dict exposing (Dict)
@@ -87,7 +86,7 @@ type alias Model =
     , ticked : List Backlog.Ref -- the backlog's selection, in the order it shows them
     , typing : Maybe String
     , pressed : Maybe (Dict String Held)
-    , history : List Msg
+    , history : List String -- the names of the last steps, newest first
     , restoring : Maybe String
     , notice : Maybe String
     , reporter : Maybe Reporter
@@ -214,7 +213,7 @@ type alias Scroll =
 
 
 type alias Report =
-    { messages : List Msg
+    { messages : List String
     , scroll : Scroll
     , model : Maybe Model
     }
@@ -254,8 +253,8 @@ type Msg
     | RemovePressed String
     | RemoveConfirmed String
     | RemoveDeclined
-    | Tick Time.Posix
-    | BacklogTick Time.Posix
+    | Tick
+    | BacklogTick
     | BacklogLoaded (Result String Backlog)
     | BeadFocused Backlog.Ref
     | BeadMoved Backlog.Ref
@@ -398,7 +397,7 @@ subscriptions model =
 
     else
         Sub.batch
-            [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval tick) ticks)
+            [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval (\_ -> tick)) ticks)
             , Browser.Events.onVisibilityChange VisibilityChanged
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
@@ -433,7 +432,7 @@ outsideClicksHeard model =
 message it sends: the board poll and the backlog's read, on every tab, as each
 tab shows the count of ready beads.
 -}
-ticks : List ( Float, Time.Posix -> Msg )
+ticks : List ( Float, Msg )
 ticks =
     [ ( pollInterval, Tick ), ( backlogInterval, BacklogTick ) ]
 
@@ -1521,9 +1520,9 @@ startsFromStorage flags =
     flags.report == Nothing && flags.view /= "style-guide"
 
 
-{-| The messages the history keeps, oldest first.
+{-| The names of the steps the history keeps, oldest first.
 -}
-messages : Model -> List Msg
+messages : Model -> List String
 messages model =
     List.reverse model.history
 
@@ -1633,7 +1632,7 @@ updateUnwrapped msg model =
                 cmd
     in
     ( if isRecorded model msg then
-        { marked | history = trimmedHistory model.board (recorded msg :: marked.history) }
+        { marked | history = historyWith msg marked.history }
 
       else
         marked
@@ -2258,92 +2257,49 @@ endPressOnKey msg model =
             model
 
 
-{-| The history, newest first, as the page keeps it, given the board it held
-before the newest message. Only a board load trims: one that draws a board with no
-card drops everything before it (a stale reply draws none), and the 20th drops
-what comes before the 10th-newest.
+{-| The history, newest first, with the message's step. A typing step right
+after one of the same name adds nothing.
 -}
-trimmedHistory : Board -> List Msg -> List Msg
-trimmedHistory held history =
-    case history of
-        newest :: _ ->
-            if not (isBoardLoad newest) then
-                history
+historyWith : Msg -> List String -> List String
+historyWith msg history =
+    if isTyping msg && List.head history == Just (stepName msg) then
+        history
 
-            else if Maybe.map isEmptyBoard (boardDrawnBy newest (Just held)) == Just True then
-                [ newest ]
-
-            else if List.length (List.filter isBoardLoad history) < 20 then
-                history
-
-            else
-                backToBoardLoad 10 history
-
-        [] ->
-            history
+    else
+        List.take historyLimit (stepName msg :: history)
 
 
-isBoardLoad : Msg -> Bool
-isBoardLoad msg =
+historyLimit : Int
+historyLimit =
+    500
+
+
+{-| Whether the message carries what a text field now holds, as sent on each
+change of it.
+-}
+isTyping : Msg -> Bool
+isTyping msg =
     case msg of
-        BoardLoaded _ (Ok _) ->
+        TypedChanged _ _ ->
             True
 
-        BoardChanged _ _ ->
+        MessageTyped _ _ ->
+            True
+
+        RenameTyped _ ->
+            True
+
+        BacklogLabelsTyped _ ->
+            True
+
+        ReportTyped _ ->
+            True
+
+        StartPromptTyped _ ->
             True
 
         _ ->
             False
-
-
-{-| The newest messages of a newest-first history, down to and including its
-nth board load; all of them when it has fewer.
--}
-backToBoardLoad : Int -> List Msg -> List Msg
-backToBoardLoad n history =
-    takeToBoardLoad n history []
-
-
-takeToBoardLoad : Int -> List Msg -> List Msg -> List Msg
-takeToBoardLoad n history taken =
-    case history of
-        msg :: older ->
-            if not (isBoardLoad msg) then
-                takeToBoardLoad n older (msg :: taken)
-
-            else if n > 1 then
-                takeToBoardLoad (n - 1) older (msg :: taken)
-
-            else
-                List.reverse (msg :: taken)
-
-        [] ->
-            List.reverse taken
-
-
-{-| The message as the history keeps it: a report read from storage without its
-page snapshot and files, which would otherwise end up in the next snapshot, and
-a push subscription without its keys, which a report must not hold.
--}
-recorded : Msg -> Msg
-recorded msg =
-    case msg of
-        ReportRead id (Outbox.Found found) ->
-            ReportRead id (Outbox.Found (namesOnly found.files))
-
-        PushTurnedOn device ->
-            PushTurnedOn (Push.withoutKeys device)
-
-        PushTurnedOff device ->
-            PushTurnedOff (Push.withoutKeys device)
-
-        _ ->
-            msg
-
-
-namesOnly : List Outbox.Attachment -> { page : String, refPage : Maybe String, files : List Outbox.Attachment }
-namesOnly files =
-    { page = "", refPage = Nothing, files = List.map (\file -> { file | value = Encode.null }) files }
 
 
 {-| Whether a message is a successful poll's, whose reply's arrival time is then
@@ -2575,17 +2531,17 @@ drawnSession model session =
 
 {-| Polling and dragging traffic is left out of the history: a tick, an
 unchanged board or a dragover (the browser repeats it all the while a drag
-sits over the drop area) changes nothing a report needs to replay. A second of a retry wait is left
+sits over the drop area) changes nothing a report needs to list. A second of a retry wait is left
 out too, and so are a failed read of the backlog and one that leaves the backlog
 held as it is. The first answer is recorded even when it lists no project.
 -}
 isRecorded : Model -> Msg -> Bool
 isRecorded model msg =
     case msg of
-        Tick _ ->
+        Tick ->
             False
 
-        BacklogTick _ ->
+        BacklogTick ->
             False
 
         BacklogLoaded (Ok backlog) ->
@@ -2885,6 +2841,21 @@ useTyped msg card model =
         ( { moved | typed = Dict.remove card model.typed, typing = Nothing }
         , Cmd.batch [ sendAndBlur, Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card)) ]
         )
+
+
+{-| Whether the message brings a board from a successful read.
+-}
+isBoardLoad : Msg -> Bool
+isBoardLoad msg =
+    case msg of
+        BoardLoaded _ (Ok _) ->
+            True
+
+        BoardChanged _ _ ->
+            True
+
+        _ ->
+            False
 
 
 {-| Stops a glide under way ahead of a move by a key or click, so that it does
@@ -3944,17 +3915,17 @@ step msg model =
             ( { model | sync = queuedBy model msg, push = Maybe.map (\push -> { push | endpoint = Nothing }) model.push }, commandsFor model msg )
 
         ReportLoaded (Ok report) ->
-            ( closeReporter (restoreReport report { model | restoring = Nothing })
-            , Task.perform (\_ -> NoOp) (Dom.setViewport report.scroll.x report.scroll.y)
-            )
+            case report.model of
+                Just saved ->
+                    ( closeReporter (restoreReport saved report.messages { model | restoring = Nothing })
+                    , Task.perform (\_ -> NoOp) (Dom.setViewport report.scroll.x report.scroll.y)
+                    )
+
+                Nothing ->
+                    showPresentBoard "This report is too old to open in this docket." model
 
         ReportLoaded (Err error) ->
-            let
-                loaded : Model
-                loaded =
-                    { model | restoring = Nothing, notice = Just error }
-            in
-            ( loaded, commandsFor loaded Started )
+            showPresentBoard error model
 
         _ ->
             ( model, commandsFor model msg )
@@ -4369,9 +4340,9 @@ reportChangeOf msg model =
 fileReport : Scroll -> Reporter -> Model -> ReportChange
 fileReport scroll reporter model =
     let
-        kept : List Msg
+        kept : List String
         kept =
-            reportMessages model
+            messages model
 
         ( reports, store ) =
             Outbox.file model.page
@@ -5027,52 +4998,46 @@ emptyReporter =
     { text = "", files = [] }
 
 
-{-| A report that carries its model is that model, its screen with it, kept on
-this page's id and the state the model does not encode (the bead requests made and in
-flight); one without is replayed, and keeps those of this page too.
+{-| The page a report saved, its screen with it, kept on this page's id and the
+state the model does not encode (the bead requests made and in flight), listing
+the steps the report names.
 -}
-restoreReport : Report -> Model -> Model
-restoreReport report model =
-    case report.model of
-        Just saved ->
-            { saved
-                | page = model.page
-                , sync = Sync.restored model.sync saved.sync
-                , priorities = Priorities.restored model.priorities saved.priorities
-                , reports = Outbox.restored model.reports saved.reports
-                , start = Start.restored model.start saved.start
-                , pageBuild = model.pageBuild
-                , pageCommit = model.pageCommit
-                , newerPage = model.newerPage
-                , touch = model.touch
-                , connectionRecord = model.connectionRecord
-                , boardTag = model.boardTag
-                , boardRestored = True
-                , beadsInFlight = model.beadsInFlight
-                , beadsTried = model.beadsTried
-                , titleAwaited = model.titleAwaited
-                , notice = model.notice
-                , history = List.reverse report.messages
-                , restoring = Nothing
-                , reporter = Nothing
-            }
+restoreReport : Model -> List String -> Model -> Model
+restoreReport saved names model =
+    { saved
+        | page = model.page
+        , sync = Sync.restored model.sync saved.sync
+        , priorities = Priorities.restored model.priorities saved.priorities
+        , reports = Outbox.restored model.reports saved.reports
+        , start = Start.restored model.start saved.start
+        , pageBuild = model.pageBuild
+        , pageCommit = model.pageCommit
+        , newerPage = model.newerPage
+        , touch = model.touch
+        , connectionRecord = model.connectionRecord
+        , boardTag = model.boardTag
+        , boardRestored = True
+        , beadsInFlight = model.beadsInFlight
+        , beadsTried = model.beadsTried
+        , titleAwaited = model.titleAwaited
+        , notice = model.notice
+        , history = List.take historyLimit (List.reverse names)
+        , restoring = Nothing
+        , reporter = Nothing
+    }
 
-        Nothing ->
-            let
-                replayed : Model
-                replayed =
-                    restore report.messages model
-            in
-            { replayed
-                | boardRestored = True
-                , sync = Sync.restored model.sync replayed.sync
-                , priorities = Priorities.restored model.priorities replayed.priorities
-                , reports = Outbox.restored model.reports replayed.reports
-                , start = Start.restored model.start replayed.start
-                , beadsInFlight = model.beadsInFlight
-                , beadsTried = model.beadsTried
-                , titleAwaited = model.titleAwaited
-            }
+
+{-| Stops waiting for a report, says why it is not shown and reads the board as
+on a normal start.
+-}
+showPresentBoard : String -> Model -> ( Model, Cmd Msg )
+showPresentBoard why model =
+    let
+        loaded : Model
+        loaded =
+            { model | restoring = Nothing, notice = Just why }
+    in
+    ( loaded, commandsFor loaded Started )
 
 
 withReporter : (Reporter -> Reporter) -> Model -> Model
@@ -5080,51 +5045,31 @@ withReporter change model =
     { model | reporter = Maybe.map change model.reporter }
 
 
-{-| The messages a report carries: runs of typing cut to their last message,
-then the whole cut to the budget. One filed on a tab other than Threads ends by
-opening that tab, which a replay needs once the history no longer holds the switch.
+{-| What the report carries: the model, the names of the last steps, and the scroll.
 -}
-reportMessages : Model -> List Msg
-reportMessages model =
-    let
-        kept : List Msg
-        kept =
-            withoutClosedImages model (messages model)
-                |> withoutTypingRuns
-                |> cutHistory (8 * 1024 * 1024)
-    in
-    if model.screen /= "board" then
-        kept ++ [ TabOpened model.screen ]
-
-    else
-        kept
-
-
-{-| What the report carries: the model, the messages cut to the budget, and the scroll.
--}
-wholePage : List Msg -> Model -> Scroll -> Encode.Value
+wholePage : List String -> Model -> Scroll -> Encode.Value
 wholePage kept model scroll =
-    pageObject model (encodeModel model) (List.map encodeMsg kept) scroll
+    pageObject model (encodeModel model) kept scroll
 
 
 {-| The page with the cards of each board docket served with an ETag named by
 reference.
 -}
-referencePage : List Msg -> Model -> Scroll -> Encode.Value
+referencePage : List String -> Model -> Scroll -> Encode.Value
 referencePage kept model scroll =
-    pageObject model (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
+    pageObject model (encodeReferenceModel model) kept scroll
 
 
-{-| A report's page: the page's commit and record, with its model and messages
-as given in either form.
+{-| A report's page: the page's commit and record, with its model as given in
+either form and the names of its steps.
 -}
-pageObject : Model -> Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
-pageObject page model msgs scroll =
+pageObject : Model -> Encode.Value -> List String -> Scroll -> Encode.Value
+pageObject page model names scroll =
     Encode.object
         ([ ( "commit", Encode.string page.pageCommit )
          , ( "model", model )
          , ( "restoreFrom", Encode.string "model" )
-         , ( "messages", Encode.list identity msgs )
+         , ( "messages", Encode.list encodeStep names )
          , ( "scroll", encodeScroll scroll )
          ]
             ++ (page.connectionRecord
@@ -5134,160 +5079,9 @@ pageObject page model msgs scroll =
         )
 
 
-{-| Of each run of typing in the report box, or on one card, the last message.
--}
-withoutTypingRuns : List Msg -> List Msg
-withoutTypingRuns msgs =
-    let
-        add : Msg -> List Msg -> List Msg
-        add msg kept =
-            case kept of
-                next :: _ ->
-                    if retypes next msg then
-                        kept
-
-                    else
-                        msg :: kept
-
-                [] ->
-                    [ msg ]
-    in
-    List.foldr add [] msgs
-
-
-{-| Whether the later message types over what the earlier one typed.
--}
-retypes : Msg -> Msg -> Bool
-retypes later earlier =
-    case ( later, earlier ) of
-        ( ReportTyped _, ReportTyped _ ) ->
-            True
-
-        ( StartPromptTyped _, StartPromptTyped _ ) ->
-            True
-
-        ( TypedChanged card _, TypedChanged before _ ) ->
-            card == before
-
-        ( MessageTyped key _, MessageTyped before _ ) ->
-            key == before
-
-        ( RenameTyped _, RenameTyped _ ) ->
-            True
-
-        _ ->
-            False
-
-
-{-| Blanks the data of every loaded image, except the last load when the open
-file panel holds that same image, so the report carries one image at most.
--}
-withoutClosedImages : Model -> List Msg -> List Msg
-withoutClosedImages model msgs =
-    let
-        lastLoad : Maybe Int
-        lastLoad =
-            List.foldl
-                (\msg ( index, found ) ->
-                    case msg of
-                        FileLoaded _ _ _ ->
-                            ( index + 1, Just index )
-
-                        _ ->
-                            ( index + 1, found )
-                )
-                ( 0, Nothing )
-                msgs
-                |> Tuple.second
-
-        stillOpen : String -> String -> Piece.FileContent -> Bool
-        stillOpen session path content =
-            case model.file of
-                Just panel ->
-                    panel.session == session && panel.path == path && panel.content == content
-
-                Nothing ->
-                    False
-
-        blank : Int -> Msg -> Msg
-        blank index msg =
-            case msg of
-                FileLoaded session path (Ok ((Piece.FileImage mime _) as content)) ->
-                    if lastLoad == Just index && stillOpen session path content then
-                        msg
-
-                    else
-                        FileLoaded session path (Ok (Piece.FileImage mime ""))
-
-                _ ->
-                    msg
-    in
-    List.indexedMap blank msgs
-
-
-{-| The newest messages that fit the budget in UTF-8 bytes of their compact
-JSON array. History before the message that last left the board empty is
-dropped first, because that board draws no card; then whole messages go from
-the oldest end.
--}
-cutHistory : Int -> List Msg -> List Msg
-cutHistory budget history =
-    keepWithin budget (fromLastEmptyBoard history)
-
-
-fromLastEmptyBoard : List Msg -> List Msg
-fromLastEmptyBoard history =
-    List.drop (lastEmptyBoardIndex history) history
-
-
-{-| Where the last message that left the board empty stands, or 0 when none did.
-The messages are walked oldest first, following the board as the page drew it.
--}
-lastEmptyBoardIndex : List Msg -> Int
-lastEmptyBoardIndex history =
-    let
-        visit : Msg -> { index : Int, board : Maybe Board, emptyAt : Int } -> { index : Int, board : Maybe Board, emptyAt : Int }
-        visit msg seen =
-            case boardDrawnBy msg seen.board of
-                Just board ->
-                    { index = seen.index + 1
-                    , board = Just board
-                    , emptyAt =
-                        if isEmptyBoard board then
-                            seen.index
-
-                        else
-                            seen.emptyAt
-                    }
-
-                Nothing ->
-                    { seen | index = seen.index + 1 }
-    in
-    (List.foldl visit { index = 0, board = Nothing, emptyAt = 0 } history).emptyAt
-
-
-{-| The board the message puts in place of the held one, if it draws one.
-Changes with no board to merge into draw none.
--}
-boardDrawnBy : Msg -> Maybe Board -> Maybe Board
-boardDrawnBy msg held =
-    case msg of
-        BoardLoaded _ (Ok board) ->
-            Just board
-
-        BoardChanged _ changes ->
-            held
-                |> Maybe.andThen
-                    (\board ->
-                        if isStale changes board then
-                            Nothing
-
-                        else
-                            Just (Board.merge changes board)
-                    )
-
-        _ ->
-            Nothing
+encodeStep : String -> Encode.Value
+encodeStep name =
+    Encode.object [ ( "type", Encode.string name ) ]
 
 
 {-| A changes reply below the board's seq was overtaken by a later one.
@@ -5295,35 +5089,6 @@ boardDrawnBy msg held =
 isStale : Board -> Board -> Bool
 isStale changes board =
     changes.seq < board.seq
-
-
-isEmptyBoard : Board -> Bool
-isEmptyBoard board =
-    not (List.any Board.hasThreads board.sessions)
-
-
-keepWithin : Int -> List Msg -> List Msg
-keepWithin budget history =
-    let
-        addWithin : Msg -> ( List Msg, Int ) -> ( List Msg, Int )
-        addWithin msg ( kept, used ) =
-            let
-                next : Int
-                next =
-                    used + messageWidth msg + 1
-            in
-            if used < 0 || next > budget then
-                ( kept, -1 )
-
-            else
-                ( msg :: kept, next )
-    in
-    List.foldr addWithin ( [], 1 ) history |> Tuple.first
-
-
-messageWidth : Msg -> Int
-messageWidth msg =
-    Encode.encode 0 (encodeMsg msg) |> Bytes.Encode.getStringWidth
 
 
 encodeScroll : Scroll -> Encode.Value
@@ -6048,948 +5813,365 @@ encodeMaybe =
     Maybe.map Encode.string >> Maybe.withDefault Encode.null
 
 
-{-| A recorded message with the cards of a board served with an ETag named by
-reference.
+{-| The name a report lists for the message. A reply wrapped with what was
+read off it has the reply's name.
 -}
-encodeReferenceMsg : Msg -> Encode.Value
-encodeReferenceMsg msg =
-    case msg of
-        BoardLoaded (Just tag) (Ok board) ->
-            tagged "BoardLoaded" [ ( "board", Board.encodeByRef board ), ( "tag", Encode.string tag ) ]
-
-        BoardChanged (Just tag) changes ->
-            tagged "BoardChanged" [ ( "board", Board.encodeByRef changes ), ( "tag", Encode.string tag ) ]
-
-        _ ->
-            encodeMsg msg
-
-
-{-| JSON for a recorded message. An HTTP error is kept as its text only.
--}
-encodeMsg : Msg -> Encode.Value
-encodeMsg msg =
+stepName : Msg -> String
+stepName msg =
     case msg of
         Started ->
-            tagged "Started" []
+            "Started"
 
-        BoardLoaded tag (Ok board) ->
-            tagged "BoardLoaded" [ ( "board", Board.encode board ), ( "tag", encodeMaybe tag ) ]
+        BoardLoaded _ _ ->
+            "BoardLoaded"
 
-        BoardChanged tag changes ->
-            tagged "BoardChanged" [ ( "board", Board.encode changes ), ( "tag", encodeMaybe tag ) ]
+        BoardChanged _ _ ->
+            "BoardChanged"
 
         BoardUnchanged ->
-            tagged "BoardUnchanged" []
+            "BoardUnchanged"
 
-        ReportDraggedOver ->
-            tagged "ReportDraggedOver" []
+        AnswerPressed _ _ ->
+            "AnswerPressed"
 
-        BoardLoaded _ (Err error) ->
-            tagged "BoardLoaded" [ ( "error", Encode.string (httpErrorText error) ) ]
+        LaterPressed _ ->
+            "LaterPressed"
 
-        AnswerPressed card answer ->
-            tagged "AnswerPressed" [ ( "card", Encode.string card ), ( "answer", Encode.string answer ) ]
+        TypedChanged _ _ ->
+            "TypedChanged"
 
-        LaterPressed card ->
-            tagged "LaterPressed" [ ( "card", Encode.string card ) ]
+        TypedUsed _ ->
+            "TypedUsed"
 
-        TypedChanged card typed ->
-            tagged "TypedChanged" [ ( "card", Encode.string card ), ( "text", Encode.string typed ) ]
+        TypedKeyed _ ->
+            "TypedKeyed"
 
-        TypedUsed card ->
-            tagged "TypedUsed" [ ( "card", Encode.string card ) ]
+        SendPressed _ ->
+            "SendPressed"
 
-        TypedKeyed card ->
-            tagged "TypedKeyed" [ ( "card", Encode.string card ) ]
+        SendKeyed _ ->
+            "SendKeyed"
 
-        SendPressed session ->
-            tagged "SendPressed" [ ( "session", Encode.string session ) ]
+        ClosePressed _ ->
+            "ClosePressed"
 
-        SendKeyed session ->
-            tagged "SendKeyed" [ ( "session", Encode.string session ) ]
+        SuccessorPressed _ ->
+            "SuccessorPressed"
 
-        ClosePressed session ->
-            tagged "ClosePressed" [ ( "session", Encode.string session ) ]
+        RemovePressed _ ->
+            "RemovePressed"
 
-        SuccessorPressed session ->
-            tagged "SuccessorPressed" [ ( "session", Encode.string session ) ]
-
-        MessagePressed session project ->
-            tagged "MessagePressed" [ ( "session", Encode.string session ), ( "project", Encode.string project ) ]
-
-        MessageTyped key typed ->
-            tagged "MessageTyped" [ ( "key", Encode.string key ), ( "text", Encode.string typed ) ]
-
-        MessageSubmitted key ->
-            tagged "MessageSubmitted" [ ( "key", Encode.string key ) ]
-
-        MessageCancelled key ->
-            tagged "MessageCancelled" [ ( "key", Encode.string key ) ]
-
-        RenamePressed session project ->
-            tagged "RenamePressed" [ ( "session", Encode.string session ), ( "project", Encode.string project ) ]
-
-        RenameTyped typedName ->
-            tagged "RenameTyped" [ ( "text", Encode.string typedName ) ]
-
-        RenameSubmitted ->
-            tagged "RenameSubmitted" []
-
-        RenameCancelled ->
-            tagged "RenameCancelled" []
-
-        MessagesDismissed session ->
-            tagged "MessagesDismissed" [ ( "session", Encode.string session ) ]
-
-        EntryReadPressed entry ->
-            tagged "EntryReadPressed" [ ( "entry", Encode.string entry ) ]
-
-        RefusedMessageDismissed change ->
-            tagged "RefusedMessageDismissed" [ ( "change", Encode.string change ) ]
-
-        RemovePressed session ->
-            tagged "RemovePressed" [ ( "session", Encode.string session ) ]
-
-        RemoveConfirmed session ->
-            tagged "RemoveConfirmed" [ ( "session", Encode.string session ) ]
+        RemoveConfirmed _ ->
+            "RemoveConfirmed"
 
         RemoveDeclined ->
-            tagged "RemoveDeclined" []
+            "RemoveDeclined"
 
-        Tick time ->
-            tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
+        Tick ->
+            "Tick"
 
-        BacklogTick time ->
-            tagged "BacklogTick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
+        BacklogTick ->
+            "BacklogTick"
 
-        BacklogLoaded (Ok backlog) ->
-            tagged "BacklogLoaded" [ ( "backlog", Backlog.encode backlog ) ]
+        BacklogLoaded _ ->
+            "BacklogLoaded"
 
-        BacklogLoaded (Err error) ->
-            tagged "BacklogLoaded" [ ( "error", Encode.string error ) ]
+        BeadFocused _ ->
+            "BeadFocused"
 
-        BeadFocused bead ->
-            tagged "BeadFocused" (beadRefFields bead)
+        BeadMoved _ ->
+            "BeadMoved"
 
-        BeadMoved bead ->
-            tagged "BeadMoved" (beadRefFields bead)
-
-        ChoicesOpened bead ->
-            tagged "ChoicesOpened" (beadRefFields bead)
+        ChoicesOpened _ ->
+            "ChoicesOpened"
 
         ChoicesClosed ->
-            tagged "ChoicesClosed" []
+            "ChoicesClosed"
 
-        PriorityChosen bead priority ->
-            tagged "PriorityChosen" (( "priority", Encode.int priority ) :: beadRefFields bead)
+        PriorityChosen _ _ ->
+            "PriorityChosen"
 
-        TabOpened screen ->
-            tagged "TabOpened" [ ( "screen", Encode.string screen ) ]
+        TabOpened _ ->
+            "TabOpened"
 
-        ClockRead offset ->
-            tagged "ClockRead" [ ( "offset", Encode.int offset ) ]
+        ClockRead _ ->
+            "ClockRead"
 
-        ReplyTimed time ->
-            tagged "ReplyTimed" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
+        ReplyTimed _ ->
+            "ReplyTimed"
 
-        DetailToggled card title isOpen ->
-            tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
+        DetailToggled _ _ _ ->
+            "DetailToggled"
 
-        BriefingToggled session source isOpen ->
-            tagged "BriefingToggled" [ ( "session", Encode.string session ), ( "source", Encode.string source ), ( "open", Encode.bool isOpen ) ]
+        BriefingToggled _ _ _ ->
+            "BriefingToggled"
 
-        WaitingToggled session isOpen ->
-            tagged "WaitingToggled" [ ( "session", Encode.string session ), ( "open", Encode.bool isOpen ) ]
+        WaitingToggled _ _ ->
+            "WaitingToggled"
 
-        LastMessageToggled session part isOpen ->
-            tagged "LastMessageToggled" [ ( "session", Encode.string session ), ( "part", Encode.string part ), ( "open", Encode.bool isOpen ) ]
+        LastMessageToggled _ _ _ ->
+            "LastMessageToggled"
 
-        ProjectToggled project ->
-            tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
+        UnitToggled _ _ ->
+            "UnitToggled"
 
-        WorkSessionPressed project session ->
-            tagged "WorkSessionPressed" [ ( "project", Encode.string project ), ( "session", Encode.string session ) ]
+        ProjectToggled _ ->
+            "ProjectToggled"
 
-        BacklogProjectToggled folder ->
-            tagged "BacklogProjectToggled" [ ( "project", Encode.string folder ) ]
+        WorkSessionPressed _ _ ->
+            "WorkSessionPressed"
 
-        BacklogLabelsTyped words ->
-            tagged "BacklogLabelsTyped" [ ( "text", Encode.string words ) ]
+        BacklogProjectToggled _ ->
+            "BacklogProjectToggled"
 
-        UnitToggled project unit ->
-            tagged "UnitToggled" [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ]
+        BacklogLabelsTyped _ ->
+            "BacklogLabelsTyped"
 
-        CardMoved card ->
-            tagged "CardMoved" [ ( "card", Encode.string card ) ]
+        MessagePressed _ _ ->
+            "MessagePressed"
 
-        GlideMeasured card offset ->
-            tagged "GlideMeasured" [ ( "card", Encode.string card ), ( "offset", Maybe.map Encode.float offset |> Maybe.withDefault Encode.null ) ]
+        MessageTyped _ _ ->
+            "MessageTyped"
 
-        OptionKeyed card option ->
-            tagged "OptionKeyed" [ ( "card", Encode.string card ), ( "option", Encode.string option ) ]
+        MessageSubmitted _ ->
+            "MessageSubmitted"
 
-        ParkKeyed card ->
-            tagged "ParkKeyed" [ ( "card", Encode.string card ) ]
+        MessageCancelled _ ->
+            "MessageCancelled"
+
+        MessagesDismissed _ ->
+            "MessagesDismissed"
+
+        EntryReadPressed _ ->
+            "EntryReadPressed"
+
+        RefusedMessageDismissed _ ->
+            "RefusedMessageDismissed"
+
+        RenamePressed _ _ ->
+            "RenamePressed"
+
+        RenameTyped _ ->
+            "RenameTyped"
+
+        RenameSubmitted ->
+            "RenameSubmitted"
+
+        RenameCancelled ->
+            "RenameCancelled"
+
+        CardFocused _ ->
+            "CardFocused"
+
+        CardMoved _ ->
+            "CardMoved"
+
+        GlideMeasured _ _ ->
+            "GlideMeasured"
+
+        OptionKeyed _ _ ->
+            "OptionKeyed"
+
+        ParkKeyed _ ->
+            "ParkKeyed"
 
         UndoKeyed ->
-            tagged "UndoKeyed" []
+            "UndoKeyed"
 
-        NotifyPressed ->
-            tagged "NotifyPressed" []
-
-        SchedulerPressed on ->
-            tagged "SchedulerPressed" [ ( "on", Encode.bool on ) ]
-
-        PushFound found ->
-            tagged "PushFound" [ ( "found", Maybe.map Push.encodeFound found |> Maybe.withDefault Encode.null ) ]
-
-        PushTurnedOn device ->
-            tagged "PushTurnedOn" [ ( "subscription", Push.encodeSubscription device ) ]
-
-        PushTurnedOff device ->
-            tagged "PushTurnedOff" [ ( "subscription", Push.encodeSubscription device ) ]
-
-        ChangeReplied id reply ->
-            tagged "ChangeReplied" (( "change", Encode.string id ) :: encodeReply reply)
+        ChangeReplied _ _ ->
+            "ChangeReplied"
 
         RetryTicked ->
-            tagged "RetryTicked" []
+            "RetryTicked"
 
-        DetailsKeyed card ->
-            tagged "DetailsKeyed" [ ( "card", Encode.string card ) ]
+        DetailsKeyed _ ->
+            "DetailsKeyed"
 
-        OptionDetailsKeyed card option ->
-            tagged "OptionDetailsKeyed" [ ( "card", Encode.string card ), ( "option", Encode.string option ) ]
+        OptionDetailsKeyed _ _ ->
+            "OptionDetailsKeyed"
 
-        TypeKeyed card ->
-            tagged "TypeKeyed" [ ( "card", Encode.string card ) ]
+        TypeKeyed _ ->
+            "TypeKeyed"
 
-        TypingLeft card ->
-            tagged "TypingLeft" [ ( "card", Encode.string card ) ]
+        TypingLeft _ ->
+            "TypingLeft"
 
-        CardFocused card ->
-            tagged "CardFocused" [ ( "card", Encode.string card ) ]
+        ChipPressed _ ->
+            "ChipPressed"
 
-        ChipPressed card ->
-            tagged "ChipPressed" [ ( "card", Encode.string card ) ]
+        FieldFocused _ ->
+            "FieldFocused"
 
-        FieldFocused card ->
-            tagged "FieldFocused" [ ( "card", Encode.string card ) ]
-
-        FieldBlurred card ->
-            tagged "FieldBlurred" [ ( "card", Encode.string card ) ]
+        FieldBlurred _ ->
+            "FieldBlurred"
 
         ReportOpened ->
-            tagged "ReportOpened" []
+            "ReportOpened"
 
         ReportClosed ->
-            tagged "ReportClosed" []
+            "ReportClosed"
 
-        BeadOpened id project ->
-            tagged "BeadOpened" [ ( "id", Encode.string id ), ( "project", Encode.string project ) ]
+        ReportTyped _ ->
+            "ReportTyped"
 
-        BeadLoaded id (Ok bead) ->
-            tagged "BeadLoaded" [ ( "id", Encode.string id ), ( "bead", Bead.encode bead ) ]
+        ShiftPressed _ ->
+            "ShiftPressed"
 
-        BeadLoaded id (Err error) ->
-            tagged "BeadLoaded" [ ( "id", Encode.string id ), ( "error", Encode.string error ) ]
+        ShiftReleased _ ->
+            "ShiftReleased"
 
-        EarlierPressed card earlier ->
-            tagged "EarlierPressed" [ ( "card", Encode.string card ), ( "earlier", Encode.string earlier ) ]
-
-        EarlierLoaded card (Ok earlier) ->
-            tagged "EarlierLoaded" [ ( "card", Encode.string card ), ( "earlier", Board.encodeCard earlier ) ]
-
-        EarlierLoaded card (Err error) ->
-            tagged "EarlierLoaded" [ ( "card", Encode.string card ), ( "error", Encode.string error ) ]
-
-        BeadHovered id project anchor ->
-            tagged "BeadHovered"
-                [ ( "id", Encode.string id )
-                , ( "project", Encode.string project )
-                , ( "anchor", Encode.object [ ( "left", Encode.float anchor.left ), ( "bottom", Encode.float anchor.bottom ) ] )
-                ]
-
-        BeadHoverEnded ->
-            tagged "BeadHoverEnded" []
-
-        BeadTitled id (Ok bead) ->
-            tagged "BeadTitled" [ ( "id", Encode.string id ), ( "bead", Bead.encode bead ) ]
-
-        BeadTitled id (Err error) ->
-            tagged "BeadTitled" [ ( "id", Encode.string id ), ( "error", Encode.string error ) ]
-
-        BeadClosed ->
-            tagged "BeadClosed" []
-
-        KeyListToggled ->
-            tagged "KeyListToggled" []
-
-        KeyListClosed ->
-            tagged "KeyListClosed" []
-
-        ReportListToggled ->
-            tagged "ReportListToggled" []
-
-        ReportListClosed ->
-            tagged "ReportListClosed" []
-
-        LostThreadEscapable card ->
-            tagged "LostThreadEscapable" [ ( "card", Encode.string card ) ]
-
-        LostThreadClosed ->
-            tagged "LostThreadClosed" []
-
-        FileOpened session path line ->
-            tagged "FileOpened"
-                [ ( "session", Encode.string session )
-                , ( "path", Encode.string path )
-                , ( "line", Maybe.map Encode.int line |> Maybe.withDefault Encode.null )
-                ]
-
-        FileLoaded session path (Ok content) ->
-            tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "content", Encode.object (encodeFileContent content) ) ]
-
-        FileLoaded session path (Err error) ->
-            tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "error", Encode.string error ) ]
-
-        FileClosed ->
-            tagged "FileClosed" []
-
-        EscapePressed ->
-            tagged "EscapePressed" []
-
-        ReportTyped typed ->
-            tagged "ReportTyped" [ ( "text", Encode.string typed ) ]
-
-        ShiftPressed box ->
-            tagged "ShiftPressed" [ ( "box", Encode.string box ) ]
-
-        ShiftReleased box ->
-            tagged "ShiftReleased" [ ( "box", Encode.string box ) ]
-
-        ReportFilesPicked files ->
-            tagged "ReportFilesPicked" [ ( "names", Encode.list (Encode.string << .name) files ) ]
+        ReportFilesPicked _ ->
+            "ReportFilesPicked"
 
         ReportSubmitted ->
-            tagged "ReportSubmitted" []
+            "ReportSubmitted"
 
-        ReportScrolled scroll ->
-            tagged "ReportScrolled" [ ( "scroll", encodeScroll scroll ) ]
+        ReportScrolled _ ->
+            "ReportScrolled"
 
-        ReportReplied id reply ->
-            tagged "ReportReplied" (( "id", Encode.string id ) :: encodeReportReply reply)
+        ReportReplied _ _ ->
+            "ReportReplied"
 
-        ReportsListed stored ->
-            tagged "ReportsListed" [ ( "reports", Encode.list Outbox.encodeStored stored ) ]
+        ReportsListed _ ->
+            "ReportsListed"
 
-        ReportRead id record ->
-            tagged "ReportRead" (( "id", Encode.string id ) :: encodeRecord record)
+        ReportRead _ _ ->
+            "ReportRead"
 
-        ReportPutBack id ->
-            tagged "ReportPutBack" [ ( "id", Encode.string id ) ]
+        ReportPutBack _ ->
+            "ReportPutBack"
 
-        ReportDiscarded id ->
-            tagged "ReportDiscarded" [ ( "id", Encode.string id ) ]
+        ReportDiscarded _ ->
+            "ReportDiscarded"
 
-        ReportLoaded result ->
-            tagged "ReportLoaded" (encodeResult (Result.map (\_ -> "") result))
+        ReportLoaded _ ->
+            "ReportLoaded"
+
+        BeadOpened _ _ ->
+            "BeadOpened"
+
+        BeadLoaded _ _ ->
+            "BeadLoaded"
+
+        EarlierPressed _ _ ->
+            "EarlierPressed"
+
+        EarlierLoaded _ _ ->
+            "EarlierLoaded"
+
+        BeadHovered _ _ _ ->
+            "BeadHovered"
+
+        BeadHoverEnded ->
+            "BeadHoverEnded"
+
+        BeadTitled _ _ ->
+            "BeadTitled"
+
+        BeadClosed ->
+            "BeadClosed"
+
+        KeyListToggled ->
+            "KeyListToggled"
+
+        KeyListClosed ->
+            "KeyListClosed"
+
+        ReportListToggled ->
+            "ReportListToggled"
+
+        ReportListClosed ->
+            "ReportListClosed"
+
+        FileOpened _ _ _ ->
+            "FileOpened"
+
+        FileLoaded _ _ _ ->
+            "FileLoaded"
+
+        FileClosed ->
+            "FileClosed"
+
+        EscapePressed ->
+            "EscapePressed"
+
+        LostThreadEscapable _ ->
+            "LostThreadEscapable"
+
+        LostThreadClosed ->
+            "LostThreadClosed"
+
+        ReportDraggedOver ->
+            "ReportDraggedOver"
 
         PressStarted ->
-            tagged "PressStarted" []
+            "PressStarted"
 
         PressEnded ->
-            tagged "PressEnded" []
+            "PressEnded"
+
+        NotifyPressed ->
+            "NotifyPressed"
+
+        SchedulerPressed _ ->
+            "SchedulerPressed"
+
+        PushFound _ ->
+            "PushFound"
+
+        PushTurnedOn _ ->
+            "PushTurnedOn"
+
+        PushTurnedOff _ ->
+            "PushTurnedOff"
 
         PageServed _ reply ->
-            encodeMsg reply
+            stepName reply
 
         ReloadPressed ->
-            tagged "ReloadPressed" []
+            "ReloadPressed"
 
-        VisibilityChanged visibility ->
-            tagged "VisibilityChanged" [ ( "visible", Encode.bool (visibility == Browser.Events.Visible) ) ]
+        VisibilityChanged _ ->
+            "VisibilityChanged"
 
         StartOpened ->
-            tagged "StartOpened" []
+            "StartOpened"
 
         StartClosed ->
-            tagged "StartClosed" []
+            "StartClosed"
 
-        ProjectsLoaded (Ok projects) ->
-            tagged "ProjectsLoaded" [ ( "projects", Encode.list Encode.string projects ) ]
+        ProjectsLoaded _ ->
+            "ProjectsLoaded"
 
-        ProjectsLoaded (Err error) ->
-            tagged "ProjectsLoaded" [ ( "error", Encode.string error ) ]
+        StartProjectPicked _ ->
+            "StartProjectPicked"
 
-        StartProjectPicked project ->
-            tagged "StartProjectPicked" [ ( "project", Encode.string project ) ]
+        StartModePicked _ ->
+            "StartModePicked"
 
-        StartModePicked mode ->
-            tagged "StartModePicked" [ ( "mode", Encode.string mode ) ]
-
-        StartPromptTyped prompt ->
-            tagged "StartPromptTyped" [ ( "text", Encode.string prompt ) ]
+        StartPromptTyped _ ->
+            "StartPromptTyped"
 
         StartSubmitted ->
-            tagged "StartSubmitted" []
+            "StartSubmitted"
 
-        BeadTicked bead ->
-            tagged "BeadTicked" (beadRefFields bead)
+        BeadTicked _ ->
+            "BeadTicked"
 
         SelectionStartPressed ->
-            tagged "SelectionStartPressed" []
+            "SelectionStartPressed"
 
         CheckTimed _ reply ->
-            encodeMsg reply
+            stepName reply
 
         ConnectionTested _ _ ->
-            tagged "ConnectionTested" []
+            "ConnectionTested"
 
         PageEventSeen _ ->
-            tagged "PageEventSeen" []
+            "PageEventSeen"
 
         NoOp ->
-            tagged "NoOp" []
-
-
-encodeReportReply : Outbox.Reply -> List ( String, Encode.Value )
-encodeReportReply reply =
-    case reply of
-        Outbox.Filed id ->
-            [ ( "filed", Encode.string id ) ]
-
-        Outbox.Refused why ->
-            [ ( "refused", Encode.string why ) ]
-
-        Outbox.Conflicted why ->
-            [ ( "conflicted", Encode.string why ) ]
-
-        Outbox.Failed ->
-            []
-
-
-reportReplyDecoder : Decoder Outbox.Reply
-reportReplyDecoder =
-    Decode.oneOf
-        [ Decode.map Outbox.Filed (Decode.field "filed" Decode.string)
-        , Decode.map Outbox.Refused (Decode.field "refused" Decode.string)
-        , Decode.map Outbox.Conflicted (Decode.field "conflicted" Decode.string)
-        , Decode.succeed Outbox.Failed
-        ]
-
-
-{-| A read's answer as it is recorded: of a found record, the file names only.
--}
-encodeRecord : Outbox.Record -> List ( String, Encode.Value )
-encodeRecord record =
-    case record of
-        Outbox.Found found ->
-            [ ( "found", Encode.list (Encode.string << .name) found.files ) ]
-
-        Outbox.Gone ->
-            [ ( "gone", Encode.bool True ) ]
-
-        Outbox.Unread ->
-            [ ( "unread", Encode.bool True ) ]
-
-
-encodeReply : Sync.Reply -> List ( String, Encode.Value )
-encodeReply reply =
-    case reply of
-        Sync.Landed seq ->
-            [ ( "seq", Encode.int seq ) ]
-
-        Sync.Refused why ->
-            [ ( "refused", Encode.string why ) ]
-
-        Sync.Failed ->
-            []
-
-
-replyDecoder : Decoder Sync.Reply
-replyDecoder =
-    Decode.oneOf
-        [ Decode.map Sync.Landed (Decode.field "seq" Decode.int)
-        , Decode.map Sync.Refused (Decode.field "refused" Decode.string)
-        , Decode.succeed Sync.Failed
-        ]
-
-
-encodeResult : Result String String -> List ( String, Encode.Value )
-encodeResult result =
-    case result of
-        Ok id ->
-            [ ( "ok", Encode.string id ) ]
-
-        Err error ->
-            [ ( "error", Encode.string error ) ]
-
-
-tagged : String -> List ( String, Encode.Value ) -> Encode.Value
-tagged name fields =
-    Encode.object (( "type", Encode.string name ) :: fields)
-
-
-httpErrorText : Http.Error -> String
-httpErrorText error =
-    case error of
-        Http.BadUrl url ->
-            "bad url " ++ url
-
-        Http.Timeout ->
-            "timeout"
-
-        Http.NetworkError ->
-            "network error"
-
-        Http.BadStatus status ->
-            "bad status " ++ String.fromInt status
-
-        Http.BadBody body ->
-            "bad body " ++ body
-
-
-{-| Decodes what encodeMsg wrote; an HTTP error comes back as a network error.
--}
-msgDecoder : Decoder Msg
-msgDecoder =
-    Decode.field "type" Decode.string
-        |> Decode.andThen
-            (\name ->
-                case name of
-                    "Started" ->
-                        Decode.succeed Started
-
-                    "BoardLoaded" ->
-                        Decode.oneOf
-                            [ Decode.map2 (\tag board -> BoardLoaded tag (Ok board))
-                                recordedTagDecoder
-                                (Decode.field "board" Board.decoder)
-                            , Decode.map (\_ -> BoardLoaded Nothing (Err Http.NetworkError)) (Decode.field "error" Decode.string)
-                            ]
-
-                    "BoardChanged" ->
-                        Decode.map2 BoardChanged recordedTagDecoder (Decode.field "board" Board.decoder)
-
-                    "BoardUnchanged" ->
-                        Decode.succeed BoardUnchanged
-
-                    "ReportDraggedOver" ->
-                        Decode.succeed ReportDraggedOver
-
-                    "AnswerPressed" ->
-                        Decode.map2 AnswerPressed (Decode.field "card" Decode.string) (Decode.field "answer" Decode.string)
-
-                    "LaterPressed" ->
-                        Decode.map LaterPressed (Decode.field "card" Decode.string)
-
-                    "TypedChanged" ->
-                        Decode.map2 TypedChanged (Decode.field "card" Decode.string) (Decode.field "text" Decode.string)
-
-                    "TypedUsed" ->
-                        Decode.map TypedUsed (Decode.field "card" Decode.string)
-
-                    "TypedKeyed" ->
-                        Decode.map TypedKeyed (Decode.field "card" Decode.string)
-
-                    "SendPressed" ->
-                        Decode.map SendPressed (Decode.field "session" Decode.string)
-
-                    "SendKeyed" ->
-                        Decode.map SendKeyed (Decode.field "session" Decode.string)
-
-                    "ClosePressed" ->
-                        Decode.map ClosePressed (Decode.field "session" Decode.string)
-
-                    "SuccessorPressed" ->
-                        Decode.map SuccessorPressed (Decode.field "session" Decode.string)
-
-                    "MessagePressed" ->
-                        Decode.map2 MessagePressed (Decode.field "session" Decode.string) (Decode.field "project" Decode.string)
-
-                    "MessageTyped" ->
-                        Decode.map2 MessageTyped (Decode.field "key" Decode.string) (Decode.field "text" Decode.string)
-
-                    "MessageSubmitted" ->
-                        Decode.map MessageSubmitted (Decode.field "key" Decode.string)
-
-                    "MessageCancelled" ->
-                        Decode.map MessageCancelled (Decode.field "key" Decode.string)
-
-                    "RenamePressed" ->
-                        Decode.map2 RenamePressed (Decode.field "session" Decode.string) (Decode.field "project" Decode.string)
-
-                    "RenameTyped" ->
-                        Decode.map RenameTyped (Decode.field "text" Decode.string)
-
-                    "RenameSubmitted" ->
-                        Decode.succeed RenameSubmitted
-
-                    "RenameCancelled" ->
-                        Decode.succeed RenameCancelled
-
-                    "MessagesDismissed" ->
-                        Decode.map MessagesDismissed (Decode.field "session" Decode.string)
-
-                    "EntryReadPressed" ->
-                        Decode.map EntryReadPressed (Decode.field "entry" Decode.string)
-
-                    "RefusedMessageDismissed" ->
-                        Decode.map RefusedMessageDismissed (Decode.field "change" Decode.string)
-
-                    "RemovePressed" ->
-                        Decode.map RemovePressed (Decode.field "session" Decode.string)
-
-                    "RemoveConfirmed" ->
-                        Decode.map RemoveConfirmed (Decode.field "session" Decode.string)
-
-                    "RemoveDeclined" ->
-                        Decode.succeed RemoveDeclined
-
-                    "ActionDone" ->
-                        Decode.succeed NoOp
-
-                    "Tick" ->
-                        Decode.map (Tick << Time.millisToPosix) (Decode.field "millis" Decode.int)
-
-                    "BacklogTick" ->
-                        Decode.map (BacklogTick << Time.millisToPosix) (Decode.field "millis" Decode.int)
-
-                    "BacklogLoaded" ->
-                        Decode.map BacklogLoaded
-                            (Decode.oneOf
-                                [ Decode.map Ok (Decode.field "backlog" Backlog.decoder)
-                                , Decode.map Err (Decode.field "error" Decode.string)
-                                ]
-                            )
-
-                    "BeadFocused" ->
-                        Decode.map BeadFocused beadRefDecoder
-
-                    "BeadMoved" ->
-                        Decode.map BeadMoved beadRefDecoder
-
-                    "ChoicesOpened" ->
-                        Decode.map ChoicesOpened beadRefDecoder
-
-                    "ChoicesClosed" ->
-                        Decode.succeed ChoicesClosed
-
-                    "PriorityChosen" ->
-                        Decode.map2 PriorityChosen beadRefDecoder (Decode.field "priority" Decode.int)
-
-                    "TabOpened" ->
-                        Decode.map TabOpened (Decode.field "screen" Decode.string)
-
-                    "ClockRead" ->
-                        Decode.map ClockRead (Decode.field "offset" Decode.int)
-
-                    "ReplyTimed" ->
-                        Decode.map (ReplyTimed << Time.millisToPosix) (Decode.field "millis" Decode.int)
-
-                    "DetailToggled" ->
-                        Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
-
-                    "WaitingToggled" ->
-                        Decode.map2 WaitingToggled (Decode.field "session" Decode.string) (Decode.field "open" Decode.bool)
-
-                    "BriefingToggled" ->
-                        Decode.map3 BriefingToggled (Decode.field "session" Decode.string) (Decode.field "source" Decode.string) (Decode.field "open" Decode.bool)
-
-                    "LastMessageToggled" ->
-                        Decode.map3 LastMessageToggled (Decode.field "session" Decode.string) (Decode.field "part" Decode.string) (Decode.field "open" Decode.bool)
-
-                    "ProjectToggled" ->
-                        Decode.map ProjectToggled (Decode.field "project" Decode.string)
-
-                    "WorkSessionPressed" ->
-                        Decode.map2 WorkSessionPressed (Decode.field "project" Decode.string) (Decode.field "session" Decode.string)
-
-                    "BacklogProjectToggled" ->
-                        Decode.map BacklogProjectToggled (Decode.field "project" Decode.string)
-
-                    "BacklogLabelsTyped" ->
-                        Decode.map BacklogLabelsTyped (Decode.field "text" Decode.string)
-
-                    "UnitToggled" ->
-                        Decode.map2 UnitToggled (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)
-
-                    "CardFocused" ->
-                        Decode.map CardFocused (Decode.field "card" Decode.string)
-
-                    "CardMoved" ->
-                        Decode.map CardMoved (Decode.field "card" Decode.string)
-
-                    "GlideMeasured" ->
-                        Decode.map2 GlideMeasured
-                            (Decode.field "card" Decode.string)
-                            (Decode.field "offset" (Decode.nullable Decode.float))
-
-                    "ParkKeyed" ->
-                        Decode.map ParkKeyed (Decode.field "card" Decode.string)
-
-                    "UndoKeyed" ->
-                        Decode.succeed UndoKeyed
-
-                    "ChangeReplied" ->
-                        Decode.map2 ChangeReplied (Decode.field "change" Decode.string) replyDecoder
-
-                    "RetryTicked" ->
-                        Decode.succeed RetryTicked
-
-                    -- Recorded before Undo joined the queue.
-                    "Undone" ->
-                        Decode.succeed NoOp
-
-                    "DetailsKeyed" ->
-                        Decode.map DetailsKeyed (Decode.field "card" Decode.string)
-
-                    "OptionDetailsKeyed" ->
-                        Decode.map2 OptionDetailsKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
-
-                    "TypeKeyed" ->
-                        Decode.map TypeKeyed (Decode.field "card" Decode.string)
-
-                    "TypingLeft" ->
-                        Decode.map TypingLeft (Decode.field "card" Decode.string)
-
-                    "OptionKeyed" ->
-                        Decode.map2 OptionKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
-
-                    "ChipPressed" ->
-                        Decode.map ChipPressed (Decode.field "card" Decode.string)
-
-                    "FieldFocused" ->
-                        Decode.map FieldFocused (Decode.field "card" Decode.string)
-
-                    "FieldBlurred" ->
-                        Decode.map FieldBlurred (Decode.field "card" Decode.string)
-
-                    "ReportOpened" ->
-                        Decode.succeed ReportOpened
-
-                    "ReportClosed" ->
-                        Decode.succeed ReportClosed
-
-                    "BeadOpened" ->
-                        Decode.map2 BeadOpened (Decode.field "id" Decode.string) (Decode.field "project" Decode.string)
-
-                    "BeadLoaded" ->
-                        Decode.field "id" Decode.string
-                            |> Decode.andThen
-                                (\id ->
-                                    Decode.oneOf
-                                        [ Decode.map (BeadLoaded id << Ok) (Decode.field "bead" Bead.decoder)
-                                        , Decode.map (BeadLoaded id << Err) (Decode.field "error" Decode.string)
-                                        ]
-                                )
-
-                    "EarlierPressed" ->
-                        Decode.map2 EarlierPressed (Decode.field "card" Decode.string) (Decode.field "earlier" Decode.string)
-
-                    "EarlierLoaded" ->
-                        Decode.field "card" Decode.string
-                            |> Decode.andThen
-                                (\card ->
-                                    Decode.oneOf
-                                        [ Decode.map (EarlierLoaded card << Ok) (Decode.field "earlier" Board.cardDecoder)
-                                        , Decode.map (EarlierLoaded card << Err) (Decode.field "error" Decode.string)
-                                        ]
-                                )
-
-                    "BeadHovered" ->
-                        Decode.map3 BeadHovered
-                            (Decode.field "id" Decode.string)
-                            (Decode.field "project" Decode.string)
-                            (Decode.field "anchor" (Decode.map2 Piece.Anchor (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
-
-                    "BeadHoverEnded" ->
-                        Decode.succeed BeadHoverEnded
-
-                    "BeadTitled" ->
-                        Decode.field "id" Decode.string
-                            |> Decode.andThen
-                                (\id ->
-                                    Decode.oneOf
-                                        [ Decode.map (BeadTitled id << Ok) (Decode.field "bead" Bead.decoder)
-                                        , Decode.map (BeadTitled id << Err) (Decode.field "error" Decode.string)
-                                        ]
-                                )
-
-                    "BeadClosed" ->
-                        Decode.succeed BeadClosed
-
-                    "KeyListToggled" ->
-                        Decode.succeed KeyListToggled
-
-                    "KeyListClosed" ->
-                        Decode.succeed KeyListClosed
-
-                    "ReportListToggled" ->
-                        Decode.succeed ReportListToggled
-
-                    "ReportListClosed" ->
-                        Decode.succeed ReportListClosed
-
-                    "LostThreadEscapable" ->
-                        Decode.map LostThreadEscapable (Decode.field "card" Decode.string)
-
-                    "LostThreadClosed" ->
-                        Decode.succeed LostThreadClosed
-
-                    "FileOpened" ->
-                        Decode.map3 FileOpened
-                            (Decode.field "session" Decode.string)
-                            (Decode.field "path" Decode.string)
-                            (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
-
-                    "FileLoaded" ->
-                        Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "path" Decode.string)
-                            |> Decode.andThen
-                                (\( session, path ) ->
-                                    Decode.oneOf
-                                        [ Decode.map (FileLoaded session path << Ok) (Decode.field "content" fileContentDecoder)
-                                        , Decode.map (FileLoaded session path << Err) (Decode.field "error" Decode.string)
-
-                                        -- Messages recorded before images carried a bare "text" field.
-                                        , Decode.map (FileLoaded session path << Ok << Piece.FileShown) (Decode.field "text" Decode.string)
-                                        ]
-                                )
-
-                    "FileClosed" ->
-                        Decode.succeed FileClosed
-
-                    "EscapePressed" ->
-                        Decode.succeed EscapePressed
-
-                    "ShiftPressed" ->
-                        Decode.map ShiftPressed (Decode.field "box" Decode.string)
-
-                    "ShiftReleased" ->
-                        Decode.map ShiftReleased (Decode.field "box" Decode.string)
-
-                    "ReportTyped" ->
-                        Decode.map ReportTyped (Decode.field "text" Decode.string)
-
-                    "ReportFilesPicked" ->
-                        Decode.succeed (ReportFilesPicked [])
-
-                    "ReportSubmitted" ->
-                        Decode.succeed ReportSubmitted
-
-                    "ReportScrolled" ->
-                        Decode.map ReportScrolled (Decode.field "scroll" scrollDecoder)
-
-                    "ReportReplied" ->
-                        Decode.map2 ReportReplied (Decode.field "id" Decode.string) reportReplyDecoder
-
-                    -- Recorded before reports were queued: the reply has no id.
-                    "ReportSent" ->
-                        Decode.map
-                            (\result ->
-                                case result of
-                                    Ok id ->
-                                        ReportReplied "" (Outbox.Filed id)
-
-                                    Err why ->
-                                        ReportReplied "" (Outbox.Refused why)
-                            )
-                            resultDecoder
-
-                    "ReportsListed" ->
-                        Decode.map ReportsListed (Decode.field "reports" (Decode.list Outbox.storedDecoder))
-
-                    "ReportRead" ->
-                        Decode.map2 ReportRead
-                            (Decode.field "id" Decode.string)
-                            (recordDecoder
-                                (Decode.field "found" (Decode.list Decode.string)
-                                    |> Decode.map (List.map (\fileName -> { name = fileName, value = Encode.null }) >> namesOnly)
-                                )
-                            )
-
-                    "ReportPutBack" ->
-                        Decode.map ReportPutBack (Decode.field "id" Decode.string)
-
-                    "ReportDiscarded" ->
-                        Decode.map ReportDiscarded (Decode.field "id" Decode.string)
-
-                    "ReportLoaded" ->
-                        Decode.map
-                            (ReportLoaded << Result.map (\_ -> { messages = [], scroll = { x = 0, y = 0 }, model = Nothing }))
-                            resultDecoder
-
-                    "PressStarted" ->
-                        Decode.succeed PressStarted
-
-                    "PressEnded" ->
-                        Decode.succeed PressEnded
-
-                    "NotifyPressed" ->
-                        Decode.succeed NotifyPressed
-
-                    "SchedulerPressed" ->
-                        Decode.map SchedulerPressed (Decode.field "on" Decode.bool)
-
-                    "PushFound" ->
-                        Decode.map PushFound (Decode.field "found" (Decode.nullable Push.foundDecoder))
-
-                    "PushTurnedOn" ->
-                        Decode.map PushTurnedOn (Decode.field "subscription" Push.subscriptionDecoder)
-
-                    "PushTurnedOff" ->
-                        Decode.map PushTurnedOff (Decode.field "subscription" Push.subscriptionDecoder)
-
-                    "VisibilityChanged" ->
-                        Decode.map (VisibilityChanged << visibilityFrom) (Decode.field "visible" Decode.bool)
-
-                    "StartOpened" ->
-                        Decode.succeed StartOpened
-
-                    "StartClosed" ->
-                        Decode.succeed StartClosed
-
-                    "ProjectsLoaded" ->
-                        Decode.map ProjectsLoaded
-                            (Decode.oneOf
-                                [ Decode.map Ok (Decode.field "projects" (Decode.list Decode.string))
-                                , Decode.map Err (Decode.field "error" Decode.string)
-                                ]
-                            )
-
-                    "StartProjectPicked" ->
-                        Decode.map StartProjectPicked (Decode.field "project" Decode.string)
-
-                    "StartModePicked" ->
-                        Decode.map StartModePicked (Decode.field "mode" Decode.string)
-
-                    "StartPromptTyped" ->
-                        Decode.map StartPromptTyped (Decode.field "text" Decode.string)
-
-                    "StartSubmitted" ->
-                        Decode.succeed StartSubmitted
-
-                    "BeadTicked" ->
-                        Decode.map BeadTicked beadRefDecoder
-
-                    "SelectionStartPressed" ->
-                        Decode.succeed SelectionStartPressed
-
-                    "NoOp" ->
-                        Decode.succeed NoOp
-
-                    _ ->
-                        Decode.fail ("unknown message type " ++ name)
-            )
-
-
-resultDecoder : Decoder (Result String String)
-resultDecoder =
-    Decode.oneOf
-        [ Decode.map Ok (Decode.field "ok" Decode.string)
-        , Decode.map Err (Decode.field "error" Decode.string)
-        ]
+            "NoOp"
 
 
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
@@ -7195,12 +6377,13 @@ andMap =
     Decode.map2 (|>)
 
 
-{-| Reads a filed report's messages and scroll; its other fields are ignored.
+{-| Reads a filed report's step names, scroll and saved model; its other fields,
+and those of each message but its type, are ignored.
 -}
 reportDecoder : Decoder Report
 reportDecoder =
     Decode.map3 Report
-        (Decode.field "messages" (Decode.list msgDecoder))
+        (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
         (Decode.field "scroll" scrollDecoder)
         (Decode.maybe (Decode.field "restoreFrom" Decode.value)
             |> Decode.andThen
@@ -7257,7 +6440,7 @@ requestsFor model msg =
                         ++ [ nextBoardRequest model ]
                         ++ [ Api.backlogRequest model.page ]
 
-        BacklogTick _ ->
+        BacklogTick ->
             if model.restoring == Nothing then
                 [ Api.backlogRequest model.page ]
 
@@ -7423,7 +6606,7 @@ requestsFor model msg =
         ReportDraggedOver ->
             []
 
-        Tick _ ->
+        Tick ->
             boardCheck model
 
         VisibilityChanged Browser.Events.Visible ->
@@ -7737,20 +6920,6 @@ boardReplyDecoder =
         )
         (Decode.maybe (Decode.field "whole" Decode.bool))
         Board.decoder
-
-
-visibilityFrom : Bool -> Browser.Events.Visibility
-visibilityFrom visible =
-    if visible then
-        Browser.Events.Visible
-
-    else
-        Browser.Events.Hidden
-
-
-recordedTagDecoder : Decoder (Maybe String)
-recordedTagDecoder =
-    Decode.maybe (Decode.field "tag" Decode.string) |> Decode.map (Maybe.andThen validTag)
 
 
 {-| Text for a decode error built from its path and failure messages only,

@@ -134,11 +134,6 @@ suite =
                   , msg = Main.FileOpened "s1" "web/cart.go" (Just 3)
                   , want = Nothing
                   }
-                , { name = "a loaded report whose history holds an answer scrolls to no card"
-                  , before = focusedOnC1
-                  , msg = Main.ReportLoaded (Ok { messages = [ Main.OptionKeyed "c1" "8080" ], scroll = { x = 0, y = 300 }, model = Nothing })
-                  , want = Nothing
-                  }
                 , { name = "a restored report that holds a section open scrolls to no card"
                   , before = detailOnC1
                   , msg = Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 300 }, model = Just openedOnC1 })

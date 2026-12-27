@@ -748,27 +748,7 @@ apart =
 keeping : Test
 keeping =
     describe "the priority changes in a report"
-        [ describe "every message of a change reads back from its own encoding"
-            (List.map
-                (\sent ->
-                    test sent.name <|
-                        \_ -> roundTrips sent.msg
-                )
-                [ { name = "a press on a row", msg = pressed (row "al-2") three }
-                , { name = "a press on the priority button", msg = pressed (priorityButton (row "al-2")) three }
-                , { name = "a press on a choice", msg = pressed (choice "0") (openOn "al-2" three) }
-                , { name = "j", msg = List.head (heard (keydown "j" "BODY" False) three) }
-                , { name = "p", msg = List.head (heard (keydown "p" "BODY" False) (focus "al-2" three)) }
-                , { name = "a digit", msg = List.head (heard (keydown "0" "BODY" False) (openOn "al-2" three)) }
-                , { name = "a key that closes the choices", msg = List.head (heard (keydown "x" "BODY" False) (openOn "al-2" three)) }
-                , { name = "a read, with its Docket-Seq", msg = Just (read 7 [ ( "alpha", threeBeads ) ]) }
-                ]
-            )
-        , test "a page restored from a report's messages shows the focus, the choices, the refusal and the confirmed change" <|
-            \_ ->
-                restoring { messages = Main.messages busy, scroll = { x = 0, y = 0 }, model = Nothing }
-                    |> showsBusy
-        , test "a page restored from a report's saved page shows the same" <|
+        [ test "a page restored from a report's saved page shows the focus, the choices, the refusal and the confirmed change" <|
             \_ ->
                 restoring (saving busy)
                     |> showsBusy
@@ -779,7 +759,7 @@ keeping =
                         [ focusedIs "al-2" 3
                         , openChoices 0
                         ]
-        , test "a replayed report keeps a later read's priority over the change confirmed before it" <|
+        , test "a restored page keeps a later read's priority over the change confirmed before it" <|
             \_ ->
                 let
                     ( chosen, change ) =
@@ -789,7 +769,7 @@ keeping =
                     later =
                         chosen |> apply [ landed change 5, read 6 [ ( "alpha", threeBeads ) ] ]
                 in
-                restoring { messages = Main.messages later, scroll = { x = 0, y = 0 }, model = Nothing }
+                restoring (saving later)
                     |> rowShows "al-3" "P3" False
         , test "a restored page keeps a confirmed change over an older read" <|
             \_ ->
@@ -1483,17 +1463,6 @@ syncLine want =
 
         Nothing ->
             viewing >> Query.findAll [ line ] >> Query.count (Expect.equal 0)
-
-
-roundTrips : Maybe Main.Msg -> Expect.Expectation
-roundTrips sent =
-    case sent of
-        Just msg ->
-            Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg)
-                |> Expect.equal (Ok msg)
-
-        Nothing ->
-            Expect.fail "the page sent no message"
 
 
 part : String -> Selector

@@ -435,7 +435,7 @@ persistence =
                         [ Query.has [ state "shown" ]
                         , Query.find [ part "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
                         ]
-        , test "replaying the opening and the arrival of an image recreates the image" <|
+        , test "the opening and the arrival of an image show the image" <|
             \_ ->
                 Main.restore
                     [ Main.FileOpened "s1" "web/shot.png" Nothing, Main.FileLoaded "s1" "web/shot.png" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo=")) ]
@@ -470,7 +470,7 @@ persistence =
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
                     |> Result.map (viewing >> Query.findAll [ marked ] >> Query.count (Expect.equal 0))
                     |> Result.withDefault (Expect.fail "a panel without a line key did not decode")
-        , test "replaying an opening at a line and its arrival recreates the mark" <|
+        , test "an opening at a line and its arrival mark the line" <|
             \_ ->
                 Main.restore
                     [ Main.FileOpened "s1" "web/cart.go" (Just 3), Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) ]
@@ -517,7 +517,7 @@ persistence =
                 Main.encodeModel withBoard
                     |> Decode.decodeValue (Decode.field "file" (Decode.null "closed"))
                     |> Expect.equal (Ok "closed")
-        , test "replaying the opening and the arrival recreates the open panel" <|
+        , test "the opening and the arrival show the open panel" <|
             \_ ->
                 Main.restore
                     [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")) ]
@@ -528,7 +528,7 @@ persistence =
                         [ Query.has [ state "shown" ]
                         , Query.find [ part "text" ] >> Query.has [ text "package cart" ]
                         ]
-        , test "replaying an opening, an arrival and a close leaves no panel" <|
+        , test "an opening, an arrival and a close leave no panel" <|
             \_ ->
                 Main.restore
                     [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")), Main.FileClosed ]
@@ -542,7 +542,7 @@ persistence =
                     |> update Main.EscapePressed
                     |> Main.messages
                     |> List.drop 1
-                    |> Expect.equal [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")), Main.EscapePressed ]
+                    |> Expect.equal [ "FileOpened", "FileLoaded", "EscapePressed" ]
         ]
 
 
@@ -551,59 +551,53 @@ reportPage =
     describe "an image in the report page"
         [ test "only the image still open is carried, and a report restores it" <|
             \_ ->
-                withBoard
-                    |> viewedImage "web/a.png" "AAAA"
-                    |> closeThen (viewedImage "web/b.png" "BBBB")
-                    |> pageOf
+                let
+                    page : Encode.Value
+                    page =
+                        withBoard
+                            |> viewedImage "web/a.png" "AAAA"
+                            |> closeThen (viewedImage "web/b.png" "BBBB")
+                            |> Fixtures.filedPage { x = 0, y = 0 }
+                in
+                ( Encode.encode 0 page, Decode.decodeValue Main.reportDecoder page )
                     |> Expect.all
-                        [ \p -> Expect.equal True (String.contains "BBBB" p.text)
-                        , \p -> Expect.equal False (String.contains "AAAA" p.text)
-                        , \p -> Expect.equal (Just (Piece.FileImage "image/png" "")) (loadedOf "web/a.png" p.messages)
-                        , \p ->
-                            Main.restore p.messages withBoard
-                                |> viewing
-                                |> Query.find [ piece "file-panel" ]
-                                |> Query.find [ part "image" ]
-                                |> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,BBBB") ]
+                        [ Tuple.first >> String.contains "BBBB" >> Expect.equal True
+                        , Tuple.first >> String.contains "AAAA" >> Expect.equal False
+                        , Tuple.second
+                            >> Result.map
+                                (\report ->
+                                    update (Main.ReportLoaded (Ok report)) withBoard
+                                        |> viewing
+                                        |> Query.find [ piece "file-panel" ]
+                                        |> Query.find [ part "image" ]
+                                        |> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,BBBB") ]
+                                )
+                            >> Result.withDefault (Expect.fail "the report did not decode")
                         ]
-        , test "a closed image leaves no data in the page and no panel on restore" <|
+        , test "a closed image leaves no data in the page" <|
             \_ ->
                 withBoard
                     |> viewedImage "web/a.png" "AAAA"
                     |> update Main.FileClosed
-                    |> pageOf
-                    |> Expect.all
-                        [ \p -> Expect.equal False (String.contains "AAAA" p.text)
-                        , \p -> Expect.equal (Just (Piece.FileImage "image/png" "")) (loadedOf "web/a.png" p.messages)
-                        , \p -> Main.restore p.messages withBoard |> viewing |> Query.hasNot [ piece "file-panel" ]
-                        ]
+                    |> pageText
+                    |> String.contains "AAAA"
+                    |> Expect.equal False
         , test "each further closed view of the same image adds under a kilobyte" <|
             \_ ->
                 let
                     sizeAfter : Int -> Int
                     sizeAfter views =
                         List.foldl (\_ m -> viewedClosed (String.repeat 100000 "A") m) withBoard (List.range 1 views)
-                            |> pageOf
-                            |> .text
+                            |> pageText
                             |> String.length
                 in
                 Expect.lessThan (19 * 1024) (sizeAfter 20 - sizeAfter 1)
-        , test "a text file in the history is carried as it was" <|
-            \_ ->
-                opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n")))
-                    |> closeThen (viewedImage "web/b.png" "BBBB")
-                    |> pageOf
-                    |> .messages
-                    |> List.filter ((==) (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n"))))
-                    |> List.length
-                    |> Expect.equal 1
-        , test "a page saved with the stripped image message decodes" <|
-            \_ ->
-                Main.encodeMsg (Main.FileLoaded "s1" "web/a.png" (Ok (Piece.FileImage "image/png" "")))
-                    |> Decode.decodeValue Main.msgDecoder
-                    |> Expect.equal (Ok (Main.FileLoaded "s1" "web/a.png" (Ok (Piece.FileImage "image/png" ""))))
         ]
+
+
+pageText : Main.Model -> String
+pageText =
+    Fixtures.filedPage { x = 0, y = 0 } >> Encode.encode 0
 
 
 viewedImage : String -> String -> Main.Model -> Main.Model
@@ -621,40 +615,6 @@ viewedClosed data m =
 closeThen : (Main.Model -> Main.Model) -> Main.Model -> Main.Model
 closeThen next m =
     update Main.FileClosed m |> next
-
-
-pageOf : Main.Model -> { text : String, messages : List Main.Msg }
-pageOf m =
-    let
-        page : Encode.Value
-        page =
-            Fixtures.filedPage { x = 0, y = 0 } m
-    in
-    { text = Encode.encode 0 page
-    , messages =
-        Decode.decodeValue Main.reportDecoder page
-            |> Result.map .messages
-            |> Result.withDefault []
-    }
-
-
-loadedOf : String -> List Main.Msg -> Maybe Piece.FileContent
-loadedOf path msgs =
-    msgs
-        |> List.filterMap
-            (\msg ->
-                case msg of
-                    Main.FileLoaded _ p (Ok content) ->
-                        if p == path then
-                            Just content
-
-                        else
-                            Nothing
-
-                    _ ->
-                        Nothing
-            )
-        |> List.head
 
 
 linking : Board.Board

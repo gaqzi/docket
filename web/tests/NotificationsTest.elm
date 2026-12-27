@@ -193,11 +193,11 @@ suite =
                 , { name = "docket's refusal", page = apply [ board 1 (Just []), found Nothing, turnedOn, refused "no such name" ] Fixtures.fresh, check = refusalByButton (Just "Not applied: no such name") }
                 ]
             )
-        , test "the history keeps a subscription made or ended without its keys" <|
+        , test "the history a report lists holds no keys of a subscription made or ended" <|
             \_ ->
                 apply [ turnedOn, turnedOff ] Fixtures.fresh
                     |> Main.messages
-                    |> Expect.equal [ Main.PushTurnedOn { device | p256dh = "", auth = "" }, Main.PushTurnedOff { device | p256dh = "", auth = "" } ]
+                    |> Expect.equal [ "PushTurnedOn", "PushTurnedOff" ]
         ]
 
 

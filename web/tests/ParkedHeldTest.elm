@@ -150,13 +150,13 @@ heldCards =
                                 , Query.each (Query.has [ attribute (Html.Attributes.disabled True) ])
                                 ]
                         ]
-        , test "both ends of a press are recorded for a report to replay" <|
+        , test "both ends of a press are listed in a report" <|
             \_ ->
                 modelAfter [ Main.PressStarted, Main.PressEnded ]
                     |> Main.messages
                     |> List.reverse
                     |> List.take 2
-                    |> Expect.equal [ Main.PressEnded, Main.PressStarted ]
+                    |> Expect.equal [ "PressEnded", "PressStarted" ]
         ]
 
 

@@ -469,7 +469,7 @@ writtenFor msg model =
 {-| What the model encodes, the view's state among it, and the history. The
 record is in neither.
 -}
-pageAndHistory : Main.Model -> ( String, List Main.Msg )
+pageAndHistory : Main.Model -> ( String, List String )
 pageAndHistory model =
     ( Encode.encode 0 (Main.encodeModel model), Main.messages model )
 

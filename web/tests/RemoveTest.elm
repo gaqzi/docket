@@ -928,37 +928,7 @@ undoing =
 codecs : Test
 codecs =
     describe "a report"
-        [ describe "round trips the messages of the press and its answers"
-            (List.map
-                (\( name, before, step ) ->
-                    test name <|
-                        \_ ->
-                            start
-                                |> steps before
-                                    (withMsg step
-                                        (\msg _ ->
-                                            Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg)
-                                                |> Expect.equal (Ok msg)
-                                        )
-                                    )
-                )
-                [ ( "Remove", [], Click "s1" "Remove" )
-                , ( "Yes", [ Click "s1" "Remove" ], Click "s1" "Yes" )
-                , ( "No", [ Click "s1" "Remove" ], Click "s1" "No" )
-                ]
-            )
-        , test "round trips a changes reply that says a session was removed" <|
-            \_ ->
-                let
-                    msg : Main.Msg
-                    msg =
-                        removedReply 2 "s1"
-                in
-                Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg)
-                    |> Result.map (\read -> apply [ read ] start)
-                    |> Result.map (stacks "s1" 0)
-                    |> Result.withDefault (Expect.fail "the message does not decode")
-        , describe "keeps the state in its model"
+        [ describe "keeps the state in its model"
             (List.map
                 (\( name, saved, want ) ->
                     test name <|

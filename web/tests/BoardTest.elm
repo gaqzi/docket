@@ -821,7 +821,27 @@ encodeSuite =
                 Board.encode board
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok board)
-        , describe "keeps a scheduler that is on, so the page's saved history round-trips"
+        , test "keeps a listed report's time, text, files and bead" <|
+            \_ ->
+                let
+                    board : Board.Board
+                    board =
+                        { notifications = Nothing, reports = [ { id = "r3", at = Just (Time.millisToPosix 1798296187123), text = "We need a log", files = [ "shot.png", "trace.log" ], bead = "dk-7" } ], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
+        , test "keeps a session's word that it was removed" <|
+            \_ ->
+                let
+                    board : Board.Board
+                    board =
+                        { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = True, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
+        , describe "keeps a scheduler that is on, so the page's saved board round-trips"
             (List.map
                 (\( name, encode ) ->
                     test name <|
@@ -857,7 +877,7 @@ encodeSuite =
                 )
                 [ ( "written by encode", Board.encode ), ( "written by encodeByRef", Board.encodeByRef ) ]
             )
-        , describe "keeps a session's waiting, so the page's saved history round-trips"
+        , describe "keeps a session's waiting, so the page's saved board round-trips"
             (List.map
                 (\( name, encode ) ->
                     test name <|

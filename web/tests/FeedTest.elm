@@ -35,7 +35,6 @@ suite =
         , undoing
         , reports
         , boardJson
-        , messageJson
         ]
 
 
@@ -467,39 +466,24 @@ undoing =
 
 reports : Test
 reports =
-    describe "a report filed on the Feed tab restores there, a marked entry still away"
-        (List.map
-            (\row ->
-                test row.name <|
-                    \_ ->
-                        let
-                            filed : Encode.Value
-                            filed =
-                                pressed
-                                    |> Fixtures.filedPage { x = 0, y = 0 }
-                                    |> row.stored
-                        in
-                        case Decode.decodeValue Main.reportDecoder filed of
-                            Ok report ->
-                                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
-                                    |> Tuple.first
-                                    |> apply [ Main.ReportLoaded (Ok report) ]
-                                    |> viewing
-                                    |> Expect.all
-                                        [ entriesRead [ "Landed the second" ]
-                                        , feedTabReads "Feed (1)"
-                                        , Query.find [ piece "tabs" ]
-                                            >> Query.find [ tag "a", attribute (Html.Attributes.href "/feed") ]
-                                            >> Query.has [ attribute (Html.Attributes.attribute "aria-current" "page") ]
-                                        ]
+    test "a report filed on the Feed tab restores there, a marked entry still away" <|
+        \_ ->
+            case Decode.decodeValue Main.reportDecoder (Fixtures.filedPage { x = 0, y = 0 } pressed) of
+                Ok report ->
+                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                        |> Tuple.first
+                        |> apply [ Main.ReportLoaded (Ok report) ]
+                        |> viewing
+                        |> Expect.all
+                            [ entriesRead [ "Landed the second" ]
+                            , feedTabReads "Feed (1)"
+                            , Query.find [ piece "tabs" ]
+                                >> Query.find [ tag "a", attribute (Html.Attributes.href "/feed") ]
+                                >> Query.has [ attribute (Html.Attributes.attribute "aria-current" "page") ]
+                            ]
 
-                            Err error ->
-                                Expect.fail (Decode.errorToString error)
-            )
-            [ { name = "restored with its page", stored = identity }
-            , { name = "restored by replaying its messages", stored = withoutPage }
-            ]
-        )
+                Err error ->
+                    Expect.fail (Decode.errorToString error)
 
 
 boardJson : Test
@@ -541,32 +525,6 @@ boardJson =
                 ]
             )
         ]
-
-
-messageJson : Test
-messageJson =
-    describe "a message of the feed comes back from its JSON"
-        (List.map
-            (\row ->
-                test row.name <|
-                    \_ ->
-                        case row.msg of
-                            Ok msg ->
-                                Main.encodeMsg msg
-                                    |> Decode.decodeValue Main.msgDecoder
-                                    |> Expect.equal (Ok msg)
-
-                            Err error ->
-                                Expect.fail error
-            )
-            [ { name = "a press on \"Mark read\""
-              , msg = apply [ loaded [ first ], toFeed ] Fixtures.fresh |> pressMsg "Landed the first" |> Result.map Tuple.first
-              }
-            , { name = "a whole board with entries", msg = Ok (loaded [ first ]) }
-            , { name = "a tagged board with entries", msg = Ok (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok (boardWith 1 [ first ]))) }
-            , { name = "a changes reply with entries", msg = Ok (changed [ first ]) }
-            ]
-        )
 
 
 
@@ -741,16 +699,6 @@ entriesRead titles =
             (Query.count (Expect.equal (List.length titles))
                 :: List.indexedMap (\place title -> Query.index place >> Query.has [ text title ]) titles
             )
-
-
-{-| The stored page without its snapshot, as a report that is replayed.
--}
-withoutPage : Encode.Value -> Encode.Value
-withoutPage page =
-    Decode.decodeValue (Decode.keyValuePairs Decode.value) page
-        |> Result.withDefault []
-        |> List.filter (\( name, _ ) -> name /= "model" && name /= "restoreFrom")
-        |> Encode.object
 
 
 ariaLabel : String -> Selector

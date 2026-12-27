@@ -103,7 +103,7 @@ switching =
                 opened "board"
                     |> apply [ toBacklog ]
                     |> Main.messages
-                    |> Expect.equal [ toBacklog ]
+                    |> Expect.equal [ "TabOpened" ]
         , test "a glide measured on the threads is not sent once the backlog shows" <|
             \_ ->
                 typingOnThreads
@@ -579,44 +579,43 @@ pageKeys =
     [ ( "~", "report" ), ( "?", "keys" ), ( "Esc", "close" ) ]
 
 
-{-| Each report is filed after the board last emptied, so its messages hold
-neither the page's start nor a switch of tab.
--}
 reports : Test
 reports =
     describe "a report restores the tab that showed when it was filed"
-        (List.map
-            (\row ->
-                test row.name <|
-                    \_ ->
-                        let
-                            filed : Encode.Value
-                            filed =
-                                opened row.view
-                                    |> apply (row.msgs ++ [ loadedBoard [] ])
-                                    |> Fixtures.filedPage { x = 0, y = 0 }
-                                    |> row.stored
-                        in
-                        case Decode.decodeValue Main.reportDecoder filed of
-                            Ok report ->
-                                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
-                                    |> Tuple.first
-                                    |> apply [ Main.ReportLoaded (Ok report) ]
-                                    |> viewing
-                                    |> currentTab row.current
+        [ describe "from its saved page"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            let
+                                filed : Encode.Value
+                                filed =
+                                    opened row.view
+                                        |> Fixtures.filedPage { x = 0, y = 0 }
+                            in
+                            case Decode.decodeValue Main.reportDecoder filed of
+                                Ok report ->
+                                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                                        |> Tuple.first
+                                        |> apply [ Main.ReportLoaded (Ok report) ]
+                                        |> viewing
+                                        |> currentTab row.current
 
-                            Err error ->
-                                Expect.fail (Decode.errorToString error)
+                                Err error ->
+                                    Expect.fail (Decode.errorToString error)
+                )
+                [ { name = "filed on Work", view = "work", current = "/work" }
+                , { name = "filed on the backlog", view = "backlog", current = "/backlog" }
+                ]
             )
-            [ { name = "filed on Work, restored with its page", view = "work", msgs = [], stored = identity, current = "/work" }
-            , { name = "filed on Work, restored by replaying its messages", view = "work", msgs = [], stored = withoutPage, current = "/work" }
-            , { name = "filed after switching to Work, restored by replaying its messages", view = "board", msgs = [ toWork ], stored = withoutPage, current = "/work" }
-            , { name = "filed on the backlog, restored with its page", view = "backlog", msgs = [], stored = identity, current = "/backlog" }
-            , { name = "filed on the backlog, restored by replaying its messages", view = "backlog", msgs = [], stored = withoutPage, current = "/backlog" }
-            , { name = "filed after switching to the backlog, restored by replaying its messages", view = "board", msgs = [ toBacklog ], stored = withoutPage, current = "/backlog" }
-            , { name = "filed after switching to the threads, restored by replaying its messages", view = "backlog", msgs = [ toThreads ], stored = withoutPage, current = "/" }
-            ]
-        )
+        , test "a report filed on the backlog ends with the last step taken, with none added for the tab" <|
+            \_ ->
+                opened "backlog"
+                    |> apply [ Main.BacklogLabelsTyped "ui" ]
+                    |> Fixtures.filedPage { x = 0, y = 0 }
+                    |> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
+                    |> Expect.equal (Ok [ "BacklogLabelsTyped" ])
+        ]
 
 
 waitingSessions : Test
@@ -649,36 +648,27 @@ waitingSessions =
                         [ Query.has [ tag "details" ]
                         , Query.hasNot [ openAttribute ]
                         ]
-        , describe "a report filed on the backlog with a message opened on the threads restores on the backlog, the message still open on the threads"
-            (List.map
-                (\row ->
-                    test row.name <|
-                        \_ ->
-                            let
-                                filed : Encode.Value
-                                filed =
-                                    messageOpened
-                                        |> apply [ toBacklog ]
-                                        |> Fixtures.filedPage { x = 0, y = 0 }
-                                        |> row.stored
-                            in
-                            case Decode.decodeValue Main.reportDecoder filed of
-                                Ok report ->
-                                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
-                                        |> Tuple.first
-                                        |> apply [ Main.ReportLoaded (Ok report) ]
-                                        |> Expect.all
-                                            [ viewing >> currentTab "/backlog"
-                                            , apply [ toThreads ] >> viewing >> messageIsOpen
-                                            ]
+        , test "a report filed on the backlog with a message opened on the threads restores on the backlog, the message still open on the threads" <|
+            \_ ->
+                let
+                    filed : Encode.Value
+                    filed =
+                        messageOpened
+                            |> apply [ toBacklog ]
+                            |> Fixtures.filedPage { x = 0, y = 0 }
+                in
+                case Decode.decodeValue Main.reportDecoder filed of
+                    Ok report ->
+                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                            |> Tuple.first
+                            |> apply [ Main.ReportLoaded (Ok report) ]
+                            |> Expect.all
+                                [ viewing >> currentTab "/backlog"
+                                , apply [ toThreads ] >> viewing >> messageIsOpen
+                                ]
 
-                                Err error ->
-                                    Expect.fail (Decode.errorToString error)
-                )
-                [ { name = "restored with its page", stored = identity }
-                , { name = "restored by replaying its messages", stored = withoutPage }
-                ]
-            )
+                    Err error ->
+                        Expect.fail (Decode.errorToString error)
         ]
 
 
@@ -1155,16 +1145,6 @@ keydown key shift =
         , ( "repeat", Encode.bool False )
         , ( "target", Encode.object [ ( "tagName", Encode.string "BODY" ), ( "isContentEditable", Encode.bool False ) ] )
         ]
-
-
-{-| The stored page without its snapshot, as a report that is replayed.
--}
-withoutPage : Encode.Value -> Encode.Value
-withoutPage page =
-    Decode.decodeValue (Decode.keyValuePairs Decode.value) page
-        |> Result.withDefault []
-        |> List.filter (\( name, _ ) -> name /= "model" && name /= "restoreFrom")
-        |> Encode.object
 
 
 piece : String -> Selector

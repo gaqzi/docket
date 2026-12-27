@@ -1142,7 +1142,7 @@ suite =
                 )
                 [ { name = "the first reply", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
                 , { name = "a later reply of an unchanged board moves it on", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.BoardUnchanged, Main.ReplyTimed (at (10 * 60 + 20)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 20 min worked · 25 min waiting on you · no estimate until the next story is done" }
-                , { name = "a tick with no reply does not", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.Tick (at (10 * 60 + 30)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "a tick with no reply does not", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.Tick ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
                 ]
             )
         , test "clicking a unit's line sends UnitToggled with its project and unit" <|
@@ -1732,14 +1732,14 @@ suite =
                 \_ ->
                     Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         model
             , test "once a board loaded with a tag, Started, Tick and a change's reply all send it" <|
                 \_ ->
                     Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\""), Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         withTaggedBoard
@@ -1747,13 +1747,13 @@ suite =
                 \_ ->
                     Main.update (Main.BoardLoaded (Just "\"t2\"") (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] })) withTaggedBoard
                         |> Tuple.first
-                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
+                        |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"t2\"") ]
             , test "a board loaded without a tag clears it" <|
                 \_ ->
                     Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] })) withTaggedBoard
                         |> Tuple.first
-                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
+                        |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 Nothing ]
             , test "a failed board request leaves the board and its tag as they were" <|
                 \_ ->
@@ -1765,7 +1765,7 @@ suite =
                     in
                     Expect.all
                         [ \m -> m.board |> Expect.equal withTaggedBoard.board
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         failed
             , test "BoardUnchanged changes nothing, makes no request and keeps the tag" <|
@@ -1779,7 +1779,7 @@ suite =
                     Expect.all
                         [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
                         , \m -> Main.requestsFor m Main.BoardUnchanged |> Expect.equal []
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         unchanged
             ]
@@ -1821,7 +1821,7 @@ suite =
                                 |> Tuple.first
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\""), Api.backlogRequest "page-1" ]
-                                    , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     ]
                    , test "it makes no request of its own" <|
@@ -1834,7 +1834,7 @@ suite =
                                 |> Tuple.first
                                 |> Expect.all
                                     [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
-                                    , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                                    , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                                     ]
                    ]
             )
@@ -1890,7 +1890,7 @@ suite =
                     |> Expect.equal ( Nothing, Nothing, Dict.fromList [ ( "c2", "another answer" ) ] )
         , test "a poll tick makes the board request with the page id" <|
             \_ ->
-                Main.requestsFor model (Main.Tick (Time.millisToPosix 0))
+                Main.requestsFor model Main.Tick
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
@@ -2142,21 +2142,11 @@ suite =
                         |> Decode.decodeValue Main.modelDecoder
                         |> Result.map keyListOf
                         |> Expect.equal (Ok (Ok False))
-            , test "the messages survive restore, so a report snapshot shows the open list" <|
-                \_ ->
-                    let
-                        live : Main.Model
-                        live =
-                            appliedTo [ Main.KeyListToggled ]
-                    in
-                    Main.restore (Main.messages live) withBoard
-                        |> Main.encodeModel
-                        |> Expect.equal (Main.encodeModel live)
             , test "update records KeyListToggled and KeyListClosed in order" <|
                 \_ ->
                     appliedTo2 [ Main.KeyListToggled, Main.KeyListClosed ] model
                         |> Main.messages
-                        |> Expect.equal [ Main.KeyListToggled, Main.KeyListClosed ]
+                        |> Expect.equal [ "KeyListToggled", "KeyListClosed" ]
             , describe "one Escape closes one thing: the key list, then the bead, then the report box"
                 (List.map
                     (\row ->
@@ -2282,7 +2272,7 @@ suite =
                             , Query.index 7 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                             , Query.index 7 >> Event.simulate Event.click >> Event.expect (Main.AnswerPressed "c1" "o8")
                             ]
-            , test "restoring a DetailsKeyed message opens the card's details, as a report replay does" <|
+            , test "folding a DetailsKeyed message into a fresh page opens the card's details" <|
                 \_ ->
                     Main.restore [ Main.DetailsKeyed "c1" ] withDetail
                         |> detailsOf
@@ -2570,7 +2560,7 @@ suite =
                     )
                     [ { name = "a phone restoring a computer's page is still a phone", here = True, saved = Just model }
                     , { name = "a computer restoring a phone's page is still a computer", here = False, saved = Just Fixtures.phone }
-                    , { name = "a phone replaying a report with no saved page is still a phone", here = True, saved = Nothing }
+                    , { name = "a phone opening a report with no saved page is still a phone", here = True, saved = Nothing }
                     ]
                 )
             ]

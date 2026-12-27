@@ -254,8 +254,8 @@ opening =
                 in
                 case toggle True "Fix fonts" "last-prompt" model of
                     Ok msg ->
-                        ( Main.requestsFor model msg, Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg) )
-                            |> Expect.equal ( [], Ok msg )
+                        ( Main.requestsFor model msg, Main.messages (apply [ msg ] model) |> List.reverse |> List.head )
+                            |> Expect.equal ( [], Just "LastMessageToggled" )
 
                     Err why ->
                         Expect.fail why

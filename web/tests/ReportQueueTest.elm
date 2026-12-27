@@ -293,10 +293,6 @@ replies =
             \_ ->
                 apply (fileWith "too big" [] ++ answered first (Outbox.Refused "attachments over 32 MiB")) Fixtures.fresh
                     |> entriesShow [ ( "too big", "Not filed: attachments over 32 MiB" ) ]
-        , test "a reply with no id, from a report recorded before ids, is the oldest entry's" <|
-            \_ ->
-                apply (fileWith "one" [] ++ fileWith "two" [] ++ [ replied "" (Outbox.Filed "r25") ]) Fixtures.fresh
-                    |> entriesShow [ ( "two", "Sending…" ) ]
         ]
 
 

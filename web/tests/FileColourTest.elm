@@ -191,11 +191,6 @@ reports =
                 Main.encodeModel (loaded (FileColoured source sourceTokens))
                     |> Encode.encode 0
                     |> Expect.equal (Encode.encode 0 (Main.encodeModel (loaded (FileShown source))))
-        , test "the recorded arrival is encoded as a plain file's is" <|
-            \_ ->
-                Main.encodeMsg (arrival (FileColoured source sourceTokens))
-                    |> Encode.encode 0
-                    |> Expect.equal (Encode.encode 0 (Main.encodeMsg (arrival (FileShown source))))
         , test "a model decoded from the report shows the file plain with the same text" <|
             \_ ->
                 Main.encodeModel (loaded (FileColoured source sourceTokens))

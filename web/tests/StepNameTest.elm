@@ -1,0 +1,164 @@
+module StepNameTest exposing (suite)
+
+{-| The name a report lists for each step of the page.
+-}
+
+import Browser.Events
+import ConnectionRecord
+import Expect
+import Fixtures
+import Main
+import Outbox
+import Sync
+import Test exposing (Test, describe, test)
+import Time
+
+
+suite : Test
+suite =
+    describe "stepName"
+        [ describe "names each message after itself"
+            (List.map named
+                [ ( Main.Started, "Started" )
+                , ( Main.BoardLoaded Nothing (Ok Fixtures.board), "BoardLoaded" )
+                , ( Main.BoardChanged Nothing Fixtures.board, "BoardChanged" )
+                , ( Main.BoardUnchanged, "BoardUnchanged" )
+                , ( Main.AnswerPressed "c1" "8080", "AnswerPressed" )
+                , ( Main.LaterPressed "c1", "LaterPressed" )
+                , ( Main.TypedChanged "c1" "maybe 80", "TypedChanged" )
+                , ( Main.TypedUsed "c1", "TypedUsed" )
+                , ( Main.TypedKeyed "c1", "TypedKeyed" )
+                , ( Main.SendPressed "s1", "SendPressed" )
+                , ( Main.SendKeyed "s1", "SendKeyed" )
+                , ( Main.ClosePressed "s1", "ClosePressed" )
+                , ( Main.SuccessorPressed "s2", "SuccessorPressed" )
+                , ( Main.RemovePressed "s1", "RemovePressed" )
+                , ( Main.RemoveConfirmed "s1", "RemoveConfirmed" )
+                , ( Main.RemoveDeclined, "RemoveDeclined" )
+                , ( Main.Tick, "Tick" )
+                , ( Main.BacklogTick, "BacklogTick" )
+                , ( Main.BacklogLoaded (Err "no"), "BacklogLoaded" )
+                , ( Main.BeadFocused bead, "BeadFocused" )
+                , ( Main.BeadMoved bead, "BeadMoved" )
+                , ( Main.ChoicesOpened bead, "ChoicesOpened" )
+                , ( Main.ChoicesClosed, "ChoicesClosed" )
+                , ( Main.PriorityChosen bead 1, "PriorityChosen" )
+                , ( Main.TabOpened "backlog", "TabOpened" )
+                , ( Main.ClockRead 60, "ClockRead" )
+                , ( Main.ReplyTimed (Time.millisToPosix 1), "ReplyTimed" )
+                , ( Main.DetailToggled "c1" "Today" True, "DetailToggled" )
+                , ( Main.BriefingToggled "s1" "shop-42" True, "BriefingToggled" )
+                , ( Main.WaitingToggled "s1" True, "WaitingToggled" )
+                , ( Main.LastMessageToggled "s1" "last-prompt" True, "LastMessageToggled" )
+                , ( Main.UnitToggled "docket" "dk-9", "UnitToggled" )
+                , ( Main.ProjectToggled "docket", "ProjectToggled" )
+                , ( Main.WorkSessionPressed "alpha" "S1", "WorkSessionPressed" )
+                , ( Main.BacklogProjectToggled "/w/alpha", "BacklogProjectToggled" )
+                , ( Main.BacklogLabelsTyped "area", "BacklogLabelsTyped" )
+                , ( Main.MessagePressed "s1" "shop", "MessagePressed" )
+                , ( Main.MessageTyped "s1" "go", "MessageTyped" )
+                , ( Main.MessageSubmitted "s1", "MessageSubmitted" )
+                , ( Main.MessageCancelled "s1", "MessageCancelled" )
+                , ( Main.MessagesDismissed "s1", "MessagesDismissed" )
+                , ( Main.EntryReadPressed "f1", "EntryReadPressed" )
+                , ( Main.RefusedMessageDismissed "page-1:1", "RefusedMessageDismissed" )
+                , ( Main.RenamePressed "s1" "shop", "RenamePressed" )
+                , ( Main.RenameTyped "Beads", "RenameTyped" )
+                , ( Main.RenameSubmitted, "RenameSubmitted" )
+                , ( Main.RenameCancelled, "RenameCancelled" )
+                , ( Main.CardFocused "c2", "CardFocused" )
+                , ( Main.CardMoved "c2", "CardMoved" )
+                , ( Main.GlideMeasured "c2" Nothing, "GlideMeasured" )
+                , ( Main.OptionKeyed "c1" "9090", "OptionKeyed" )
+                , ( Main.ParkKeyed "c1", "ParkKeyed" )
+                , ( Main.UndoKeyed, "UndoKeyed" )
+                , ( Main.ChangeReplied "page-1:1" Sync.Failed, "ChangeReplied" )
+                , ( Main.RetryTicked, "RetryTicked" )
+                , ( Main.DetailsKeyed "c1", "DetailsKeyed" )
+                , ( Main.OptionDetailsKeyed "c1" "7070", "OptionDetailsKeyed" )
+                , ( Main.TypeKeyed "c1", "TypeKeyed" )
+                , ( Main.TypingLeft "c1", "TypingLeft" )
+                , ( Main.ChipPressed "c1", "ChipPressed" )
+                , ( Main.FieldFocused "c1", "FieldFocused" )
+                , ( Main.FieldBlurred "c1", "FieldBlurred" )
+                , ( Main.ReportOpened, "ReportOpened" )
+                , ( Main.ReportClosed, "ReportClosed" )
+                , ( Main.ReportTyped "small", "ReportTyped" )
+                , ( Main.ShiftPressed "c1", "ShiftPressed" )
+                , ( Main.ShiftReleased "report", "ShiftReleased" )
+                , ( Main.ReportFilesPicked [], "ReportFilesPicked" )
+                , ( Main.ReportSubmitted, "ReportSubmitted" )
+                , ( Main.ReportScrolled { x = 0, y = 0 }, "ReportScrolled" )
+                , ( Main.ReportReplied "page-1:r1" Outbox.Failed, "ReportReplied" )
+                , ( Main.ReportsListed [], "ReportsListed" )
+                , ( Main.ReportRead "page-1:r1" Outbox.Gone, "ReportRead" )
+                , ( Main.ReportPutBack "page-1:r1", "ReportPutBack" )
+                , ( Main.ReportDiscarded "page-1:r1", "ReportDiscarded" )
+                , ( Main.ReportLoaded (Err "No report r1"), "ReportLoaded" )
+                , ( Main.BeadOpened "bl-3.1" "/work/blog", "BeadOpened" )
+                , ( Main.BeadLoaded "sh-99" (Err "no"), "BeadLoaded" )
+                , ( Main.EarlierPressed "c2" "c1", "EarlierPressed" )
+                , ( Main.EarlierLoaded "c2" (Err "no"), "EarlierLoaded" )
+                , ( Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }, "BeadHovered" )
+                , ( Main.BeadHoverEnded, "BeadHoverEnded" )
+                , ( Main.BeadTitled "sh-99" (Err "no"), "BeadTitled" )
+                , ( Main.BeadClosed, "BeadClosed" )
+                , ( Main.KeyListToggled, "KeyListToggled" )
+                , ( Main.KeyListClosed, "KeyListClosed" )
+                , ( Main.ReportListToggled, "ReportListToggled" )
+                , ( Main.ReportListClosed, "ReportListClosed" )
+                , ( Main.FileOpened "s1" "web/cart.go" Nothing, "FileOpened" )
+                , ( Main.FileLoaded "s1" "web/cart.go" (Err "no"), "FileLoaded" )
+                , ( Main.FileClosed, "FileClosed" )
+                , ( Main.EscapePressed, "EscapePressed" )
+                , ( Main.LostThreadEscapable "c1", "LostThreadEscapable" )
+                , ( Main.LostThreadClosed, "LostThreadClosed" )
+                , ( Main.ReportDraggedOver, "ReportDraggedOver" )
+                , ( Main.PressStarted, "PressStarted" )
+                , ( Main.PressEnded, "PressEnded" )
+                , ( Main.NotifyPressed, "NotifyPressed" )
+                , ( Main.SchedulerPressed True, "SchedulerPressed" )
+                , ( Main.PushFound Nothing, "PushFound" )
+                , ( Main.PushTurnedOn device, "PushTurnedOn" )
+                , ( Main.PushTurnedOff device, "PushTurnedOff" )
+                , ( Main.ReloadPressed, "ReloadPressed" )
+                , ( Main.VisibilityChanged Browser.Events.Visible, "VisibilityChanged" )
+                , ( Main.StartOpened, "StartOpened" )
+                , ( Main.StartClosed, "StartClosed" )
+                , ( Main.ProjectsLoaded (Ok [ "docket" ]), "ProjectsLoaded" )
+                , ( Main.StartProjectPicked "docket", "StartProjectPicked" )
+                , ( Main.StartModePicked "auto", "StartModePicked" )
+                , ( Main.StartPromptTyped "fix", "StartPromptTyped" )
+                , ( Main.StartSubmitted, "StartSubmitted" )
+                , ( Main.BeadTicked bead, "BeadTicked" )
+                , ( Main.SelectionStartPressed, "SelectionStartPressed" )
+                , ( Main.ConnectionTested 1 ConnectionRecord.WorkerAnswered, "ConnectionTested" )
+                , ( Main.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1 }, "PageEventSeen" )
+                , ( Main.NoOp, "NoOp" )
+                ]
+            )
+        , test "a reply that names the page served is named as the reply" <|
+            \_ ->
+                Main.stepName (Main.PageServed "build-2" Main.BoardUnchanged)
+                    |> Expect.equal "BoardUnchanged"
+        , test "a timed reply is named as the reply" <|
+            \_ ->
+                Main.stepName (Main.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } Main.BoardUnchanged)
+                    |> Expect.equal "BoardUnchanged"
+        ]
+
+
+named : ( Main.Msg, String ) -> Test
+named ( msg, name ) =
+    test name <|
+        \_ -> Main.stepName msg |> Expect.equal name
+
+
+bead : { project : String, id : String }
+bead =
+    { project = "/w/alpha", id = "al-1" }
+
+
+device : { endpoint : String, p256dh : String, auth : String }
+device =
+    { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" }

@@ -377,29 +377,13 @@ suite =
                             , syncLine (Just "No connection: 1 change waits to send. Retrying in 1 s.")
                             , requestsAlong (List.repeat 12 Main.RetryTicked) >> List.concat >> Expect.equal []
                             ]
-            , test "of replayed messages is shown as saved and triggers nothing" <|
-                \_ ->
-                    replayed Nothing [ pick "c1" ]
-                        |> Expect.all
-                            [ cardShows "c1" "answered, picked" 1
-                            , syncLine (Just "Sending 1 change…")
-                            , requestsAlong (List.repeat 12 Main.RetryTicked) >> List.concat >> Expect.equal []
-                            ]
             , describe "is never sent: the owner's first change discards it and acts as on a fresh page"
                 (List.map firstChangeRow
                     [ { name = "a pick on a saved model", page = restored, msg = pick "c2", want = [ answer 1 "c2" "8080" ], line = Just "Sending 1 change…" }
-                    , { name = "a pick on replayed messages", page = replayed Nothing [ pick "c1" ], msg = pick "c2", want = [ answer 1 "c2" "8080" ], line = Just "Sending 1 change…" }
                     , { name = "Later on a saved model", page = restored, msg = Main.LaterPressed "c2", want = [ Api.laterRequest "page-1" "page-1:1" "c2" ], line = Just "Sending 1 change…" }
                     , { name = "Undo on a saved model, with none on the board", page = restored, msg = Main.UndoKeyed, want = [], line = Nothing }
-                    , { name = "Undo on replayed messages, with none on the board", page = replayed Nothing [ pick "c1" ], msg = Main.UndoKeyed, want = [], line = Nothing }
                     , { name = "Undo on a saved model, with one on the board"
                       , page = savedModel [ pick "c1" ] elsewhere
-                      , msg = Main.UndoKeyed
-                      , want = [ Api.undoRequest "page-1" "page-1:1" "c3" ]
-                      , line = Just "Sending 1 change…"
-                      }
-                    , { name = "Undo on replayed messages, with one on the board"
-                      , page = replayed (Just "c3") [ pick "c1" ]
                       , msg = Main.UndoKeyed
                       , want = [ Api.undoRequest "page-1" "page-1:1" "c3" ]
                       , line = Just "Sending 1 change…"
@@ -429,14 +413,6 @@ suite =
                         |> Expect.all
                             [ sendShows (sending "Sending 2 answers…")
                             , unsentText "c1" (Just "Sending")
-                            , requestsAlong (List.repeat 12 Main.RetryTicked) >> List.concat >> Expect.equal []
-                            ]
-            , test "of replayed messages shows a Send as sending and never sends it" <|
-                \_ ->
-                    replayed Nothing [ send ]
-                        |> Expect.all
-                            [ sendShows (sending "Sending 1 answer…")
-                            , unsentText "c3" (Just "Sending")
                             , requestsAlong (List.repeat 12 Main.RetryTicked) >> List.concat >> Expect.equal []
                             ]
             , test "shows a saved send refusal" <|
@@ -1551,19 +1527,6 @@ restored =
 savedModel : List Main.Msg -> Main.Model -> Main.Model
 savedModel msgs base =
     restoring { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply msgs { base | page = "page-0" }) }
-
-
-{-| A page that restored a report without a model: a board with this undo card,
-then these messages.
--}
-replayed : Maybe String -> List Main.Msg -> Main.Model
-replayed undo msgs =
-    let
-        loaded : Main.Msg
-        loaded =
-            Main.BoardLoaded Nothing (Ok (boardOf 1 undo [ open "c1", open "c2", answered "c3" "9090" ]))
-    in
-    restoring { messages = loaded :: msgs, scroll = { x = 0, y = 0 }, model = Nothing }
 
 
 restoring : Main.Report -> Main.Model

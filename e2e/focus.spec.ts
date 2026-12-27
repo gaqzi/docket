@@ -22,9 +22,9 @@
 // its clicks send and how a press holds it are tested in
 // web/tests/AnsweredControlsTest.elm. The light scheme's values and the focused
 // rules' variables are tested in internal/server/styleguide_test.go. Typing in
-// a card's field is a step in e2e/keyboard.spec.ts. Replaying the focus
-// messages from a report is tested in web/tests/ReporterTest.elm, and
-// restoring a filed report's focus end to end in e2e/reporter.spec.ts.
+// a card's field is a step in e2e/keyboard.spec.ts. Drawing a report's saved
+// focus is tested in web/tests/ReporterTest.elm, and restoring a filed report's
+// focus end to end in e2e/reporter.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";

@@ -63,7 +63,7 @@ suite =
                 Decode.decodeString Bead.decoder """{"id":"sh-1","status":"open"}"""
                     |> Result.toMaybe
                     |> Expect.equal Nothing
-        , test "an encoded bead decodes to the same bead, its labels in the same order" <|
+        , test "an encoded bead decodes to the same bead, every field kept and its labels in the same order" <|
             \_ ->
                 let
                     bead : Bead.Bead
@@ -71,10 +71,10 @@ suite =
                         { id = "sh-12"
                         , title = "Ship the cart"
                         , status = "open"
-                        , description = Nothing
-                        , design = Nothing
-                        , acceptanceCriteria = Nothing
-                        , notes = Nothing
+                        , description = Just "Carts are kept a day."
+                        , design = Just "Use a cookie."
+                        , acceptanceCriteria = Just "Cart survives a reload."
+                        , notes = Just "Asked on Monday."
                         , labels = [ "triage", "area:cart", "ready:dispatch" ]
                         }
                 in

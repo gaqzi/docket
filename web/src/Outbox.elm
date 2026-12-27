@@ -1,4 +1,4 @@
-module Outbox exposing (Attachment, Queue, ReadResult(..), Record(..), Reply(..), Stored, counting, decoder, discard, discardRestored, empty, encode, encodeStored, entries, file, listed, putBack, read, reply, restored, storedDecoder, tick)
+module Outbox exposing (Attachment, Queue, ReadResult(..), Record(..), Reply(..), Stored, counting, decoder, discard, discardRestored, empty, encode, entries, file, listed, putBack, read, reply, restored, storedDecoder, tick)
 
 {-| The reports filed and not yet confirmed: sent one at a time, oldest first,
 each until docket files it or refuses it. The queue holds each report's id, text
@@ -218,21 +218,11 @@ attempt entry found queue =
             upload AsStored found.page
 
 
-{-| Takes docket's answer for a report; a blank id, from a reply recorded before
-reports had ids, is the oldest one's.
+{-| Takes docket's answer for a report.
 -}
 reply : String -> Reply -> Queue -> ( Queue, List Encode.Value )
 reply named answer (Queue queue) =
-    let
-        entry : Maybe Entry
-        entry =
-            if named == "" then
-                List.head queue.entries
-
-            else
-                find named queue.entries
-    in
-    case ( queue.paused, entry ) of
+    case ( queue.paused, find named queue.entries ) of
         ( False, Just { id, form } ) ->
             let
                 answered : { made : Int, entries : List Entry, out : Maybe String, wait : Maybe Int, failures : Int, paused : Bool }
@@ -432,15 +422,6 @@ readOp id =
 removeOp : String -> Encode.Value
 removeOp id =
     Encode.object [ ( "remove", Encode.string id ) ]
-
-
-encodeStored : Stored -> Encode.Value
-encodeStored stored =
-    Encode.object
-        [ ( "id", Encode.string stored.id )
-        , ( "text", Encode.string stored.text )
-        , ( "files", Encode.list Encode.string stored.files )
-        ]
 
 
 storedDecoder : Decoder Stored

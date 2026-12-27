@@ -14,14 +14,15 @@
 // Its cases are tested in:
 // - web/tests/ReporterTest.elm: which keys open the box (the key left of 1
 //   typing § among them) and that they do nothing in a field; that the history
-//   holds no Tick or BoardUnchanged and a 304 is BoardUnchanged; a report
-//   whose BoardLoaded has no tag field; a project folded while every card was
-//   sent.
+//   holds no Tick or BoardUnchanged and a 304 is BoardUnchanged; which steps
+//   are listed, typing as one, and the newest 500 kept; a report too old to
+//   open; a project folded while every card was sent.
 // - web/tests/ReportQueueTest.elm: a refused report staying listed with the
 //   server's text, and the rest of the queue of unsent reports
 //   (report-queue.spec.ts is its browser test).
-// - web/tests/ReportSizeTest.elm: which messages a report keeps within its
-//   budget, the cut to the last empty board among them.
+// - web/tests/ReportSizeTest.elm: the form of an upload that names cards by
+//   reference, and reading a report's page.
+// - web/tests/StepNameTest.elm: the name of each step.
 // - web/tests/ApiTest.elm: a refused filing is the server's error text.
 // - internal/server/report_refs_test.go: what is stored for each card named by
 //   reference, the uploads refused with 409, and a resent report.
@@ -292,29 +293,13 @@ test("a report keeps what was on screen and its folder restores the page", async
   expect(kept.model.page, "the model holds the page id").toBe([...pageIds][0]);
   expect(kept.model.typed.c1).toBe("maybe 80");
   expect(kept.model.open).toEqual([{ card: "c1", title: "Today" }]);
-  const types = kept.messages.map(
-    (m: { type: string; card?: string; text?: string }) =>
-      m.type === "TypedChanged" || m.type === "DetailToggled"
-        ? `${m.type}`
-        : "",
-  );
-  const toggled = kept.messages.findIndex(
-    (m: { type: string }) => m.type === "DetailToggled",
-  );
-  const typed = kept.messages.findIndex(
-    (m: { type: string }) => m.type === "TypedChanged",
-  );
-  expect(kept.messages[toggled], "the detail toggle is kept").toEqual({
-    type: "DetailToggled",
-    card: "c1",
-    title: "Today",
-    open: true,
-  });
-  expect(kept.messages[typed], "the typed text is kept").toEqual({
-    type: "TypedChanged",
-    card: "c1",
-    text: "maybe 80",
-  });
+  const types: string[] = kept.messages.map((m: { type: string }) => m.type);
+  const toggled = types.indexOf("DetailToggled");
+  const typed = types.indexOf("TypedChanged");
+  expect(
+    kept.messages,
+    "each message holds its step's name and nothing else",
+  ).toEqual(types.map((type) => ({ type })));
   expect(
     toggled >= 0 && toggled < typed,
     `the detail comes before the typing in ${JSON.stringify(types)}`,

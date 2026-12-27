@@ -110,7 +110,7 @@ suite =
             \_ ->
                 offering
                     |> (\model -> ( model.board, Main.messages model ))
-                    |> Expect.equal ( Fixtures.board, [ loaded ] )
+                    |> Expect.equal ( Fixtures.board, [ "BoardLoaded" ] )
         , test "an unchanged board naming a page is not recorded" <|
             \_ ->
                 apply [ Main.PageServed "build-2" Main.BoardUnchanged ] Fixtures.fresh

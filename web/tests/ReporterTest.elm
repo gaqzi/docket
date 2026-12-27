@@ -308,20 +308,34 @@ suite =
                 \_ -> keyIn focusedBoard (keyJsonCode "§" "Backquote" "BODY" False noMods) |> Expect.equal (Ok Main.ReportOpened)
             ]
         , describe "messages" (List.map historyRow historyRows)
-        , describe "restore"
-            [ test "a live page that focused a card and typed in its field restores to the same focus and typing" <|
+        , describe "the steps a filed report lists"
+            [ test "500 steps are all listed, oldest first" <|
                 \_ ->
-                    let
-                        live : Main.Model
-                        live =
-                            withTypedAndDetail
-                                |> update (Main.CardFocused "c1")
-                                |> update (Main.FieldFocused "c1")
-                    in
-                    Main.restore (Main.messages live) fresh
-                        |> Main.encodeModel
-                        |> Expect.equal (Main.encodeModel live)
-            , test "a live page that left the field restores to focused without typing" <|
+                    List.foldl update fresh (Main.ReportOpened :: List.repeat 498 Main.Started ++ [ Main.NoOp ])
+                        |> listed
+                        |> Expect.equal (Ok ("ReportOpened" :: List.repeat 498 "Started" ++ [ "NoOp" ]))
+            , test "of 501 steps the newest 500 are listed" <|
+                \_ ->
+                    List.foldl update fresh (Main.ReportOpened :: Main.ReportClosed :: List.repeat 498 Main.Started ++ [ Main.NoOp ])
+                        |> listed
+                        |> Expect.equal (Ok ("ReportClosed" :: List.repeat 498 "Started" ++ [ "NoOp" ]))
+            , test "a report filed from an opened one lists the names that one held, then the steps since" <|
+                \_ ->
+                    restoring
+                        |> update (Main.ReportLoaded (Ok { messages = [ "ReportOpened", "ReportTyped" ], scroll = { x = 0, y = 0 }, model = Just fresh }))
+                        |> update (typed 1)
+                        |> listed
+                        |> Expect.equal (Ok [ "ReportOpened", "ReportTyped", "ReportLoaded", "TypedChanged" ])
+            , test "the names an opened report held count towards the 500" <|
+                \_ ->
+                    restoring
+                        |> update (Main.ReportLoaded (Ok { messages = "ReportOpened" :: "ReportClosed" :: List.repeat 497 "Started" ++ [ "NoOp" ], scroll = { x = 0, y = 0 }, model = Just fresh }))
+                        |> update (typed 1)
+                        |> listed
+                        |> Expect.equal (Ok (List.repeat 497 "Started" ++ [ "NoOp", "ReportLoaded", "TypedChanged" ]))
+            ]
+        , describe "restore"
+            [ test "a saved page that left the field opens with the card focused and not typing" <|
                 \_ ->
                     let
                         live : Main.Model
@@ -330,35 +344,12 @@ suite =
                                 |> update (Main.FieldFocused "c1")
                                 |> update (Main.FieldBlurred "c1")
                     in
-                    Main.restore (Main.messages live) fresh
+                    update (Main.ReportLoaded (reportOf live)) restoring
                         |> Expect.all
-                            [ Main.encodeModel >> Expect.equal (Main.encodeModel live)
+                            [ .typing >> Expect.equal Nothing
                             , viewing >> Query.find [ id "card-c1" ] >> Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
                             ]
-            , test "loading a report replays the focus messages" <|
-                \_ ->
-                    update
-                        (Main.ReportLoaded
-                            (Ok
-                                { messages =
-                                    [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
-                                    , Main.CardFocused "c1"
-                                    ]
-                                , scroll = { x = 0, y = 0 }
-                                , model = Nothing
-                                }
-                            )
-                        )
-                        restoring
-                        |> viewing
-                        |> Query.find [ id "card-c1" ]
-                        |> Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
-            , test "folding the live messages into a fresh page gives the live model's encoding" <|
-                \_ ->
-                    Main.restore (Main.messages withTypedAndDetail) fresh
-                        |> Main.encodeModel
-                        |> Expect.equal (Main.encodeModel withTypedAndDetail)
-            , test "a live page that opened, typed in and closed the reporter restores to the same encoding" <|
+            , test "a report filed with the report box open and typed in opens with the box closed, the detail open and the text typed" <|
                 \_ ->
                     let
                         live : Main.Model
@@ -366,19 +357,64 @@ suite =
                             withTypedAndDetail
                                 |> update Main.ReportOpened
                                 |> update (Main.ReportTyped "too small")
-                                |> update Main.ReportClosed
                     in
-                    Main.restore (Main.messages live) fresh
-                        |> Main.encodeModel
-                        |> Expect.equal (Main.encodeModel live)
-            , test "the restored page shows the detail open and the typed text" <|
-                \_ ->
-                    Main.restore (Main.messages withTypedAndDetail) fresh
+                    update (Main.ReportLoaded (reportOf live)) restoring
                         |> viewing
                         |> Expect.all
-                            [ Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            [ Query.hasNot [ id "report-box" ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
+            , test "a report from before this change opens from its saved state, its messages not run again" <|
+                \_ ->
+                    let
+                        saved : Main.Model
+                        saved =
+                            update (Main.TypedChanged "c1" "Ledger") withTypedAndDetail
+
+                        body : String
+                        body =
+                            Encode.encode 0
+                                (Encode.object
+                                    [ ( "restoreFrom", Encode.string "model" )
+                                    , ( "model", Main.encodeModel saved )
+                                    , ( "messages", Encode.list identity [ oldTyped "stale" ] )
+                                    , ( "scroll", Encode.object [ ( "x", Encode.float 0 ), ( "y", Encode.float 0 ) ] )
+                                    ]
+                                )
+                    in
+                    update (Main.ReportLoaded (Main.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
+                        |> viewing
+                        |> Expect.all
+                            [ Query.hasNot [ id "report-notice" ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Ledger") ]
+                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            ]
+            ]
+        , describe "a report with no saved state"
+            [ test "says it is too old to open" <|
+                \_ ->
+                    update (Main.ReportLoaded tooOld) restoring
+                        |> viewing
+                        |> Query.find [ id "report-notice" ]
+                        |> Query.has [ exactText "This report is too old to open in this docket." ]
+            , test "draws nothing from its messages" <|
+                \_ ->
+                    update (Main.ReportLoaded tooOld) restoring
+                        |> viewing
+                        |> Query.hasNot [ id "card-c1" ]
+            , test "polls for the present board" <|
+                \_ ->
+                    update (Main.ReportLoaded tooOld) restoring
+                        |> (\m -> Main.requestsFor m Main.Tick)
+                        |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+            , test "shows the present board once it arrives" <|
+                \_ ->
+                    restoring
+                        |> update (Main.ReportLoaded tooOld)
+                        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+                        |> viewing
+                        |> Query.has [ id "card-c1" ]
             ]
         , describe "encodeModel"
             [ test "holds the page id, the board, the typed texts and the open details" <|
@@ -427,8 +463,8 @@ suite =
                                 |> update (Main.OptionDetailsKeyed "c1" "9090")
                     in
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
-                        |> Result.map Main.encodeModel
-                        |> Expect.equal (Ok (Main.encodeModel live))
+                        |> Result.map (Main.encodeModel >> Encode.encode 0)
+                        |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel live)))
             , test "the decoded model shows the option details box" <|
                 \_ ->
                     withTypedAndDetail
@@ -440,8 +476,8 @@ suite =
             , test "modelDecoder reads back what encodeModel wrote" <|
                 \_ ->
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel withTypedAndDetail)
-                        |> Result.map Main.encodeModel
-                        |> Expect.equal (Ok (Main.encodeModel withTypedAndDetail))
+                        |> Result.map (Main.encodeModel >> Encode.encode 0)
+                        |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel withTypedAndDetail)))
             , test "holds the focused and typing card ids" <|
                 \_ ->
                     withTypedAndDetail
@@ -461,36 +497,29 @@ suite =
                                 |> update (Main.FieldFocused "c1")
                     in
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
-                        |> Result.map Main.encodeModel
-                        |> Expect.equal (Ok (Main.encodeModel live))
+                        |> Result.map (Main.encodeModel >> Encode.encode 0)
+                        |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel live)))
             , test "leaves out the reporter's state" <|
                 \_ ->
                     update Main.ReportOpened withTypedAndDetail
                         |> update (Main.ReportTyped "too small")
                         |> Main.encodeModel
-                        |> Expect.equal (Main.encodeModel withTypedAndDetail)
+                        |> Encode.encode 0
+                        |> Expect.equal (Encode.encode 0 (Main.encodeModel withTypedAndDetail))
             , test "leaves out the message history" <|
                 \_ ->
-                    update (Main.Tick (Time.millisToPosix 5)) withTypedAndDetail
+                    update Main.Tick withTypedAndDetail
                         |> Main.encodeModel
-                        |> Expect.equal (Main.encodeModel withTypedAndDetail)
+                        |> Encode.encode 0
+                        |> Expect.equal (Encode.encode 0 (Main.encodeModel withTypedAndDetail))
             ]
         , describe "reportDecoder"
-            [ test "reads messages and scroll and ignores the other fields" <|
+            [ test "reads each message's type, old and new alike, and the scroll, and ignores the other fields" <|
                 \_ ->
                     Decode.decodeString Main.reportDecoder
-                        """{"id":"r1","text":"t","build":"b","attachments":[],"model":{},"messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}"""
+                        """{"id":"r1","text":"t","build":"b","attachments":[],"model":{},"messages":[{"type":"TypedChanged","card":"c1","text":"Ledger"},{"type":"FileClosed"}],"scroll":{"x":1.5,"y":20}}"""
                         |> Result.map (\r -> ( r.messages, r.scroll ))
-                        |> Expect.equal (Ok ( [ Main.Started ], { x = 1.5, y = 20 } ))
-            ]
-        , describe "a report filed before the rename"
-            [ test "restores a board whose card carries blocks as the card's briefing" <|
-                \_ ->
-                    Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"BoardLoaded","board":{"seq":1,"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}]}]}}],"scroll":{"x":0,"y":0}}""")
-                        |> Result.map (\r -> update (Main.ReportLoaded (Ok r)) restoring)
-                        |> Result.map viewing
-                        |> Result.map (Query.has [ id "card-c1", text "story-1", text "the server story" ])
-                        |> Result.withDefault (Expect.fail "expected the report to decode")
+                        |> Expect.equal (Ok ( [ "TypedChanged", "FileClosed" ], { x = 1.5, y = 20 } ))
             ]
         , describe "reportResult"
             [ test "a 404 for r9 is No report r9" <|
@@ -500,7 +529,7 @@ suite =
             , test "a good reply decodes the report's messages and scroll" <|
                 \_ ->
                     Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}""")
-                        |> Expect.equal (Ok { messages = [ Main.Started ], scroll = { x = 1.5, y = 20 }, model = Nothing })
+                        |> Expect.equal (Ok { messages = [ "Started" ], scroll = { x = 1.5, y = 20 }, model = Nothing })
             ]
         , describe "boardResponse"
             [ test "a 304 is BoardUnchanged" <|
@@ -551,81 +580,18 @@ suite =
                         |> Expect.equal [ Api.reportFetchRequest "page-1" "r1" ]
             , test "a tick requests nothing" <|
                 \_ ->
-                    Main.requestsFor restoring (Main.Tick (Time.millisToPosix 0))
+                    Main.requestsFor restoring Main.Tick
                         |> Expect.equal []
-            , test "a loaded report restores its messages into the page" <|
+            , test "once a report is loaded the page polls the board again, from the saved board's seq" <|
                 \_ ->
-                    update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
-                        |> viewing
-                        |> Expect.all
-                            [ Query.has [ id "card-c1" ]
-                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
-                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
-                            ]
-            , test "a report whose messages end with the reporter open and typed in restores with the box closed" <|
-                \_ ->
-                    let
-                        recorded : List Main.Msg
-                        recorded =
-                            Main.messages withTypedAndDetail
-                                ++ [ Main.ReportOpened
-                                   , Main.ReportTyped "the suggested mark is easy to miss"
-                                   , Main.ReportSubmitted
-                                   ]
-                    in
-                    update (Main.ReportLoaded (Ok { messages = recorded, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
-                        |> viewing
-                        |> Expect.all
-                            [ Query.hasNot [ id "report-box" ]
-                            , Query.has [ id "card-c1" ]
-                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
-                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
-                            ]
-            , test "a key typed after restoring a saved model with 25 board loads keeps every message" <|
-                \_ ->
-                    let
-                        filed : List Main.Msg
-                        filed =
-                            List.map load (List.range 1 25)
-
-                        loaded : Main.Msg
-                        loaded =
-                            Main.ReportLoaded (Ok { messages = filed, scroll = { x = 0, y = 0 }, model = Just fresh })
-                    in
-                    restoring
-                        |> update loaded
-                        |> update (typed 1)
-                        |> Main.messages
-                        |> Expect.equal (filed ++ [ loaded, typed 1 ])
-            , test "once the messages are folded the page polls the board again" <|
-                \_ ->
-                    update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
-                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                    update (Main.ReportLoaded (reportOf withTypedAndDetail)) restoring
+                        |> (\m -> Main.requestsFor m Main.Tick)
+                        |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
-                    let
-                        restored : Main.Model
-                        restored =
-                            update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
-                    in
-                    Expect.all
-                        [ \m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080") |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
-                        ]
-                        restored
-            , test "a restored board's tag goes on the next poll" <|
-                \_ ->
-                    update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
-                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"a1b2c3d4e5f60718\"") ]
-            , test "a report's changes replies are merged into its board, and the poll goes on from their seq" <|
-                \_ ->
-                    update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board), Main.BoardChanged (Just "\"b1b2c3d4e5f60718\"") changes ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
-                        |> Expect.all
-                            [ viewing >> Query.has [ id "card-c1" ]
-                            , viewing >> Query.has [ id "card-c2" ]
-                            , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"b1b2c3d4e5f60718\"") ]
-                            ]
+                    update (Main.ReportLoaded (reportOf withTypedAndDetail)) restoring
+                        |> (\m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080"))
+                        |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
             , test "a report that could not be loaded shows its text as the notice" <|
                 \_ ->
                     update (Main.ReportLoaded (Err "No report r1")) restoring
@@ -641,26 +607,12 @@ suite =
                     in
                     Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         failed
             ]
         , describe "cases no browser test runs"
-            [ test "a report whose BoardLoaded has no tag field restores c1 as Answered with no notice" <|
-                \_ ->
-                    let
-                        loaded : Result String Main.Report
-                        loaded =
-                            Main.reportResult "r1" (Http.GoodStatus_ metadata200 untaggedReportJson)
-                    in
-                    update (Main.ReportLoaded loaded) restoring
-                        |> viewing
-                        |> Expect.all
-                            [ Query.find [ id "card-c1" ] >> Query.has [ text "Which port?" ]
-                            , Query.find [ id "card-c1" ] >> Query.has [ text "Answered" ]
-                            , Query.hasNot [ id "report-notice" ]
-                            ]
-            , test "a project folded while every card was sent is still folded when a report with a later card restores" <|
+            [ test "a project folded while every card was sent is still folded when a report with a later card restores" <|
                 \_ ->
                     let
                         live : Main.Model
@@ -727,7 +679,7 @@ enterInReportBox shift m =
 type alias HistoryRow =
     { name : String
     , sent : List Main.Msg
-    , kept : List Main.Msg
+    , kept : List String
     }
 
 
@@ -746,7 +698,7 @@ historyRows =
       , sent = []
       , kept = []
       }
-    , { name = "every message is recorded, the reporter's and failed polls included, oldest first"
+    , { name = "every step is recorded by name, the reporter's and failed polls included, oldest first"
       , sent =
             [ Main.Started
             , load 1
@@ -762,93 +714,89 @@ historyRows =
             , Main.NoOp
             ]
       , kept =
-            [ Main.Started
-            , load 1
-            , load 2
-            , failedLoad
-            , Main.ReportOpened
-            , Main.ReportTyped "x"
-            , Main.ShiftPressed "report"
-            , Main.ShiftReleased "report"
-            , Main.DetailToggled "c1" "Today" True
-            , Main.CardFocused "c1"
-            , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
-            , Main.NoOp
+            [ "Started"
+            , "BoardLoaded"
+            , "BoardLoaded"
+            , "BoardLoaded"
+            , "ReportOpened"
+            , "ReportTyped"
+            , "ShiftPressed"
+            , "ShiftReleased"
+            , "DetailToggled"
+            , "CardFocused"
+            , "ReportReplied"
+            , "NoOp"
             ]
       }
     , { name = "Tick, BoardUnchanged, ReplyTimed and ReportDraggedOver are left out while the messages around them stay"
       , sent =
             [ Main.Started
             , load 1
-            , Main.Tick (Time.millisToPosix 1)
+            , Main.Tick
             , Main.BoardUnchanged
             , Main.ReplyTimed (Time.millisToPosix 1)
-            , Main.Tick (Time.millisToPosix 2)
+            , Main.Tick
             , Main.BoardUnchanged
             , Main.ReportDraggedOver
             , Main.ReportDraggedOver
             , Main.ReportTyped "x"
             , load 2
             ]
-      , kept = [ Main.Started, load 1, Main.ReportTyped "x", load 2 ]
+      , kept = [ "Started", "BoardLoaded", "ReportTyped", "BoardLoaded" ]
       }
-    , { name = "a key typed after a load that draws a card drops nothing"
-      , sent = [ load 1, typed 1, typed 2 ]
-      , kept = [ load 1, typed 1, typed 2 ]
+    , { name = "an empty board and a twentieth board load drop nothing"
+      , sent = Main.DetailToggled "c1" "Today" True :: List.map load (List.range 1 20) ++ [ emptyLoad ]
+      , kept = "DetailToggled" :: List.repeat 21 "BoardLoaded"
       }
-    , { name = "a load that draws no card drops everything before it"
-      , sent = [ load 1, typed 1, emptyLoad ]
-      , kept = [ emptyLoad ]
+    , { name = "fifty letters typed in one card's field and five in another's are one step"
+      , sent = lettersIn "c1" 50 ++ lettersIn "c2" 5
+      , kept = [ "TypedChanged" ]
       }
-    , { name = "a load that draws a card after an empty one keeps the empty load and what follows"
-      , sent = [ load 1, emptyLoad, typed 1, secondCardLoad ]
-      , kept = [ emptyLoad, typed 1, secondCardLoad ]
+    , { name = "typing, a press on Use and typing in another card are three steps"
+      , sent = [ Main.TypedChanged "c1" "8", Main.TypedUsed "c1", Main.TypedChanged "c2" "d" ]
+      , kept = [ "TypedChanged", "TypedUsed", "TypedChanged" ]
       }
-    , { name = "a failed load on a board with no card drops nothing"
-      , sent = [ emptyLoad, typed 1, failedLoad ]
-      , kept = [ emptyLoad, typed 1, failedLoad ]
+    , { name = "a detail opened and 600 letters typed in one field are two steps"
+      , sent = Main.DetailToggled "c1" "Today" True :: lettersIn "c1" 600
+      , kept = [ "DetailToggled", "TypedChanged" ]
       }
-    , { name = "the 19th board load trims nothing"
-      , sent = withKeys load 1 18 ++ [ load 19 ]
-      , kept = withKeys load 1 18 ++ [ load 19 ]
+    , { name = "typing in two message boxes is one step"
+      , sent = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s2" "n" ]
+      , kept = [ "MessageTyped" ]
       }
-    , { name = "the 20th board load drops what comes before the 10th-newest"
-      , sent = withKeys load 1 19 ++ [ load 20 ]
-      , kept = withKeys load 11 19 ++ [ load 20 ]
+    , { name = "a run of report text is one step"
+      , sent = [ Main.ReportTyped "s", Main.ReportTyped "sl" ]
+      , kept = [ "ReportTyped" ]
       }
-    , { name = "a key typed with 10 board loads kept drops nothing"
-      , sent = withKeys load 11 20 ++ [ typed 21 ]
-      , kept = withKeys load 11 20 ++ [ typed 21 ]
+    , { name = "a run of typing a start's prompt is one step"
+      , sent = [ Main.StartPromptTyped "f", Main.StartPromptTyped "fi" ]
+      , kept = [ "StartPromptTyped" ]
       }
-    , { name = "a failed load does not count towards the 20 board loads"
-      , sent = withKeys load 1 19 ++ [ failedLoad ]
-      , kept = withKeys load 1 19 ++ [ failedLoad ]
+    , { name = "a run of typing the backlog's labels is one step"
+      , sent = [ Main.BacklogLabelsTyped "u", Main.BacklogLabelsTyped "ui" ]
+      , kept = [ "BacklogLabelsTyped" ]
       }
-    , { name = "changes replies count towards the 20 board loads along with a whole board"
-      , sent = [ load 1, typed 1 ] ++ withKeys changed 2 19 ++ [ changed 20 ]
-      , kept = withKeys changed 11 19 ++ [ changed 20 ]
+    , { name = "a run of typing in the rename box is one step"
+      , sent = [ Main.RenameTyped "a", Main.RenameTyped "ab" ]
+      , kept = [ "RenameTyped" ]
       }
-    , { name = "changes that leave the board with no card drop everything before them"
-      , sent = [ load 1, typed 1, emptyingChanges ]
-      , kept = [ emptyingChanges ]
+    , { name = "typing in two kinds of field is two steps"
+      , sent = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]
+      , kept = [ "TypedChanged", "ReportTyped" ]
       }
-    , { name = "changes carrying no open card, merged into a board that still draws one, drop nothing"
-      , sent = [ load 1, typed 1, sentCardChanges ]
-      , kept = [ load 1, typed 1, sentCardChanges ]
-      }
-    , { name = "a stale reply that would leave no card, on a board that draws one, drops nothing"
-      , sent = [ load 1, typed 1, staleEmptyingChanges ]
-      , kept = [ load 1, typed 1, staleEmptyingChanges ]
-      }
-    , { name = "a stale reply on a board with no card drops nothing"
-      , sent = [ emptyLoad, typed 1, staleEmptyingChanges ]
-      , kept = [ emptyLoad, typed 1, staleEmptyingChanges ]
-      }
-    , { name = "a stale reply counts towards the 20 board loads"
-      , sent = withKeys load 1 18 ++ [ staleEmptyingChanges, load 19 ]
-      , kept = withKeys load 11 18 ++ [ staleEmptyingChanges, load 19 ]
+    , { name = "a step left out of the history does not part a run of typing"
+      , sent = [ typed 1, Main.Tick, typed 2 ]
+      , kept = [ "TypedChanged" ]
       }
     ]
+
+
+{-| The card's field as each of this many letters is typed.
+-}
+lettersIn : String -> Int -> List Main.Msg
+lettersIn card count =
+    List.range 1 count
+        |> List.map (\n -> Main.TypedChanged card (String.repeat n "a"))
 
 
 {-| The nth whole-board load, which draws card c1.
@@ -858,33 +806,14 @@ load n =
     Main.BoardLoaded (Just ("B" ++ String.fromInt n)) (Ok Fixtures.board)
 
 
-{-| The nth changes reply, after which the board still draws card c1.
--}
-changed : Int -> Main.Msg
-changed n =
-    Main.BoardChanged (Just ("C" ++ String.fromInt n)) Fixtures.board
-
-
 typed : Int -> Main.Msg
 typed n =
     Main.TypedChanged "c1" ("T" ++ String.fromInt n)
 
 
-{-| The board messages numbered first to last, each followed by its typed key.
--}
-withKeys : (Int -> Main.Msg) -> Int -> Int -> List Main.Msg
-withKeys board first last =
-    List.concatMap (\n -> [ board n, typed n ]) (List.range first last)
-
-
 emptyLoad : Main.Msg
 emptyLoad =
-    Main.BoardLoaded (Just "E1") (Ok (boardOfCard "c1" Board.Sent))
-
-
-secondCardLoad : Main.Msg
-secondCardLoad =
-    Main.BoardLoaded (Just "B2") (Ok (boardOfCard "c2" Board.Open))
+    Main.BoardLoaded (Just "E1") (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] })
 
 
 failedLoad : Main.Msg
@@ -892,41 +821,50 @@ failedLoad =
     Main.BoardLoaded Nothing (Err Http.NetworkError)
 
 
-emptyingChanges : Main.Msg
-emptyingChanges =
-    Main.BoardChanged (Just "gone") (boardOfCard "c1" Board.Sent)
-
-
-sentCardChanges : Main.Msg
-sentCardChanges =
-    Main.BoardChanged (Just "sent") (boardOfCard "c2" Board.Sent)
-
-
-{-| A reply below the seq of every board here, which would leave no card if it
-were merged.
+{-| The names in the page a report filed from this one holds.
 -}
-staleEmptyingChanges : Main.Msg
-staleEmptyingChanges =
-    let
-        board : Board.Board
-        board =
-            boardOfCard "c1" Board.Sent
-    in
-    Main.BoardChanged (Just "stale") { board | seq = 0 }
+listed : Main.Model -> Result Decode.Error (List String)
+listed =
+    Fixtures.filedPage { x = 0, y = 0 }
+        >> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
 
 
-boardOfCard : String -> Board.Status -> Board.Board
-boardOfCard id status =
-    let
-        board : Board.Board
-        board =
-            Fixtures.board
+{-| The report filed from this page, as read back.
+-}
+reportOf : Main.Model -> Result String Main.Report
+reportOf model =
+    Fixtures.filedPage { x = 0, y = 0 } model
+        |> Decode.decodeValue Main.reportDecoder
+        |> Result.mapError Decode.errorToString
 
-        card : Board.Card
-        card =
-            Fixtures.card
-    in
-    { board | sessions = [ Fixtures.session [ { card | id = id, status = status } ] ] }
+
+{-| A report's page as docket kept it before pages saved their state: a board
+drawing c1 and the typing on it.
+-}
+tooOld : Result String Main.Report
+tooOld =
+    Main.reportResult "r1"
+        (Http.GoodStatus_ metadata200
+            (Encode.encode 0
+                (Encode.object
+                    [ ( "messages"
+                      , Encode.list identity
+                            [ Encode.object [ ( "type", Encode.string "BoardLoaded" ), ( "board", Board.encode Fixtures.board ) ]
+                            , oldTyped "Ledger"
+                            ]
+                      )
+                    , ( "scroll", Encode.object [ ( "x", Encode.float 0 ), ( "y", Encode.float 0 ) ] )
+                    ]
+                )
+            )
+        )
+
+
+{-| A typing message as a report held it with what was typed.
+-}
+oldTyped : String -> Encode.Value
+oldTyped text =
+    Encode.object [ ( "type", Encode.string "TypedChanged" ), ( "card", Encode.string "c1" ), ( "text", Encode.string text ) ]
 
 
 update : Main.Msg -> Main.Model -> Main.Model
@@ -1010,11 +948,6 @@ metadata404 =
 metadata200 : Http.Metadata
 metadata200 =
     { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty }
-
-
-untaggedReportJson : String
-untaggedReportJson =
-    """{"id":"r1","messages":[{"type":"Started"},{"type":"BoardLoaded","board":{"seq":1,"units":[],"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the report story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"answered","answer":"8080"}]}]}},{"type":"Tick","millis":1000},{"type":"Tick","millis":2500}],"scroll":{"x":0,"y":0}}"""
 
 
 sentCard : Board.Card

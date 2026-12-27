@@ -255,7 +255,7 @@ test('the land tool is registered with its description and no input fields', asy
     | undefined
   expect({ description: land?.description, inputSchema: land?.inputSchema }).toEqual({
     description:
-      'Has docket type "land the plane" into this session, which cleans up and ends it. Call it without asking the owner as soon as you are done: a task was given and is finished, or its rest is for a fresh session; nothing you started still runs; no thread of yours is outstanding; the owner has said yes or no to landing and pushing all work of yours that is not on main (ask on the docket first; a yes to landing on main covers its push unless they said no); and their last message here was a task or docket answers, not a question or remark.',
+      'Has docket type "land the plane" into this session, which cleans up and ends it. Call it without asking the owner as soon as you are done: a task was given and is finished, or its rest is for a fresh session; nothing you started still runs; what belongs on the owner\'s feed is there; no thread of yours is outstanding; the owner has said yes or no to landing and pushing all work of yours that is not on main (ask on the docket first; a yes to landing on main covers its push unless they said no); and their last message here was a task or docket answers, not a question or remark.',
     inputSchema: { type: 'object', properties: {} },
   })
 })
@@ -279,7 +279,7 @@ test('the feed tool is registered with its description, requiring a title and a 
     | undefined
   expect({ description: feed?.description, inputSchema: feed?.inputSchema }).toEqual({
     description:
-      "Puts one entry on the owner's feed: something that has happened that they should know about and need not answer, such as a landing. It stays there after this session is gone, until they mark it read. Not for progress, and not for anything they must answer: that is an ask. title: what happened, in one line. text: what they should know of it, in markdown.",
+      "Puts one entry on the owner's feed: only what they have not seen in an ask and might want changed, such as a call you took without them on what the work does, covers, keeps or loses, or a result that differs from what they agreed to. Work that landed as agreed gets no entry, nor does a detail such as 20 px over 18 px. A call on how something looks, is placed or opens on the screen gets none either, however large: the feed shows no images. What they must answer is an ask. Call it once, after the landing. title: the choice or difference, in one line. text: for each, in a sentence or two: what you chose, over what, why, and what they will notice. Leave out commits, checks, reviews and cleanup.",
     inputSchema: {
       type: 'object',
       properties: { title: { type: 'string' }, text: { type: 'string' } },

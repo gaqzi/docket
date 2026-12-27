@@ -20,6 +20,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-6bb | The log is the source of truth, and what is still open is kept in state files that only its lines change | docket |
 | dk-usb4 | The front end is written in Elm | docket |
 | dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | docket |
+| dk-xsbp | Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it | docket |
 
 ## Accepted
 
@@ -500,6 +501,31 @@ them.
 
 Decided by the owner on 2026-12-27: yes to the text (docket card c1321). The existing tests move by the plan whose first three parts the owner approved on docket card c1320.
 The line on bd, git and rex was added by the owner on 2026-12-27: 'Yes, add it to the decision' (docket card c1323).
+
+### dk-xsbp: Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it
+
+Areas: docket
+
+\## Context
+
+Reviews kept raising inputs built to be slow. Gherkin was left uncoloured because 8 KiB of made-up text took 224 ms; the slowest real block takes 10 ms. The owner: "those worst case scenarios built to break DON'T MATTER TO A LOCAL APP ONLY USED BY ME as long as we have a timeout" (c1359).
+
+\## Decision
+
+Judge speed on real data. Work that could run away has a time limit, and a text that takes too long to format or colour is served as plain text instead. With that in place, a slow made-up input is no reason to drop or delay a feature, and no review finding.
+
+\## Rationale
+
+Docket has one user, and every caller that reaches it is trusted. The time limit bounds the harm.
+
+\## Alternatives Considered
+
+\- Bound every made-up worst case: costs features and review rounds for inputs nobody sends.
+\- No limits: one runaway text could hold the board.
+
+#### How it was decided
+
+Decided by the owner: docket card c1359 (their words, quoted in Context), and on card c1374, to recording it: "yes, and importantly, the it took too long then serve it plaintext instead".
 
 ## To decide
 

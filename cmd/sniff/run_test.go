@@ -124,10 +124,12 @@ func requireDir(t *testing.T, want, got string) {
 	require.Equal(t, want, got, "expected the folder git runs in")
 }
 
-// shownPaths is the path column of the rows of a tree.
+// shownPaths is the path column of the rows of the tree, the first part of the
+// output.
 func shownPaths(t *testing.T, stdout string) []string {
 	t.Helper()
-	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
+	treePart, _, _ := strings.Cut(stdout, "\n\n")
+	lines := strings.Split(strings.TrimSuffix(treePart, "\n"), "\n")
 	require.Greater(t, len(lines), 2, "expected a tree with rows, got %q", stdout)
 	var paths []string
 	for _, line := range lines[2:] {
@@ -138,13 +140,28 @@ func shownPaths(t *testing.T, stdout string) []string {
 	return paths
 }
 
-func TestRun_prints_the_tree_of_the_counted_files(t *testing.T) {
+// The two parts of the output for newRepo.
+const (
+	newRepoTree = "TREE\n" +
+		"code  tests  docs  files  commits  path   largest\n" +
+		"   6      1     0      4        2  total  top.go 3\n" +
+		"   2      1     0      2        2  a      a/x.go 2\n" +
+		"   1      0     0      1        0  tree   tree/t.go 1\n"
+	newRepoHot = "HOTSPOTS\n" +
+		"commits  lines  path\n" +
+		"      2      2  a/x.go\n" +
+		"      1      3  top.go\n"
+)
+
+func TestRun_prints_the_parts_its_mode_asks_for(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
+		want string
 	}{
-		{name: "without a mode", args: nil},
-		{name: "with the tree mode alone", args: []string{"tree"}},
+		{name: "without a mode, the tree and then the hotspots", args: nil, want: newRepoTree + "\n" + newRepoHot},
+		{name: "with the tree mode, only the tree", args: []string{"tree"}, want: newRepoTree},
+		{name: "with the hot mode, only the hotspots", args: []string{"hot"}, want: newRepoHot},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,13 +171,172 @@ func TestRun_prints_the_tree_of_the_counted_files(t *testing.T) {
 			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
-			require.Equal(t, "TREE\n"+
-				"code  tests  docs  files  commits  path   largest\n"+
-				"   6      1     0      4        2  total  top.go 3\n"+
-				"   2      1     0      2        2  a      a/x.go 2\n"+
-				"   1      0     0      1        0  tree   tree/t.go 1\n", stdout.String(), "expected the tree")
+			require.Equal(t, tt.want, stdout.String(), "expected the output of %q", tt.args)
 		})
 	}
+}
+
+func TestRun_lists_the_hotspots_of_a_path_under_hot(t *testing.T) {
+	tests := []struct {
+		name string
+		from string
+		args []string
+		want string
+	}{
+		{
+			name: "a folder read from the caller's folder",
+			from: "a",
+			args: []string{"hot", "."},
+			want: "HOTSPOTS\ncommits  lines  path\n      2      2  a/x.go\n",
+		},
+		{name: "none for a test file", from: ".", args: []string{"hot", "a/x_test.go"}, want: "HOTSPOTS\nnone\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newRepo(t)
+			dir := filepath.Join(repo.root, tt.from)
+			var stdout, stderr strings.Builder
+
+			err := run(tt.args, dir, repo.git(t, dir), &stdout, &stderr)
+
+			require.NoError(t, err, "expected the run to succeed")
+			require.Equal(t, tt.want, stdout.String(), "expected the hotspots of %q from %q", tt.args, tt.from)
+		})
+	}
+}
+
+// afterTree is what follows the tree and the blank line after it.
+func afterTree(t *testing.T, stdout string) string {
+	t.Helper()
+	_, after, found := strings.Cut(stdout, "\n\n")
+	require.True(t, found, "expected a blank line after the tree, got %q", stdout)
+	return after
+}
+
+func TestRun_follows_the_tree_of_a_path_with_its_hotspots(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{name: "only those below it", path: "a", want: "HOTSPOTS\ncommits  lines  path\n      2      2  a/x.go\n"},
+		{name: "none for a folder without a commit", path: "./tree", want: "HOTSPOTS\nnone\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newRepo(t)
+			var stdout, stderr strings.Builder
+
+			err := run([]string{tt.path}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+			require.NoError(t, err, "expected the run to succeed")
+			require.Equal(t, tt.want, afterTree(t, stdout.String()), "expected the hotspots of %q", tt.path)
+		})
+	}
+}
+
+func TestRun_reads_a_path_named_hot_written_with_a_dot(t *testing.T) {
+	const hot = "HOTSPOTS\ncommits  lines  path\n      1      1  hot/h.go\n"
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "without a mode",
+			args: []string{"./hot"},
+			want: "TREE\n" +
+				"code  tests  docs  files  commits  path      largest\n" +
+				"   1      0     0      1        1  hot       hot/h.go 1\n" +
+				"   1      0     0      -        1  hot/h.go  -\n" +
+				"\n" + hot,
+		},
+		{name: "after the hot mode", args: []string{"hot", "./hot"}, want: hot},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newRepo(t)
+			writeFile(t, repo.root, "hot/h.go", "1\n")
+			repo.listed = append(repo.listed, "hot/h.go")
+			repo.log += "\x00\x00\nhot/h.go\x00"
+			var stdout, stderr strings.Builder
+
+			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+			require.NoError(t, err, "expected the run to succeed")
+			require.Equal(t, tt.want, stdout.String(), "expected the output of %q", tt.args)
+		})
+	}
+}
+
+// busyRepo is a repo whose folder app/ holds 11 code files with commits:
+// board.go with 100 lines and 8 commits, server.go with 2000 lines and 6, and
+// f1.go to f9.go with 1 line and 1 commit each. server_test.go and README.md,
+// each of 5000 lines, have 9 commits.
+func busyRepo(t *testing.T) *standIn {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err, "expected the temp dir to resolve")
+	repo := &standIn{root: root}
+	add := func(path string, lines, commits int) {
+		t.Helper()
+		writeFile(t, root, path, strings.Repeat("\n", lines))
+		repo.listed = append(repo.listed, path)
+		repo.log += strings.Repeat("\x00\x00\n"+path+"\x00", commits)
+	}
+	add("app/README.md", 5000, 9)
+	add("app/board.go", 100, 8)
+	for _, name := range []string{"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9"} {
+		add("app/"+name+".go", 1, 1)
+	}
+	add("app/server.go", 2000, 6)
+	add("app/server_test.go", 5000, 9)
+	return repo
+}
+
+// tenHotspots is the hotspots of busyRepo without the last by path, f9.go.
+const tenHotspots = "HOTSPOTS\n" +
+	"commits  lines  path\n" +
+	"      8    100  app/board.go\n" +
+	"      6   2000  app/server.go\n" +
+	"      1      1  app/f1.go\n" +
+	"      1      1  app/f2.go\n" +
+	"      1      1  app/f3.go\n" +
+	"      1      1  app/f4.go\n" +
+	"      1      1  app/f5.go\n" +
+	"      1      1  app/f6.go\n" +
+	"      1      1  app/f7.go\n" +
+	"      1      1  app/f8.go\n"
+
+func TestRun_keeps_the_hotspots_short_without_a_mode(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "for the whole repo", args: nil},
+		{name: "for a path", args: []string{"app"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := busyRepo(t)
+			var stdout, stderr strings.Builder
+
+			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+			require.NoError(t, err, "expected the run to succeed")
+			require.Equal(t, tenHotspots, afterTree(t, stdout.String()), "expected 10 hotspots of %q", tt.args)
+		})
+	}
+}
+
+func TestRun_lists_every_hotspot_under_hot(t *testing.T) {
+	repo := busyRepo(t)
+	var stdout, stderr strings.Builder
+
+	err := run([]string{"hot"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+	require.NoError(t, err, "expected the run to succeed")
+	require.Equal(t, tenHotspots+"      1      1  app/f9.go\n", stdout.String(), "expected all 11 hotspots")
 }
 
 func TestRun_reads_a_path_from_the_callers_folder(t *testing.T) {
@@ -247,25 +423,27 @@ func TestRun_refuses_a_path_it_cannot_show(t *testing.T) {
 	)
 	tests := []struct {
 		name  string
-		path  string
+		args  []string
 		wants []string
 	}{
-		{name: "a mistyped folder", path: "internal/sever", wants: []string{"internal/sever", missing}},
-		{name: "an empty path", path: "", wants: []string{missing}},
-		{name: "a path outside the repo", path: "..", wants: []string{"..", outside}},
-		{name: "an untracked file", path: "untracked.go", wants: []string{"untracked.go", uncounted}},
-		{name: "a lockfile", path: "sum/go.sum", wants: []string{"sum/go.sum", uncounted}},
-		{name: "a folder of a lockfile only", path: "sum", wants: []string{"sum", uncounted}},
-		{name: "a symlink", path: "a/link.go", wants: []string{"a/link.go", uncounted}},
-		{name: "a folder replaced by a symlink", path: "old", wants: []string{"old", uncounted}},
-		{name: "a name with a control character", path: "no\nsuch", wants: []string{`"no\nsuch"`, missing}},
+		{name: "a mistyped folder", args: []string{"internal/sever"}, wants: []string{"internal/sever", missing}},
+		{name: "an empty path", args: []string{""}, wants: []string{missing}},
+		{name: "a path outside the repo", args: []string{".."}, wants: []string{"..", outside}},
+		{name: "an untracked file", args: []string{"untracked.go"}, wants: []string{"untracked.go", uncounted}},
+		{name: "a lockfile", args: []string{"sum/go.sum"}, wants: []string{"sum/go.sum", uncounted}},
+		{name: "a folder of a lockfile only", args: []string{"sum"}, wants: []string{"sum", uncounted}},
+		{name: "a symlink", args: []string{"a/link.go"}, wants: []string{"a/link.go", uncounted}},
+		{name: "a folder replaced by a symlink", args: []string{"old"}, wants: []string{"old", uncounted}},
+		{name: "a name with a control character", args: []string{"no\nsuch"}, wants: []string{`"no\nsuch"`, missing}},
+		{name: "a mistyped folder under hot", args: []string{"hot", "internal/sever"}, wants: []string{"internal/sever", missing}},
+		{name: "an untracked file under hot", args: []string{"hot", "untracked.go"}, wants: []string{"untracked.go", uncounted}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run([]string{tt.path}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
 
 			requireRefusal(t, err, tt.wants...)
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
@@ -311,12 +489,36 @@ func TestRun_fails_when_git_fails(t *testing.T) {
 	}
 }
 
+// shortWriter takes left bytes and fails the write that goes past them.
+type shortWriter struct{ left int }
+
+func (w *shortWriter) Write(p []byte) (int, error) {
+	if len(p) > w.left {
+		return 0, errWrite
+	}
+	w.left -= len(p)
+	return len(p), nil
+}
+
 func TestRun_returns_a_write_error(t *testing.T) {
-	repo := newRepo(t)
+	tests := []struct {
+		name string
+		args []string
+		out  io.Writer
+	}{
+		{name: "for the first part", args: nil, out: fullWriter{}},
+		{name: "for the hotspots after the tree", args: nil, out: &shortWriter{left: len(newRepoTree)}},
+		{name: "for the hot mode", args: []string{"hot"}, out: fullWriter{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newRepo(t)
 
-	err := run(nil, repo.root, repo.git(t, repo.root), fullWriter{}, io.Discard)
+			err := run(tt.args, repo.root, repo.git(t, repo.root), tt.out, io.Discard)
 
-	require.ErrorIs(t, err, errWrite, "expected the write error")
+			require.ErrorIs(t, err, errWrite, "expected the write error")
+		})
+	}
 }
 
 func TestRun_answers_a_mistake_in_the_command_line_with_the_usage(t *testing.T) {
@@ -387,6 +589,9 @@ func TestRun_shows_the_help(t *testing.T) {
 
 			require.NoError(t, err, "expected the help to succeed")
 			requireMentions(t, stderr.String(), "tree", "code", "tests", "docs", "files", "commits", "path", "largest", "places to look")
+			usageLine, rest, _ := strings.Cut(stderr.String(), "\n")
+			require.Regexp(t, `\bhot\b`, usageLine, "expected the usage to show the hot mode")
+			require.Regexp(t, `\bhot\b`, rest, "expected the help to explain the hot mode")
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 		})
 	}

@@ -1,6 +1,6 @@
 // Command sniff shows how much each folder of the git repo holding the current
-// directory holds and how often it changes, to find places to look at. It reads
-// git and the working tree and writes nothing.
+// directory holds and how often it changes, and which code files change most, to
+// find places to look at. It reads git and the working tree and writes nothing.
 package main
 
 import (
@@ -16,20 +16,27 @@ import (
 	"unicode/utf8"
 )
 
-const usage = "usage: sniff [tree] [path]"
+const usage = "usage: sniff [tree|hot] [path]"
 
 const help = usage + `
 
 Shows how much each folder of this git repo holds and how often it changes.
 The results are places to look, not problems.
 
-With a mode of tree, or none, it lists the folders at every depth, each followed
-by those below it, the most code first. With a path, read from the current
-directory, it lists that file, or that folder with the files below it. Write a
-path spelled like a mode as ./tree.
+With no mode it prints the tree and then the hotspots; a mode of tree or hot
+prints only that one. With a path, read from the current directory, each covers
+that file or folder. Write a path spelled like a mode as ./tree or ./hot.
+
+The tree lists the folders at every depth, each followed by those below it, the
+most code first. With a path, it lists that file, or that folder with the files
+below it.
+
+The hotspots are places to look: the code files, neither tests nor docs, that
+have commits, ranked by commits, then lines. With no mode it lists the first 10;
+hot lists them all. Their lines column counts the lines the file holds now.
 
 Files are those git tracks and the working tree holds, without symlinks, binary
-files and lockfiles. The columns:
+files and lockfiles. The columns of the tree:
 
   code     lines of the files that are neither tests nor docs
   tests    lines of the files under test, tests, e2e, testdata or testsetup, or
@@ -47,9 +54,14 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
+// plainHotspots is how many hotspots are listed when no mode is given.
+const plainHotspots = 10
+
 // command is what the command line asks for.
 type command struct {
 	help bool
+	// mode is "tree" or "hot", and empty when none is given.
+	mode string
 	// paths holds the named path, and is empty when none is named.
 	paths []string
 }
@@ -79,10 +91,10 @@ func exitStatus(err error) int {
 	return 1
 }
 
-// run executes one command line for a caller in dir, writing the tree to stdout
-// and the help to stderr. It returns a usageError for a mistake in the command
-// line and any other error when the path is refused, git or reading a file
-// fails, or the output cannot be written.
+// run executes one command line for a caller in dir, writing the results to
+// stdout and the help to stderr. It returns a usageError for a mistake in the
+// command line and any other error when the path is refused, git or reading a
+// file fails, or the output cannot be written.
 func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error {
 	asked, err := parseArgs(args)
 	if err != nil {
@@ -110,7 +122,26 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
-	return writeTree(stdout, tree(files, commits, named))
+	return writeResults(stdout, asked.mode, files, commits, named)
+}
+
+// writeResults writes the parts the mode asks for: with none, the tree, a blank
+// line and the first hotspots.
+func writeResults(w io.Writer, mode string, files []file, commits [][]string, named string) error {
+	switch mode {
+	case "tree":
+		return writeTree(w, tree(files, commits, named))
+	case "hot":
+		return writeHot(w, hotspots(files, commits, named))
+	}
+	if err := writeTree(w, tree(files, commits, named)); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(w, "\n"); err != nil {
+		return fmt.Errorf("write the line after the tree: %w", err)
+	}
+	spots := hotspots(files, commits, named)
+	return writeHot(w, spots[:min(len(spots), plainHotspots)])
 }
 
 // parseArgs reads the command line. An argument starting with "-", other than
@@ -128,8 +159,8 @@ func parseArgs(args []string) (command, error) {
 			words = append(words, arg)
 		}
 	}
-	if len(words) > 0 && words[0] == "tree" {
-		words = words[1:]
+	if len(words) > 0 && (words[0] == "tree" || words[0] == "hot") {
+		asked.mode, words = words[0], words[1:]
 	}
 	if len(words) > 1 {
 		return command{}, usageError{msg: "too many paths: " + quoteAll(words) + "\n" + usage}

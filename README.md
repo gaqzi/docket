@@ -201,9 +201,11 @@ docket with `-rex false -log /tmp/r1/log.jsonl`.
 ## Finding the code to reshape
 
 `script/sniff` is for finding the code that new work keeps having to
-change. It shows how much each folder holds and how often it changes;
-name a folder to see its files. What it lists are places to look, not
-problems. `script/sniff -h` says what each column counts.
+change. It shows how much each folder holds and how often it changes,
+then the 10 code files changed by the most commits, its hotspots;
+`script/sniff hot` lists them all. Name a folder to see only what is
+under it. What it lists are places to look, not problems.
+`script/sniff -h` says what each column counts.
 
 ## Checks
 

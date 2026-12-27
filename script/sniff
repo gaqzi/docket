@@ -1,10 +1,13 @@
 #!/bin/sh
 # Show how much each folder of the git repo holding the current directory holds
-# and how often it changes, as places to look at.
+# and how often it changes, and which code files change most, as places to look
+# at.
 #
 # Usage:
-#   script/sniff [tree] [path]   list the folders, or the files of a named one
-#   script/sniff -h              what each column counts
+#   script/sniff [path]        the tree, then the first 10 hotspots
+#   script/sniff tree [path]   list the folders, or the files of a named one
+#   script/sniff hot [path]    list every hotspot
+#   script/sniff -h            what each column counts
 #
 # A relative path is read from the caller's directory.
 #

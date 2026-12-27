@@ -1,8 +1,9 @@
-// The black-box cases of the sniff command live here: the tree of a small repo
-// and the mistyped folder, each by running the built binary in a git repo made
-// in a temp dir. The counting, the kinds, the rows, the layout, the reading of
-// git's output, the paths and the refusals are unit tests in count_test.go,
-// tree_test.go, git_test.go and run_test.go, so this file stays small.
+// The black-box cases of the sniff command live here: the tree and the hotspots
+// of a small repo and the mistyped folder, each by running the built binary in a
+// git repo made in a temp dir. The counting, the kinds, the rows, the ranking,
+// the layout, the reading of git's output, the modes, the paths and the refusals
+// are unit tests in count_test.go, tree_test.go, hot_test.go, git_test.go and
+// run_test.go, so this file stays small.
 
 package main_test
 
@@ -137,6 +138,7 @@ func TestSniff_shows_how_much_a_folder_holds_and_how_often_it_changed(t *testing
 
 	require.Equal(t, 0, got.status, "expected exit status 0, stderr %q", got.stderr)
 	require.Regexp(t, `(?m)^ *200 +500 +0 +2 +6 +internal/server +`, got.stdout, "expected the tree row of internal/server")
+	require.Regexp(t, `(?m)^HOTSPOTS\ncommits +lines +path\n +8 +300 +internal/board/board\.go$`, got.stdout, "expected board.go first among the hotspots")
 }
 
 func TestSniff_refuses_a_mistyped_folder(t *testing.T) {

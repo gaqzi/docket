@@ -21,6 +21,7 @@
 // every test result's.
 
 import { readFileSync } from "node:fs";
+import { isBusy, loadEnding, type Machine, machineFrom } from "./busy.ts";
 import { seconds } from "./seconds.ts";
 
 const budgetSeconds = 30;
@@ -28,8 +29,6 @@ const failingSeconds = 45;
 const slowestNamed = 3;
 
 type Test = { file: string; line: number; ms: number };
-
-type Machine = { load: number; cores: number };
 
 export type Summary = {
   lines: string[];
@@ -60,25 +59,15 @@ export function summarise(report: string, playwrightStatus: number, machine?: Ma
   // The budgets are compared with the duration as shown.
   const shown = seconds(duration);
   const overFailing = Number(shown) > failingSeconds;
-  const busy = machine !== undefined && Number(shownLoad(machine.load)) >= machine.cores;
+  const busy = isBusy(machine);
   const ok = playwrightStatus === 0 && (!overFailing || busy);
   const lines = [`browser test: ${ok ? "ok" : "FAILED"} (${passed} passed, ${failed} failed, ${flaky} flaky, ${skipped} skipped; ${shown} s)`];
   if (Number(shown) > budgetSeconds) {
     const limit = overFailing ? failingSeconds : budgetSeconds;
-    let loadEnding = "";
-    if (overFailing && machine) {
-      const load = shownLoad(machine.load);
-      const relation = Number(load) > machine.cores ? ">" : Number(load) < machine.cores ? "<" : "=";
-      loadEnding = `; ${ok ? "not failed: " : ""}load ${load} ${relation} ${machine.cores}, on a ${machine.cores} core machine`;
-    }
-    lines.push(`browser test: over budget (${shown} s > ${limit} s); slowest: ${slowest(tests)}${loadEnding}`);
+    const ending = overFailing ? loadEnding(machine, ok) : "";
+    lines.push(`browser test: over budget (${shown} s > ${limit} s); slowest: ${slowest(tests)}${ending}`);
   }
   return { lines, exitStatus: ok ? 0 : 1 };
-}
-
-// shownLoad rounds the load to the nearest 0.1, a half upwards.
-function shownLoad(load: number): string {
-  return (Math.round(load * 10) / 10).toFixed(1);
 }
 
 // testsIn lists the tests of the suites and the suites nested in them, each
@@ -124,14 +113,6 @@ function readReport(path: string): string {
     console.error(`browser-summary: read report ${path}: ${err}`);
     return "";
   }
-}
-
-// machineFrom returns undefined when the load or the core count is not a number
-// above 0.
-function machineFrom(loadArg?: string, coresArg?: string): Machine | undefined {
-  const load = Number(loadArg);
-  const cores = Number(coresArg);
-  return load > 0 && cores > 0 ? { load, cores } : undefined;
 }
 
 function main([path, playwrightStatus, load, cores]: string[]): void {

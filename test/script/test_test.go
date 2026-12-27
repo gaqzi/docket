@@ -228,6 +228,7 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	writeFile(t, filepath.Join(root, "script", "test"), realFile(t, "../../script/test"))
 	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "../../script/lib/dev-shell.sh"))
 	writeFile(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "../../script/lib/browser-summary.ts"))
+	writeFile(t, filepath.Join(root, "script", "lib", "busy.ts"), realFile(t, "../../script/lib/busy.ts"))
 	writeFile(t, filepath.Join(root, "script", "lib", "go-summary.ts"), realFile(t, "../../script/lib/go-summary.ts"))
 	writeFile(t, filepath.Join(root, "script", "lib", "seconds.ts"), realFile(t, "../../script/lib/seconds.ts"))
 	writeFile(t, filepath.Join(root, ".gitignore"), realFile(t, "../../.gitignore"))

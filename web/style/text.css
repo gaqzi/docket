@@ -147,14 +147,3 @@
   text-decoration-style: dotted;
   cursor: text;
 }
-
-/* A source's line: the source and its briefing's first line, which wraps when
-   long, over the folded rest. A whole-pixel line keeps the cards under it on
-   whole pixels, where their outlines are drawn in full. */
-[data-part="source-line"] {
-  line-height: 20px;
-}
-
-summary[data-part="source-line"] {
-  cursor: pointer;
-}

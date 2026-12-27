@@ -21,6 +21,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-usb4 | The front end is written in Elm | docket |
 | dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | docket |
 | dk-xsbp | Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it | docket |
+| dk-py1s | Each part of the page has a module that owns its state, messages, saving and drawing | docket |
 
 ## Accepted
 
@@ -526,6 +527,31 @@ Docket has one user, and every caller that reaches it is trusted. The time limit
 #### How it was decided
 
 Decided by the owner: docket card c1359 (their words, quoted in Context), and on card c1374, to recording it: "yes, and importantly, the it took too long then serve it plaintext instead".
+
+### dk-py1s: Each part of the page has a module that owns its state, messages, saving and drawing
+
+Areas: docket
+
+\## Context
+
+By 2026-12-27 web/src/Main.elm was over 8,000 lines and nearly every page story met there.
+
+\## Decision
+
+Each part of the docket page (a tab, a box, a panel) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another part it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main holds the parts, carries out their effects and keeps the rules between them. A new thing on the page is written in its part's module; a new part gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
+
+\## Rationale
+
+The owner: "the goal is to move code so those things that change together stay together, and make it so more things are open/closed, so they only change when a rule/logic regarding that area changes."
+
+\## Alternatives Considered
+
+\- State in one module and drawing in another: 90 of the 110 commits to the drawing changed the state too.
+\- One module per kind of code (messages, saving, views): every feature changes all of them.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-27: 'File it' (docket card c1457). The text comes from the design of dk-wkkh.
 
 ## To decide
 

@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, changeReplied, connection, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, replyFailed, replyLanded, replyRefused, sameRequests, storageWrite, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, changeReplied, connection, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, replyFailed, replyLanded, replyRefused, sameRequests, stepName, storageWrite, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -11,6 +11,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import ReportStep
 import Sync
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -52,6 +53,13 @@ update msg model =
 apply : List Main.Msg -> Main.Model -> Main.Model
 apply msgs model =
     List.foldl update model msgs
+
+
+{-| The name a report lists for the message, sent to the page as fresh.
+-}
+stepName : Main.Msg -> String
+stepName msg =
+    ReportStep.name (Main.reportStep fresh msg)
 
 
 viewing : Main.Model -> Query.Single Main.Msg

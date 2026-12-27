@@ -140,11 +140,11 @@ suite =
             )
         , test "a reply that names the page served is named as the reply" <|
             \_ ->
-                Main.stepName (Main.PageServed "build-2" Main.BoardUnchanged)
+                TestPage.stepName (Main.PageServed "build-2" Main.BoardUnchanged)
                     |> Expect.equal "BoardUnchanged"
         , test "a timed reply is named as the reply" <|
             \_ ->
-                Main.stepName (Main.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } Main.BoardUnchanged)
+                TestPage.stepName (Main.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } Main.BoardUnchanged)
                     |> Expect.equal "BoardUnchanged"
         ]
 
@@ -152,7 +152,7 @@ suite =
 named : ( Main.Msg, String ) -> Test
 named ( msg, name ) =
     test name <|
-        \_ -> Main.stepName msg |> Expect.equal name
+        \_ -> TestPage.stepName msg |> Expect.equal name
 
 
 bead : { project : String, id : String }

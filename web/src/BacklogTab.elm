@@ -13,9 +13,9 @@ module BacklogTab exposing
     , priorityOf
     , read
     , readyCount
+    , reportStep
     , schedulerSwitch
     , selectionOf
-    , stepName
     , stillListed
     , untickStarted
     , update
@@ -39,6 +39,7 @@ import Json.Encode as Encode
 import Keys
 import Piece
 import Priorities
+import ReportStep
 import Saved
 import Set exposing (Set)
 import Start
@@ -159,43 +160,57 @@ closeChoices state =
     { state | choosing = Nothing }
 
 
-{-| The name a report lists for the message.
+{-| How a report lists the message, given what the tab held before it. A tick
+is left out, and so are a failed read of the backlog and one that leaves the
+backlog held as it is. The first answer is listed even when it lists no project.
 -}
-stepName : Msg -> String
-stepName msg =
+reportStep : Context -> Msg -> State -> ReportStep.Step
+reportStep context msg state =
     case msg of
         BacklogTick ->
-            "BacklogTick"
+            ReportStep.Unlisted "BacklogTick"
 
-        BacklogLoaded _ ->
-            "BacklogLoaded"
+        BacklogLoaded (Ok backlog) ->
+            -- A read whose seq alone moved is kept only when it settles a change.
+            if
+                Just ( backlog.projects, backlog.reportBeads )
+                    /= Maybe.map (\held -> ( held.projects, held.reportBeads )) state.backlog
+                    || Priorities.settles backlog.seq context.priorities
+            then
+                ReportStep.Listed "BacklogLoaded"
+
+            else
+                ReportStep.Unlisted "BacklogLoaded"
+
+        BacklogLoaded (Err _) ->
+            ReportStep.Unlisted "BacklogLoaded"
 
         BeadFocused _ ->
-            "BeadFocused"
+            ReportStep.Listed "BeadFocused"
 
         BeadMoved _ ->
-            "BeadMoved"
+            ReportStep.Listed "BeadMoved"
 
         ChoicesOpened _ ->
-            "ChoicesOpened"
+            ReportStep.Listed "ChoicesOpened"
 
         ChoicesClosed ->
-            "ChoicesClosed"
+            ReportStep.Listed "ChoicesClosed"
 
         PriorityChosen _ _ ->
-            "PriorityChosen"
+            ReportStep.Listed "PriorityChosen"
 
         BacklogProjectToggled _ ->
-            "BacklogProjectToggled"
+            ReportStep.Listed "BacklogProjectToggled"
 
         BacklogLabelsTyped _ ->
-            "BacklogLabelsTyped"
+            ReportStep.Typing "BacklogLabelsTyped"
 
         BeadTicked _ ->
-            "BeadTicked"
+            ReportStep.Listed "BeadTicked"
 
         SelectionStartPressed ->
-            "SelectionStartPressed"
+            ReportStep.Listed "SelectionStartPressed"
 
 
 {-| With a bead's choices open, a digit of theirs sets its priority and any

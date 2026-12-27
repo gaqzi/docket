@@ -1,4 +1,4 @@
-module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, stepName, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -32,6 +32,7 @@ import Priorities
 import Process
 import Push
 import Repeats
+import ReportStep
 import Saved
 import Set exposing (Set)
 import Slots
@@ -1390,11 +1391,7 @@ updateUnwrapped msg model =
             else
                 cmd
     in
-    ( if isRecorded model msg then
-        { marked | history = historyWith msg marked.history }
-
-      else
-        marked
+    ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
     , storingFirst (unsentWrites msg model marked) (holdingFeed model marked timed)
     )
 
@@ -2016,49 +2013,338 @@ endPressOnKey msg model =
             model
 
 
-{-| The history, newest first, with the message's step. A typing step right
-after one of the same name adds nothing.
+{-| How a report lists the message, given the page before it. Polling and
+dragging traffic is left out: a tick, an unchanged board or a dragover (the
+browser repeats it all the while a drag sits over the drop area) changes nothing
+a report needs to list. A second of a retry wait is left out too. A reply wrapped
+with what was read off it is listed as the reply.
 -}
-historyWith : Msg -> List String -> List String
-historyWith msg history =
-    if isTyping msg && List.head history == Just (stepName msg) then
-        history
-
-    else
-        List.take historyLimit (stepName msg :: history)
-
-
-historyLimit : Int
-historyLimit =
-    500
-
-
-{-| Whether the message carries what a text field now holds, as sent on each
-change of it.
--}
-isTyping : Msg -> Bool
-isTyping msg =
+reportStep : Model -> Msg -> ReportStep.Step
+reportStep model msg =
     case msg of
+        Started ->
+            ReportStep.Listed "Started"
+
+        BoardLoaded _ _ ->
+            ReportStep.Listed "BoardLoaded"
+
+        BoardChanged _ _ ->
+            ReportStep.Listed "BoardChanged"
+
+        BoardUnchanged ->
+            ReportStep.Unlisted "BoardUnchanged"
+
+        AnswerPressed _ _ ->
+            ReportStep.Listed "AnswerPressed"
+
+        LaterPressed _ ->
+            ReportStep.Listed "LaterPressed"
+
         TypedChanged _ _ ->
-            True
+            ReportStep.Typing "TypedChanged"
+
+        TypedUsed _ ->
+            ReportStep.Listed "TypedUsed"
+
+        TypedKeyed _ ->
+            ReportStep.Listed "TypedKeyed"
+
+        SendPressed _ ->
+            ReportStep.Listed "SendPressed"
+
+        SendKeyed _ ->
+            ReportStep.Listed "SendKeyed"
+
+        ClosePressed _ ->
+            ReportStep.Listed "ClosePressed"
+
+        SuccessorPressed _ ->
+            ReportStep.Listed "SuccessorPressed"
+
+        RemovePressed _ ->
+            ReportStep.Listed "RemovePressed"
+
+        RemoveConfirmed _ ->
+            ReportStep.Listed "RemoveConfirmed"
+
+        RemoveDeclined ->
+            ReportStep.Listed "RemoveDeclined"
+
+        Tick ->
+            ReportStep.Unlisted "Tick"
+
+        BacklogTabMsg tabMsg ->
+            BacklogTab.reportStep (tabContext model) tabMsg model.backlogTab
+
+        TabOpened _ ->
+            ReportStep.Listed "TabOpened"
+
+        ClockRead _ ->
+            ReportStep.Listed "ClockRead"
+
+        ReplyTimed _ ->
+            ReportStep.Unlisted "ReplyTimed"
+
+        DetailToggled _ _ _ ->
+            ReportStep.Listed "DetailToggled"
+
+        BriefingToggled _ _ _ ->
+            ReportStep.Listed "BriefingToggled"
+
+        WaitingToggled _ _ ->
+            ReportStep.Listed "WaitingToggled"
+
+        LastMessageToggled _ _ _ ->
+            ReportStep.Listed "LastMessageToggled"
+
+        UnitToggled _ _ ->
+            ReportStep.Listed "UnitToggled"
+
+        ProjectToggled _ ->
+            ReportStep.Listed "ProjectToggled"
+
+        WorkSessionPressed _ _ ->
+            ReportStep.Listed "WorkSessionPressed"
+
+        MessagePressed _ _ ->
+            ReportStep.Listed "MessagePressed"
 
         MessageTyped _ _ ->
-            True
+            ReportStep.Typing "MessageTyped"
+
+        MessageSubmitted _ ->
+            ReportStep.Listed "MessageSubmitted"
+
+        MessageCancelled _ ->
+            ReportStep.Listed "MessageCancelled"
+
+        MessagesDismissed _ ->
+            ReportStep.Listed "MessagesDismissed"
+
+        EntryReadPressed _ ->
+            ReportStep.Listed "EntryReadPressed"
+
+        RefusedMessageDismissed _ ->
+            ReportStep.Listed "RefusedMessageDismissed"
+
+        RenamePressed _ _ ->
+            ReportStep.Listed "RenamePressed"
 
         RenameTyped _ ->
-            True
+            ReportStep.Typing "RenameTyped"
 
-        BacklogTabMsg (BacklogTab.BacklogLabelsTyped _) ->
-            True
+        RenameSubmitted ->
+            ReportStep.Listed "RenameSubmitted"
+
+        RenameCancelled ->
+            ReportStep.Listed "RenameCancelled"
+
+        CardFocused _ ->
+            ReportStep.Listed "CardFocused"
+
+        CardMoved _ ->
+            ReportStep.Listed "CardMoved"
+
+        GlideMeasured _ _ ->
+            ReportStep.Unlisted "GlideMeasured"
+
+        OptionKeyed _ _ ->
+            ReportStep.Listed "OptionKeyed"
+
+        ParkKeyed _ ->
+            ReportStep.Listed "ParkKeyed"
+
+        UndoKeyed ->
+            ReportStep.Listed "UndoKeyed"
+
+        ChangeReplied _ _ ->
+            ReportStep.Listed "ChangeReplied"
+
+        RetryTicked ->
+            ReportStep.Unlisted "RetryTicked"
+
+        DetailsKeyed _ ->
+            ReportStep.Listed "DetailsKeyed"
+
+        OptionDetailsKeyed _ _ ->
+            ReportStep.Listed "OptionDetailsKeyed"
+
+        TypeKeyed _ ->
+            ReportStep.Listed "TypeKeyed"
+
+        TypingLeft _ ->
+            ReportStep.Listed "TypingLeft"
+
+        ChipPressed _ ->
+            ReportStep.Listed "ChipPressed"
+
+        FieldFocused _ ->
+            ReportStep.Listed "FieldFocused"
+
+        FieldBlurred _ ->
+            ReportStep.Listed "FieldBlurred"
+
+        ReportOpened ->
+            ReportStep.Listed "ReportOpened"
+
+        ReportClosed ->
+            ReportStep.Listed "ReportClosed"
 
         ReportTyped _ ->
-            True
+            ReportStep.Typing "ReportTyped"
+
+        ShiftPressed _ ->
+            ReportStep.Listed "ShiftPressed"
+
+        ShiftReleased _ ->
+            ReportStep.Listed "ShiftReleased"
+
+        ReportFilesPicked _ ->
+            ReportStep.Listed "ReportFilesPicked"
+
+        ReportSubmitted ->
+            ReportStep.Listed "ReportSubmitted"
+
+        ReportScrolled _ ->
+            ReportStep.Listed "ReportScrolled"
+
+        ReportReplied _ _ ->
+            ReportStep.Listed "ReportReplied"
+
+        ReportsListed _ ->
+            ReportStep.Listed "ReportsListed"
+
+        ReportRead _ _ ->
+            ReportStep.Listed "ReportRead"
+
+        ReportPutBack _ ->
+            ReportStep.Listed "ReportPutBack"
+
+        ReportDiscarded _ ->
+            ReportStep.Listed "ReportDiscarded"
+
+        ReportLoaded _ ->
+            ReportStep.Listed "ReportLoaded"
+
+        BeadOpened _ _ ->
+            ReportStep.Listed "BeadOpened"
+
+        BeadLoaded _ _ ->
+            ReportStep.Listed "BeadLoaded"
+
+        EarlierPressed _ _ ->
+            ReportStep.Listed "EarlierPressed"
+
+        EarlierLoaded _ _ ->
+            ReportStep.Listed "EarlierLoaded"
+
+        BeadHovered _ _ _ ->
+            ReportStep.Listed "BeadHovered"
+
+        BeadHoverEnded ->
+            ReportStep.Listed "BeadHoverEnded"
+
+        BeadTitled _ _ ->
+            ReportStep.Listed "BeadTitled"
+
+        BeadClosed ->
+            ReportStep.Listed "BeadClosed"
+
+        KeyListToggled ->
+            ReportStep.Listed "KeyListToggled"
+
+        KeyListClosed ->
+            ReportStep.Listed "KeyListClosed"
+
+        ReportListToggled ->
+            ReportStep.Listed "ReportListToggled"
+
+        ReportListClosed ->
+            ReportStep.Listed "ReportListClosed"
+
+        FileOpened _ _ _ ->
+            ReportStep.Listed "FileOpened"
+
+        FileLoaded _ _ _ ->
+            ReportStep.Listed "FileLoaded"
+
+        FileClosed ->
+            ReportStep.Listed "FileClosed"
+
+        EscapePressed ->
+            ReportStep.Listed "EscapePressed"
+
+        LostThreadEscapable _ ->
+            ReportStep.Listed "LostThreadEscapable"
+
+        LostThreadClosed ->
+            ReportStep.Listed "LostThreadClosed"
+
+        ReportDraggedOver ->
+            ReportStep.Unlisted "ReportDraggedOver"
+
+        PressStarted ->
+            ReportStep.Listed "PressStarted"
+
+        PressEnded ->
+            ReportStep.Listed "PressEnded"
+
+        NotifyPressed ->
+            ReportStep.Listed "NotifyPressed"
+
+        SchedulerPressed _ ->
+            ReportStep.Listed "SchedulerPressed"
+
+        PushFound _ ->
+            ReportStep.Listed "PushFound"
+
+        PushTurnedOn _ ->
+            ReportStep.Listed "PushTurnedOn"
+
+        PushTurnedOff _ ->
+            ReportStep.Listed "PushTurnedOff"
+
+        PageServed _ reply ->
+            reportStep model reply
+
+        ReloadPressed ->
+            ReportStep.Unlisted "ReloadPressed"
+
+        VisibilityChanged _ ->
+            ReportStep.Unlisted "VisibilityChanged"
+
+        StartOpened ->
+            ReportStep.Listed "StartOpened"
+
+        StartClosed ->
+            ReportStep.Listed "StartClosed"
+
+        ProjectsLoaded _ ->
+            ReportStep.Listed "ProjectsLoaded"
+
+        StartProjectPicked _ ->
+            ReportStep.Listed "StartProjectPicked"
+
+        StartModePicked _ ->
+            ReportStep.Listed "StartModePicked"
 
         StartPromptTyped _ ->
-            True
+            ReportStep.Typing "StartPromptTyped"
 
-        _ ->
-            False
+        StartSubmitted ->
+            ReportStep.Listed "StartSubmitted"
+
+        CheckTimed _ reply ->
+            reportStep model reply
+
+        ConnectionTested _ _ ->
+            ReportStep.Unlisted "ConnectionTested"
+
+        PageEventSeen _ ->
+            ReportStep.Unlisted "PageEventSeen"
+
+        NoOp ->
+            ReportStep.Listed "NoOp"
 
 
 {-| Whether a message is a successful poll's, whose reply's arrival time is then
@@ -2291,61 +2577,6 @@ drawnSession model session =
         | cards = List.map (drawnCard model) session.cards
         , closable = session.closable || Sync.closeUnsent session.session model.sync
     }
-
-
-{-| Polling and dragging traffic is left out of the history: a tick, an
-unchanged board or a dragover (the browser repeats it all the while a drag
-sits over the drop area) changes nothing a report needs to list. A second of a retry wait is left
-out too, and so are a failed read of the backlog and one that leaves the backlog
-held as it is. The first answer is recorded even when it lists no project.
--}
-isRecorded : Model -> Msg -> Bool
-isRecorded model msg =
-    case msg of
-        Tick ->
-            False
-
-        BacklogTabMsg BacklogTab.BacklogTick ->
-            False
-
-        BacklogTabMsg (BacklogTab.BacklogLoaded (Ok backlog)) ->
-            -- A read whose seq alone moved is kept only when it settles a change.
-            Just ( backlog.projects, backlog.reportBeads )
-                /= Maybe.map (\held -> ( held.projects, held.reportBeads )) model.backlogTab.backlog
-                || Priorities.settles backlog.seq model.priorities
-
-        BacklogTabMsg (BacklogTab.BacklogLoaded (Err _)) ->
-            False
-
-        BoardUnchanged ->
-            False
-
-        ReplyTimed _ ->
-            False
-
-        ReportDraggedOver ->
-            False
-
-        GlideMeasured _ _ ->
-            False
-
-        RetryTicked ->
-            False
-
-        ReloadPressed ->
-            False
-
-        VisibilityChanged _ ->
-            False
-
-        ConnectionTested _ _ ->
-            False
-
-        PageEventSeen _ ->
-            False
-
-        _ ->
-            True
 
 
 {-| Shows a tab's screen, which ends any typing; opening the screen already
@@ -4761,7 +4992,7 @@ restoreReport saved names model =
         , beadsTried = model.beadsTried
         , titleAwaited = model.titleAwaited
         , notice = model.notice
-        , history = List.take historyLimit (List.reverse names)
+        , history = List.take ReportStep.historyLimit (List.reverse names)
         , restoring = Nothing
         , reporter = Nothing
     }
@@ -5475,337 +5706,6 @@ fileContentDecoder =
 encodeMaybe : Maybe String -> Encode.Value
 encodeMaybe =
     Maybe.map Encode.string >> Maybe.withDefault Encode.null
-
-
-{-| The name a report lists for the message. A reply wrapped with what was
-read off it has the reply's name.
--}
-stepName : Msg -> String
-stepName msg =
-    case msg of
-        Started ->
-            "Started"
-
-        BoardLoaded _ _ ->
-            "BoardLoaded"
-
-        BoardChanged _ _ ->
-            "BoardChanged"
-
-        BoardUnchanged ->
-            "BoardUnchanged"
-
-        AnswerPressed _ _ ->
-            "AnswerPressed"
-
-        LaterPressed _ ->
-            "LaterPressed"
-
-        TypedChanged _ _ ->
-            "TypedChanged"
-
-        TypedUsed _ ->
-            "TypedUsed"
-
-        TypedKeyed _ ->
-            "TypedKeyed"
-
-        SendPressed _ ->
-            "SendPressed"
-
-        SendKeyed _ ->
-            "SendKeyed"
-
-        ClosePressed _ ->
-            "ClosePressed"
-
-        SuccessorPressed _ ->
-            "SuccessorPressed"
-
-        RemovePressed _ ->
-            "RemovePressed"
-
-        RemoveConfirmed _ ->
-            "RemoveConfirmed"
-
-        RemoveDeclined ->
-            "RemoveDeclined"
-
-        Tick ->
-            "Tick"
-
-        BacklogTabMsg tabMsg ->
-            BacklogTab.stepName tabMsg
-
-        TabOpened _ ->
-            "TabOpened"
-
-        ClockRead _ ->
-            "ClockRead"
-
-        ReplyTimed _ ->
-            "ReplyTimed"
-
-        DetailToggled _ _ _ ->
-            "DetailToggled"
-
-        BriefingToggled _ _ _ ->
-            "BriefingToggled"
-
-        WaitingToggled _ _ ->
-            "WaitingToggled"
-
-        LastMessageToggled _ _ _ ->
-            "LastMessageToggled"
-
-        UnitToggled _ _ ->
-            "UnitToggled"
-
-        ProjectToggled _ ->
-            "ProjectToggled"
-
-        WorkSessionPressed _ _ ->
-            "WorkSessionPressed"
-
-        MessagePressed _ _ ->
-            "MessagePressed"
-
-        MessageTyped _ _ ->
-            "MessageTyped"
-
-        MessageSubmitted _ ->
-            "MessageSubmitted"
-
-        MessageCancelled _ ->
-            "MessageCancelled"
-
-        MessagesDismissed _ ->
-            "MessagesDismissed"
-
-        EntryReadPressed _ ->
-            "EntryReadPressed"
-
-        RefusedMessageDismissed _ ->
-            "RefusedMessageDismissed"
-
-        RenamePressed _ _ ->
-            "RenamePressed"
-
-        RenameTyped _ ->
-            "RenameTyped"
-
-        RenameSubmitted ->
-            "RenameSubmitted"
-
-        RenameCancelled ->
-            "RenameCancelled"
-
-        CardFocused _ ->
-            "CardFocused"
-
-        CardMoved _ ->
-            "CardMoved"
-
-        GlideMeasured _ _ ->
-            "GlideMeasured"
-
-        OptionKeyed _ _ ->
-            "OptionKeyed"
-
-        ParkKeyed _ ->
-            "ParkKeyed"
-
-        UndoKeyed ->
-            "UndoKeyed"
-
-        ChangeReplied _ _ ->
-            "ChangeReplied"
-
-        RetryTicked ->
-            "RetryTicked"
-
-        DetailsKeyed _ ->
-            "DetailsKeyed"
-
-        OptionDetailsKeyed _ _ ->
-            "OptionDetailsKeyed"
-
-        TypeKeyed _ ->
-            "TypeKeyed"
-
-        TypingLeft _ ->
-            "TypingLeft"
-
-        ChipPressed _ ->
-            "ChipPressed"
-
-        FieldFocused _ ->
-            "FieldFocused"
-
-        FieldBlurred _ ->
-            "FieldBlurred"
-
-        ReportOpened ->
-            "ReportOpened"
-
-        ReportClosed ->
-            "ReportClosed"
-
-        ReportTyped _ ->
-            "ReportTyped"
-
-        ShiftPressed _ ->
-            "ShiftPressed"
-
-        ShiftReleased _ ->
-            "ShiftReleased"
-
-        ReportFilesPicked _ ->
-            "ReportFilesPicked"
-
-        ReportSubmitted ->
-            "ReportSubmitted"
-
-        ReportScrolled _ ->
-            "ReportScrolled"
-
-        ReportReplied _ _ ->
-            "ReportReplied"
-
-        ReportsListed _ ->
-            "ReportsListed"
-
-        ReportRead _ _ ->
-            "ReportRead"
-
-        ReportPutBack _ ->
-            "ReportPutBack"
-
-        ReportDiscarded _ ->
-            "ReportDiscarded"
-
-        ReportLoaded _ ->
-            "ReportLoaded"
-
-        BeadOpened _ _ ->
-            "BeadOpened"
-
-        BeadLoaded _ _ ->
-            "BeadLoaded"
-
-        EarlierPressed _ _ ->
-            "EarlierPressed"
-
-        EarlierLoaded _ _ ->
-            "EarlierLoaded"
-
-        BeadHovered _ _ _ ->
-            "BeadHovered"
-
-        BeadHoverEnded ->
-            "BeadHoverEnded"
-
-        BeadTitled _ _ ->
-            "BeadTitled"
-
-        BeadClosed ->
-            "BeadClosed"
-
-        KeyListToggled ->
-            "KeyListToggled"
-
-        KeyListClosed ->
-            "KeyListClosed"
-
-        ReportListToggled ->
-            "ReportListToggled"
-
-        ReportListClosed ->
-            "ReportListClosed"
-
-        FileOpened _ _ _ ->
-            "FileOpened"
-
-        FileLoaded _ _ _ ->
-            "FileLoaded"
-
-        FileClosed ->
-            "FileClosed"
-
-        EscapePressed ->
-            "EscapePressed"
-
-        LostThreadEscapable _ ->
-            "LostThreadEscapable"
-
-        LostThreadClosed ->
-            "LostThreadClosed"
-
-        ReportDraggedOver ->
-            "ReportDraggedOver"
-
-        PressStarted ->
-            "PressStarted"
-
-        PressEnded ->
-            "PressEnded"
-
-        NotifyPressed ->
-            "NotifyPressed"
-
-        SchedulerPressed _ ->
-            "SchedulerPressed"
-
-        PushFound _ ->
-            "PushFound"
-
-        PushTurnedOn _ ->
-            "PushTurnedOn"
-
-        PushTurnedOff _ ->
-            "PushTurnedOff"
-
-        PageServed _ reply ->
-            stepName reply
-
-        ReloadPressed ->
-            "ReloadPressed"
-
-        VisibilityChanged _ ->
-            "VisibilityChanged"
-
-        StartOpened ->
-            "StartOpened"
-
-        StartClosed ->
-            "StartClosed"
-
-        ProjectsLoaded _ ->
-            "ProjectsLoaded"
-
-        StartProjectPicked _ ->
-            "StartProjectPicked"
-
-        StartModePicked _ ->
-            "StartModePicked"
-
-        StartPromptTyped _ ->
-            "StartPromptTyped"
-
-        StartSubmitted ->
-            "StartSubmitted"
-
-        CheckTimed _ reply ->
-            stepName reply
-
-        ConnectionTested _ _ ->
-            "ConnectionTested"
-
-        PageEventSeen _ ->
-            "PageEventSeen"
-
-        NoOp ->
-            "NoOp"
 
 
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter

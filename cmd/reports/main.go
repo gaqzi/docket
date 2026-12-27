@@ -16,7 +16,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"docket/internal/log"
+	"docket/internal/review"
 )
 
 const (
@@ -32,8 +32,6 @@ const (
 	reviewedName  = "reviewed"
 	unreviewed    = "unreviewed"
 )
-
-var beadID = regexp.MustCompile(`^[a-z]+-[a-z0-9]+(\.[0-9]+)*$`)
 
 // entry is one line of the log.
 type entry struct {
@@ -180,8 +178,8 @@ func list(stdout io.Writer, folder string, r report, entries []entry, all bool) 
 }
 
 // done records the outcome of the report with the id, filed in any log file.
-func done(logPath, id, outcome string) error {
-	if err := checkOutcome(outcome); err != nil {
+func done(logPath, id, result string) error {
+	if err := review.Check(result); err != nil {
 		return err
 	}
 	files, err := readLogs(logPath)
@@ -211,21 +209,7 @@ func done(logPath, id, outcome string) error {
 	if current != unreviewed {
 		return fmt.Errorf("%s is already reviewed: %s", id, escape(current))
 	}
-	return writeOutcome(folder, id, outcome)
-}
-
-// checkOutcome refuses an outcome that is neither a bead id nor dropped: why.
-func checkOutcome(outcome string) error {
-	if why, ok := strings.CutPrefix(outcome, "dropped:"); ok {
-		if strings.TrimSpace(why) == "" {
-			return errors.New("dropped needs a why")
-		}
-		return nil
-	}
-	if !beadID.MatchString(outcome) {
-		return fmt.Errorf("an outcome is a bead id or dropped: why, got %q", outcome)
-	}
-	return nil
+	return writeOutcome(folder, id, result)
 }
 
 // reportWithID returns the first report with the id, which the caller knows exists.

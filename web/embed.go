@@ -45,7 +45,6 @@ var Style = joinStyle()
 //go:embed style/backlog.css
 //go:embed style/work-session.css
 //go:embed style/work-buttons.css
-//go:embed style/last-messages-send.css
 //go:embed style/work-unit.css
 //go:embed style/work-phone.css
 //go:embed style/feed.css
@@ -81,7 +80,6 @@ var StyleNames = []string{
 	"backlog.css",
 	"work-session.css",
 	"work-buttons.css",
-	"last-messages-send.css",
 	"work-unit.css",
 	"work-phone.css",
 	"feed.css",

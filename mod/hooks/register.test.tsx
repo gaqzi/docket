@@ -813,10 +813,10 @@ const MESSAGE = "I'll run the migration now."
 const LONG = `## Plan\n\n${'- migrate the next table\n'.repeat(500)}\nI'll run the migration now.`
 
 const BUSY = stateIs({ status: 'busy' })
-const WAITING = stateIs({ status: 'waiting', waitingFor: 'permission prompt' })
+const WAITING = stateIs({ status: 'waiting', waitingFor: 'input needed' })
 
 const idle = (lastMessage: string) => statePost({ status: 'idle', lastMessage })
-const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
+const waiting = { status: 'waiting', waitingFor: 'input needed' }
 
 // The owner's last message: what they last wrote to the session, posted as
 // lastPrompt beside the last message.

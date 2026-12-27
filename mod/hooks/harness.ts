@@ -262,11 +262,14 @@ type SessionOptions = Omit<ServeOptions, 'sessionId'> & {
   // Takes each prompt that enters and each command run.
   log?: Started[]
   holding?: PromptingOptions['holding']
+  // Answers a read of docket's switch in the engine's place, unless it gives
+  // undefined; a deny fails the read.
+  readingSwitch?: () => { deny: string } | undefined
 }
 
 // A session with the mod loaded, started, and the docket answering claims.
 export async function session($: Mod, on: Hooked, options: SessionOptions = {}) {
-  const { held, log, holding, ...served } = options
+  const { held, log, holding, readingSwitch = () => undefined, ...served } = options
   const prompts = prompting(on, { prompts: log, holding })
   const variables = serve(on, { ...served, sessionId: held && (() => held.id) })
   const clock = mock.clock(on)
@@ -298,6 +301,9 @@ export async function session($: Mod, on: Hooked, options: SessionOptions = {}) 
     return { value: { isSet: true, version: 1 } }
   })
   on('state.get', (_, e, next) => {
+    const forced = `${e.key}` === 'on' ? readingSwitch() : undefined
+    if (forced !== undefined) return forced
+
     if (held?.isOn !== undefined && `${e.key}` === 'on') return { value: { value: held.isOn, version: 1 } }
 
     if (held !== undefined && `${e.key}` === 'lastPrompt') return { value: { value: held.keptPrompt, version: 1 } }

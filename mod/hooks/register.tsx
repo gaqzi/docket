@@ -6,7 +6,9 @@ import type { EngineInterface, PromptSubmitInput, Register, SessionState } from 
 // had typed it. A claim also takes the name the owner gave the session on the
 // page, which is run through /rename, and names the last rename run; why Claude
 // refused one is read off the rows /rename prints. It also tells the docket what
-// the session is doing, so the page can flag one that waits.
+// the session is doing, so the page can flag one that waits. While docket is on
+// it refuses permission prompts, and it tells of a wait for one only once that
+// has lasted.
 
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
@@ -24,6 +26,13 @@ const POST_TIMEOUT_MS = 5000
 const TAB_TIMEOUT_MS = 10000
 // The engine gives session.end 1.5 seconds.
 const END_TIMEOUT_MS = 1000
+// How long a wait for a permission prompt is held before docket is told: a
+// refused one ends well within it.
+const PROMPT_HOLD_MS = 2000
+const REFUSAL =
+  'Permission prompts are refused while docket is on. Do not retry this call as it is. Do the step another way that needs no permission, or leave it out and say so in your answer.'
+// Their permission requests are questions to the owner, so they are passed on.
+const QUESTION_TOOLS = new Set(['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'])
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
   'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
@@ -337,6 +346,8 @@ async function isInDocketTab($: EngineInterface): Promise<boolean> {
 }
 
 let state: SessionState = { status: 'idle' }
+// The wait for a permission prompt that is not yet part of `state`.
+let heldWait: { cancel: () => void } | undefined
 // The text behind a mark, for an answer too long to keep with the conversation.
 let long: { session: string; mark: string; text: string } | undefined
 let written: Promise<unknown> = Promise.resolve()
@@ -464,6 +475,31 @@ async function postState($: EngineInterface, gathered: Awaited<ReturnType<typeof
   }
 }
 
+function dropHeldWait() {
+  heldWait?.cancel()
+  heldWait = undefined
+}
+
+function takeState($: EngineInterface, current: SessionState) {
+  state = current
+  report($)
+}
+
+// Takes the state at once, dropping any held wait, unless it is a wait for a
+// permission prompt: that one is taken only if nothing drops it first.
+function takeOrHoldState($: EngineInterface, current: SessionState) {
+  if (current.waitingFor !== 'permission prompt') {
+    dropHeldWait()
+    takeState($, current)
+    return
+  }
+  // A repeated wait does not start the hold again.
+  heldWait ??= $.clock.after(PROMPT_HOLD_MS, () => {
+    heldWait = undefined
+    takeState($, current)
+  })
+}
+
 function dropUnanswered() {
   drops += 1
   unanswered = undefined
@@ -538,7 +574,10 @@ async function turnDocket($: EngineInterface, on: boolean) {
     if (unansweredOffs.size > 0) unansweredOffs.delete(await $.session.id())
     const prompt = (await isInDocketTab($)) ? TAB_ON_PROMPT : ON_PROMPT
     $.clock.after(0, () => void $.prompt.submit({ text: prompt, asUser: true }))
-  } else await reportOff($)
+  } else {
+    dropHeldWait()
+    await reportOff($)
+  }
 }
 
 type Launch = { startOn: string | undefined; firstPrompt: string | undefined; tab: string | undefined }
@@ -702,10 +741,15 @@ export const register: Register = on => {
   })
 
   on('session.state', async ($, e, next) => {
-    state = e
-    report($)
+    takeOrHoldState($, e)
 
     return next(e)
+  })
+
+  on('classic.PermissionRequest', async ($, e, next) => {
+    if (QUESTION_TOOLS.has(e.tool_name) || !(await isOn($))) return next(e)
+
+    return { decision: { behavior: 'deny', message: REFUSAL } }
   })
 
   on('prompt.submit', async ($, e, next) => {
@@ -748,6 +792,7 @@ export const register: Register = on => {
     // An unloaded mod leaves the session running.
     if (e.reason === 'unload') return next(e)
     endedSessions.add(e.sessionId)
+    dropHeldWait()
     // A swapped conversation gets no more events under its id, so it is told
     // idle now, read before the swap changes the id and what is kept.
     const isSwap = e.reason === 'clear' || e.reason === 'resume'

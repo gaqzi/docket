@@ -2,12 +2,12 @@
 // time adds a line naming the three slowest packages, over 30 s FAILS. Every
 // case is a row of a table on summarise, the rule the command prints. That
 // script/test times the step, runs the command with go test's output, prints its
-// lines and names go test as failed is script/test_test.go. The times are data;
+// lines and names go test as failed is test/script/test_test.go. The times are data;
 // no clock is read.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarise } from "./go-summary.ts";
+import { summarise } from "../../script/lib/go-summary.ts";
 
 // What go test prints for a run of packages, one line each.
 function output(...lines: string[]): string {

@@ -6,7 +6,7 @@
 // load and core count given to it cannot be read, and one of 45.0 s where both
 // are empty. Every other case is a row of a table on summarise, the rule the
 // command prints. That script/test reads the load as the browser tests start,
-// prints the lines and names the browser test as failed is script/test_test.go.
+// prints the lines and names the browser test as failed is test/script/test_test.go.
 // The durations and loads are data; neither a clock nor the machine's load is
 // read.
 
@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { summarise } from "./browser-summary.ts";
+import { summarise } from "../../script/lib/browser-summary.ts";
 
 // A test of the run: its spec file relative to e2e/, its line, each result's
 // duration in ms (more than one when it was retried), and the describe blocks
@@ -66,7 +66,7 @@ function summaryCommand(text: string, playwrightStatus: number, ...machine: stri
   try {
     const path = join(dir, "report.json");
     writeFileSync(path, text);
-    const command = join(import.meta.dirname, "browser-summary.ts");
+    const command = join(import.meta.dirname, "../../script/lib/browser-summary.ts");
     const run = spawnSync(process.execPath, [command, path, String(playwrightStatus), ...machine], {
       encoding: "utf8",
       timeout: 30_000,

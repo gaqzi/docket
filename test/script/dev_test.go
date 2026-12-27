@@ -149,8 +149,8 @@ func devRepo(t *testing.T, withElm bool) (root, state string, env []string) {
 	state = t.TempDir()
 	bin := t.TempDir()
 
-	writeFile(t, filepath.Join(root, "script", "dev"), realFile(t, "dev"), "setup: copy script/dev")
-	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"), "setup: copy script/lib/dev-shell.sh")
+	writeFile(t, filepath.Join(root, "script", "dev"), realFile(t, "../../script/dev"), "setup: copy script/dev")
+	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "../../script/lib/dev-shell.sh"), "setup: copy script/lib/dev-shell.sh")
 	for _, f := range devFiles {
 		writeFile(t, filepath.Join(root, f), "// "+f+"\n", "setup: write %s", f)
 	}

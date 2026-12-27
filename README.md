@@ -210,9 +210,10 @@ then runs:
 - `node`: the mod's tests and the node tests
 - `browser`: the browser test
 
-The tests of the scripts in `script/` are in Go, so the `go` target runs
-them; the TypeScript helpers in `script/lib/` are tested by the node
-tests.
+The tests of the scripts in `script/` are in `test/script/`, except
+those of `script/reports`' own behaviour, which are with its command in
+`cmd/reports/`. Those in Go run with the `go` target; those of the
+TypeScript helpers in `script/lib/` are among the node tests.
 
 `script/lint` runs elm-review over the Elm page (`web/src` and
 `web/tests`) with the rules in `web/review/src/ReviewConfig.elm`, and

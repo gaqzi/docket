@@ -8,19 +8,19 @@
 // unchanged, is the happy path above. The summary of dk-5lb.62 adds the
 // passing summary, a table of the failing ones, one log per run, and the log
 // that cannot be created. The budget of dk-2wu.5 is
-// script/lib/browser-summary.test.ts's; here one row under 45 s, with
+// test/script/browser-summary.test.ts's; here one row under 45 s, with
 // dk-5lb.116's two runs as the rows over it, shows that script/test prints its
 // over-budget line, and names the browser test as failed only over 45 s.
 // dk-5lb.116 budgets those two: one on a busy machine, which only warns, and
 // one whose load rises while the browser tests run, which fails; its other cases
-// are script/lib's node tests. The load comes from a stub node, and every other
+// are test/script's node tests. The load comes from a stub node, and every other
 // run's machine is quiet. The budget of dk-059.1 is two: a passing lint is part
 // of the happy path, and a failing one is a row of the failing summaries. The
 // budget of dk-zx7 is every acceptance scenario, as script/test is all glue: one
 // table of runs with a target (the four targets and a failing check), one of
 // refused arguments, and a target run from outside the dev shell. Its run with
 // no target is the passing summary above. The budget of dk-w38 is
-// script/lib/go-summary.test.ts's; here one row over 30 s shows that script/test
+// test/script/go-summary.test.ts's; here one row over 30 s shows that script/test
 // times the go test step, prints the over-budget line made from its output, and
 // names go test as failed; one test covers a summary that prints nothing. The
 // time comes from a stub date, and every other run's go test takes 1.0 s. The
@@ -136,7 +136,7 @@ var checksAfterBootstrap = []string{
 	"go test ./...",
 	"elm-test --compiler ../node_modules/.bin/elm",
 	"claude plugin test mod",
-	"node --test e2e/*.test.ts script/lib/*.test.ts",
+	"node --test e2e/*.test.ts test/script/*.test.ts",
 	"playwright test --reporter=list,json",
 }
 
@@ -225,12 +225,12 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	bin := t.TempDir()
 
 	git(t, "-C", root, "init", "-q")
-	writeFile(t, filepath.Join(root, "script", "test"), realFile(t, "test"))
-	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
-	writeFile(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "lib/browser-summary.ts"))
-	writeFile(t, filepath.Join(root, "script", "lib", "go-summary.ts"), realFile(t, "lib/go-summary.ts"))
-	writeFile(t, filepath.Join(root, "script", "lib", "seconds.ts"), realFile(t, "lib/seconds.ts"))
-	writeFile(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
+	writeFile(t, filepath.Join(root, "script", "test"), realFile(t, "../../script/test"))
+	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "../../script/lib/dev-shell.sh"))
+	writeFile(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "../../script/lib/browser-summary.ts"))
+	writeFile(t, filepath.Join(root, "script", "lib", "go-summary.ts"), realFile(t, "../../script/lib/go-summary.ts"))
+	writeFile(t, filepath.Join(root, "script", "lib", "seconds.ts"), realFile(t, "../../script/lib/seconds.ts"))
+	writeFile(t, filepath.Join(root, ".gitignore"), realFile(t, "../../.gitignore"))
 	writeFile(t, filepath.Join(root, "script", "fmt"), stub)
 	writeFile(t, filepath.Join(root, "script", "lint"), stub)
 	writeFile(t, filepath.Join(root, "script", "bootstrap"), bootstrap)
@@ -597,7 +597,7 @@ var passingLog = []section{
 	{"go test", "go test ./..."},
 	{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 	{"mod tests", "claude plugin test mod"},
-	{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
+	{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
 	{"browser test", "playwright test --reporter=list,json"},
 }
 
@@ -643,7 +643,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./...\nwarning: noisy\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\nwarning: noisy"},
 				{"mod tests", "claude plugin test mod\nwarning: noisy"},
-				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts\nwarning: noisy"},
+				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts\nwarning: noisy"},
 				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
 			},
 			wantCode: 1,
@@ -674,7 +674,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./..."},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 				{"mod tests", "claude plugin test mod"},
-				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
+				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
 			},
 			wantCode: 1,
@@ -705,7 +705,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./..."},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 				{"mod tests", "claude plugin test mod"},
-				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
+				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
 			},
 			wantCode: 1,
@@ -814,7 +814,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./...\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\n--- FAIL: TestBoard"},
 				{"mod tests", "claude plugin test mod"},
-				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
+				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
 			},
 			wantCode: 1,
@@ -1001,7 +1001,7 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 				"fmt",
 				"elm make src/Main.elm --optimize --output=app.js",
 				"claude plugin test mod",
-				"node --test e2e/*.test.ts script/lib/*.test.ts",
+				"node --test e2e/*.test.ts test/script/*.test.ts",
 			},
 		},
 		{

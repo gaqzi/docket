@@ -9,7 +9,7 @@
 // The tests do not run in parallel: a parallel test's fork could hold a stub
 // open for writing while another test runs it (ETXTBSY).
 
-package tests_test
+package script_test
 
 import (
 	"errors"
@@ -66,7 +66,7 @@ func bootstrap(t *testing.T, tools map[string]string, env []string) bootstrapRun
 	root := filepath.Join(dir, "repo")
 	bin := filepath.Join(dir, "bin")
 	log := filepath.Join(dir, "calls")
-	script, err := os.ReadFile(filepath.Join("..", "script", "bootstrap"))
+	script, err := os.ReadFile(filepath.Join("..", "..", "script", "bootstrap"))
 	require.NoError(t, err, "setup: read script/bootstrap")
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "script"), 0o755), "setup: create script/")
 	require.NoError(t, os.WriteFile(filepath.Join(root, "script", "bootstrap"), script, 0o755), "setup: copy script/bootstrap")

@@ -1,7 +1,7 @@
 // Test of the command that reads the load for script/test: it prints the
 // 1-minute load average, then the core count. The real command runs with a
 // preload that fixes what node:os answers, so the machine's load and cores are
-// not read. script/test_test.go answers for this command with its stub node.
+// not read. test/script/test_test.go answers for this command with its stub node.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const fixedMachine = `
 
 test("the command prints the 1-minute load average, then the core count", () => {
   const preload = `data:text/javascript,${encodeURIComponent(fixedMachine)}`;
-  const command = join(import.meta.dirname, "machine-load.ts");
+  const command = join(import.meta.dirname, "../../script/lib/machine-load.ts");
 
   const run = spawnSync(process.execPath, ["--import", preload, command], { encoding: "utf8", timeout: 30_000 });
 

@@ -13,7 +13,7 @@
 // testsetup.WaitForNoWriters so a parallel test's fork cannot hold it open for
 // writing when it is executed.
 
-package tests_test
+package script_test
 
 import (
 	"errors"
@@ -62,7 +62,7 @@ func writeStub(t *testing.T, path, content string) {
 func install(t *testing.T, root, name string) {
 	t.Helper()
 	for _, rel := range []string{name, filepath.Join("lib", "dev-shell.sh")} {
-		body, err := os.ReadFile(filepath.Join("..", "script", rel))
+		body, err := os.ReadFile(filepath.Join("..", "..", "script", rel))
 		require.NoError(t, err, "setup: read script/%s", rel)
 		writeStub(t, filepath.Join(root, "script", rel), string(body))
 	}

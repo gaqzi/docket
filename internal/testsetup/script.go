@@ -13,7 +13,7 @@ import (
 // the file is opened until after it is closed: otherwise another test's fork
 // could inherit the open write descriptor, and running the script then fails
 // with "text file busy" until that child has called exec. WaitForNoWriters is for
-// a file written some other way, as the tests in script/ and tests/ do, and it
+// a file written some other way, as the tests in test/script/ do, and it
 // builds only on Linux.
 func WriteScript(tb testing.TB, path, script string) {
 	tb.Helper()

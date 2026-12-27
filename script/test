@@ -17,7 +17,7 @@
 # Checks, in order: formatting (script/fmt with CI set, over tracked
 # files), the Elm compile (web/app.js, which the Go server embeds), lint
 # (script/lint), go vet, go guards (bs-guards-go check), go test, elm-test, the
-# mod's tests, the node tests (e2e/*.test.ts and script/lib/*.test.ts), and the
+# mod's tests, the node tests (e2e/*.test.ts and test/script/*.test.ts), and the
 # browser test. Every selected check runs even if an earlier one failed.
 # Without an executable node_modules/.bin/elm, as in a fresh worktree or one
 # whose node_modules holds only a test cache, script/test runs script/bootstrap
@@ -198,7 +198,7 @@ selected go && check "go guards" go_guards_check
 selected go && go_test_check
 selected elm && check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
 selected node && check "mod tests" claude plugin test mod
-selected node && check "node test" node --test 'e2e/*.test.ts' 'script/lib/*.test.ts'
+selected node && check "node test" node --test 'e2e/*.test.ts' 'test/script/*.test.ts'
 selected browser && browser_check
 
 if [ -n "$failed" ]; then

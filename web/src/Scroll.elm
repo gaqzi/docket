@@ -191,7 +191,7 @@ roomKept =
 
 
 {-| The room kept for the sync line at the bottom of the window, in pixels. It
-must match the 142px in --sync-room in web/style/bar-sync.css, without the
+must match the 142px in --sync-room in web/style/bar.css, without the
 reload bar's height.
 -}
 syncRoom : Float

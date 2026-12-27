@@ -1,7 +1,0 @@
-/* Below 360px the text after Reload wraps, and the reload bar takes three
-   lines. */
-@media (max-width: 359px) {
-  :root:has(.reload-bar:not(.guide-flow *)) {
-    --reload-bar-height: 93px;
-  }
-}

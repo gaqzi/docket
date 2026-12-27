@@ -1,12 +1,3 @@
-.guide-flow [data-piece="bar"] {
-  position: static;
-  height: auto;
-  padding: 8px;
-}
-
-.guide-flow .reload-bar,
-.guide-flow .sync-line,
-.guide-flow .report-notice,
 .guide-flow .report-box {
   position: static;
 }

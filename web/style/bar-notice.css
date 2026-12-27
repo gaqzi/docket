@@ -1,7 +1,0 @@
-.report-notice {
-  position: fixed;
-  top: calc(var(--top-bar-height) + 4px);
-  right: 8px;
-  z-index: 20;
-  color: var(--ink-muted);
-}

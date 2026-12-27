@@ -23,19 +23,17 @@ var Style = joinStyle()
 //go:embed style/guide.css
 //go:embed style/text.css
 //go:embed style/controls.css
+//go:embed style/bar.css
 //go:embed style/card.css
 //go:embed style/stack.css
 //go:embed style/last-messages.css
 //go:embed style/stack-send.css
-//go:embed style/bar.css
 //go:embed style/backlog-bar.css
 //go:embed style/start.css
 //go:embed style/stack-started.css
 //go:embed style/work-about.css
 //go:embed style/stack-mark.css
-//go:embed style/bar-notice.css
 //go:embed style/report.css
-//go:embed style/bar-sync.css
 //go:embed style/card-unsent.css
 //go:embed style/guide-bar.css
 //go:embed style/report-list.css
@@ -54,7 +52,6 @@ var Style = joinStyle()
 //go:embed style/last-messages-send.css
 //go:embed style/work-unit.css
 //go:embed style/work-phone.css
-//go:embed style/bar-narrow.css
 //go:embed style/feed.css
 //go:embed style/code.css
 //go:embed style/remove.css
@@ -67,19 +64,17 @@ var StyleNames = []string{
 	"guide.css",
 	"text.css",
 	"controls.css",
+	"bar.css",
 	"card.css",
 	"stack.css",
 	"last-messages.css",
 	"stack-send.css",
-	"bar.css",
 	"backlog-bar.css",
 	"start.css",
 	"stack-started.css",
 	"work-about.css",
 	"stack-mark.css",
-	"bar-notice.css",
 	"report.css",
-	"bar-sync.css",
 	"card-unsent.css",
 	"guide-bar.css",
 	"report-list.css",
@@ -98,7 +93,6 @@ var StyleNames = []string{
 	"last-messages-send.css",
 	"work-unit.css",
 	"work-phone.css",
-	"bar-narrow.css",
 	"feed.css",
 	"code.css",
 	"remove.css",

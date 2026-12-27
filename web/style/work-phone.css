@@ -42,12 +42,4 @@
     width: auto;
     max-width: none;
   }
-
-  .reload-bar br {
-    display: inline;
-  }
-
-  :root:has(.reload-bar:not(.guide-flow *)) {
-    --reload-bar-height: 65px;
-  }
 }

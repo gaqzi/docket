@@ -14,6 +14,7 @@ import ConnectionRecord
 import Dict exposing (Dict)
 import Effect exposing (Effect(..))
 import File
+import FileContent exposing (FileContent)
 import Guide
 import Html exposing (Html, div, text)
 import Html.Attributes exposing (style)
@@ -182,7 +183,7 @@ type alias BeadHover =
 type alias FilePanel =
     { session : String
     , path : String
-    , content : Piece.FileContent
+    , content : FileContent
     , line : Maybe Int
     }
 
@@ -317,7 +318,7 @@ type Msg
     | ReportListToggled
     | ReportListClosed
     | FileOpened String String (Maybe Int)
-    | FileLoaded String String (Result String Piece.FileContent)
+    | FileLoaded String String (Result String FileContent)
     | FileClosed
     | EscapePressed
     | LostThreadEscapable String
@@ -3849,7 +3850,7 @@ step msg model =
             ( { model | bead = Nothing }, [] )
 
         FileOpened session path line ->
-            ( { model | file = Just { session = session, path = path, content = Piece.FileLoading, line = line }, bead = Nothing }
+            ( { model | file = Just { session = session, path = path, content = FileContent.FileLoading, line = line }, bead = Nothing }
             , [ Ask (Api.fileRequest model.page session path) (Api.fileResult >> FileLoaded session path) ]
             )
 
@@ -4884,7 +4885,7 @@ withBeadResult id result panel =
 {-| Brings the asked line of an arrived file into view in the panel; nothing for
 an error, an answer for another file, or a file asked with no line.
 -}
-scrollToFileLine : String -> String -> Result String Piece.FileContent -> Maybe FilePanel -> List (Effect Msg)
+scrollToFileLine : String -> String -> Result String FileContent -> Maybe FilePanel -> List (Effect Msg)
 scrollToFileLine session path result panel =
     case fileLineScroll session path result panel of
         Just ( containerId, id ) ->
@@ -4898,7 +4899,7 @@ scrollToFileLine session path result panel =
 an error, an image, an answer for another session or path, a file asked with no
 line, or a line the file does not have.
 -}
-fileLineScroll : String -> String -> Result String Piece.FileContent -> Maybe FilePanel -> Maybe ( String, String )
+fileLineScroll : String -> String -> Result String FileContent -> Maybe FilePanel -> Maybe ( String, String )
 fileLineScroll session path result panel =
     case ( Result.toMaybe result |> Maybe.andThen textOfFile, panel ) of
         ( Just body, Just open ) ->
@@ -4917,13 +4918,13 @@ fileLineScroll session path result panel =
             Nothing
 
 
-textOfFile : Piece.FileContent -> Maybe String
+textOfFile : FileContent -> Maybe String
 textOfFile content =
     case content of
-        Piece.FileShown body ->
+        FileContent.FileShown body ->
             Just body
 
-        Piece.FileColoured body _ ->
+        FileContent.FileColoured body _ ->
             Just body
 
         _ ->
@@ -4933,7 +4934,7 @@ textOfFile content =
 {-| What the panel holds once a file or an error arrives; an answer for another
 session or path than the one the panel waits for is left out.
 -}
-withFileResult : String -> String -> Result String Piece.FileContent -> FilePanel -> FilePanel
+withFileResult : String -> String -> Result String FileContent -> FilePanel -> FilePanel
 withFileResult session path result panel =
     if session /= panel.session || path /= panel.path then
         panel
@@ -4944,7 +4945,7 @@ withFileResult session path result panel =
                 { panel | content = content }
 
             Err error ->
-                { panel | content = Piece.FileFailed error }
+                { panel | content = FileContent.FileFailed error }
 
 
 {-| Whether the open box holds text or a file worth filing.
@@ -5642,33 +5643,8 @@ encodeFilePanel panel =
         (( "session", Encode.string panel.session )
             :: ( "path", Encode.string panel.path )
             :: ( "line", Maybe.map Encode.int panel.line |> Maybe.withDefault Encode.null )
-            :: encodeFileContent panel.content
+            :: FileContent.encodeFileContent panel.content
         )
-
-
-encodeFileContent : Piece.FileContent -> List ( String, Encode.Value )
-encodeFileContent content =
-    case content of
-        Piece.FileLoading ->
-            [ ( "state", Encode.string "loading" ) ]
-
-        Piece.FileShown text ->
-            encodeShownText text
-
-        -- A report holds the text alone, so a coloured file is no larger in it than a plain one.
-        Piece.FileColoured text _ ->
-            encodeShownText text
-
-        Piece.FileImage mime data ->
-            [ ( "state", Encode.string "image" ), ( "type", Encode.string mime ), ( "data", Encode.string data ) ]
-
-        Piece.FileFailed error ->
-            [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
-
-
-encodeShownText : String -> List ( String, Encode.Value )
-encodeShownText text =
-    [ ( "state", Encode.string "shown" ), ( "text", Encode.string text ) ]
 
 
 filePanelDecoder : Decoder FilePanel
@@ -5676,31 +5652,8 @@ filePanelDecoder =
     Decode.map4 FilePanel
         (Decode.field "session" Decode.string)
         (Decode.field "path" Decode.string)
-        fileContentDecoder
+        FileContent.fileContentDecoder
         (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
-
-
-fileContentDecoder : Decoder Piece.FileContent
-fileContentDecoder =
-    Decode.field "state" Decode.string
-        |> Decode.andThen
-            (\state ->
-                case state of
-                    "loading" ->
-                        Decode.succeed Piece.FileLoading
-
-                    "shown" ->
-                        Decode.map Piece.FileShown (Decode.field "text" Decode.string)
-
-                    "image" ->
-                        Decode.map2 Piece.FileImage (Decode.field "type" Decode.string) (Decode.field "data" Decode.string)
-
-                    "error" ->
-                        Decode.map Piece.FileFailed (Decode.field "error" Decode.string)
-
-                    _ ->
-                        Decode.fail ("unknown file panel state " ++ state)
-            )
 
 
 encodeMaybe : Maybe String -> Encode.Value

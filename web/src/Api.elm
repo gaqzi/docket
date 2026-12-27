@@ -5,11 +5,11 @@ import Bead exposing (Bead)
 import Board
 import Dict
 import File exposing (File)
+import FileContent exposing (FileContent(..))
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Outbox
-import Piece
 import Push
 import RichText
 import Sync
@@ -448,7 +448,7 @@ backlogResult response =
 
 {-| Reads the server's answer to a file request: Ok the file's text, Err the error text.
 -}
-fileResult : Http.Response String -> Result String Piece.FileContent
+fileResult : Http.Response String -> Result String FileContent
 fileResult response =
     case response of
         Http.GoodStatus_ _ body ->
@@ -478,7 +478,7 @@ pageHeaders page =
     [ ( "Docket-Page", page ) ]
 
 
-fileContentDecoder : Decode.Decoder Piece.FileContent
+fileContentDecoder : Decode.Decoder FileContent
 fileContentDecoder =
     Decode.field "kind" Decode.string
         |> Decode.andThen
@@ -490,7 +490,7 @@ fileContentDecoder =
                             (Decode.oneOf [ Decode.field "tokens" (Decode.list tokenLengthDecoder), Decode.succeed [] ])
 
                     "image" ->
-                        Decode.map2 Piece.FileImage (Decode.field "type" Decode.string) (Decode.field "data" Decode.string)
+                        Decode.map2 FileImage (Decode.field "type" Decode.string) (Decode.field "data" Decode.string)
 
                     _ ->
                         Decode.fail ("unknown file kind " ++ kind)
@@ -502,13 +502,13 @@ tokenLengthDecoder =
     Decode.map2 Tuple.pair (Decode.index 0 Decode.string) (Decode.index 1 Decode.int)
 
 
-textContent : String -> List ( String, Int ) -> Piece.FileContent
+textContent : String -> List ( String, Int ) -> FileContent
 textContent text lengths =
     if List.isEmpty lengths || not (lengthsFit text lengths) then
-        Piece.FileShown text
+        FileShown text
 
     else
-        Piece.FileColoured text (cutTokens text lengths)
+        FileColoured text (cutTokens text lengths)
 
 
 {-| Whether the tokens' lengths are those of pieces that make up the text. The

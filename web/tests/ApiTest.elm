@@ -4,11 +4,11 @@ import Api
 import Board
 import Dict
 import Expect
+import FileContent
 import Fixtures exposing (card)
 import Http
 import Json.Encode as Encode
 import Outbox
-import Piece
 import Sync
 import Test exposing (Test, describe, test)
 
@@ -283,11 +283,11 @@ suite =
         , test "a served file is the text field of the body" <|
             \_ ->
                 Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"web/cart.go","kind":"text","text":"package cart\\n\\n// Carts.\\n"}""")
-                    |> Expect.equal (Ok (Piece.FileShown "package cart\n\n// Carts.\n"))
+                    |> Expect.equal (Ok (FileContent.FileShown "package cart\n\n// Carts.\n"))
         , test "a served image is its type and base64 data" <|
             \_ ->
                 Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png","data":"iVBORw0KGgo="}""")
-                    |> Expect.equal (Ok (Piece.FileImage "image/png" "iVBORw0KGgo="))
+                    |> Expect.equal (Ok (FileContent.FileImage "image/png" "iVBORw0KGgo="))
         , test "an image answer without data is an Err" <|
             \_ ->
                 Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png"}""")

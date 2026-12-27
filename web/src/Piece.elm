@@ -1,8 +1,9 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, ShiftKey, Source, StackConfig, WorkSessionConfig, bar, beadLink, beadPanel, beadTag, beadTitle, board, boolText, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, flaggedWorkSession, identifiedWorkSession, ifElse, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, richText, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentLabel, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, Earlier(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, ShiftKey, Source, StackConfig, WorkSessionConfig, bar, beadLink, beadPanel, beadTag, beadTitle, board, boolText, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, flaggedWorkSession, identifiedWorkSession, ifElse, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, richText, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentLabel, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
 import Connection
+import FileContent exposing (FileContent(..))
 import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, fieldset, h1, h2, h3, hr, img, input, label, legend, li, nav, ol, p, pre, s, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rel, rows, src, start, style, tabindex, target, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
@@ -3948,16 +3949,6 @@ unitPartIfPresent name value =
 
     else
         Just (unitPart name value)
-
-
-{-| What the file panel holds: nothing yet, the file's text, the text with the tokens that colour it, an image as its type and base64 data, or why there is none.
--}
-type FileContent
-    = FileLoading
-    | FileShown String
-    | FileColoured String (List RichText.Token)
-    | FileImage String String
-    | FileFailed String
 
 
 {-| The panel over the board that shows a file, its path first, a close button

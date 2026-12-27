@@ -4,13 +4,14 @@ import Api
 import Board
 import Dict
 import Expect exposing (Expectation)
+import FileContent exposing (FileContent(..))
 import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Piece exposing (FileContent(..))
+import Piece
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query

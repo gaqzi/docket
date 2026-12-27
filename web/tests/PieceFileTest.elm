@@ -2,10 +2,11 @@ module PieceFileTest exposing (suite)
 
 import Board
 import Expect
+import FileContent exposing (FileContent(..))
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
-import Piece exposing (FileContent(..))
+import Piece
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event

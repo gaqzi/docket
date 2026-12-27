@@ -7,7 +7,7 @@
 // of the landing afterwards, and a report held meanwhile. What the end of a
 // session, a close and a replacement do to the board is tested in
 // internal/board, the page's mark with the page, and the mod's post in
-// mod/hooks/register.test.tsx.
+// mod/hooks/end.test.tsx.
 //
 // rex is the stand-in of start_test.go. The session claude-1 is linked in
 // window:w1, so a restart opens window:w2.

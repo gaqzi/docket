@@ -2,7 +2,7 @@
 // /api/sessions/{session}/off, the mod's post that docket is off in a session:
 // what it logs and refuses, that it holds the Enter of a land being pasted, and
 // that the session gets no request for its hand-off for the rest of that
-// landing. The mod's post is tested in mod/hooks/register.test.tsx.
+// landing. The mod's post is tested in mod/hooks/end.test.tsx.
 //
 // rex is the stand-in of start_test.go. The session claude-1 is linked in
 // window:w1 (block:b1) and docket has typed a land into it.

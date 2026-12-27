@@ -1,6 +1,6 @@
 // Black-box budget: none; each test is one server rule of POST
 // /api/sessions/{session}/land. The tool that posts it is tested in
-// mod/hooks/register.test.tsx.
+// mod/hooks/tools.test.tsx.
 //
 // rex is the stand-in of start_test.go. Its "window ls" lists a window of its
 // own and each window it opened, window:wN focused on block:bN. In its

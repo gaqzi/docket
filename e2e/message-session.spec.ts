@@ -10,7 +10,7 @@
 // The box's keys and buttons, the message's states, the kept lines, Dismiss,
 // refusals and new ids are elm-test (web/tests); the claim, the refusals, the
 // log, replay and a restart are go test (internal/server, internal/board); how
-// a session runs a message is mod-test (mod/hooks/register.test.tsx).
+// a session runs a message is mod-test (mod/hooks/messages.test.tsx).
 
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";

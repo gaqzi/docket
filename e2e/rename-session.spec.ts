@@ -10,7 +10,7 @@
 // where the name shows and the kept rename are elm-test (web/tests); the
 // refusals, the log, which name wins, a hand-off and a restart are go test
 // (internal/server, internal/board); how a session runs a rename is mod-test
-// (mod/hooks/register.test.tsx).
+// (mod/hooks/rename.test.tsx).
 
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";

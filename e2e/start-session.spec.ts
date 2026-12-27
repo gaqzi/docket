@@ -24,7 +24,7 @@
 // (internal/server); the form's view states, what a reply does to the form, the
 // waits between retries and when a first prompt is folded or stays open are
 // elm-test (web/tests); the mod's report-in is
-// mod/hooks/register.test.tsx.
+// mod/hooks/launch.test.tsx.
 
 import { test, expect, Page } from "@playwright/test";
 import {

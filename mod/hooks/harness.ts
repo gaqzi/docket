@@ -596,3 +596,57 @@ export function handMadeHost(firstPrompt: string, state: Record<string, unknown>
 
   return { prompts, toasts, state, fire, poll, offer, turn }
 }
+
+// A restart: the docket gives no answer to the first requests, then is back.
+// A request that passes its timeout rejects, as a refused connection does.
+export const silent = (failures: number) => () => {
+  if (failures-- > 0) throw new Error('connection refused')
+
+  return undefined
+}
+
+export const MESSAGE = "I'll run the migration now."
+
+export const BUSY = stateIs({ status: 'busy' })
+
+export const WAITING = stateIs({ status: 'waiting', waitingFor: 'input needed' })
+
+export const idle = (lastMessage: string) => statePost({ status: 'idle', lastMessage })
+
+export const waiting = { status: 'waiting', waitingFor: 'input needed' }
+
+// The owner's last message: what they last wrote to the session, posted as
+// lastPrompt beside the last message.
+export const PROMPT = 'Make the headings smaller'
+
+export const NEXT_PROMPT = 'Now the footer'
+
+// Stands in for the engine's end of `session.end`: the session id and what is
+// held with the conversation change once the mod has passed the event on.
+// Records what the mod passed on to it.
+export function ending(on: Hooked, held: Conversation, bound: Partial<Conversation>) {
+  const passed: unknown[] = []
+  on('session.end', (_, e) => {
+    passed.push(e)
+    const { sessionId } = e
+    Object.assign(held, bound)
+
+    return { sessionId }
+  })
+
+  return passed
+}
+
+export const endOf = (reason: 'resume' | 'clear' | 'prompt_input_exit' | 'logout' | 'other' | 'unload') => ({
+  reason,
+  sessionId: 's1',
+  resume: { id: 's1' },
+})
+
+export const lastPrompts = (writes: unknown[]) =>
+  (writes as Array<{ key: string; value: unknown }>).filter(one => one.key === 'lastPrompt').map(one => one.value)
+
+export const nextBatches: Array<{ what: string; batch: Batch }> = [
+  { what: 'a second message', batch: { batch: 'b2', text: 'and the docs', kind: 'message' } },
+  { what: "the owner's answers", batch: { batch: 'b2', text: ANSWERS } },
+]

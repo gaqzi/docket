@@ -12,7 +12,7 @@
 // is a link and that the link asks for the scroll are elm-test (web/tests); the
 // ended post, the replaced session's successor, the partial reply and a restart
 // are go tests (internal/server, internal/board); the mod's post at session.end
-// is mod/hooks/register.test.tsx.
+// is mod/hooks/end.test.tsx.
 
 import { test, expect } from "@playwright/test";
 import {

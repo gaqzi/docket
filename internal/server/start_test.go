@@ -320,12 +320,6 @@ func (e *rexEnv) linked(session string) startReply {
 
 func (e *rexEnv) load() reply { return e.do("GET", "/api/board", "", "") }
 
-// loadedBoard is the JSON of a first load at seq with the sessions.
-func (e *rexEnv) loadedBoard(seq int, sessions ...map[string]any) string {
-	return mustJSONString(map[string]any{"seq": seq, "sessions": append([]map[string]any{}, sessions...),
-		"home": e.home, "units": []any{}, "running": []any{}, "scheduler": map[string]any{"on": false, "runs": []any{}}, "prefixes": []any{}, "feed": []any{}, "reports": []any{}, "whole": true})
-}
-
 func (e *rexEnv) linkedSession(session string) map[string]any {
 	return map[string]any{"session": session, "project": filepath.Join(e.workspace, "docket"), "cards": []any{}, "firstPrompt": firstPrompt}
 }
@@ -981,7 +975,7 @@ func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testin
 			got := e.do("GET", "/api/board?since="+tt.since, "", "")
 
 			sessions := e.shownSessions(tt.shown, "claude-1")
-			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "running": []any{}, "scheduler": map[string]any{"on": false, "runs": []any{}}, "prefixes": []any{}, "feed": []any{}, "reports": []any{}}), got, 200)
+			e.requireJSON(boardWith(2, map[string]any{"sessions": sessions, "home": e.home}), got, 200)
 		})
 	}
 }

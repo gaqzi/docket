@@ -1750,28 +1750,6 @@ func (e *env) undo() reply {
 	return e.do("POST", "/api/undo", "p1", "")
 }
 
-// para is the tree of a text of one plain line.
-func para(text string) string {
-	return `[{"kind":"paragraph","inlines":[{"kind":"text","text":"` + text + `"}]}]`
-}
-
-// shopCard is the card JSON for a card posted with okAsk by story-1 of the shop session.
-func shopCard(id, question, status, answer string) string {
-	return `{"id":"` + id + `","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"kind":"story","question":"` + question + `","options":["8080","9090"],` +
-		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
-		`"status":"` + status + `","answer":"` + answer + `"}`
-}
-
-// withUndo is the board JSON naming the card whose pick an undo would take back.
-func withUndo(board, card string) string {
-	return strings.TrimSuffix(board, "}") + `,"undo":"` + card + `"}`
-}
-
-// boardOf is the board JSON for one session holding the cards, at the seq.
-func boardOf(seq int, cards ...string) string {
-	return fmt.Sprintf(`{"seq":%d,"sessions":[{"session":"s1","project":"/work/shop","cards":[%s]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`, seq, strings.Join(cards, ","))
-}
-
 func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_under_the_page(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
@@ -1880,12 +1858,14 @@ func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_
 	posted := e.do("POST", "/api/asks", "", raw)
 
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
-	e.requireJSON(`{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
-		`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],`+
-		`"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+
-		`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[`+
-		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]}],`+
-		`"status":"open","answer":""}]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`,
+	e.requireJSON(boardWith(1, map[string]any{
+		"sessions": json.RawMessage(`[{"session":"s1","project":"/work/shop","cards":[` +
+			`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],` +
+			`"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",` +
+			`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[` +
+			`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]}],` +
+			`"status":"open","answer":""}]}]`),
+	}),
 		e.board(), 200)
 }
 

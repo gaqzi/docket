@@ -85,13 +85,15 @@ func TestServer_a_waiting_session_is_flagged_on_the_board_with_its_last_message_
 	got := e.do("GET", "/api/board", "", "")
 
 	e.requireJSON(`{}`, posted, 200)
-	e.requireJSON(`{"seq":3,"whole":true,"sessions":[`+
-		`{"session":"s1","project":"/work/shop","cards":[`+shopCard("c1", "Which port?", "open", "")+`],`+
-		`"waiting":{"waitingFor":"permission prompt","message":"# Plan\n\nI'll run the **migration** now.","messageDoc":[`+
-		`{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]},`+
-		`{"kind":"paragraph","inlines":[{"kind":"text","text":"I'll run the "},{"kind":"strong","inlines":[{"kind":"text","text":"migration"}]},{"kind":"text","text":" now."}]}]}},`+
-		`{"session":"s2","project":"/work/shop","cards":[`+shopCard("c2", "Which disk?", "open", "")+`]}],`+
-		`"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`, got, 200)
+	e.requireJSON(boardWith(3, map[string]any{
+		"whole": true,
+		"sessions": json.RawMessage(`[` +
+			`{"session":"s1","project":"/work/shop","cards":[` + shopCard("c1", "Which port?", "open", "") + `],` +
+			`"waiting":{"waitingFor":"permission prompt","message":"# Plan\n\nI'll run the **migration** now.","messageDoc":[` +
+			`{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]},` +
+			`{"kind":"paragraph","inlines":[{"kind":"text","text":"I'll run the "},{"kind":"strong","inlines":[{"kind":"text","text":"migration"}]},{"kind":"text","text":" now."}]}]}},` +
+			`{"session":"s2","project":"/work/shop","cards":[` + shopCard("c2", "Which disk?", "open", "") + `]}]`),
+	}), got, 200)
 }
 
 func TestServer_a_state_that_cannot_be_logged_fails_and_is_logged_when_posted_again(t *testing.T) {

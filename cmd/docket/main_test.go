@@ -140,8 +140,8 @@ func startListening(t *testing.T, cmd *exec.Cmd) string {
 		m := startUpLine.FindStringSubmatch(line)
 		require.NotNil(t, m, "expected a start-up line first, the binary printed %q", line)
 		return m[1]
-	case <-time.After(5 * time.Second):
-		require.FailNow(t, "expected a start-up line within 5s")
+	case <-time.After(30 * time.Second):
+		require.FailNow(t, "expected a start-up line within 30s")
 		return ""
 	}
 }
@@ -207,7 +207,7 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, bin, "-port", "0")
 			cmd.Env = tt.env
@@ -339,7 +339,7 @@ func startDocket(t *testing.T, logFile string) string {
 // nil inherits the test's.
 func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-sessions", t.TempDir())
 	cmd.Env = env

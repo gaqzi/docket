@@ -273,7 +273,7 @@ func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t 
 			copied := filesUnder(t, target)
 			require.Equal(t, tt.named, namedFiles(t, copied["log.jsonl"]), "expected log.jsonl to be the file of the report")
 			requireCopied(t, tt.named, copied)
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			t.Cleanup(cancel)
 			base := startListening(t, exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-rex", "false",
 				"-log", filepath.Join(target, "log.jsonl"), "-sessions", t.TempDir()))

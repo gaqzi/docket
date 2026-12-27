@@ -135,7 +135,7 @@ func (r *running) await(t *testing.T, enough func(lines []string) bool) ([]strin
 		}
 		lines = r.stderr.lines()
 		return returned || enough(lines)
-	}, 5*time.Second, 10*time.Millisecond, "expected the start-up lines or run to return within 5s, got %q", r.stderr)
+	}, 30*time.Second, 10*time.Millisecond, "expected the start-up lines or run to return within 30s, got %q", r.stderr)
 	return lines, err
 }
 

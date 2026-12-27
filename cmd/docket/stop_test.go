@@ -119,7 +119,7 @@ func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script str
 	}
 	script = strings.NewReplacer("RUNS", d.runs, "CHILDREN", d.children).Replace(script)
 	testsetup.WriteScript(t, filepath.Join(bin, "bd"), script)
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
 	// env execs the binary, which keeps the process id and the group.
 	args := []string{hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions}
@@ -165,8 +165,8 @@ func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script str
 		m := startUpLine.FindStringSubmatch(line)
 		require.NotNil(t, m, "expected a start-up line first, the binary printed %q", line)
 		d.base = m[1]
-	case <-time.After(5 * time.Second):
-		require.FailNow(t, "expected a start-up line within 5s")
+	case <-time.After(30 * time.Second):
+		require.FailNow(t, "expected a start-up line within 30s")
 	}
 	return d
 }

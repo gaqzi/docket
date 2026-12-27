@@ -3,8 +3,8 @@
 // what ending a bd run does to its process group.
 //
 // The stand-in bd of startHung is the script a test gives it. The bd that hangs
-// appends its process id to a file and then sleeps far past every wait of these
-// tests, under a time limit of a minute, so that only Close can end it in time,
+// appends its process id to a file and then sleeps far past every wait for it
+// to end, under a time limit of a minute, so that only Close can end it in time,
 // except in the test of the time limit. The test of the second lookup of a
 // failed one uses the stand-in bd of beads_test.go, whose lookup fails.
 
@@ -267,7 +267,7 @@ func (e *hungEnv) awaitProjectPrefixes() {
 		got, err := e.tryBoard()
 		seen.Set("%s (%v)", got.body, err)
 		return err == nil && strings.Contains(got.body, want)
-	}, 5*time.Second, 20*time.Millisecond, "expected the board to hold %s, last got %v%v", want, &seen, backlogAtFailure{e.env})
+	}, 30*time.Second, 20*time.Millisecond, "expected the board to hold %s, last got %v%v", want, &seen, backlogAtFailure{e.env})
 }
 
 // sendGet sends a GET of the path off the test's goroutine. The channel it

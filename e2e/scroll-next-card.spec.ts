@@ -1,19 +1,20 @@
-// Browser test of where and how the page scrolls when docket moves the owner to
-// a card. Layout, scrolling and motion are seen only by a browser, so this
-// spec alone proves them: a card the answer pushed down ends wholly in view, a
-// card taller than the window shows its top, a card already wholly in view does
-// not move the page, the page glides after an answer and an undo and goes
-// straight on the owner's own move or under reduced motion, and an answer, a
-// move, the wheel or a drag of the scroll bar during a glide takes over from it.
-// The window keeps its scroll bar, which leaves the page 1265 px wide. Which
-// actions ask for a glide is tested in web/tests, as are that a glide measured
-// for a card focus has left is not sent, which card focus moves to and the
-// offset rule (web/tests/KeyboardTest.elm) and that only the board change an
-// answer causes scrolls (web/tests/MainTest.elm).
+// Browser test of where docket scrolls the page when it moves the owner to a
+// card, and whether it glides there. Layout, scrolling and motion are seen only
+// by a browser, so this spec alone proves them: a card below the window ends
+// wholly in view, a card taller than the window shows its top, a card
+// already wholly in view does not move the page, and the page glides after an
+// answer and an undo and goes straight on the owner's own move or under reduced
+// motion. How a glide is interrupted is not tested in the browser (dk-gzc), but
+// for a switch of tab during one, which is a step of tabs.spec.ts.
+// Which actions ask for a glide is tested in web/tests, as are that a glide
+// measured for a card focus has left is not sent (web/tests/GlideTest.elm),
+// which card focus moves to and the offset rule (web/tests/KeyboardTest.elm)
+// and that only the board change an answer causes scrolls
+// (web/tests/MainTest.elm).
 // A click on an option, park and a typed answer move on as a does, and k, h and
 // l move as j does, so they are not repeated.
 
-import { test, expect, Page, Route } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 import { barBottom } from "./bar";
 import { frames, restingY } from "./frames";
@@ -23,8 +24,6 @@ const servers: Server[] = [];
 
 test.use({
   viewport: { width: 1280, height: 800 },
-  // Headless Chromium hides the scroll bar unless told not to.
-  launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
 });
 
 test.afterEach(() => {
@@ -68,11 +67,6 @@ async function openDocket(
 }
 
 const place = (page: Page, card: string) => page.locator(`#card-${card}`);
-
-const pageOffset = (page: Page, card: string) =>
-  place(page, card).evaluate(
-    (el) => el.getBoundingClientRect().top + window.scrollY,
-  );
 
 // The browser scrolls by whole pixels, so the card is put on one: a scroll to
 // a top between two can leave a fraction of it above the window.
@@ -170,113 +164,10 @@ async function nextBoard(page: Page) {
   await frames(page, 6);
 }
 
-// Answers c1 with the key and hands the page the board that shows the answer
-// while it is still gliding to c2, so that no later board scrolls the page. The
-// answer is held back until the page is gliding, and the board until the server
-// has the answer. skip is false where no clock is installed to skip ahead to
-// the next board request.
-async function answerAndConfirmMidGlide(page: Page, key = "a", skip = true) {
-  const held: Route[] = [];
-  let holding = true;
-  await page.route("**/api/board*", async (route) => {
-    if (holding) held.push(route);
-    else await route.continue();
-  });
-  if (skip) await page.clock.fastForward(1500);
-  await expect.poll(() => held.length, { intervals: [20] }).toBeGreaterThan(0);
-  let send = () => {};
-  const gliding = new Promise<void>((done) => (send = done));
-  await page.route("**/api/cards/*/answer", async (route) => {
-    await gliding;
-    await route.continue();
-  });
-  const taken = page.waitForResponse(
-    (r) => r.request().method() === "POST" && r.ok(),
-  );
-  await recordScroll(page, "c2");
-  await page.keyboard.press(key);
-  await expectGliding(page);
-  send();
-  await taken;
-  const shown = page.waitForResponse(
-    (r) => r.url().includes("/api/board") && r.status() === 200,
-  );
-  holding = false;
-  await Promise.all(held.map((route) => route.continue()));
-  await shown;
-  await frames(page, 6);
-  expect(
-    (await edges(page, "c2")).bottom,
-    "the page should still be gliding once it has the board",
-  ).toBeGreaterThan(800 - syncRoom + 1);
-  await page.unroute("**/api/board*");
-  await page.unroute("**/api/cards/*/answer");
-}
-
-// The middle of the scroll bar's thumb, between its two 15 px arrows.
-const thumbMiddle = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.documentElement;
-    const track = window.innerHeight - 30;
-    const thumb = (track * window.innerHeight) / root.scrollHeight;
-    return {
-      x: (root.clientWidth + window.innerWidth) / 2,
-      y: 15 + (track * window.scrollY) / root.scrollHeight + thumb / 2,
-    };
-  });
-
 test("the page goes to the card docket moves the owner to", { tag: "@long" }, async ({
   page,
   request,
 }) => {
-  await test.step("the glide ends on the card even when the answer grew the card above it", async () => {
-    await openDocket(page, request, {
-      c1: "MMMMMMM ".repeat(40),
-      c2: "MMMMMMM ".repeat(150),
-      c3: "MMMMMMM ".repeat(500),
-    });
-    const field = page.locator("#card-c1 textarea");
-    await field.focus();
-    // The chip shows every line, and the field it replaces at most eight.
-    await field.fill("word\n".repeat(40));
-    await expect(place(page, "c1")).toHaveAttribute("data-place", "typing");
-    await putC2BelowTheWindow(page);
-    const offsetBefore = await pageOffset(page, "c2");
-    // c2's place in the page as c1 grows, which is what the first scroll sees.
-    // The server's confirmation then moves c2 up, which only the second scroll,
-    // made for the board, can see while the first glide is still running.
-    await page.evaluate((offsetBefore) => {
-      const c2 = document.getElementById("card-c2")!;
-      new ResizeObserver(() => {
-        const offset = c2.getBoundingClientRect().top + window.scrollY;
-        if (offset > offsetBefore + 10 && !("grownTo" in window))
-          Object.assign(window, { grownTo: offset });
-      }).observe(document.getElementById("card-c1")!);
-    }, offsetBefore);
-
-    await answerAndConfirmMidGlide(page, "Enter", false);
-
-    await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
-    expect(
-      (await pageOffset(page, "c2")) - offsetBefore,
-      "c1 must grow by more than the sync line's room, to push c2 out of view",
-    ).toBeGreaterThan(syncRoom);
-    await restingY(page);
-    expect(
-      await pageOffset(page, "c2"),
-      "c2 should have moved up since the first scroll was aimed",
-    ).toBeLessThan(
-      (await page.evaluate(
-        () => (window as unknown as { grownTo: number }).grownTo,
-      )) - 1,
-    );
-    expect(
-      (await edges(page, "c2")).bottom,
-      "the page should stop with c2's bottom edge on the sync line's room",
-    ).toBeCloseTo(800 - syncRoom, 0);
-    expect(await whollyInView(page, "c2")).toBe(true);
-  });
-
   // From here on the page's clock can skip to its next board request.
   await page.clock.install();
 
@@ -377,71 +268,6 @@ test("the page goes to the card docket moves the owner to", { tag: "@long" }, as
     expect(between(await seenScrolls(page), from, to)).not.toEqual([]);
   });
 
-  await test.step("an answer during a glide sends the page on to the card after it", async () => {
-    await openDocket(page, request, { c1: "MMMMMMM ".repeat(500) });
-    await focusFirstCard(page);
-    const e2 = await edges(page, "c2");
-    const e3 = await edges(page, "c3");
-    expect(
-      e3.bottom - e2.bottom,
-      "c3's bottom should be below the window once c2 is at its place",
-    ).toBeGreaterThan(syncRoom);
-    // Where c2 is at each key press.
-    await page.evaluate(() =>
-      window.addEventListener(
-        "keydown",
-        () =>
-          Object.assign(window, {
-            atKey: document.getElementById("card-c2")!.getBoundingClientRect()
-              .bottom,
-          }),
-        { capture: true },
-      ),
-    );
-    await recordScroll(page, "c2");
-    await page.keyboard.press("a");
-    await expectGliding(page);
-
-    await page.keyboard.press("a");
-
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { atKey: number }).atKey,
-      ),
-      "c2 should still be short of its place at the second a",
-    ).toBeGreaterThan(800 - syncRoom + 1);
-    await expect(place(page, "c2")).toHaveAttribute(
-      "data-state",
-      "answered, picked",
-    );
-    await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-    await expect.poll(() => whollyInView(page, "c3")).toBe(true);
-    await restingY(page);
-    expect(await whollyInView(page, "c3")).toBe(true);
-  });
-
-  await test.step("the owner's own move during a glide ends the glide", async () => {
-    await openDocket(page, request, {
-      c1: "MMMMMMM ".repeat(200),
-      c2: "MMMMMMM ".repeat(200),
-    });
-    await focusFirstCard(page);
-    const e1 = await edges(page, "c1");
-    expect(e1.bottom - e1.top, "c1 should fit the window").toBeLessThan(800);
-    expect(
-      (await edges(page, "c2")).bottom - (800 - syncRoom),
-      "c2's place should be far enough down to take c1's top out of view",
-    ).toBeGreaterThan(e1.top);
-    await putOnWholePixel(page, "c1");
-    await answerAndConfirmMidGlide(page);
-
-    await page.keyboard.press("k");
-
-    await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-    await restingY(page);
-    expect(await whollyInView(page, "c1")).toBe(true);
-  });
-
   await test.step("the page glides back to the card an undo reopens", async () => {
     await openDocket(page, request, { c3: "MMMMMMM ".repeat(500) });
     await putOnWholePixel(page, "c1");
@@ -506,53 +332,5 @@ test("the page goes to the card docket moves the owner to", { tag: "@long" }, as
     await expect.poll(() => whollyInView(page, "c2")).toBe(true);
     const to = await restingY(page);
     expect(between(await seenScrolls(page), from, to)).toEqual([]);
-  });
-
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-
-  await test.step("the owner's wheel during a glide moves the page at once and stops the glide", async () => {
-    await openDocket(page, request, { c1: "MMMMMMM ".repeat(500) });
-    await focusFirstCard(page);
-    await page.mouse.move(640, 400);
-    await page.evaluate(() =>
-      window.addEventListener(
-        "wheel",
-        () => Object.assign(window, { atWheel: window.scrollY }),
-        { capture: true, passive: true },
-      ),
-    );
-    await answerAndConfirmMidGlide(page);
-
-    await page.mouse.wheel(0, -100);
-
-    const stopped = await restingY(page);
-    expect(
-      stopped,
-      "the page should end above where it was when the wheel turned",
-    ).toBeLessThan(
-      await page.evaluate(
-        () => (window as unknown as { atWheel: number }).atWheel,
-      ),
-    );
-    await nextBoard(page);
-    expect(await restingY(page), "the page should stay there").toBe(stopped);
-  });
-
-  await test.step("the owner's drag of the scroll bar during a glide stops it", async () => {
-    await openDocket(page, request, { c1: "MMMMMMM ".repeat(500) });
-    await focusFirstCard(page);
-    await answerAndConfirmMidGlide(page);
-    const thumb = await thumbMiddle(page);
-    await page.mouse.move(thumb.x, thumb.y);
-    const pressed = await scrollY(page);
-
-    await page.mouse.down();
-    await page.mouse.move(thumb.x, thumb.y - 40, { steps: 10 });
-    await page.mouse.up();
-
-    expect(
-      await restingY(page),
-      "the page should end above where it was when the thumb was pressed",
-    ).toBeLessThan(pressed);
   });
 });

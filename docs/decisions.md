@@ -18,30 +18,10 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-8g7 | Docket ends every bd run it started when it stops | docket |
 | dk-feh | Docket finishes and logs the rex step it has begun before it stops | docket |
 | dk-6bb | The log is the source of truth, and what is still open is kept in state files that only its lines change | docket |
+| dk-usb4 | The front end is written in Elm | docket |
+| dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | docket |
 
 ## Accepted
-
-### dk-qf3: The front end is written in Elm
-
-Areas: docket
-
-\## Context
-The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
-\## Decision
-The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, and every change is an Elm message with a JSON encoder and decoder. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
-\## Rationale
-\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
-\- Messages are data and update is pure, so a recorded message list replays into the same model with every command dropped. Restoring a report therefore triggers nothing.
-\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
-\- It is the owner's pick.
-\## Alternatives Considered
-\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
-\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
-\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
-
-#### How it was decided
-
-Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
 
 ### dk-2c9: A change to the log's line format marks the new lines and keeps reading every older line
 
@@ -118,6 +98,9 @@ one adding two needs two.
   case a named test.step.
 \- Each spec's header says what it alone proves and where its cases are
   tested.
+\- Where the page ends up after an animation is tested in a browser; how
+  the animation plays or is interrupted is tested in Elm as far as code
+  decides it, and otherwise not at all.
 
 \## Rationale
 
@@ -139,6 +122,11 @@ one adding two needs two.
   read decisions.
 \- It is the owner's pick.
 
+\- How an animation plays depends on the machine's speed, so a browser
+  test of it fails while the page is right (dk-5lb.136); the owner: "make
+  sure we have the unit tests/hard checks on code, and then trust that
+  people will complain if things aren't working as expected".
+
 \## Alternatives Considered
 
 \- **Keep dk-qf3's Rationale sentence as the only rule:** it was in force
@@ -156,6 +144,7 @@ one adding two needs two.
 #### How it was decided
 
 Decided by the owner on 2026-12-21 in a majordomo session: draft approved with edits (one browser test per new interaction; an escaped bug's test goes where it lived).
+The line on animations was added by the owner on 2026-12-27: 'Yes, add it' (docket card c1303).
 
 ### dk-sp8: The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing
 
@@ -430,9 +419,115 @@ when it is missing (card c1073). Kept from earlier rulings: the cut-off exceptio
 (c944), every project folder (c1003, dk-sje), resend ids for one more file
 (c884).
 
+### dk-usb4: The front end is written in Elm
+
+Areas: docket
+
+\## Context
+The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
+\## Decision
+The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, which has a JSON encoder and decoder, and every change is an Elm message. A report carries the model and the names of the last messages, not what they held. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
+\## Rationale
+\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
+\- A report is opened from its saved model, and none of its messages is run again. Restoring a report therefore triggers nothing.
+\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
+\- It is the owner's pick.
+\## Alternatives Considered
+\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
+\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
+\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
+\- **Replaying a report's messages (dk-qf3):** nearly every new message had to be added to code that writes it and code that reads it, and reports already opened from the saved model.
+
+#### How it was decided
+
+Replaces dk-qf3, which asked for a JSON encoder and decoder of every message. Decided by the owner on 2026-12-27 on docket card c1248, which showed the old and new wording side by side.
+
+### dk-i5wj: Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows
+
+Areas: docket
+
+\## Context
+
+At ae291932 internal/server has 7,613 lines of code and 32,067 lines of
+tests: 899 test functions, nearly all of which start a server and send it
+requests. Many of the rules they test already sit in a plain package,
+internal/board, and the others are methods of the server type. One run
+left about 2,640 ports waiting, which made other tests fail by chance
+(dk-1ml), and the Go tests run over their 15 s budget (dk-ayuu).
+
+bjornstack's rules already ask for one test of the working path and one of
+the worst failure per feature boundary, and unit tests for the rest. dk-gzc
+says the same for the page, but of the server only that its rules are
+tested in go test.
+
+\## Decision
+
+A rule of docket's server is tested by a unit test of the package that
+holds it. A test that starts the server covers each feature once when it
+works and once at its worst failure, and what only a running server shows:
+locks, requests at the same time, a stop or restart halfway, and bd, git or
+rex failing.
+
+Code that runs bd, git or rex gets them passed in, and the order of its
+steps is tested alone, with a stand-in for each.
+
+This holds for new code. Code and tests that exist stay until a story moves
+them.
+
+\## Rationale
+
+\- Agents read decisions before they write tests; the same rule in
+  bjornstack alone did not keep these tests off the server.
+\- A rule reached as plain values needs no server, no port and no wait.
+\- dk-gzc did the same for the page's browser tests.
+\- The server starts bd, git and rex itself, so a test of the order of its
+  steps has to start a whole server with fake programs. Passed in, each can
+  be replaced by a stand-in. bjornstack asks for this of code that only
+  passes work between others.
+
+\## Alternatives Considered
+
+\- **Try passing them in on the scheduler first, then decide:** the owner
+  chose to have the rule at once.
+\- **Unit tests for rules only:** the order of steps would still be tested
+  through a running server.
+\- **Only the plan to move the tests:** stories already waiting change the
+  server and would add more tests of the old kind meanwhile.
+\- **Only the in-memory test server (dk-1ml):** it frees the ports, but
+  leaves the number of tests that start a server.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-27: yes to the text (docket card c1321). The existing tests move by the plan whose first three parts the owner approved on docket card c1320.
+The line on bd, git and rex was added by the owner on 2026-12-27: 'Yes, add it to the decision' (docket card c1323).
+
 ## To decide
 
 ## Superseded or withdrawn
+
+### dk-qf3: The front end is written in Elm
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-usb4
+
+\## Context
+The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
+\## Decision
+The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, and every change is an Elm message with a JSON encoder and decoder. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
+\## Rationale
+\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
+\- Messages are data and update is pure, so a recorded message list replays into the same model with every command dropped. Restoring a report therefore triggers nothing.
+\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
+\- It is the owner's pick.
+\## Alternatives Considered
+\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
+\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
+\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
 
 ### dk-1t5: Every action is logged as an append-only JSON line tagged with its session
 

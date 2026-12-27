@@ -2,7 +2,6 @@
    before it in the DOM, so wrapping alone would leave park above it. */
 @media (max-width: 600px) {
   .report-box,
-  .start-box,
   .unsent-reports,
   .report-list {
     left: 8px;

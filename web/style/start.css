@@ -70,3 +70,12 @@
   color: var(--error-ink);
   overflow-wrap: anywhere;
 }
+
+@media (max-width: 600px) {
+  .start-box {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
+}

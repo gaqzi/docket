@@ -3,7 +3,7 @@ module WorkTreeTest exposing (suite)
 import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
-import Fixtures exposing (unitIn)
+import Fixtures exposing (card, emptyBoard, emptySession, unitIn)
 import RichText
 import Sync
 import Test exposing (Test, describe, test)
@@ -449,30 +449,21 @@ runningBoard running units sessions =
 
 boardOf : List Board.Unit -> List Board.Session -> Board.Board
 boardOf units sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = units, sessions = sessions }
+    { emptyBoard | units = units, sessions = sessions }
 
 
 sessionWith : String -> List Board.Card -> Board.Session
 sessionWith id cards =
-    { session = id, project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = id, cards = cards }
 
 
 cardWith : String -> Board.Status -> Board.Card
 cardWith id status =
-    { id = id
-    , source = "story-1"
-    , briefing = "the server story"
-    , briefingDoc = RichText.fromText "the server story"
-    , question = "Which port?"
-    , options = [ "8080", "9090" ]
-    , recommendation = "Use 8080"
-    , why = "It is free on every machine."
-    , whyDoc = RichText.fromText "It is free on every machine."
-    , details = []
-    , status = status
-    , answer = ""
-    , kind = ""
-    , follows = Nothing
+    { card
+        | id = id
+        , briefing = "the server story"
+        , briefingDoc = RichText.fromText "the server story"
+        , status = status
     }
 
 

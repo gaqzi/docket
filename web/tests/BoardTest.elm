@@ -2,7 +2,7 @@ module BoardTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
-import Fixtures
+import Fixtures exposing (card, emptyBoard, emptyDetail, emptyRunning, emptySession, emptyUnit)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import RichText
@@ -29,7 +29,7 @@ suite =
                     (\( name, undo, want ) ->
                         test name <|
                             \_ ->
-                                Board.encode { seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = undo }
+                                Board.encode { emptyBoard | seq = 2, undo = undo }
                                     |> Decode.decodeValue (Decode.maybe (Decode.field "undo" Decode.string))
                                     |> Expect.equal (Ok want)
                     )
@@ -37,8 +37,8 @@ suite =
                 )
             , test "is the changes reply's after a merge, gone when it has none" <|
                 \_ ->
-                    Board.merge { seq = 3, home = "", running = [], prefixes = [], units = [], sessions = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing }
-                        { seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Just "c3" }
+                    Board.merge { emptyBoard | seq = 3, undo = Nothing }
+                        { emptyBoard | seq = 2, undo = Just "c3" }
                         |> .undo
                         |> Expect.equal Nothing
             ]
@@ -101,7 +101,7 @@ idleSuite =
 
 idleBoard : List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
 idleBoard running units sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", prefixes = [], units = units, running = running, sessions = sessions }
+    { emptyBoard | seq = 2, units = units, running = running, sessions = sessions }
 
 
 unflagged : String -> Board.Session
@@ -111,7 +111,7 @@ unflagged id =
         held =
             Fixtures.session []
     in
-    { held | session = id }
+    { held | session = id, idleSince = Nothing }
 
 
 flagged : String -> Board.Session
@@ -177,7 +177,7 @@ runningSuite =
                     |> Expect.equal
                         (Ok
                             [ fontsSession
-                            , { session = "s2", formerly = [], name = "", project = "docket", status = "", waitingFor = "", docket = "unknown", takesMessages = False }
+                            , { emptyRunning | session = "s2", formerly = [], name = "", project = "docket", status = "", waitingFor = "", docket = "unknown" }
                             ]
                         )
         , describe "are kept by the encoding that is read back"
@@ -208,12 +208,12 @@ runningSuite =
 
 fontsSession : Board.Running
 fontsSession =
-    { session = "s1", formerly = [ "s0" ], name = "Fix fonts", project = "shop", status = "waiting", waitingFor = "permission prompt", docket = "off", takesMessages = False }
+    { emptyRunning | session = "s1", formerly = [ "s0" ], name = "Fix fonts", project = "shop", status = "waiting", waitingFor = "permission prompt", docket = "off" }
 
 
 runningBoard : List Board.Running -> Board.Board
 runningBoard running =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", prefixes = [], units = [], running = running, sessions = [] }
+    { emptyBoard | seq = 2, running = running }
 
 
 startedSuite : Test
@@ -288,7 +288,7 @@ startedSuite =
 
 started : Board.Session
 started =
-    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = "s2", project = "/work/docket", firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, ended = False, replacedBy = Nothing, idleSince = Nothing, scheduledFor = Nothing, messages = [] }
 
 
 landing : Board.Session
@@ -333,7 +333,7 @@ scheduled =
 
 startedBoard : List Board.Session -> Board.Board
 startedBoard sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = 2, sessions = sessions }
 
 
 decoderSuite : Test
@@ -352,53 +352,31 @@ decoderSuite =
 
                     want : Board.Board
                     want =
-                        { notifications = Nothing
-                        , reports = []
-                        , schedulerOn = False
-                        , schedulerRuns = []
-                        , feed = []
-                        , undo = Nothing
-                        , seq = 3
-                        , home = ""
-                        , running = []
-                        , prefixes = []
-                        , units = []
-                        , sessions =
-                            [ { session = "s1"
-                              , project = "/work/p"
-                              , cards =
-                                    [ { id = "c1"
-                                      , source = "story-1"
-                                      , question = "Which port?"
-                                      , briefing = "the server story"
-                                      , briefingDoc = RichText.fromText "the server story"
-                                      , options = [ "8080", "9090" ]
-                                      , recommendation = "Use 8080"
-                                      , why = "It is free."
-                                      , whyDoc = RichText.fromText "It is free."
-                                      , details = []
-                                      , status = Open
-                                      , answer = ""
-                                      , kind = "bug"
-                                      , follows = Nothing
-                                      }
-                                    ]
-                              , waiting = Nothing
-                              , firstPrompt = Nothing
-                              , landing = False
-                              , landNote = Nothing
-                              , closable = False
-                              , removed = False
-                              , ended = False
-                              , replacedBy = Nothing
-                              , idleSince = Nothing
-                              , name = Nothing
-                              , lastPrompt = Nothing
-                              , lastMessageDoc = []
-                              , scheduledFor = Nothing
-                              , messages = []
-                              }
-                            ]
+                        { emptyBoard
+                            | seq = 3
+                            , sessions =
+                                [ { emptySession
+                                    | session = "s1"
+                                    , project = "/work/p"
+                                    , cards =
+                                        [ { card
+                                            | id = "c1"
+                                            , source = "story-1"
+                                            , question = "Which port?"
+                                            , briefing = "the server story"
+                                            , briefingDoc = RichText.fromText "the server story"
+                                            , options = [ "8080", "9090" ]
+                                            , recommendation = "Use 8080"
+                                            , why = "It is free."
+                                            , whyDoc = RichText.fromText "It is free."
+                                            , details = []
+                                            , status = Open
+                                            , answer = ""
+                                            , kind = "bug"
+                                          }
+                                        ]
+                                  }
+                                ]
                         }
                 in
                 Decode.decodeString Board.decoder json
@@ -471,8 +449,8 @@ decoderSuite =
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
-                            [ { title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info.", option = Nothing }
-                            , { title = "Cost", body = "None.", bodyDoc = RichText.fromText "None.", option = Nothing }
+                            [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." }
+                            , { emptyDetail | title = "Cost", body = "None.", bodyDoc = RichText.fromText "None." }
                             ]
                         )
         , test "decodes a detail's option when it has one and Nothing when it has none" <|
@@ -490,8 +468,8 @@ decoderSuite =
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
-                            [ { title = "Why 9090", body = "Free.", bodyDoc = RichText.fromText "Free.", option = Just "9090" }
-                            , { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing }
+                            [ { emptyDetail | title = "Why 9090", body = "Free.", bodyDoc = RichText.fromText "Free.", option = Just "9090" }
+                            , { emptyDetail | title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing }
                             ]
                         )
         , test "decodes a card's briefingDoc, whyDoc and a detail's bodyDoc as trees" <|
@@ -576,18 +554,18 @@ decoderSuite =
         , test "decodes a board without units as no units" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
-                    |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | seq = 4, units = [] })
         , test "decodes the notifications of a board that can turn them on" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[],"notifications":{"key":"public-key","devices":["https://push.example/1"]}}"""
-                    |> Expect.equal (Ok { notifications = Just { key = "public-key", devices = [ "https://push.example/1" ] }, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | notifications = Just { key = "public-key", devices = [ "https://push.example/1" ] }, seq = 4 })
         , describe "decodes whether docket says the scheduler is on"
             (List.map
                 (\( name, json, on ) ->
                     test name <|
                         \_ ->
                             Decode.decodeString Board.decoder json
-                                |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = on, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] })
+                                |> Expect.equal (Ok { emptyBoard | schedulerOn = on, seq = 4 })
                 )
                 [ ( "on", """{"seq":4,"sessions":[],"scheduler":{"on":true}}""", True )
                 , ( "off", """{"seq":4,"sessions":[],"scheduler":{"on":false}}""", False )
@@ -632,7 +610,7 @@ decoderSuite =
         , test "decodes an empty board" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":0,"units":[],"sessions":[]}"""
-                    |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | seq = 0 })
         , test "decodes the statuses answered and sent with their answer" <|
             \_ ->
                 let
@@ -760,62 +738,31 @@ encodeSuite =
                 let
                     c : Board.Card
                     c =
-                        { id = "c1"
-                        , source = "story-1"
-                        , briefing = "the server story"
-                        , briefingDoc = RichText.fromText "the server story"
-                        , question = "Which port?"
-                        , options = [ "8080", "9090" ]
-                        , recommendation = "Use 8080"
-                        , why = "It is free."
-                        , whyDoc = RichText.fromText "It is free."
-                        , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
-                        , status = Open
-                        , answer = ""
-                        , kind = "security"
-                        , follows = Nothing
+                        { card
+                            | briefing = "the server story"
+                            , briefingDoc = RichText.fromText "the server story"
+                            , why = "It is free."
+                            , whyDoc = RichText.fromText "It is free."
+                            , details = [ emptyDetail ]
+                            , kind = "security"
                         }
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing
-                        , schedulerOn = False
-                        , reports = []
-                        , schedulerRuns = []
-                        , feed = []
-                        , undo = Nothing
-                        , seq = 7
-                        , home = ""
-                        , running = []
-                        , prefixes = []
-                        , units = []
-                        , sessions =
-                            [ { session = "s1"
-                              , project = "/work/p"
-                              , cards =
-                                    [ c
-                                    , { c | id = "c2", status = Later, follows = Just { card = "c1", question = "Which host?", answer = "" } }
-                                    , { c | id = "c3", status = Answered, answer = "9090", follows = Just { card = "", question = "Which host?\nAnd why?", answer = "localhost\nIt is near." } }
-                                    , { c | id = "c4", status = Sent, answer = "x", details = [] }
-                                    , { c | id = "c5", status = Withdrawn }
-                                    ]
-                              , waiting = Nothing
-                              , firstPrompt = Nothing
-                              , landing = False
-                              , landNote = Nothing
-                              , closable = False
-                              , removed = False
-                              , ended = False
-                              , replacedBy = Nothing
-                              , idleSince = Nothing
-                              , name = Nothing
-                              , lastPrompt = Nothing
-                              , lastMessageDoc = []
-                              , scheduledFor = Nothing
-                              , messages = []
-                              }
-                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-                            ]
+                        { emptyBoard
+                            | seq = 7
+                            , sessions =
+                                [ { emptySession
+                                    | cards =
+                                        [ c
+                                        , { c | id = "c2", status = Later, follows = Just { card = "c1", question = "Which host?", answer = "" } }
+                                        , { c | id = "c3", status = Answered, answer = "9090", follows = Just { card = "", question = "Which host?\nAnd why?", answer = "localhost\nIt is near." } }
+                                        , { c | id = "c4", status = Sent, answer = "x", details = [] }
+                                        , { c | id = "c5", status = Withdrawn }
+                                        ]
+                                  }
+                                , { emptySession | session = "s2", project = "/work/q" }
+                                ]
                         }
                 in
                 Board.encode board
@@ -826,7 +773,7 @@ encodeSuite =
                 let
                     board : Board.Board
                     board =
-                        { notifications = Nothing, reports = [ { id = "r3", at = Just (Time.millisToPosix 1798296187123), text = "We need a log", files = [ "shot.png", "trace.log" ], bead = "dk-7" } ], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
+                        { emptyBoard | reports = [ { id = "r3", at = Just (Time.millisToPosix 1798296187123), text = "We need a log", files = [ "shot.png", "trace.log" ], bead = "dk-7" } ] }
                 in
                 Board.encode board
                     |> Decode.decodeValue Board.decoder
@@ -836,7 +783,7 @@ encodeSuite =
                 let
                     board : Board.Board
                     board =
-                        { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = True, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] }
+                        { emptyBoard | sessions = [ { emptySession | project = "p", removed = True } ] }
                 in
                 Board.encode board
                     |> Decode.decodeValue Board.decoder
@@ -849,7 +796,7 @@ encodeSuite =
                             let
                                 board : Board.Board
                                 board =
-                                    { notifications = Nothing, schedulerOn = True, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [], reports = [] }
+                                    { emptyBoard | schedulerOn = True }
                             in
                             encode board
                                 |> Decode.decodeValue Board.decoder
@@ -867,7 +814,7 @@ encodeSuite =
                                     let
                                         board : Board.Board
                                         board =
-                                            { notifications = Nothing, reports = [], schedulerOn = on, schedulerRuns = [ { epic = "al-a", stuckAt = Nothing }, { epic = "al-c", stuckAt = Just (Time.millisToPosix 1577874000000) } ], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
+                                            { emptyBoard | schedulerOn = on, schedulerRuns = [ { epic = "al-a", stuckAt = Nothing }, { epic = "al-c", stuckAt = Just (Time.millisToPosix 1577874000000) } ] }
                                     in
                                     encode board
                                         |> Decode.decodeValue Board.decoder
@@ -885,21 +832,11 @@ encodeSuite =
                             let
                                 board : Board.Board
                                 board =
-                                    { notifications = Nothing
-                                    , reports = []
-                                    , schedulerOn = False
-                                    , schedulerRuns = []
-                                    , feed = []
-                                    , undo = Nothing
-                                    , seq = 1
-                                    , home = ""
-                                    , running = []
-                                    , prefixes = []
-                                    , units = []
-                                    , sessions =
-                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-                                        ]
+                                    { emptyBoard
+                                        | sessions =
+                                            [ { emptySession | project = "p", waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] } }
+                                            , { emptySession | session = "s2", project = "q", waiting = Nothing }
+                                            ]
                                     }
                             in
                             encode board
@@ -910,7 +847,7 @@ encodeSuite =
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] }
+                Board.encode { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ { card | source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -921,25 +858,21 @@ encodeSuite =
                 let
                     c : Board.Card
                     c =
-                        { id = "c1"
-                        , source = "a"
-                        , briefing = "b"
-                        , briefingDoc = [ RichText.Paragraph [ RichText.Strong [ RichText.Text "b" ] ] ]
-                        , question = "Q"
-                        , options = [ "x" ]
-                        , recommendation = "x"
-                        , why = "w"
-                        , whyDoc = [ RichText.Heading 2 [ RichText.Text "w" ] ]
-                        , details = [ { title = "T", body = "B", bodyDoc = [ RichText.Rule ], option = Nothing } ]
-                        , status = Open
-                        , answer = ""
-                        , kind = ""
-                        , follows = Nothing
+                        { card
+                            | source = "a"
+                            , briefing = "b"
+                            , briefingDoc = [ RichText.Paragraph [ RichText.Strong [ RichText.Text "b" ] ] ]
+                            , question = "Q"
+                            , options = [ "x" ]
+                            , recommendation = "x"
+                            , why = "w"
+                            , whyDoc = [ RichText.Heading 2 [ RichText.Text "w" ] ]
+                            , details = [ { emptyDetail | title = "T", body = "B", bodyDoc = [ RichText.Rule ] } ]
                         }
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] }
+                        { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ c ] } ] }
                 in
                 Board.encode board
                     |> Expect.all
@@ -954,56 +887,28 @@ encodeSuite =
                 let
                     board : Board.Board
                     board =
-                        { notifications = Nothing
-                        , reports = []
-                        , schedulerOn = False
-                        , schedulerRuns = []
-                        , feed = []
-                        , undo = Nothing
-                        , seq = 1
-                        , home = ""
-                        , running = []
-                        , prefixes = []
-                        , units = []
-                        , sessions =
-                            [ { session = "s1"
-                              , project = "p"
-                              , cards =
-                                    [ { id = "c1"
-                                      , source = "a"
-                                      , briefing = "b"
-                                      , briefingDoc = RichText.fromText "b"
-                                      , question = "Q"
-                                      , options = [ "x", "y" ]
-                                      , recommendation = "x"
-                                      , why = "w"
-                                      , whyDoc = RichText.fromText "w"
-                                      , details =
-                                            [ { title = "Why y", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "y" }
-                                            , { title = "Today", body = "As is.", bodyDoc = RichText.fromText "As is.", option = Nothing }
-                                            ]
-                                      , status = Open
-                                      , answer = ""
-                                      , kind = ""
-                                      , follows = Nothing
-                                      }
-                                    ]
-                              , waiting = Nothing
-                              , firstPrompt = Nothing
-                              , landing = False
-                              , landNote = Nothing
-                              , closable = False
-                              , removed = False
-                              , ended = False
-                              , replacedBy = Nothing
-                              , idleSince = Nothing
-                              , name = Nothing
-                              , lastPrompt = Nothing
-                              , lastMessageDoc = []
-                              , scheduledFor = Nothing
-                              , messages = []
-                              }
-                            ]
+                        { emptyBoard
+                            | sessions =
+                                [ { emptySession
+                                    | project = "p"
+                                    , cards =
+                                        [ { card
+                                            | source = "a"
+                                            , briefing = "b"
+                                            , briefingDoc = RichText.fromText "b"
+                                            , question = "Q"
+                                            , options = [ "x", "y" ]
+                                            , recommendation = "x"
+                                            , why = "w"
+                                            , whyDoc = RichText.fromText "w"
+                                            , details =
+                                                [ { emptyDetail | title = "Why y", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "y" }
+                                                , { emptyDetail | title = "Today", body = "As is.", bodyDoc = RichText.fromText "As is.", option = Nothing }
+                                                ]
+                                          }
+                                        ]
+                                  }
+                                ]
                         }
                 in
                 Board.encode board
@@ -1011,7 +916,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] }
+                Board.encode { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ { card | source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { emptyDetail | title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { emptyDetail | title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ] } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True
@@ -1019,15 +924,15 @@ encodeSuite =
                         ]
         , test "writes no follows key for a card that follows none" <|
             \_ ->
-                Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.card ] ] }
+                Board.encode { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
                     |> Encode.encode 0
                     |> String.contains "\"follows\""
                     |> Expect.equal False
         , test "round trips an empty board" <|
             \_ ->
-                Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [] }
+                Board.encode { emptyBoard | seq = 0 }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | seq = 0 })
         , test "decodes the home folder" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"home":"/home/ba","units":[],"sessions":[]}"""
@@ -1035,13 +940,13 @@ encodeSuite =
                     |> Expect.equal (Ok "/home/ba")
         , test "round trips the home folder" <|
             \_ ->
-                Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [] }
+                Board.encode { emptyBoard | seq = 2, home = "/home/ba" }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | seq = 2, home = "/home/ba" })
         , test "decodes the prefixes of the known projects" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"prefixes":["bl","sh"],"units":[],"sessions":[]}"""
-                    |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | prefixes = [ "bl", "sh" ] })
         , test "a board saved before prefixes existed has none" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"units":[],"sessions":[]}"""
@@ -1049,9 +954,9 @@ encodeSuite =
                     |> Expect.equal (Ok [])
         , test "round trips the prefixes" <|
             \_ ->
-                Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] }
+                Board.encode { emptyBoard | seq = 2, prefixes = [ "bl", "sh" ] }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] })
+                    |> Expect.equal (Ok { emptyBoard | seq = 2, prefixes = [ "bl", "sh" ] })
         ]
 
 
@@ -1100,26 +1005,27 @@ unitRoundTripSuite =
 
 boardOf : Board.Unit -> Board.Board
 boardOf unit =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] }
+    { emptyBoard | seq = 2, units = [ unit ] }
 
 
 bareUnit : Board.Unit
 bareUnit =
-    { unit = "dk-9"
-    , project = "docket"
-    , title = "Style guide"
-    , standing = "working"
-    , step = "review round 2"
-    , waitingOn = ""
-    , until = ""
-    , why = ""
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = ""
-    , sessionName = ""
-    , progress = Nothing
+    { emptyUnit
+        | unit = "dk-9"
+        , project = "docket"
+        , title = "Style guide"
+        , standing = "working"
+        , step = "review round 2"
+        , waitingOn = ""
+        , until = ""
+        , why = ""
+        , stopped = False
+        , branch = ""
+        , land = ""
+        , leftovers = []
+        , session = ""
+        , sessionName = ""
+        , progress = Nothing
     }
 
 
@@ -1204,16 +1110,8 @@ messagedBoard =
         taking =
             Fixtures.running "s1"
     in
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 2
-    , home = ""
-    , running = [ { taking | takesMessages = True }, Fixtures.running "s2" ]
-    , prefixes = []
-    , units = []
-    , sessions = [ messaged, { started | session = "s3" } ]
+    { emptyBoard
+        | seq = 2
+        , running = [ { taking | takesMessages = True }, Fixtures.running "s2" ]
+        , sessions = [ messaged, { started | session = "s3" } ]
     }

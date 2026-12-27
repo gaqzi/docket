@@ -4,7 +4,7 @@ import Backlog
 import BacklogTab
 import Board
 import Expect
-import Fixtures exposing (fresh)
+import Fixtures exposing (emptyBoard, fresh)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -499,9 +499,9 @@ lostText =
     "its text is no longer in docket's log files"
 
 
-emptyBoard : Board.Board
-emptyBoard =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [ "dk" ], units = [], sessions = [], reports = [] }
+dkBoard : Board.Board
+dkBoard =
+    { emptyBoard | prefixes = [ "dk" ] }
 
 
 {-| The board as read from docket's JSON with these reports.
@@ -514,7 +514,7 @@ boardRead reports =
 
 boardOf : List String -> Board.Board
 boardOf reports =
-    boardRead reports |> Result.withDefault emptyBoard
+    boardRead reports |> Result.withDefault dkBoard
 
 
 boardArrives : List String -> Main.Msg

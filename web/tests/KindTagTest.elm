@@ -9,7 +9,7 @@ parked one.
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Main
@@ -39,18 +39,8 @@ suite =
                         Main.update
                             (Main.BoardLoaded Nothing
                                 (Ok
-                                    { notifications = Nothing
-                                    , reports = []
-                                    , schedulerOn = False
-                                    , schedulerRuns = []
-                                    , feed = []
-                                    , undo = Nothing
-                                    , seq = 1
-                                    , home = ""
-                                    , running = []
-                                    , prefixes = []
-                                    , units = []
-                                    , sessions = [ Fixtures.session [ dk9, { dk9 | id = "c2" } ] ]
+                                    { emptyBoard
+                                        | sessions = [ Fixtures.session [ dk9, { dk9 | id = "c2" } ] ]
                                     }
                                 )
                             )

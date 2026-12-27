@@ -4,7 +4,7 @@ import Backlog
 import BacklogTab
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBacklog, emptyBoard, emptyItem, emptyProject, emptyUnit)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -117,7 +117,7 @@ sessionPresses =
 
 boardRead : Int -> List Board.Running -> List Board.Unit -> Main.Msg
 boardRead seq running units =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = [] })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, running = running, units = units })
 
 
 cartDispatch : Board.Running
@@ -1255,12 +1255,7 @@ failures =
                         (Main.BacklogTabMsg
                             (BacklogTab.BacklogLoaded
                                 (Ok
-                                    { seq = 0
-                                    , reportBeads = []
-                                    , workspace = ""
-                                    , projects =
-                                        [ { project = "/w/alpha", name = "alpha", startAs = Nothing, beads = [], error = Nothing, readyError = Just "bd could not tell which beads are ready: Error: database is locked" } ]
-                                    }
+                                    { emptyBacklog | projects = [ { emptyProject | readyError = Just "bd could not tell which beads are ready: Error: database is locked" } ] }
                                 )
                             )
                         )
@@ -1370,18 +1365,18 @@ snapshots =
                 let
                     backlog : Backlog.Backlog
                     backlog =
-                        { seq = 4
-                        , workspace = "~/workspace"
-                        , projects =
-                            [ { project = "/w/alpha"
-                              , name = "alpha"
-                              , startAs = Just "alpha-start"
-                              , beads = [ { id = "al-1", title = "Fix the login", status = "open", priority = 1, kind = "task", parent = Just "al-9", labels = [ "ui" ], ready = True } ]
-                              , error = Just "bd could not list the beads"
-                              , readyError = Just "bd did not answer in time"
-                              }
-                            ]
-                        , reportBeads = [ { id = "dk-7", title = "Keep a log", status = "in_progress", error = "docket does not know its project" } ]
+                        { emptyBacklog
+                            | seq = 4
+                            , workspace = "~/workspace"
+                            , projects =
+                                [ { emptyProject
+                                    | startAs = Just "alpha-start"
+                                    , beads = [ { emptyItem | parent = Just "al-9", labels = [ "ui" ], ready = True } ]
+                                    , error = Just "bd could not list the beads"
+                                    , readyError = Just "bd did not answer in time"
+                                  }
+                                ]
+                            , reportBeads = [ { id = "dk-7", title = "Keep a log", status = "in_progress", error = "docket does not know its project" } ]
                         }
                 in
                 Backlog.encode backlog
@@ -1463,7 +1458,7 @@ loaded =
 listing : List Backlog.Item -> Main.Model
 listing beads =
     update
-        (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [ { project = "/w/alpha", name = "alpha", startAs = Nothing, beads = beads, error = Nothing, readyError = Nothing } ] })))
+        (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/alpha", name = "alpha", beads = beads } ] })))
         (opened "backlog" Nothing)
 
 
@@ -1476,12 +1471,11 @@ toggleAlpha =
 -}
 alphaProject : Backlog.Project
 alphaProject =
-    { project = "/w/alpha"
-    , name = "alpha"
-    , startAs = Just "alpha"
-    , beads = [ item "al-1" 1, item "al-2" 2, ready (epic "al-3" "Sync" 1) ]
-    , error = Nothing
-    , readyError = Nothing
+    { emptyProject
+        | project = "/w/alpha"
+        , name = "alpha"
+        , startAs = Just "alpha"
+        , beads = [ item "al-1" 1, item "al-2" 2, ready (epic "al-3" "Sync" 1) ]
     }
 
 
@@ -1492,7 +1486,7 @@ betaProject =
 
 backlogOf : List Backlog.Project -> Main.Msg
 backlogOf projects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = projects }))
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
 listingProjects : List Backlog.Project -> Main.Model
@@ -1536,14 +1530,13 @@ foldedKey field =
 
 item : String -> Int -> Backlog.Item
 item beadId priority =
-    { id = beadId
-    , title = "Fix the login"
-    , status = "open"
-    , priority = priority
-    , kind = "task"
-    , parent = Nothing
-    , labels = []
-    , ready = False
+    { emptyItem
+        | id = beadId
+        , title = "Fix the login"
+        , status = "open"
+        , priority = priority
+        , labels = []
+        , ready = False
     }
 
 
@@ -1892,7 +1885,7 @@ backlogArrives =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] }))
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
 
 
 changedRead : Main.Msg
@@ -1964,21 +1957,10 @@ busyBoard =
     in
     { base
         | units =
-            [ { unit = "dk-1"
-              , project = "docket"
-              , title = "A title"
-              , standing = "working"
-              , step = "a step"
-              , waitingOn = ""
-              , until = ""
-              , why = "a why"
-              , stopped = False
-              , branch = ""
-              , land = ""
-              , leftovers = []
-              , session = "s1"
-              , sessionName = ""
-              , progress = Nothing
+            [ { emptyUnit
+                | project = "docket"
+                , why = "a why"
+                , session = "s1"
               }
             ]
     }

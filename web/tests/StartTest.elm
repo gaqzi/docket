@@ -12,7 +12,7 @@ import Board
 import Browser.Events
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBacklog, emptyBoard, emptyItem, emptyProject, emptySession)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -973,7 +973,7 @@ selecting =
                         \_ ->
                             apply
                                 [ Main.TabOpened "backlog"
-                                , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
+                                , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
                                 ]
                                 start
                                 |> Expect.all
@@ -1751,14 +1751,14 @@ bothProjects =
 
 backlogOf : List Backlog.Project -> Main.Msg
 backlogOf projects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = projects }))
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
 {-| A project of /w a session can be started in.
 -}
 projectOf : String -> List Backlog.Item -> Backlog.Project
 projectOf name beads =
-    { project = "/w/" ++ name, name = name, startAs = Just name, beads = beads, error = Nothing, readyError = Nothing }
+    { emptyProject | project = "/w/" ++ name, name = name, startAs = Just name, beads = beads }
 
 
 listedProject : String -> List String -> Backlog.Project
@@ -1790,15 +1790,7 @@ unstartable =
 
 bead : String -> Backlog.Item
 bead beadId =
-    { id = beadId
-    , title = "Fix the login"
-    , status = "open"
-    , priority = 1
-    , kind = "task"
-    , parent = Nothing
-    , labels = []
-    , ready = False
-    }
+    { emptyItem | id = beadId, ready = False }
 
 
 readyBead : String -> Backlog.Item
@@ -2374,7 +2366,7 @@ movedOn =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = seq, sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Model
@@ -2384,7 +2376,7 @@ loaded sessions =
 
 linked : List Board.Card -> Board.Session
 linked cards =
-    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = "s2", project = "/work/docket", cards = cards, firstPrompt = Just prompt, landing = False }
 
 
 landing : List Board.Card -> Board.Session

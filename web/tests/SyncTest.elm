@@ -8,7 +8,7 @@ import Api
 import Board exposing (Status(..))
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -1322,21 +1322,11 @@ twoStacks =
     apply
         [ Main.BoardLoaded Nothing
             (Ok
-                { seq = 1
-                , home = ""
-                , running = []
-                , prefixes = []
-                , units = []
-                , notifications = Nothing
-                , reports = []
-                , schedulerOn = False
-                , schedulerRuns = []
-                , feed = []
-                , undo = Nothing
-                , sessions =
-                    [ Fixtures.session [ answered "c1" "8080" ]
-                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-                    ]
+                { emptyBoard
+                    | sessions =
+                        [ Fixtures.session [ answered "c1" "8080" ]
+                        , { emptySession | session = "s2", cards = [ answered "c4" "8080" ] }
+                        ]
                 }
             )
         ]
@@ -1435,7 +1425,7 @@ answered cardId value =
 
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
-    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = undo, sessions = [ Fixtures.session cards ] }
+    { emptyBoard | seq = seq, undo = undo, sessions = [ Fixtures.session cards ] }
 
 
 {-| The open c2, which follows the card of that id: the board serves its quote
@@ -1484,19 +1474,7 @@ withClosable =
     apply
         [ Main.BoardLoaded Nothing
             (Ok
-                { seq = 1
-                , home = ""
-                , running = []
-                , prefixes = []
-                , units = []
-                , notifications = Nothing
-                , reports = []
-                , schedulerOn = False
-                , schedulerRuns = []
-                , feed = []
-                , undo = Nothing
-                , sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ]
-                }
+                { emptyBoard | sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ] }
             )
         ]
         Fixtures.fresh
@@ -2392,12 +2370,7 @@ sentAs change =
 
 messageBoard : Int -> List Board.Running -> List Board.Session -> Board.Board
 messageBoard seq running sessions =
-    { seq = seq, home = "", running = running, prefixes = [], units = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, sessions = sessions }
-
-
-emptyBoard : Board.Board
-emptyBoard =
-    messageBoard 1 [] []
+    { emptyBoard | seq = seq, running = running, sessions = sessions }
 
 
 {-| s1 and s2, neither running, with messages not picked up.

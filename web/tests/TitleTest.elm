@@ -2,7 +2,7 @@ module TitleTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
-import Fixtures
+import Fixtures exposing (card, emptyBoard, emptySession, emptyUnit)
 import RichText
 import Test exposing (Test, describe, test)
 import Title
@@ -133,57 +133,29 @@ waitingSuite =
 
 boardWith : List Board.Card -> List Board.Unit -> Board.Board
 boardWith cards units =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 1
-    , home = ""
-    , running = []
-    , prefixes = []
-    , units = units
-    , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+    { emptyBoard
+        | units = units
+        , sessions = [ { emptySession | session = "s1", cards = cards } ]
     }
 
 
 cardIn : Board.Status -> Board.Card
 cardIn status =
-    { id = "c1"
-    , source = "story-1"
-    , briefing = "the server story"
-    , briefingDoc = RichText.fromText "the server story"
-    , question = "Which port?"
-    , options = [ "8080", "9090" ]
-    , recommendation = "Use 8080"
-    , why = "It is free on every machine."
-    , whyDoc = RichText.fromText "It is free on every machine."
-    , details = []
-    , status = status
-    , answer = ""
-    , kind = ""
-    , follows = Nothing
+    { card
+        | briefing = "the server story"
+        , briefingDoc = RichText.fromText "the server story"
+        , status = status
     }
 
 
 blockedOnYou : Board.Unit
 blockedOnYou =
-    { unit = "dk-1"
-    , project = "/work/p"
-    , title = "A title"
-    , standing = "blocked"
-    , step = "a step"
-    , waitingOn = "human"
-    , until = ""
-    , why = "a why"
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = ""
-    , sessionName = ""
-    , progress = Nothing
+    { emptyUnit
+        | unit = "dk-1"
+        , project = "/work/p"
+        , standing = "blocked"
+        , waitingOn = "human"
+        , why = "a why"
     }
 
 

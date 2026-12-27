@@ -1,6 +1,7 @@
-module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, connection, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite, unitIn)
+module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, connection, countReads, emptyBacklog, emptyBoard, emptyDetail, emptyItem, emptyProject, emptyRunning, emptySession, emptyUnit, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite, unitIn)
 
 import Api
+import Backlog
 import Board exposing (Status(..))
 import Expect
 import Html.Attributes
@@ -76,53 +77,152 @@ card =
 
 cardWithDetail : Board.Card
 cardWithDetail =
-    { card | details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ] }
+    { card | details = [ { emptyDetail | title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747." } ] }
+
+
+emptyDetail : Board.Detail
+emptyDetail =
+    { title = "Today"
+    , body = "We use 4747."
+    , bodyDoc = RichText.fromText "We use 4747."
+    , option = Nothing
+    }
+
+
+emptySession : Board.Session
+emptySession =
+    { session = "s1"
+    , project = "/work/p"
+    , cards = []
+    , waiting = Nothing
+    , firstPrompt = Nothing
+    , landing = False
+    , landNote = Nothing
+    , closable = False
+    , removed = False
+    , ended = False
+    , replacedBy = Nothing
+    , idleSince = Nothing
+    , name = Nothing
+    , lastPrompt = Nothing
+    , lastMessageDoc = []
+    , scheduledFor = Nothing
+    , messages = []
+    }
+
+
+emptyRunning : Board.Running
+emptyRunning =
+    { session = "s1"
+    , formerly = []
+    , name = ""
+    , project = "docket"
+    , status = "idle"
+    , waitingFor = ""
+    , docket = "on"
+    , takesMessages = False
+    }
+
+
+emptyUnit : Board.Unit
+emptyUnit =
+    { unit = "dk-1"
+    , project = "/work/p"
+    , title = "A title"
+    , standing = "working"
+    , step = "a step"
+    , waitingOn = ""
+    , until = ""
+    , why = ""
+    , stopped = False
+    , branch = ""
+    , land = ""
+    , leftovers = []
+    , session = ""
+    , sessionName = ""
+    , progress = Nothing
+    }
+
+
+emptyBoard : Board.Board
+emptyBoard =
+    { seq = 1
+    , home = ""
+    , prefixes = []
+    , units = []
+    , running = []
+    , sessions = []
+    , undo = Nothing
+    , notifications = Nothing
+    , schedulerOn = False
+    , schedulerRuns = []
+    , feed = []
+    , reports = []
+    }
+
+
+emptyBacklog : Backlog.Backlog
+emptyBacklog =
+    { seq = 0
+    , workspace = ""
+    , projects = []
+    , reportBeads = []
+    }
+
+
+emptyProject : Backlog.Project
+emptyProject =
+    { project = "/w/alpha"
+    , name = "alpha"
+    , startAs = Nothing
+    , beads = []
+    , error = Nothing
+    , readyError = Nothing
+    }
+
+
+emptyItem : Backlog.Item
+emptyItem =
+    { id = "al-1"
+    , title = "Fix the login"
+    , status = "open"
+    , priority = 1
+    , kind = "task"
+    , parent = Nothing
+    , labels = []
+    , ready = False
+    }
 
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = "s1", project = "/work/p", cards = cards }
 
 
 {-| A session docket started in /work/docket, landed, whose tab can be closed.
 -}
 closable : String -> List Board.Card -> Board.Session
 closable name cards =
-    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Just "landed", closable = True, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = name, project = "/work/docket", cards = cards, firstPrompt = Just "fix it", landNote = Just "landed", closable = True }
 
 
 {-| A running session: idle in project "docket" with docket on, and no name.
 -}
 running : String -> Board.Running
 running id =
-    { session = id, formerly = [], name = "", project = "docket", status = "idle", waitingFor = "", docket = "on", takesMessages = False }
+    { emptyRunning | session = id, name = "", project = "docket", status = "idle", docket = "on", takesMessages = False }
 
 
 {-| A working unit of this id in this project, recorded by this session.
 -}
 unitIn : String -> String -> String -> Board.Unit
 unitIn project sessionId id =
-    { unit = id
-    , project = project
-    , title = "A title"
-    , standing = "working"
-    , step = "a step"
-    , waitingOn = ""
-    , until = ""
-    , why = "a why"
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = sessionId
-    , sessionName = ""
-    , progress = Nothing
-    }
+    { emptyUnit | unit = id, project = project, standing = "working", why = "a why", session = sessionId }
 
 
 board : Board.Board
 board =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
+    { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] }
 
 
 {-| The page in the record that filing a report from this model would store, null

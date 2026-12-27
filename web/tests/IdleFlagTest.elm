@@ -11,7 +11,7 @@ line says so in that flag's place.
 
 import Board exposing (Status(..))
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Main
@@ -306,7 +306,7 @@ on day hour minute =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = seq, sessions = sessions }
 
 
 

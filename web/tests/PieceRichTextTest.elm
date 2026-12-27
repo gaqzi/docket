@@ -2,7 +2,7 @@ module PieceRichTextTest exposing (suite)
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
 import Json.Decode as Decode
@@ -328,7 +328,7 @@ beadSuite =
                         ]
         , test "an id in the title of a detail in the option-details box is a bead-link" <|
             \_ ->
-                optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { title = "Why dk-12", body = "", bodyDoc = [], option = Just "9090" } ] }) "9090"
+                optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { emptyDetail | title = "Why dk-12", body = "", bodyDoc = [], option = Just "9090" } ] }) "9090"
                     |> Query.find [ id "option-details-c1" ]
                     |> Query.find [ part "bead-link" ]
                     |> Query.has [ tag "a", exactText "dk-12" ]
@@ -390,7 +390,7 @@ placeSuite =
     describe "where a doc is drawn"
         [ test "an open detail's body is drawn from its doc" <|
             \_ ->
-                cardOf (\c -> { c | details = [ { title = "Today", body = "legacy", bodyDoc = [ Paragraph [ Strong [ Text "drawn" ] ] ], option = Nothing } ] })
+                cardOf (\c -> { c | details = [ { emptyDetail | body = "legacy", bodyDoc = [ Paragraph [ Strong [ Text "drawn" ] ] ] } ] })
                     |> Query.find [ tag "details" ]
                     |> Query.find [ part "rich-text" ]
                     |> Expect.all
@@ -399,7 +399,7 @@ placeSuite =
                         ]
         , test "an option's detail in the option-details box is drawn from its doc" <|
             \_ ->
-                optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { title = "Why 9090", body = "legacy", bodyDoc = [ ListBlock { ordered = False, start = 0, items = [ plainItem "free" ] } ], option = Just "9090" } ] }) "9090"
+                optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { emptyDetail | title = "Why 9090", body = "legacy", bodyDoc = [ ListBlock { ordered = False, start = 0, items = [ plainItem "free" ] } ], option = Just "9090" } ] }) "9090"
                     |> Query.find [ id "option-details-c1" ]
                     |> Query.find [ part "rich-text" ]
                     |> Expect.all

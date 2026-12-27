@@ -4,7 +4,7 @@ import Api
 import Board
 import Dict
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -326,18 +326,8 @@ update msg model =
 
 board : Board.Board
 board =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 1
-    , home = ""
-    , running = []
-    , prefixes = []
-    , units = []
-    , sessions = [ { session = "s1", project = "/work/shop", cards = [ Fixtures.card ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+    { emptyBoard
+        | sessions = [ { emptySession | session = "s1", project = "/work/shop", cards = [ Fixtures.card ] } ]
     }
 
 

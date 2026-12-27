@@ -6,7 +6,7 @@ that keeps it open while the mouse is down is ParkedHeldTest.elm.
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -254,8 +254,8 @@ parkedCard =
         , why = "It is seen at once.\n\nReaders skip links."
         , whyDoc = [ RichText.Paragraph [ RichText.Text "It is seen at once." ], RichText.Paragraph [ RichText.Text "Readers skip links." ] ]
         , details =
-            [ { title = "Numbers", body = "Ten runs.", bodyDoc = RichText.fromText "Ten runs.", option = Nothing }
-            , { title = "The chart", body = "A bar chart.", bodyDoc = RichText.fromText "A bar chart.", option = Just "chart" }
+            [ { emptyDetail | title = "Numbers", body = "Ten runs.", bodyDoc = RichText.fromText "Ten runs.", option = Nothing }
+            , { emptyDetail | title = "The chart", body = "A bar chart.", bodyDoc = RichText.fromText "A bar chart.", option = Just "chart" }
             ]
         , status = Board.Later
     }
@@ -316,48 +316,22 @@ sessions =
         orm =
             { base | source = "Draft: Why I stopped using an ORM" }
     in
-    [ { session = "invoice-flow"
-      , project = "/home/ba/workspace/shop"
-      , cards =
+    [ { emptySession
+        | session = "invoice-flow"
+        , project = "/home/ba/workspace/shop"
+        , cards =
             [ { invoice | id = "c1", status = Board.Answered, answer = "Round each line" }
             , { invoice | id = "c2" }
             , { invoice | id = "c3" }
             ]
-      , waiting = Nothing
-      , firstPrompt = Nothing
-      , landing = False
-      , landNote = Nothing
-      , closable = False
-      , removed = False
-      , ended = False
-      , replacedBy = Nothing
-      , idleSince = Nothing
-      , name = Nothing
-      , lastPrompt = Nothing
-      , lastMessageDoc = []
-      , scheduledFor = Nothing
-      , messages = []
       }
-    , { session = "orm-post"
-      , project = "/home/ba/workspace/blog"
-      , cards =
+    , { emptySession
+        | session = "orm-post"
+        , project = "/home/ba/workspace/blog"
+        , cards =
             [ { orm | id = "c4", status = Board.Answered, answer = "Five years of hand-written SQL" }
             , { parkedCard | source = orm.source }
             ]
-      , waiting = Nothing
-      , firstPrompt = Nothing
-      , landing = False
-      , landNote = Nothing
-      , closable = False
-      , removed = False
-      , ended = False
-      , replacedBy = Nothing
-      , idleSince = Nothing
-      , name = Nothing
-      , lastPrompt = Nothing
-      , lastMessageDoc = []
-      , scheduledFor = Nothing
-      , messages = []
       }
     ]
 
@@ -366,7 +340,7 @@ sessions =
 -}
 cardAfter : String -> List Main.Msg -> Query.Single Main.Msg
 cardAfter card msgs =
-    (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions }) :: msgs)
+    (Main.BoardLoaded Nothing (Ok { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }) :: msgs)
         |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh
         |> Main.view
         |> Query.fromHtml

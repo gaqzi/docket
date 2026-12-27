@@ -5,7 +5,7 @@ module LaneHeadingTest exposing (suite)
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Main
@@ -21,7 +21,7 @@ suite =
     describe "a lane's heading"
         [ test "the mockup board's projects read from the home folder" <|
             \_ ->
-                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] ]
+                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { emptySession | session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ] } ] ]
                     |> Query.findAll [ part "project" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
@@ -67,23 +67,10 @@ suite =
             \_ ->
                 after
                     [ loaded "/home/ba"
-                        [ { session = "s1"
-                          , project = "/home/ba/workspace/shop"
-                          , cards = [ { card | question = "See /home/ba/workspace/shop/web/cart.go:3" } ]
-                          , waiting = Nothing
-                          , firstPrompt = Nothing
-                          , landing = False
-                          , landNote = Nothing
-                          , closable = False
-                          , removed = False
-                          , ended = False
-                          , replacedBy = Nothing
-                          , idleSince = Nothing
-                          , name = Nothing
-                          , lastPrompt = Nothing
-                          , lastMessageDoc = []
-                          , scheduledFor = Nothing
-                          , messages = []
+                        [ { emptySession
+                            | session = "s1"
+                            , project = "/home/ba/workspace/shop"
+                            , cards = [ { card | question = "See /home/ba/workspace/shop/web/cart.go:3" } ]
                           }
                         ]
                     ]
@@ -117,17 +104,17 @@ card =
 
 stackIn : String -> Board.Session
 stackIn project =
-    { session = "s1", project = project, cards = [ card ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = "s1", project = project, cards = [ card ] }
 
 
 loaded : String -> List Board.Session -> Main.Msg
 loaded home sessions =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = home, running = [], prefixes = [], units = [], sessions = sessions })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | home = home, sessions = sessions })
 
 
 changed : String -> Main.Msg
 changed home =
-    Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = home, running = [], prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { emptyBoard | seq = 2, home = home }
 
 
 after : List Main.Msg -> Query.Single Main.Msg

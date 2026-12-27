@@ -4,6 +4,7 @@ import Api
 import Board
 import Dict
 import Expect
+import Fixtures exposing (card)
 import Http
 import Json.Encode as Encode
 import Outbox
@@ -225,20 +226,21 @@ suite =
             ([ ( "of a card is that card, read as sent and with no answer"
                , Http.GoodStatus_ metadata """{"id":"c1","source":"story-1","briefing":"The server needs a port","briefingDoc":[],"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free.","whyDoc":[],"details":[],"follows":{"card":"c0","question":"Which host?","answer":""}}"""
                , Ok
-                    { id = "c1"
-                    , source = "story-1"
-                    , briefing = "The server needs a port"
-                    , briefingDoc = []
-                    , question = "Which port?"
-                    , options = [ "8080", "9090" ]
-                    , recommendation = "Use 8080"
-                    , why = "It is free."
-                    , whyDoc = []
-                    , details = []
-                    , status = Board.Sent
-                    , answer = ""
-                    , kind = "story"
-                    , follows = Just { card = "c0", question = "Which host?", answer = "" }
+                    { card
+                        | id = "c1"
+                        , source = "story-1"
+                        , briefing = "The server needs a port"
+                        , briefingDoc = []
+                        , question = "Which port?"
+                        , options = [ "8080", "9090" ]
+                        , recommendation = "Use 8080"
+                        , why = "It is free."
+                        , whyDoc = []
+                        , details = []
+                        , status = Board.Sent
+                        , answer = ""
+                        , kind = "story"
+                        , follows = Just { card = "c0", question = "Which host?", answer = "" }
                     }
                )
              , ( "of a 404 is the server's error", bad 404 """{"error":"thread c1 is no longer in docket's log files"}""", Err "thread c1 is no longer in docket's log files" )

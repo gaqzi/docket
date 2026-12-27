@@ -3,7 +3,7 @@ module FilePanelTest exposing (suite)
 import Api
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (card, emptyBoard, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -619,104 +619,42 @@ closeThen next m =
 
 linking : Board.Board
 linking =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 1
-    , home = ""
-    , running = []
-    , prefixes = [ "sh" ]
-    , units = []
-    , sessions =
-        [ { session = "s1"
-          , project = "/work/shop"
-          , cards =
-                [ { card
-                    | id = "c1"
-                    , briefing = "the cart, see docs/a.md"
-                    , briefingDoc = RichText.fromText "the cart, see docs/a.md"
-                    , question = "Does web/cart.go:3 keep carts? README.md says so."
-                  }
-                ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
-          }
-        , { session = "s2"
-          , project = "/work/blog"
-          , cards = [ { card | id = "c2", source = "story-2", briefing = "the blog", briefingDoc = RichText.fromText "the blog", question = "Read posts/a.md and /work/shop/b.md" } ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
-          }
-        ]
+    { emptyBoard
+        | prefixes = [ "sh" ]
+        , sessions =
+            [ { emptySession
+                | session = "s1"
+                , project = "/work/shop"
+                , cards =
+                    [ { card
+                        | id = "c1"
+                        , briefing = "the cart, see docs/a.md"
+                        , briefingDoc = RichText.fromText "the cart, see docs/a.md"
+                        , question = "Does web/cart.go:3 keep carts? README.md says so."
+                      }
+                    ]
+              }
+            , { emptySession
+                | session = "s2"
+                , project = "/work/blog"
+                , cards = [ { card | id = "c2", source = "story-2", briefing = "the blog", briefingDoc = RichText.fromText "the blog", question = "Read posts/a.md and /work/shop/b.md" } ]
+              }
+            ]
     }
 
 
 absoluteBoard : Board.Board
 absoluteBoard =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 1
-    , home = ""
-    , running = []
-    , prefixes = [ "sh" ]
-    , units = []
-    , sessions =
-        [ { session = "s1"
-          , project = "/work/shop"
-          , cards = [ { card | id = "c1", question = "See /work/shop/web/cart.go:3" } ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
-          }
-        ]
+    { emptyBoard
+        | prefixes = [ "sh" ]
+        , sessions =
+            [ { emptySession
+                | session = "s1"
+                , project = "/work/shop"
+                , cards = [ { card | id = "c1", question = "See /work/shop/web/cart.go:3" } ]
+              }
+            ]
     }
-
-
-card : Board.Card
-card =
-    Fixtures.card
 
 
 withBoard : Main.Model

@@ -3,7 +3,7 @@ module NewerPageTest exposing (suite)
 import Board
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -154,7 +154,7 @@ offering =
 
 noCards : Board.Board
 noCards =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    emptyBoard
 
 
 {-| A reply's metadata naming the page "build-2"; elm/http lowercases header

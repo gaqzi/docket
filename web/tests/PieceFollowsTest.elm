@@ -7,7 +7,7 @@ card in its place.
 
 import Board
 import Expect
-import Fixtures exposing (Child(..), childrenAre)
+import Fixtures exposing (Child(..), childrenAre, emptyDetail)
 import Html.Attributes
 import Json.Decode as Decode
 import Piece exposing (Answer(..), Place(..))
@@ -296,10 +296,10 @@ earlier =
         , briefing = "The server needs a port"
         , briefingDoc = [ paragraph "The server needs a port" ]
         , details =
-            [ { title = "Today"
-              , body = "We use **4747**."
-              , bodyDoc = [ RichText.Paragraph [ RichText.Text "We use ", RichText.Strong [ RichText.Text "4747" ], RichText.Text "." ] ]
-              , option = Nothing
+            [ { emptyDetail
+                | title = "Today"
+                , body = "We use **4747**."
+                , bodyDoc = [ RichText.Paragraph [ RichText.Text "We use ", RichText.Strong [ RichText.Text "4747" ], RichText.Text "." ] ]
               }
             ]
     }
@@ -307,7 +307,7 @@ earlier =
 
 detail : String -> String -> Maybe String -> Board.Detail
 detail title body option =
-    { title = title, body = body, bodyDoc = [ paragraph body ], option = option }
+    { emptyDetail | title = title, body = body, bodyDoc = [ paragraph body ], option = option }
 
 
 paragraph : String -> RichText.Block

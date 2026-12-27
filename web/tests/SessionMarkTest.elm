@@ -8,7 +8,7 @@ own.
 
 import Board exposing (Status(..))
 import Expect exposing (Expectation)
-import Fixtures exposing (Child(..), childrenAre)
+import Fixtures exposing (Child(..), childrenAre, emptyBoard, emptySession)
 import Html.Attributes
 import Main
 import Sync
@@ -275,7 +275,7 @@ stackParts session =
 
 startedByDocket : String -> List Board.Card -> Board.Session
 startedByDocket name cards =
-    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = name, project = "/work/docket", cards = cards, firstPrompt = Just "fix it" }
 
 
 other : String -> List Board.Card -> Board.Session
@@ -335,7 +335,7 @@ replacedOnC1 =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = seq, sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Model

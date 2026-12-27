@@ -10,7 +10,7 @@ import Board
 import Browser.Events exposing (Visibility(..))
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -310,7 +310,7 @@ at hour minute second =
 
 boardAt : Int -> List Board.Card -> Board.Board
 boardAt seq cards =
-    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, sessions = [ Fixtures.session cards ] }
+    { emptyBoard | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
 replied : String -> Http.Response String

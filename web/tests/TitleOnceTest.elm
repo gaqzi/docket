@@ -9,7 +9,7 @@ import Api
 import Bead exposing (Bead)
 import Board exposing (Status(..))
 import Expect
-import Fixtures
+import Fixtures exposing (emptyDetail)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -1468,12 +1468,12 @@ parked shown =
 
 detail : String -> RichText.Doc -> Board.Detail
 detail title body =
-    { title = title, body = "", bodyDoc = body, option = Nothing }
+    { emptyDetail | title = title, body = "", bodyDoc = body }
 
 
 optionDetail : String -> String -> RichText.Doc -> Board.Detail
 optionDetail optionName title body =
-    { title = title, body = "", bodyDoc = body, option = Just optionName }
+    { emptyDetail | title = title, body = "", bodyDoc = body, option = Just optionName }
 
 
 para : String -> Block

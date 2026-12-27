@@ -11,7 +11,7 @@ Session s1 "Fix fonts" runs in project "shop", with docket on and no threads.
 import Api
 import Board
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard, emptyUnit)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -582,21 +582,11 @@ zed =
 
 unit : Board.Unit
 unit =
-    { unit = "dk-1"
-    , project = "shop"
-    , title = "A title"
-    , standing = "working"
-    , step = ""
-    , waitingOn = ""
-    , until = ""
-    , why = ""
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = "s1"
-    , sessionName = "Fix fonts"
-    , progress = Nothing
+    { emptyUnit
+        | project = "shop"
+        , step = ""
+        , session = "s1"
+        , sessionName = "Fix fonts"
     }
 
 
@@ -607,7 +597,7 @@ unitOf session name =
 
 boardOf : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Board.Board
 boardOf seq running sessions units =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions }
+    { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
 running1 : Board.Board

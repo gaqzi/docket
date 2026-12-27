@@ -8,7 +8,7 @@ import Api
 import Bead exposing (Bead)
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -169,8 +169,8 @@ askingTitles =
         [ test "a later board that brings the prefix asks for the source's title" <|
             \_ ->
                 asked
-                    [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [ invoiceFlow ] })
-                    , Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = [] }
+                    [ Main.BoardLoaded Nothing (Ok { emptyBoard | home = "/home/ba", sessions = [ invoiceFlow ] })
+                    , Main.BoardChanged Nothing { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ] }
                     ]
                     |> Expect.equal [ [], [ titleRequest "shop-42" ] ]
         , test "a page restored from a report asks for a title whose reply the report does not hold" <|
@@ -198,7 +198,7 @@ askingTitles =
                 asked
                     [ loaded
                         [ stackOf "a" "shop-1" "x"
-                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+                        , { emptySession | session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ] }
                         , stackOf "c" "shop-3" "x"
                         ]
                     , titled "shop-1" "One"
@@ -216,7 +216,7 @@ askingTitles =
                     card =
                         cardOf "c1" "shop-1" "x"
                 in
-                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ] ]
+                asked [ loaded [ { emptySession | session = "a", project = shop, cards = [ { card | status = Board.Sent } ] } ] ]
                     |> Expect.equal [ [] ]
         , test "a board that changes while a title is on its way asks nothing, and the reply asks the new source" <|
             \_ ->
@@ -341,12 +341,12 @@ viewing model =
 
 loaded : List Board.Session -> Main.Msg
 loaded sessions =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions })
 
 
 changed : List Board.Session -> Main.Msg
 changed sessions =
-    Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions }
+    Main.BoardChanged Nothing { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
 
 titled : String -> String -> Main.Msg
@@ -394,7 +394,7 @@ cardOf id source briefing =
 
 stackOf : String -> String -> String -> Board.Session
 stackOf session source briefing =
-    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ] }
 
 
 invoiceBriefing : String
@@ -409,23 +409,10 @@ invoiceFlow =
 
 ormPost : Board.Session
 ormPost =
-    { session = "orm-post"
-    , project = "/home/ba/workspace/blog"
-    , cards = [ cardOf "c4" "Draft: Why I stopped using an ORM" "Blocks the outline." ]
-    , waiting = Nothing
-    , firstPrompt = Nothing
-    , landing = False
-    , landNote = Nothing
-    , closable = False
-    , removed = False
-    , ended = False
-    , replacedBy = Nothing
-    , idleSince = Nothing
-    , name = Nothing
-    , lastPrompt = Nothing
-    , lastMessageDoc = []
-    , scheduledFor = Nothing
-    , messages = []
+    { emptySession
+        | session = "orm-post"
+        , project = "/home/ba/workspace/blog"
+        , cards = [ cardOf "c4" "Draft: Why I stopped using an ORM" "Blocks the outline." ]
     }
 
 
@@ -436,23 +423,10 @@ twoSessionsOneSource =
 
 twoSources : Board.Session
 twoSources =
-    { session = "invoice-flow"
-    , project = shop
-    , cards = [ cardOf "c1" "shop-42" invoiceBriefing, cardOf "c2" "shop-43" invoiceBriefing ]
-    , waiting = Nothing
-    , firstPrompt = Nothing
-    , landing = False
-    , landNote = Nothing
-    , closable = False
-    , removed = False
-    , ended = False
-    , replacedBy = Nothing
-    , idleSince = Nothing
-    , name = Nothing
-    , lastPrompt = Nothing
-    , lastMessageDoc = []
-    , scheduledFor = Nothing
-    , messages = []
+    { emptySession
+        | session = "invoice-flow"
+        , project = shop
+        , cards = [ cardOf "c1" "shop-42" invoiceBriefing, cardOf "c2" "shop-43" invoiceBriefing ]
     }
 
 

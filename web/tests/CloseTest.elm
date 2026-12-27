@@ -9,7 +9,7 @@ import Api
 import Board
 import Dict
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Http
 import Json.Encode as Encode
@@ -361,7 +361,7 @@ cardWith status cardId =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = seq, sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Model
@@ -888,7 +888,7 @@ restartFailed =
 
 workBoard : Int -> List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
 workBoard seq running units sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions }
+    { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
 onWork : List Board.Running -> List Board.Session -> Main.Model

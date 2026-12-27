@@ -7,7 +7,7 @@ threads is open, parked, or answered and not yet sent, and at no other time.
 import Api
 import Board exposing (Status(..))
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -333,7 +333,7 @@ fontsRunning =
 
 boardOf : Int -> List Board.Running -> List Board.Session -> Board.Board
 boardOf seq running sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = seq, running = running, sessions = sessions }
 
 
 

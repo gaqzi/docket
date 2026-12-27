@@ -4,7 +4,7 @@ import Api
 import Board exposing (Status(..))
 import Dict
 import Expect
-import Fixtures exposing (Child(..), childrenAre)
+import Fixtures exposing (Child(..), card, childrenAre, emptyBoard, emptyDetail, emptySession, emptyUnit)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -48,7 +48,7 @@ suite =
                         ]
         , test "the board screen's document title is the title made from its board" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2" } ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] })) model
                     |> Tuple.first
                     |> Main.document
                     |> .title
@@ -57,7 +57,7 @@ suite =
             \_ ->
                 Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Nothing, touch = False, connection = Fixtures.connection }
                     |> Tuple.first
-                    |> (\m -> { m | board = { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] } })
+                    |> (\m -> { m | board = { emptyBoard | sessions = [ session [ card ] ] } })
                     |> Main.document
                     |> .title
                     |> Expect.equal "docket"
@@ -137,7 +137,7 @@ suite =
                         ]
         , test "a detail is a details element with its title as summary, closed at first" <|
             \_ ->
-                viewOf [ session [ { card | details = [ { title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info.", option = Nothing } ] } ] ]
+                viewOf [ session [ { card | details = [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." } ] } ] ]
                     |> Query.find [ tag "details" ]
                     |> Expect.all
                         [ Query.has [ tag "summary", text "Today" ]
@@ -442,18 +442,9 @@ suite =
                             landed
                                 |> appliedTo2
                                     [ Main.BoardChanged Nothing
-                                        { notifications = Nothing
-                                        , reports = []
-                                        , schedulerOn = False
-                                        , schedulerRuns = []
-                                        , feed = []
-                                        , undo = Nothing
-                                        , seq = 3
-                                        , home = ""
-                                        , running = []
-                                        , prefixes = []
-                                        , units = []
-                                        , sessions = [ sessionIn "s3" "/work/shop" [ { answeredC3 | status = Sent } ] ]
+                                        { emptyBoard
+                                            | seq = 3
+                                            , sessions = [ sessionIn "s3" "/work/shop" [ { answeredC3 | status = Sent } ] ]
                                         }
                                     ]
                     in
@@ -894,7 +885,7 @@ suite =
                 let
                     answeredBoard : Board.Board
                     answeredBoard =
-                        { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
+                        { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
 
                     withAnswer : Main.Model
                     withAnswer =
@@ -936,7 +927,7 @@ suite =
                         ]
         , test "the board's Work section is the work piece holding a project, a session and one unit piece per unit, in the board's order" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ workUnit "dk-1", workUnit "dk-2" ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ workUnit "dk-1", workUnit "dk-2" ] })) onWork
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -956,22 +947,12 @@ suite =
                 Main.update
                     (Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units =
-                                [ unitOf "dk-1" "docket" "s-1a2b3c4d5e" "Docket dispatch"
-                                , unitOf "dk-2" "docket" "s-9f8e7d6c5b" ""
-                                , unitOf "dk-3" "blog" "s-1a2b3c4d5e" "Docket dispatch"
-                                ]
-                            , sessions = []
+                            { emptyBoard
+                                | units =
+                                    [ unitOf "dk-1" "docket" "s-1a2b3c4d5e" "Docket dispatch"
+                                    , unitOf "dk-2" "docket" "s-9f8e7d6c5b" ""
+                                    , unitOf "dk-3" "blog" "s-1a2b3c4d5e" "Docket dispatch"
+                                    ]
                             }
                         )
                     )
@@ -993,19 +974,9 @@ suite =
                 Main.update
                     (Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = [ unitOf "dk-1" "/work/p" "s1" "Docket dispatch" ]
-                            , sessions =
-                                [ session [ card, { card | id = "c2", status = Later }, { card | id = "c3", status = Answered, answer = "8080" } ] ]
+                            { emptyBoard
+                                | units = [ unitOf "dk-1" "/work/p" "s1" "Docket dispatch" ]
+                                , sessions = [ session [ card, { card | id = "c2", status = Later }, { card | id = "c3", status = Answered, answer = "8080" } ] ]
                             }
                         )
                     )
@@ -1126,7 +1097,7 @@ suite =
                 dispatchLoaded : List Main.Msg
                 dispatchLoaded =
                     [ Main.ClockRead 0
-                    , Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ dispatch ], sessions = [] })
+                    , Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ dispatch ] })
                     ]
              in
              List.map
@@ -1154,7 +1125,7 @@ suite =
                     |> Event.expect (Main.UnitToggled "docket" "dk-9")
         , test "clicking a unit's id sends BeadOpened with the id and the unit's project name" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [ "dk" ], units = [ unit ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | prefixes = [ "dk" ], units = [ unit ] })) onWork
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1190,7 +1161,7 @@ suite =
 
                     withUnit : Main.Model
                     withUnit =
-                        Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] })) onWork |> Tuple.first
+                        Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork |> Tuple.first
                 in
                 Expect.all
                     [ detailsCount
@@ -1200,7 +1171,7 @@ suite =
                     withUnit
         , test "toggling one unit leaves another's details hidden" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit, { unit | unit = "dk-10" } ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit, { unit | unit = "dk-10" } ] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-9")
                     |> Tuple.first
@@ -1223,11 +1194,11 @@ suite =
                     second =
                         { unit | unit = "dk-2", step = "writing" }
                 in
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ first, second ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, units = [ first, second ] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-2")
                     |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [ { first | step = "styling the view" }, second ], sessions = [] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, units = [ { first | step = "styling the view" }, second ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1238,7 +1209,7 @@ suite =
                         ]
         , test "the open units survive encodeModel and modelDecoder" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-9")
                     |> Tuple.first
@@ -1248,7 +1219,7 @@ suite =
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a saved model without openUnits decodes with every unit closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
                     |> Tuple.first
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
@@ -1265,7 +1236,7 @@ suite =
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [ { running | formerly = [ "S0" ] } ], prefixes = [], units = [ unitOf "al-1" "alpha" "S0" "", unitOf "be-1" "beta" "S1" "" ], sessions = [] }
+                        { emptyBoard | running = [ { running | formerly = [ "S0" ] } ], units = [ unitOf "al-1" "alpha" "S0" "", unitOf "be-1" "beta" "S1" "" ] }
                 in
                 onWork
                     |> Main.update (Main.BoardLoaded Nothing (Ok board))
@@ -1304,7 +1275,7 @@ suite =
 
                     withUnit : Main.Model
                     withUnit =
-                        Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] })) onWork |> Tuple.first
+                        Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork |> Tuple.first
                 in
                 Expect.all
                     [ unfolded
@@ -1321,7 +1292,7 @@ suite =
                 let
                     board : Int -> String -> Result Http.Error Board.Board
                     board seq standing =
-                        Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ], sessions = [] }
+                        Ok { emptyBoard | seq = seq, units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ] }
                 in
                 Main.update (Main.BoardLoaded Nothing (board 1 "working")) onWork
                     |> Tuple.first
@@ -1343,21 +1314,12 @@ suite =
                 Main.update
                     (Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = [ unitOf "dk-1" "docket" "s1" "One", unitOf "dk-2" "docket" "s2" "Two" ]
-                            , sessions =
-                                [ sessionIn "s1" "docket" [ card, { card | id = "c2", status = Later } ]
-                                , sessionIn "s2" "docket" [ { card | id = "c3" } ]
-                                ]
+                            { emptyBoard
+                                | units = [ unitOf "dk-1" "docket" "s1" "One", unitOf "dk-2" "docket" "s2" "Two" ]
+                                , sessions =
+                                    [ sessionIn "s1" "docket" [ card, { card | id = "c2", status = Later } ]
+                                    , sessionIn "s2" "docket" [ { card | id = "c3" } ]
+                                    ]
                             }
                         )
                     )
@@ -1372,7 +1334,7 @@ suite =
                     |> Query.has [ exactText "3 threads waiting" ]
         , test "units opened before a fold show their details again after the project is unfolded" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-2")
                     |> Tuple.first
@@ -1389,7 +1351,7 @@ suite =
                         ]
         , test "the folded projects survive encodeModel and modelDecoder" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.ProjectToggled "docket")
                     |> Tuple.first
@@ -1412,7 +1374,7 @@ suite =
                     onWork
         , test "a saved model without foldedProjects decodes with every project unfolded" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] })) onWork
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.ProjectToggled "docket")
                     |> Tuple.first
@@ -1520,7 +1482,7 @@ suite =
                         ]
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] })) withBoard
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1 })) withBoard
                     |> Tuple.first
                     |> Main.encodeModel
                     |> Expect.equal (Main.encodeModel withBoard)
@@ -1529,7 +1491,7 @@ suite =
                 withBoard
                     |> Main.update (Main.TabOpened "work")
                     |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, units = [ unit ], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1612,7 +1574,7 @@ suite =
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1623,7 +1585,7 @@ suite =
         , test "a board with a lower seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 0, sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1634,7 +1596,7 @@ suite =
         , test "a typed answer survives a board with a new seq" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1652,7 +1614,7 @@ suite =
                 withDetail
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 3, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 3, sessions = [ session [ cardWithDetail ] ] }))
                     |> Tuple.first
                     |> detailsOf
                     |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
@@ -1667,7 +1629,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one card's detail leaves another card's detail of the same title closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -1678,7 +1640,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", bodyDoc = RichText.fromText "a", option = Nothing }, { title = "Later", body = "b", bodyDoc = RichText.fromText "b", option = Nothing } ] } ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | details = [ { emptyDetail | title = "Today", body = "a", bodyDoc = RichText.fromText "a" }, { emptyDetail | title = "Later", body = "b", bodyDoc = RichText.fromText "b" } ] } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -1745,13 +1707,13 @@ suite =
                         withTaggedBoard
             , test "a later board replaces the tag" <|
                 \_ ->
-                    Main.update (Main.BoardLoaded (Just "\"t2\"") (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] })) withTaggedBoard
+                    Main.update (Main.BoardLoaded (Just "\"t2\"") (Ok { emptyBoard | seq = 2 })) withTaggedBoard
                         |> Tuple.first
                         |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"t2\"") ]
             , test "a board loaded without a tag clears it" <|
                 \_ ->
-                    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] })) withTaggedBoard
+                    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2 })) withTaggedBoard
                         |> Tuple.first
                         |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 Nothing ]
@@ -1817,7 +1779,7 @@ suite =
                                 |> Expect.equal False
                    , test "the next requests ask for the changes since its seq, with its tag" <|
                         \_ ->
-                            Main.update (Main.BoardChanged (Just "\"t2\"") { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] }) withTaggedBoard
+                            Main.update (Main.BoardChanged (Just "\"t2\"") { emptyBoard | seq = 4 }) withTaggedBoard
                                 |> Tuple.first
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\""), Api.backlogRequest "page-1" ]
@@ -1826,11 +1788,11 @@ suite =
                                     ]
                    , test "it makes no request of its own" <|
                         \_ ->
-                            Main.requestsFor withTaggedBoard (Main.BoardChanged (Just "\"t2\"") { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] })
+                            Main.requestsFor withTaggedBoard (Main.BoardChanged (Just "\"t2\"") { emptyBoard | seq = 4 })
                                 |> Expect.equal []
                    , test "one with a lower seq than the page's is stale and changes neither the board nor the tag" <|
                         \_ ->
-                            Main.update (Main.BoardChanged (Just "\"t0\"") { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 0, home = "", running = [], prefixes = [ "bl" ], units = [], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
+                            Main.update (Main.BoardChanged (Just "\"t0\"") { emptyBoard | seq = 0, prefixes = [ "bl" ], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
                                 |> Tuple.first
                                 |> Expect.all
                                     [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
@@ -1860,7 +1822,7 @@ suite =
                     (\( name, ( held, reply ), want ) ->
                         test name <|
                             \_ ->
-                                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ held [ card ] ] })) model
+                                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ held [ card ] ] })) model
                                     |> Tuple.first
                                     |> changed [ reply [] ]
                                     |> .board
@@ -1901,23 +1863,13 @@ suite =
                 viewAfter
                     [ Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = []
-                            , sessions =
-                                [ session
-                                    [ { card | id = "c1", options = [ "one", "two", "three", "four" ] }
-                                    , { card | id = "c2", options = [ "five", "six" ] }
+                            { emptyBoard
+                                | sessions =
+                                    [ session
+                                        [ { card | id = "c1", options = [ "one", "two", "three", "four" ] }
+                                        , { card | id = "c2", options = [ "five", "six" ] }
+                                        ]
                                     ]
-                                ]
                             }
                         )
                     , Main.CardFocused "c1"
@@ -1939,21 +1891,11 @@ suite =
                 viewAfter
                     [ Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = []
-                            , sessions =
-                                [ sessionIn "s1" "/work/p" [ { card | id = "c1" } ]
-                                , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
-                                ]
+                            { emptyBoard
+                                | sessions =
+                                    [ sessionIn "s1" "/work/p" [ { card | id = "c1" } ]
+                                    , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
+                                    ]
                             }
                         )
                     , Main.CardFocused "c1"
@@ -1992,21 +1934,11 @@ suite =
                 viewAfter
                     [ Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = []
-                            , sessions =
-                                [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
-                                , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
-                                ]
+                            { emptyBoard
+                                | sessions =
+                                    [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
+                                    , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
+                                    ]
                             }
                         )
                     , Main.CardFocused "c1"
@@ -2021,7 +1953,7 @@ suite =
         , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or S-s" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] })
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     ]
@@ -2036,7 +1968,7 @@ suite =
         , test "the stack has S-s again, and still no h l, once the field is left" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] })
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     , Main.TypingLeft "c1"
@@ -2050,26 +1982,16 @@ suite =
                 viewAfter
                     [ Main.BoardLoaded Nothing
                         (Ok
-                            { notifications = Nothing
-                            , reports = []
-                            , schedulerOn = False
-                            , schedulerRuns = []
-                            , feed = []
-                            , undo = Nothing
-                            , seq = 1
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = []
-                            , sessions =
-                                [ session
-                                    [ { card
-                                        | id = "c1"
-                                        , options = [ "one", "two" ]
-                                        , details = [ { title = "Why two", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "two" } ]
-                                      }
+                            { emptyBoard
+                                | sessions =
+                                    [ session
+                                        [ { card
+                                            | id = "c1"
+                                            , options = [ "one", "two" ]
+                                            , details = [ { emptyDetail | title = "Why two", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "two" } ]
+                                          }
+                                        ]
                                     ]
-                                ]
                             }
                         )
                     , Main.CardFocused "c1"
@@ -2197,7 +2119,7 @@ suite =
             , test "the keys hint shows with a card focused" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] })
+                        [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card ] ] })
                         , Main.CardFocused "c1"
                         ]
                         |> Query.has [ dataPart "keys-hint" ]
@@ -2206,14 +2128,14 @@ suite =
                     Expect.all
                         [ \_ ->
                             viewAfter
-                                [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] })
+                                [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card ] ] })
                                 , Main.CardFocused "c1"
                                 , Main.FieldFocused "c1"
                                 ]
                                 |> Query.hasNot [ dataPart "keys-hint" ]
                         , \_ ->
                             viewAfter
-                                [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] })
+                                [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card ] ] })
                                 , Main.CardFocused "c1"
                                 , Main.FieldFocused "c1"
                                 , Main.TypingLeft "c1"
@@ -2248,19 +2170,7 @@ suite =
                     viewAfter
                         [ Main.BoardLoaded Nothing
                             (Ok
-                                { notifications = Nothing
-                                , reports = []
-                                , schedulerOn = False
-                                , schedulerRuns = []
-                                , feed = []
-                                , undo = Nothing
-                                , seq = 1
-                                , home = ""
-                                , running = []
-                                , prefixes = []
-                                , units = []
-                                , sessions = [ session [ { card | options = [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8" ] } ] ]
-                                }
+                                { emptyBoard | sessions = [ session [ { card | options = [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8" ] } ] ] }
                             )
                         , Main.CardFocused "c1"
                         ]
@@ -2320,7 +2230,7 @@ suite =
             , test "a picked card that is focused keeps keycaps a and b and shows no go back" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] })
+                        [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] })
                         , Main.CardFocused "c1"
                         ]
                         |> Query.find [ id "card-c1" ]
@@ -2337,7 +2247,7 @@ suite =
             , test "a stack of two sources has one S-s keycap, and the other source's card has no keycap" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2" }, { card | id = "c3", source = "story-2" } ] ] })
+                        [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2" }, { card | id = "c3", source = "story-2" } ] ] })
                         , Main.CardFocused "c1"
                         ]
                         |> Expect.all
@@ -2354,7 +2264,7 @@ suite =
                         test name <|
                             \_ ->
                                 viewAfter
-                                    (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2", options = [ "use http://y:90", "no" ] } ] ] })
+                                    (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2", options = [ "use http://y:90", "no" ] } ] ] })
                                         :: shown
                                         ++ [ Main.TypedChanged "c2" answer ]
                                     )
@@ -2371,7 +2281,7 @@ suite =
                     let
                         focused : Main.Model
                         focused =
-                            appliedTo [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [ session threeCards ] }), Main.FieldFocused "c3" ]
+                            appliedTo [ Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = [ session threeCards ] }), Main.FieldFocused "c3" ]
 
                         written : Main.Model
                         written =
@@ -2404,7 +2314,7 @@ suite =
                     let
                         nextBoard : Int -> Main.Msg
                         nextBoard seq =
-                            Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] })
+                            Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] })
 
                         moved : Main.Model
                         moved =
@@ -2509,7 +2419,7 @@ suite =
                 \_ ->
                     Fixtures.phone
                         |> appliedTo2
-                            [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] })
+                            [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] })
                             , Main.CardFocused "c1"
                             , Main.ShiftPressed "c1"
                             , Main.ShiftReleased "c1"
@@ -2588,18 +2498,10 @@ suite =
                             [ Main.SendPressed "orm-post"
                             , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
                             , Main.BoardChanged Nothing
-                                { notifications = Nothing
-                                , reports = []
-                                , schedulerOn = False
-                                , schedulerRuns = []
-                                , feed = []
-                                , undo = Nothing
-                                , seq = 2
-                                , home = ""
-                                , running = []
-                                , prefixes = [ "shop" ]
-                                , units = []
-                                , sessions = [ sessionIn "orm-post" "/home/ba/workspace/blog" [ { ormTyped | status = Sent } ] ]
+                                { emptyBoard
+                                    | seq = 2
+                                    , prefixes = [ "shop" ]
+                                    , sessions = [ sessionIn "orm-post" "/home/ba/workspace/blog" [ { ormTyped | status = Sent } ] ]
                                 }
                             ]
                         |> pageOf
@@ -2630,7 +2532,7 @@ suite =
                 )
             , test "the bar comes before the summary, which sits right above the lanes, with no Work section between them" <|
                 \_ ->
-                    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
+                    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ], sessions = [ session [ card ] ] })) model
                         |> Tuple.first
                         |> pageOf
                         |> Query.children []
@@ -2680,7 +2582,7 @@ holds text_ =
 
 twoCardsOn : Main.Model -> Main.Model
 twoCardsOn =
-    appliedTo2 [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2" } ] ] }) ]
+    appliedTo2 [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] }) ]
 
 
 shiftOf : Main.Model -> ( List String, List String )
@@ -2944,33 +2846,26 @@ requestsOnLanded before =
 
 withTaggedBoard : Main.Model
 withTaggedBoard =
-    Main.update (Main.BoardLoaded (Just "\"t1\"") (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] })) model
+    Main.update (Main.BoardLoaded (Just "\"t1\"") (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) model
         |> Tuple.first
 
 
 withBoard : Main.Model
 withBoard =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card ] ] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) model
         |> Tuple.first
 
 
 twoSessionsBoard : Board.Board
 twoSessionsBoard =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 3
-    , home = ""
-    , running = []
-    , prefixes = [ "dk" ]
-    , units = [ unit ]
-    , sessions =
-        [ session [ card, { card | id = "c2" } ]
-        , sessionIn "s3" "/work/blog" [ { card | id = "c3" } ]
-        ]
+    { emptyBoard
+        | seq = 3
+        , prefixes = [ "dk" ]
+        , units = [ unit ]
+        , sessions =
+            [ session [ card, { card | id = "c2" } ]
+            , sessionIn "s3" "/work/blog" [ { card | id = "c3" } ]
+            ]
     }
 
 
@@ -2991,7 +2886,7 @@ typingOnTwo =
 -}
 changed : List Board.Session -> Main.Model -> Main.Model
 changed sessions m =
-    Main.update (Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
+    Main.update (Main.BoardChanged Nothing { emptyBoard | seq = 4, prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
         |> Tuple.first
 
 
@@ -3045,11 +2940,11 @@ mergeRows =
       , want = { base | seq = 4, sessions = base.sessions ++ [ sessionIn "s2" "/work/shop" [ { card | id = "c4" } ] ] }
       }
     , { name = "at the page's own seq replaces the units and prefixes and keeps every card"
-      , changes = { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 3, home = "", running = [], prefixes = [ "bl" ], units = [ { unit | unit = "dk-10" } ], sessions = [] }
+      , changes = { emptyBoard | seq = 3, prefixes = [ "bl" ], units = [ { unit | unit = "dk-10" } ] }
       , want = { base | prefixes = [ "bl" ], units = [ { unit | unit = "dk-10" } ] }
       }
     , { name = "with no units and no prefixes empties both"
-      , changes = { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] }
+      , changes = { emptyBoard | seq = 4, prefixes = [], units = [] }
       , want = { base | seq = 4, home = "", running = [], prefixes = [], units = [] }
       }
     ]
@@ -3059,7 +2954,7 @@ sameSeqRow : { name : String, tag : Maybe String, want : List String } -> Test
 sameSeqRow row =
     test row.name <|
         \_ ->
-            Main.update (Main.BoardLoaded row.tag (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] })) withTaggedBoard
+            Main.update (Main.BoardLoaded row.tag (Ok { emptyBoard | seq = 1, sessions = [ session [ { card | id = "c9" } ] ] })) withTaggedBoard
                 |> Tuple.first
                 |> .board
                 |> .sessions
@@ -3076,12 +2971,12 @@ typed cardId text =
 
 cardWithDetail : Board.Card
 cardWithDetail =
-    { card | details = [ { title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info.", option = Nothing } ] }
+    { card | details = [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." } ] }
 
 
 withDetail : Main.Model
 withDetail =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] })) model
         |> Tuple.first
 
 
@@ -3102,18 +2997,10 @@ runningLoaded : List Board.Running -> Main.Msg
 runningLoaded running =
     Main.BoardLoaded Nothing
         (Ok
-            { notifications = Nothing
-            , reports = []
-            , schedulerOn = False
-            , schedulerRuns = []
-            , feed = []
-            , undo = Nothing
-            , seq = 1
-            , home = ""
-            , prefixes = []
-            , units = [ unitOf "dk-1" "docket" "s1" "Docket dispatch" ]
-            , running = running
-            , sessions = [ sessionIn "s2" "/w/docket" [ card, { card | id = "c2" } ] ]
+            { emptyBoard
+                | units = [ unitOf "dk-1" "docket" "s1" "Docket dispatch" ]
+                , running = running
+                , sessions = [ sessionIn "s2" "/w/docket" [ card, { card | id = "c2" } ] ]
             }
         )
 
@@ -3160,27 +3047,18 @@ tidying =
 
 workUnit : String -> Board.Unit
 workUnit unitId =
-    { unit = unitId
-    , project = "/work/p"
-    , title = "A title"
-    , standing = "working"
-    , step = "a step"
-    , waitingOn = ""
-    , until = ""
-    , why = "a why"
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = ""
-    , sessionName = ""
-    , progress = Nothing
+    { emptyUnit
+        | unit = unitId
+        , project = "/work/p"
+        , standing = "working"
+        , why = "a why"
+        , session = ""
     }
 
 
 viewOf : List Board.Session -> Query.Single Main.Msg
 viewOf sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = sessions })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) model
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -3198,7 +3076,7 @@ unitOf id project sessionId name =
 
 closedWorkOf : Board.Unit -> Query.Single Main.Msg
 closedWorkOf u =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ u ], sessions = [] })) onWork
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ u ] })) onWork
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -3209,7 +3087,7 @@ closedWorkOf u =
 -}
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ u ], sessions = [] })) onWork
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ u ] })) onWork
         |> Tuple.first
         |> Main.update (Main.UnitToggled u.project u.unit)
         |> Tuple.first
@@ -3220,40 +3098,15 @@ workOf u =
 
 unit : Board.Unit
 unit =
-    { unit = "dk-9"
-    , project = "docket"
-    , title = "Style guide"
-    , standing = "working"
-    , step = "review round 2"
-    , waitingOn = ""
-    , until = ""
-    , why = ""
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = ""
-    , sessionName = ""
-    , progress = Nothing
-    }
-
-
-card : Board.Card
-card =
-    { id = "c1"
-    , source = "story-1"
-    , briefing = "the server story; the docs carry on"
-    , briefingDoc = RichText.fromText "the server story; the docs carry on"
-    , question = "Which port?"
-    , options = [ "8080", "9090" ]
-    , recommendation = "Use 8080"
-    , why = "It is free on every machine."
-    , whyDoc = RichText.fromText "It is free on every machine."
-    , details = []
-    , status = Open
-    , answer = ""
-    , kind = ""
-    , follows = Nothing
+    { emptyUnit
+        | unit = "dk-9"
+        , project = "docket"
+        , title = "Style guide"
+        , standing = "working"
+        , step = "review round 2"
+        , waitingOn = ""
+        , until = ""
+        , stopped = False
     }
 
 
@@ -3264,7 +3117,7 @@ session cards =
 
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
-    { session = id, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = id, project = project, cards = cards, waiting = Nothing }
 
 
 {-| Session s1 waiting for this, with these cards.
@@ -3342,7 +3195,7 @@ decodedFrom m =
 
 boardAt : Int -> List Board.Session -> Main.Msg
 boardAt seq sessions =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, sessions = sessions })
 
 
 answeredC1 : Board.Card
@@ -3374,7 +3227,7 @@ pageOf m =
 
 summaryLoaded : List Board.Session -> Main.Model
 summaryLoaded sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [ "shop" ], units = [], sessions = sessions })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | prefixes = [ "shop" ], sessions = sessions })) model
         |> Tuple.first
 
 
@@ -3483,21 +3336,11 @@ focusView msgs cards =
 
         board : Board.Board
         board =
-            { notifications = Nothing
-            , reports = []
-            , schedulerOn = False
-            , schedulerRuns = []
-            , feed = []
-            , undo = Nothing
-            , seq = 1
-            , home = ""
-            , running = []
-            , prefixes = []
-            , units = []
-            , sessions =
-                [ sessionIn "s1" "/work/shop" inS1
-                , sessionIn "s3" "/work/blog" inS3
-                ]
+            { emptyBoard
+                | sessions =
+                    [ sessionIn "s1" "/work/shop" inS1
+                    , sessionIn "s3" "/work/blog" inS3
+                    ]
             }
     in
     List.foldl (\msg m -> Main.update msg m |> Tuple.first) model (Main.BoardLoaded Nothing (Ok board) :: msgs)
@@ -3528,7 +3371,7 @@ shownThen : List Board.Session -> List Board.Session -> Main.Model
 shownThen first later =
     List.foldl
         (\( seq, sessions ) m ->
-            Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], sessions = sessions, units = [] })) m
+            Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, sessions = sessions })) m
                 |> Tuple.first
         )
         model
@@ -3537,7 +3380,7 @@ shownThen first later =
 
 startBoardOf : List Board.Session -> Main.Model
 startBoardOf sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], sessions = sessions, units = [] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) model
         |> Tuple.first
 
 
@@ -3579,7 +3422,7 @@ typingInC1 =
 
 loaded : List Board.Session -> Main.Model -> Main.Model
 loaded sessions m =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = sessions })) m
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = sessions })) m
         |> Tuple.first
 
 
@@ -3623,7 +3466,7 @@ appliedTo2 msgs start =
 
 workBeadLink : Query.Single Main.Msg
 workBeadLink =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [ "dk" ], units = [ unit ], sessions = [] })) onWork
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | prefixes = [ "dk" ], units = [ unit ] })) onWork
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -3740,7 +3583,7 @@ idleLine =
                     response =
                         idleAbout >> Query.find [ dataPart "last-response" ]
                 in
-                appliedTo2 [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [ idleRunning ], prefixes = [ "dk" ], units = [], sessions = [ linked ] }) ] onWork
+                appliedTo2 [ Main.BoardLoaded Nothing (Ok { emptyBoard | running = [ idleRunning ], prefixes = [ "dk" ], sessions = [ linked ] }) ] onWork
                     |> Expect.all
                         [ response
                             >> Query.find [ dataPart "bead-link" ]
@@ -4560,7 +4403,7 @@ landedClosable =
 
 idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Main.Msg
 idleBoard seq running sessions units =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, running = running, units = units, sessions = sessions })
 
 
 idleWith : List Board.Running -> List Board.Session -> Main.Model

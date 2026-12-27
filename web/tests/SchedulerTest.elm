@@ -9,7 +9,7 @@ import Backlog
 import BacklogTab
 import Board
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBacklog, emptyProject)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -273,12 +273,12 @@ boardChanged seq on =
 -}
 listed : Main.Msg
 listed =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = [ alpha ] }))
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = [ alpha ] }))
 
 
 alpha : Backlog.Project
 alpha =
-    { project = "/w/alpha", name = "alpha", startAs = Just "alpha", beads = [], error = Nothing, readyError = Nothing }
+    { emptyProject | startAs = Just "alpha" }
 
 
 landed : Int -> Int -> Main.Msg

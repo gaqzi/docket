@@ -4,7 +4,7 @@ import Api
 import Board exposing (Status(..))
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (card, emptyBoard, emptyDetail, emptySession)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
@@ -1432,11 +1432,11 @@ suite =
                         let
                             shop : Board.Session
                             shop =
-                                { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+                                { emptySession | project = "/work/shop", cards = [ open "c1", open "c2" ] }
 
                             cafe : Board.Session
                             cafe =
-                                { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+                                { emptySession | session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ] }
 
                             arrived : Main.Model
                             arrived =
@@ -1462,8 +1462,8 @@ suite =
                             arrived : Main.Model
                             arrived =
                                 arrivedAfter
-                                    [ { session = "s1", project = "/work/shop", cards = [ build, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
-                                    [ { session = "s1", project = "/work/shop", cards = [ build, laterBuild, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+                                    [ { emptySession | project = "/work/shop", cards = [ build, deploy ] } ]
+                                    [ { emptySession | project = "/work/shop", cards = [ build, laterBuild, deploy ] } ]
                         in
                         press (focusedIn arrived "c2") "j"
                             |> Expect.equal (Ok (Main.CardMoved "c3"))
@@ -1475,9 +1475,9 @@ suite =
 sharedProject : Main.Model
 sharedProject =
     withSessions
-        [ { session = "s1", project = "/work/shop", cards = [ open "c1" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s2", project = "/work/till", cards = [ open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s3", project = "/work/shop", cards = [ open "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+        [ { emptySession | project = "/work/shop", cards = [ open "c1" ] }
+        , { emptySession | session = "s2", project = "/work/till", cards = [ open "c2" ] }
+        , { emptySession | session = "s3", project = "/work/shop", cards = [ open "c3" ] }
         ]
 
 
@@ -1604,34 +1604,21 @@ typingWithBeadAndReport cardId =
 boarded : Main.Model
 boarded =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+        [ { emptySession | session = "s1", cards = [ open "c1", later "c2", sent "c3", answered "c4" ] }
+        , { emptySession | session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ] }
         ]
 
 
 stacked : Main.Model
 stacked =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ sent "c1", later "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s2", project = "/work/q", cards = [ sent "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s4"
-          , project = "/work/s"
-          , cards = [ { card | id = "c6", source = "story-1" }, { card | id = "c7", source = "story-2" } ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
+        [ { emptySession | cards = [ sent "c1", later "c2" ] }
+        , { emptySession | session = "s2", project = "/work/q", cards = [ sent "c3" ] }
+        , { emptySession | session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ] }
+        , { emptySession
+            | session = "s4"
+            , project = "/work/s"
+            , cards = [ { card | id = "c6", source = "story-1" }, { card | id = "c7", source = "story-2" } ]
           }
         ]
 
@@ -1649,8 +1636,8 @@ shifted =
 answeredInTwoSessions : Main.Model
 answeredInTwoSessions =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ open "c1", answered "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-        , { session = "s2", project = "/work/q", cards = [ answered "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+        [ { emptySession | session = "s1", cards = [ open "c1", answered "c2" ] }
+        , { emptySession | session = "s2", project = "/work/q", cards = [ answered "c3" ] }
         ]
 
 
@@ -1724,18 +1711,18 @@ undoable cardId model =
 
 withCards : List Board.Card -> Main.Model
 withCards cards =
-    withSessions [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+    withSessions [ { emptySession | session = "s1", cards = cards } ]
 
 
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) Fixtures.fresh
         |> Tuple.first
 
 
 arrivedAfter : List Board.Session -> List Board.Session -> Main.Model
 arrivedAfter first later_ =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = later_ })) (withSessions first)
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = later_ })) (withSessions first)
         |> Tuple.first
 
 
@@ -1757,11 +1744,6 @@ sent cardId =
 answered : String -> Board.Card
 answered cardId =
     { card | id = cardId, status = Answered, answer = "8080" }
-
-
-card : Board.Card
-card =
-    Fixtures.card
 
 
 nineOptions : List String
@@ -1807,7 +1789,7 @@ withBoardOf source model =
 
 twoDetails : String -> Board.Card
 twoDetails cardId =
-    { card | id = cardId, details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing }, { title = "Later", body = "We will use 8080.", bodyDoc = RichText.fromText "We will use 8080.", option = Nothing } ] }
+    { card | id = cardId, details = [ { emptyDetail | title = "Today" }, { emptyDetail | title = "Later", body = "We will use 8080.", bodyDoc = RichText.fromText "We will use 8080." } ] }
 
 
 sameTitled : Main.Model
@@ -1824,29 +1806,14 @@ spanning ( top, bottom ) =
 
 oneDetail : Board.Card -> Board.Card
 oneDetail c =
-    { c | details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ] }
+    { c | details = [ { emptyDetail | title = "Today" } ] }
 
 
 detailed : Main.Model
 detailed =
     withSessions
-        [ { session = "s1"
-          , project = "/work/p"
-          , cards = [ twoDetails "c1", oneDetail (later "c2"), oneDetail (sent "c3"), oneDetail (answered "c4"), open "c5" ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
+        [ { emptySession
+            | cards = [ twoDetails "c1", oneDetail (later "c2"), oneDetail (sent "c3"), oneDetail (answered "c4"), open "c5" ]
           }
         ]
 
@@ -1867,9 +1834,9 @@ optionDetailedCard cardId =
         | id = cardId
         , options = nineOptions
         , details =
-            [ { title = "Why o3", body = "Nothing else listens there.", bodyDoc = RichText.fromText "Nothing else listens there.", option = Just "o3" }
-            , { title = "Why o1", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "o1" }
-            , { title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
+            [ { emptyDetail | title = "Why o3", body = "Nothing else listens there.", bodyDoc = RichText.fromText "Nothing else listens there.", option = Just "o3" }
+            , { emptyDetail | title = "Why o1", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "o1" }
+            , { emptyDetail | title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
             ]
     }
 
@@ -1877,9 +1844,9 @@ optionDetailedCard cardId =
 optionDetailed : Main.Model
 optionDetailed =
     withSessions
-        [ { session = "s1"
-          , project = "/work/p"
-          , cards =
+        [ { emptySession
+            | session = "s1"
+            , cards =
                 [ optionDetailedCard "c1"
                 , asOptionDetailed (later "c2")
                 , sent "c3"
@@ -1887,24 +1854,10 @@ optionDetailed =
                 , { card
                     | id = "c5"
                     , options = [ "o1", "o2" ]
-                    , details = [ { title = "Why o3", body = "Not an option.", bodyDoc = RichText.fromText "Not an option.", option = Just "o3" } ]
+                    , details = [ { emptyDetail | title = "Why o3", body = "Not an option.", bodyDoc = RichText.fromText "Not an option.", option = Just "o3" } ]
                   }
                 , withOptions nineOptions "c6"
                 ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
           }
         ]
 

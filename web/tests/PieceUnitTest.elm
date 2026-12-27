@@ -3,6 +3,7 @@ module PieceUnitTest exposing (suite)
 import Board
 import Connection
 import Expect
+import Fixtures exposing (emptyUnit)
 import Html
 import Html.Attributes
 import Json.Encode as Encode
@@ -963,21 +964,15 @@ header html =
 
 base : Board.Unit
 base =
-    { unit = "dk-1"
-    , project = "/work/p"
-    , title = "A title"
-    , standing = "working"
-    , step = "a step"
-    , waitingOn = ""
-    , until = ""
-    , why = "a why"
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = "s-1a2b3c4d5e"
-    , sessionName = "Docket dispatch"
-    , progress = Nothing
+    { emptyUnit
+        | standing = "working"
+        , waitingOn = ""
+        , until = ""
+        , why = "a why"
+        , stopped = False
+        , session = "s-1a2b3c4d5e"
+        , sessionName = "Docket dispatch"
+        , progress = Nothing
     }
 
 

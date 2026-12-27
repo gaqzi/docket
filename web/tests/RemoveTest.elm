@@ -11,7 +11,7 @@ import Api
 import Board
 import Dict
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard, emptyUnit)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -1199,7 +1199,7 @@ cardWith status cardId =
 
 boardOf : Int -> Maybe String -> List Board.Session -> Board.Board
 boardOf seq undo sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = undo, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | undo = undo, seq = seq, sessions = sessions }
 
 
 whole : Int -> List Board.Session -> Main.Msg
@@ -1269,21 +1269,11 @@ unitUnderS1 =
 
         blocked : Board.Unit
         blocked =
-            { unit = "dk-1"
-            , project = "/work/p"
-            , title = "A title"
-            , standing = "blocked"
-            , step = "a step"
-            , waitingOn = "human"
-            , until = ""
-            , why = "a why"
-            , stopped = False
-            , branch = ""
-            , land = ""
-            , leftovers = []
-            , session = "s1"
-            , sessionName = ""
-            , progress = Nothing
+            { emptyUnit
+                | standing = "blocked"
+                , waitingOn = "human"
+                , why = "a why"
+                , session = "s1"
             }
     in
     apply [ Main.BoardLoaded Nothing (Ok { board | units = [ blocked ] }) ] Fixtures.fresh

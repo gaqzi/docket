@@ -9,7 +9,7 @@ import Api
 import BacklogTab
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -254,19 +254,7 @@ boarded : Main.Msg
 boarded =
     Main.BoardLoaded Nothing
         (Ok
-            { seq = 1
-            , home = ""
-            , running = []
-            , prefixes = []
-            , units = []
-            , notifications = Nothing
-            , reports = []
-            , schedulerOn = False
-            , schedulerRuns = []
-            , feed = []
-            , undo = Nothing
-            , sessions = [ Fixtures.session [ Fixtures.card ] ]
-            }
+            { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
         )
 
 

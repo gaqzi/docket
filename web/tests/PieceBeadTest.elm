@@ -3,7 +3,7 @@ module PieceBeadTest exposing (suite)
 import Bead exposing (Bead)
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
 import Json.Decode as Decode
@@ -101,7 +101,7 @@ cardLinks =
                         ]
         , test "an id in a detail's title and body links" <|
             \_ ->
-                cardWith (\c -> { c | details = [ { title = "About sh-12", body = "See bl-3.1 too", bodyDoc = RichText.fromText "See bl-3.1 too", option = Nothing } ] })
+                cardWith (\c -> { c | details = [ { emptyDetail | title = "About sh-12", body = "See bl-3.1 too", bodyDoc = RichText.fromText "See bl-3.1 too" } ] })
                     |> Expect.all
                         [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 2)
                         , Query.has [ part "bead-link", exactText "sh-12" ]
@@ -109,7 +109,7 @@ cardLinks =
                         ]
         , test "an id in a detail tied to an option links" <|
             \_ ->
-                cardWith (\c -> { c | options = [ "a", "b" ], details = [ { title = "Why a", body = "Tracked in sh-7", bodyDoc = RichText.fromText "Tracked in sh-7", option = Just "a" } ] })
+                cardWith (\c -> { c | options = [ "a", "b" ], details = [ { emptyDetail | title = "Why a", body = "Tracked in sh-7", bodyDoc = RichText.fromText "Tracked in sh-7", option = Just "a" } ] })
                     |> Query.has [ part "bead-link", exactText "sh-7" ]
         , test "the same id twice in one text is two links" <|
             \_ ->

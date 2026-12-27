@@ -5,7 +5,7 @@ import BacklogTab
 import Board
 import Dict
 import Expect
-import Fixtures exposing (cardWithDetail, fresh)
+import Fixtures exposing (cardWithDetail, emptyBoard, emptyUnit, fresh)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -460,7 +460,7 @@ suite =
             , test "is exactly the page id, board, typed texts, open details, option details, focus, typing, the bead panel, the scroll flag, the key list and the report list" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }))
+                        |> update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1 }))
                         |> update (Main.DetailToggled "c1" "Today" True)
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
@@ -581,7 +581,7 @@ suite =
             , test "a 200 marked whole is the board loaded, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 not marked whole is the changes, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } changesJson)
@@ -593,15 +593,15 @@ suite =
             , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters with a newline inside the quotes carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters of upper case hex carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             ]
         , describe "restoring page"
             [ test "starting requests only the report fetch" <|
@@ -843,7 +843,7 @@ typed n =
 
 emptyLoad : Main.Msg
 emptyLoad =
-    Main.BoardLoaded (Just "E1") (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] })
+    Main.BoardLoaded (Just "E1") (Ok emptyBoard)
 
 
 failedLoad : Main.Msg
@@ -985,7 +985,7 @@ restoring =
 withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
-        |> update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] }))
         |> update (Main.DetailToggled "c1" "Today" True)
         |> update (Main.TypedChanged "c1" "maybe 80")
 
@@ -1072,26 +1072,16 @@ openCard =
 
 shopBoard : Int -> List Board.Card -> Board.Board
 shopBoard seq cards =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [ shopUnit ], sessions = [ Fixtures.session cards ] }
+    { emptyBoard | seq = seq, units = [ shopUnit ], sessions = [ Fixtures.session cards ] }
 
 
 shopUnit : Board.Unit
 shopUnit =
-    { unit = "sh-1"
-    , project = "shop"
-    , title = "Checkout"
-    , standing = "working"
-    , step = ""
-    , waitingOn = ""
-    , until = ""
-    , why = ""
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = ""
-    , sessionName = ""
-    , progress = Nothing
+    { emptyUnit
+        | unit = "sh-1"
+        , project = "shop"
+        , title = "Checkout"
+        , step = ""
     }
 
 
@@ -1114,31 +1104,22 @@ changes =
         card =
             Fixtures.card
     in
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 2
-    , home = ""
-    , running = []
-    , prefixes = []
-    , units = []
-    , sessions =
-        [ Fixtures.session
-            [ { card
-                | id = "c2"
-                , question = "Which host?"
-                , options = [ "a", "b" ]
-                , briefing = "b"
-                , briefingDoc = RichText.fromText "b"
-                , recommendation = "a"
-                , why = "w"
-                , whyDoc = RichText.fromText "w"
-              }
+    { emptyBoard
+        | seq = 2
+        , sessions =
+            [ Fixtures.session
+                [ { card
+                    | id = "c2"
+                    , question = "Which host?"
+                    , options = [ "a", "b" ]
+                    , briefing = "b"
+                    , briefingDoc = RichText.fromText "b"
+                    , recommendation = "a"
+                    , why = "w"
+                    , whyDoc = RichText.fromText "w"
+                  }
+                ]
             ]
-        ]
     }
 
 

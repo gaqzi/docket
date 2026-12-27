@@ -3,7 +3,7 @@ module LayoutTest exposing (suite)
 import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
-import Fixtures
+import Fixtures exposing (emptySession)
 import Layout exposing (Layout)
 import Test exposing (Test, describe, test)
 import Time
@@ -64,7 +64,7 @@ flaggedIdle =
 
 post : String -> String -> List Board.Card -> Board.Session
 post sessionId project cards =
-    { session = sessionId, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = sessionId, project = project, cards = cards }
 
 
 unsent : String -> String -> Board.Card

@@ -10,7 +10,7 @@ import BacklogTab
 import Board exposing (Status(..))
 import Dict
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBacklog, emptyDetail, emptyItem, emptyProject, emptySession, emptyUnit)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -812,7 +812,7 @@ twoStacks =
 
         detailed : Board.Card
         detailed =
-            { card | details = [ { title = "Today", body = "We use 8080.", bodyDoc = RichText.fromText "We use 8080.", option = Just "8080" } ] }
+            { card | details = [ { emptyDetail | body = "We use 8080.", bodyDoc = RichText.fromText "We use 8080.", option = Just "8080" } ] }
     in
     opened "board"
         |> apply [ loadedBoard [ [ detailed ], [ cardIn "c2" Answered ] ] ]
@@ -915,23 +915,17 @@ threeReady =
     Main.BacklogTabMsg
         (BacklogTab.BacklogLoaded
             (Ok
-                { seq = 0
-                , reportBeads = []
-                , workspace = ""
-                , projects =
-                    [ { project = "/w/alpha"
-                      , name = "alpha"
-                      , startAs = Nothing
-                      , beads =
-                            [ { backlogBead | id = "al-e", kind = "epic", ready = True }
-                            , { backlogBead | id = "al-e.1", parent = Just "al-e", ready = True }
-                            , { backlogBead | id = "al-2" }
-                            ]
-                      , error = Nothing
-                      , readyError = Nothing
-                      }
-                    , { project = "/w/beta", name = "beta", startAs = Nothing, beads = [ { backlogBead | id = "be-1", ready = True } ], error = Nothing, readyError = Nothing }
-                    ]
+                { emptyBacklog
+                    | projects =
+                        [ { emptyProject
+                            | beads =
+                                [ { emptyItem | id = "al-e", kind = "epic", ready = True }
+                                , { emptyItem | id = "al-e.1", parent = Just "al-e", ready = True }
+                                , { emptyItem | id = "al-2", ready = False }
+                                ]
+                          }
+                        , { emptyProject | project = "/w/beta", name = "beta", beads = [ { emptyItem | id = "be-1", ready = True } ] }
+                        ]
                 }
             )
         )
@@ -944,46 +938,26 @@ unreadyBesideTwoReady =
     Main.BacklogTabMsg
         (BacklogTab.BacklogLoaded
             (Ok
-                { seq = 0
-                , reportBeads = []
-                , workspace = ""
-                , projects =
-                    [ { project = "/w/alpha"
-                      , name = "alpha"
-                      , startAs = Nothing
-                      , beads = [ backlogBead ]
-                      , error = Nothing
-                      , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
-                      }
-                    , { project = "/w/beta"
-                      , name = "beta"
-                      , startAs = Nothing
-                      , beads = [ { backlogBead | id = "be-1", ready = True }, { backlogBead | id = "be-2", ready = True } ]
-                      , error = Nothing
-                      , readyError = Nothing
-                      }
-                    ]
+                { emptyBacklog
+                    | projects =
+                        [ { emptyProject
+                            | beads = [ { emptyItem | ready = False } ]
+                            , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
+                          }
+                        , { emptyProject
+                            | project = "/w/beta"
+                            , name = "beta"
+                            , beads = [ { emptyItem | id = "be-1", ready = True }, { emptyItem | id = "be-2", ready = True } ]
+                          }
+                        ]
                 }
             )
         )
 
 
-backlogBead : Backlog.Item
-backlogBead =
-    { id = "al-1"
-    , title = "Fix the login"
-    , status = "open"
-    , priority = 1
-    , kind = "task"
-    , parent = Nothing
-    , labels = []
-    , ready = False
-    }
-
-
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] }))
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
 
 
 failedRead : Main.Msg
@@ -1027,7 +1001,7 @@ boardOf stacks =
     { board
         | sessions =
             List.indexedMap
-                (\place cards -> { session = "s" ++ String.fromInt (place + 1), project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] })
+                (\place cards -> { emptySession | session = "s" ++ String.fromInt (place + 1), cards = cards })
                 stacks
     }
 
@@ -1044,21 +1018,13 @@ cardIn id status =
 
 blockedUnit : Board.Unit
 blockedUnit =
-    { unit = "dk-1"
-    , project = "/work/p"
-    , title = "A title"
-    , standing = "blocked"
-    , step = "a step"
-    , waitingOn = "human"
-    , until = ""
-    , why = "a why"
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = "s1"
-    , sessionName = ""
-    , progress = Nothing
+    { emptyUnit
+        | unit = "dk-1"
+        , project = "/work/p"
+        , standing = "blocked"
+        , waitingOn = "human"
+        , why = "a why"
+        , session = "s1"
     }
 
 

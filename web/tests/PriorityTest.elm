@@ -9,7 +9,7 @@ import BacklogTab
 import Board
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -917,19 +917,7 @@ threaded =
 
         board : Board.Board
         board =
-            { seq = 1
-            , home = ""
-            , running = []
-            , prefixes = []
-            , units = []
-            , notifications = Nothing
-            , reports = []
-            , schedulerOn = False
-            , schedulerRuns = []
-            , feed = []
-            , undo = Nothing
-            , sessions = [ Fixtures.session [ { card | id = "c1" }, { card | id = "c2" } ] ]
-            }
+            { emptyBoard | sessions = [ Fixtures.session [ { card | id = "c1" }, { card | id = "c2" } ] ] }
     in
     three |> apply [ Main.BoardLoaded Nothing (Ok board) ]
 

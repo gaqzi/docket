@@ -2,7 +2,7 @@ module PieceFileTest exposing (suite)
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
 import Json.Decode as Decode
@@ -125,7 +125,7 @@ cardLinks =
                         ]
         , test "a path in a detail's title and body links" <|
             \_ ->
-                cardWith (\c -> { c | details = [ { title = "About web/cart.go", body = "See docs/a.md too", bodyDoc = RichText.fromText "See docs/a.md too", option = Nothing } ] })
+                cardWith (\c -> { c | details = [ { emptyDetail | title = "About web/cart.go", body = "See docs/a.md too", bodyDoc = RichText.fromText "See docs/a.md too" } ] })
                     |> Expect.all
                         [ Query.findAll [ part "file-link" ] >> Query.count (Expect.equal 2)
                         , Query.has [ part "file-link", exactText "web/cart.go" ]

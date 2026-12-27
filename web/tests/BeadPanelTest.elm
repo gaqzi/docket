@@ -4,7 +4,7 @@ import Api
 import Bead exposing (Bead)
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (card, emptyBoard, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Main
@@ -394,67 +394,26 @@ persistence =
 
 linking : Board.Board
 linking =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 1
-    , home = ""
-    , running = []
-    , prefixes = [ "bl", "sh" ]
-    , units = []
-    , sessions =
-        [ { session = "s1"
-          , project = "/work/shop"
-          , cards =
-                [ { card
-                    | id = "c1"
-                    , briefingDoc = RichText.fromText "the cart, see sh-7"
-                    , question = "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
-                  }
-                ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
-          }
-        , { session = "s2"
-          , project = "/work/blog"
-          , cards = [ { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the blog", question = "Which title? sh-12 has a hint" } ]
-          , waiting = Nothing
-          , firstPrompt = Nothing
-          , landing = False
-          , landNote = Nothing
-          , closable = False
-          , removed = False
-          , ended = False
-          , replacedBy = Nothing
-          , idleSince = Nothing
-          , name = Nothing
-          , lastPrompt = Nothing
-          , lastMessageDoc = []
-          , scheduledFor = Nothing
-          , messages = []
-          }
-        ]
+    { emptyBoard
+        | prefixes = [ "bl", "sh" ]
+        , sessions =
+            [ { emptySession
+                | project = "/work/shop"
+                , cards =
+                    [ { card
+                        | id = "c1"
+                        , briefingDoc = RichText.fromText "the cart, see sh-7"
+                        , question = "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
+                      }
+                    ]
+              }
+            , { emptySession
+                | session = "s2"
+                , project = "/work/blog"
+                , cards = [ { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the blog", question = "Which title? sh-12 has a hint" } ]
+              }
+            ]
     }
-
-
-card : Board.Card
-card =
-    Fixtures.card
 
 
 withBoard : Main.Model

@@ -8,7 +8,7 @@ serves.
 
 import Board
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -572,7 +572,7 @@ boardOf seq sessions =
         , ( "sessions", Encode.list sessionJson sessions )
         ]
         |> Decode.decodeValue Board.decoder
-        |> Result.withDefault { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [] }
+        |> Result.withDefault { emptyBoard | seq = seq }
 
 
 {-| The session as the board writes it, with what docket adds about it, each
@@ -583,7 +583,7 @@ sessionJson ( session, about ) =
     let
         fields : List ( String, Encode.Value )
         fields =
-            Board.encode { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session ] }
+            Board.encode { emptyBoard | sessions = [ session ] }
                 |> Decode.decodeValue (Decode.field "sessions" (Decode.index 0 (Decode.keyValuePairs Decode.value)))
                 |> Result.withDefault []
 

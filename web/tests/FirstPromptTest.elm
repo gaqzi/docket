@@ -7,7 +7,7 @@ for as long as the stack stands.
 
 import Board exposing (Status(..))
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -525,7 +525,7 @@ removed session =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions, reports = [] }
+    { emptyBoard | seq = seq, sessions = sessions }
 
 
 changed : Int -> List Board.Session -> Main.Msg

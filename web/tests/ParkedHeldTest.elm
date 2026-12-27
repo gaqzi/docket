@@ -11,7 +11,7 @@ the owner answers shows its answer at once, so it never folds.
 
 import Board exposing (Status(..))
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -486,17 +486,17 @@ answered cardId =
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "orm-post", project = "/home/ba/workspace/blog", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
+    { emptySession | session = "orm-post", project = "/home/ba/workspace/blog", cards = cards }
 
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq cards =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [ session cards ] })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, home = "/home/ba", sessions = [ session cards ] })
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
-    Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [ session cards ] }
+    Main.BoardChanged Nothing { emptyBoard | seq = 2, home = "/home/ba", sessions = [ session cards ] }
 
 
 {-| The open c1, c2 and c3, and the parked c5 and c6, after the messages.

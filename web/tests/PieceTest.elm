@@ -2,7 +2,7 @@ module PieceTest exposing (suite)
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptyDetail)
 import Html
 import Html.Attributes
 import Json.Decode as Decode
@@ -753,7 +753,7 @@ stackOfThreeWith status =
         sessions =
             [ Fixtures.session [ { card | status = status }, { card | id = "c2" }, { card | id = "c3" } ] ]
     in
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) Fixtures.fresh
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -1247,8 +1247,8 @@ optionDetailsCardAt place =
         , card =
             { base
                 | details =
-                    [ { title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
-                    , { title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
+                    [ { emptyDetail | title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
+                    , { emptyDetail | title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
                     ]
             }
         , answer = Open
@@ -1294,8 +1294,8 @@ optionDetailsOnDCardAt place =
             { base
                 | options = [ "8080", "9090", "7070", "6060" ]
                 , details =
-                    [ { title = "Why 7070", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "7070" }
-                    , { title = "Why 6060", body = "A round number.", bodyDoc = RichText.fromText "A round number.", option = Just "6060" }
+                    [ { emptyDetail | title = "Why 7070", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "7070" }
+                    , { emptyDetail | title = "Why 6060", body = "A round number.", bodyDoc = RichText.fromText "A round number.", option = Just "6060" }
                     ]
             }
         , answer = Open
@@ -1341,7 +1341,7 @@ optionDetailsOnECardAt place =
             { base
                 | options = [ "8080", "9090", "7070", "6060", "5050" ]
                 , details =
-                    [ { title = "Why 5050", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "5050" }
+                    [ { emptyDetail | title = "Why 5050", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "5050" }
                     ]
             }
         , answer = Open
@@ -1475,10 +1475,10 @@ cardWithOptionDetails =
     in
     { card
         | details =
-            [ { title = "Why 9090", body = "Nothing else listens there.", bodyDoc = RichText.fromText "Nothing else listens there.", option = Just "9090" }
-            , { title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
-            , { title = "Also 9090", body = "A second note.", bodyDoc = RichText.fromText "A second note.", option = Just "9090" }
-            , { title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
+            [ { emptyDetail | title = "Why 9090", body = "Nothing else listens there.", bodyDoc = RichText.fromText "Nothing else listens there.", option = Just "9090" }
+            , { emptyDetail | title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
+            , { emptyDetail | title = "Also 9090", body = "A second note.", bodyDoc = RichText.fromText "A second note.", option = Just "9090" }
+            , { emptyDetail | title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
             ]
     }
 

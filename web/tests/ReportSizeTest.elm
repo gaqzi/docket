@@ -5,7 +5,7 @@ import Bead exposing (Bead)
 import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -319,18 +319,9 @@ titledOnScreen =
 
         linking : Board.Board
         linking =
-            { notifications = Nothing
-            , reports = []
-            , schedulerOn = False
-            , schedulerRuns = []
-            , feed = []
-            , undo = Nothing
-            , seq = 1
-            , home = ""
-            , running = []
-            , prefixes = [ "sh" ]
-            , units = []
-            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+            { emptyBoard
+                | prefixes = [ "sh" ]
+                , sessions = [ { emptySession | project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ] } ]
             }
 
         bead : Bead
@@ -345,31 +336,21 @@ titledOnScreen =
 
 boardWith : List Status -> Board.Board
 boardWith statuses =
-    { notifications = Nothing
-    , reports = []
-    , schedulerOn = False
-    , schedulerRuns = []
-    , feed = []
-    , undo = Nothing
-    , seq = 1
-    , home = ""
-    , running = []
-    , prefixes = []
-    , units = []
-    , sessions =
-        [ Fixtures.session
-            (List.indexedMap
-                (\i status ->
-                    let
-                        card : Board.Card
-                        card =
-                            Fixtures.card
-                    in
-                    { card | id = "c" ++ String.fromInt (i + 1), status = status }
+    { emptyBoard
+        | sessions =
+            [ Fixtures.session
+                (List.indexedMap
+                    (\i status ->
+                        let
+                            card : Board.Card
+                            card =
+                                Fixtures.card
+                        in
+                        { card | id = "c" ++ String.fromInt (i + 1), status = status }
+                    )
+                    statuses
                 )
-                statuses
-            )
-        ]
+            ]
     }
 
 
@@ -521,7 +502,7 @@ secondTag =
 
 boardOf : Int -> List Board.Card -> Board.Board
 boardOf seq cards =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
+    { emptyBoard | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
 cardOf : String -> Status -> String -> Board.Card
@@ -596,28 +577,15 @@ fullBoardReport =
 
         session : Int -> Board.Session
         session s =
-            { session = "session-" ++ String.fromInt s
-            , project = "/work/p" ++ String.fromInt (modBy 4 s)
-            , cards = List.range 1 537 |> List.filter (\n -> modBy 24 n == s) |> List.map card
-            , waiting = Nothing
-            , firstPrompt = Nothing
-            , landing = False
-            , landNote = Nothing
-            , closable = False
-            , removed = False
-            , ended = False
-            , replacedBy = Nothing
-            , idleSince = Nothing
-            , name = Nothing
-            , lastPrompt = Nothing
-            , lastMessageDoc = []
-            , scheduledFor = Nothing
-            , messages = []
+            { emptySession
+                | session = "session-" ++ String.fromInt s
+                , project = "/work/p" ++ String.fromInt (modBy 4 s)
+                , cards = List.range 1 537 |> List.filter (\n -> modBy 24 n == s) |> List.map card
             }
 
         board : Board.Board
         board =
-            { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
+            { emptyBoard | sessions = List.map session (List.range 0 23) }
     in
     applied
         ([ Main.BoardLoaded (Just firstTag) (Ok board)

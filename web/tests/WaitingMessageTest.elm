@@ -6,7 +6,7 @@ opened by the owner, and folded again at the session's next wait.
 
 import Board
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -214,7 +214,7 @@ viewing model =
 
 boardAt : Int -> List Board.Session -> Board.Board
 boardAt seq sessions =
-    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { emptyBoard | seq = seq, sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Msg

@@ -11,7 +11,7 @@ The mockup board's stack count is read here too, beside its board.
 
 import Board exposing (Status(..))
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -585,7 +585,7 @@ c1 =
         , recommendation = "Round each line"
         , why = "It is seen at once.\n\nReaders skip links."
         , whyDoc = [ RichText.Paragraph [ RichText.Text "It is seen at once." ], RichText.Paragraph [ RichText.Text "Readers skip links." ] ]
-        , details = [ { title = "Numbers", body = "Ten runs.", bodyDoc = RichText.fromText "Ten runs.", option = Nothing } ]
+        , details = [ { emptyDetail | title = "Numbers", body = "Ten runs.", bodyDoc = RichText.fromText "Ten runs." } ]
     }
 
 
@@ -626,51 +626,31 @@ sessions invoiceCards =
         c5 =
             open "c5"
     in
-    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
-    , { session = "orm-post"
-      , project = "/home/ba/workspace/blog"
-      , cards =
+    [ { emptySession | session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards }
+    , { emptySession
+        | session = "orm-post"
+        , project = "/home/ba/workspace/blog"
+        , cards =
             [ { c4 | status = Answered, answer = "Five years of hand-written SQL" }
             , { c5 | status = Later, options = [ "chart", "gist" ], recommendation = "chart" }
             ]
-      , waiting = Nothing
-      , firstPrompt = Nothing
-      , landing = False
-      , landNote = Nothing
-      , closable = False
-      , removed = False
-      , ended = False
-      , replacedBy = Nothing
-      , idleSince = Nothing
-      , name = Nothing
-      , lastPrompt = Nothing
-      , lastMessageDoc = []
-      , scheduledFor = Nothing
-      , messages = []
       }
     ]
 
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq invoiceCards =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
+    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions invoiceCards })
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
     Main.BoardChanged Nothing
-        { notifications = Nothing
-        , reports = []
-        , schedulerOn = False
-        , schedulerRuns = []
-        , feed = []
-        , undo = Nothing
-        , seq = 2
-        , home = "/home/ba"
-        , running = []
-        , prefixes = [ "shop" ]
-        , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+        { emptyBoard
+            | seq = 2
+            , home = "/home/ba"
+            , prefixes = [ "shop" ]
+            , sessions = [ { emptySession | session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards } ]
         }
 
 
@@ -680,18 +660,12 @@ the one an undo takes back.
 undoable : List Board.Card -> Main.Msg
 undoable cards =
     Main.BoardChanged Nothing
-        { notifications = Nothing
-        , reports = []
-        , schedulerOn = False
-        , schedulerRuns = []
-        , feed = []
-        , undo = Maybe.map .id (List.head cards)
-        , seq = 2
-        , home = "/home/ba"
-        , running = []
-        , prefixes = [ "shop" ]
-        , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
+        { emptyBoard
+            | undo = Maybe.map .id (List.head cards)
+            , seq = 2
+            , home = "/home/ba"
+            , prefixes = [ "shop" ]
+            , sessions = [ { emptySession | session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards } ]
         }
 
 

@@ -2,7 +2,7 @@ module BacklogTabTest exposing (suite)
 
 import BacklogTab
 import Expect
-import Fixtures
+import Fixtures exposing (emptyBacklog)
 import Main
 import Priorities
 import Test exposing (Test, describe, test)
@@ -32,7 +32,7 @@ loaded : Main.Model
 loaded =
     Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
-        |> update (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] })))
+        |> update (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog)))
 
 
 update : Main.Msg -> Main.Model -> Main.Model

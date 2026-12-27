@@ -10,10 +10,11 @@ when the board holds its open thread, and a line on the Work tab.
 -}
 
 import Api
+import Backlog
 import BacklogTab
 import Board
 import Expect exposing (Expectation)
-import Fixtures
+import Fixtures exposing (emptyBacklog, emptyBoard, emptyItem, emptyProject)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -350,9 +351,9 @@ everywhere =
         , test "on the backlog's link to a bead's session" <|
             \_ ->
                 let
-                    bead : { id : String, title : String, status : String, priority : Int, kind : String, parent : Maybe String, labels : List String, ready : Bool }
+                    bead : Backlog.Item
                     bead =
-                        { id = "dk-1", title = "A title", status = "in_progress", priority = 1, kind = "task", parent = Nothing, labels = [], ready = False }
+                        { emptyItem | id = "dk-1", title = "A title", status = "in_progress" }
                 in
                 loaded (boardOf 1 [ fonts ] [ thread "s1" "Fix fonts" ] [ unit ])
                     |> apply
@@ -360,7 +361,7 @@ everywhere =
                         , typed "Beads order"
                         , submit
                         , Main.TabOpened "backlog"
-                        , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/shop", name = "shop", startAs = Nothing, beads = [ bead ], error = Nothing, readyError = Nothing } ], reportBeads = [] }))
+                        , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/shop", name = "shop", beads = [ bead ] } ] }))
                         ]
                     |> view
                     |> Query.find [ Selector.tag "button", dataPart "session" ]
@@ -649,7 +650,7 @@ unitOf session name =
 
 boardOf : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Board.Board
 boardOf seq running sessions units =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions, reports = [] }
+    { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
 {-| s1 with its thread, called this.

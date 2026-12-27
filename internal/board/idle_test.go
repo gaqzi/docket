@@ -1,9 +1,11 @@
 // When a session is flagged as idle, since when, what the changes say of it,
-// and what a remove does to a session.
+// which marks of its land and end show beside the flag, and what a remove does
+// to a session.
 
 package board_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -235,7 +237,7 @@ func idleMarksOf(t *testing.T, s *board.State, session string) idleMarks {
 	return idleMarks{}
 }
 
-func TestState_Shown_flags_an_idle_session_beside_the_marks_of_its_land_and_end(t *testing.T) {
+func TestState_Shown_marks_a_landing_session_by_its_land_its_end_and_its_idle_state(t *testing.T) {
 	t.Parallel()
 	const (
 		calledOffNote = "landing called off: new thread c1"
@@ -245,7 +247,11 @@ func TestState_Shown_flags_an_idle_session_beside_the_marks_of_its_land_and_end(
 	)
 	since := minute(42).UnixMilli()
 	idle := at(42, said(0, "s1", idleState))
-	callOff := []log.Line{asked(0, "s1", "c1"), calledOff(0, "s1", "c1"), withdrawn(0, "s1", `["c1"]`), idle}
+	end := ended(0, "s1")
+	callOff := []log.Line{asked(0, "s1", "c1"), calledOff(0, "s1", "c1")}
+	calledOffIdle := append(slices.Clone(callOff), withdrawn(0, "s1", `["c1"]`), idle)
+	done := complete(0, "s1", "")
+	tabOpen := append(restartedUpToOpening("s1"), replacedTabOpen(0, "s1", "dk-2", closeCause))
 	replace := []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2"), opened(0, "s1", "dk-2")}
 	cases := []struct {
 		name string
@@ -257,7 +263,7 @@ func TestState_Shown_flags_an_idle_session_beside_the_marks_of_its_land_and_end(
 		{"waiting for the hand-off", []log.Line{plain(0, "s1", board.ActionHandOffAskedAgain), idle},
 			idleMarks{landNote: "waiting for hand-off"}},
 		{"landed", []log.Line{complete(0, "s1", ""), idle}, idleMarks{landNote: "landed", closable: true}},
-		{"its landing called off", callOff, idleMarks{landNote: calledOffNote, idleSince: since}},
+		{"its landing called off", calledOffIdle, idleMarks{landNote: calledOffNote, idleSince: since}},
 		{"its restart failed", []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2"), failedRestart(0, "s1", openCause), idle},
 			idleMarks{landNote: "restart failed: " + openCause, idleSince: since}},
 		{"docket could not ask for the hand-off", []log.Line{failedAsk(0, "s1", askCause), idle},
@@ -266,11 +272,35 @@ func TestState_Shown_flags_an_idle_session_beside_the_marks_of_its_land_and_end(
 			idleMarks{replacedBy: "dk-2"}},
 		{"replaced, its tab still open", append(replace[:3:3], replacedTabOpen(0, "s1", "dk-2", closeCause), idle),
 			idleMarks{replacedBy: "dk-2", landNote: closeCause, closable: true}},
-		{"idle, then ended", append(callOff[:4:4], ended(0, "s1")), idleMarks{ended: true, landNote: calledOffNote}},
+		{"idle, then ended", append(calledOffIdle[:4:4], end), idleMarks{ended: true, landNote: calledOffNote}},
 		{"ended, then resumed and idle", []log.Line{ended(0, "s1"), idle}, idleMarks{ended: true, idleSince: since}},
-		{"docket off since it went idle, then a land", append(callOff[:4:4], turnedOff(0, "s1"), requested(0, "s1"), typed(0, "s1"),
+		{"docket off since it went idle, then a land", append(calledOffIdle[:4:4], turnedOff(0, "s1"), requested(0, "s1"), typed(0, "s1"),
 			asked(0, "s1", "c2"), calledOff(0, "s1", "c2"), withdrawn(0, "s1", `["c2"]`)),
 			idleMarks{landNote: "landing called off: new thread c2"}},
+		{"ends while landing", []log.Line{end}, idleMarks{ended: true}},
+		{"ends while waiting for the hand-off", []log.Line{plain(0, "s1", board.ActionHandOffAskedAgain), end}, idleMarks{ended: true}},
+		{"ends after docket could not ask for the hand-off", []log.Line{failedAsk(0, "s1", askCause), end},
+			idleMarks{ended: true, landNote: askCause}},
+		{"ends after its landing was called off", append(slices.Clone(callOff), end), idleMarks{ended: true, landNote: calledOffNote}},
+		{"ends, links again, lands and docket asks for the hand-off", []log.Line{end, linked(0, "s1", "dk-1"), requested(0, "s1"),
+			typed(0, "s1"), plain(0, "s1", board.ActionHandOffAskedAgain)}, idleMarks{ended: true}},
+		{"ends after its restart failed", []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2"),
+			failedRestart(0, "s1", openCause), end}, idleMarks{ended: true, landNote: "restart failed: " + openCause}},
+		{"ends with its hand-off finished, and the restart then fails", []log.Line{complete(0, "s1", "go on"), end,
+			opening(0, "s1", "dk-2"), failedRestart(0, "s1", openCause)}, idleMarks{ended: true, landNote: "restart failed: " + openCause}},
+		{"ends once landed, its tab open", []log.Line{done, end}, idleMarks{ended: true, closable: true}},
+		{"ends, and the owner answers its card", append(slices.Clone(callOff), end, answered(0, "c1", "8080")),
+			idleMarks{ended: true, landNote: calledOffNote}},
+		{"landed and closed by the owner", []log.Line{done, closedByPage(0, "s1")}, idleMarks{ended: true}},
+		{"ends, then is closed by the owner", []log.Line{done, end, closedByPage(0, "s1")}, idleMarks{ended: true}},
+		{"closed by the owner, then ends", []log.Line{done, closedByPage(0, "s1"), end}, idleMarks{ended: true}},
+		{"its tab closed by a restart that stopped there", append(restartedUpToOpening("s1"), closedByDocket(0, "s1")),
+			idleMarks{ended: true}},
+		{"replaced, then ends", append(replacement("s1"), end), idleMarks{replacedBy: "dk-2"}},
+		{"ends with its hand-off finished, then is replaced", []log.Line{complete(0, "s1", "go on"), end, opening(0, "s1", "dk-2"),
+			opened(0, "s1", "dk-2"), closedByDocket(0, "s1"), replacedBy(0, "s1", "dk-2")}, idleMarks{replacedBy: "dk-2"}},
+		{"replaced with its tab still open, then ends", append(slices.Clone(tabOpen), end), idleMarks{replacedBy: "dk-2", closable: true}},
+		{"replaced, then posts an ask", append(replacement("s1"), asked(0, "s1", "c1")), idleMarks{replacedBy: "dk-2"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -331,15 +361,30 @@ func TestState_a_removed_session_stays_absent_while_idle_and_is_back_once_it_ask
 	}
 }
 
-func TestState_Shown_drops_the_waiting_flag_from_before_a_remove_once_the_session_asks(t *testing.T) {
+func TestState_Shown_flags_a_new_stack_as_waiting_only_for_a_state_still_held(t *testing.T) {
 	t.Parallel()
-	s := apply(t, said(1, "s1", waitingState), removed(2, "s1"))
+	cases := []struct {
+		name string
+		// between follows the waiting state of s1, before its first ask.
+		between []log.Line
+		want    *board.Waiting
+	}{
+		{"it waited before its first ask", nil, promptedFlag()},
+		{"a removal forgets the flag", []log.Line{removed(0, "s1")}, nil},
+		{"the end of the session forgets the flag", []log.Line{ended(0, "s1")}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := append([]log.Line{said(0, "s1", waitingState)}, c.between...)
+			lines = numbered(append(lines, asked(0, "s1", "c1"))...)
 
-	applyNext(t, s, asked(0, "s1", "c1"))
+			live, back := apply(t, lines...), restarted(t, lines...)
 
-	got := s.Shown().Sessions
-	require.Len(t, got, 1, "expected the stack of s1")
-	require.Nil(t, got[0].Waiting, "expected no waiting flag from before the remove")
+			want := []stack{{session: "s1", waiting: c.want, cards: []string{"c1:open"}}}
+			require.Equal(t, [][]stack{want, want}, [][]stack{stacks(live.Shown()), stacks(back.Shown())},
+				"expected the flag of s1's stack, also after a restart")
+		})
+	}
 }
 
 func TestState_a_removed_state_only_session_stays_removed_when_linked_until_it_asks(t *testing.T) {

@@ -215,14 +215,13 @@ func TestServer_the_stylesheet_has_no_light_colour_scheme_query(t *testing.T) {
 	require.Equal(t, []string(nil), got, "expected no light query: day values live on :root, not in a prefers-color-scheme: light query")
 }
 
-func TestServer_the_stylesheet_holds_no_colour_literal_outside_the_palette_blocks(t *testing.T) {
+func TestServer_the_stylesheet_holds_no_colour_outside_the_palette_blocks(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
-	rest := dayBlock.ReplaceAllString(nightBlock.ReplaceAllString(css.body, ""), "")
 
-	got := colourLit.FindAllString(rest, -1)
+	got := colourOffences(css.body)
 
-	require.Equal(t, []any{200, []string(nil)}, []any{css.status, got}, "expected a served stylesheet with no colour literal outside the two palette blocks")
+	require.Equal(t, []any{200, []colourOffence(nil)}, []any{css.status, got}, "expected a served stylesheet with no colour outside the two palette blocks")
 }
 
 // outsideReferences lists what in css could fetch something from outside.

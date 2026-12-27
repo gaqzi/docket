@@ -81,7 +81,14 @@ export async function startServer(
   );
   const stop = () => {
     child.kill();
-    rmSync(dir, { recursive: true, force: true });
+    // The stopping server may still write into the folder, so removing it is
+    // tried again.
+    rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   };
 
   let url: string;

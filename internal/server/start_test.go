@@ -268,7 +268,8 @@ func (e *rexEnv) awaitCommand(command string) {
 func windowArgs(token, dir, mode, prompt string) []string {
 	return []string{"window", "new", "-s", "docket", token, "-c", dir, "--focus=false", "--json",
 		"--env", "DOCKET_START_ON=1", "--env", "DOCKET_FIRST_PROMPT=" + prompt, "--env", "DOCKET_TAB=" + token,
-		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode, "-n", token}
+		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode,
+		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "-n", token}
 }
 
 var windowListArgs = []string{"window", "ls", "-s", "docket", "--json"}

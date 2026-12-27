@@ -43,7 +43,10 @@ After the development setup:
    and `-workspace DIR` the folder of projects (default `~/workspace`).
    The page is built into the server: run
    `cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js`
-   first if `web/app.js` is missing.
+   first if `web/app.js` is missing. A session docket opens refuses what
+   would need a permission prompt, and has no question dialog and no
+   plan approval. The question whether to trust a new folder still waits
+   for you.
 2. Load the mod in a Claude Code session:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.

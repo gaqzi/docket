@@ -286,6 +286,8 @@ test("a session started from the page runs in one tab and is shown once it repor
         "claude",
         "--permission-mode",
         "auto",
+        "--settings",
+        '{"permissions":{"denyInsteadOfPrompting":true}}',
         "-n",
         token,
       ],

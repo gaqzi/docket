@@ -262,6 +262,11 @@ func (s *server) openSessionTab(ctx context.Context, start board.Started, earlie
 	return s.openTab(ctx, start, "")
 }
 
+// refusePromptsSettings are the Claude Code settings of every session docket
+// opens: a call that would prompt is refused, so the session does not wait at
+// a permission prompt.
+const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
+
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
 // session known to exist. Its session is called name, or by its token when name
 // is "".
@@ -275,7 +280,7 @@ func (s *server) openTab(ctx context.Context, start board.Started, name string) 
 		label:   start.Token,
 		dir:     start.Dir,
 		env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
-		command: append([]string{"claude", "--permission-mode", start.Mode}, naming...),
+		command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings}, naming...),
 	})
 	if err != nil {
 		return board.Started{}, err

@@ -1,3 +1,5 @@
+/* panelBorder in web/src/Scroll.elm, which scrolls a line of a file into view,
+   must match the width of .file-panel's top border. */
 .file-panel {
   position: fixed;
   top: var(--below-bar);

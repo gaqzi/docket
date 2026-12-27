@@ -127,6 +127,18 @@ test("ticked beads start a session with the owner's prompt and their ids", async
       return { top, bottom };
     });
 
+  const expectClearOfButton = (id: string) =>
+    expect
+      .poll(
+        async () => {
+          const top = await row(page, id).evaluate((el) => el.getBoundingClientRect().top);
+          const under = Math.max(await barBottom(page), (await buttonBox()).bottom);
+          return top - under;
+        },
+        { message: `${id} should clear the bar and the button` },
+      )
+      .toBeGreaterThanOrEqual(-0.5);
+
   // The page reads only every 15 s.
   await alphaListed(request, server.url);
   await page.setViewportSize({ width: 1000, height: 400 });
@@ -147,10 +159,16 @@ test("ticked beads start a session with the owner's prompt and their ids", async
   });
 
   await test.step("after ticking with the mouse, j and k still move the bead focus", async () => {
+    // A key's jump can land after the press returns and undo a later scroll, so
+    // each is waited for. From the end of the page only j's jump puts al-2 clear
+    // of the button, and it leaves al-1 under it, so only k's puts al-1 clear.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.keyboard.press("j");
     await expect(row(page, "al-2")).toHaveAttribute("data-place", "focused");
+    await expectClearOfButton("al-2");
     await page.keyboard.press("k");
     await expect(row(page, "al-1")).toHaveAttribute("data-place", "focused");
+    await expectClearOfButton("al-1");
   });
 
   await test.step("the button stays in view after scrolling", async () => {
@@ -169,16 +187,7 @@ test("ticked beads start a session with the owner's prompt and their ids", async
 
     await expect(row(page, "al-2")).toHaveAttribute("data-place", "focused");
     await expect(row(page, "al-2")).toBeInViewport({ ratio: 1 });
-    await expect
-      .poll(
-        async () => {
-          const top = await row(page, "al-2").evaluate((el) => el.getBoundingClientRect().top);
-          const under = Math.max(await barBottom(page), (await buttonBox()).bottom);
-          return top - under;
-        },
-        { message: "al-2 should clear the bar and the button" },
-      )
-      .toBeGreaterThanOrEqual(-0.5);
+    await expectClearOfButton("al-2");
   });
 
   await test.step("the form opened from a selection focuses its mode", async () => {

@@ -31,7 +31,9 @@
 // executable, are rows beside the fresh worktree. dk-8lg's budget is the go
 // guards' pass, part of the happy path, their failure, a row of the failing
 // summaries, and one table of two overlapping runs, as only real runs show that
-// they do not fail each other.
+// they do not fail each other. dk-okyz has no black-box budget of its own: one
+// table shows that script/fmt sees the CI script/test was started with, and a
+// row of the failing summaries that any non-zero exit of it fails the format.
 
 package script_test
 
@@ -63,9 +65,10 @@ const stubHead = "#!/bin/sh\necho \"$(basename \"$0\") $*\" | sed 's/ *$//' >> \
 	"[ -z \"$STUB_STDERR\" ] || echo \"$STUB_STDERR\" >&2\n"
 
 // stubTail fails the stub, printing a failing test, when $STUB_FAIL (a comma
-// separated list of "name" or "name firstarg") names it.
+// separated list of "name" or "name firstarg") names it. It exits with
+// $STUB_EXIT, 1 when unset.
 const stubTail = "n=$(basename \"$0\")\n" +
-	"case \",$STUB_FAIL,\" in *\",$n,\"*|*\",$n $1,\"*) echo '--- FAIL: TestBoard'; exit 1;; esac\n"
+	"case \",$STUB_FAIL,\" in *\",$n,\"*|*\",$n $1,\"*) echo '--- FAIL: TestBoard'; exit \"${STUB_EXIT:-1}\";; esac\n"
 
 // stub is a script that logs like stubHead and passes unless $STUB_FAIL says so.
 const stub = stubHead + stubTail
@@ -605,6 +608,37 @@ var passingLog = []section{
 	{"browser test", "playwright test --reporter=list,json"},
 }
 
+func TestScriptTest_GivesScriptFmtTheCIItWasStartedWith(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		ci   []string
+		want string
+	}{
+		{name: "none when started without CI", ci: nil, want: "CI=unset\n"},
+		{name: "the value when started with CI set", ci: []string{"CI=woodpecker"}, want: "CI=woodpecker\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root, _, env := newRepo(t, stub)
+			installTools(t, root)
+			writeFile(t, filepath.Join(root, "script", "fmt"), "#!/bin/sh\necho \"CI=${CI-unset}\" > \"$SEEN\"\n")
+			seen := filepath.Join(t.TempDir(), "seen")
+			env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "CI=") })
+			env = append(env, append(tt.ci, "SEEN="+seen)...)
+
+			out, code := runTest(t, root, env)
+
+			require.Equal(t, 0, code, "expected script/test to exit 0; output:\n%s", out)
+			b, err := os.ReadFile(seen)
+			require.NoError(t, err, "expected to read what script/fmt saw")
+			require.Equal(t, tt.want, string(b), "expected script/fmt to see the caller's CI")
+		})
+	}
+}
+
 func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -620,6 +654,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 		load        string
 		loadAfter   string
 		loadAfterGo string
+		exit        string
 	}{
 		{
 			name:   "a check that also writes to stderr keeps it in the log",
@@ -650,6 +685,26 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"mod tests", "claude plugin test mod\nwarning: noisy"},
 				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts\nwarning: noisy"},
 				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "the formatting exits 2, so it is named and the other checks still run",
+			fail:   "fmt",
+			exit:   "2",
+			report: pwReport(41, 0, 0, 0),
+			wantLines: []string{
+				"format: FAILED",
+				"elm make: ok",
+				"lint: ok",
+				"go vet: ok",
+				"go guards: ok",
+				"go test: ok (1.0 s)",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"script/test: failed: format; full output in LOG",
 			},
 			wantCode: 1,
 		},
@@ -912,7 +967,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			env = append(env, "STUB_FAIL="+c.fail, "PW_REPORT="+c.report, "STUB_STDERR="+c.stderr,
 				"GO_TEST_MS="+c.goMs, "GO_OUTPUT="+c.goOutput,
 				"MACHINE_LOAD="+c.load, "MACHINE_LOAD_AFTER="+c.loadAfter,
-				"MACHINE_LOAD_AFTER_GO_TEST="+c.loadAfterGo)
+				"MACHINE_LOAD_AFTER_GO_TEST="+c.loadAfterGo, "STUB_EXIT="+c.exit)
 
 			got := runSeparately(t, root, env)
 

@@ -10,17 +10,17 @@ answers back as one prompt.
 1. Install Nix (https://nixos.org/download) with flakes enabled.
 2. Install direnv, hook it into your shell, and run `direnv allow` in
    the repo, so `.envrc` loads the flake's dev shell (`flake.nix`): Go,
-   Node.js, Python, uv and the utilities the scripts call.
+   Node.js, Python and the utilities the scripts call.
 3. Run `script/bootstrap`. Outside the dev shell it re-runs itself
    inside it. It installs the npm packages (the Elm tools and
    Playwright) and Chromium for the browser test.
 
-`script/test`, `script/server`, `script/dev` and `script/reports` enter
-the dev shell themselves, so direnv is optional for them.
-`script/context`, `script/decisions` and `script/fmt` still need the dev
-shell, so run them where direnv has loaded it, and start Claude Code
-sessions from there too. git, bd, dolt and claude are not in the flake:
-install them system-wide.
+`script/test`, `script/server`, `script/dev`, `script/reports` and
+`script/fmt` enter the dev shell themselves, so direnv is optional for
+them. `script/context` and `script/decisions` still need the dev shell,
+so run them where direnv has loaded it, and start Claude Code sessions
+from there too. git, bd, dolt and claude are not in the flake: install
+them system-wide.
 
 ## Run it
 
@@ -208,8 +208,12 @@ exits non-zero if any fails. It prints one line per check and a last
 line naming any failed check; the full output goes to a log under
 `tmp/test/`, whose path is the first and last line.
 
+The format step is `script/fmt`, which runs bjornstack's shared checks
+and the formatters in `script/fmt.d/`. It fixes what it can in your
+files; with `CI` set it only checks them.
+
 While developing, `script/test --target=<name>` runs one language's
-checks. Every target starts with the format check and the Elm compile,
+checks. Every target starts with the format step and the Elm compile,
 then runs:
 
 - `elm`: lint and `elm-test`

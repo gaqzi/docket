@@ -14,11 +14,12 @@
 # Any other argument, or an unknown target, is refused on stderr with exit
 # status 2 before anything runs.
 #
-# Checks, in order: formatting (script/fmt with CI set, over tracked
-# files), the Elm compile (web/app.js, which the Go server embeds), lint
-# (script/lint), go vet, go guards (bs-guards-go check), go test, elm-test, the
-# mod's tests, the node tests (e2e/*.test.ts and test/script/*.test.ts), and the
-# browser test. Every selected check runs even if an earlier one failed.
+# Checks, in order: formatting (script/fmt, which fixes files, and only checks
+# them when CI is set), the Elm compile (web/app.js, which the Go server
+# embeds), lint (script/lint), go vet, go guards (bs-guards-go check), go test,
+# elm-test, the mod's tests, the node tests (e2e/*.test.ts and
+# test/script/*.test.ts), and the browser test. Every selected check runs even
+# if an earlier one failed.
 # Without an executable node_modules/.bin/elm, as in a fresh worktree or one
 # whose node_modules holds only a test cache, script/test runs script/bootstrap
 # first, and exits 2 without running the checks if that fails. No GIT_* variable
@@ -196,7 +197,7 @@ browser_check() {
 	[ "$summarised" -eq 0 ] || mark_failed "browser test"
 }
 
-check "format" env CI=1 script/fmt
+check "format" script/fmt
 check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
 selected elm && check "lint" script/lint
 selected go && check "go vet" go vet ./...

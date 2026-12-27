@@ -1,6 +1,40 @@
 {
   "nodes": {
+    "bjornstack": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1798343811,
+        "narHash": "sha256-NlbwJYJBVOQgZ0PirdEiIrdQfSgE7a8kxdCmXWYa/34=",
+        "owner": "gaqzi",
+        "repo": "bjornstack",
+        "rev": "0315372b023646466914f8a014e6ae69f599fbf5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "gaqzi",
+        "repo": "bjornstack",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
+      "locked": {
+        "lastModified": 1797493581,
+        "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "1e69be93f90631933f1b6cb823bc985c152d2575",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_2": {
       "locked": {
         "lastModified": 1797493581,
         "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
@@ -18,7 +52,8 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "bjornstack": "bjornstack",
+        "nixpkgs": "nixpkgs_2"
       }
     }
   },

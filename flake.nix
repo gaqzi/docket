@@ -2,8 +2,9 @@
   description = "docket development shell";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  inputs.bjornstack.url = "github:gaqzi/bjornstack";
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, bjornstack }:
     let
       systems = [ "x86_64-linux" "aarch64-darwin" ];
       forEachSystem = nixpkgs.lib.genAttrs systems;
@@ -49,7 +50,6 @@
               nodejs
               python
               golangci-lint
-              pkgs.uv
               pkgs.bash
               pkgs.coreutils
               pkgs.gnused
@@ -59,12 +59,11 @@
               pkgs.diffutils
               pkgs.gnutar
               pkgs.util-linux
+              bjornstack.packages.${system}.default
             ];
             # script/bootstrap re-runs itself through nix develop until it sees
             # this; without it, bootstrap never stops.
             FLAKE_DEV_SHELL = "docket";
-            UV_PYTHON = "${python}/bin/python3";
-            UV_PYTHON_DOWNLOADS = "never";
             # Prepended, so the host's own nix-ld libraries stay usable.
             shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
               export NIX_LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath chromiumLibraries}''${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}

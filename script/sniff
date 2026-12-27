@@ -12,6 +12,9 @@
 #   script/sniff commits A B   list the commits two files or folders share
 #   script/sniff -h            what is counted, and the cutoffs of the pairs
 #
+# Add --since 2026-12-20 or --since 14d to count only the commits from that
+# day, or from that many days ago, in UTC.
+#
 # A relative path is read from the caller's directory.
 #
 # Enters docket's nix dev shell itself when run outside it.

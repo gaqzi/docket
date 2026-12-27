@@ -210,6 +210,9 @@ pairs with a side under it. What it lists are places to look, not
 problems. `script/sniff -h` says what is counted and when a pair is
 listed. To learn why two sides of a pair change together,
 `script/sniff commits A B` lists the commits they share, newest first.
+To see whether code you reshaped now stays unchanged, add
+`--since 2026-12-20` or `--since 14d` to count only the commits from
+that day, or from that many days ago, in UTC.
 
 ## Checks
 

@@ -23,8 +23,9 @@ type commit struct {
 	names   []string
 }
 
-// writeShared writes the commits that the two paths, read from dir, share.
-func writeShared(w io.Writer, git gitFunc, root, dir string, paths []string) error {
+// writeShared writes the commits not before since that the two paths, read from
+// dir, share.
+func writeShared(w io.Writer, git gitFunc, root, dir string, paths []string, since time.Time) error {
 	a, b, err := namedSides(root, dir, paths)
 	if err != nil {
 		return err
@@ -42,7 +43,7 @@ func writeShared(w io.Writer, git gitFunc, root, dir string, paths []string) err
 	if err != nil {
 		return err
 	}
-	if _, err := io.WriteString(w, layCommits(sharedCommits(files, commits, a, b))); err != nil {
+	if _, err := io.WriteString(w, layCommits(sharedCommits(files, commitsSince(commits, since), a, b))); err != nil {
 		return fmt.Errorf("write the commits %s and %s share: %w", quote(a), quote(b), err)
 	}
 	return nil

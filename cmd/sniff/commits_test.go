@@ -88,7 +88,7 @@ func TestRun_lists_the_commits_two_folders_share_newest_first(t *testing.T) {
 	repo.listed = append(repo.listed, both...)
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"commits", "internal/board", "internal/server"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"commits", "internal/board", "internal/server"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	want := "2026-12-21  " + shortB + "  Close a card\n" +
@@ -204,7 +204,7 @@ func TestRun_lists_the_commits_its_two_paths_share(t *testing.T) {
 			dir := filepath.Join(repo.root, tt.from)
 			var stdout, stderr strings.Builder
 
-			err := run(append([]string{"commits"}, tt.args...), dir, repo.git(t, dir), &stdout, &stderr)
+			err := run(append([]string{"commits"}, tt.args...), dir, today, repo.git(t, dir), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, stdout.String(), "expected the commits of %q from %q", tt.args, tt.from)
@@ -235,7 +235,7 @@ func TestRun_dates_a_shared_commit_by_its_utc_day(t *testing.T) {
 			repo := sharingRepo(t, logged{at: tt.at, hash: hashA, subject: "shared", names: []string{"a/x.go", "b/y.go"}})
 			var stdout, stderr strings.Builder
 
-			err := run([]string{"commits", "a", "b"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run([]string{"commits", "a", "b"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, "2026-12-20  "+shortA+"  shared\n", stdout.String(), "expected the UTC day of %s", tt.at)
@@ -251,7 +251,7 @@ func TestRun_orders_commits_of_one_day_newest_first(t *testing.T) {
 	)
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"commits", "a", "b"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"commits", "a", "b"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	want := "2026-12-20  " + shortB + "  newer\n" +
@@ -268,7 +268,7 @@ func TestRun_orders_commits_of_the_same_instant_by_hash(t *testing.T) {
 	)
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"commits", "a", "b"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"commits", "a", "b"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	want := "2026-12-20  " + shortA + "  third logged\n" +
@@ -293,7 +293,7 @@ func TestRun_prints_the_subject_of_a_shared_commit(t *testing.T) {
 			repo := sharingRepo(t, logged{at: day(20), hash: hashA, subject: tt.subject, names: []string{"a/x.go", "b/y.go"}})
 			var stdout, stderr strings.Builder
 
-			err := run([]string{"commits", "a", "b"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run([]string{"commits", "a", "b"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, "2026-12-20  "+shortA+"  "+tt.want+"\n", stdout.String(), "expected the line of %q", tt.subject)
@@ -318,7 +318,7 @@ func TestRun_answers_commits_without_two_different_paths_with_the_usage(t *testi
 			repo := sharingRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			usage, ok := errors.AsType[usageError](err)
 			require.True(t, ok, "expected a usage error, got %v", err)
@@ -352,7 +352,7 @@ func TestRun_refuses_a_side_of_commits_that_forms_no_pair(t *testing.T) {
 			repo.listed = append(repo.listed, "go.sum")
 			var stdout, stderr strings.Builder
 
-			err := run(append([]string{"commits"}, tt.args...), repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(append([]string{"commits"}, tt.args...), repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			requireRefusal(t, err, tt.wants...)
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
@@ -363,7 +363,7 @@ func TestRun_refuses_a_side_of_commits_that_forms_no_pair(t *testing.T) {
 func TestRun_returns_a_write_error_of_the_shared_commits(t *testing.T) {
 	repo := sharingRepo(t, logged{at: day(20), hash: hashA, subject: "shared", names: []string{"a/x.go", "b/y.go"}})
 
-	err := run([]string{"commits", "a", "b"}, repo.root, repo.git(t, repo.root), fullWriter{}, io.Discard)
+	err := run([]string{"commits", "a", "b"}, repo.root, today, repo.git(t, repo.root), fullWriter{}, io.Discard)
 
 	require.ErrorIs(t, err, errWrite, "expected the write error")
 }
@@ -372,7 +372,7 @@ func TestRun_reads_a_path_named_commits_written_with_a_dot(t *testing.T) {
 	repo := sharingRepo(t)
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"./commits"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"./commits"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	require.Equal(t, []string{"commits", "commits/c.go"}, shownPaths(t, stdout.String()), "expected the rows of commits/")

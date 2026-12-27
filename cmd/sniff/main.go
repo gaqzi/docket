@@ -1,8 +1,8 @@
 // Command sniff shows how much each folder of the git repo holding the current
 // directory holds and how often it changes, which code files change most, and
 // which files and folders change together, and lists the commits two of them
-// share, to find places to look at. It reads git and the working tree and
-// writes nothing.
+// share, to find places to look at. It counts every commit, or with --since
+// those from a day on. It reads git and the working tree and writes nothing.
 package main
 
 import (
@@ -15,11 +15,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"docket/internal/clock"
 )
 
-const usage = "usage: sniff [tree|hot|pairs] [path]\n       sniff commits A B"
+const usage = "usage: sniff [tree|hot|pairs] [path] [--since WHEN]\n       sniff commits A B [--since WHEN]"
 
 const help = usage + `
 
@@ -37,6 +40,12 @@ subject of each, the newest first. A commit is shared when it touched both, a
 folder meaning the code files directly in it, however few such commits there
 are. A commit touching too many files for the pairs is left out here too, and a
 test or docs file is refused.
+
+With --since WHEN, before or after the other words, every mode and the plain run
+count only the commits whose committer date is midnight UTC of the first day or
+later. WHEN is that day, as a date such as 2026-12-20, or a number of days
+before today's UTC day, such as 14d. The files and their lines are still the
+present ones.
 
 The tree lists the folders at every depth, each followed by those below it, the
 most code first. With a path, it lists that file, or that folder with the files
@@ -88,6 +97,9 @@ type command struct {
 	// paths holds the named paths: two in the commits mode, and at most one
 	// otherwise.
 	paths []string
+	// since is the instant before which commits are left out, and zero when
+	// --since is not given.
+	since time.Time
 }
 
 func main() {
@@ -96,7 +108,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "sniff: find the current directory:", err)
 		os.Exit(1)
 	}
-	err = run(os.Args[1:], dir, gitIn(context.Background()), os.Stdout, os.Stderr)
+	err = run(os.Args[1:], dir, clock.System{}.Now(), gitIn(context.Background()), os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sniff:", err)
 	}
@@ -115,12 +127,12 @@ func exitStatus(err error) int {
 	return 1
 }
 
-// run executes one command line for a caller in dir, writing the results to
-// stdout and the help to stderr. It returns a usageError for a mistake in the
+// run executes one command line for a caller in dir at now, writing the results
+// to stdout and the help to stderr. It returns a usageError for a mistake in the
 // command line and any other error when the path is refused, git or reading a
 // file fails, or the output cannot be written.
-func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error {
-	asked, err := parseArgs(args)
+func run(args []string, dir string, now time.Time, git gitFunc, stdout, stderr io.Writer) error {
+	asked, err := parseArgs(args, now)
 	if err != nil {
 		return err
 	}
@@ -132,7 +144,7 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 		return err
 	}
 	if asked.mode == "commits" {
-		return writeShared(stdout, git, root, dir, asked.paths)
+		return writeShared(stdout, git, root, dir, asked.paths, asked.since)
 	}
 	named, err := namedPath(root, dir, asked.paths)
 	if err != nil {
@@ -149,7 +161,7 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
-	return writeResults(stdout, asked.mode, files, touchedNames(commits), named)
+	return writeResults(stdout, asked.mode, files, touchedNames(commitsSince(commits, asked.since)), named)
 }
 
 // writeResults writes the parts the mode asks for: with none, the tree, the
@@ -203,15 +215,32 @@ func writeParts(w io.Writer, parts ...func(io.Writer) error) error {
 	return nil
 }
 
-// parseArgs reads the command line. An argument starting with "-", other than
-// "-" itself, is a flag wherever it stands.
-func parseArgs(args []string) (command, error) {
+// parseArgs reads the command line, counting a number of days back from now.
+// An argument starting with "-", other than "-" itself, is a flag wherever it
+// stands, unless it is the value of --since, which is the argument after it.
+func parseArgs(args []string, now time.Time) (command, error) {
 	var asked command
 	var words []string
-	for _, arg := range args {
+	sinceGiven := false
+	for len(args) > 0 {
+		arg := args[0]
+		args = args[1:]
 		switch {
 		case arg == "-h" || arg == "-help" || arg == "--help":
 			asked.help = true
+		case arg == "--since":
+			if sinceGiven {
+				return command{}, usageError{msg: "--since given twice\n" + usage}
+			}
+			if len(args) == 0 {
+				return command{}, usageError{msg: "--since needs a value\n" + usage}
+			}
+			since, err := readSince(args[0], now)
+			if err != nil {
+				return command{}, err
+			}
+			asked.since, sinceGiven = since, true
+			args = args[1:]
 		case arg != "-" && strings.HasPrefix(arg, "-"):
 			return command{}, usageError{msg: "unknown flag " + quote(arg) + "\n" + usage}
 		default:

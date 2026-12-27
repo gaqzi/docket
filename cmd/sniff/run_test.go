@@ -115,6 +115,7 @@ func (s *standIn) git(t *testing.T, dir string) gitFunc {
 			return []byte(strings.Join(s.listed, "\x00") + "\x00"), nil
 		case "log":
 			requireArgs(t, args, "-z", "--no-merges", "--no-renames", "--name-only", "--format="+logFormat, "HEAD")
+			requireNoPeriod(t, args)
 			return []byte(s.log), nil
 		}
 		t.Errorf("unexpected git %q", args)
@@ -126,6 +127,15 @@ func requireArgs(t *testing.T, args []string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
 		require.Contains(t, args, want, "expected git %s to be given %s", args[0], want)
+	}
+}
+
+// requireNoPeriod refuses git's own --since and --after, which read a typo as
+// now.
+func requireNoPeriod(t *testing.T, args []string) {
+	t.Helper()
+	for _, arg := range args {
+		require.NotRegexp(t, `^--(since|after)`, arg, "expected git %s not to pick the period", args[0])
 	}
 }
 
@@ -183,7 +193,7 @@ func TestRun_prints_the_parts_its_mode_asks_for(t *testing.T) {
 			repo := newRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, stdout.String(), "expected the output of %q", tt.args)
@@ -212,7 +222,7 @@ func TestRun_lists_the_hotspots_of_a_path_under_hot(t *testing.T) {
 			dir := filepath.Join(repo.root, tt.from)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, dir, repo.git(t, dir), &stdout, &stderr)
+			err := run(tt.args, dir, today, repo.git(t, dir), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, stdout.String(), "expected the hotspots of %q from %q", tt.args, tt.from)
@@ -242,7 +252,7 @@ func TestRun_follows_the_tree_of_a_path_with_its_hotspots_and_pairs(t *testing.T
 			repo := newRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run([]string{tt.path}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run([]string{tt.path}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, afterTree(t, stdout.String()), "expected what follows the tree of %q", tt.path)
@@ -276,7 +286,7 @@ func TestRun_reads_a_path_named_hot_written_with_a_dot(t *testing.T) {
 			repo.log += changes(1, "hot/h.go")
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, stdout.String(), "expected the output of %q", tt.args)
@@ -336,7 +346,7 @@ func TestRun_keeps_the_hotspots_short_without_a_mode(t *testing.T) {
 			repo := busyRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tenHotspots+"\n"+noPairs, afterTree(t, stdout.String()), "expected 10 hotspots of %q", tt.args)
@@ -348,7 +358,7 @@ func TestRun_lists_every_hotspot_under_hot(t *testing.T) {
 	repo := busyRepo(t)
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"hot"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"hot"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	require.Equal(t, tenHotspots+"      1      1  app/f9.go\n", stdout.String(), "expected all 11 hotspots")
@@ -429,7 +439,7 @@ func TestRun_keeps_the_pairs_short_without_a_mode(t *testing.T) {
 			repo := pairedRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, pairParts(t, stdout.String()), "expected the pairs of %q", tt.args)
@@ -441,7 +451,7 @@ func TestRun_lists_every_pair_under_pairs(t *testing.T) {
 	repo := pairedRepo(t)
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"pairs"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"pairs"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	want := tenFilePairs + "     5     100%  l11/f.go  r11/f.go\n" +
@@ -456,7 +466,7 @@ func TestRun_reads_a_path_named_pairs_written_with_a_dot_after_the_mode(t *testi
 	repo.log += changes(5, "pairs/p.go", "top.go")
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"pairs", "./pairs"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run([]string{"pairs", "./pairs"}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	want := "FILE PAIRS\n" +
@@ -491,7 +501,7 @@ func TestRun_reads_a_path_from_the_callers_folder(t *testing.T) {
 			dir := filepath.Join(repo.root, tt.from)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, dir, repo.git(t, dir), &stdout, &stderr)
+			err := run(tt.args, dir, today, repo.git(t, dir), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, tt.want, shownPaths(t, stdout.String()), "expected the rows of %q from %q", tt.args, tt.from)
@@ -506,7 +516,7 @@ func TestRun_reads_a_path_from_a_symlink_to_a_folder_of_the_repo(t *testing.T) {
 	dir := filepath.Join(links, "here")
 	var stdout, stderr strings.Builder
 
-	err := run([]string{"."}, dir, repo.git(t, dir), &stdout, &stderr)
+	err := run([]string{"."}, dir, today, repo.git(t, dir), &stdout, &stderr)
 
 	require.NoError(t, err, "expected the run to succeed")
 	require.Equal(t, []string{"a", "a/x.go", "a/x_test.go"}, shownPaths(t, stdout.String()), "expected the rows of a")
@@ -526,7 +536,7 @@ func TestRun_reads_an_absolute_path_to_a_folder(t *testing.T) {
 			path := filepath.Join(repo.root, "a") + tt.suffix
 			var stdout, stderr strings.Builder
 
-			err := run([]string{path}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run([]string{path}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
 			require.Equal(t, []string{"a", "a/x.go", "a/x_test.go"}, shownPaths(t, stdout.String()), "expected the rows of a")
@@ -573,7 +583,7 @@ func TestRun_refuses_a_path_it_cannot_show(t *testing.T) {
 			repo := newRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			requireRefusal(t, err, tt.wants...)
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
@@ -586,7 +596,7 @@ func TestRun_stops_when_git_finds_no_repo(t *testing.T) {
 	repo.fails = "rev-parse"
 	var stdout, stderr strings.Builder
 
-	err := run(nil, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+	err := run(nil, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 	require.ErrorIs(t, err, errGit, "expected git's failure")
 	_, usage := errors.AsType[usageError](err)
@@ -611,7 +621,7 @@ func TestRun_fails_when_git_fails(t *testing.T) {
 			repo.fails = tt.fails
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.ErrorIs(t, err, errGit, "expected git's failure")
 			_, usage := errors.AsType[usageError](err)
@@ -647,7 +657,7 @@ func TestRun_returns_a_write_error(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newRepo(t)
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), tt.out, io.Discard)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), tt.out, io.Discard)
 
 			require.ErrorIs(t, err, errWrite, "expected the write error")
 		})
@@ -668,7 +678,7 @@ func TestRun_answers_a_mistake_in_the_command_line_with_the_usage(t *testing.T) 
 			repo := newRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			usage, ok := errors.AsType[usageError](err)
 			require.True(t, ok, "expected a usage error, got %v", err)
@@ -718,7 +728,7 @@ func TestRun_shows_the_help(t *testing.T) {
 			repo := newRepo(t)
 			var stdout, stderr strings.Builder
 
-			err := run([]string{tt.flag}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run([]string{tt.flag}, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the help to succeed")
 			requireMentions(t, stderr.String(), "tree", "code", "tests", "docs", "files", "commits", "path", "largest", "places to look")
@@ -733,6 +743,7 @@ func TestRun_shows_the_help(t *testing.T) {
 			require.Regexp(t, `\b5\b`, rest, "expected the help to give the cutoff of shared commits")
 			require.Regexp(t, `\b30%`, rest, "expected the help to give the cutoff percentage")
 			require.Regexp(t, `\b30\s+(code\s+)?files\b`, rest, "expected the help to give the cutoff of files in a commit")
+			requireMentions(t, stderr.String(), "--since", "2026-12-20", "14d")
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 		})
 	}

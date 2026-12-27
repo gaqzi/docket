@@ -2,9 +2,9 @@
 // the pairs of a small repo and the mistyped folder, each by running the built
 // binary in a git repo made in a temp dir. The counting, the kinds, the rows, the
 // ranking, the cutoffs, the layout, the reading of git's output, the modes, the
-// paths and the refusals are unit tests in count_test.go, tree_test.go,
-// hot_test.go, pairs_test.go, git_test.go and run_test.go, so this file stays
-// small.
+// paths, --since and the refusals are unit tests in count_test.go,
+// tree_test.go, hot_test.go, pairs_test.go, git_test.go, run_test.go and
+// since_test.go, so this file stays small.
 
 package main_test
 

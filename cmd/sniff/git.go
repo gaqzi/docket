@@ -122,7 +122,12 @@ func withoutPath(err error) error {
 // readCommits returns the names each commit reachable from HEAD touched,
 // whatever the user's git config says.
 func readCommits(git gitFunc, root string) ([][]string, error) {
-	out, err := git(root, "log", "-z", "--no-merges", "--no-renames", "--name-only", "--format=%x00",
+	return readLog(git, root, "%x00")
+}
+
+// readLog is readCommits with git's format for what starts each commit.
+func readLog(git gitFunc, root, format string) ([][]string, error) {
+	out, err := git(root, "log", "-z", "--no-merges", "--no-renames", "--name-only", "--format="+format,
 		"--root", "--no-show-signature", "--no-relative", "HEAD", "--")
 	if err != nil {
 		return nil, fmt.Errorf("read the commits: %w", err)

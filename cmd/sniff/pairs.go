@@ -60,25 +60,41 @@ func folderPairs(files []file, commits [][]string, named string) []pair {
 // codeChanges returns, for each commit that links something, the code files of
 // files it touched, in alphabetical order.
 func codeChanges(files []file, commits [][]string) [][]string {
+	code := codeFiles(files)
+	var changes [][]string
+	for _, commit := range commits {
+		if linked := linkedFiles(code, commit); len(linked) > 0 {
+			changes = append(changes, linked)
+		}
+	}
+	return changes
+}
+
+// codeFiles returns the names of the code files among files.
+func codeFiles(files []file) map[string]bool {
 	code := map[string]bool{}
 	for _, f := range files {
 		if kindOf(f.path) == kindCode {
 			code[f.path] = true
 		}
 	}
-	var changes [][]string
-	for _, commit := range commits {
-		touched := map[string]bool{}
-		for _, name := range commit {
-			if code[name] {
-				touched[name] = true
-			}
-		}
-		if len(touched) > 0 && len(touched) <= maxCommitFiles {
-			changes = append(changes, slices.Sorted(maps.Keys(touched)))
+	return code
+}
+
+// linkedFiles returns the code files a commit links, in alphabetical order:
+// those among the names it touched, and none when they are more than
+// maxCommitFiles.
+func linkedFiles(code map[string]bool, names []string) []string {
+	touched := map[string]bool{}
+	for _, name := range names {
+		if code[name] {
+			touched[name] = true
 		}
 	}
-	return changes
+	if len(touched) > maxCommitFiles {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(touched))
 }
 
 // foldersOf returns the folders holding the names, each once, in alphabetical

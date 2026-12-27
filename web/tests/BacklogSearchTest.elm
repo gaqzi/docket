@@ -7,6 +7,7 @@ import Expect
 import Html.Attributes
 import Json.Decode as Decode
 import Main
+import Panels
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -229,7 +230,7 @@ searching =
                                 |> Event.simulate Event.click
                                 |> Event.expect row.want
                 )
-                [ { name = "its id link opens the bead with its project", pressed = Query.find [ tag "a", dataPart "bead-link" ], want = Main.BeadOpened "al-1" "/w/alpha" }
+                [ { name = "its id link opens the bead with its project", pressed = Query.find [ tag "a", dataPart "bead-link" ], want = Main.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha") }
                 , { name = "its checkbox ticks the bead", pressed = Query.find [ tag "input" ], want = Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }) }
                 , { name = "the line itself focuses the bead", pressed = identity, want = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }) }
                 ]

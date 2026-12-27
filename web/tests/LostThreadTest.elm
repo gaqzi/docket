@@ -9,6 +9,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -102,8 +103,8 @@ suite =
                         |> Expect.equal ( True, False )
             , test "a click outside an open bead does not close the bead" <|
                 \_ ->
-                    update (Main.BeadOpened "sh-1" "/work/shop") lostModel
-                        |> Main.outsideClicksHeard
+                    update (Main.PanelsMsg (Panels.BeadOpened "sh-1" "/work/shop")) lostModel
+                        |> TestPage.outsideClicksHeard
                         |> Expect.equal False
             , test "a report's page keeps it" <|
                 \_ ->

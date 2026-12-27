@@ -15,6 +15,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -147,7 +148,7 @@ choices =
                 let
                     around : List Main.Msg
                     around =
-                        [ Main.KeyListToggled, Main.BeadOpened "al-2" "/w/alpha", Main.ReportOpened ]
+                        [ Main.KeyListToggled, Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Main.ReportOpened ]
 
                     opened : Main.Model
                     opened =
@@ -169,7 +170,7 @@ choices =
                 let
                     before : Main.Model
                     before =
-                        three |> focus "al-2" |> apply [ Main.BeadOpened "al-2" "/w/alpha" ]
+                        three |> focus "al-2" |> apply [ Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha") ]
                 in
                 before
                     |> key "p"

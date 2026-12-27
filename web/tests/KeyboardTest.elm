@@ -8,6 +8,7 @@ import Fixtures exposing (card, emptyBoard, emptyDetail, emptySession)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import RichText
 import Scroll
 import Set
@@ -1571,7 +1572,7 @@ typingIn cardId =
 
 typingWithBeadAndReport : String -> Main.Model
 typingWithBeadAndReport cardId =
-    apply [ Main.BeadOpened "sh-12" "/work/shop", Main.ReportOpened ] (typingIn cardId)
+    apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.ReportOpened ] (typingIn cardId)
 
 
 boarded : Main.Model

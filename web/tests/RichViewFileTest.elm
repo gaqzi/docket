@@ -6,6 +6,7 @@ import FileContent exposing (FileContent(..))
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
+import Panels
 import Piece
 import RichText
 import Test exposing (Test, describe, test)
@@ -307,14 +308,14 @@ fileLinesSuite =
     describe "Piece.fileLines"
         [ test "a final break ends the last line without starting another" <|
             \_ ->
-                Piece.fileLines "package cart\n\n// Carts are kept a day.\n"
+                Panels.fileLines "package cart\n\n// Carts are kept a day.\n"
                     |> Expect.equal [ "package cart\n", "\n", "// Carts are kept a day.\n" ]
         , test "no text is no lines" <|
-            \_ -> Piece.fileLines "" |> Expect.equal []
+            \_ -> Panels.fileLines "" |> Expect.equal []
         , test "a last line with no break is kept as it is" <|
-            \_ -> Piece.fileLines "a\nb" |> Expect.equal [ "a\n", "b" ]
+            \_ -> Panels.fileLines "a\nb" |> Expect.equal [ "a\n", "b" ]
         , test "a lone break is one empty line" <|
-            \_ -> Piece.fileLines "\n" |> Expect.equal [ "\n" ]
+            \_ -> Panels.fileLines "\n" |> Expect.equal [ "\n" ]
         ]
 
 
@@ -325,7 +326,7 @@ panel content =
 
 panelAt : Maybe Int -> FileContent -> Query.Single Msg
 panelAt line content =
-    Piece.filePanel { path = "web/cart.go", content = content, line = line, onClose = ClosedMsg }
+    Panels.filePanel { path = "web/cart.go", content = content, line = line, onClose = ClosedMsg }
         |> Query.fromHtml
 
 

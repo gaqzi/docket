@@ -6,6 +6,7 @@ import BacklogTab
 import Expect
 import Html.Attributes
 import Main
+import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -59,7 +60,7 @@ drawing =
                 viewing loaded
                     |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-1" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.BeadOpened "al-1" "/w/alpha")
+                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha"))
         , test "a failed read keeps the backlog last shown" <|
             \_ ->
                 loaded
@@ -80,7 +81,7 @@ drawing =
         , test "an opened bead is drawn in the bead panel over the backlog" <|
             \_ ->
                 loaded
-                    |> update (Main.BeadOpened "al-1" "/w/alpha")
+                    |> update (Main.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha"))
                     |> viewing
                     |> Expect.all
                         [ Query.find [ dataPiece "bead-panel" ] >> Query.find [ dataPart "id" ] >> Query.has [ exactText "al-1" ]
@@ -236,7 +237,7 @@ grouping =
                     |> Query.find [ dataPart "heading" ]
                     |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-e" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.BeadOpened "al-e" "/w/alpha")
+                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "al-e" "/w/alpha"))
         , test "a nested epic's heading shows what any epic's does, and no status" <|
             \_ ->
                 listing [ phoneApp, offline ]

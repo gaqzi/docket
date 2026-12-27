@@ -6,6 +6,7 @@ import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleAt, idleBoard, idleFlagged, idleInTwo, idleRunning, idleStart, idleWith, idleWorkLine, nothingAbout, statusReads, unitEnterEvent, workTabReads)
 import Main
+import Panels
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -116,7 +117,7 @@ idleLine =
                         [ response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.BeadOpened "dk-9" "/w/shop")
+                            >> Event.expect (Main.PanelsMsg (Panels.BeadOpened "dk-9" "/w/shop"))
                         , response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
@@ -124,7 +125,7 @@ idleLine =
                         , response
                             >> Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.FileOpened "s1" "/w/shop/web/cart.go" (Just 12))
+                            >> Event.expect (Main.PanelsMsg (Panels.FileOpened "s1" "/w/shop/web/cart.go" (Just 12)))
                         ]
         , test "the browser's title does not count an idle session" <|
             \_ ->

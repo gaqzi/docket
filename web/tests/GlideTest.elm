@@ -5,6 +5,7 @@ import Expect
 import Fixtures
 import Json.Decode as Decode
 import Main
+import Panels
 import Scroll exposing (Motion(..))
 import Test exposing (Test, describe, test)
 import TestPage exposing (apply)
@@ -132,7 +133,7 @@ suite =
                   }
                 , { name = "a file opened at a line scrolls to no card"
                   , before = focusedOnC1
-                  , msg = Main.FileOpened "s1" "web/cart.go" (Just 3)
+                  , msg = Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" (Just 3))
                   , want = Nothing
                   }
                 , { name = "a restored report that holds a section open scrolls to no card"

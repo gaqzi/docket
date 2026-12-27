@@ -9,6 +9,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -154,10 +155,10 @@ escape =
                 )
                 [ ( "the priority choices", [ Main.TabOpened "backlog", Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
                 , ( "the key list", [ Main.KeyListToggled ], .keyList )
-                , ( "a bead's panel", [ Main.BeadOpened "dk-abc1" "" ], .bead >> (/=) Nothing )
+                , ( "a bead's panel", [ Main.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
                 , ( "the start form", [ Main.StartOpened ], .start >> .shown )
                 , ( "the report box", [ Main.ReportOpened ], .reporter >> (/=) Nothing )
-                , ( "a file's panel", [ Main.FileOpened "s1" "web/cart.go" Nothing ], .file >> (/=) Nothing )
+                , ( "a file's panel", [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
                 , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovePressed "s1" ], .removing >> (/=) Nothing )
                 ]
             )
@@ -330,7 +331,7 @@ beads =
         , test "opened from the list leaves the list open" <|
             \_ ->
                 opened [ built ] [ renameBead ]
-                    |> update (Main.BeadOpened "dk-abc1" "")
+                    |> update (Main.PanelsMsg (Panels.BeadOpened "dk-abc1" ""))
                     |> viewing
                     |> Expect.all
                         [ Query.has [ dataPiece "bead-panel" ]
@@ -600,7 +601,7 @@ idsRead ids =
 beadOpened : Main.Msg -> Maybe String
 beadOpened msg =
     case msg of
-        Main.BeadOpened beadId _ ->
+        Main.PanelsMsg (Panels.BeadOpened beadId _) ->
             Just beadId
 
         _ ->

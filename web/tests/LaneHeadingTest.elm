@@ -8,6 +8,7 @@ import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Json.Decode as Decode
 import Main
+import Panels
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -79,7 +80,7 @@ suite =
                         [ Query.find [ dataPart "project" ] >> Query.has [ exactText "~/workspace/shop" ]
                         , Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3))
+                            >> Event.expect (Main.PanelsMsg (Panels.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3)))
                         ]
         ]
 

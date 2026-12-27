@@ -10,6 +10,7 @@ import Expect
 import Fixtures
 import Main
 import Outbox
+import Panels
 import Test exposing (Test, describe, test)
 import TestPage
 import Time
@@ -96,21 +97,21 @@ suite =
                 , ( Main.ReportPutBack "page-1:r1", "ReportPutBack" )
                 , ( Main.ReportDiscarded "page-1:r1", "ReportDiscarded" )
                 , ( Main.ReportLoaded (Err "No report r1"), "ReportLoaded" )
-                , ( Main.BeadOpened "bl-3.1" "/work/blog", "BeadOpened" )
-                , ( Main.BeadLoaded "sh-99" (Err "no"), "BeadLoaded" )
+                , ( Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog"), "BeadOpened" )
+                , ( Main.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "no")), "BeadLoaded" )
                 , ( Main.EarlierPressed "c2" "c1", "EarlierPressed" )
                 , ( Main.EarlierLoaded "c2" (Err "no"), "EarlierLoaded" )
                 , ( Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }, "BeadHovered" )
                 , ( Main.BeadHoverEnded, "BeadHoverEnded" )
                 , ( Main.BeadTitled "sh-99" (Err "no"), "BeadTitled" )
-                , ( Main.BeadClosed, "BeadClosed" )
+                , ( Main.PanelsMsg Panels.BeadClosed, "BeadClosed" )
                 , ( Main.KeyListToggled, "KeyListToggled" )
                 , ( Main.KeyListClosed, "KeyListClosed" )
                 , ( Main.ReportListToggled, "ReportListToggled" )
                 , ( Main.ReportListClosed, "ReportListClosed" )
-                , ( Main.FileOpened "s1" "web/cart.go" Nothing, "FileOpened" )
-                , ( Main.FileLoaded "s1" "web/cart.go" (Err "no"), "FileLoaded" )
-                , ( Main.FileClosed, "FileClosed" )
+                , ( Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), "FileOpened" )
+                , ( Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Err "no")), "FileLoaded" )
+                , ( Main.PanelsMsg Panels.FileClosed, "FileClosed" )
                 , ( Main.EscapePressed, "EscapePressed" )
                 , ( Main.LostThreadEscapable "c1", "LostThreadEscapable" )
                 , ( Main.LostThreadClosed, "LostThreadClosed" )

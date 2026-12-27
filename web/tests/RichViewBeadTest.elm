@@ -7,7 +7,8 @@ import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
 import Json.Encode as Encode
-import Piece exposing (BeadContent(..), BeadTitle(..))
+import Panels exposing (BeadContent(..))
+import Piece exposing (BeadTitle(..))
 import RichText
 import RichView
 import Test exposing (Test, describe, test)
@@ -392,7 +393,7 @@ full =
 
 panel : BeadContent -> Query.Single Msg
 panel content =
-    Piece.beadPanel { id = "sh-12", content = content, onClose = ClosedMsg }
+    Panels.beadPanel { id = "sh-12", content = content, onClose = ClosedMsg }
         |> Query.fromHtml
 
 

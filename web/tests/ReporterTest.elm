@@ -12,6 +12,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Outbox
+import Panels
 import RecordShape
 import RichText
 import Test exposing (Test, describe, test)
@@ -301,7 +302,7 @@ suite =
             , test "Escape while an answer field has the cursor fails, since the card's Escape only leaves the field" <|
                 \_ -> keyIn typingBoard (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape while an answer field has the cursor fails with a bead open too, so the bead stays" <|
-                \_ -> keyIn (typingBoard |> update (Main.BeadOpened "sh-12" "/work/shop")) (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
+                \_ -> keyIn (typingBoard |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))) (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape in the reporter's text field decodes to EscapePressed even with an answer field's typing set" <|
                 \_ -> keyIn typingWithReporter (keyJson "Escape" "TEXTAREA" False noMods False) |> Expect.equal (Ok Main.EscapePressed)
             , test "~ keeps opening the reporter on a board with a typing-free focused card" <|

@@ -11,7 +11,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Piece
+import Panels
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -174,7 +174,7 @@ scrolling =
             (\row ->
                 test row.name <|
                     \_ ->
-                        Main.fileLineScroll "s1"
+                        Panels.fileLineScroll "s1"
                             "web/cart.go"
                             (Ok (FileColoured source sourceTokens))
                             (Just { session = "s1", path = "web/cart.go", content = FileLoading, line = Just row.line })
@@ -304,20 +304,20 @@ isRun run node =
 
 panel : Maybe Int -> FileContent -> Query.Single ()
 panel line content =
-    Piece.filePanel { path = "web/cart.go", content = content, line = line, onClose = () }
+    Panels.filePanel { path = "web/cart.go", content = content, line = line, onClose = () }
         |> Query.fromHtml
 
 
 arrival : FileContent -> Main.Msg
 arrival content =
-    Main.FileLoaded "s1" "web/cart.go" (Ok content)
+    Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok content))
 
 
 loaded : FileContent -> Main.Model
 loaded content =
     TestPage.fresh
         |> update (TestPage.boardLoaded board)
-        |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
+        |> update (Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing))
         |> update (arrival content)
 
 

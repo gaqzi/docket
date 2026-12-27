@@ -12,6 +12,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
 import SavedQueue
 import Test exposing (Test, describe, test)
@@ -243,7 +244,7 @@ texts =
                                 |> Query.find [ dataPiece "feed-entry" ]
                                 |> Query.find [ dataPart "bead-link", containing [ exactText row.bead ] ]
                                 |> Event.simulate Event.click
-                                |> Event.expect (Main.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1")
+                                |> Event.expect (Main.PanelsMsg (Panels.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1"))
                 )
                 [ { name = "in the title", bead = "shop-12" }
                 , { name = "in the text", bead = "shop-13" }
@@ -251,7 +252,7 @@ texts =
             )
         , test "the bead's panel shows over the feed" <|
             \_ ->
-                apply [ loaded [ first ], toFeed, Main.BeadOpened "shop-12" "/w/shop" ] TestPage.fresh
+                apply [ loaded [ first ], toFeed, Main.PanelsMsg (Panels.BeadOpened "shop-12" "/w/shop") ] TestPage.fresh
                     |> viewing
                     |> Expect.all
                         [ Query.has [ dataPiece "bead-panel" ]

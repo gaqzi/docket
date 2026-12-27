@@ -9,6 +9,7 @@ import IdleFixtures exposing (unitEnterEvent)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import Scroll
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -192,7 +193,7 @@ suite =
                     |> Query.find [ dataPiece "unit" ]
                     |> Query.find [ dataPart "bead-link" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.BeadOpened "dk-9" "docket")
+                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "dk-9" "docket"))
         , test "pointing at a unit's id sends BeadHovered with the id, the unit's project name and the anchor" <|
             \_ ->
                 workBeadLink

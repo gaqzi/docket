@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -64,6 +64,13 @@ apply msgs model =
 stepName : Main.Msg -> String
 stepName msg =
     ReportStep.name (Main.reportStep fresh msg)
+
+
+{-| Whether the page listens for clicks outside the bead.
+-}
+outsideClicksHeard : Main.Model -> Bool
+outsideClicksHeard model =
+    Main.beadClicksHeard model
 
 
 viewing : Main.Model -> Query.Single Main.Msg

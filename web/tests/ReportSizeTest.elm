@@ -12,6 +12,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Layout
 import Main
+import Panels
 import RichText
 import Set
 import Test exposing (Test, describe, test)
@@ -282,7 +283,7 @@ everyField =
 
         withBead : Main.Model
         withBead =
-            update (Main.BeadOpened "bl-3.1" "/work/blog") base
+            update (Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")) base
 
         withBacklogFold : Main.Model
         withBacklogFold =

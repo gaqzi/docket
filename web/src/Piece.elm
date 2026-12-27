@@ -1,12 +1,10 @@
-module Piece exposing (Activity(..), Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, Earlier(..), FirstPrompt, LastMessages, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Answer(..), BeadTitle(..), CardConfig, Drawn, Earlier(..), FirstPrompt, LastMessages, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadTitle, board, buttonIds, card, detailId, drawnAs, feed, feedEntry, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
-import Bead exposing (Bead)
 import Board
 import Connection
 import Controls exposing (ShiftKey, boolText, ifElse, keycap, keycapIf, keycapOf, onEnterOrEsc, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel, viewHint)
-import FileContent exposing (FileContent(..))
-import Html exposing (Attribute, Html, a, article, br, button, details, div, fieldset, h1, h2, h3, img, input, label, legend, nav, p, span, strong, summary, text, textarea)
-import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rows, src, style, tabindex, type_, value)
+import Html exposing (Attribute, Html, a, article, br, button, details, div, fieldset, h1, h2, h3, input, label, legend, nav, p, span, strong, summary, text, textarea)
+import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rows, style, tabindex, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
 import Html.Lazy
@@ -16,7 +14,7 @@ import Outbox
 import Progress
 import Repeats
 import RichText exposing (Block(..), Inline)
-import RichView exposing (Anchor, FoldEvent(..), LinkEvent, Links, beadTag, eventLinks, fromFoldEvent, fromLinkEvent, lazyRichText, linkedPieces, plainText, richText, richTextEvents, textLinks, viewBlocks, viewInlines, viewPieces)
+import RichView exposing (Anchor, FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, fromLinkEvent, lazyRichText, linkedPieces, plainText, richText, richTextEvents, textLinks, viewBlocks, viewInlines)
 
 
 {-| How a card is answered: not yet, by picking an option, by typing, or parked.
@@ -1678,91 +1676,6 @@ beadTitle config =
                 ]
 
 
-{-| What the bead panel holds: nothing yet, the bead, or why there is none.
--}
-type BeadContent
-    = BeadLoading
-    | BeadShown Bead
-    | BeadFailed String
-
-
-{-| The panel over the board that shows a bead, its id first, a close button
-always, and the bead's parts when it has them.
--}
-beadPanel : { id : String, content : BeadContent, onClose : msg } -> Html msg
-beadPanel config =
-    div
-        [ class "bead-panel"
-        , attribute "data-piece" "bead-panel"
-        , attribute "data-state" (beadState config.content)
-        ]
-        (div [ class "bead-head" ]
-            [ span [ attribute "data-part" "id", class "bead-id" ] [ text config.id ]
-            , button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
-            ]
-            :: viewBeadContent config.content
-        )
-
-
-beadState : BeadContent -> String
-beadState content =
-    case content of
-        BeadLoading ->
-            "loading"
-
-        BeadShown _ ->
-            "shown"
-
-        BeadFailed _ ->
-            "error"
-
-
-viewBeadContent : BeadContent -> List (Html msg)
-viewBeadContent content =
-    case content of
-        BeadLoading ->
-            []
-
-        BeadShown bead ->
-            div [ attribute "data-part" "title", class "bead-title" ] [ text bead.title ]
-                :: viewBeadLabels bead.labels
-                ++ div [ attribute "data-part" "status", class "bead-status" ] [ text bead.status ]
-                :: List.filterMap identity
-                    [ viewBeadField "description" "Description" bead.description
-                    , viewBeadField "design" "Design" bead.design
-                    , viewBeadField "acceptance-criteria" "Acceptance criteria" bead.acceptanceCriteria
-                    , viewBeadField "notes" "Notes" bead.notes
-                    ]
-
-        BeadFailed error ->
-            [ div [ attribute "data-part" "error", class "bead-error" ] [ text error ] ]
-
-
-{-| The line of a bead's labels, a tag each; nothing when there are none.
--}
-viewBeadLabels : List String -> List (Html msg)
-viewBeadLabels labels =
-    if List.isEmpty labels then
-        []
-
-    else
-        [ div [ attribute "data-part" "labels", class "bead-tags" ]
-            (List.map beadTag labels)
-        ]
-
-
-viewBeadField : String -> String -> Maybe String -> Maybe (Html msg)
-viewBeadField part label value_ =
-    Maybe.map
-        (\body ->
-            div [ class "bead-field" ]
-                [ div [ class "bead-label" ] [ text label ]
-                , div [ attribute "data-part" part, style "white-space" "pre-wrap" ] [ text body ]
-                ]
-        )
-        value_
-
-
 {-| One project's board: its name over the stacks it is given, one under another,
 each keyed by its session so a stack keeps its place in the page as others come and go.
 -}
@@ -3111,162 +3024,3 @@ unitPartIfPresent name value =
 
     else
         Just (unitPart name value)
-
-
-{-| The panel over the board that shows a file, its path first, a close button
-always, and the file's text in one block that keeps its line breaks.
--}
-filePanel : { path : String, content : FileContent, line : Maybe Int, onClose : msg } -> Html msg
-filePanel config =
-    div
-        [ class "file-panel"
-        , id "file-panel"
-        , attribute "data-piece" "file-panel"
-        , attribute "data-state" (fileState config.content)
-        ]
-        (div [ class "file-head" ]
-            [ span [ attribute "data-part" "path", class "file-path" ] [ text config.path ]
-            , button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
-            ]
-            :: viewFileContent config.line config.content
-        )
-
-
-fileState : FileContent -> String
-fileState content =
-    case content of
-        FileLoading ->
-            "loading"
-
-        FileShown _ ->
-            "shown"
-
-        FileColoured _ _ ->
-            "shown"
-
-        FileImage _ _ ->
-            "shown"
-
-        FileFailed _ ->
-            "error"
-
-
-viewFileContent : Maybe Int -> FileContent -> List (Html msg)
-viewFileContent line content =
-    case content of
-        FileLoading ->
-            []
-
-        FileShown body ->
-            [ lazyViewFileText line body ]
-
-        FileColoured _ tokens ->
-            [ lazyViewColouredText line tokens ]
-
-        FileImage mime data ->
-            [ img [ attribute "data-part" "image", class "file-image", src ("data:" ++ mime ++ ";base64," ++ data) ] [] ]
-
-        FileFailed error ->
-            [ div [ attribute "data-part" "error", class "file-error" ] [ text error ] ]
-
-
-{-| Lazy, because a big file is one element per line and the page renders on
-every poll and keystroke while the panel is open; the file and its marked line
-change only when the panel does.
--}
-lazyViewFileText : Maybe Int -> String -> Html msg
-lazyViewFileText =
-    Html.Lazy.lazy2 (\line body -> viewFileText line body)
-
-
-viewFileText : Maybe Int -> String -> Html msg
-viewFileText line body =
-    div [ attribute "data-part" "text", class "file-text", style "white-space" "pre-wrap" ]
-        (List.indexedMap (\index lineText -> viewFileLine line index [ text lineText ]) (fileLines body))
-
-
-{-| Lazy as lazyViewFileText is; the tokens are split into lines only when drawn.
--}
-lazyViewColouredText : Maybe Int -> List RichText.Token -> Html msg
-lazyViewColouredText =
-    Html.Lazy.lazy2 (\line tokens -> viewColouredText line tokens)
-
-
-viewColouredText : Maybe Int -> List RichText.Token -> Html msg
-viewColouredText line tokens =
-    div [ attribute "data-part" "text", class "file-text file-text-coloured", style "white-space" "pre-wrap" ]
-        (List.indexedMap (\index lineTokens -> viewFileLine line index (viewPieces lineTokens)) (tokenLines tokens))
-
-
-viewFileLine : Maybe Int -> Int -> List (Html msg) -> Html msg
-viewFileLine marked index content =
-    let
-        number : Int
-        number =
-            index + 1
-    in
-    span
-        ([ attribute "data-part" "line"
-         , attribute "data-line" (String.fromInt number)
-         , id ("file-line-" ++ String.fromInt number)
-         ]
-            ++ (if marked == Just number then
-                    [ attribute "data-marked" "true", class "file-line-marked" ]
-
-                else
-                    []
-               )
-        )
-        content
-
-
-{-| A file's text as its lines, each keeping the break that ended it; a final
-break ends the last line without starting another.
--}
-fileLines : String -> List String
-fileLines body =
-    case List.reverse (String.split "\n" body) of
-        "" :: brokenLines ->
-            List.reverse (List.map (\l -> l ++ "\n") brokenLines)
-
-        last :: brokenLines ->
-            List.reverse (last :: List.map (\l -> l ++ "\n") brokenLines)
-
-        [] ->
-            []
-
-
-{-| Tokens as lines, cut where fileLines cuts their text: a token that runs over
-several lines is cut into one of its class on each.
--}
-tokenLines : List RichText.Token -> List (List RichText.Token)
-tokenLines tokens =
-    let
-        ( unbroken, linesReversed ) =
-            List.foldl
-                (\token lines -> List.foldl (addToLines token.class) lines (fileLines token.text))
-                ( [], [] )
-                tokens
-    in
-    if List.isEmpty unbroken then
-        List.reverse linesReversed
-
-    else
-        List.reverse (List.reverse unbroken :: linesReversed)
-
-
-{-| Adds a part of a token to the line being built, whose tokens are last first,
-and ends that line if the part ends in a break.
--}
-addToLines : String -> String -> ( List RichText.Token, List (List RichText.Token) ) -> ( List RichText.Token, List (List RichText.Token) )
-addToLines tokenClass part ( current, linesReversed ) =
-    let
-        longer : List RichText.Token
-        longer =
-            { class = tokenClass, text = part } :: current
-    in
-    if String.endsWith "\n" part then
-        ( [], List.reverse longer :: linesReversed )
-
-    else
-        ( longer, linesReversed )

@@ -7,6 +7,7 @@ import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
 import Json.Decode as Decode
 import Main
+import Panels
 import RichText
 import RichView
 import Test exposing (Test, describe, test)
@@ -237,7 +238,7 @@ untouched =
         , test "it keeps the open bead panel as it was" <|
             \_ ->
                 withBoard
-                    |> update (Main.BeadOpened "bl-3.1" "/work/shop")
+                    |> update (Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/shop"))
                     |> update (Main.BeadHovered "sh-12" "/work/shop" anchor)
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing

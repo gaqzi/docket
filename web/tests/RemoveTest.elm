@@ -16,6 +16,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -230,10 +231,10 @@ escaping =
                                     )
                 )
                 [ ( "the key list", Main.KeyListToggled, .keyList )
-                , ( "the bead", Main.BeadOpened "sh-12" "/work/p", .bead >> (/=) Nothing )
+                , ( "the bead", Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/p"), .panels >> .bead >> (/=) Nothing )
                 , ( "the start form", Main.StartOpened, .start >> .shown )
                 , ( "the Report window", Main.ReportOpened, .reporter >> (/=) Nothing )
-                , ( "the file", Main.FileOpened "s1" "web/cart.go" Nothing, .file >> (/=) Nothing )
+                , ( "the file", Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), .panels >> .file >> (/=) Nothing )
                 ]
             )
         ]

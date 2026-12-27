@@ -12,6 +12,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -143,7 +144,7 @@ theForm =
                         ]
         , test "with a file open under the form, Esc hides the form and leaves the file panel, and only the next Esc closes it" <|
             \_ ->
-                apply [ Main.FileOpened "s1" "web/cart.go" Nothing ] filled
+                apply [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ] filled
                     |> Expect.all
                         [ viewing >> Query.has [ id "start-box" ]
                         , apply [ Main.EscapePressed ]
@@ -196,7 +197,7 @@ theForm =
                 (\( name, close ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.BeadOpened "sh-12" "/work/shop", close ] filled
+                            apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), close ] filled
                                 |> Expect.all
                                     [ viewing >> Query.hasNot [ dataPiece "bead-panel" ]
                                     , form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
@@ -206,7 +207,7 @@ theForm =
 
                 -- The shell reports a click outside the bead panel, the form
                 -- included, as BeadClosed.
-                , ( "with a click in the form", Main.BeadClosed )
+                , ( "with a click in the form", Main.PanelsMsg Panels.BeadClosed )
                 ]
             )
         , test "the open form keeps what was chosen and typed through a switch to the Backlog tab and back" <|

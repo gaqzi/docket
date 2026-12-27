@@ -1,4 +1,4 @@
-module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, fileLineScroll, init, keyDecoder, main, messages, modelDecoder, openedSections, outsideClicksHeard, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, Flags, Held, LostThread, Model, Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -17,7 +17,6 @@ import Dict exposing (Dict)
 import DrawnBoard exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, workLineId)
 import Effect exposing (Effect(..))
 import File
-import FileContent exposing (FileContent)
 import Guide
 import Html exposing (Html, div, text)
 import Html.Attributes exposing (style)
@@ -31,6 +30,7 @@ import Layout exposing (Layout)
 import Linkify
 import Marks
 import Outbox
+import Panels
 import Piece
 import Ports
 import Priorities
@@ -43,7 +43,7 @@ import ReportStep
 import RichView
 import Saved exposing (encodeMaybe)
 import SavedQueue
-import Scroll exposing (Motion(..), jumpTo, scrollIntoViewIn, scrollToCard)
+import Scroll exposing (Motion(..), jumpTo, scrollToCard)
 import SessionMessages
 import Set exposing (Set)
 import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
@@ -102,7 +102,7 @@ type alias Model =
     , restoring : Maybe String
     , notice : Maybe String
     , reporter : Maybe Reporter
-    , bead : Maybe BeadPanel
+    , panels : Panels.State
     , beadTitles : Dict String String
     , beadsInFlight : Set String
     , beadsTried : Set String
@@ -111,7 +111,6 @@ type alias Model =
     , openWaiting : Set String
     , openMessages : Set ( String, String ) -- a session and the part of its open message
     , beadHover : Maybe BeadHover
-    , file : Maybe FilePanel
     , scrollPending : Bool
     , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
     , keyList : Bool
@@ -165,30 +164,12 @@ type alias Note =
     }
 
 
-{-| The open bead panel: the id asked for and what is known of it.
--}
-type alias BeadPanel =
-    { id : String
-    , content : Piece.BeadContent
-    }
-
-
 {-| The bead link the pointer is on: its id, where it sits, and why no title came.
 -}
 type alias BeadHover =
     { id : String
     , anchor : RichView.Anchor
     , error : Maybe String
-    }
-
-
-{-| The open file panel: the session and path asked for and what is known of it.
--}
-type alias FilePanel =
-    { session : String
-    , path : String
-    , content : FileContent
-    , line : Maybe Int
     }
 
 
@@ -309,21 +290,16 @@ type Msg
     | ReportPutBack String
     | ReportDiscarded String
     | ReportLoaded (Result String Report)
-    | BeadOpened String String
-    | BeadLoaded String (Result String Bead)
+    | PanelsMsg Panels.Msg
     | EarlierPressed String String -- the follow-up's card id and the earlier card's
     | EarlierLoaded String (Result String Card) -- by the follow-up's card id
     | BeadHovered String String RichView.Anchor
     | BeadHoverEnded
     | BeadTitled String (Result String Bead)
-    | BeadClosed
     | KeyListToggled
     | KeyListClosed
     | ReportListToggled
     | ReportListClosed
-    | FileOpened String String (Maybe Int)
-    | FileLoaded String String (Result String FileContent)
-    | FileClosed
     | EscapePressed
     | LostThreadEscapable String
     | LostThreadClosed
@@ -406,20 +382,19 @@ subscriptions model =
               else
                 Sub.none
             , pressSubscriptions model
-            , if outsideClicksHeard model then
-                Ports.clickedOutsideBead (\() -> BeadClosed)
+            , if beadClicksHeard model then
+                Ports.clickedOutsideBead (\() -> PanelsMsg Panels.BeadClosed)
 
               else
                 Sub.none
             ]
 
 
-{-| Whether a click outside the bead has anything to close: a bead panel is open,
-whatever it shows, and not behind the dialog of a lost thread.
+{-| Whether the page listens for clicks outside the bead.
 -}
-outsideClicksHeard : Model -> Bool
-outsideClicksHeard model =
-    model.bead /= Nothing && model.lost == Nothing
+beadClicksHeard : Model -> Bool
+beadClicksHeard model =
+    Panels.outsideClicksHeard (model.lost /= Nothing) model.panels
 
 
 {-| The page's reads by the clock, as each interval in milliseconds and the
@@ -1012,7 +987,7 @@ init flags =
             , restoring = flags.report
             , notice = Nothing
             , reporter = Nothing
-            , bead = Nothing
+            , panels = Panels.initial
             , beadTitles = Dict.empty
             , beadsInFlight = Set.empty
             , beadsTried = Set.empty
@@ -1021,7 +996,6 @@ init flags =
             , openWaiting = Set.empty
             , openMessages = Set.empty
             , beadHover = Nothing
-            , file = Nothing
             , scrollPending = False
             , scrollAwaitsSend = Nothing
             , keyList = False
@@ -2193,11 +2167,8 @@ reportStep model msg =
         ReportLoaded _ ->
             ReportStep.Listed "ReportLoaded"
 
-        BeadOpened _ _ ->
-            ReportStep.Listed "BeadOpened"
-
-        BeadLoaded _ _ ->
-            ReportStep.Listed "BeadLoaded"
+        PanelsMsg panelsMsg ->
+            Panels.reportStep panelsMsg
 
         EarlierPressed _ _ ->
             ReportStep.Listed "EarlierPressed"
@@ -2214,9 +2185,6 @@ reportStep model msg =
         BeadTitled _ _ ->
             ReportStep.Listed "BeadTitled"
 
-        BeadClosed ->
-            ReportStep.Listed "BeadClosed"
-
         KeyListToggled ->
             ReportStep.Listed "KeyListToggled"
 
@@ -2228,15 +2196,6 @@ reportStep model msg =
 
         ReportListClosed ->
             ReportStep.Listed "ReportListClosed"
-
-        FileOpened _ _ _ ->
-            ReportStep.Listed "FileOpened"
-
-        FileLoaded _ _ _ ->
-            ReportStep.Listed "FileLoaded"
-
-        FileClosed ->
-            ReportStep.Listed "FileClosed"
 
         EscapePressed ->
             ReportStep.Listed "EscapePressed"
@@ -3375,8 +3334,8 @@ step msg model =
             else if model.keyList then
                 ( { model | keyList = False }, [] )
 
-            else if model.bead /= Nothing then
-                ( { model | bead = Nothing }, [] )
+            else if model.panels.bead /= Nothing then
+                ( { model | panels = Panels.closeBead model.panels }, [] )
 
             else if model.start.shown then
                 ( { model | start = Start.close model.start }, [] )
@@ -3384,8 +3343,8 @@ step msg model =
             else if model.reporter /= Nothing then
                 ( { model | reporter = Nothing }, [] )
 
-            else if model.file /= Nothing then
-                ( { model | file = Nothing }, [] )
+            else if model.panels.file /= Nothing then
+                ( { model | panels = Panels.closeFile model.panels }, [] )
 
             else if model.removing /= Nothing then
                 ( { model | removing = Nothing }, [] )
@@ -3393,13 +3352,12 @@ step msg model =
             else
                 ( { model | reportList = False }, [] )
 
-        BeadOpened id project ->
-            ( { model | bead = Just { id = id, content = Piece.BeadLoading }, file = Nothing }
-            , [ Ask (Api.beadRequest model.page id project) (Api.beadResult >> BeadLoaded id) ]
-            )
-
-        BeadLoaded id result ->
-            ( { model | bead = Maybe.map (withBeadResult id result) model.bead }, [] )
+        PanelsMsg panelsMsg ->
+            let
+                ( panels, effects ) =
+                    Panels.update { page = model.page } panelsMsg model.panels
+            in
+            ( { model | panels = panels }, List.map (Effect.map PanelsMsg) effects )
 
         EarlierPressed card earlier ->
             if Dict.member card model.earlier then
@@ -3446,22 +3404,6 @@ step msg model =
 
         BeadTitled _ _ ->
             takeReplyAndAsk msg model
-
-        BeadClosed ->
-            ( { model | bead = Nothing }, [] )
-
-        FileOpened session path line ->
-            ( { model | file = Just { session = session, path = path, content = FileContent.FileLoading, line = line }, bead = Nothing }
-            , [ Ask (Api.fileRequest model.page session path) (Api.fileResult >> FileLoaded session path) ]
-            )
-
-        FileLoaded session path result ->
-            ( { model | file = Maybe.map (withFileResult session path result) model.file }
-            , scrollToFileLine session path result model.file
-            )
-
-        FileClosed ->
-            ( { model | file = Nothing }, [] )
 
         ReportTyped typed ->
             ( withReporter (\r -> { r | text = typed }) model, [] )
@@ -4412,93 +4354,6 @@ queuedBy model msg =
         |> Maybe.withDefault model.sync
 
 
-{-| What the panel holds once a bead or an error arrives; a bead that is not
-the one the panel waits for, and an error of another id, are left out.
--}
-withBeadResult : String -> Result String Bead -> BeadPanel -> BeadPanel
-withBeadResult id result panel =
-    if id /= panel.id then
-        panel
-
-    else
-        case result of
-            Ok bead ->
-                if bead.id == panel.id then
-                    { panel | content = Piece.BeadShown bead }
-
-                else
-                    panel
-
-            Err error ->
-                { panel | content = Piece.BeadFailed error }
-
-
-{-| Brings the asked line of an arrived file into view in the panel; nothing for
-an error, an answer for another file, or a file asked with no line.
--}
-scrollToFileLine : String -> String -> Result String FileContent -> Maybe FilePanel -> List (Effect Msg)
-scrollToFileLine session path result panel =
-    case fileLineScroll session path result panel of
-        Just ( containerId, id ) ->
-            [ Do (scrollIntoViewIn containerId id) ]
-
-        Nothing ->
-            []
-
-
-{-| The panel and line element to scroll to for an arrived file, or Nothing for
-an error, an image, an answer for another session or path, a file asked with no
-line, or a line the file does not have.
--}
-fileLineScroll : String -> String -> Result String FileContent -> Maybe FilePanel -> Maybe ( String, String )
-fileLineScroll session path result panel =
-    case ( Result.toMaybe result |> Maybe.andThen textOfFile, panel ) of
-        ( Just body, Just open ) ->
-            case open.line of
-                Just n ->
-                    if session == open.session && path == open.path && n >= 1 && n <= List.length (Piece.fileLines body) then
-                        Just ( "file-panel", "file-line-" ++ String.fromInt n )
-
-                    else
-                        Nothing
-
-                Nothing ->
-                    Nothing
-
-        _ ->
-            Nothing
-
-
-textOfFile : FileContent -> Maybe String
-textOfFile content =
-    case content of
-        FileContent.FileShown body ->
-            Just body
-
-        FileContent.FileColoured body _ ->
-            Just body
-
-        _ ->
-            Nothing
-
-
-{-| What the panel holds once a file or an error arrives; an answer for another
-session or path than the one the panel waits for is left out.
--}
-withFileResult : String -> String -> Result String FileContent -> FilePanel -> FilePanel
-withFileResult session path result panel =
-    if session /= panel.session || path /= panel.path then
-        panel
-
-    else
-        case result of
-            Ok content ->
-                { panel | content = content }
-
-            Err error ->
-                { panel | content = FileContent.FileFailed error }
-
-
 {-| Whether the open box holds text or a file worth filing.
 -}
 hasReport : Model -> Bool
@@ -4656,9 +4511,9 @@ encodeModelWithBoard board model =
                , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
                , ( "focused", encodeMaybe model.focused )
                , ( "typing", encodeMaybe model.typing )
-               , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
-               , ( "file", Maybe.map encodeFilePanel model.file |> Maybe.withDefault Encode.null )
-               , ( "scrollPending", Encode.bool model.scrollPending )
+               ]
+            ++ Panels.encode model.panels
+            ++ [ ( "scrollPending", Encode.bool model.scrollPending )
                , ( "keyList", Encode.bool model.keyList )
                , ( "reportList", Encode.bool model.reportList )
                ]
@@ -5148,65 +5003,6 @@ encodeBeadHover maybeHover =
             ]
 
 
-encodeBeadPanel : BeadPanel -> Encode.Value
-encodeBeadPanel panel =
-    Encode.object
-        (( "id", Encode.string panel.id )
-            :: (case panel.content of
-                    Piece.BeadLoading ->
-                        [ ( "state", Encode.string "loading" ) ]
-
-                    Piece.BeadShown bead ->
-                        [ ( "state", Encode.string "shown" ), ( "bead", Bead.encode bead ) ]
-
-                    Piece.BeadFailed error ->
-                        [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
-               )
-        )
-
-
-beadPanelDecoder : Decoder BeadPanel
-beadPanelDecoder =
-    Decode.map2 BeadPanel
-        (Decode.field "id" Decode.string)
-        (Decode.field "state" Decode.string
-            |> Decode.andThen
-                (\state ->
-                    case state of
-                        "loading" ->
-                            Decode.succeed Piece.BeadLoading
-
-                        "shown" ->
-                            Decode.map Piece.BeadShown (Decode.field "bead" Bead.decoder)
-
-                        "error" ->
-                            Decode.map Piece.BeadFailed (Decode.field "error" Decode.string)
-
-                        _ ->
-                            Decode.fail ("unknown bead panel state " ++ state)
-                )
-        )
-
-
-encodeFilePanel : FilePanel -> Encode.Value
-encodeFilePanel panel =
-    Encode.object
-        (( "session", Encode.string panel.session )
-            :: ( "path", Encode.string panel.path )
-            :: ( "line", Maybe.map Encode.int panel.line |> Maybe.withDefault Encode.null )
-            :: FileContent.encodeFileContent panel.content
-        )
-
-
-filePanelDecoder : Decoder FilePanel
-filePanelDecoder =
-    Decode.map4 FilePanel
-        (Decode.field "session" Decode.string)
-        (Decode.field "path" Decode.string)
-        FileContent.fileContentDecoder
-        (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
-
-
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
 and no bead requests in flight; a page saved before bead titles reads none, and
 one saved before the backlog is the board's.
@@ -5214,7 +5010,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier messageBoxes places renameBox reportList ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing panels scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier messageBoxes places renameBox reportList ->
             settleWork <|
                 updateSlots <|
                     layoutDrawn <|
@@ -5247,7 +5043,7 @@ modelDecoder =
                                 , restoring = Nothing
                                 , notice = Nothing
                                 , reporter = Nothing
-                                , bead = bead
+                                , panels = panels
                                 , beadTitles = beadTitles
                                 , beadsInFlight = Set.empty
                                 , beadsTried = Set.empty
@@ -5256,7 +5052,6 @@ modelDecoder =
                                 , openWaiting = openWaiting
                                 , openMessages = openMessages
                                 , beadHover = beadHover
-                                , file = file
                                 , scrollPending = scrollPending
                                 , scrollAwaitsSend = scrollAwaitsSend
                                 , keyList = keyList
@@ -5301,8 +5096,7 @@ modelDecoder =
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
-        |> andMap (Decode.oneOf [ Decode.field "bead" (Decode.nullable beadPanelDecoder), Decode.succeed Nothing ])
-        |> andMap (Decode.oneOf [ Decode.field "file" (Decode.nullable filePanelDecoder), Decode.succeed Nothing ])
+        |> andMap Panels.decoder
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "beadTitles" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
@@ -5826,9 +5620,9 @@ viewApp : Model -> Html Msg
 viewApp model =
     div (choiceKeyGuard model ++ inertBehind model.lost)
         (viewReporter model
-            :: viewBeadPanel model.bead
+            :: Panels.viewBeadPanel PanelsMsg model.panels.bead
             :: viewBeadTitle model
-            :: viewFilePanel model.file
+            :: Panels.viewFilePanel PanelsMsg model.panels.file
             :: viewSync model
             :: viewBar model
             :: viewMasthead model
@@ -5881,7 +5675,7 @@ viewScreen model =
                 { toMsg = BacklogTabMsg
                 , priorities = model.priorities
                 , scheduler = viewScheduler model
-                , onBead = BeadOpened
+                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
                 , onBeadHover = BeadHovered
                 , onBeadLeave = BeadHoverEnded
                 , sessionOf = sessionOf model
@@ -5940,7 +5734,7 @@ viewFeedEntry prefixes time refused entry =
     Piece.feedEntry
         { links =
             { prefixes = prefixes
-            , onBead = \id -> BeadOpened id entry.project
+            , onBead = \id -> PanelsMsg (Panels.BeadOpened id entry.project)
             , onBeadHover = \id anchor -> BeadHovered id entry.project anchor
             , onBeadLeave = BeadHoverEnded
             , project = entry.project
@@ -6224,11 +6018,11 @@ in the session's project, a file for the session.
 workLinks : Model -> Session -> RichView.Links Msg
 workLinks model session =
     { prefixes = model.board.prefixes
-    , onBead = \id -> BeadOpened id session.project
+    , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
     , onBeadHover = \id anchor -> BeadHovered id session.project anchor
     , onBeadLeave = BeadHoverEnded
     , project = session.project
-    , onFile = FileOpened session.session
+    , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
     , linkFiles = True
     }
 
@@ -6317,7 +6111,7 @@ viewWorkSession model board projectName node =
                         { open = Set.member ( projectName, u.unit ) model.openUnits
                         , onToggle = UnitToggled projectName u.unit
                         , prefixes = model.board.prefixes
-                        , onBead = \id -> BeadOpened id projectName
+                        , onBead = \id -> PanelsMsg (Panels.BeadOpened id projectName)
                         , onBeadHover = \id anchor -> BeadHovered id projectName anchor
                         , onBeadLeave = BeadHoverEnded
                         , connection = model.connection
@@ -6415,7 +6209,7 @@ viewReportList model =
         , inBead = List.map (reportLine model) inBead
         , links =
             { prefixes = model.board.prefixes
-            , onBead = \id -> BeadOpened id ""
+            , onBead = \id -> PanelsMsg (Panels.BeadOpened id "")
             , onBeadHover = \id anchor -> BeadHovered id "" anchor
             , onBeadLeave = BeadHoverEnded
             , project = ""
@@ -6611,26 +6405,6 @@ failHover id error hover =
 
     else
         hover
-
-
-viewBeadPanel : Maybe BeadPanel -> Html Msg
-viewBeadPanel panel =
-    case panel of
-        Just open ->
-            Piece.beadPanel { id = open.id, content = open.content, onClose = BeadClosed }
-
-        Nothing ->
-            text ""
-
-
-viewFilePanel : Maybe FilePanel -> Html Msg
-viewFilePanel panel =
-    case panel of
-        Just open ->
-            Piece.filePanel { path = open.path, content = open.content, line = open.line, onClose = FileClosed }
-
-        Nothing ->
-            text ""
 
 
 viewReportBox : Maybe (Controls.ShiftKey Msg) -> Html Msg -> Reporter -> Html Msg
@@ -6833,12 +6607,12 @@ viewSession model session sources slots =
         , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals model.sync)
         , onSend = SendPressed session.session
         , prefixes = model.board.prefixes
-        , onBead = \id -> BeadOpened id session.project
+        , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
         , onBeadHover = \id anchor -> BeadHovered id session.project anchor
         , onBeadLeave = BeadHoverEnded
         , onToggleBriefing = BriefingToggled session.session
         , project = session.project
-        , onFile = FileOpened session.session
+        , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
         , waiting = session.waiting
         , waitingOpen = Set.member session.session model.openWaiting
         , onToggleWaiting = WaitingToggled session.session
@@ -7117,11 +6891,11 @@ cardConfig session seat card place inputs open earlier prefixes =
     , optionKeys = Keys.optionKeys
     , typed = typed
     , prefixes = prefixes
-    , onBead = \id -> BeadOpened id session.project
+    , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
     , onBeadHover = \id anchor -> BeadHovered id session.project anchor
     , onBeadLeave = BeadHoverEnded
     , project = session.project
-    , onFile = FileOpened session.session
+    , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
     , onPress = pressDecoder
     , above = above
     , earlier =

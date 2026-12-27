@@ -16,6 +16,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Panels
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -143,7 +144,7 @@ links =
         [ test "to a bead opens it" <|
             \_ ->
                 linkOfC1 "bead-link"
-                    |> Event.expect (Main.BeadOpened "shop-7" "/home/ba/workspace/shop")
+                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "shop-7" "/home/ba/workspace/shop"))
         , test "to a bead goes no further, so the card takes neither focus nor change" <|
             \_ ->
                 linkOfC1 "bead-link"
@@ -151,7 +152,7 @@ links =
         , test "to a file opens it" <|
             \_ ->
                 linkOfC1 "file-link"
-                    |> Event.expect (Main.FileOpened "invoice-flow" "web/cart.go" Nothing)
+                    |> Event.expect (Main.PanelsMsg (Panels.FileOpened "invoice-flow" "web/cart.go" Nothing))
         , test "to a file goes no further, so the card takes neither focus nor change" <|
             \_ ->
                 linkOfC1 "file-link"

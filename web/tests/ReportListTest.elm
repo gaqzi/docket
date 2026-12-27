@@ -11,6 +11,7 @@ import Json.Encode as Encode
 import Main
 import Panels
 import Removing
+import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -79,12 +80,12 @@ button =
                 viewing fresh
                     |> Query.find [ dataPiece "reports-button" ]
                     |> Event.simulate Event.click
-                    |> Event.expect Main.ReportListToggled
+                    |> Event.expect (Main.ReporterMsg Reporter.ReportListToggled)
         , test "a report not sent yet is neither counted nor listed" <|
             \_ ->
                 listPage [] []
-                    |> update (Main.ReportsListed [ { id = "page-0:r1", text = "not sent", files = [] } ])
-                    |> update Main.ReportListToggled
+                    |> update (Main.ReporterMsg (Reporter.ReportsListed [ { id = "page-0:r1", text = "not sent", files = [] } ]))
+                    |> update (Main.ReporterMsg Reporter.ReportListToggled)
                     |> viewing
                     |> Expect.all
                         [ buttonReads "Reports"
@@ -108,9 +109,9 @@ openAndClose =
                                 |> Query.count (Expect.equal want)
                 )
                 [ ( "it is closed at first", [], 0 )
-                , ( "the button opens it", [ Main.ReportListToggled ], 1 )
-                , ( "the button again closes it", [ Main.ReportListToggled, Main.ReportListToggled ], 0 )
-                , ( "Close closes it", [ Main.ReportListToggled, Main.ReportListClosed ], 0 )
+                , ( "the button opens it", [ Main.ReporterMsg Reporter.ReportListToggled ], 1 )
+                , ( "the button again closes it", [ Main.ReporterMsg Reporter.ReportListToggled, Main.ReporterMsg Reporter.ReportListToggled ], 0 )
+                , ( "Close closes it", [ Main.ReporterMsg Reporter.ReportListToggled, Main.ReporterMsg Reporter.ReportListClosed ], 0 )
                 ]
             )
         , test "pressing Close produces ReportListClosed" <|
@@ -120,7 +121,7 @@ openAndClose =
                     |> list
                     |> Query.find [ dataPart "close" ]
                     |> Event.simulate Event.click
-                    |> Event.expect Main.ReportListClosed
+                    |> Event.expect (Main.ReporterMsg Reporter.ReportListClosed)
         ]
 
 
@@ -131,6 +132,7 @@ escape =
             \_ ->
                 opened [] []
                     |> update Main.EscapePressed
+                    |> .reporter
                     |> .reportList
                     |> Expect.equal False
         , describe "closes what else is open first, and the list at the next press"
@@ -151,14 +153,14 @@ escape =
                                 twice =
                                     update Main.EscapePressed once
                             in
-                            [ isOpen before, before.reportList, isOpen once, once.reportList, twice.reportList ]
+                            [ isOpen before, before.reporter.reportList, isOpen once, once.reporter.reportList, twice.reporter.reportList ]
                                 |> Expect.equal [ True, True, False, True, False ]
                 )
                 [ ( "the priority choices", [ Main.TabOpened "backlog", Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
                 , ( "the key list", [ Main.KeyListToggled ], .keyList )
                 , ( "a bead's panel", [ Main.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
                 , ( "the start form", [ Main.StartOpened ], .start >> .shown )
-                , ( "the report box", [ Main.ReportOpened ], .reporter >> (/=) Nothing )
+                , ( "the report box", [ Main.ReporterMsg Reporter.ReportOpened ], .reporter >> .reporter >> (/=) Nothing )
                 , ( "a file's panel", [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
                 , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovingMsg (Removing.RemovePressed "s1") ], .removing >> (/=) Nothing )
                 ]
@@ -168,7 +170,7 @@ escape =
                 fresh
                     |> update (TestPage.boardLoaded Fixtures.board)
                     |> update (Main.FieldFocused "c1")
-                    |> update Main.ReportListToggled
+                    |> update (Main.ReporterMsg Reporter.ReportListToggled)
                     |> (\model -> Decode.decodeValue (Main.keyDecoder model) escapeInField)
                     |> Result.toMaybe
                     |> Expect.equal Nothing
@@ -372,7 +374,7 @@ beads =
                     test name <|
                         \_ ->
                             model
-                                |> update Main.ReportListToggled
+                                |> update (Main.ReporterMsg Reporter.ReportListToggled)
                                 |> viewing
                                 |> line
                                 |> Expect.all
@@ -455,7 +457,7 @@ saved =
                     """{"page":"page-1","board":{"seq":1,"sessions":[]},"backlog":{"seq":0,"workspace":"","projects":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
                     |> Result.map
                         (\model ->
-                            ( model.reportList, model.board.reports, Maybe.map .reportBeads model.backlogTab.backlog )
+                            ( model.reporter.reportList, model.board.reports, Maybe.map .reportBeads model.backlogTab.backlog )
                         )
                     |> Expect.equal (Ok ( False, [], Just [] ))
         ]
@@ -552,7 +554,7 @@ listPage reports reportBeads =
 
 opened : List String -> List String -> Main.Model
 opened reports reportBeads =
-    update Main.ReportListToggled (listPage reports reportBeads)
+    update (Main.ReporterMsg Reporter.ReportListToggled) (listPage reports reportBeads)
 
 
 

@@ -13,6 +13,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Reporter
 import StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -132,7 +133,7 @@ theForm =
             )
         , test "with the Report window open too, Esc hides the form and keeps its text, and only the next Esc closes the window" <|
             \_ ->
-                apply [ Main.ReportOpened, Main.ReportTyped "too small" ] filled
+                apply [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "too small") ] filled
                     |> Expect.all
                         [ apply [ Main.EscapePressed ]
                             >> Expect.all

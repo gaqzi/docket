@@ -9,6 +9,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Reporter
 import RichText
 import Scroll
 import Set
@@ -1572,7 +1573,7 @@ typingIn cardId =
 
 typingWithBeadAndReport : String -> Main.Model
 typingWithBeadAndReport cardId =
-    apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.ReportOpened ] (typingIn cardId)
+    apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.ReporterMsg Reporter.ReportOpened ] (typingIn cardId)
 
 
 boarded : Main.Model

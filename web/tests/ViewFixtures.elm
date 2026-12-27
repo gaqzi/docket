@@ -13,7 +13,7 @@ import Html
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Outbox
-import Piece
+import Reporter
 import RichView
 import StackView exposing (Activity(..))
 import Test.Html.Event as Event
@@ -95,7 +95,7 @@ type alias ReportBoxHears msg =
 
 reportBoxWith : ReportBoxHears msg -> List String -> String -> Maybe (Controls.ShiftKey msg) -> Query.Single msg
 reportBoxWith hears files text_ shift =
-    Piece.reportBox
+    Reporter.reportBox
         { text = text_
         , files = files
         , unsent = Html.text ""

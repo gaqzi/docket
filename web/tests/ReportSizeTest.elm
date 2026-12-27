@@ -13,6 +13,7 @@ import Json.Encode as Encode
 import Layout
 import Main
 import Panels
+import Reporter
 import RichText
 import Set
 import Test exposing (Test, describe, test)
@@ -293,6 +294,10 @@ everyField =
         workTab : WorkTab.State
         workTab =
             withBacklogFold.workTab
+
+        held : Reporter.State
+        held =
+            withBacklogFold.reporter
     in
     { withBacklogFold
         | page = "page-9"
@@ -306,7 +311,7 @@ everyField =
         , typing = Just "c1"
         , scrollPending = True
         , keyList = True
-        , reportList = True
+        , reporter = { held | reportList = True }
         , beadTitles = Dict.fromList [ ( "sh-12", "Ship the cart" ) ]
         , beadHover = Just { id = "sh-12", anchor = { left = 110, bottom = 236 }, error = Just "sh-12 was not found" }
     }
@@ -390,7 +395,7 @@ referenceForm =
                     |> expectSame
         , test "is the whole form when no board has an ETag" <|
             \_ ->
-                forms (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard), Main.ReportOpened, Main.ReportTyped "see c2" ])
+                forms (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard), Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c2") ])
                     |> Result.map (\f -> ( f.reference, f.whole ))
                     |> expectSame
         , test "leaves no boardTag in the whole form" <|
@@ -449,7 +454,7 @@ restoredRow row =
 
                 filing : Main.Model
                 filing =
-                    apply [ Main.ReportLoaded row.report, row.reply, Main.ReportOpened, Main.ReportTyped "see c1" ] restored
+                    apply [ Main.ReportLoaded row.report, row.reply, Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c1") ] restored
             in
             forms filing
                 |> Result.map (\f -> ( f.reference, row.modelForm f.whole ))
@@ -487,7 +492,7 @@ referenceRow row =
                 follows =
                     Maybe.map (\answer -> { card = "c9", question = "Which host?", answer = answer }) row.quoted
             in
-            forms (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Main.ReportOpened, Main.ReportTyped "see c1" ])
+            forms (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c1") ])
                 |> Result.map (.reference >> getAt [ "model", "board", "sessions", "0", "cards" ])
                 |> Expect.equal (Ok (Just (JArray [ row.want ])))
 
@@ -537,9 +542,9 @@ taggedReport =
     freshAfter
         [ TestPage.boardLoadedWith (Just firstTag) (Ok loadedBoard)
         , TestPage.boardChangedWith (Just secondTag) changedBoard
-        , Main.ReportOpened
-        , Main.ReportTyped "see c"
-        , Main.ReportTyped "see c2"
+        , Main.ReporterMsg Reporter.ReportOpened
+        , Main.ReporterMsg (Reporter.ReportTyped "see c")
+        , Main.ReporterMsg (Reporter.ReportTyped "see c2")
         ]
 
 
@@ -592,9 +597,9 @@ fullBoardReport =
     freshAfter
         ([ TestPage.boardLoadedWith (Just firstTag) (Ok board)
          , TestPage.boardLoadedWith (Just firstTag) (Ok board)
-         , Main.ReportOpened
+         , Main.ReporterMsg Reporter.ReportOpened
          ]
-            ++ List.map (\n -> Main.ReportTyped (String.left n longText)) (List.range 1 2000)
+            ++ List.map (\n -> Main.ReporterMsg (Reporter.ReportTyped (String.left n longText))) (List.range 1 2000)
         )
 
 
@@ -602,7 +607,7 @@ fullBoardReport =
 -}
 storedField : String -> Main.Model -> Result String String
 storedField field model =
-    case Main.reportStoreFor model (Main.ReportScrolled { x = 0, y = 0 }) of
+    case TestPage.reportStoreFor model (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 })) of
         put :: _ ->
             Decode.decodeValue (Decode.at [ "put", field ] Decode.string) put
                 |> Result.mapError (\_ -> "the report's record holds no " ++ field)

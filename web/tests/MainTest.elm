@@ -6,6 +6,7 @@ import Fixtures exposing (card, emptyBoard)
 import Html.Attributes
 import Main
 import Outbox
+import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
@@ -71,7 +72,7 @@ suite =
             \_ ->
                 Expect.all
                     [ \_ -> reporterView identity |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "empty" ]
-                    , \_ -> reporterViewAfter [ Main.ReportTyped "it broke" ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with text" ]
+                    , \_ -> reporterViewAfter [ Main.ReporterMsg (Reporter.ReportTyped "it broke") ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with text" ]
                     , \_ ->
                         reporterView identity
                             |> Expect.all
@@ -84,7 +85,7 @@ suite =
                     ()
         , test "the notice is the notice piece" <|
             \_ ->
-                viewAfter [ Main.ReportOpened, Main.ReportTyped "it broke", Main.ReportScrolled { x = 0, y = 0 }, Main.ReportReplied "page-1:1" (Outbox.Filed "r1") ]
+                viewAfter [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "it broke"), Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), Main.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1")) ]
                     |> Query.find [ id "report-notice" ]
                     |> Expect.all
                         [ Query.has [ dataPiece "notice" ]
@@ -214,7 +215,7 @@ ormTyped =
 
 reporterView : (Main.Model -> Main.Model) -> Query.Single Main.Msg
 reporterView change =
-    update Main.ReportOpened TestPage.fresh
+    update (Main.ReporterMsg Reporter.ReportOpened) TestPage.fresh
         |> change
         |> viewing
 

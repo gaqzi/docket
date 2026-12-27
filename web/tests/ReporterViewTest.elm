@@ -5,7 +5,7 @@ import Html
 import Html.Attributes
 import Json.Encode as Encode
 import Outbox
-import Piece
+import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -159,7 +159,7 @@ reportBoxSuite =
                         ]
         , test "the chosen file names are listed" <|
             \_ ->
-                Piece.reportBox
+                Reporter.reportBox
                     { text = ""
                     , files = [ "shot.png", "log.txt" ]
                     , unsent = Html.text ""
@@ -231,7 +231,7 @@ reportBoxSuite =
                         ]
         , test "what is unsent is drawn directly after Cancel" <|
             \_ ->
-                Piece.reportBox
+                Reporter.reportBox
                     { text = ""
                     , files = []
                     , unsent = Html.div [ Html.Attributes.id "unsent-slot" ] []
@@ -258,7 +258,7 @@ reportBoxSuite =
 
 reportButton : Query.Single Msg
 reportButton =
-    Piece.reportButton { onOpen = OpenedMsg }
+    Reporter.reportButton { onOpen = OpenedMsg }
         |> Query.fromHtml
 
 

@@ -6,6 +6,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Reporter
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -299,8 +300,8 @@ suite =
             , test "the keys hint is gone while the report box is open, and back once it is closed" <|
                 \_ ->
                     Expect.all
-                        [ \_ -> viewAfter [ Main.ReportOpened ] |> Query.hasNot [ dataPart "keys-hint" ]
-                        , \_ -> viewAfter [ Main.ReportOpened, Main.ReportClosed ] |> Query.has [ dataPart "keys-hint" ]
+                        [ \_ -> viewAfter [ Main.ReporterMsg Reporter.ReportOpened ] |> Query.hasNot [ dataPart "keys-hint" ]
+                        , \_ -> viewAfter [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg Reporter.ReportClosed ] |> Query.has [ dataPart "keys-hint" ]
                         ]
                         ()
             ]
@@ -309,7 +310,7 @@ suite =
 
 reportTyped : List Main.Msg
 reportTyped =
-    [ Main.ReportOpened, Main.ReportTyped "The total is off by one" ]
+    [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "The total is off by one") ]
 
 
 beadOpened : Main.Msg
@@ -323,6 +324,6 @@ openThingsOf : Main.Model -> { keyList : Bool, bead : Bool, report : Maybe Strin
 openThingsOf m =
     { keyList = m.keyList
     , bead = m.panels.bead /= Nothing
-    , report = Maybe.map .text m.reporter
+    , report = Maybe.map .text m.reporter.reporter
     , file = m.panels.file /= Nothing
     }

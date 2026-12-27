@@ -17,6 +17,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece
+import Reporter
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -552,7 +553,7 @@ keysOn { tab, to, list } =
                             Decode.decodeValue (Main.keyDecoder (apply [ to ] twoStacks)) (keydown row.key False)
                                 |> Expect.equal (Ok row.want)
                 )
-                [ { name = "~ opens the report box", key = "~", want = Main.ReportOpened }
+                [ { name = "~ opens the report box", key = "~", want = Main.ReporterMsg Reporter.ReportOpened }
                 , { name = "? toggles the key list", key = "?", want = Main.KeyListToggled }
                 , { name = "Esc asks to close", key = "Escape", want = Main.EscapePressed }
                 ]

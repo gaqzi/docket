@@ -11,6 +11,7 @@ import Json.Encode as Encode
 import Main
 import Outbox
 import RecordShape exposing (Entry(..), Load, aLoad, aRun, at, loadShape, loadsShape, noTests, outcome)
+import Reporter
 import Test exposing (Test, describe, test)
 import TestPage exposing (apply, flags)
 import Time
@@ -299,7 +300,7 @@ reports =
                                     pageHolding "page-2" [ { startedLoad | entries = [ RecordShape.Reload (at 5000) ] } ]
                                         |> apply [ listed "stuck again" ]
                             in
-                            Main.reportUploadFor later (read page refPage)
+                            TestPage.reportUploadFor later (read page refPage)
                                 |> Maybe.map (.page >> recordOf)
                         )
                     |> Expect.equal (Ok (Just (Ok (loadsShape [ startedLoad ]))))
@@ -314,8 +315,8 @@ reports =
                                 |> apply
                                     [ listed "too big"
                                     , read page refPage
-                                    , Main.ReportReplied "page-1:r1" (Outbox.Refused "no")
-                                    , Main.ReportPutBack "page-1:r1"
+                                    , Main.ReporterMsg (Reporter.ReportReplied "page-1:r1" (Outbox.Refused "no"))
+                                    , Main.ReporterMsg (Reporter.ReportPutBack "page-1:r1")
                                     , read page refPage
                                     ]
                                 |> records
@@ -473,14 +474,14 @@ pageAndHistory model =
 
 filing : String -> Main.Model -> Main.Model
 filing text =
-    apply [ Main.ReportOpened, Main.ReportTyped text ]
+    apply [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped text) ]
 
 
 {-| The whole and the by-reference page that filing what the box holds would store.
 -}
 storedPages : Main.Model -> Result String ( String, String )
 storedPages model =
-    Main.reportStoreFor model (Main.ReportScrolled { x = 0, y = 0 })
+    TestPage.reportStoreFor model (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
         |> List.head
         |> Maybe.map
             (Decode.decodeValue
@@ -517,9 +518,9 @@ hasRecord page =
 
 listed : String -> Main.Msg
 listed text =
-    Main.ReportsListed [ { id = "page-1:r1", text = text, files = [] } ]
+    Main.ReporterMsg (Reporter.ReportsListed [ { id = "page-1:r1", text = text, files = [] } ])
 
 
 read : String -> String -> Main.Msg
 read page refPage =
-    Main.ReportRead "page-1:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] })
+    Main.ReporterMsg (Reporter.ReportRead "page-1:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))

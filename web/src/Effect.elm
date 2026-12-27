@@ -17,6 +17,8 @@ import Api
 import Backlog
 import Change
 import Http
+import Json.Encode as Encode
+import Outbox
 import Start
 
 
@@ -36,6 +38,9 @@ type Effect msg
     | SetPriority Backlog.Ref Int
     | StartOn Start.Selection -- open the start form on the ticked beads
     | BacklogTaken Int -- a read of the backlog was taken, with its seq
+    | Say (Maybe String) -- what the page's notice holds from now on
+    | StoreReports (List Encode.Value) -- operations on the stored reports, in order
+    | Upload { id : String, request : Api.Upload, files : List Outbox.Attachment } (Outbox.Reply -> msg) -- send a report
 
 
 map : (a -> msg) -> Effect a -> Effect msg
@@ -76,6 +81,15 @@ map toMsg effect =
 
         BacklogTaken seq ->
             BacklogTaken seq
+
+        Say notice ->
+            Say notice
+
+        StoreReports operations ->
+            StoreReports operations
+
+        Upload upload reply ->
+            Upload upload (reply >> toMsg)
 
 
 {-| The requests of the asks, in order: what of the effects can be compared, as

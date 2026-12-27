@@ -14,6 +14,7 @@ import LastMessages
 import Panels
 import Piece
 import Removing
+import Reporter
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import StackView exposing (Activity(..))
@@ -71,14 +72,14 @@ view noop =
                         , hint = True
                         , start = Piece.startButton { unsent = False, onOpen = noop }
                         , onReport = noop
-                        , reports = Piece.reportsButton { unhandled = 2, onPress = noop }
+                        , reports = Reporter.reportsButton { unhandled = 2, onPress = noop }
                         }
                     )
                 )
             ]
         , h3 [] [ text "Reporter" ]
         , div [ class "samples" ]
-            [ captioned "Report button" (flowing (Piece.reportButton { onOpen = noop }))
+            [ captioned "Report button" (flowing (Reporter.reportButton { onOpen = noop }))
             , captioned "keys hint" (flowing Piece.keysHint)
             , captioned "empty" (flowing (sampleReportBox noop "" (text "")))
             , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
@@ -300,7 +301,7 @@ flowing piece =
 
 sampleReportBox : msg -> String -> Html msg -> Html msg
 sampleReportBox noop text_ unsent =
-    Piece.reportBox
+    Reporter.reportBox
         { text = text_
         , files = []
         , unsent = unsent
@@ -315,7 +316,7 @@ sampleReportBox noop text_ unsent =
 
 sampleUnsent : msg -> Html msg
 sampleUnsent noop =
-    Piece.unsentReports
+    Reporter.unsentReports
         [ { name = "The Send button is hidden", state = "Waiting for a connection", actions = Nothing }
         , { name = "screen.png", state = "Not filed: attachments over 32 MiB", actions = Just { boxHolds = False, onPutBack = noop, onDiscard = noop } }
         ]

@@ -13,10 +13,12 @@ import Expect
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Main
+import Reporter
 import SavedQueue
 import Sync
 import SyncLine
 import Test exposing (Test, describe, test)
+import TestPage
 
 
 suite : Test
@@ -127,12 +129,16 @@ being one docket served with the ETag of the saved text.
 filedByReference : Main.Model -> Result String Json
 filedByReference page =
     let
-        box : Maybe Main.Reporter
+        box : Maybe Reporter.Reporter
         box =
-            (Main.update Main.ReportOpened page |> Tuple.first).reporter
+            (Main.update (Main.ReporterMsg Reporter.ReportOpened) page |> Tuple.first).reporter.reporter
                 |> Maybe.map (\reporter -> { reporter | text = "filed" })
+
+        held : Reporter.State
+        held =
+            page.reporter
     in
-    Main.reportStoreFor { page | reporter = box, boardTag = Just "\"0000000aaaaaaaaa\"", boardRestored = False } (Main.ReportScrolled { x = 0, y = 0 })
+    TestPage.reportStoreFor { page | reporter = { held | reporter = box }, boardTag = Just "\"0000000aaaaaaaaa\"", boardRestored = False } (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
         |> List.head
         |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "refPage" ] Decode.string) >> Result.toMaybe)
         |> Result.fromMaybe "no report was stored"

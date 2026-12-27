@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -7,6 +7,7 @@ docket's replies, storage and requests.
 import Api
 import Board
 import Change
+import Effect
 import Expect
 import Flags
 import Http
@@ -16,6 +17,7 @@ import Main
 import Refusals
 import Removals
 import ReportStep
+import Reporter
 import Scroll
 import SessionMessages
 import Sync
@@ -209,16 +211,60 @@ file; the page does not carry the box.
 filedPage : Main.Scroll -> Main.Model -> Encode.Value
 filedPage scroll model =
     let
-        box : Maybe Main.Reporter
+        box : Maybe Reporter.Reporter
         box =
-            (update Main.ReportOpened model).reporter
+            (update (Main.ReporterMsg Reporter.ReportOpened) model).reporter.reporter
                 |> Maybe.map (\reporter -> { reporter | text = "filed" })
+
+        held : Reporter.State
+        held =
+            model.reporter
     in
-    Main.reportStoreFor { model | reporter = box } (Main.ReportScrolled scroll)
+    reportStoreFor { model | reporter = { held | reporter = box } } (Main.ReporterMsg (Reporter.ReportScrolled scroll))
         |> List.head
         |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "page" ] Decode.string) >> Result.toMaybe)
         |> Maybe.andThen (Decode.decodeString Decode.value >> Result.toMaybe)
         |> Maybe.withDefault Encode.null
+
+
+{-| The operations on the stored reports the message makes, in order.
+-}
+reportStoreFor : Main.Model -> Main.Msg -> List Encode.Value
+reportStoreFor model msg =
+    Main.effectsOf model msg
+        |> List.concatMap
+            (\effect ->
+                case effect of
+                    Effect.StoreReports operations ->
+                        operations
+
+                    _ ->
+                        []
+            )
+
+
+{-| The upload the message makes, if any.
+-}
+reportUploadFor : Main.Model -> Main.Msg -> Maybe Api.Upload
+reportUploadFor model msg =
+    Main.effectsOf model msg
+        |> List.filterMap
+            (\effect ->
+                case effect of
+                    Effect.Upload upload _ ->
+                        Just upload.request
+
+                    _ ->
+                        Nothing
+            )
+        |> List.head
+
+
+{-| What the page makes of storage's answer about the reports.
+-}
+reportStoredMsg : Decode.Value -> Main.Msg
+reportStoredMsg =
+    Main.storageMsg
 
 
 {-| Storage after one write, done as the page's shell does it.

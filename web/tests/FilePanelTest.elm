@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Reporter
 import RichText
 import Scroll
 import Test exposing (Test, describe, test)
@@ -390,7 +391,7 @@ escape =
             \_ ->
                 opened
                     |> update (Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok (FileContent.FileShown "x"))))
-                    |> update Main.ReportOpened
+                    |> update (Main.ReporterMsg Reporter.ReportOpened)
                     |> update Main.EscapePressed
                     |> viewing
                     |> Expect.all
@@ -400,7 +401,7 @@ escape =
         , test "a second Escape then closes the file panel" <|
             \_ ->
                 opened
-                    |> update Main.ReportOpened
+                    |> update (Main.ReporterMsg Reporter.ReportOpened)
                     |> update Main.EscapePressed
                     |> update Main.EscapePressed
                     |> viewing

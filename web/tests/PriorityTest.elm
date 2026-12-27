@@ -16,6 +16,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Reporter
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -131,7 +132,7 @@ choices =
                                     , typed other.events >> saved >> Expect.equal (saved before)
 
                                     -- The saved state leaves out the report box.
-                                    , typed other.events >> .reporter >> Expect.equal Nothing
+                                    , typed other.events >> .reporter >> .reporter >> Expect.equal Nothing
                                     ]
                 )
                 [ { name = "Escape", events = [ plain "Escape" ] }
@@ -148,7 +149,7 @@ choices =
                 let
                     around : List Main.Msg
                     around =
-                        [ Main.KeyListToggled, Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Main.ReportOpened ]
+                        [ Main.KeyListToggled, Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Main.ReporterMsg Reporter.ReportOpened ]
 
                     opened : Main.Model
                     opened =
@@ -163,7 +164,7 @@ choices =
                         [ Tuple.first >> Query.count (Expect.equal 1)
                         , Tuple.second >> openChoices 0
                         , Tuple.second >> saved >> Expect.equal (saved (three |> focus "al-2" |> apply around))
-                        , Tuple.second >> .reporter >> Expect.notEqual Nothing
+                        , Tuple.second >> .reporter >> .reporter >> Expect.notEqual Nothing
                         ]
         , test "Esc outside a field closes the choices and leaves the bead open" <|
             \_ ->
@@ -356,7 +357,7 @@ startForm =
                 , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
                 , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
                 , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.KeyListToggled ] }
-                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.ReportOpened ] }
+                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.ReporterMsg Reporter.ReportOpened ] }
                 , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Main.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
                 , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
                 , { name = "Esc in the prompt with choices open is Esc", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "Escape", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }

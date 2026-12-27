@@ -1,15 +1,14 @@
-module Piece exposing (BeadTitle(..), Notifying(..), ReportLine, bar, beadTitle, feed, feedEntry, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, reportBox, reportButton, reportList, reportsButton, startBox, startButton, syncLine, tabs, threadlessKeyList, unsentReports)
+module Piece exposing (BeadTitle(..), Notifying(..), bar, beadTitle, feed, feedEntry, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, startBox, startButton, syncLine, tabs, threadlessKeyList)
 
-import Controls exposing (ShiftKey, keycap, keycapOf, onPlainEnter, plainClick, unsentLabel)
-import Html exposing (Attribute, Html, a, article, br, button, div, fieldset, h1, h2, h3, input, label, legend, nav, p, span, text, textarea)
-import Html.Attributes exposing (attribute, checked, class, disabled, href, id, multiple, name, placeholder, style, tabindex, type_, value)
-import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
+import Controls exposing (keycap, keycapOf, plainClick, unsentLabel)
+import Html exposing (Attribute, Html, a, article, br, button, div, fieldset, h1, h3, input, label, legend, nav, p, span, text, textarea)
+import Html.Attributes exposing (attribute, checked, class, disabled, href, id, name, placeholder, style, tabindex, type_, value)
+import Html.Events exposing (onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
-import Json.Decode as Decode
 import Keys
-import Outbox
+import Reporter
 import RichText
-import RichView exposing (Anchor, Links, richText, textLinks)
+import RichView exposing (Anchor, Links, richText)
 
 
 {-| What the title box holds: the title read, or why there is none.
@@ -438,7 +437,7 @@ bar config =
           else
             text ""
         , config.start
-        , reportButton { onOpen = config.onReport }
+        , Reporter.reportButton { onOpen = config.onReport }
         , config.reports
         ]
 
@@ -617,263 +616,6 @@ projectChoices first rest config =
                 Err why ->
                     [ div [ class "refused" ] [ text why ] ]
            )
-
-
-{-| The button that opens the report box.
--}
-reportButton : { onOpen : msg } -> Html msg
-reportButton config =
-    button
-        [ id "report-button"
-        , class "report-button"
-        , attribute "data-piece" "report-button"
-        , attribute "data-state" "default"
-        , onClick config.onOpen
-        ]
-        (text "Report" :: keycapOf Keys.OpenReport)
-
-
-{-| The button that opens and closes the list of reports, counting those not
-handled yet.
--}
-reportsButton : { unhandled : Int, onPress : msg } -> Html msg
-reportsButton config =
-    button
-        [ class "reports-button"
-        , attribute "data-piece" "reports-button"
-        , attribute "data-state" "default"
-        , onClick config.onPress
-        ]
-        [ text
-            (if config.unhandled == 0 then
-                "Reports"
-
-             else
-                "Reports (" ++ String.fromInt config.unhandled ++ ")"
-            )
-        ]
-
-
-{-| A report as its line in the list shows it. at is the time as shown, and
-status is the bead's state or why there is none; "" is a part not known.
--}
-type alias ReportLine =
-    { id : String
-    , at : Maybe String
-    , text : String
-    , files : List String
-    , bead : Maybe { id : String, title : String, status : String }
-    }
-
-
-{-| The list of the reports not closed: those not handled yet above those in a
-bead.
--}
-reportList : { unhandled : List ReportLine, inBead : List ReportLine, links : Links msg, onClose : msg } -> Html msg
-reportList config =
-    let
-        group : String -> String -> List ReportLine -> List (Html msg)
-        group state heading lines =
-            if List.isEmpty lines then
-                []
-
-            else
-                [ div [ attribute "data-part" "group", attribute "data-state" state ]
-                    (h2 [ attribute "data-part" "heading" ] [ text (heading ++ " (" ++ String.fromInt (List.length lines) ++ ")") ]
-                        :: List.map (reportLine config.links) lines
-                    )
-                ]
-
-        groups : List (Html msg)
-        groups =
-            group "unhandled" "Not handled yet" config.unhandled
-                ++ group "in-bead" "In a bead" config.inBead
-    in
-    div
-        [ class "report-list"
-        , attribute "data-piece" "reports-list"
-        , attribute "data-state" "default"
-        ]
-        (button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
-            :: (if List.isEmpty groups then
-                    [ p [] [ text "No open reports" ] ]
-
-                else
-                    groups
-               )
-        )
-
-
-reportLine : Links msg -> ReportLine -> Html msg
-reportLine links line =
-    let
-        part : String -> List (Html msg) -> Html msg
-        part name =
-            span [ attribute "data-part" name ]
-
-        known : String -> String -> Maybe (Html msg)
-        known name words =
-            if words == "" then
-                Nothing
-
-            else
-                Just (part name [ text words ])
-
-        said : Html msg
-        said =
-            if line.text /= "" then
-                div [ attribute "data-part" "text" ] [ text line.text ]
-
-            else if not (List.isEmpty line.files) then
-                div [ attribute "data-part" "files" ] [ text (String.join ", " line.files) ]
-
-            else
-                div [ attribute "data-part" "lost" ] [ text "its text is no longer in docket's log files" ]
-
-        beadParts : List (Html msg)
-        beadParts =
-            case line.bead of
-                Just bead ->
-                    [ div []
-                        (List.filterMap identity
-                            [ Just (part "bead" (textLinks links bead.id))
-                            , known "title" bead.title
-                            , known "status" bead.status
-                            ]
-                        )
-                    ]
-
-                Nothing ->
-                    []
-    in
-    div [ attribute "data-part" "report" ]
-        (div []
-            (List.filterMap identity
-                [ Just (part "id" [ text line.id ])
-                , Maybe.map (\at -> part "at" [ text at ]) line.at
-                ]
-            )
-            :: said
-            :: beadParts
-        )
-
-
-{-| The report box: a text area, a drop area over a file input with the chosen
-file names, File, Cancel and what is unsent. Enter submits, as onPlainEnter has it.
--}
-reportBox :
-    { text : String
-    , files : List String
-    , unsent : Html msg
-    , onType : String -> msg
-    , onFiles : List Outbox.Attachment -> msg
-    , onDragOver : msg
-    , onSubmit : msg
-    , onCancel : msg
-    , shift : Maybe (ShiftKey msg)
-    }
-    -> Html msg
-reportBox config =
-    div
-        [ id "report-box"
-        , class "report-box"
-        , attribute "data-piece" "report-box"
-        , attribute "data-state" (reportBoxState config.text)
-        ]
-        [ textarea
-            ([ id "report-text"
-             , attribute "data-part" "text"
-             , value config.text
-             , onInput config.onType
-             ]
-                ++ onPlainEnter config.shift config.onSubmit
-            )
-            []
-        , label
-            [ attribute "data-part" "dropzone"
-            , preventDefaultOn "dragover" (Decode.succeed ( config.onDragOver, True ))
-            , preventDefaultOn "drop" (Decode.map (\files -> ( config.onFiles files, True )) (Decode.at [ "dataTransfer", "files" ] (Decode.list attachmentDecoder)))
-            ]
-            [ input
-                ([ id "report-files"
-                 , attribute "data-part" "files"
-                 , type_ "file"
-                 , multiple True
-                 , on "change" (Decode.map config.onFiles (Decode.at [ "target", "files" ] (Decode.list attachmentDecoder)))
-                 ]
-                    -- Emptying the input lets the same file be chosen again.
-                    ++ (if List.isEmpty config.files then
-                            [ value "" ]
-
-                        else
-                            []
-                       )
-                )
-                []
-            , text "Drop files here, or click to choose"
-            ]
-        , div [] (List.map (\name -> div [] [ text name ]) config.files)
-        , button [ id "report-send", attribute "data-part" "file", onClick config.onSubmit ] [ text "File" ]
-        , button [ id "report-cancel", attribute "data-part" "cancel", onClick config.onCancel ] [ text "Cancel" ]
-        , config.unsent
-        ]
-
-
-attachmentDecoder : Decode.Decoder Outbox.Attachment
-attachmentDecoder =
-    Decode.map2 Outbox.Attachment (Decode.field "name" Decode.string) Decode.value
-
-
-{-| The list of reports filed and not yet confirmed, oldest first; one with
-actions was refused and can be put back, unless the box holds something, or
-discarded.
--}
-unsentReports : List { name : String, state : String, actions : Maybe { boxHolds : Bool, onPutBack : msg, onDiscard : msg } } -> Html msg
-unsentReports reports =
-    div
-        [ class "unsent-reports"
-        , attribute "data-piece" "unsent-reports"
-        , attribute "data-state" "default"
-        ]
-        (div [ attribute "data-part" "title" ] [ text "Not sent yet" ]
-            :: List.map unsentReport reports
-        )
-
-
-unsentReport : { name : String, state : String, actions : Maybe { boxHolds : Bool, onPutBack : msg, onDiscard : msg } } -> Html msg
-unsentReport report =
-    div
-        (attribute "data-part" "report"
-            :: (case report.actions of
-                    Just _ ->
-                        [ class "refused" ]
-
-                    Nothing ->
-                        []
-               )
-        )
-        ([ div [ attribute "data-part" "text" ] [ text report.name ]
-         , div [ attribute "data-part" "state" ] [ text report.state ]
-         ]
-            ++ (case report.actions of
-                    Just actions ->
-                        [ button [ attribute "data-part" "put-back", disabled actions.boxHolds, onClick actions.onPutBack ] [ text "Put back" ]
-                        , button [ attribute "data-part" "discard", onClick actions.onDiscard ] [ text "Discard" ]
-                        ]
-
-                    Nothing ->
-                        []
-               )
-        )
-
-
-reportBoxState : String -> String
-reportBoxState text_ =
-    if text_ /= "" then
-        "with text"
-
-    else
-        "empty"
 
 
 {-| The line at the bottom of the window about the changes on their way to docket

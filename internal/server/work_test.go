@@ -90,12 +90,12 @@ func startClocked(t *testing.T, clk *testClock, sessions string, stderr io.Write
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(fl, clk, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
+		server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return srv, fl

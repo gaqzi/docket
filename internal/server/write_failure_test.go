@@ -38,12 +38,12 @@ func startDeaf(t *testing.T, stderr *closedStderr, sessions string, git server.G
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, git, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
+		server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
@@ -101,7 +101,7 @@ func openFileOfAStoppedSession(t *testing.T, stderr *closedStderr) reply {
 	t.Helper()
 	e := startDeaf(t, stderr, "", pathGit)
 	e.post("s1", "story-1", "Which port?")
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://"+e.srv.Listener.Addr().String()+filesURL("s1", "cart.go"), nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://"+ownAddress(e.srv)+filesURL("s1", "cart.go"), nil)
 	req.Header.Set("Docket-Page", "p1")
 	got := httptest.NewRecorder()
 	e.srv.Config.Handler.ServeHTTP(deadlineRefused{got}, req)
@@ -251,7 +251,7 @@ func TestServer_ignores_a_failed_write_of_a_response(t *testing.T) {
 			shop := f.project("shop")
 			f.put(shop, "web/cart.go", cartText)
 			f.ask("s1", shop)
-			req := httptest.NewRequestWithContext(t.Context(), tt.method, "http://"+f.srv.Listener.Addr().String()+tt.path, strings.NewReader(tt.body))
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, "http://"+ownAddress(f.srv)+tt.path, strings.NewReader(tt.body))
 			req.Header.Set("Docket-Page", "p1")
 			req.Header.Set("Content-Type", "application/json")
 			got := &hungUp{header: http.Header{}}

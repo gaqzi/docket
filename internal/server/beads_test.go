@@ -208,16 +208,16 @@ func serveBeadWith(t *testing.T, root, sessions string, stderr io.Writer, limit 
 	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, noRex, http.DefaultClient,
-		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr)}, opts...)...)
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithSessionsDir(sessions), server.WithStderr(stderr)}, opts...)...)
 	require.NoError(t, err, "expected the server to start")
 	var handler http.Handler = h
 	for _, w := range wrap {
 		handler = w(handler)
 	}
 	srv.Config.Handler = handler
-	srv.Start()
+	startServer(srv)
 	stop := sync.OnceFunc(h.Close)
 	t.Cleanup(stop)
 	t.Cleanup(srv.Close)

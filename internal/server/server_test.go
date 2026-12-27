@@ -86,7 +86,7 @@ type env struct {
 	// clock is the server's clock, set by start and its variants.
 	clock *testClock
 	// stop closes the server, for the tests of Close; only startNotifying,
-	// startHung, startFilesPrepared and serveBead set it.
+	// startHung, startFilesOn and serveBead set it.
 	stop func()
 	// stopping tells the server it is stopping; only startWithStderr,
 	// startNotifying, startFilesWrapped and serveBead set it.
@@ -98,8 +98,54 @@ func start(t *testing.T, path string) *env {
 	return startAllowing(t, path)
 }
 
+// testAddress is the host:port an in-memory server is given as its own. It
+// listens nowhere: the server's client sends every request to it.
+const testAddress = "127.0.0.1:41000"
+
+// ownAddress is the host:port docket is told it listens on: srv's listener's,
+// or testAddress for an in-memory server.
+func ownAddress(srv *httptest.Server) string {
+	if srv.Listener != nil {
+		return srv.Listener.Addr().String()
+	}
+	return testAddress
+}
+
+// startServer starts srv, in memory when it has no listener, and leaves its URL
+// naming ownAddress.
+func startServer(srv *httptest.Server) {
+	if srv.Listener != nil {
+		srv.Start()
+		return
+	}
+	srv.Client()
+	srv.URL = "http://" + testAddress
+}
+
+// ownTransport is a copy of the transport of srv's client, which reaches srv,
+// for a test that needs connections of its own.
+func ownTransport(t *testing.T, srv *httptest.Server) *http.Transport {
+	t.Helper()
+	transport, ok := srv.Client().Transport.(*http.Transport)
+	require.True(t, ok, "expected the server's client to have an http.Transport")
+	return transport.Clone()
+}
+
+// noCleanup is a testing.TB that drops the cleanups registered with it.
+type noCleanup struct{ testing.TB }
+
+func (noCleanup) Cleanup(func()) {}
+
+// newServerClosedByTest is an in-memory server that the test closes itself, with
+// closePromptly. httptest's own cleanup would close it again after that had
+// given up on a stuck server, and hang the test.
+func newServerClosedByTest(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewTestServer(noCleanup{t}, nil)
+}
+
 // startAllowing starts a server that also allows each of the extra host:port
-// addresses as Host, beside its own listener.
+// addresses as Host, beside its own.
 func startAllowing(t *testing.T, path string, extra ...string) *env {
 	t.Helper()
 	return startWithStderr(t, path, nil, extra...)
@@ -112,13 +158,13 @@ func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...strin
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	clk := &testClock{}
 	h, err := server.New(fl, clk, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses(append([]string{srv.Listener.Addr().String()}, extra...)), server.WithStderr(stderr))
+		server.WithBuild(reportBuild), server.WithAddresses(append([]string{ownAddress(srv)}, extra...)), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv, clock: clk, stopping: h.Stopping}
@@ -150,8 +196,10 @@ type request struct {
 }
 
 // tryExec is exec for a goroutine: it returns the failure and asserts nothing.
+// The test's context ends a request that a wait left behind: in memory, one
+// that dials a closed server is never answered.
 func (e *env) tryExec(r request) (reply, error) {
-	req, err := http.NewRequest(r.method, e.srv.URL+r.path, strings.NewReader(r.body))
+	req, err := http.NewRequestWithContext(e.t.Context(), r.method, e.srv.URL+r.path, strings.NewReader(r.body))
 	if err != nil {
 		return reply{}, err
 	}
@@ -180,7 +228,7 @@ func (e *env) exec(r request) reply {
 	return got
 }
 
-// port is the port the server listens on.
+// port is the port of the server's own address (ownAddress).
 func (e *env) port() string {
 	e.t.Helper()
 	u, err := url.Parse(e.srv.URL)
@@ -1260,12 +1308,12 @@ func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *
 	dir := t.TempDir()
 	l, err := log.Open(filepath.Join(dir, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient,
-		server.WithAddresses([]string{srv.Listener.Addr().String()}))
+		server.WithAddresses([]string{ownAddress(srv)}))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	e := &env{t: t, srv: srv}
@@ -1506,7 +1554,7 @@ func originHeaders(origin string) map[string]string {
 func TestServer_accepts_a_post_whose_origin_is_its_own_address_or_localhost_or_absent(t *testing.T) {
 	t.Parallel()
 	origins := map[string]func(*env) string{
-		"its own address": func(e *env) string { return "http://" + e.srv.Listener.Addr().String() },
+		"its own address": func(e *env) string { return "http://" + ownAddress(e.srv) },
 		"localhost":       func(e *env) string { return "http://localhost:" + e.port() },
 		"no origin":       func(*env) string { return "" },
 	}
@@ -2219,7 +2267,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := newServerClosedByTest(t)
 	type started struct {
 		h   *server.Server
 		err error
@@ -2227,7 +2275,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	done := make(chan started, 1)
 	var group sync.WaitGroup
 	group.Go(func() {
-		h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}))
+		h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}))
 		done <- started{h, err}
 	})
 	select {
@@ -2239,7 +2287,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	case <-time.After(limit):
 		require.FailNow(t, fmt.Sprintf("expected the server to start within %v on the log, but it was still replaying it", limit))
 	}
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(func() { closePromptly(t, srv, limit) })
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
 }

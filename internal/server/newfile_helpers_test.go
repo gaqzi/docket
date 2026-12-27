@@ -47,12 +47,12 @@ func startDaily(t *testing.T, path string, clk *testClock, opts ...server.Option
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(fl, clk, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient,
-		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), daily(path)}, opts...)...)
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), daily(path)}, opts...)...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv, clock: clk, stopping: h.Stopping}

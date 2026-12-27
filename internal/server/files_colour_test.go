@@ -63,7 +63,8 @@ func (f *fileEnv) openAccepting(session, path, accept string) wireReply {
 	if accept != "" {
 		req.Header.Set("Accept-Encoding", accept)
 	}
-	transport := &http.Transport{DisableCompression: true}
+	transport := ownTransport(f.t, f.srv)
+	transport.DisableCompression = true
 	defer transport.CloseIdleConnections()
 	res, err := transport.RoundTrip(req)
 	require.NoError(f.t, err, "expected %s to be answered", path)
@@ -221,7 +222,7 @@ func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testi
 func TestFiles_a_go_file_that_takes_over_the_servers_colour_limit_is_answered_plain(t *testing.T) {
 	t.Parallel()
 	text := callsText(500, 163)
-	f := startFilesPrepared(t, 5*time.Second, nil, nil, server.WithColourLimit(time.Nanosecond))
+	f := startFilesOn(t, httptest.NewTestServer(t, nil), 5*time.Second, nil, server.WithColourLimit(time.Nanosecond))
 	shop := f.project("shop")
 	f.put(shop, "web/cart.go", text)
 	f.ask("s1", shop)
@@ -279,22 +280,20 @@ func busyGoText() string {
 
 // smallBuffers shrinks the send buffer of each connection the server takes, so
 // that a reply does not fit in the kernel's buffers.
-func smallBuffers(t *testing.T) func(*httptest.Server) {
+func smallBuffers(t *testing.T, srv *httptest.Server) {
 	t.Helper()
 
-	return func(srv *httptest.Server) {
-		srv.Config.ConnState = func(c net.Conn, state http.ConnState) {
-			if state != http.StateNew {
-				return
-			}
-			conn, ok := c.(*net.TCPConn)
-			if !ok {
-				t.Errorf("expected a TCP connection, got %T", c)
-				return
-			}
-			if err := conn.SetWriteBuffer(4 << 10); err != nil {
-				t.Errorf("expected to shrink the send buffer: %v", err)
-			}
+	srv.Config.ConnState = func(c net.Conn, state http.ConnState) {
+		if state != http.StateNew {
+			return
+		}
+		conn, ok := c.(*net.TCPConn)
+		if !ok {
+			t.Errorf("expected a TCP connection, got %T", c)
+			return
+		}
+		if err := conn.SetWriteBuffer(4 << 10); err != nil {
+			t.Errorf("expected to shrink the send buffer: %v", err)
 		}
 	}
 }
@@ -349,7 +348,13 @@ func (f *fileEnv) readSlowly(session, path string, bytesPerSecond int) string {
 func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *testing.T) {
 	t.Parallel()
 	text := busyGoText()
-	f := startFilesPrepared(t, 5*time.Second, nil, smallBuffers(t))
+	// A real port: in memory the connection's buffer has no limit by default, so
+	// a reply of any size is written at once. A socket's small buffers make the
+	// server wait for a slow client, so that a reply sent too large would miss
+	// the write deadline.
+	srv := httptest.NewUnstartedServer(nil)
+	smallBuffers(t, srv)
+	f := startFilesOn(t, srv, 5*time.Second, nil)
 	shop := f.project("shop")
 	f.put(shop, "web/total.go", text)
 	f.ask("s1", shop)

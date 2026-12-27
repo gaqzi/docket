@@ -36,12 +36,12 @@ func startOnLogClocked(t *testing.T, clk *testClock, logPath, sessions string) (
 	t.Helper()
 	l, err := log.Open(logPath, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(l, clk, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions))
+		server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithSessionsDir(sessions))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return srv, l

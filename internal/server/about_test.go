@@ -50,13 +50,13 @@ func (e *aboutEnv) serve() {
 	e.log = &failingLog{Log: l}
 	e.clock = &testClock{}
 	e.reports = filepath.Join(filepath.Dir(e.path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(e.t, nil)
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, pathBd, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}),
+		server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}),
 		server.WithSessionsDir(e.sessions), server.WithStderr(e.stderr))
 	require.NoError(e.t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	e.srv = srv
 	e.t.Cleanup(h.Close)
 	e.t.Cleanup(srv.Close)

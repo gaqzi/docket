@@ -27,12 +27,12 @@ func startAtCommit(t *testing.T, path, commit string) *env {
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(commit), server.WithAddresses([]string{srv.Listener.Addr().String()}))
+		server.WithBuild(commit), server.WithAddresses([]string{ownAddress(srv)}))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}

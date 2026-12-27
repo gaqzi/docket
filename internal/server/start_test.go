@@ -144,7 +144,7 @@ func (e *rexEnv) serve() {
 		e.t.Fatal(err)
 	}
 	e.log = &failingLog{Log: l}
-	e.srv = httptest.NewUnstartedServer(nil)
+	e.srv = httptest.NewTestServer(e.t, nil)
 	e.clock = &testClock{}
 	bd, err := filepath.Abs(filepath.Join("testdata", "no-bd"))
 	if err != nil {
@@ -155,14 +155,14 @@ func (e *rexEnv) serve() {
 		run = e.setup.bd
 	}
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, run, pathGit, e.setup.rex, http.DefaultClient,
-		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(e.srv)}),
 			server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr), server.WithSessionsDir(e.setup.sessions)}, e.setup.opts...)...)
 	if err != nil {
 		e.t.Fatalf("expected the server to start: %v", err)
 	}
 	e.docket = h
 	e.srv.Config.Handler = h
-	e.srv.Start()
+	startServer(e.srv)
 	e.stop, e.stopping = sync.OnceFunc(h.Close), h.Stopping
 	e.t.Cleanup(e.stop)
 	e.t.Cleanup(e.srv.Close)
@@ -713,8 +713,10 @@ type stalledStart struct {
 // the server is reading the body.
 func (e *rexEnv) stallStart(change string) stalledStart {
 	e.t.Helper()
-	address := e.srv.Listener.Addr().String()
-	conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+	address := ownAddress(e.srv)
+	ctx, cancel := context.WithTimeout(e.t.Context(), 5*time.Second)
+	defer cancel()
+	conn, err := ownTransport(e.t, e.srv).DialContext(ctx, "tcp", address)
 	if err != nil {
 		e.t.Fatal(err)
 	}

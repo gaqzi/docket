@@ -171,12 +171,12 @@ func startHungWithLimit(t *testing.T, script string, projects int, limit time.Du
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
-	srv := httptest.NewUnstartedServer(nil)
+	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: limit}, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithStderr(stderr))
+		server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	stop := sync.OnceFunc(h.Close)
 	t.Cleanup(stop)
 	t.Cleanup(srv.Close)

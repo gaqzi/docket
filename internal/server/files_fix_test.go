@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,7 +60,12 @@ func TestFiles_a_tracked_file_in_a_merge_conflict_is_shown(t *testing.T) {
 
 func TestFiles_clients_that_never_read_their_answers_do_not_hold_the_read_slots_for_long(t *testing.T) {
 	t.Parallel()
-	f := startFiles(t)
+	// A real port: in memory the connection's buffer has no limit by default, so
+	// the whole reply is written at once and the slot is freed although the client
+	// never reads. A socket's small buffers make the server wait until the write
+	// deadline.
+	srv := httptest.NewUnstartedServer(nil)
+	f := startFilesOn(t, srv, 5*time.Second, nil)
 	shop := f.project("shop")
 	f.put(shop, "logs/big.log", strings.Repeat("<", 1048576))
 	f.put(shop, "web/cart.go", cartText)

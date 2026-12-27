@@ -87,12 +87,13 @@ func startFilesWithTimeout(t *testing.T, timeout time.Duration) *fileEnv {
 // startFilesWrapped starts the server behind wrap, when it is not nil.
 func startFilesWrapped(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler) *fileEnv {
 	t.Helper()
-	return startFilesPrepared(t, timeout, wrap, nil)
+	return startFilesOn(t, httptest.NewTestServer(t, nil), timeout, wrap)
 }
 
-// startFilesPrepared is startFilesWrapped, with prepare, when it is not nil,
-// run on the server before it starts, and more options given after its own.
-func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler, prepare func(*httptest.Server), more ...server.Option) *fileEnv {
+// startFilesOn is startFilesWrapped on srv, which is not started yet: an
+// in-memory server, or one with a real port. More options are given after its
+// own.
+func startFilesOn(t *testing.T, srv *httptest.Server, timeout time.Duration, wrap func(http.Handler) http.Handler, more ...server.Option) *fileEnv {
 	t.Helper()
 	realGit, err := exec.LookPath("git")
 	require.NoError(t, err, "expected git to be on the path")
@@ -109,19 +110,15 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
-	srv := httptest.NewUnstartedServer(nil)
 	clk := &testClock{}
 	h, err := server.New(fl, clk, docketURL, filepath.Join(root, "reports"), pathBd, server.Git{Path: git, Limit: timeout}, noRex, http.DefaultClient,
-		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr), server.WithColourLimit(colourLimit)}, more...)...)
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithSessionsDir(sessions), server.WithStderr(stderr), server.WithColourLimit(colourLimit)}, more...)...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	if wrap != nil {
 		srv.Config.Handler = wrap(h)
 	}
-	if prepare != nil {
-		prepare(srv)
-	}
-	srv.Start()
+	startServer(srv)
 	stop := sync.OnceFunc(h.Close)
 	t.Cleanup(stop)
 	t.Cleanup(srv.Close)
@@ -271,7 +268,7 @@ func statusesOf(reads []<-chan int) []int {
 // when no answer comes within d.
 func (f *fileEnv) openWithin(d time.Duration, session, path, about string) reply {
 	f.t.Helper()
-	client := &http.Client{Timeout: d}
+	client := &http.Client{Timeout: d, Transport: f.srv.Client().Transport}
 	req, err := http.NewRequest("GET", f.srv.URL+filesURL(session, path), nil)
 	require.NoError(f.t, err, "expected the request to be made")
 	req.Header.Set("Docket-Page", "p1")

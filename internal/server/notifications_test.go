@@ -195,10 +195,10 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*noti
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
-	srv := httptest.NewUnstartedServer(nil)
+	srv := newServerClosedByTest(t)
 	setup := notifySetup{push: p.srv.Client(), clock: &testClock{}, opts: []server.Option{
 		server.WithBuild(reportBuild),
-		server.WithAddresses([]string{srv.Listener.Addr().String(), notifyHost + ":4747", otherHost + ":4747"}),
+		server.WithAddresses([]string{ownAddress(srv), notifyHost + ":4747", otherHost + ":4747"}),
 		server.WithHosts([]string{notifyHost}),
 	}}
 	for _, change := range set {
@@ -207,7 +207,7 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*noti
 	h, err := server.New(fl, setup.clock, docketURL, reports, pathBd, pathGit, noRex, setup.push, setup.opts...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
-	srv.Start()
+	startServer(srv)
 	stop := sync.OnceFunc(h.Close)
 	t.Cleanup(stop)
 	t.Cleanup(func() { closePromptly(t, srv, promptly) })

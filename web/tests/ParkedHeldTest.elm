@@ -16,6 +16,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Press
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -46,43 +47,43 @@ whatAPressHolds =
                     \_ ->
                         modelAfter row.msgs
                             |> Expect.all
-                                ((Main.pressesHeard >> .release >> Expect.equal row.release)
+                                ((TestPage.pressesHeard >> .release >> Expect.equal row.release)
                                     :: List.map (\card -> cardIn card >> isInFull) row.full
                                     ++ List.map (\card -> cardIn card >> isFolded) row.folded
                                 )
             )
             [ { name = "the focused parked card"
-              , msgs = [ Main.CardFocused "c5", Main.PressStarted, Main.CardFocused "c3" ]
+              , msgs = [ Main.CardFocused "c5", Main.PressMsg Press.PressStarted, Main.CardFocused "c3" ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c6" ]
               }
             , { name = "not a focused open card"
-              , msgs = [ Main.CardFocused "c3", Main.PressStarted, changed [ parked "c3" ], Main.CardFocused "c2" ]
+              , msgs = [ Main.CardFocused "c3", Main.PressMsg Press.PressStarted, changed [ parked "c3" ], Main.CardFocused "c2" ]
               , release = False
               , full = []
               , folded = [ "c3", "c5", "c6" ]
               }
             , { name = "none when nothing is focused"
-              , msgs = [ Main.PressStarted ]
+              , msgs = [ Main.PressMsg Press.PressStarted ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "not a card just parked, folded already"
-              , msgs = [ Main.LaterPressed "c1", Main.PressStarted, parkLanded 1, changed [ parked "c1" ], Main.CardFocused "c3" ]
+              , msgs = [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted, parkLanded 1, changed [ parked "c1" ], Main.CardFocused "c3" ]
               , release = True
               , full = []
               , folded = [ "c1", "c5", "c6" ]
               }
             , { name = "the focused parked card beside one just parked"
-              , msgs = [ Main.LaterPressed "c1", Main.CardFocused "c5", Main.PressStarted, Main.CardFocused "c3" ]
+              , msgs = [ Main.LaterPressed "c1", Main.CardFocused "c5", Main.PressMsg Press.PressStarted, Main.CardFocused "c3" ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c1", "c6" ]
               }
             , { name = "none once the press ends"
-              , msgs = [ Main.LaterPressed "c1", Main.CardFocused "c5", Main.PressStarted, Main.CardFocused "c3", Main.PressEnded ]
+              , msgs = [ Main.LaterPressed "c1", Main.CardFocused "c5", Main.PressMsg Press.PressStarted, Main.CardFocused "c3", Main.PressMsg Press.PressEnded ]
               , release = False
               , full = []
               , folded = [ "c1", "c5", "c6" ]
@@ -112,18 +113,18 @@ heldCards =
                     |> Query.has [ attribute (Html.Attributes.attribute "data-part" "unsent") ]
         , test "the line goes when that press ends" <|
             \_ ->
-                cardIn "c1" (modelAfter (parkLandsMidPress ++ [ Main.PressEnded ]))
+                cardIn "c1" (modelAfter (parkLandsMidPress ++ [ Main.PressMsg Press.PressEnded ]))
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "unsent") ]
         , test "a refusal that arrives during a press shows when it ends" <|
             \_ ->
                 let
                     refusedMidPress : List Main.Msg
                     refusedMidPress =
-                        [ Main.LaterPressed "c1", Main.PressStarted, TestPage.replyRefused "page-1:1" "thread c1 was withdrawn" ]
+                        [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted, TestPage.replyRefused "page-1:1" "thread c1 was withdrawn" ]
                 in
                 Expect.all
                     [ \_ -> cardIn "c1" (modelAfter refusedMidPress) |> Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "refused") ]
-                    , \_ -> cardIn "c1" (modelAfter (refusedMidPress ++ [ Main.PressEnded ])) |> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
+                    , \_ -> cardIn "c1" (modelAfter (refusedMidPress ++ [ Main.PressMsg Press.PressEnded ])) |> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
                     ]
                     ()
         , test "a refusal already shown stays through a press" <|
@@ -132,17 +133,17 @@ heldCards =
                     [ Main.LaterPressed "c1"
                     , TestPage.replyRefused "page-1:1" "thread c1 was withdrawn"
                     , Main.LaterPressed "c2"
-                    , Main.PressStarted
+                    , Main.PressMsg Press.PressStarted
                     ]
                     |> Expect.all
-                        [ Main.pressesHeard >> .release >> Expect.equal True
+                        [ TestPage.pressesHeard >> .release >> Expect.equal True
                         , cardIn "c1" >> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
                         ]
         , test "a card being sent keeps its options disabled through a press" <|
             \_ ->
-                modelAfter [ Main.AnswerPressed "c1" "8080", Main.SendPressed "orm-post", Main.PressStarted ]
+                modelAfter [ Main.AnswerPressed "c1" "8080", Main.SendPressed "orm-post", Main.PressMsg Press.PressStarted ]
                     |> Expect.all
-                        [ Main.pressesHeard >> .release >> Expect.equal True
+                        [ TestPage.pressesHeard >> .release >> Expect.equal True
                         , cardIn "c1"
                             >> Query.find [ class "options" ]
                             >> Query.findAll [ tag "button" ]
@@ -153,7 +154,7 @@ heldCards =
                         ]
         , test "both ends of a press are listed in a report" <|
             \_ ->
-                modelAfter [ Main.PressStarted, Main.PressEnded ]
+                modelAfter [ Main.PressMsg Press.PressStarted, Main.PressMsg Press.PressEnded ]
                     |> Main.messages
                     |> List.reverse
                     |> List.take 2
@@ -227,7 +228,7 @@ listening =
                 test row.name <|
                     \_ ->
                         modelAfter row.msgs
-                            |> Main.pressesHeard
+                            |> TestPage.pressesHeard
                             |> Expect.equal { start = row.start, release = row.release }
             )
             [ { name = "nothing on a fresh board", msgs = [], start = False, release = False }
@@ -239,8 +240,8 @@ listening =
             , { name = "a press while a parked card's answer is on its way", msgs = answering, start = True, release = False }
             , { name = "no press once that answer has landed", msgs = answering ++ [ parkLanded 1, changed [ answered "c5" ] ], start = False, release = False }
             , { name = "the release while a card is held", msgs = pressedAway, start = False, release = True }
-            , { name = "no release once the press has ended", msgs = pressedAway ++ [ Main.PressEnded ], start = False, release = False }
-            , { name = "no release after a press that held nothing", msgs = [ Main.CardFocused "c3", Main.PressStarted ], start = False, release = False }
+            , { name = "no release once the press has ended", msgs = pressedAway ++ [ Main.PressMsg Press.PressEnded ], start = False, release = False }
+            , { name = "no release after a press that held nothing", msgs = [ Main.CardFocused "c3", Main.PressMsg Press.PressStarted ], start = False, release = False }
             ]
         )
 
@@ -250,23 +251,23 @@ events =
     describe "which mouse events count"
         [ test "a press of the primary button starts a hold" <|
             \_ ->
-                Decode.decodeValue Main.pressDecoder (mouse "button" 0)
-                    |> Expect.equal (Ok Main.PressStarted)
+                Decode.decodeValue Press.pressDecoder (mouse "button" 0)
+                    |> Expect.equal (Ok Press.PressStarted)
         , test "a press of the middle button holds nothing" <|
             \_ ->
-                Decode.decodeValue Main.pressDecoder (mouse "button" 1)
+                Decode.decodeValue Press.pressDecoder (mouse "button" 1)
                     |> Expect.err
         , test "a press of the right button holds nothing" <|
             \_ ->
-                Decode.decodeValue Main.pressDecoder (mouse "button" 2)
+                Decode.decodeValue Press.pressDecoder (mouse "button" 2)
                     |> Expect.err
         , test "a move with no button down ends a hold" <|
             \_ ->
-                Decode.decodeValue Main.strayMoveDecoder (mouse "buttons" 0)
-                    |> Expect.equal (Ok Main.PressEnded)
+                Decode.decodeValue Press.strayMoveDecoder (mouse "buttons" 0)
+                    |> Expect.equal (Ok Press.PressEnded)
         , test "a move with the primary button down ends nothing" <|
             \_ ->
-                Decode.decodeValue Main.strayMoveDecoder (mouse "buttons" 1)
+                Decode.decodeValue Press.strayMoveDecoder (mouse "buttons" 1)
                     |> Expect.err
         ]
 
@@ -284,7 +285,7 @@ snapshots =
                             , Main.TypedUsed "c2"
                             , Main.LaterPressed "c1"
                             , Main.CardFocused "c5"
-                            , Main.PressStarted
+                            , Main.PressMsg Press.PressStarted
                             ]
                 in
                 model
@@ -301,7 +302,7 @@ snapshots =
                     |> Expect.equal (Ok [])
         , test "saved before presses were recorded reads none" <|
             \_ ->
-                modelAfter [ Main.CardFocused "c5", Main.PressStarted ]
+                modelAfter [ Main.CardFocused "c5", Main.PressMsg Press.PressStarted ]
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> key /= "pressed") >> Encode.object)
@@ -320,7 +321,7 @@ keysEndAPress =
                     \_ ->
                         modelAfter (pressedAway ++ row.msgs)
                             |> Expect.all
-                                ((Main.pressesHeard >> .release >> Expect.equal row.release)
+                                ((TestPage.pressesHeard >> .release >> Expect.equal row.release)
                                     :: List.map (\card -> cardIn card >> isInFull) row.full
                                     ++ List.map (\card -> cardIn card >> isFolded) row.folded
                                 )
@@ -399,14 +400,14 @@ keysEndAPress =
 -}
 pressedAway : List Main.Msg
 pressedAway =
-    [ Main.CardFocused "c5", Main.PressStarted, Main.CardFocused "c3" ]
+    [ Main.CardFocused "c5", Main.PressMsg Press.PressStarted, Main.CardFocused "c3" ]
 
 
 {-| c1 is parked, and the park lands while the mouse is down.
 -}
 parkLandsMidPress : List Main.Msg
 parkLandsMidPress =
-    [ Main.LaterPressed "c1", Main.PressStarted, parkLanded 1, changed [ parked "c1" ] ]
+    [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted, parkLanded 1, changed [ parked "c1" ] ]
 
 
 {-| The reply that takes the page's change of that number.

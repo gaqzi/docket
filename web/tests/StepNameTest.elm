@@ -14,6 +14,7 @@ import LastMessages
 import Main
 import Outbox
 import Panels
+import Press
 import Removing
 import Rename
 import Reporter
@@ -124,8 +125,8 @@ suite =
                 , ( Main.LostThreadEscapable "c1", "LostThreadEscapable" )
                 , ( Main.LostThreadClosed, "LostThreadClosed" )
                 , ( Main.ReporterMsg Reporter.ReportDraggedOver, "ReportDraggedOver" )
-                , ( Main.PressStarted, "PressStarted" )
-                , ( Main.PressEnded, "PressEnded" )
+                , ( Main.PressMsg Press.PressStarted, "PressStarted" )
+                , ( Main.PressMsg Press.PressEnded, "PressEnded" )
                 , ( Main.NotifyPressed, "NotifyPressed" )
                 , ( Main.SchedulerPressed True, "SchedulerPressed" )
                 , ( Main.PushFound Nothing, "PushFound" )

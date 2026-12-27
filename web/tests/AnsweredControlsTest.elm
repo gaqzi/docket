@@ -17,6 +17,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Press
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -169,7 +170,7 @@ undoMidPress =
                     |> Expect.all [ hasState "open", hasNoControls "c1", Query.has [ dataPart "unsent" ] ]
         , test "it shows them, without the line, once the press ends" <|
             \_ ->
-                cardIn "c1" (modelAfter (undoing ++ undoLands ++ [ Main.PressEnded ]))
+                cardIn "c1" (modelAfter (undoing ++ undoLands ++ [ Main.PressMsg Press.PressEnded ]))
                     |> Expect.all [ hasControls "c1", Query.hasNot [ dataPart "unsent" ] ]
         ]
 
@@ -183,7 +184,7 @@ answeredElsewhere =
                     |> Expect.all [ hasState "answered, picked", hasControls "c3" ]
         , test "they go when the press ends" <|
             \_ ->
-                cardIn "c3" (modelAfter (answeredElsewhereMidPress ++ [ Main.PressEnded ]))
+                cardIn "c3" (modelAfter (answeredElsewhereMidPress ++ [ Main.PressMsg Press.PressEnded ]))
                     |> hasNoControls "c3"
         ]
 
@@ -195,7 +196,7 @@ typedChip =
             (\row ->
                 test (row.name ++ ": the chip shows at once, and stays through a press the answer lands in") <|
                     \_ ->
-                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" "maybe" ] ]))
+                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressMsg Press.PressStarted, landed 1, changed [ answered "c2" "maybe" ] ]))
                             |> Query.find [ class "chip-typed" ]
                             |> Query.has [ text "maybe ✓" ]
             )
@@ -211,7 +212,7 @@ typedChip =
                                 ]
                , test "that chip goes once the press ends" <|
                     \_ ->
-                        cardIn "c1" (modelAfter (typedToPickedMidPress ++ [ Main.PressEnded ]))
+                        cardIn "c1" (modelAfter (typedToPickedMidPress ++ [ Main.PressMsg Press.PressEnded ]))
                             |> Query.hasNot [ class "chip-typed" ]
                ]
         )
@@ -231,11 +232,11 @@ heldAsDrawn =
                         ]
         , test "loses them when the press ends" <|
             \_ ->
-                cardIn "c1" (modelAfter (pressedAway ++ [ Main.PressEnded ]))
+                cardIn "c1" (modelAfter (pressedAway ++ [ Main.PressMsg Press.PressEnded ]))
                     |> hasNoControls "c1"
         , test "gives none to another answered card the press focuses" <|
             \_ ->
-                cardIn "c4" (modelAfter [ Main.CardFocused "c1", Main.PressStarted, Main.CardFocused "c4" ])
+                cardIn "c4" (modelAfter [ Main.CardFocused "c1", Main.PressMsg Press.PressStarted, Main.CardFocused "c4" ])
                     |> Expect.all [ hasPlace "focused", hasNoControls "c4" ]
         ]
 
@@ -251,11 +252,11 @@ answersUnderWay =
                             |> Expect.all [ hasState row.state, hasNoControls "c2" ]
                 , test (row.name ++ ": its line stays when the answer lands during a press") <|
                     \_ ->
-                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" row.answer ] ]))
+                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressMsg Press.PressStarted, landed 1, changed [ answered "c2" row.answer ] ]))
                             |> Expect.all [ hasState row.state, hasNoControls "c2", Query.has [ dataPart "unsent" ] ]
                 , test (row.name ++ ": the line goes when that press ends") <|
                     \_ ->
-                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" row.answer ], Main.PressEnded ]))
+                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressMsg Press.PressStarted, landed 1, changed [ answered "c2" row.answer ], Main.PressMsg Press.PressEnded ]))
                             |> Query.hasNot [ dataPart "unsent" ]
                 ]
             )
@@ -283,15 +284,15 @@ heldWithout =
     describe "an answered card drawn without controls"
         [ test "gets none from a press after its pick is changed, though that answer is under way" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressStarted ])
+                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressMsg Press.PressStarted ])
                     |> hasNoControls "c1"
         , test "gets none when the changed pick lands during the press" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressStarted, changed [ answered "c1" "Round the total" ] ])
+                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressMsg Press.PressStarted, changed [ answered "c1" "Round the total" ] ])
                     |> hasNoControls "c1"
         , test "gets none from a press while its park is under way" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.LaterPressed "c1", Main.PressStarted ])
+                cardIn "c1" (modelAfter [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted ])
                     |> hasNoControls "c1"
         , test "is folded before that park lands, and stays so through the press" <|
             \_ ->
@@ -301,7 +302,7 @@ heldWithout =
             \_ ->
                 cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
                     |> Event.simulate (mousedown 0)
-                    |> Event.expect Main.PressStarted
+                    |> Event.expect (Main.PressMsg Press.PressStarted)
         , test "starts none from the middle button" <|
             \_ ->
                 cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
@@ -320,7 +321,7 @@ heldWithout =
                     |> Expect.all [ hasPlace "focused", hasNoControls "c1" ]
         , test "has them once that press ends" <|
             \_ ->
-                cardIn "c1" (modelAfter (pressedOnto ++ [ Main.PressEnded ]))
+                cardIn "c1" (modelAfter (pressedOnto ++ [ Main.PressMsg Press.PressEnded ]))
                     |> hasControls "c1"
         ]
 
@@ -333,7 +334,7 @@ listening =
                 test row.name <|
                     \_ ->
                         modelAfter row.msgs
-                            |> Main.pressesHeard
+                            |> TestPage.pressesHeard
                             |> Expect.equal { start = row.start, release = row.release }
             )
             [ { name = "no press on a board with answered cards and nothing focused", msgs = [], start = False, release = False }
@@ -364,7 +365,7 @@ listening =
             , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.TypedChanged "c1" "Round none ", Main.TypedUsed "c1", landed 1, Main.BoardUnchanged ], start = False, release = False }
             , { name = "the release while a focused answered card is held", msgs = pressedAway, start = False, release = True }
             , { name = "the release while a card is held without controls", msgs = pressedOnto, start = True, release = True }
-            , { name = "no release once that press has ended", msgs = pressedAway ++ [ Main.PressEnded ], start = False, release = False }
+            , { name = "no release once that press has ended", msgs = pressedAway ++ [ Main.PressMsg Press.PressEnded ], start = False, release = False }
             ]
         )
 
@@ -376,16 +377,16 @@ snapshots =
             \_ ->
                 modelAfter [ Main.AnswerPressed "c2" "8080" ]
                     |> roundTrip
-                    |> Result.map (Main.pressesHeard >> .start)
+                    |> Result.map (TestPage.pressesHeard >> .start)
                     |> Expect.equal (Ok True)
         , test "saved without the keys of a press or an answer under way still decodes, with neither" <|
             \_ ->
-                modelAfter [ Main.AnswerPressed "c2" "8080", Main.PressStarted ]
+                modelAfter [ Main.AnswerPressed "c2" "8080", Main.PressMsg Press.PressStarted ]
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> List.member key savedBefore) >> Encode.object)
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-                    |> Result.map Main.pressesHeard
+                    |> Result.map TestPage.pressesHeard
                     |> Expect.equal (Ok { start = False, release = False })
         ]
 
@@ -408,21 +409,21 @@ roundTrip model =
 -}
 pressedAway : List Main.Msg
 pressedAway =
-    [ Main.CardFocused "c1", Main.PressStarted, Main.CardFocused "c3" ]
+    [ Main.CardFocused "c1", Main.PressMsg Press.PressStarted, Main.CardFocused "c3" ]
 
 
 {-| The mouse goes down on c1 while c2 is focused, and the press focuses c1.
 -}
 pressedOnto : List Main.Msg
 pressedOnto =
-    [ Main.CardFocused "c2", Main.PressStarted, Main.CardFocused "c1" ]
+    [ Main.CardFocused "c2", Main.PressMsg Press.PressStarted, Main.CardFocused "c1" ]
 
 
 {-| The answered c1 is parked, and the reply arrives while the mouse is down.
 -}
 parkLandsMidPress : List Main.Msg
 parkLandsMidPress =
-    [ Main.LaterPressed "c1", Main.PressStarted, landed 1, changed [ parked "c1" ] ]
+    [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted, landed 1, changed [ parked "c1" ] ]
 
 
 {-| The board names the answered c1 as the one to undo; c1 is drawn without
@@ -431,7 +432,7 @@ has the undo.
 -}
 undoing : List Main.Msg
 undoing =
-    [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c2", Main.PressStarted ]
+    [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c2", Main.PressMsg Press.PressStarted ]
 
 
 undoLands : List Main.Msg
@@ -451,7 +452,7 @@ from another page.
 -}
 answeredElsewhereMidPress : List Main.Msg
 answeredElsewhereMidPress =
-    [ Main.CardFocused "c1", Main.PressStarted, changed [ answered "c3" "8080" ] ]
+    [ Main.CardFocused "c1", Main.PressMsg Press.PressStarted, changed [ answered "c3" "8080" ] ]
 
 
 {-| c1 holds a typed answer and is focused; another page changes it to a pick
@@ -461,7 +462,7 @@ typedToPickedMidPress : List Main.Msg
 typedToPickedMidPress =
     [ changed [ answered "c1" "Round none" ]
     , Main.CardFocused "c1"
-    , Main.PressStarted
+    , Main.PressMsg Press.PressStarted
     , changed [ answered "c1" "Round the total" ]
     ]
 

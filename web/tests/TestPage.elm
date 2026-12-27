@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, pressesHeard, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -14,6 +14,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Press
 import Refusals
 import Removals
 import ReportStep
@@ -75,6 +76,13 @@ stepName msg =
 outsideClicksHeard : Main.Model -> Bool
 outsideClicksHeard model =
     Main.beadClicksHeard model
+
+
+{-| Which mouse events the page listens for.
+-}
+pressesHeard : Main.Model -> { start : Bool, release : Bool }
+pressesHeard model =
+    Press.pressesHeard (Main.pressContext model) model.pressed
 
 
 viewing : Main.Model -> Query.Single Main.Msg

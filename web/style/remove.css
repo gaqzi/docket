@@ -1,3 +1,39 @@
+[data-piece="work-session"] [data-part="about"] > .unsent,
+[data-piece="work-session"] [data-part="about"] > .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+[data-piece="work-session"] [data-part="about"] > .unsent {
+  color: var(--ink-muted);
+}
+
+[data-piece="work-session"] [data-part="about"] > .refused {
+  color: var(--error-ink);
+}
+
+[data-piece="work-session"] [data-part="removed"] {
+  color: var(--ink-muted);
+}
+
+/* "Close tab" has a line of its own, above Remove. */
+[data-piece="work-session"] [data-part="about"] > [data-part="close"] {
+  display: block;
+}
+
+[data-piece="work-session"] [data-part="about"] > [data-part="close"],
+[data-piece="work-session"] [data-part="about"] > [data-part="remove"],
+[data-piece="work-session"] [data-part="remove-question"] {
+  margin-top: 4px;
+}
+
+[data-piece="work-session"] [data-part="remove-question"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+}
+
 /* As tall as Send, as the stack's other buttons are. */
 [data-piece="stack"] > [data-part="remove"],
 [data-piece="stack"] > [data-part="remove-question"] button {

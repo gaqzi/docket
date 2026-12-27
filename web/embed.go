@@ -27,10 +27,10 @@ var Style = joinStyle()
 //go:embed style/card.css
 //go:embed style/stack.css
 //go:embed style/rename.css
+//go:embed style/remove.css
 //go:embed style/last-messages.css
 //go:embed style/backlog-bar.css
 //go:embed style/start.css
-//go:embed style/work-about.css
 //go:embed style/report.css
 //go:embed style/guide-bar.css
 //go:embed style/report-list.css
@@ -50,7 +50,6 @@ var Style = joinStyle()
 //go:embed style/work-phone.css
 //go:embed style/feed.css
 //go:embed style/code.css
-//go:embed style/remove.css
 var styleFiles embed.FS
 
 // StyleNames is the order Style holds the files in, which decides which of two
@@ -64,10 +63,10 @@ var StyleNames = []string{
 	"card.css",
 	"stack.css",
 	"rename.css",
+	"remove.css",
 	"last-messages.css",
 	"backlog-bar.css",
 	"start.css",
-	"work-about.css",
 	"report.css",
 	"guide-bar.css",
 	"report-list.css",
@@ -87,7 +86,6 @@ var StyleNames = []string{
 	"work-phone.css",
 	"feed.css",
 	"code.css",
-	"remove.css",
 }
 
 func joinStyle() []byte {

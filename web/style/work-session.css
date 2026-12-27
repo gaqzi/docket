@@ -44,25 +44,3 @@
 [data-piece="work-session"] > [data-part="about"] {
   overflow-wrap: anywhere;
 }
-
-[data-piece="work-session"] [data-part="removed"] {
-  color: var(--ink-muted);
-}
-
-/* "Close tab" has a line of its own, above Remove. */
-[data-piece="work-session"] [data-part="about"] > [data-part="close"] {
-  display: block;
-}
-
-[data-piece="work-session"] [data-part="about"] > [data-part="close"],
-[data-piece="work-session"] [data-part="about"] > [data-part="remove"],
-[data-piece="work-session"] [data-part="remove-question"] {
-  margin-top: 4px;
-}
-
-[data-piece="work-session"] [data-part="remove-question"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 0.75em;
-}

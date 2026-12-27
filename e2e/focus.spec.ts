@@ -15,7 +15,7 @@
 //
 // Which message each focus event sends, the place each model gives a card, the
 // stack's activity and that no stack is active before a card is focused are
-// tested in web/tests/MainTest.elm. What a folded card shows and which cards
+// tested in web/tests/FocusTest.elm. What a folded card shows and which cards
 // fold are tested in web/tests/ParkedFoldTest.elm, and which cards a press
 // holds open, when the page listens and which mouse events count in
 // web/tests/ParkedHeldTest.elm. When an answered card shows its controls, what

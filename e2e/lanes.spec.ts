@@ -5,7 +5,7 @@
 // rule with a step per window width or case; a layout is seen only by a
 // browser. --lane-min is read from the lanes, once, before the window is
 // resized. Which lane a stack is in, and l walking a lane's stacks before the
-// next lane, are elm-test rows (MainTest.elm, KeyboardTest.elm); l moving
+// next lane, are elm-test rows (StackAndCardTest.elm, KeyboardTest.elm); l moving
 // the focus on a real page is stack-keys.spec.ts.
 
 import { test, expect, Locator, Page } from "@playwright/test";

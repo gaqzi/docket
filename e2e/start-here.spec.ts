@@ -5,8 +5,9 @@
 //
 // That the first open card is where to start, that no card is once a card is
 // focused and that none is with nothing open are the "start here" rows of
-// web/tests/MainTest.elm, with the order of projects, stacks and sources. The
-// real focusin that puts the owner on a card is e2e/focus.spec.ts.
+// web/tests/FocusTest.elm. The order of projects, stacks and sources is there
+// and in web/tests/StackAndCardTest.elm. The real focusin that puts the owner
+// on a card is e2e/focus.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";

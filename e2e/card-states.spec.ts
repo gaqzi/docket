@@ -9,7 +9,7 @@
 // and outlines, that stacking and that size and layout. The mapping from a card's status to its state, which tag gets
 // the kind's class (KindTagTest.elm), the typed chip, a typed text left unused,
 // the position numbers and what the count reads are elm-test rows
-// (MainTest.elm, PieceTest.elm); using a typed answer on a real page is
+// (StackAndCardTest.elm, AnswerTest.elm, PieceTest.elm); using a typed answer on a real page is
 // type-answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";

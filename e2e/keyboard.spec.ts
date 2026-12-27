@@ -6,7 +6,7 @@
 // answered cards, nothing focused) and the keys ignored in fields or with a
 // modifier are tested in web/tests/KeyboardTest.elm and, for ?,
 // web/tests/ReporterTest.elm. Which message the field's focus and blur send
-// and the place each model gives a card are tested in web/tests/MainTest.elm.
+// and the place each model gives a card are tested in web/tests/FocusTest.elm.
 // The two outline steps alone prove that a focused card's and a typing card's
 // outline shows below it, above the next card. The steps on the bar alone prove
 // that it stays at the window's top over the threads while the stacks line

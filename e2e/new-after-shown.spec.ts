@@ -6,7 +6,7 @@
 // of /work/shop holding two cards of two sources. The order's rules are tested
 // in web/tests/LayoutTest.elm, l and j walking it in
 // web/tests/KeyboardTest.elm, and a later group's own briefing in
-// web/tests/MainTest.elm.
+// web/tests/StackAndCardTest.elm.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

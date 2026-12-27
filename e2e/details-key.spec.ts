@@ -2,7 +2,7 @@
 // closes the focused card's details elements and leaves the focus there. When
 // Shift+D gives nothing and which details it opens or closes are tested in
 // web/tests/KeyboardTest.elm, and folding a DetailsKeyed into a page in
-// web/tests/MainTest.elm; restoring a filed report is run by reporter.spec.ts.
+// web/tests/AnswerTest.elm; restoring a filed report is run by reporter.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

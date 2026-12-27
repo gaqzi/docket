@@ -7,14 +7,16 @@
 // is withdrawn leaves with its focus. It alone proves those through a real
 // browser and server.
 //
-// Ordering rules and that a board with the same seq changes nothing are
-// web/tests/MainTest.elm; so is that the poll interval is at most 1.5 s, which
-// with the steps here holds the 3-second bound on a new ask appearing. The
-// title's counting rules are web/tests/TitleTest.elm and MainTest.elm, which
-// also holds that the style guide's title is docket and that a board drops a
-// withdrawn card and clears its focus and typing. The request's
-// If-None-Match is web/tests/ApiTest.elm; the server's 304 and the withdraw
-// route's rules are go tests (internal/server, internal/board).
+// Ordering rules are web/tests/StackAndCardTest.elm and FocusTest.elm. That a
+// board with the same seq changes nothing is web/tests/BoardReadsTest.elm; so
+// is that the poll interval is at most 1.5 s, which with the steps here holds
+// the 3-second bound on a new ask appearing. The title's counting rules are
+// web/tests/TitleTest.elm and MainTest.elm, which also holds that the style
+// guide's title is docket. That a board drops a withdrawn card and clears its
+// focus and typing is StackAndCardTest.elm for a whole board and
+// BoardReadsTest.elm for a changes reply. The request's If-None-Match is
+// web/tests/ApiTest.elm; the server's 304 and the withdraw route's rules are
+// go tests (internal/server, internal/board).
 //
 // The waiting step alone proves that a waiting state posted to the server
 // reaches the flag and the last message, drawn as markdown, in that session's

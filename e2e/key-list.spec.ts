@@ -3,8 +3,9 @@
 // the keys hint is visible on the board with a mouse. What the decoders give for
 // ? and Escape (fields, modifiers, a held key) is tested in
 // web/tests/ReporterTest.elm; the card keys with the list open in
-// web/tests/KeyboardTest.elm; the list staying open, Escape's order with the
-// report box and when the page draws the keys hint in web/tests/MainTest.elm;
+// web/tests/KeyboardTest.elm; the list staying open in
+// web/tests/KeyHintsTest.elm and AnswerTest.elm; Escape's order with the report
+// box and when the page draws the keys hint in KeyHintsTest.elm;
 // its rows in web/tests/KeysTest.elm and PieceTest.elm. ? typed in a field is a
 // step in keyboard.spec.ts; the hint hidden on a touch screen is in
 // keycaps-by-device.spec.ts. The step at 560 px high proves that the list's

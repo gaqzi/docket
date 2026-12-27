@@ -10,7 +10,7 @@
 // measured for a card focus has left is not sent (web/tests/GlideTest.elm),
 // which card focus moves to and the offset rule (web/tests/KeyboardTest.elm)
 // and that only the board change an answer causes scrolls
-// (web/tests/MainTest.elm).
+// (web/tests/FocusTest.elm).
 // A click on an option, park and a typed answer move on as a does, and k, h and
 // l move as j does, so they are not repeated.
 

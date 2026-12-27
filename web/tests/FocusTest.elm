@@ -1,0 +1,331 @@
+module FocusTest exposing (suite)
+
+import Board exposing (Status(..))
+import Expect
+import Fixtures exposing (card, emptyBoard)
+import Html.Attributes
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import Piece
+import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
+import TestPage exposing (apply, update, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataPlace, dataState)
+import ThreadsFixtures exposing (appliedTo, cardNamed, focusOf, session, sessionIn, shownThen, startBoardOf, threeCards, typingOf, withBoard)
+
+
+suite : Test
+suite =
+    describe "Focus"
+        [ describe "focus"
+            [ test "CardFocused sets focused and leaves typing empty" <|
+                \_ ->
+                    appliedTo [ Main.CardFocused "c2" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
+            , test "FieldFocused sets focused and typing to the card" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "CardFocused on another card ends typing and moves focus" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.CardFocused "c2" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
+            , test "CardFocused on the card being typed in keeps typing" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.CardFocused "c1" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "FieldBlurred ends typing and keeps focus" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal Nothing ]
+            , test "FieldBlurred of a card that is not being typed in changes nothing" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.FieldBlurred "c2" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "a fresh page is focused nowhere and typing nowhere" <|
+                \_ ->
+                    appliedTo []
+                        |> Expect.all [ focusOf >> Expect.equal Nothing, typingOf >> Expect.equal Nothing ]
+            , test "the focus messages make no request" <|
+                \_ ->
+                    [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                        |> List.map (Main.requestsFor withBoard)
+                        |> Expect.equal [ [], [], [] ]
+            , describe "placeOf"
+                (List.map
+                    (\{ name, msgs, cardId, want } ->
+                        test name <|
+                            \_ ->
+                                Main.placeOf (appliedTo msgs) (cardNamed cardId)
+                                    |> Expect.equal want
+                    )
+                    [ { name = "the focused card is focused", msgs = [ Main.CardFocused "c1" ], cardId = "c1", want = Piece.Focused }
+                    , { name = "another card stays without a place, even with an unsent draft", msgs = [ Main.TypedChanged "c2" "retry", Main.CardFocused "c1" ], cardId = "c2", want = Piece.NoPlace }
+                    , { name = "the card being typed in is typing, with its typed text", msgs = [ Main.TypedChanged "c1" "retry", Main.FieldFocused "c1" ], cardId = "c1", want = Piece.Typing "retry" }
+                    , { name = "a typing card with no typed text types the empty text", msgs = [ Main.TypedChanged "c1" "retry", Main.FieldFocused "c2" ], cardId = "c2", want = Piece.Typing "" }
+                    , { name = "a card left after typing is focused", msgs = [ Main.FieldFocused "c1", Main.FieldBlurred "c1" ], cardId = "c1", want = Piece.Focused }
+                    ]
+                )
+            , describe "start here"
+                [ test "the first open card is where to start" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2" }, { card | id = "c3" } ]
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere, Piece.NoPlace ]
+                , test "no card is where to start once a card is focused" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2" }, { card | id = "c3" } ]
+                            |> update (Main.CardFocused "c3")
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.Focused ]
+                , test "no card is where to start once a field is focused" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1" }, { card | id = "c2" } ]
+                            |> update (Main.FieldFocused "c2")
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.Typing "" ]
+                , test "with nothing open no card is where to start" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2", status = Later } ]
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace ]
+                , test "a sent card is not where to start" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Sent, answer = "8080" }, { card | id = "c2" } ]
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere ]
+                , test "a sent card does not set the source order the page draws" <|
+                    \_ ->
+                        startBoard
+                            [ { card | id = "c1", source = "b", status = Sent, answer = "8080" }
+                            , { card | id = "c2", source = "a" }
+                            , { card | id = "c3", source = "b" }
+                            ]
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere, Piece.NoPlace ]
+                , test "a first stack with nothing open leaves the start to the next stack's first open card" <|
+                    \_ ->
+                        startBoardOf
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2", status = Later } ]
+                            , sessionIn "s2" "/work/shop" [ { card | id = "c5", source = "story-2", question = "Keep the logs?" } ]
+                            ]
+                            |> placesOf [ "c1", "c2", "c5" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.StartHere ]
+                , test "projects are taken by first appearance, not by name" <|
+                    \_ ->
+                        startBoardOf
+                            [ sessionIn "s1" "/work/zed" [ { card | id = "c1" } ]
+                            , sessionIn "s2" "/work/alpha" [ { card | id = "c2" } ]
+                            ]
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.StartHere, Piece.NoPlace ]
+                , test "a session's later source group follows the earlier one" <|
+                    \_ ->
+                        startBoard
+                            [ { card | id = "c1", source = "a", status = Answered, answer = "8080" }
+                            , { card | id = "c2", source = "b" }
+                            , { card | id = "c3", source = "a" }
+                            ]
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.StartHere ]
+                , test "a lane that comes ahead in the board but after the shown lane does not take the start" <|
+                    \_ ->
+                        shownThen
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
+                            [ sessionIn "s2" "/work/till" [ { card | id = "c1" } ], sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
+                            |> placesOf [ "c1", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere ]
+                , test "a source group that comes ahead in the board but after the shown group does not take the start" <|
+                    \_ ->
+                        shownThen
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c3", source = "b" } ] ]
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c1", source = "a" }, { card | id = "c3", source = "b" } ] ]
+                            |> placesOf [ "c1", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere ]
+                , test "exactly one card on the page shows the Start here tag" <|
+                    \_ ->
+                        focusView [] threeCards
+                            |> Query.findAll [ dataPart "tag", exactText "Start here" ]
+                            |> Query.count (Expect.equal 1)
+                , test "no card shows the Start here tag once a card is focused" <|
+                    \_ ->
+                        focusView [ Main.CardFocused "c2" ] threeCards
+                            |> Query.findAll [ dataPart "tag", exactText "Start here" ]
+                            |> Query.count (Expect.equal 0)
+                ]
+            , test "an answered card keeps its answer state and gets the place" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c1" ] [ { card | status = Answered, answer = "9090" } ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Expect.all
+                            [ Query.has [ attribute (Html.Attributes.attribute "data-state" "answered, picked") ]
+                            , Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
+                            ]
+            , test "a parked card keeps its answer state and gets the place" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c1" ] [ { card | status = Later } ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Expect.all
+                            [ Query.has [ attribute (Html.Attributes.attribute "data-state" "parked") ]
+                            , Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
+                            ]
+            , test "the focused card is data-place focused and the others none" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c2" ] threeCards
+                        |> Expect.all
+                            [ placeOn "c1" "none"
+                            , placeOn "c2" "focused"
+                            , placeOn "c3" "none"
+                            ]
+            , test "the card being typed in is data-place typing and shows the tag Typing" <|
+                \_ ->
+                    focusView [ Main.FieldFocused "c1" ] threeCards
+                        |> Expect.all
+                            [ placeOn "c1" "typing"
+                            , Query.find [ id "card-c1" ] >> Query.has [ dataPart "tag", text "Typing" ]
+                            , Query.find [ id "card-c2" ] >> Query.hasNot [ dataPart "tag" ]
+                            ]
+            , test "the stack of the focused card is active and shows the label active" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c2" ] threeCards
+                        |> Expect.all
+                            [ stackOfSession "s1" >> Query.has [ dataState "active", dataPart "active-label", text "active" ]
+                            , stackOfSession "s3" >> Query.has [ dataState "inactive" ]
+                            , stackOfSession "s3" >> Query.hasNot [ dataPart "active-label" ]
+                            ]
+            , test "no stack is active before a card is focused" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Expect.all
+                            [ stackOfSession "s1" >> Query.has [ dataState "inactive" ]
+                            , stackOfSession "s3" >> Query.has [ dataState "inactive" ]
+                            , Query.hasNot [ dataPart "active-label" ]
+                            ]
+            , test "a card that was sent no longer makes its session's stack active" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c1" ]
+                        [ { card | id = "c1", status = Sent, answer = "8080" }
+                        , { card | id = "c2" }
+                        , { card | id = "c3" }
+                        ]
+                        |> Expect.all
+                            [ stackOfSession "s1" >> Query.has [ dataState "inactive" ]
+                            , Query.hasNot [ dataPart "active-label" ]
+                            ]
+            , test "focusin on a card sends CardFocused with its id" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Query.find [ id "card-c2" ]
+                        |> Event.simulate (Event.custom "focusin" (Encode.object []))
+                        |> Event.expect (Main.CardFocused "c2")
+            , test "a click on a card's typed chip sends ChipPressed with its id" <|
+                \_ ->
+                    focusView [] [ { card | status = Answered, answer = "Ledger" } ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Query.find [ class "chip-typed" ]
+                        |> Event.simulate Event.click
+                        |> Event.expect (Main.ChipPressed "c1")
+            , test "focus on a card's field sends FieldFocused with its id" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Query.find [ id "card-c3" ]
+                        |> Query.find [ tag "textarea" ]
+                        |> Event.simulate (Event.custom "focus" (Encode.object []))
+                        |> Event.expect (Main.FieldFocused "c3")
+            , test "blur on a card's field sends FieldBlurred with its id" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Query.find [ id "card-c3" ]
+                        |> Query.find [ tag "textarea" ]
+                        |> Event.simulate (Event.custom "blur" (Encode.object []))
+                        |> Event.expect (Main.FieldBlurred "c3")
+            ]
+        , describe "scroll rules no browser test runs"
+            [ test "a board that arrives with no scroll pending leaves none pending, and after an answer's own board the next board finds none pending" <|
+                \_ ->
+                    let
+                        nextBoard : Int -> Main.Msg
+                        nextBoard seq =
+                            TestPage.boardLoaded { emptyBoard | seq = seq, sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] }
+
+                        moved : Main.Model
+                        moved =
+                            appliedTo [ Main.CardMoved "c1" ]
+
+                        unasked : Main.Model
+                        unasked =
+                            update (nextBoard 2) moved
+
+                        answered : Main.Model
+                        answered =
+                            appliedTo [ Main.CardFocused "c1", Main.OptionKeyed "c1" "8080" ]
+
+                        answersOwn : Main.Model
+                        answersOwn =
+                            update (nextBoard 2) answered
+
+                        later : Main.Model
+                        later =
+                            update (nextBoard 3) answersOwn
+                    in
+                    List.map scrollPendingOf [ moved, unasked, answered, answersOwn, later ]
+                        |> Expect.equal [ Ok False, Ok False, Ok True, Ok False, Ok False ]
+            ]
+        ]
+
+
+{-| The board with the given messages applied; a card whose id is c3 is in s3, the others in s1.
+-}
+focusView : List Main.Msg -> List Board.Card -> Query.Single Main.Msg
+focusView msgs cards =
+    let
+        ( inS3, inS1 ) =
+            List.partition (\c -> c.id == "c3") cards
+
+        board : Board.Board
+        board =
+            { emptyBoard
+                | sessions =
+                    [ sessionIn "s1" "/work/shop" inS1
+                    , sessionIn "s3" "/work/blog" inS3
+                    ]
+            }
+    in
+    apply (TestPage.boardLoaded board :: msgs) TestPage.fresh
+        |> viewing
+
+
+placeOn : String -> String -> Query.Single Main.Msg -> Expect.Expectation
+placeOn cardId place view =
+    view
+        |> Query.find [ id ("card-" ++ cardId) ]
+        |> Query.has [ dataPlace place ]
+
+
+stackOfSession : String -> Query.Single Main.Msg -> Query.Single Main.Msg
+stackOfSession name view =
+    view
+        |> Query.findAll [ dataPiece "stack", containing [ dataPart "session", exactText name ] ]
+        |> Query.first
+
+
+startBoard : List Board.Card -> Main.Model
+startBoard cards =
+    startBoardOf [ sessionIn "s1" "/work/shop" cards ]
+
+
+placesOf : List String -> Main.Model -> List Piece.Place
+placesOf ids m =
+    m.board.sessions
+        |> List.concatMap .cards
+        |> List.filter (\c -> List.member c.id ids)
+        |> List.map (Main.placeOf m)
+
+
+scrollPendingOf : Main.Model -> Result Decode.Error Bool
+scrollPendingOf m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.field "scrollPending" Decode.bool)

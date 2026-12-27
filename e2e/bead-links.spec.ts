@@ -23,9 +23,10 @@
 // selection dragged out of the bead leaves it open, that the report box keeps
 // its text and cursor, and that on a touch screen the page's body fills the
 // screen and has a pointer cursor while a bead is open, for an iPhone's sake.
-// The order in which ESC closes the key list, the bead and the report, and ESC
-// in a card's answer field, are tested in web/tests/BeadPanelTest.elm and
-// web/tests/MainTest.elm.
+// The order in which ESC closes the key list, the bead and the report is tested
+// in web/tests/KeyHintsTest.elm, what ESC does with only a bead open in
+// web/tests/BeadPanelTest.elm, and ESC in a card's answer field in
+// web/tests/KeyboardTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import {

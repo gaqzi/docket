@@ -3,7 +3,7 @@
 // on. Which message each letter gives for a model (every letter, one past the
 // last option, an answered card, a held key, fields and modifiers) and when p
 // does nothing are tested in web/tests/KeyboardTest.elm; the eighth option's
-// missing keycap in web/tests/MainTest.elm.
+// missing keycap in web/tests/AnswerTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

@@ -7,7 +7,7 @@
 // of the card being typed in were kept, not rebuilt: the keys on lanes, stacks
 // and cards are what keep them, and no Elm test can read a key, so this spec
 // alone proves it. Which lane, stack and source group a board's cards are
-// grouped into is tested in web/tests/MainTest.elm. The card ids are the ones
+// grouped into is tested in web/tests/StackAndCardTest.elm. The card ids are the ones
 // the server gives in post order: c1 and c2 are sent before the page loads,
 // the owner types in c4, and c5 to c9 arrive. Lanes may come in any order, so
 // no case says where a lane stands among lanes.

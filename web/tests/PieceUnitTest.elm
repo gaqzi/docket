@@ -8,6 +8,7 @@ import Html
 import Html.Attributes
 import Json.Encode as Encode
 import Piece
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -19,7 +20,7 @@ import Time
 type Msg
     = Toggled
     | Opened String
-    | Hovered String Piece.Anchor
+    | Hovered String RichView.Anchor
     | Left
 
 
@@ -684,7 +685,7 @@ drawsDetails names given =
             )
 
 
-unitConfig : Bool -> { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+unitConfig : Bool -> { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> RichView.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
 unitConfig open =
     { open = open, onToggle = Toggled, prefixes = [ "dk" ], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left, connection = repliedAt 0 (Just (on26 10 10)) }
 
@@ -749,7 +750,7 @@ lastPart =
             test row_.name <|
                 \_ ->
                     let
-                        config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+                        config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> RichView.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
                         config =
                             unitConfig False
                     in
@@ -769,7 +770,7 @@ progressSuite =
                     test row_.name <|
                         \_ ->
                             let
-                                config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+                                config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> RichView.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
                                 config =
                                     unitConfig False
                             in
@@ -890,7 +891,7 @@ startedSuite =
                 test row_.name <|
                     \_ ->
                         let
-                            config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+                            config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> RichView.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
                             config =
                                 unitConfig True
                         in

@@ -4,12 +4,14 @@ import BacklogTab
 import Bead exposing (Bead)
 import Board
 import Connection
+import Controls
 import FileContent
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
 import Piece exposing (Activity(..), Answer(..), Place(..))
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import RichView
 import Time
 
 
@@ -79,7 +81,7 @@ view noop =
             , captioned "newer version" (flowing (Piece.reloadBar { onReload = noop }))
             ]
         , h3 [] [ text "Keycap" ]
-        , div [ class "samples" ] [ captioned "keycap" (Piece.keycap "a") ]
+        , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
         , h3 [] [ text "Key list" ]
         , div [ class "samples" ] [ captioned "key list" (flowing (Piece.keyList { onClose = noop })) ]
         , h3 [] [ text "Bead panel" ]
@@ -106,7 +108,7 @@ view noop =
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
         , h3 [] [ text "Rendered text" ]
-        , div [ class "samples" ] [ captioned "markdown" (flowing (Piece.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop, linkFiles = True } renderedSample)) ]
+        , div [ class "samples" ] [ captioned "markdown" (flowing (RichView.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop, linkFiles = True } renderedSample)) ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         , h3 [] [ text "Connection line" ]

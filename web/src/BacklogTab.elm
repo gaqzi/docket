@@ -30,6 +30,7 @@ this module's Effect.
 
 import Api
 import Backlog exposing (Backlog)
+import Controls
 import Effect
 import Html exposing (Attribute, Html, button, div, h2, h3, input, li, p, section, span, text, ul)
 import Html.Attributes exposing (attribute, checked, class, disabled, id, placeholder, title, type_, value)
@@ -37,9 +38,9 @@ import Html.Events exposing (onClick, onInput, stopPropagationOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
-import Piece
 import Priorities
 import ReportStep
+import RichView
 import Saved
 import Set exposing (Set)
 import Start
@@ -573,7 +574,7 @@ viewBacklog :
     , priorities : Priorities.Queue
     , scheduler : Html msg
     , onBead : String -> String -> msg
-    , onBeadHover : String -> String -> Piece.Anchor -> msg
+    , onBeadHover : String -> String -> RichView.Anchor -> msg
     , onBeadLeave : msg
     , sessionOf : String -> String -> Maybe { label : String, onPress : msg }
     }
@@ -609,7 +610,7 @@ viewBacklogProject :
         | toMsg : Msg -> msg
         , priorities : Priorities.Queue
         , onBead : String -> String -> msg
-        , onBeadHover : String -> String -> Piece.Anchor -> msg
+        , onBeadHover : String -> String -> RichView.Anchor -> msg
         , onBeadLeave : msg
         , sessionOf : String -> String -> Maybe { label : String, onPress : msg }
     }
@@ -756,7 +757,7 @@ schedulerSwitch config =
             [ Just (button [ onClick (config.onPress (not config.on)) ] [ text press ])
             , Just (span [ attribute "data-part" "state" ] [ text state ])
             , if config.unsent then
-                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (Piece.unsentLabel False) ])
+                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (Controls.unsentLabel False) ])
 
               else
                 Nothing
@@ -815,7 +816,7 @@ backlogProject :
     , tickOf : String -> BeadTick
     , onTick : String -> msg
     , onBead : String -> msg
-    , onBeadHover : String -> Piece.Anchor -> msg
+    , onBeadHover : String -> RichView.Anchor -> msg
     , onBeadLeave : msg
     , onFocus : String -> msg
     , onOpenChoices : String -> msg
@@ -831,7 +832,7 @@ backlogProject config =
                     ( "failed", [ backlogFailure why ] )
 
                 Nothing ->
-                    ( Piece.ifElse (List.isEmpty config.beads) "empty" "listed"
+                    ( Controls.ifElse (List.isEmpty config.beads) "empty" "listed"
                     , List.filterMap (Maybe.map backlogFailure) [ config.readyError ]
                         ++ backlogBeads config
                     )
@@ -850,7 +851,7 @@ backlogProject config =
         , attribute "data-state" state
         ]
         (h2 [] [ backlogHeader config ]
-            :: Piece.ifElse config.folded [] (cannotStart ++ content)
+            :: Controls.ifElse config.folded [] (cannotStart ++ content)
         )
 
 
@@ -859,10 +860,10 @@ backlogHeader config =
     button
         [ attribute "data-part" "header"
         , type_ "button"
-        , attribute "aria-expanded" (Piece.boolText (not config.folded))
+        , attribute "aria-expanded" (Controls.boolText (not config.folded))
         , onClick config.onToggle
         ]
-        [ span [] [ text (Piece.ifElse config.folded "▸" "▾") ]
+        [ span [] [ text (Controls.ifElse config.folded "▸" "▾") ]
         , span [ attribute "data-part" "name" ] [ text config.name ]
         , span [ attribute "data-part" "count" ] [ text config.count ]
         ]
@@ -917,7 +918,7 @@ type alias BeadConfig a msg =
         , tickOf : String -> BeadTick
         , onTick : String -> msg
         , onBead : String -> msg
-        , onBeadHover : String -> Piece.Anchor -> msg
+        , onBeadHover : String -> RichView.Anchor -> msg
         , onBeadLeave : msg
         , onFocus : String -> msg
         , onOpenChoices : String -> msg
@@ -982,7 +983,7 @@ epicHeading config epic =
     h3 (attribute "data-part" "heading" :: focusable config epic.id)
         ([ tickBox config epic.id
          , typeMark epic.kind
-         , span [ attribute "data-part" "id" ] [ Piece.beadLink config epic.id [ text epic.id ] ]
+         , span [ attribute "data-part" "id" ] [ RichView.beadLink config epic.id [ text epic.id ] ]
          , span [ attribute "data-part" "title" ] [ text epic.title ]
          ]
             ++ readyMark epic
@@ -997,7 +998,7 @@ backlogRow config bead =
     div (attribute "data-part" "bead" :: focusable config bead.id)
         ([ tickBox config bead.id
          , typeMark bead.kind
-         , span [ attribute "data-part" "id" ] [ Piece.beadLink config bead.id [ text bead.id ] ]
+         , span [ attribute "data-part" "id" ] [ RichView.beadLink config bead.id [ text bead.id ] ]
          , span [ attribute "data-part" "title" ] [ text bead.title ]
          ]
             ++ readyMark bead
@@ -1097,7 +1098,7 @@ tickBox config beadId =
 focusable : BeadConfig a msg -> String -> List (Attribute msg)
 focusable config beadId =
     [ id (config.rowId beadId)
-    , attribute "data-place" (Piece.ifElse (config.marksOf beadId).focused "focused" "none")
+    , attribute "data-place" (Controls.ifElse (config.marksOf beadId).focused "focused" "none")
     , onClick (config.onFocus beadId)
     ]
         ++ (if Set.member beadId config.above then
@@ -1130,7 +1131,7 @@ waitingTags : Backlog.Item -> List (Html msg)
 waitingTags bead =
     waitingLabels
         |> List.filter (\label -> List.member label bead.labels)
-        |> List.map Piece.beadTag
+        |> List.map RichView.beadTag
 
 
 {-| The button that names the session working on a bead in progress; a press on

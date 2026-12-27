@@ -6,7 +6,7 @@
 // auto, and that a wide one scrolls inside its card, not the page, with the next
 // paragraph 6 pixels below it. The parsing and its limits are tested in
 // internal/richtext/*_test.go, the elements each node is drawn as (links and bead
-// ids included) in web/tests/PieceRichTextTest.elm, the prefix lookup behind bead
+// ids included) in web/tests/RichViewTest.elm, the prefix lookup behind bead
 // links in internal/server/beads_test.go, and the colour variables in
 // internal/server/styleguide_test.go. A source's line is proven here too: that a
 // briefing's rest opens on a click, that a link in the line leaves it folded, and

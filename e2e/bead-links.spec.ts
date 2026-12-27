@@ -5,8 +5,8 @@
 // click run also proves the pieces together: a known id opens its bead and one
 // bd cannot find says so in the panel.
 // Which texts of an ask hold bead links, other projects' and unknown prefixes
-// are tested in web/tests/LinkifyTest.elm, web/tests/PieceBeadTest.elm,
-// web/tests/PieceRichTextTest.elm and internal/server/beads_test.go. The 404
+// are tested in web/tests/LinkifyTest.elm, web/tests/RichViewBeadTest.elm,
+// web/tests/RichViewTest.elm and internal/server/beads_test.go. The 404
 // and 502 replies are tested in internal/server/beads_test.go and
 // web/tests/BeadTest.elm. Escape and the panel's states are tested in
 // web/tests/BeadPanelTest.elm, and kept titles, failed lookups asked again and

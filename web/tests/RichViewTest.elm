@@ -1,4 +1,4 @@
-module PieceRichTextTest exposing (suite)
+module RichViewTest exposing (suite)
 
 import Board
 import Expect

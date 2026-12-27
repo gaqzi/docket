@@ -1,6 +1,7 @@
 module CardViewTest exposing (suite)
 
 import Board
+import Controls
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html.Attributes
@@ -400,7 +401,7 @@ keycapSuite =
     describe "keycaps"
         [ test "a keycap is a span of class k, data-piece keycap, data-state default and aria-hidden, holding its label" <|
             \_ ->
-                Piece.keycap "S-s"
+                Controls.keycap "S-s"
                     |> Query.fromHtml
                     |> Query.has
                         [ tag "span"

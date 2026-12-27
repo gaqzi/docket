@@ -1,5 +1,6 @@
 module ControlsTest exposing (suite)
 
+import Controls
 import Expect
 import Fixtures
 import Json.Encode as Encode
@@ -88,7 +89,7 @@ shiftSuite =
 {-| The two text boxes, each drawn with what it is told of the Shift key, and the
 message its Enter saves with.
 -}
-textBoxes : List { name : String, save : Msg, draw : Maybe (Piece.ShiftKey Msg) -> Query.Single Msg }
+textBoxes : List { name : String, save : Msg, draw : Maybe (Controls.ShiftKey Msg) -> Query.Single Msg }
 textBoxes =
     [ { name = "the answer field"
       , save = EnteredMsg
@@ -122,7 +123,7 @@ textBoxes =
     ]
 
 
-onAPhone : { pressed : Bool, held : Bool } -> Maybe (Piece.ShiftKey Msg)
+onAPhone : { pressed : Bool, held : Bool } -> Maybe (Controls.ShiftKey Msg)
 onAPhone key =
     Just { pressed = key.pressed, held = key.held, onPress = ShiftPressedMsg, onRelease = ShiftReleasedMsg }
 

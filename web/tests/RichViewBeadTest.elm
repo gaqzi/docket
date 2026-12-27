@@ -1,4 +1,4 @@
-module PieceBeadTest exposing (suite)
+module RichViewBeadTest exposing (suite)
 
 import Bead exposing (Bead)
 import Board
@@ -9,6 +9,7 @@ import Html.Attributes
 import Json.Encode as Encode
 import Piece exposing (BeadContent(..), BeadTitle(..))
 import RichText
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -19,7 +20,7 @@ import ViewFixtures
 
 type Msg
     = OpenedBead String
-    | HoveredBead String Piece.Anchor
+    | HoveredBead String RichView.Anchor
     | LeftBead
     | ClosedMsg
     | OtherMsg
@@ -370,7 +371,7 @@ titleSuite =
         ]
 
 
-titleBox : Maybe Piece.Anchor -> BeadTitle -> Query.Single Msg
+titleBox : Maybe RichView.Anchor -> BeadTitle -> Query.Single Msg
 titleBox anchor content =
     Piece.beadTitle { anchor = anchor, content = content }
         |> Query.fromHtml

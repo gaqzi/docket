@@ -4,7 +4,7 @@
 // pieces together: a path in a card opens the file's text, and the opening is
 // logged under the page's id.
 // Which texts are file links is tested in web/tests/LinkifyTest.elm and
-// web/tests/PieceFileTest.elm; the panel's states, errors and marked line in
+// web/tests/RichViewFileTest.elm; the panel's states, errors and marked line in
 // web/tests/FilePanelTest.elm; an error answer in web/tests/ApiTest.elm. A path
 // outside the project, every other refusal, the areas and the size limits are
 // tested in internal/server/files_test.go and its files_*_test.go neighbours.

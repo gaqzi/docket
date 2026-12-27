@@ -1,4 +1,4 @@
-module PieceFileTest exposing (suite)
+module RichViewFileTest exposing (suite)
 
 import Board
 import Expect

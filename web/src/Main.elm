@@ -11,6 +11,7 @@ import Browser.Events
 import Browser.Navigation
 import Connection
 import ConnectionRecord
+import Controls
 import Dict exposing (Dict)
 import Effect exposing (Effect(..))
 import File
@@ -34,6 +35,7 @@ import Process
 import Push
 import Repeats
 import ReportStep
+import RichView
 import Saved
 import Set exposing (Set)
 import Slots
@@ -173,7 +175,7 @@ type alias BeadPanel =
 -}
 type alias BeadHover =
     { id : String
-    , anchor : Piece.Anchor
+    , anchor : RichView.Anchor
     , error : Maybe String
     }
 
@@ -309,7 +311,7 @@ type Msg
     | BeadLoaded String (Result String Bead)
     | EarlierPressed String String -- the follow-up's card id and the earlier card's
     | EarlierLoaded String (Result String Card) -- by the follow-up's card id
-    | BeadHovered String String Piece.Anchor
+    | BeadHovered String String RichView.Anchor
     | BeadHoverEnded
     | BeadTitled String (Result String Bead)
     | BeadClosed
@@ -5845,7 +5847,7 @@ beadHoverDecoder : Decoder BeadHover
 beadHoverDecoder =
     Decode.map3 BeadHover
         (Decode.field "id" Decode.string)
-        (Decode.field "anchor" (Decode.map2 Piece.Anchor (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
+        (Decode.field "anchor" (Decode.map2 RichView.Anchor (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
         (Decode.field "error" (Decode.nullable Decode.string))
 
 
@@ -6705,7 +6707,7 @@ viewAbout model board node held =
 {-| Where a press in the messages under a session's Work line goes: a bead opens
 in the session's project, a file for the session.
 -}
-workLinks : Model -> Session -> Piece.Links Msg
+workLinks : Model -> Session -> RichView.Links Msg
 workLinks model session =
     { prefixes = model.board.prefixes
     , onBead = \id -> BeadOpened id session.project
@@ -7117,7 +7119,7 @@ viewFilePanel panel =
             text ""
 
 
-viewReportBox : Maybe (Piece.ShiftKey Msg) -> Html Msg -> Reporter -> Html Msg
+viewReportBox : Maybe (Controls.ShiftKey Msg) -> Html Msg -> Reporter -> Html Msg
 viewReportBox shift unsent reporter =
     Piece.reportBox
         { text = reporter.text
@@ -7589,12 +7591,12 @@ viewCard model session above position card =
 no more than eight arguments, and compares an Int by its value. fromSeat reads
 it back.
 -}
-seatOf : Int -> Maybe (Piece.ShiftKey Msg) -> Int
+seatOf : Int -> Maybe (Controls.ShiftKey Msg) -> Int
 seatOf position shift =
     position * 8 + (shift |> Maybe.map shiftCode |> Maybe.withDefault 0)
 
 
-shiftCode : Piece.ShiftKey Msg -> Int
+shiftCode : Controls.ShiftKey Msg -> Int
 shiftCode key =
     4
         + (if key.pressed then
@@ -7779,7 +7781,7 @@ withEarlierResult card result quotes =
 
 {-| What this box is told of Shift; nothing on a computer.
 -}
-shiftKey : Model -> String -> Maybe (Piece.ShiftKey Msg)
+shiftKey : Model -> String -> Maybe (Controls.ShiftKey Msg)
 shiftKey model box =
     if model.touch then
         Just (shiftKeyFor box { pressed = Set.member box model.shiftPressed, held = Set.member box model.shiftHeld })
@@ -7788,7 +7790,7 @@ shiftKey model box =
         Nothing
 
 
-shiftKeyFor : String -> { pressed : Bool, held : Bool } -> Piece.ShiftKey Msg
+shiftKeyFor : String -> { pressed : Bool, held : Bool } -> Controls.ShiftKey Msg
 shiftKeyFor box state =
     { pressed = state.pressed, held = state.held, onPress = ShiftPressed box, onRelease = ShiftReleased box }
 

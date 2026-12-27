@@ -7,8 +7,8 @@ import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
 import Json.Decode as Decode
 import Main
-import Piece
 import RichText
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, style)
@@ -276,7 +276,7 @@ encodedPairs model =
     Decode.decodeValue (Decode.keyValuePairs Decode.value) (Main.encodeModel model)
 
 
-anchor : Piece.Anchor
+anchor : RichView.Anchor
 anchor =
     { left = 110, bottom = 236 }
 

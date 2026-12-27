@@ -1,21 +1,22 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, Earlier(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, ShiftKey, Source, StackConfig, WorkSessionConfig, bar, beadLink, beadPanel, beadTag, beadTitle, board, boolText, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, flaggedWorkSession, identifiedWorkSession, ifElse, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, richText, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentLabel, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, Earlier(..), FirstPrompt, LastMessages, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
 import Connection
+import Controls exposing (ShiftKey, boolText, ifElse, keycap, keycapIf, keycapOf, onEnterOrEsc, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel, viewHint)
 import FileContent exposing (FileContent(..))
-import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, fieldset, h1, h2, h3, hr, img, input, label, legend, li, nav, ol, p, pre, s, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
-import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rel, rows, src, start, style, tabindex, target, type_, value)
-import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
+import Html exposing (Attribute, Html, a, article, br, button, details, div, fieldset, h1, h2, h3, img, input, label, legend, nav, p, span, strong, summary, text, textarea)
+import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rows, src, style, tabindex, type_, value)
+import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Keys
-import Linkify exposing (Segment(..))
 import Outbox
 import Progress
 import Repeats
-import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import RichText exposing (Block(..), Inline)
+import RichView exposing (Anchor, FoldEvent(..), LinkEvent, Links, beadTag, eventLinks, fromFoldEvent, fromLinkEvent, lazyRichText, linkedPieces, plainText, richText, richTextEvents, textLinks, viewBlocks, viewInlines, viewPieces)
 
 
 {-| How a card is answered: not yet, by picking an option, by typing, or parked.
@@ -126,18 +127,6 @@ optionButtonId cardId index =
     "option-" ++ cardId ++ "-" ++ String.fromInt index
 
 
-{-| What a text box is told of the Shift key on a phone: whether it was pressed
-since the box's text last changed, whether it is held down, and what to send when
-it goes down and when it is let go.
--}
-type alias ShiftKey msg =
-    { pressed : Bool
-    , held : Bool
-    , onPress : msg
-    , onRelease : msg
-    }
-
-
 {-| What the quote above a card's question shows: only itself, or the earlier
 card it quotes, on its way, here or refused.
 -}
@@ -214,15 +203,6 @@ notedCard note =
             , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) note.refused
             ]
         )
-
-
-unsentLabel : Bool -> String
-unsentLabel sending =
-    if sending then
-        "Sending"
-
-    else
-        "Not sent yet"
 
 
 {-| The marks come last, so that their coming and going leaves the card's field
@@ -477,35 +457,6 @@ viewActions locked focused config =
         )
 
 
-{-| A key drawn as a keycap, for the keys that work where the owner is.
--}
-keycap : String -> Html msg
-keycap label =
-    span
-        [ class "k"
-        , attribute "data-piece" "keycap"
-        , attribute "data-state" "default"
-        , attribute "aria-hidden" "true"
-        ]
-        [ text label ]
-
-
-keycapIf : Bool -> Keys.Action -> List (Html msg)
-keycapIf shown action =
-    if shown then
-        keycapOf action
-
-    else
-        []
-
-
-{-| The keycap of the key that does the action; none when no key does.
--}
-keycapOf : Keys.Action -> List (Html msg)
-keycapOf action =
-    Keys.keyOf action |> Maybe.map (\key -> [ keycap key ]) |> Maybe.withDefault []
-
-
 optionKeyFor : Bool -> List String -> Int -> Maybe String
 optionKeyFor focused keys index =
     if focused then
@@ -539,11 +490,6 @@ viewHints place hasDetails =
 
         _ ->
             []
-
-
-viewHint : Keys.Action -> String -> Html msg
-viewHint action meaning =
-    span [ attribute "data-part" "hint", class "hint" ] (keycapOf action ++ [ text meaning ])
 
 
 stateName : Answer -> String
@@ -761,22 +707,6 @@ viewDetail linked rich elementId isOpen onToggle shown =
         [ summary [] (linked shown.title)
         , rich shown.body
         ]
-
-
-openAttributes : Bool -> List (Attribute msg)
-openAttributes open =
-    if open then
-        [ attribute "open" "" ]
-
-    else
-        []
-
-
-{-| Whether the details a toggle event comes from is now open.
--}
-toggledOpen : Decoder Bool
-toggledOpen =
-    Decode.at [ "target", "open" ] Decode.bool
 
 
 {-| Whether a stack is the one the owner is working in.
@@ -1305,18 +1235,6 @@ trimBlankLines prompt =
         |> String.join "\n"
 
 
-{-| The text of an inline of a tree made by RichText.fromText, or cut from one.
--}
-plainText : Inline -> Html msg
-plainText inline =
-    case inline of
-        Text words ->
-            text words
-
-        _ ->
-            text ""
-
-
 lazyResponseEvents : Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
 lazyResponseEvents =
     Html.Lazy.lazy4 (\open response prefixes project -> responseEvents open response prefixes project)
@@ -1509,20 +1427,6 @@ activeLabel =
     span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
 
 
-{-| What the links in a text send: the bead ids of the known prefixes and the
-file paths under the project.
--}
-type alias Links msg =
-    { prefixes : List String
-    , onBead : String -> msg
-    , onBeadHover : String -> Anchor -> msg
-    , onBeadLeave : msg
-    , project : String
-    , onFile : String -> Maybe Int -> msg
-    , linkFiles : Bool -- False draws the names of files as plain text
-    }
-
-
 linksOf :
     { a
         | prefixes : List String
@@ -1571,27 +1475,6 @@ viewSource links onToggle source =
     Keyed.node "div"
         [ attribute "data-part" "source", class "src" ]
         (( "briefing", lazyBriefing links onToggle source ) :: source.cards)
-
-
-{-| What a link in a briefing asks for, before it is turned into the page's message.
--}
-type LinkEvent
-    = OpenBead String
-    | HoverBead String Anchor
-    | LeaveBead
-    | OpenFile String (Maybe Int)
-
-
-{-| A doc drawn lazily, from values that stay the same while the owner types.
--}
-lazyRichText : Links msg -> RichText.Doc -> Html msg
-lazyRichText links doc =
-    Html.map (fromLinkEvent links) (lazyRichTextEvents doc links.prefixes links.project)
-
-
-lazyRichTextEvents : RichText.Doc -> List String -> String -> Html LinkEvent
-lazyRichTextEvents =
-    Html.Lazy.lazy3 (\doc prefixes project -> richTextEvents doc prefixes project)
 
 
 {-| The labelled recommendation and the why's first paragraph, drawn lazily like
@@ -1682,60 +1565,6 @@ lazyBriefingEvents =
     Html.Lazy.lazy6 (\name title open briefing prefixes project -> briefingEvents name title open briefing prefixes project)
 
 
-{-| What a fold, a source's briefing or a waiting message, asks for: what a
-link in it does, or to open or close its rest.
--}
-type FoldEvent
-    = Followed LinkEvent
-    | Toggled Bool
-
-
-fromFoldEvent : Links msg -> (Bool -> msg) -> FoldEvent -> msg
-fromFoldEvent links onToggle event =
-    case event of
-        Followed followed ->
-            fromLinkEvent links followed
-
-        Toggled open ->
-            onToggle open
-
-
-{-| The page's message for a link event. Links make `LinkEvent`s inside the lazy
-parts, because the page's message functions are new each draw and would defeat them.
--}
-fromLinkEvent : Links msg -> LinkEvent -> msg
-fromLinkEvent links event =
-    case event of
-        OpenBead beadId ->
-            links.onBead beadId
-
-        HoverBead beadId anchor ->
-            links.onBeadHover beadId anchor
-
-        LeaveBead ->
-            links.onBeadLeave
-
-        OpenFile path line ->
-            links.onFile path line
-
-
-eventLinks : List String -> String -> Links LinkEvent
-eventLinks prefixes project =
-    { prefixes = prefixes
-    , onBead = OpenBead
-    , onBeadHover = HoverBead
-    , onBeadLeave = LeaveBead
-    , project = project
-    , onFile = OpenFile
-    , linkFiles = True
-    }
-
-
-richTextEvents : RichText.Doc -> List String -> String -> Html LinkEvent
-richTextEvents doc prefixes project =
-    richText (eventLinks prefixes project) doc
-
-
 briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
 briefingEvents name title open briefing prefixes project =
     let
@@ -1793,154 +1622,6 @@ sourceLineParts links name line =
            )
 
 
-{-| Where a bead link sits on the page: its left edge and its bottom edge, in
-pixels from the page's top left.
--}
-type alias Anchor =
-    { left : Float
-    , bottom : Float
-    }
-
-
-{-| Reads the anchor from an event's target by summing the offsets up its offset parents.
--}
-anchorDecoder : Decoder Anchor
-anchorDecoder =
-    Decode.field "target"
-        (Decode.map2 (\( left, top ) height -> { left = left, bottom = top + height })
-            offsetSum
-            (Decode.field "offsetHeight" Decode.float)
-        )
-
-
-offsetSum : Decoder ( Float, Float )
-offsetSum =
-    Decode.map3
-        (\left top parent -> ( left + Tuple.first parent, top + Tuple.second parent ))
-        (Decode.field "offsetLeft" Decode.float)
-        (Decode.field "offsetTop" Decode.float)
-        (Decode.oneOf
-            [ Decode.field "offsetParent" (Decode.lazy (\_ -> offsetSum))
-            , Decode.succeed ( 0, 0 )
-            ]
-        )
-
-
-{-| A text with the bead ids of the known prefixes drawn as links that send the id
-and tell when the pointer is on them, and the file paths as links that send the path.
--}
-textLinks :
-    { a
-        | prefixes : List String
-        , onBead : String -> msg
-        , onBeadHover : String -> Anchor -> msg
-        , onBeadLeave : msg
-        , project : String
-        , onFile : String -> Maybe Int -> msg
-    }
-    -> String
-    -> List (Html msg)
-textLinks config =
-    textSegments (\file -> fileLink config file [ text file.text ]) config
-
-
-{-| The text with its bead ids drawn as links, and each file path as the given
-function draws it.
--}
-textSegments :
-    ({ text : String, path : String, line : Maybe Int } -> Html msg)
-    ->
-        { a
-            | prefixes : List String
-            , onBead : String -> msg
-            , onBeadHover : String -> Anchor -> msg
-            , onBeadLeave : msg
-            , project : String
-        }
-    -> String
-    -> List (Html msg)
-textSegments viewPath config text_ =
-    Linkify.split config.project config.prefixes text_
-        |> List.map
-            (\segment ->
-                case segment of
-                    Plain plain ->
-                        text plain
-
-                    BeadId beadId ->
-                        beadLink config beadId [ text beadId ]
-
-                    FilePath file ->
-                        viewPath file
-            )
-
-
-{-| A file path in a doc: a link to the file, or its pieces alone where files are
-not linked.
--}
-docFile : Links msg -> { text : String, path : String, line : Maybe Int } -> List (Html msg) -> Html msg
-docFile links file children =
-    if links.linkFiles then
-        fileLink links file children
-
-    else
-        span [] children
-
-
-docText : Links msg -> String -> List (Html msg)
-docText links =
-    textSegments (\file -> docFile links file [ text file.text ]) links
-
-
-{-| The pieces of a text, each linked on its own.
--}
-linkedPieces :
-    { a
-        | prefixes : List String
-        , onBead : String -> msg
-        , onBeadHover : String -> Anchor -> msg
-        , onBeadLeave : msg
-        , project : String
-        , onFile : String -> Maybe Int -> msg
-    }
-    -> List String
-    -> List (Html msg)
-linkedPieces config =
-    List.concatMap (textLinks config)
-
-
-beadLink :
-    { a
-        | onBead : String -> msg
-        , onBeadHover : String -> Anchor -> msg
-        , onBeadLeave : msg
-    }
-    -> String
-    -> List (Html msg)
-    -> Html msg
-beadLink config beadId children =
-    a
-        [ attribute "data-part" "bead-link"
-        , class "bead-link"
-        , href "#"
-        , custom "click" (Decode.succeed { message = config.onBead beadId, stopPropagation = True, preventDefault = True })
-        , on "mouseenter" (Decode.map (config.onBeadHover beadId) anchorDecoder)
-        , on "mouseleave" (Decode.succeed config.onBeadLeave)
-        ]
-        children
-
-
-fileLink : { a | onFile : String -> Maybe Int -> msg } -> { text : String, path : String, line : Maybe Int } -> List (Html msg) -> Html msg
-fileLink config file children =
-    a
-        [ attribute "data-part" "file-link"
-        , class "file-link"
-        , href "#"
-        , custom "click" (Decode.succeed { message = config.onFile file.path file.line, stopPropagation = True, preventDefault = True })
-        ]
-        children
-
-
 {-| What the title box holds: the title read, or why there is none.
 -}
 type BeadTitle
@@ -1995,395 +1676,6 @@ beadTitle config =
                     []
                 , box [ style "flex-shrink" "0" ]
                 ]
-
-
-{-| A doc drawn as elements, with the bead ids of the known prefixes and the
-file paths in its text, inline code and code blocks drawn as links.
--}
-richText : Links msg -> RichText.Doc -> Html msg
-richText links doc =
-    div [ attribute "data-part" "rich-text" ] (viewBlocks links doc)
-
-
-{-| What one node of a tree draws: its elements, or its children and how to
-wrap what they draw.
--}
-type Node a msg
-    = Leaf (List (Html msg))
-    | Branch (List a) (List (Html msg) -> List (Html msg))
-
-
-{-| A node whose children are being drawn: the siblings still to draw, what the
-earlier ones drew (last first) and the node's own wrapping.
--}
-type alias Frame a msg =
-    { rest : List a
-    , before : List (Html msg)
-    , wrap : List (Html msg) -> List (Html msg)
-    }
-
-
-{-| The elements of a forest, drawn with a stack of its own so that no depth of
-nesting grows the JavaScript stack.
--}
-drawTree : (a -> Node a msg) -> List a -> List (Html msg)
-drawTree node items =
-    drawNext node items [] []
-
-
-{-| Draws the siblings left to do, then goes back to the nodes that hold them.
-`drawn` is what the earlier siblings drew, last first.
--}
-drawNext : (a -> Node a msg) -> List a -> List (Html msg) -> List (Frame a msg) -> List (Html msg)
-drawNext node todo drawn frames =
-    case todo of
-        item :: rest ->
-            case node item of
-                Leaf html ->
-                    drawNext node rest (List.reverse html ++ drawn) frames
-
-                Branch children wrap ->
-                    drawNext node children [] (Frame rest drawn wrap :: frames)
-
-        [] ->
-            case frames of
-                frame :: outer ->
-                    drawNext node frame.rest (List.reverse (frame.wrap (List.reverse drawn)) ++ frame.before) outer
-
-                [] ->
-                    List.reverse drawn
-
-
-{-| A node of a doc: a block, or an item of a list.
--}
-type BlockNode
-    = Whole Block
-    | ListItem RichText.Item
-
-
-{-| The elements of a list of blocks, in order.
--}
-viewBlocks : Links msg -> List Block -> List (Html msg)
-viewBlocks links blocks =
-    drawTree (blockNode links) (List.map Whole blocks)
-
-
-{-| What a block or a list item draws.
--}
-blockNode : Links msg -> BlockNode -> Node BlockNode msg
-blockNode links node =
-    case node of
-        ListItem item ->
-            Branch (List.map Whole item.blocks) (\inside -> [ li [] (viewCheckbox item.task ++ inside) ])
-
-        Whole (Paragraph inlines) ->
-            Leaf [ p [] (viewInlines links inlines) ]
-
-        Whole (Heading level inlines) ->
-            Leaf [ div [ class "md-heading", attribute "data-level" (String.fromInt level) ] (viewInlines links inlines) ]
-
-        Whole (ListBlock list) ->
-            Branch (List.map ListItem list.items)
-                (\items ->
-                    if list.ordered then
-                        [ ol [ start list.start ] items ]
-
-                    else
-                        [ ul [] items ]
-                )
-
-        Whole (Quote blocks) ->
-            Branch (List.map Whole blocks) (\inside -> [ blockquote [] inside ])
-
-        Whole (CodeBlock codeBlock) ->
-            Leaf [ pre [] [ code [] (viewTokens links codeBlock.tokens) ] ]
-
-        Whole (Table cells) ->
-            Leaf [ viewTable links cells ]
-
-        Whole Rule ->
-            Leaf [ hr [] [] ]
-
-
-viewCheckbox : Maybe Bool -> List (Html msg)
-viewCheckbox task =
-    case task of
-        Just ticked ->
-            [ input [ type_ "checkbox", disabled True, checked ticked ] [] ]
-
-        Nothing ->
-            []
-
-
-viewTable : Links msg -> { align : List Align, head : List (List Inline), rows : List (List (List Inline)) } -> Html msg
-viewTable links cells =
-    table []
-        [ thead [] [ tr [] (viewCells links th cells.align cells.head) ]
-        , tbody [] (List.map (\row -> tr [] (viewCells links td cells.align row)) cells.rows)
-        ]
-
-
-viewCells : Links msg -> (List (Attribute msg) -> List (Html msg) -> Html msg) -> List Align -> List (List Inline) -> List (Html msg)
-viewCells links cell aligns row =
-    List.indexedMap
-        (\column inlines ->
-            cell (alignAttribute (aligns |> List.drop column |> List.head |> Maybe.withDefault AlignNone)) (viewInlines links inlines)
-        )
-        row
-
-
-alignAttribute : Align -> List (Attribute msg)
-alignAttribute align =
-    case align of
-        AlignLeft ->
-            [ attribute "align" "left" ]
-
-        AlignCenter ->
-            [ attribute "align" "center" ]
-
-        AlignRight ->
-            [ attribute "align" "right" ]
-
-        AlignNone ->
-            []
-
-
-viewInlines : Links msg -> List Inline -> List (Html msg)
-viewInlines links inlines =
-    drawTree (inlineNode links) inlines
-
-
-{-| What an inline draws.
--}
-inlineNode : Links msg -> Inline -> Node Inline msg
-inlineNode links inline =
-    case inline of
-        Text plain ->
-            Leaf (docText links plain)
-
-        Code plain ->
-            Leaf [ code [] (docText links plain) ]
-
-        Emphasis inlines ->
-            Branch inlines (\inside -> [ em [] inside ])
-
-        Strong inlines ->
-            Branch inlines (\inside -> [ strong [] inside ])
-
-        Strike inlines ->
-            Branch inlines (\inside -> [ s [] inside ])
-
-        Link kind linkTarget label ->
-            Leaf (viewLink kind linkTarget (drawTree labelNode label))
-
-        Break ->
-            Leaf [ br [] [] ]
-
-
-viewLink : LinkKind -> String -> List (Html msg) -> List (Html msg)
-viewLink kind linkTarget label =
-    case kind of
-        Web ->
-            if isHttp linkTarget then
-                [ a [ href linkTarget, target "_blank", rel "noopener noreferrer" ] label ]
-
-            else
-                label
-
-        Path ->
-            [ span [ attribute "data-part" "path-link", class "path-link", attribute "data-target" linkTarget ] label ]
-
-        Other ->
-            label
-
-
-isHttp : String -> Bool
-isHttp linkTarget =
-    let
-        lowered : String
-        lowered =
-            String.toLower (String.left 8 linkTarget)
-    in
-    String.startsWith "http://" lowered || String.startsWith "https://" lowered
-
-
-{-| What an inline of a link's label draws, with no bead ids drawn as links: a
-link cannot hold a link.
--}
-labelNode : Inline -> Node Inline msg
-labelNode inline =
-    case inline of
-        Text plain ->
-            Leaf [ text plain ]
-
-        Code plain ->
-            Leaf [ code [] [ text plain ] ]
-
-        Emphasis inner ->
-            Branch inner (\inside -> [ em [] inside ])
-
-        Strong inner ->
-            Branch inner (\inside -> [ strong [] inside ])
-
-        Strike inner ->
-            Branch inner (\inside -> [ s [] inside ])
-
-        Link _ _ inner ->
-            Branch inner identity
-
-        Break ->
-            Leaf [ br [] [] ]
-
-
-{-| The tokens of a code block, a bead id over the block's whole text drawn as
-one link around the pieces of the tokens it covers.
--}
-viewTokens : Links msg -> List RichText.Token -> List (Html msg)
-viewTokens links tokens =
-    tokens
-        |> List.map .text
-        |> String.concat
-        |> Linkify.split links.project links.prefixes
-        |> segmentPieces tokens
-        |> List.concatMap
-            (\( segment, pieces ) ->
-                case segment of
-                    Plain _ ->
-                        viewPieces pieces
-
-                    BeadId beadId ->
-                        [ beadLink links beadId (viewPieces pieces) ]
-
-                    FilePath file ->
-                        [ docFile links file (viewPieces pieces) ]
-            )
-
-
-{-| A token with its characters listed once, so cutting it costs what it cuts.
--}
-type alias Chunk =
-    { token : RichText.Token
-    , chars : List Char
-    , size : Int
-    , whole : Bool
-    }
-
-
-toChunk : RichText.Token -> Chunk
-toChunk token =
-    let
-        chars : List Char
-        chars =
-            String.toList token.text
-    in
-    { token = token, chars = chars, size = List.length chars, whole = True }
-
-
-{-| What is left of a chunk as a token: the token itself while uncut.
--}
-wholePiece : Chunk -> RichText.Token
-wholePiece chunk =
-    if chunk.whole then
-        chunk.token
-
-    else
-        let
-            token : RichText.Token
-            token =
-                chunk.token
-        in
-        { token | text = String.fromList chunk.chars }
-
-
-{-| The tokens, cut where each segment ends and paired with the segment they fall in.
-One pass over the characters: each is listed once and cut off once.
--}
-segmentPieces : List RichText.Token -> List Segment -> List ( Segment, List RichText.Token )
-segmentPieces tokens segments =
-    cutSegments segments (firstSize segments) [] [] (List.map toChunk tokens)
-
-
-{-| Takes chunks into the current segment until it has its characters, then
-closes it and goes on to the next. Pieces and finished segments are kept
-in reverse. The current segment is the head of the segments.
--}
-cutSegments :
-    List Segment
-    -> Int
-    -> List RichText.Token
-    -> List ( Segment, List RichText.Token )
-    -> List Chunk
-    -> List ( Segment, List RichText.Token )
-cutSegments segments remaining pieces done chunks =
-    case ( segments, chunks ) of
-        ( [], _ ) ->
-            List.reverse done
-
-        ( segment :: more, chunk :: rest ) ->
-            if remaining <= 0 then
-                cutSegments more (firstSize more) [] (( segment, List.reverse pieces ) :: done) chunks
-
-            else if chunk.size <= remaining then
-                cutSegments segments (remaining - chunk.size) (wholePiece chunk :: pieces) done rest
-
-            else
-                let
-                    token : RichText.Token
-                    token =
-                        chunk.token
-
-                    cut : RichText.Token
-                    cut =
-                        { token | text = String.fromList (List.take remaining chunk.chars) }
-
-                    left : Chunk
-                    left =
-                        { chunk | chars = List.drop remaining chunk.chars, size = chunk.size - remaining, whole = False }
-                in
-                cutSegments more (firstSize more) [] (( segment, List.reverse (cut :: pieces) ) :: done) (left :: rest)
-
-        ( segment :: more, [] ) ->
-            cutSegments more (firstSize more) [] (( segment, List.reverse pieces ) :: done) []
-
-
-firstSize : List Segment -> Int
-firstSize segments =
-    case segments of
-        segment :: _ ->
-            charCount (segmentText segment)
-
-        [] ->
-            0
-
-
-segmentText : Segment -> String
-segmentText segment =
-    case segment of
-        Plain plain ->
-            plain
-
-        BeadId beadId ->
-            beadId
-
-        FilePath file ->
-            file.text
-
-
-charCount : String -> Int
-charCount =
-    String.toList >> List.length
-
-
-viewPieces : List RichText.Token -> List (Html msg)
-viewPieces =
-    List.map
-        (\token ->
-            if token.class == "" then
-                text token.text
-
-            else
-                span [ class ("tok-" ++ token.class) ] [ text token.text ]
-        )
 
 
 {-| What the bead panel holds: nothing yet, the bead, or why there is none.
@@ -2457,11 +1749,6 @@ viewBeadLabels labels =
         [ div [ attribute "data-part" "labels", class "bead-tags" ]
             (List.map beadTag labels)
         ]
-
-
-beadTag : String -> Html msg
-beadTag label =
-    span [ attribute "data-part" "label", class "bead-tag" ] [ text label ]
 
 
 viewBeadField : String -> String -> Maybe String -> Maybe (Html msg)
@@ -2718,27 +2005,6 @@ feedEntry config =
             ]
             [ text "Mark read" ]
         ]
-
-
-{-| The message of a click with the main button and no modifier held, which
-keeps the browser from following the link; fails for any other click.
--}
-plainClick : msg -> Decode.Decoder ( msg, Bool )
-plainClick msg =
-    Decode.map5 (\button ctrl meta shift alt -> button == 0 && not (ctrl || meta || shift || alt))
-        (Decode.field "button" Decode.int)
-        (Decode.field "ctrlKey" Decode.bool)
-        (Decode.field "metaKey" Decode.bool)
-        (Decode.field "shiftKey" Decode.bool)
-        (Decode.field "altKey" Decode.bool)
-        |> Decode.andThen
-            (\plain ->
-                if plain then
-                    Decode.succeed ( msg, True )
-
-                else
-                    Decode.fail "the browser takes this click"
-            )
 
 
 {-| The hint beside the Report button that names the key which shows the key list.
@@ -3323,96 +2589,6 @@ reportBoxState text_ =
         "empty"
 
 
-{-| Saves with Enter in a text box, leaving any other Enter to the browser, which
-makes a new line. On a computer the event's Shift says which. A phone's keyboard
-turns Shift on by itself, so there the event's Shift says nothing: Enter saves
-unless Shift is held down or was pressed since the text last changed.
--}
-onPlainEnter : Maybe (ShiftKey msg) -> msg -> List (Attribute msg)
-onPlainEnter shift save =
-    custom "keydown" (Keys.event |> Decode.andThen (textKeydown shift save))
-        :: (Maybe.map onShiftLetGo shift |> Maybe.withDefault [])
-
-
-{-| onPlainEnter, with Esc cancelling and going no further.
--}
-onEnterOrEsc : Maybe (ShiftKey msg) -> msg -> msg -> List (Attribute msg)
-onEnterOrEsc shift save cancel =
-    let
-        keydown : Maybe String -> Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
-        keydown named =
-            if named == Keys.keyOf Keys.Close then
-                Decode.succeed { message = cancel, stopPropagation = True, preventDefault = True }
-
-            else
-                textKeydown shift save named
-    in
-    custom "keydown" (Keys.event |> Decode.andThen keydown)
-        :: (Maybe.map onShiftLetGo shift |> Maybe.withDefault [])
-
-
-textKeydown : Maybe (ShiftKey msg) -> msg -> Maybe String -> Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
-textKeydown shift save named =
-    let
-        saved : Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
-        saved =
-            Decode.succeed { message = save, stopPropagation = False, preventDefault = True }
-    in
-    case shift of
-        Just key ->
-            if named == Just "Shift" then
-                -- Shift stops going down here and coming up in onShiftLetGo: Elm
-                -- redraws at once only for an event that stops, so a fast Enter
-                -- after either finds the box told of the Shift.
-                Decode.succeed { message = key.onPress, stopPropagation = True, preventDefault = False }
-
-            else if savesOnPhone key named then
-                saved
-
-            else
-                Decode.fail "not an Enter that saves"
-
-        Nothing ->
-            if named == Keys.keyOf Keys.Use then
-                saved
-
-            else
-                Decode.fail "not a plain Enter"
-
-
-savesOnPhone : ShiftKey msg -> Maybe String -> Bool
-savesOnPhone key named =
-    not key.held
-        && not key.pressed
-        && (named == Keys.keyOf Keys.Use || named == Just "S-Enter")
-
-
-{-| Tells of Shift let go: by its keyup, or by the box losing focus while it is
-held, after which no keyup reaches the box.
--}
-onShiftLetGo : ShiftKey msg -> List (Attribute msg)
-onShiftLetGo key =
-    [ stopPropagationOn "keyup"
-        (Decode.field "key" Decode.string
-            |> Decode.andThen
-                (\name ->
-                    if name == "Shift" then
-                        Decode.succeed ( key.onRelease, True )
-
-                    else
-                        Decode.fail "not Shift"
-                )
-        )
-    , on "focusout"
-        (if key.held then
-            Decode.succeed key.onRelease
-
-         else
-            Decode.fail "Shift is not held"
-        )
-    ]
-
-
 {-| The line at the bottom of the window about the changes on their way to docket
 and whether docket can be reached. With onReload it offers to load the page anew,
 on a row under the message.
@@ -3548,20 +2724,6 @@ projectHeader config blocked =
                     []
                )
         )
-
-
-boolText : Bool -> String
-boolText flag =
-    ifElse flag "true" "false"
-
-
-ifElse : Bool -> a -> a -> a
-ifElse flag yes no =
-    if flag then
-        yes
-
-    else
-        no
 
 
 {-| The project header's count of units by state, or nothing when there are

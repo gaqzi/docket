@@ -6,6 +6,7 @@ it is passed. Beside them stand the helpers that several of the drawing tests
 use.
 -}
 
+import Controls
 import Fixtures
 import Html
 import Json.Decode as Decode
@@ -85,7 +86,7 @@ type alias ReportBoxHears msg =
     }
 
 
-reportBoxWith : ReportBoxHears msg -> List String -> String -> Maybe (Piece.ShiftKey msg) -> Query.Single msg
+reportBoxWith : ReportBoxHears msg -> List String -> String -> Maybe (Controls.ShiftKey msg) -> Query.Single msg
 reportBoxWith hears files text_ shift =
     Piece.reportBox
         { text = text_

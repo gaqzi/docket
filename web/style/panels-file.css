@@ -67,11 +67,6 @@
   color: var(--error-ink);
 }
 
-.file-link {
-  color: inherit;
-  text-decoration: underline;
-}
-
 .guide-flow .file-panel {
   position: static;
   width: auto;

@@ -53,8 +53,3 @@
   margin-top: 8px;
   color: var(--error-ink);
 }
-
-.bead-link {
-  color: inherit;
-  text-decoration: underline;
-}

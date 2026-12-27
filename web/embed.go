@@ -21,6 +21,7 @@ var Style = joinStyle()
 //
 //go:embed style/base.css
 //go:embed style/guide.css
+//go:embed style/text.css
 //go:embed style/card.css
 //go:embed style/stack.css
 //go:embed style/last-messages.css
@@ -55,7 +56,6 @@ var Style = joinStyle()
 //go:embed style/work-phone.css
 //go:embed style/bar-narrow.css
 //go:embed style/feed.css
-//go:embed style/text.css
 //go:embed style/code.css
 //go:embed style/remove.css
 var styleFiles embed.FS
@@ -65,6 +65,7 @@ var styleFiles embed.FS
 var StyleNames = []string{
 	"base.css",
 	"guide.css",
+	"text.css",
 	"card.css",
 	"stack.css",
 	"last-messages.css",
@@ -99,7 +100,6 @@ var StyleNames = []string{
 	"work-phone.css",
 	"bar-narrow.css",
 	"feed.css",
-	"text.css",
 	"code.css",
 	"remove.css",
 }

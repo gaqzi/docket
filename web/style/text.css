@@ -1,3 +1,17 @@
+.bead-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.file-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+[data-piece="feed-entry"] .path-link {
+  text-decoration: none;
+}
+
 /* Rendered text: the markdown of a card's longer texts. */
 .why p,
 [data-part="briefing"] p,
@@ -8,17 +22,6 @@
 
 [data-part="rich-text"] > :last-child {
   margin-bottom: 0;
-}
-
-/* A source's line: the source and its briefing's first line, which wraps when
-   long, over the folded rest. A whole-pixel line keeps the cards under it on
-   whole pixels, where their outlines are drawn in full. */
-[data-part="source-line"] {
-  line-height: 20px;
-}
-
-summary[data-part="source-line"] {
-  cursor: pointer;
 }
 
 [data-part="rest"] {
@@ -143,4 +146,15 @@ summary[data-part="source-line"] {
   text-decoration: underline;
   text-decoration-style: dotted;
   cursor: text;
+}
+
+/* A source's line: the source and its briefing's first line, which wraps when
+   long, over the folded rest. A whole-pixel line keeps the cards under it on
+   whole pixels, where their outlines are drawn in full. */
+[data-part="source-line"] {
+  line-height: 20px;
+}
+
+summary[data-part="source-line"] {
+  cursor: pointer;
 }

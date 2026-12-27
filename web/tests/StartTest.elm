@@ -19,11 +19,12 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, checked, class, containing, disabled, exactText, id, tag, text)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 
 
 suite : Test
@@ -182,20 +183,20 @@ theForm =
                                     [ Query.has [ id "card-c1" ]
                                     , Query.children []
                                         >> Query.index 0
-                                        >> Fixtures.childrenAre [ Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, last, Fixtures.Empty ]
+                                        >> TestQuery.childrenAre [ TestQuery.Empty, TestQuery.Empty, TestQuery.Empty, TestQuery.Empty, TestQuery.Empty, last, TestQuery.Empty ]
                                     , Query.find [ id "bar" ]
-                                        >> Fixtures.childrenAre
-                                            [ Fixtures.Holds (tag "h1")
-                                            , Fixtures.Holds (dataPiece "tabs")
-                                            , Fixtures.Holds (dataPart "keys-hint")
-                                            , Fixtures.Holds (id "start-button")
-                                            , Fixtures.Holds (id "report-button")
-                                            , Fixtures.Holds (dataPiece "reports-button")
+                                        >> TestQuery.childrenAre
+                                            [ TestQuery.Holds (tag "h1")
+                                            , TestQuery.Holds (dataPiece "tabs")
+                                            , TestQuery.Holds (dataPart "keys-hint")
+                                            , TestQuery.Holds (id "start-button")
+                                            , TestQuery.Holds (id "report-button")
+                                            , TestQuery.Holds (dataPiece "reports-button")
                                             ]
                                     ]
                 )
-                [ ( "an opened form stands under the bar with its buttons, ahead of the reports list's place", [ Main.StartOpened, listed ], Fixtures.Holds (id "start-box") )
-                , ( "a closed form leaves an empty node", [ Main.StartOpened, listed, Main.StartClosed ], Fixtures.Empty )
+                [ ( "an opened form stands under the bar with its buttons, ahead of the reports list's place", [ Main.StartOpened, listed ], TestQuery.Holds (id "start-box") )
+                , ( "a closed form leaves an empty node", [ Main.StartOpened, listed, Main.StartClosed ], TestQuery.Empty )
                 ]
             )
         , test "with the key list open over the form, Esc closes the list and leaves the form with its text, and only the next Esc hides the form" <|
@@ -736,16 +737,16 @@ heldRefusals =
                         ]
         , describe "the writes to storage made at load remove only a held start the form shows"
             (List.map
-                (\( name, flags, written ) ->
+                (\( name, given, written ) ->
                     test name <|
                         \_ ->
-                            Main.unsentWritesAtStart flags
+                            Main.unsentWritesAtStart given
                                 |> List.map named
                                 |> Expect.equal written
                 )
                 [ ( "held starts and none waiting: the oldest, which is shown", flagsHolding "page-4" twoHeld, [ "remove page-3:s1" ] )
-                , ( "a report's page: none", { page = "page-4", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Just (asStored twoHeld), touch = False, connection = Fixtures.connection }, [] )
-                , ( "the style guide: none", { page = "page-4", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Just (asStored twoHeld), touch = False, connection = Fixtures.connection }, [] )
+                , ( "a report's page: none", { flags | page = "page-4", report = Just "r1", unsent = Just (asStored twoHeld) }, [] )
+                , ( "the style guide: none", { flags | page = "page-4", view = "style-guide", unsent = Just (asStored twoHeld) }, [] )
                 , ( "a start waiting before a held one: none", flagsHolding "page-4" (storageAfter [ refused ] twoReloaded twoStored), [] )
                 , ( "no held start: none", flagsHolding "page-4" [], [] )
                 ]
@@ -794,7 +795,7 @@ restoredPages =
                     |> editableWith refusal
         , test "leaves a start in storage alone" <|
             \_ ->
-                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = storedStart, touch = False, connection = Fixtures.connection }
+                Main.init { flags | page = "page-2", report = Just "r1", unsent = storedStart }
                     |> Tuple.first
                     |> (\m -> starts m Main.Started)
                     |> Expect.equal []
@@ -1677,7 +1678,7 @@ plainThenSelection =
     let
         tab : Main.Model
         tab =
-            Main.init { page = "page-3", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
+            Main.init { flags | page = "page-3", view = "backlog" }
                 |> Tuple.first
                 |> apply
                     [ bothProjects
@@ -1689,7 +1690,7 @@ plainThenSelection =
                     ]
     in
     (Main.unsentWritesFor filled Main.StartSubmitted ++ Main.unsentWritesFor tab Main.StartSubmitted)
-        |> List.foldl Fixtures.storageWrite []
+        |> List.foldl TestPage.storageWrite []
 
 
 {-| What storage holds once the start on the selection is refused.
@@ -2039,7 +2040,7 @@ entryFields change ids =
 plainStored : List Encode.Value
 plainStored =
     Main.unsentWritesFor filled Main.StartSubmitted
-        |> List.foldl Fixtures.storageWrite []
+        |> List.foldl TestPage.storageWrite []
 
 
 {-| The page restored from this one's report, with this id wherever the report
@@ -2054,13 +2055,13 @@ restoredWithId beadId live =
 
         report : Result String Main.Report
         report =
-            Fixtures.filedPage { x = 0, y = 0 } live
+            TestPage.filedPage { x = 0, y = 0 } live
                 |> Encode.encode 0
                 |> String.replace (quoted "al-3") (quoted beadId)
                 |> Decode.decodeString Main.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded report ]
 
@@ -2073,7 +2074,7 @@ restoredWithId beadId live =
 -}
 start : Main.Model
 start =
-    apply [ Main.BoardLoaded Nothing (Ok Fixtures.board) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded Fixtures.board ] TestPage.fresh
 
 
 {-| The form open and filled in.
@@ -2095,7 +2096,7 @@ filled =
 storedStart : Maybe String
 storedStart =
     Main.unsentWritesFor filled Main.StartSubmitted
-        |> List.foldl Fixtures.storageWrite []
+        |> List.foldl TestPage.storageWrite []
         |> Encode.list identity
         |> Encode.encode 0
         |> Just
@@ -2105,7 +2106,7 @@ storedStart =
 -}
 reloaded : Main.Model
 reloaded =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = storedStart, touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", unsent = storedStart }
         |> Tuple.first
 
 
@@ -2122,7 +2123,7 @@ twoStored =
     (Main.unsentWritesFor filled Main.StartSubmitted
         ++ submittedInTab "page-3" "shop" "bypassPermissions" secondPrompt
     )
-        |> List.foldl Fixtures.storageWrite []
+        |> List.foldl TestPage.storageWrite []
 
 
 {-| The two stored starts and, after them, one of a third tab.
@@ -2130,7 +2131,7 @@ twoStored =
 threeStored : List Encode.Value
 threeStored =
     submittedInTab "page-6" "shop" "auto" thirdPrompt
-        |> List.foldl Fixtures.storageWrite twoStored
+        |> List.foldl TestPage.storageWrite twoStored
 
 
 {-| The writes of another tab that submits this start.
@@ -2140,7 +2141,7 @@ submittedInTab page project mode firstPrompt =
     let
         tab : Main.Model
         tab =
-            Main.init { page = page, pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+            Main.init { flags | page = page }
                 |> Tuple.first
                 |> apply
                     [ Main.StartOpened
@@ -2165,7 +2166,7 @@ reload page held =
 -}
 flagsHolding : String -> List Encode.Value -> Main.Flags
 flagsHolding page held =
-    { page = page, pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (asStored held), touch = False, connection = Fixtures.connection }
+    { flags | page = page, unsent = Just (asStored held) }
 
 
 asStored : List Encode.Value -> String
@@ -2177,7 +2178,7 @@ asStored held =
 -}
 storageAtLoad : String -> List Encode.Value -> List Encode.Value
 storageAtLoad page held =
-    List.foldl Fixtures.storageWrite held (Main.unsentWritesAtStart (flagsHolding page held))
+    List.foldl TestPage.storageWrite held (Main.unsentWritesAtStart (flagsHolding page held))
 
 
 {-| Storage with two refused starts held and none waiting: the second tab's and,
@@ -2195,7 +2196,7 @@ storageAfter msgs model stored =
     msgs
         |> List.foldl
             (\msg ( m, held ) ->
-                ( apply [ msg ] m, List.foldl Fixtures.storageWrite held (Main.unsentWritesFor m msg) )
+                ( apply [ msg ] m, List.foldl TestPage.storageWrite held (Main.unsentWritesFor m msg) )
             )
             ( model, stored )
         |> Tuple.second
@@ -2224,7 +2225,7 @@ heldOnly =
 
 restoredFrom : Main.Model -> Main.Model
 restoredFrom live =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (reportOf live) ]
 
@@ -2233,14 +2234,9 @@ restoredFrom live =
 -}
 reportOf : Main.Model -> Result String Main.Report
 reportOf model =
-    Fixtures.filedPage { x = 0, y = 0 } model
+    TestPage.filedPage { x = 0, y = 0 } model
         |> Decode.decodeValue Main.reportDecoder
         |> Result.mapError Decode.errorToString
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 prompt : String
@@ -2274,7 +2270,7 @@ unreachable =
 
 boardCheckFailed : Main.Msg
 boardCheckFailed =
-    Main.BoardLoaded Nothing (Err Http.NetworkError)
+    TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
 
 
 comeBack : Main.Msg
@@ -2284,7 +2280,7 @@ comeBack =
 
 secondLanded : Main.Msg
 secondLanded =
-    Main.ChangeReplied "page-3:s1" (Sync.Landed 6)
+    TestPage.replyLanded "page-3:s1" 6
 
 
 listed : Main.Msg
@@ -2299,17 +2295,17 @@ pick =
 
 pickLanded : Main.Msg
 pickLanded =
-    Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+    TestPage.replyLanded "page-1:1" 2
 
 
 landed : Main.Msg
 landed =
-    Main.ChangeReplied "page-1:s1" (Sync.Landed 5)
+    TestPage.replyLanded "page-1:s1" 5
 
 
 failed : Main.Msg
 failed =
-    Main.ChangeReplied "page-1:s1" Sync.Failed
+    TestPage.replyFailed "page-1:s1"
 
 
 refusal : String
@@ -2319,7 +2315,7 @@ refusal =
 
 refused : Main.Msg
 refused =
-    Main.ChangeReplied "page-1:s1" (Sync.Refused refusal)
+    TestPage.replyRefused "page-1:s1" refusal
 
 
 secondRefusal : String
@@ -2334,22 +2330,22 @@ laterRefusal =
 
 secondRefused : Main.Msg
 secondRefused =
-    Main.ChangeReplied "page-3:s1" (Sync.Refused secondRefusal)
+    TestPage.replyRefused "page-3:s1" secondRefusal
 
 
 thirdRefused : Main.Msg
 thirdRefused =
-    Main.ChangeReplied "page-6:s1" (Sync.Refused laterRefusal)
+    TestPage.replyRefused "page-6:s1" laterRefusal
 
 
 resubmitLanded : Main.Msg
 resubmitLanded =
-    Main.ChangeReplied "page-2:s1" (Sync.Landed 7)
+    TestPage.replyLanded "page-2:s1" 7
 
 
 resubmitRefused : Main.Msg
 resubmitRefused =
-    Main.ChangeReplied "page-2:s1" (Sync.Refused laterRefusal)
+    TestPage.replyRefused "page-2:s1" laterRefusal
 
 
 emptied : Main.Msg
@@ -2371,7 +2367,7 @@ boardOf seq sessions =
 
 loaded : List Board.Session -> Main.Model
 loaded sessions =
-    apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
 linked : List Board.Card -> Board.Session
@@ -2515,11 +2511,6 @@ named value =
 -- THE VIEW
 
 
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
-
-
 form : Main.Model -> Query.Single Main.Msg
 form =
     viewing >> Query.find [ id "start-box" ]
@@ -2533,16 +2524,6 @@ choices name =
 valued : String -> Selector
 valued value =
     attribute (Html.Attributes.value value)
-
-
-dataPart : String -> Selector
-dataPart name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
 
 
 buttonMarked : Query.Single msg -> Expectation

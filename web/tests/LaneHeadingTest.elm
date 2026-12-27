@@ -6,14 +6,15 @@ module LaneHeadingTest exposing (suite)
 import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
-import Html.Attributes
 import Json.Decode as Decode
 import Main
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText)
+import Test.Html.Selector exposing (exactText)
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (dataPart)
 
 
 suite : Test
@@ -21,8 +22,8 @@ suite =
     describe "a lane's heading"
         [ test "the mockup board's projects read from the home folder" <|
             \_ ->
-                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { emptySession | session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ] } ] ]
-                    |> Query.findAll [ part "project" ]
+                viewingAfter [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { emptySession | session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ] } ] ]
+                    |> Query.findAll [ dataPart "project" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
                         , Query.index 0 >> Query.has [ exactText "~/workspace/shop" ]
@@ -43,29 +44,29 @@ suite =
                 Decode.decodeString Board.decoder """{"seq":1,"sessions":[{"session":"s1","project":"/home/ba/workspace/shop","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080"],"briefing":"b","recommendation":"8080","why":"w","details":[],"status":"open","answer":""}]}]}"""
                     |> Result.map
                         (\board ->
-                            after [ Main.BoardLoaded Nothing (Ok board) ]
-                                |> Query.find [ part "project" ]
+                            viewingAfter [ TestPage.boardLoaded board ]
+                                |> Query.find [ dataPart "project" ]
                                 |> Query.has [ exactText "/home/ba/workspace/shop" ]
                         )
                     |> Result.withDefault (Expect.fail "the board did not decode")
         , test "the heading still reads from the home folder after a changes reply" <|
             \_ ->
-                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop" ], changed "/home/ba" ]
-                    |> Query.find [ part "project" ]
+                viewingAfter [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop" ], changed "/home/ba" ]
+                    |> Query.find [ dataPart "project" ]
                     |> Query.has [ exactText "~/workspace/shop" ]
         , test "a changes reply's home folder is the one used" <|
             \_ ->
-                after [ loaded "" [ stackIn "/home/ba/workspace/shop" ], changed "/home/ba" ]
-                    |> Query.find [ part "project" ]
+                viewingAfter [ loaded "" [ stackIn "/home/ba/workspace/shop" ], changed "/home/ba" ]
+                    |> Query.find [ dataPart "project" ]
                     |> Query.has [ exactText "~/workspace/shop" ]
         , test "a whole board that differs only in its home folder is drawn" <|
             \_ ->
-                after [ loaded "" [ stackIn "/home/ba/workspace/shop" ], loaded "/home/ba" [ stackIn "/home/ba/workspace/shop" ] ]
-                    |> Query.find [ part "project" ]
+                viewingAfter [ loaded "" [ stackIn "/home/ba/workspace/shop" ], loaded "/home/ba" [ stackIn "/home/ba/workspace/shop" ] ]
+                    |> Query.find [ dataPart "project" ]
                     |> Query.has [ exactText "~/workspace/shop" ]
         , test "a file link under a shortened project keeps the full path" <|
             \_ ->
-                after
+                viewingAfter
                     [ loaded "/home/ba"
                         [ { emptySession
                             | session = "s1"
@@ -75,8 +76,8 @@ suite =
                         ]
                     ]
                     |> Expect.all
-                        [ Query.find [ part "project" ] >> Query.has [ exactText "~/workspace/shop" ]
-                        , Query.find [ part "file-link" ]
+                        [ Query.find [ dataPart "project" ] >> Query.has [ exactText "~/workspace/shop" ]
+                        , Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
                             >> Event.expect (Main.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3))
                         ]
@@ -87,8 +88,8 @@ headingRow : { name : String, home : String, project : String, want : String } -
 headingRow row =
     test row.name <|
         \_ ->
-            after [ loaded row.home [ stackIn row.project ] ]
-                |> Query.find [ part "project" ]
+            viewingAfter [ loaded row.home [ stackIn row.project ] ]
+                |> Query.find [ dataPart "project" ]
                 |> Query.has [ exactText row.want ]
 
 
@@ -109,21 +110,15 @@ stackIn project =
 
 loaded : String -> List Board.Session -> Main.Msg
 loaded home sessions =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | home = home, sessions = sessions })
+    TestPage.boardLoaded { emptyBoard | home = home, sessions = sessions }
 
 
 changed : String -> Main.Msg
 changed home =
-    Main.BoardChanged Nothing { emptyBoard | seq = 2, home = home }
+    TestPage.boardChanged { emptyBoard | seq = 2, home = home }
 
 
-after : List Main.Msg -> Query.Single Main.Msg
-after msgs =
-    List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh msgs
-        |> Main.view
-        |> Query.fromHtml
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
+viewingAfter : List Main.Msg -> Query.Single Main.Msg
+viewingAfter msgs =
+    apply msgs TestPage.fresh
+        |> viewing

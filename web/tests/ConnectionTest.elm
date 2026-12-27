@@ -16,11 +16,11 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
+import TestPage exposing (apply, flags, update, viewing)
 import Time
 
 
@@ -80,10 +80,10 @@ suite =
                                 |> syncLine Nothing
                     ]
                 )
-                [ { name = "a whole board", success = Main.BoardLoaded Nothing (Ok (boardAt 2 [ Fixtures.card ])) }
-                , { name = "the board the page already holds", success = Main.BoardLoaded Nothing (Ok (boardAt 1 [ Fixtures.card ])) }
-                , { name = "a changes reply", success = Main.BoardChanged Nothing (boardAt 2 []) }
-                , { name = "a stale changes reply", success = Main.BoardChanged Nothing (boardAt 0 []) }
+                [ { name = "a whole board", success = TestPage.boardLoaded (boardAt 2 [ Fixtures.card ]) }
+                , { name = "the board the page already holds", success = TestPage.boardLoaded (boardAt 1 [ Fixtures.card ]) }
+                , { name = "a changes reply", success = TestPage.boardChanged (boardAt 2 []) }
+                , { name = "a stale changes reply", success = TestPage.boardChanged (boardAt 0 []) }
                 , { name = "a 304", success = Main.BoardUnchanged }
                 ]
             )
@@ -109,7 +109,7 @@ suite =
                 , { name = "a tick does not", msg = Main.Tick, want = False }
                 , { name = "the reply's time itself does not", msg = Main.ReplyTimed (at 15 35 0), want = False }
                 , { name = "the clock's offset does not", msg = Main.ClockRead 0, want = False }
-                , { name = "a landed change's reply does not", msg = Main.ChangeReplied "page-1:1" (Sync.Landed 2), want = False }
+                , { name = "a landed change's reply does not", msg = TestPage.replyLanded "page-1:1" 2, want = False }
                 ]
             )
         , describe "which time is the last reply's"
@@ -131,7 +131,7 @@ suite =
                 (\{ name, offset, replyAt, want } ->
                     test name <|
                         \_ ->
-                            Fixtures.fresh
+                            TestPage.fresh
                                 |> apply [ Main.ClockRead offset, Main.BoardUnchanged, Main.ReplyTimed replyAt, failed, failed ]
                                 |> syncLine (Just ("No connection since " ++ want ++ ": the board may be out of date."))
                 )
@@ -150,7 +150,7 @@ suite =
                 (\{ name, msgs, want } ->
                     test name <|
                         \_ ->
-                            Fixtures.fresh
+                            TestPage.fresh
                                 |> apply msgs
                                 |> syncLine want
                 )
@@ -176,14 +176,14 @@ suite =
                 , { name = "a change waiting to be sent has a Reload button while every poll gets through", start = loaded, msgs = waitingFourSeconds, want = reloadLine "No connection: 1 change waits to send. Retrying in 4 s." }
                 , { name = "the Reload button stays in its place as the wait counts down", start = loaded, msgs = waitingFourSeconds ++ [ Main.RetryTicked ], want = reloadLine "No connection: 1 change waits to send. Retrying in 3 s." }
                 , { name = "the sentence with no time follows it too", start = storedPick, msgs = [ failed, failed ], want = reloadLine ("Sending 1 change… " ++ neverReplied) }
-                , { name = "the sentence stays when the change has landed", start = loaded, msgs = [ pick, failed, failed, Main.ChangeReplied "page-1:1" (Sync.Landed 2) ], want = reloadLine since1534 }
+                , { name = "the sentence stays when the change has landed", start = loaded, msgs = [ pick, failed, failed, TestPage.replyLanded "page-1:1" 2 ], want = reloadLine since1534 }
                 ]
             )
         , test "pressing Reload on the line asks for the reload" <|
             \_ ->
                 loaded
                     |> apply [ failed, failed ]
-                    |> viewOf
+                    |> viewing
                     |> Query.find [ syncPiece ]
                     |> Query.find [ Selector.tag "button" ]
                     |> Event.simulate Event.click
@@ -192,7 +192,7 @@ suite =
             \_ ->
                 loaded
                     |> apply [ failed, failed ]
-                    |> viewOf
+                    |> viewing
                     |> Query.find [ syncPiece ]
                     |> Event.simulate Event.click
                     |> Event.toResult
@@ -210,7 +210,7 @@ suite =
                     |> apply [ Main.PageServed "build-2" Main.BoardUnchanged, failed, failed ]
                     |> Expect.all
                         [ reloadLine since1534
-                        , viewOf
+                        , viewing
                             >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "reload") ]
                             >> Query.find [ Selector.tag "button" ]
                             >> Query.has [ Selector.exactText "Reload" ]
@@ -238,8 +238,7 @@ suite =
                     test name <|
                         \_ ->
                             loaded
-                                |> Main.update (Main.VisibilityChanged visibility)
-                                |> Tuple.first
+                                |> update (Main.VisibilityChanged visibility)
                                 |> Expect.equal loaded
                 )
                 [ { name = "coming back", visibility = Visible }
@@ -252,7 +251,7 @@ suite =
                     |> apply [ failed, failed ]
                     |> Expect.all
                         [ .board >> Expect.equal (boardAt 1 [ Fixtures.card ])
-                        , viewOf >> Query.has [ Selector.id "card-c1" ]
+                        , viewing >> Query.has [ Selector.id "card-c1" ]
                         ]
         , test "polling goes on while the sentence shows, and a failure asks for nothing itself" <|
             \_ ->
@@ -274,7 +273,7 @@ suite =
                                 |> Result.withDefault (Expect.fail "the saved model does not decode")
                 )
                 [ { name = "a model showing the sentence shows it again", saved = apply [ failed, failed ] loaded, after = [], want = Just since1534 }
-                , { name = "a model that never had a reply shows the sentence with no time", saved = apply [ Main.ClockRead 0, failed, failed ] Fixtures.fresh, after = [], want = Just neverReplied }
+                , { name = "a model that never had a reply shows the sentence with no time", saved = apply [ Main.ClockRead 0, failed, failed ] TestPage.fresh, after = [], want = Just neverReplied }
                 , { name = "a model with one failed poll counts it", saved = apply [ failed ] loaded, after = [ failed ], want = Just since1534 }
                 ]
             )
@@ -344,10 +343,10 @@ replyBody whole board =
 -}
 loaded : Main.Model
 loaded =
-    Fixtures.fresh
+    TestPage.fresh
         |> apply
             [ Main.ClockRead 0
-            , Main.BoardLoaded Nothing (Ok (boardAt 1 [ Fixtures.card ]))
+            , TestPage.boardLoaded (boardAt 1 [ Fixtures.card ])
             , Main.ReplyTimed (at 15 34 0)
             ]
 
@@ -356,7 +355,7 @@ loaded =
 -}
 restoring : Main.Model
 restoring =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | report = Just "r1" }
         |> Tuple.first
 
 
@@ -369,14 +368,14 @@ waitingFourSeconds =
 
 changeFailed : Main.Msg
 changeFailed =
-    Main.ChangeReplied "page-1:1" Sync.Failed
+    TestPage.replyFailed "page-1:1"
 
 
 {-| A page that loaded with a pick in storage and has had no reply yet.
 -}
 storedPick : Main.Model
 storedPick =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just """[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}]""", touch = False, connection = Fixtures.connection }
+    Main.init { flags | unsent = Just """[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}]""" }
         |> Tuple.first
 
 
@@ -392,7 +391,7 @@ neverReplied =
 
 failedWith : Http.Error -> Main.Msg
 failedWith error =
-    Main.BoardLoaded Nothing (Err error)
+    TestPage.boardLoadedWith Nothing (Err error)
 
 
 failed : Main.Msg
@@ -405,16 +404,6 @@ pick =
     Main.AnswerPressed "c1" "8080"
 
 
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-viewOf : Main.Model -> Query.Single Main.Msg
-viewOf model =
-    Main.view model |> Query.fromHtml
-
-
 syncLine : Maybe String -> Main.Model -> Expect.Expectation
 syncLine want model =
     case want of
@@ -422,7 +411,7 @@ syncLine want model =
             reloadLine line model
 
         Nothing ->
-            viewOf model
+            viewing model
                 |> Query.findAll [ syncPiece ]
                 |> Query.count (Expect.equal 0)
 
@@ -432,7 +421,7 @@ what a press of it loses.
 -}
 reloadLine : String -> Main.Model -> Expect.Expectation
 reloadLine sentences =
-    viewOf
+    viewing
         >> Query.find [ syncPiece ]
         >> Query.children []
         >> Expect.all
@@ -448,7 +437,7 @@ reloadLine sentences =
 -}
 plainLine : String -> Main.Model -> Expect.Expectation
 plainLine sentences =
-    viewOf
+    viewing
         >> Query.find [ syncPiece ]
         >> Query.children []
         >> Expect.all

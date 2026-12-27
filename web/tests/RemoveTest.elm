@@ -12,16 +12,16 @@ import Board
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptyUnit)
-import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector)
+import Test.Html.Selector as Selector
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 
 
 suite : Test
@@ -146,7 +146,7 @@ answering =
                 start
                     |> steps [ Click "s1" "Remove" ]
                         (withMsg (Click "s1" "Yes")
-                            (\msg m -> Main.requestsFor m msg |> Fixtures.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
+                            (\msg m -> Main.requestsFor m msg |> TestPage.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
                         )
         , test "Yes puts the line in the stack's place at once, marked not sent" <|
             \_ ->
@@ -163,21 +163,21 @@ answering =
                     |> steps (remove "s1" ++ [ Say (failed 1) ])
                         (Expect.all
                             [ pendingLine "s1"
-                            , \m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ]
+                            , \m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ]
                             ]
                         )
         , test "a resend names the cards held at Yes, not one that came after" <|
             \_ ->
                 start
                     |> steps (remove "s1" ++ [ Say (failed 1), Say (changed 2 [ withNewCard ]) ])
-                        (\m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
+                        (\m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
         , test "while not yet taken it hides the session, a new card too" <|
             \_ ->
                 start
                     |> steps (remove "s1" ++ [ Say (changed 2 [ withNewCard ]) ])
                         (Expect.all
                             [ pendingLine "s1"
-                            , view >> Query.findAll [ Selector.id "card-c3" ] >> Query.count (Expect.equal 0)
+                            , viewing >> Query.findAll [ Selector.id "card-c3" ] >> Query.count (Expect.equal 0)
                             ]
                         )
         , test "a 5xx is retried unseen" <|
@@ -186,7 +186,7 @@ answering =
                     |> steps (remove "s1" ++ [ Say (replied 1 503 "no") ])
                         (Expect.all
                             [ pendingLine "s1"
-                            , \m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ]
+                            , \m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ]
                             ]
                         )
         ]
@@ -259,7 +259,7 @@ saying =
             \_ ->
                 start
                     |> steps (remove "s1")
-                        (view
+                        (viewing
                             >> Query.find [ dataPart "summary" ]
                             >> Query.has [ Selector.exactText "1 stack: 1 open, 0 answered, 0 parked" ]
                         )
@@ -304,14 +304,14 @@ saying =
                     |> steps (remove "s1")
                         (Expect.all
                             [ pendingLine "s1"
-                            , view >> Query.findAll [ dataPart "waiting" ] >> Query.count (Expect.equal 0)
+                            , viewing >> Query.findAll [ dataPart "waiting" ] >> Query.count (Expect.equal 0)
                             ]
                         )
         , test "none of its cards is drawn" <|
             \_ ->
                 start
                     |> steps (remove "s1")
-                        (view
+                        (viewing
                             >> Expect.all
                                 [ Query.findAll [ Selector.id "card-c1" ] >> Query.count (Expect.equal 0)
                                 , Query.findAll [ Selector.id "card-c2" ] >> Query.count (Expect.equal 0)
@@ -407,8 +407,8 @@ inPlace =
                                     )
                                     (Expect.all
                                         [ removedLines 0
-                                        , view >> Query.has [ Selector.id "card-c5" ]
-                                        , view >> Query.find [ list ] >> Fixtures.childrenAre [ Fixtures.Empty, Fixtures.Holds held ]
+                                        , viewing >> Query.has [ Selector.id "card-c5" ]
+                                        , viewing >> Query.find [ list ] >> TestQuery.childrenAre [ TestQuery.Empty, TestQuery.Holds held ]
                                         ]
                                     )
                 )
@@ -441,7 +441,7 @@ inPlace =
                         )
                         (Expect.all
                             [ laneReads 0 [ Stack "s1", Stack "s2" ]
-                            , view
+                            , viewing
                                 >> Query.findAll [ dataPiece "card" ]
                                 >> Expect.all
                                     [ Query.count (Expect.equal 3)
@@ -515,7 +515,7 @@ unnamed =
                             Expect.all
                                 [ \_ -> (Main.document m).title |> Expect.equal "(2) docket"
                                 , \_ ->
-                                    view m
+                                    viewing m
                                         |> Query.find [ dataPart "summary" ]
                                         |> Query.has [ Selector.exactText "2 stacks: 2 open, 0 answered, 0 parked" ]
                                 ]
@@ -546,7 +546,7 @@ otherLog =
                                 |> steps (remove "s1" ++ msgs)
                                     (Expect.all
                                         [ backWith [ "c1", "c2" ] []
-                                        , view >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
+                                        , viewing >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
                                         ]
                                     )
                 )
@@ -593,7 +593,7 @@ partial =
                                         [ stacks session.session 0
                                         , removedLines 0
                                         , .board >> .sessions >> List.map .session >> Expect.equal [ "s2" ]
-                                        , view >> Query.findAll [ dataPart "waiting" ] >> Query.count (Expect.equal 0)
+                                        , viewing >> Query.findAll [ dataPart "waiting" ] >> Query.count (Expect.equal 0)
                                         ]
                                     )
                 )
@@ -660,7 +660,7 @@ returned =
                                         ++ List.map Say (msgs ++ [ changed 7 [ { s1 | cards = [ card "c3" ] } ] ])
                                     )
                                     (Expect.all
-                                        [ view
+                                        [ viewing
                                             >> Query.findAll [ dataPiece "card" ]
                                             >> Expect.all
                                                 [ Query.count (Expect.equal 2)
@@ -705,7 +705,7 @@ refusals =
                     |> steps (remove "s1" ++ [ Say (unknown 1) ])
                         (Expect.all
                             [ .notice >> Expect.equal Nothing
-                            , view >> Query.findAll [ dataPiece "sync" ] >> Query.count (Expect.equal 0)
+                            , viewing >> Query.findAll [ dataPiece "sync" ] >> Query.count (Expect.equal 0)
                             ]
                         )
         , test "goes once a newer board holds the session with a card, and the stack is drawn as before" <|
@@ -715,8 +715,8 @@ refusals =
                         (Expect.all
                             [ backWith [ "c1", "c2" ] []
                             , questions 0
-                            , view >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
-                            , view >> Query.findAll [ dataPart "unsent" ] >> Query.count (Expect.equal 0)
+                            , viewing >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
+                            , viewing >> Query.findAll [ dataPart "unsent" ] >> Query.count (Expect.equal 0)
                             ]
                         )
         , test "is forgotten when Remove is pressed again on the returned stack" <|
@@ -738,7 +738,7 @@ reloading =
                             Expect.all
                                 [ \_ ->
                                     Main.requestsFor m Main.Started
-                                        |> Fixtures.sameRequests
+                                        |> TestPage.sameRequests
                                             [ Api.Request "POST"
                                                 "/api/sessions/s1/remove"
                                                 [ ( "Docket-Page", "page-2" ), ( "Docket-Change", "page-1:1" ) ]
@@ -755,7 +755,7 @@ reloading =
             \_ ->
                 start
                     |> reloaded (remove "s1")
-                        (steps [ Say (Main.BoardLoaded Nothing (Ok (boardOf 1 (Just "c2") [ s1, s2 ]))), Say (taken 1 5) ]
+                        (steps [ Say (TestPage.boardLoaded (boardOf 1 (Just "c2") [ s1, s2 ])), Say (taken 1 5) ]
                             (\m -> Main.requestsFor m Main.UndoKeyed |> Expect.equal [])
                         )
         , describe "shows the line and no stack on the board the new page gets"
@@ -769,7 +769,7 @@ reloading =
                                         (Expect.all
                                             [ pendingLine "s1"
                                             , laneNamed 0 "/work/p"
-                                            , view >> Query.findAll [ Selector.id "card-c1" ] >> Query.count (Expect.equal 0)
+                                            , viewing >> Query.findAll [ Selector.id "card-c1" ] >> Query.count (Expect.equal 0)
                                             ]
                                         )
                                     )
@@ -857,7 +857,7 @@ undoing =
             \_ ->
                 start
                     |> steps (remove "s1" ++ [ Say (failed 1), Say Main.UndoKeyed ])
-                        (\m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
+                        (\m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
         , test "leaves a remove queued behind another change in the queue" <|
             \_ ->
                 start
@@ -865,7 +865,7 @@ undoing =
                         (\m ->
                             Expect.all
                                 [ \_ -> pendingLine "s1" m
-                                , \_ -> Main.requestsFor m (taken 1 2) |> Fixtures.sameRequests [ removeRequest 2 "s1" [ "c1", "c2" ], Api.boardRequest "page-1" 1 Nothing ]
+                                , \_ -> Main.requestsFor m (taken 1 2) |> TestPage.sameRequests [ removeRequest 2 "s1" [ "c1", "c2" ], Api.boardRequest "page-1" 1 Nothing ]
                                 ]
                                 ()
                         )
@@ -950,7 +950,7 @@ codecs =
             )
         , test "restored with a refused remove keeps the line past the owner's next change" <|
             \_ ->
-                restored (remove "s1" ++ [ Say (Main.ChangeReplied "page-0:1" (Sync.Refused "unknown session s1")) ])
+                restored (remove "s1" ++ [ Say (TestPage.replyRefused "page-0:1" "unknown session s1") ])
                     (steps [ Say (Main.AnswerPressed "c5" "9090") ] (refusedLine "s1"))
         , describe "restored with a remove not yet sent"
             [ test "shows the line and never sends it" <|
@@ -968,7 +968,7 @@ codecs =
                             (withMsg (Click "s2" "Yes")
                                 (\msg m ->
                                     Expect.all
-                                        [ \_ -> Main.requestsFor m msg |> Fixtures.sameRequests [ removeRequest 1 "s2" [ "c5" ] ]
+                                        [ \_ -> Main.requestsFor m msg |> TestPage.sameRequests [ removeRequest 1 "s2" [ "c5" ] ]
                                         , \_ -> stacks "s1" 1 (apply [ msg ] m)
                                         , \_ -> removedLines 1 (apply [ msg ] m)
                                         ]
@@ -988,7 +988,7 @@ codecs =
                   , \saved -> restoredOlder saved (pendingLine "s1")
                   )
                 , ( "restored with a refused remove"
-                  , remove "s1" ++ [ Say (Main.ChangeReplied "page-0:1" (Sync.Refused "unknown session s1")) ]
+                  , remove "s1" ++ [ Say (TestPage.replyRefused "page-0:1" "unknown session s1") ]
                   , \saved -> restoredOlder saved (refusedLine "s1")
                   )
                 , ( "reloaded with a remove not yet sent in storage"
@@ -1024,7 +1024,7 @@ msgOf step model =
             Ok msg
 
         Click session label ->
-            view model
+            viewing model
                 |> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
                 |> Query.find [ Selector.tag "button", Selector.containing [ Selector.exactText label ] ]
                 |> Event.simulate Event.click
@@ -1050,7 +1050,7 @@ run list model =
         take : Step -> ( Main.Model, List Encode.Value ) -> Result String ( Main.Model, List Encode.Value )
         take step ( m, held ) =
             msgOf step m
-                |> Result.map (\msg -> ( apply [ msg ] m, List.foldl Fixtures.storageWrite held (Main.unsentWritesFor m msg) ))
+                |> Result.map (\msg -> ( apply [ msg ] m, List.foldl TestPage.storageWrite held (Main.unsentWritesFor m msg) ))
     in
     List.foldl (\step -> Result.andThen (take step)) (Ok ( model, [] )) list
 
@@ -1085,7 +1085,7 @@ reloadedThrough : (Encode.Value -> String) -> List Step -> (Main.Model -> Expect
 reloadedThrough written list want model =
     case run list model of
         Ok ( _, held ) ->
-            Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (written (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+            Main.init { flags | page = "page-2", unsent = Just (written (Encode.list identity held)) }
                 |> Tuple.first
                 |> want
 
@@ -1118,7 +1118,7 @@ restoredOlder list want =
 
 restoring : (Main.Model -> Expectation) -> Main.Model -> Expectation
 restoring want saved =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
         |> want
@@ -1129,11 +1129,6 @@ restoring want saved =
 beforeNames : Encode.Value -> String
 beforeNames =
     Encode.encode 0 >> String.replace "\"name\":\"s1\"," ""
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 
@@ -1204,19 +1199,19 @@ boardOf seq undo sessions =
 
 whole : Int -> List Board.Session -> Main.Msg
 whole seq sessions =
-    Main.BoardLoaded Nothing (Ok (boardOf seq Nothing sessions))
+    TestPage.boardLoaded (boardOf seq Nothing sessions)
 
 
 {-| A whole board with docket's ETag, spelled from one letter.
 -}
 wholeTagged : String -> Int -> List Board.Session -> Main.Msg
 wholeTagged tag seq sessions =
-    Main.BoardLoaded (Just ("\"" ++ tag ++ "\"")) (Ok (boardOf seq Nothing sessions))
+    TestPage.boardLoadedWith (Just ("\"" ++ tag ++ "\"")) (Ok (boardOf seq Nothing sessions))
 
 
 changed : Int -> List Board.Session -> Main.Msg
 changed seq sessions =
-    Main.BoardChanged Nothing (boardOf seq Nothing sessions)
+    TestPage.boardChanged (boardOf seq Nothing sessions)
 
 
 {-| Docket's changes reply for a session removed since the page's seq, read from
@@ -1226,7 +1221,7 @@ removedReply : Int -> String -> Main.Msg
 removedReply seq session =
     ("{\"seq\":" ++ String.fromInt seq ++ ",\"sessions\":[{\"session\":\"" ++ session ++ "\",\"project\":\"/work/p\",\"cards\":[],\"removed\":true}]}")
         |> Decode.decodeString Board.decoder
-        |> Result.map (Main.BoardChanged Nothing)
+        |> Result.map TestPage.boardChanged
         |> Result.withDefault Main.BoardUnchanged
 
 
@@ -1240,12 +1235,12 @@ redrawn =
         board =
             boardOf 1 Nothing [ s1, s2 ]
     in
-    Main.BoardLoaded Nothing (Ok { board | home = "/home/ba" })
+    TestPage.boardLoaded { board | home = "/home/ba" }
 
 
 loadedWith : Maybe String -> List Board.Session -> Main.Model
 loadedWith undo sessions =
-    apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 undo sessions)) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (boardOf 1 undo sessions) ] TestPage.fresh
 
 
 loaded : List Board.Session -> Main.Model
@@ -1276,12 +1271,12 @@ unitUnderS1 =
                 , session = "s1"
             }
     in
-    apply [ Main.BoardLoaded Nothing (Ok { board | units = [ blocked ] }) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded { board | units = [ blocked ] } ] TestPage.fresh
 
 
 tabReads : String -> Main.Model -> Expectation
 tabReads name =
-    view >> Query.find [ dataPiece "tabs" ] >> Query.has [ Selector.exactText name ]
+    viewing >> Query.find [ dataPiece "tabs" ] >> Query.has [ Selector.exactText name ]
 
 
 
@@ -1310,17 +1305,17 @@ removeRequest n session cards =
 
 taken : Int -> Int -> Main.Msg
 taken n seq =
-    Main.ChangeReplied (changeId n) (Sync.Landed seq)
+    TestPage.replyLanded (changeId n) seq
 
 
 failed : Int -> Main.Msg
 failed n =
-    Main.ChangeReplied (changeId n) Sync.Failed
+    TestPage.replyFailed (changeId n)
 
 
 replied : Int -> Int -> String -> Main.Msg
 replied n status why =
-    Main.ChangeReplied (changeId n)
+    TestPage.changeReplied (changeId n)
         (Api.changeResult
             (Http.BadStatus_ { url = "", statusCode = status, statusText = "", headers = Dict.empty }
                 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))
@@ -1362,28 +1357,23 @@ pressed shift name model =
 -- THE VIEW
 
 
-view : Main.Model -> Query.Single Main.Msg
-view model =
-    Main.view model |> Query.fromHtml
-
-
 stacks : String -> Int -> Main.Model -> Expectation
 stacks session want =
-    view
+    viewing
         >> Query.findAll [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
         >> Query.count (Expect.equal want)
 
 
 questions : Int -> Main.Model -> Expectation
 questions want =
-    view >> Query.findAll [ dataPart "remove-question" ] >> Query.count (Expect.equal want)
+    viewing >> Query.findAll [ dataPart "remove-question" ] >> Query.count (Expect.equal want)
 
 
 {-| The session's stack asks about removing it, with Yes and No.
 -}
 questionIn : String -> Main.Model -> Expectation
 questionIn session =
-    view
+    viewing
         >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
         >> Query.find [ dataPart "remove-question" ]
         >> Expect.all
@@ -1395,12 +1385,12 @@ questionIn session =
 
 removedLines : Int -> Main.Model -> Expectation
 removedLines want =
-    view >> Query.findAll [ dataPart "removed" ] >> Query.count (Expect.equal want)
+    viewing >> Query.findAll [ dataPart "removed" ] >> Query.count (Expect.equal want)
 
 
 lineOf : String -> Main.Model -> Query.Single Main.Msg
 lineOf session =
-    view >> Query.find [ dataPart "removed", Selector.containing [ Selector.exactText ("Removed " ++ session) ] ]
+    viewing >> Query.find [ dataPart "removed", Selector.containing [ Selector.exactText ("Removed " ++ session) ] ]
 
 
 {-| The line in the stack's place, its remove not yet taken.
@@ -1441,20 +1431,20 @@ backWith shown gone model =
     Expect.all
         (stacks "s1" 1
             :: removedLines 0
-            :: List.map (\id -> view >> Query.findAll [ Selector.id ("card-" ++ id) ] >> Query.count (Expect.equal 1)) shown
-            ++ List.map (\id -> view >> Query.findAll [ Selector.id ("card-" ++ id) ] >> Query.count (Expect.equal 0)) gone
+            :: List.map (\id -> viewing >> Query.findAll [ Selector.id ("card-" ++ id) ] >> Query.count (Expect.equal 1)) shown
+            ++ List.map (\id -> viewing >> Query.findAll [ Selector.id ("card-" ++ id) ] >> Query.count (Expect.equal 0)) gone
         )
         model
 
 
 lanes : Int -> Main.Model -> Expectation
 lanes want =
-    view >> Query.findAll [ dataPiece "board" ] >> Query.count (Expect.equal want)
+    viewing >> Query.findAll [ dataPiece "board" ] >> Query.count (Expect.equal want)
 
 
 laneNamed : Int -> String -> Main.Model -> Expectation
 laneNamed index project =
-    view
+    viewing
         >> Query.findAll [ dataPiece "board" ]
         >> Query.index index
         >> Query.find [ dataPart "project" ]
@@ -1484,7 +1474,7 @@ laneReads index entries =
                             [ Selector.exactText ("Removed " ++ session) ]
                     )
     in
-    view
+    viewing
         >> Query.findAll [ dataPiece "board" ]
         >> Query.index index
         >> Query.find [ Selector.class "board-stacks" ]
@@ -1492,13 +1482,3 @@ laneReads index entries =
             ((Query.children [] >> Query.count (Expect.equal (List.length entries)))
                 :: List.indexedMap entry entries
             )
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)

@@ -18,8 +18,10 @@ import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, class, id, tag, text)
+import Test.Html.Selector exposing (attribute, class, id, tag, text)
 import Test.Runner
+import TestPage exposing (apply, update, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 
 
 suite : Test
@@ -49,18 +51,18 @@ reportCard : Test
 reportCard =
     test "the card of report r53 says the title once, in the source's heading" <|
         \_ ->
-            page
+            cardsPage
                 [ card "c2"
                     |> from "bs-6vj5"
                     |> briefed [ para "bs-6vj5 (Tell me a paused run waits on other work, not on me) is built and reviewed." ]
                     |> asks "Land bs-6vj5 (Tell me a paused run waits on other work, not on me) on bjornstack's main?"
                     |> follows "c1" "Story A: file and build \"Tell me a paused run waits on other work, not on me\"?" ""
                 ]
-                |> after [ titled "bs-6vj5" "Tell me a paused run waits on other work, not on me" ]
+                |> apply [ titled "bs-6vj5" "Tell me a paused run waits on other work, not on me" ]
                 |> Expect.all
                     [ sourceName >> reads "bs-6vj5: Tell me a paused run waits on other work, not on me"
                     , firstLine >> reads "bs-6vj5 is built and reviewed."
-                    , part "c2" "follows-question" >> reads "Story A: file and build \"Tell me a paused run waits on other work, not on me\"?"
+                    , partOfCard "c2" "follows-question" >> reads "Story A: file and build \"Tell me a paused run waits on other work, not on me\"?"
                     , question "c2" >> reads "Land bs-6vj5 on bjornstack's main?"
                     ]
 
@@ -72,7 +74,7 @@ hover =
             let
                 opened : Main.Model
                 opened =
-                    page [ card "c1" |> asks "Is dk-1 (Fix the fonts) done, and dk-1 (Fix the fonts) tested?" ]
+                    cardsPage [ card "c1" |> asks "Is dk-1 (Fix the fonts) done, and dk-1 (Fix the fonts) tested?" ]
 
                 pointed : Result String Main.Msg
                 pointed =
@@ -88,9 +90,9 @@ hover =
                     opened
                         |> Expect.all
                             [ question "c1" >> reads "Is dk-1 (Fix the fonts) done, and dk-1 tested?"
-                            , after [ msg, titled "dk-1" "Fix the fonts" ]
-                                >> drawn
-                                >> Query.find [ piece "bead-title" ]
+                            , apply [ msg, titled "dk-1" "Fix the fonts" ]
+                                >> viewing
+                                >> Query.find [ dataPiece "bead-title" ]
                                 >> reads "Fix the fonts"
                             ]
 
@@ -167,7 +169,7 @@ questionReads : { name : String, question : String, want : String } -> Test
 questionReads row =
     test row.name <|
         \_ ->
-            page [ card "c1" |> asks row.question ]
+            cardsPage [ card "c1" |> asks row.question ]
                 |> question "c1"
                 |> reads row.want
 
@@ -248,13 +250,13 @@ standsAbove =
             , { name = "the question counts for the suggestion"
               , cards = [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> suggests "Land dk-1 (Fix the fonts)" ]
               , open = []
-              , find = part "c1" "suggestion"
+              , find = partOfCard "c1" "suggestion"
               , want = "Suggested: Land dk-1"
               }
             , { name = "the suggestion counts for the why"
               , cards = [ card "c1" |> suggests "dk-1 (Fix the fonts)" |> explains [ para "dk-1 (Fix the fonts) is done." ] ]
               , open = []
-              , find = part "c1" "suggestion"
+              , find = partOfCard "c1" "suggestion"
               , want = "Suggested: dk-1 (Fix the fonts) dk-1 is done."
               }
             , { name = "the why counts for an option"
@@ -340,73 +342,73 @@ standsAbove =
             , { name = "the first line of the briefing counts for the opened earlier card"
               , cards = [ card "c1" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> follows "c0" "Which?" "" ]
               , open = earlierOpened (earlier |> briefed [ para "dk-1 (Fix the fonts) was planned." ])
-              , find = part "c1" "follows-briefing"
+              , find = partOfCard "c1" "follows-briefing"
               , want = "dk-1 was planned."
               }
             , { name = "the first line of the briefing counts for the question the opened earlier card quotes itself"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> follows "c00" "Is dk-1 (Fix the fonts) done?" "")
-              , find = part "c1" "follows-earlier"
+              , find = partOfCard "c1" "follows-earlier"
               , want = "Is dk-1 done?"
               }
             , { name = "the first line of the briefing counts for an option of the opened earlier card"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> offers [ "Land dk-1 (Fix the fonts)" ])
-              , find = part "c1" "follows-option"
+              , find = partOfCard "c1" "follows-option"
               , want = "Land dk-1"
               }
             , { name = "the first line of the briefing counts for the title of an option's detail in the opened earlier card"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> offers [ "Do it" ] |> detailed [ optionDetail "Do it" "dk-1 (Fix the fonts) cost" [ para "x" ] ])
-              , find = part "c1" "follows-option" >> Query.find [ class "detail-title" ]
+              , find = partOfCard "c1" "follows-option" >> Query.find [ class "detail-title" ]
               , want = "dk-1 cost"
               }
             , { name = "the first line of the briefing counts for the body of an option's detail in the opened earlier card"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> offers [ "Do it" ] |> detailed [ optionDetail "Do it" "Cost" [ para "dk-1 (Fix the fonts) is small." ] ])
-              , find = part "c1" "follows-option" >> Query.find [ dataPart "rich-text" ]
+              , find = partOfCard "c1" "follows-option" >> Query.find [ dataPart "rich-text" ]
               , want = "dk-1 is small."
               }
             , { name = "an option's detail in the opened earlier card counts for the next option"
               , cards = [ card "c1" |> follows "c0" "Which?" "" ]
               , open = earlierOpened (earlier |> offers [ "Do it", "Land dk-1 (Fix the fonts)" ] |> detailed [ optionDetail "Do it" "Cost" [ para "dk-1 (Fix the fonts) is small." ] ])
-              , find = drawn >> Query.find [ id "card-c1" ] >> Query.findAll [ dataPart "follows-option" ] >> Query.index 1
+              , find = viewing >> Query.find [ id "card-c1" ] >> Query.findAll [ dataPart "follows-option" ] >> Query.index 1
               , want = "Land dk-1"
               }
             , { name = "the first line of the briefing counts for the suggestion of the opened earlier card"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> suggests "Land dk-1 (Fix the fonts)")
-              , find = part "c1" "follows-suggestion"
+              , find = partOfCard "c1" "follows-suggestion"
               , want = "Suggested: Land dk-1"
               }
             , { name = "the first line of the briefing counts for the title of a detail of the opened earlier card"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> detailed [ detail "dk-1 (Fix the fonts) today" [ para "x" ] ])
-              , find = part "c1" "follows-detail" >> Query.find [ class "detail-title" ]
+              , find = partOfCard "c1" "follows-detail" >> Query.find [ class "detail-title" ]
               , want = "dk-1 today"
               }
             , { name = "the first line of the briefing counts for the body of a detail of the opened earlier card"
               , cards = [ underBriefing ]
               , open = earlierOpened (earlier |> detailed [ detail "Today" [ para "dk-1 (Fix the fonts) is done." ] ])
-              , find = part "c1" "follows-detail" >> Query.find [ dataPart "rich-text" ]
+              , find = partOfCard "c1" "follows-detail" >> Query.find [ dataPart "rich-text" ]
               , want = "dk-1 is done."
               }
             , { name = "the quoted question counts for the briefing of the opened earlier card"
               , cards = [ card "c1" |> follows "c0" "Is dk-1 (Fix the fonts) done?" "" ]
               , open = earlierOpened (earlier |> briefed [ para "dk-1 (Fix the fonts) was planned." ])
-              , find = part "c1" "follows-briefing"
+              , find = partOfCard "c1" "follows-briefing"
               , want = "dk-1 was planned."
               }
             , { name = "the question the opened earlier card quotes itself counts for its briefing"
               , cards = [ card "c1" |> follows "c0" "Which?" "" ]
               , open = earlierOpened (earlier |> follows "c00" "Is dk-1 (Fix the fonts) done?" "" |> briefed [ para "dk-1 (Fix the fonts) was planned." ])
-              , find = part "c1" "follows-briefing"
+              , find = partOfCard "c1" "follows-briefing"
               , want = "dk-1 was planned."
               }
             , { name = "the briefing of the opened earlier card counts for its why"
               , cards = [ card "c1" |> follows "c0" "Which?" "" ]
               , open = earlierOpened (earlier |> briefed [ para "dk-1 (Fix the fonts) was planned." ] |> suggests "Keep it" |> explains [ para "dk-1 (Fix the fonts) held." ])
-              , find = part "c1" "follows-suggestion"
+              , find = partOfCard "c1" "follows-suggestion"
               , want = "Suggested: Keep it dk-1 held."
               }
             , { name = "the briefing of the opened earlier card does not count for the question under the quote"
@@ -424,7 +426,7 @@ standsAbove =
             , { name = "a suggestion with a bracket left out in its middle reads as one line"
               , cards = [ card "c1" |> suggests "Land dk-1 (Fix the fonts) once dk-1 (Fix the fonts) passes" ]
               , open = []
-              , find = part "c1" "suggestion"
+              , find = partOfCard "c1" "suggestion"
               , want = "Suggested: Land dk-1 (Fix the fonts) once dk-1 passes"
               }
             , { name = "a detail in an option's opened box counts for the title of the next one there"
@@ -440,13 +442,13 @@ standsAbove =
             , { name = "the suggestion of the opened earlier card counts for its why"
               , cards = [ card "c1" |> follows "c0" "Which?" "" ]
               , open = earlierOpened (earlier |> suggests "Land dk-1 (Fix the fonts)" |> explains [ para "dk-1 (Fix the fonts) is done." ])
-              , find = part "c1" "follows-suggestion"
+              , find = partOfCard "c1" "follows-suggestion"
               , want = "Suggested: Land dk-1 (Fix the fonts) dk-1 is done."
               }
             , { name = "the why of the opened earlier card counts for its details"
               , cards = [ card "c1" |> follows "c0" "Which?" "" ]
               , open = earlierOpened (earlier |> explains [ para "dk-1 (Fix the fonts) held." ] |> detailed [ detail "dk-1 (Fix the fonts) today" [ para "x" ] ])
-              , find = part "c1" "follows-detail" >> Query.find [ class "detail-title" ]
+              , find = partOfCard "c1" "follows-detail" >> Query.find [ class "detail-title" ]
               , want = "dk-1 today"
               }
             ]
@@ -469,8 +471,8 @@ partReads :
 partReads row =
     test row.name <|
         \_ ->
-            page row.cards
-                |> after row.open
+            cardsPage row.cards
+                |> apply row.open
                 |> row.find
                 |> reads row.want
 
@@ -481,7 +483,7 @@ heading =
         [ test "a title docket cannot read leaves the heading out of what stands above" <|
             \_ ->
                 builtFromDk1
-                    |> after [ Main.BeadTitled "dk-1" (Err "dk-1 was not found") ]
+                    |> apply [ Main.BeadTitled "dk-1" (Err "dk-1 was not found") ]
                     |> Expect.all
                         [ sourceName >> reads "dk-1"
                         , firstLine >> reads "dk-1 (Fix the fonts) is built."
@@ -495,7 +497,7 @@ heading =
         , test "once the title is shown the heading counts for the first line, the rest and the question, with no reload" <|
             \_ ->
                 builtFromDk1
-                    |> after [ titled "dk-1" "Fix the fonts" ]
+                    |> apply [ titled "dk-1" "Fix the fonts" ]
                     |> Expect.all
                         [ sourceName >> reads "dk-1: Fix the fonts"
                         , firstLine >> reads "dk-1 is built."
@@ -504,14 +506,14 @@ heading =
                         ]
         , test "the heading alone counts for the questions of both cards of its source, once its title arrives" <|
             \_ ->
-                page
+                cardsPage
                     [ card "c1" |> from "dk-1" |> briefed [ para "Built." ] |> asks "Land dk-1 (Fix the fonts)?"
                     , card "c2" |> from "dk-1" |> asks "Ship dk-1 (Fix the fonts)?"
                     ]
                     |> Expect.all
                         [ question "c1" >> reads "Land dk-1 (Fix the fonts)?"
-                        , after [ titled "dk-1" "Fix the fonts" ] >> question "c1" >> reads "Land dk-1?"
-                        , after [ titled "dk-1" "Fix the fonts" ] >> question "c2" >> reads "Ship dk-1?"
+                        , apply [ titled "dk-1" "Fix the fonts" ] >> question "c1" >> reads "Land dk-1?"
+                        , apply [ titled "dk-1" "Fix the fonts" ] >> question "c2" >> reads "Ship dk-1?"
                         ]
         , describe "the heading counts for the question when the briefing gives no first line to read"
             (List.map headingCountsUnder
@@ -523,56 +525,56 @@ heading =
             )
         , test "a title in the source's own name counts for the first line, and the heading stays as written" <|
             \_ ->
-                page [ card "c1" |> from "Review of dk-1 (Fix the fonts), round 2" |> briefed [ para "dk-1 (Fix the fonts) is built" ] ]
+                cardsPage [ card "c1" |> from "Review of dk-1 (Fix the fonts), round 2" |> briefed [ para "dk-1 (Fix the fonts) is built" ] ]
                     |> Expect.all
                         [ sourceName >> reads "Review of dk-1 (Fix the fonts), round 2"
                         , firstLine >> reads "dk-1 is built"
                         ]
         , test "a title in the source's own name counts for the question" <|
             \_ ->
-                page [ card "c1" |> from "dk-1 (Fix the fonts)" |> briefed [ para "Built." ] |> asks "Land dk-1 (Fix the fonts)?" ]
+                cardsPage [ card "c1" |> from "dk-1 (Fix the fonts)" |> briefed [ para "Built." ] |> asks "Land dk-1 (Fix the fonts)?" ]
                     |> question "c1"
                     |> reads "Land dk-1?"
         , test "the heading's title is one of two different brackets, so both stay" <|
             \_ ->
-                page
+                cardsPage
                     [ card "c1"
                         |> from "dk-1"
                         |> asks "Land dk-1 (built)?"
                         |> suggests "Go"
                         |> explains [ para "dk-1 (Fix the fonts) and dk-1 (built)" ]
                     ]
-                    |> after [ titled "dk-1" "Fix the fonts" ]
-                    |> part "c1" "suggestion"
+                    |> apply [ titled "dk-1" "Fix the fonts" ]
+                    |> partOfCard "c1" "suggestion"
                     |> reads "Suggested: Go dk-1 (Fix the fonts) and dk-1 (built)"
         , test "a mention inside the title the heading shows counts" <|
             \_ ->
-                page [ card "c1" |> from "dk-1" |> asks "Is dk-2 (Add a key) done?" ]
-                    |> after [ titled "dk-1" "Undo dk-2 (Add a key)" ]
+                cardsPage [ card "c1" |> from "dk-1" |> asks "Is dk-2 (Add a key) done?" ]
+                    |> apply [ titled "dk-1" "Undo dk-2 (Add a key)" ]
                     |> question "c1"
                     |> reads "Is dk-2 done?"
         , test "a source's name whose brackets do not pair up counts for nothing" <|
             \_ ->
-                page [ card "c1" |> from "dk-1 (Fix the fonts) :)" |> asks "Land dk-1 (Fix the fonts)?" ]
+                cardsPage [ card "c1" |> from "dk-1 (Fix the fonts) :)" |> asks "Land dk-1 (Fix the fonts)?" ]
                     |> question "c1"
                     |> reads "Land dk-1 (Fix the fonts)?"
         , test "a heading title with two spaces is the same title as with one" <|
             \_ ->
-                page [ card "c1" |> from "dk-1" |> asks "Land dk-1 (Fix the fonts)?" ]
-                    |> after [ titled "dk-1" "Fix  the fonts" ]
+                cardsPage [ card "c1" |> from "dk-1" |> asks "Land dk-1 (Fix the fonts)?" ]
+                    |> apply [ titled "dk-1" "Fix  the fonts" ]
                     |> question "c1"
                     |> reads "Land dk-1?"
         , test "the id in the heading of an option's opened box is plain text" <|
             \_ ->
-                page [ card "c1" |> offers [ "dk-1 (Fix the fonts)" ] ]
-                    |> after [ Main.OptionDetailsKeyed "c1" "dk-1 (Fix the fonts)" ]
+                cardsPage [ card "c1" |> offers [ "dk-1 (Fix the fonts)" ] ]
+                    |> apply [ Main.OptionDetailsKeyed "c1" "dk-1 (Fix the fonts)" ]
                     |> optionBox "c1"
                     |> Query.find [ tag "h3" ]
                     |> Query.hasNot [ dataPart "bead-link" ]
         , test "the quoted earlier question is shortened and its id stays plain text" <|
             \_ ->
-                page [ card "c1" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> follows "c0" "Is dk-1 (Fix the fonts) done?" "" ]
-                    |> part "c1" "follows-question"
+                cardsPage [ card "c1" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> follows "c0" "Is dk-1 (Fix the fonts) done?" "" ]
+                    |> partOfCard "c1" "follows-question"
                     |> Expect.all
                         [ reads "Is dk-1 done?"
                         , Query.hasNot [ dataPart "bead-link" ]
@@ -584,15 +586,15 @@ headingCountsUnder : { name : String, briefing : RichText.Doc } -> Test
 headingCountsUnder row =
     test row.name <|
         \_ ->
-            page [ card "c1" |> from "dk-1" |> briefed row.briefing |> asks "Land dk-1 (Fix the fonts)?" ]
-                |> after [ titled "dk-1" "Fix the fonts" ]
+            cardsPage [ card "c1" |> from "dk-1" |> briefed row.briefing |> asks "Land dk-1 (Fix the fonts)?" ]
+                |> apply [ titled "dk-1" "Fix the fonts" ]
                 |> question "c1"
                 |> reads "Land dk-1?"
 
 
 builtFromDk1 : Main.Model
 builtFromDk1 =
-    page
+    cardsPage
         [ card "c1"
             |> from "dk-1"
             |> briefed [ para "dk-1 (Fix the fonts) is built.", para "dk-1 (Fix the fonts) passed." ]
@@ -614,7 +616,7 @@ sameLookingOptions =
               , open = []
               , want =
                     [ ( question "c1", "Ship dk-1 (keep the old data) or dk-1 (delete the old data)?" )
-                    , ( part "c1" "suggestion", "Suggested: dk-1 (keep the old data)" )
+                    , ( partOfCard "c1" "suggestion", "Suggested: dk-1 (keep the old data)" )
                     , ( option "c1" 0, "dk-1 (keep the old data) (suggested)" )
                     , ( option "c1" 1, "dk-1 (delete the old data)" )
                     , ( boxHeading "dk-1 (keep the old data)", "dk-1 (keep the old data)" )
@@ -647,7 +649,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1 (with the migration) dk-1 is ready." )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1 (with the migration) dk-1 is ready." )
                     ]
               }
             , { name = "a different bracket in the why leaves the suggestion and the options as written"
@@ -660,7 +662,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1 (with the migration) dk-1 (without the migration) broke the tests." )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1 (with the migration) dk-1 (without the migration) broke the tests." )
                     , ( option "c1" 0, "Land dk-1 (with the migration) (suggested)" )
                     , ( option "c1" 1, "Land dk-1" )
                     ]
@@ -674,7 +676,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1 (with the migration)" )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1 (with the migration)" )
                     , ( option "c1" 0, "With the migration (suggested)" )
                     , ( option "c1" 1, "Land dk-1" )
                     ]
@@ -686,7 +688,7 @@ sameLookingOptions =
                     ]
               , open = earlierOpened (earlier |> suggests "Land dk-1 (with the migration)" |> offers [ "Land dk-1 (with the migration)", "Land dk-1" ])
               , want =
-                    [ ( part "c1" "follows-suggestion", "Suggested: Land dk-1 (with the migration)" )
+                    [ ( partOfCard "c1" "follows-suggestion", "Suggested: Land dk-1 (with the migration)" )
                     , ( earlierOption 0, "Land dk-1 (with the migration)" )
                     , ( earlierOption 1, "Land dk-1" )
                     ]
@@ -763,7 +765,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1" )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1" )
                     , ( option "c1" 0, "Land dk-1 (suggested)" )
                     , ( option "c1" 1, "Wait" )
                     ]
@@ -777,7 +779,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1 after dk-2" )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1 after dk-2" )
                     , ( option "c1" 0, "Land dk-1 after dk-2 (suggested)" )
                     ]
               }
@@ -826,7 +828,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1 (with the migration)" )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1 (with the migration)" )
                     , ( option "c1" 0, "Land dk-1 (with the migration) (suggested)" )
                     , ( boxHeading "Land dk-1 (with the migration)", "Land dk-1 (with the migration)" )
                     ]
@@ -875,7 +877,7 @@ sameLookingOptions =
               , open = []
               , want =
                     [ ( question "c1", "Land dk-1 (A).2 or dk-1 (A).2?" )
-                    , ( part "c1" "suggestion", "Suggested: Land dk-1 now" )
+                    , ( partOfCard "c1" "suggestion", "Suggested: Land dk-1 now" )
                     ]
               }
             , { name = "a bare id in a detail's body alone leaves the suggestion and the title short"
@@ -887,7 +889,7 @@ sameLookingOptions =
                     ]
               , open = []
               , want =
-                    [ ( part "c1" "suggestion", "Suggested: Land dk-1" )
+                    [ ( partOfCard "c1" "suggestion", "Suggested: Land dk-1" )
                     , ( detailTitle "c1" 0, "Land dk-1" )
                     ]
               }
@@ -905,8 +907,8 @@ placesRead :
 placesRead row =
     test row.name <|
         \_ ->
-            page row.cards
-                |> after row.open
+            cardsPage row.cards
+                |> apply row.open
                 |> Expect.all (List.map (\( find, words ) -> find >> reads words) row.want)
 
 
@@ -914,19 +916,19 @@ placesRead row =
 -}
 boxHeading : String -> Main.Model -> Query.Single Main.Msg
 boxHeading optionName =
-    after [ Main.OptionDetailsKeyed "c1" optionName ] >> optionBox "c1" >> Query.find [ tag "h3" ]
+    apply [ Main.OptionDetailsKeyed "c1" optionName ] >> optionBox "c1" >> Query.find [ tag "h3" ]
 
 
 earlierOption : Int -> Main.Model -> Query.Single Main.Msg
 earlierOption index =
-    drawn >> Query.findAll [ dataPart "follows-option" ] >> Query.index index
+    viewing >> Query.findAll [ dataPart "follows-option" ] >> Query.index index
 
 
 {-| The title of an opened earlier card's detail that is under no option.
 -}
 earlierDetail : Int -> Main.Model -> Query.Single Main.Msg
 earlierDetail index =
-    drawn >> Query.findAll [ dataPart "follows-detail" ] >> Query.index index >> Query.find [ class "detail-title" ]
+    viewing >> Query.findAll [ dataPart "follows-detail" ] >> Query.index index >> Query.find [ class "detail-title" ]
 
 
 linkedBracket : Test
@@ -937,19 +939,19 @@ linkedBracket =
                 [ { name = "a link in the bracket stays"
                   , cards = [ explainedUnderDiff [ Paragraph [ Text "dk-1 (", diffLink, Text ") is ready." ] ] ]
                   , open = []
-                  , find = part "c1" "suggestion"
+                  , find = partOfCard "c1" "suggestion"
                   , want = "Suggested: Go dk-1 (see the diff) is ready."
                   }
                 , { name = "a link with a bold label in the bracket stays"
                   , cards = [ explainedUnderDiff [ Paragraph [ Text "dk-1 (", Link Web "https://example.test/evidence" [ Strong [ Text "see the diff" ] ], Text ") is ready." ] ] ]
                   , open = []
-                  , find = part "c1" "suggestion"
+                  , find = partOfCard "c1" "suggestion"
                   , want = "Suggested: Go dk-1 (see the diff) is ready."
                   }
                 , { name = "a link with a label in inline code in the bracket stays"
                   , cards = [ explainedUnderDiff [ Paragraph [ Text "dk-1 (", Link Web "https://example.test/evidence" [ Code "see the diff" ], Text ") is ready." ] ] ]
                   , open = []
-                  , find = part "c1" "suggestion"
+                  , find = partOfCard "c1" "suggestion"
                   , want = "Suggested: Go dk-1 (see the diff) is ready."
                   }
                 ]
@@ -980,14 +982,14 @@ briefingSplit =
     describe "the first line of a briefing and the rest of its first paragraph are two texts"
         [ test "an id that ends the first line and a bracket that starts the next are no mention" <|
             \_ ->
-                page [ card "c1" |> briefed [ lines [ "dk-1 (Fix the fonts) and dk-1", "(Fix the fonts) is built." ] ] ]
+                cardsPage [ card "c1" |> briefed [ lines [ "dk-1 (Fix the fonts) and dk-1", "(Fix the fonts) is built." ] ] ]
                     |> Expect.all
                         [ firstLine >> reads "dk-1 (Fix the fonts) and dk-1"
                         , rest >> reads "(Fix the fonts) is built."
                         ]
         , test "a bracket opened on the first line and closed on the next is unpaired in both, and neither counts" <|
             \_ ->
-                page
+                cardsPage
                     [ card "c1"
                         |> briefed [ lines [ "dk-1 (Fix the fonts), dk-1 (Fix the fonts) (see", "below) dk-1 (Fix the fonts)." ] ]
                         |> asks "Land dk-1 (Fix the fonts)?"
@@ -999,9 +1001,9 @@ briefingSplit =
                         ]
         , test "the briefing of an opened earlier card is not split at its first line" <|
             \_ ->
-                page [ card "c1" |> follows "c0" "Which?" "" ]
-                    |> after (earlierOpened (earlier |> briefed [ lines [ "dk-1 (Fix the fonts) and dk-1", "(Fix the fonts)." ] ]))
-                    |> part "c1" "follows-briefing"
+                cardsPage [ card "c1" |> follows "c0" "Which?" "" ]
+                    |> apply (earlierOpened (earlier |> briefed [ lines [ "dk-1 (Fix the fonts) and dk-1", "(Fix the fonts)." ] ]))
+                    |> partOfCard "c1" "follows-briefing"
                     |> reads "dk-1 (Fix the fonts) and dk-1."
         ]
 
@@ -1068,7 +1070,7 @@ markedUp =
                     |> reads "dk-1"
         , test "a briefing that starts with a markdown quote keeps its first line whole, and it counts for nothing" <|
             \_ ->
-                page
+                cardsPage
                     [ card "c1"
                         |> briefed [ Quote [ para "dk-1 (Fix the fonts) and dk-1 (Fix the fonts)" ] ]
                         |> asks "Land dk-1 (Fix the fonts)?"
@@ -1087,7 +1089,7 @@ markedUp =
                         ]
         , test "a briefing whose first list item is a markdown quote counts for nothing in the question" <|
             \_ ->
-                page
+                cardsPage
                     [ card "c1"
                         |> briefed [ ListBlock { ordered = False, start = 0, items = [ { task = Nothing, blocks = [ Quote [ para "dk-1 (Fix the fonts)" ] ] } ] } ]
                         |> asks "Land dk-1 (Fix the fonts)?"
@@ -1099,14 +1101,14 @@ markedUp =
 
 underTitle : RichText.Doc -> Main.Model
 underTitle body =
-    page [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> detailed [ detail "Today" body ] ]
+    cardsPage [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> detailed [ detail "Today" body ] ]
 
 
 bodyReads : String -> { name : String, body : RichText.Doc, want : String } -> Test
 bodyReads asked row =
     test row.name <|
         \_ ->
-            page [ card "c1" |> asks asked |> detailed [ detail "Today" row.body ] ]
+            cardsPage [ card "c1" |> asks asked |> detailed [ detail "Today" row.body ] ]
                 |> detailBody "c1" 0
                 |> reads row.want
 
@@ -1115,7 +1117,7 @@ keptWhole : Test
 keptWhole =
     test "a question whose brackets do not pair up is whole and counts for nothing in the why" <|
         \_ ->
-            page
+            cardsPage
                 [ card "c1"
                     |> asks "dk-1 (Fix the fonts) :)"
                     |> suggests "Go"
@@ -1123,7 +1125,7 @@ keptWhole =
                 ]
                 |> Expect.all
                     [ question "c1" >> reads "dk-1 (Fix the fonts) :)"
-                    , part "c1" "suggestion" >> reads "Suggested: Go dk-1 (Fix the fonts)"
+                    , partOfCard "c1" "suggestion" >> reads "Suggested: Go dk-1 (Fix the fonts)"
                     ]
 
 
@@ -1155,7 +1157,7 @@ sentWhole =
                 let
                     opening : Main.Model
                     opening =
-                        page
+                        cardsPage
                             [ card "c1"
                                 |> asks "Which first, dk-1 (Fix the fonts)?"
                                 |> offers [ "dk-1 (Fix the fonts)", "Neither" ]
@@ -1173,36 +1175,36 @@ sentWhole =
 
                         -- The focus stays on the card, so the option now starts
                         -- with its key, a.
-                        , after [ pick ] >> option "c1" 0 >> reads "adk-1 (suggested) ✓"
+                        , apply [ pick ] >> option "c1" 0 >> reads "adk-1 (suggested) ✓"
                         ]
         , test "a shortened detail is opened under its whole title" <|
             \_ ->
-                page [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> detailed [ detail "dk-1 (Fix the fonts) today" [ para "x" ] ] ]
+                cardsPage [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> detailed [ detail "dk-1 (Fix the fonts) today" [ para "x" ] ] ]
                     |> Expect.all
                         [ detailTitle "c1" 0 >> reads "dk-1 today"
-                        , drawn
+                        , viewing
                             >> Query.find [ id "detail-c1-0" ]
                             >> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                             >> Event.expect (Main.DetailToggled "c1" "dk-1 (Fix the fonts) today" True)
                         ]
         , test "the earlier card's option that was the answer is marked though it reads short" <|
             \_ ->
-                page [ card "c1" |> follows "c0" "Which?" "dk-1 (Fix the fonts)" ]
-                    |> after (earlierOpened (earlier |> briefed [ para "dk-1 (Fix the fonts)" ] |> offers [ "dk-1 (Fix the fonts)" ]))
-                    |> part "c1" "follows-option"
+                cardsPage [ card "c1" |> follows "c0" "Which?" "dk-1 (Fix the fonts)" ]
+                    |> apply (earlierOpened (earlier |> briefed [ para "dk-1 (Fix the fonts)" ] |> offers [ "dk-1 (Fix the fonts)" ]))
+                    |> partOfCard "c1" "follows-option"
                     |> Expect.all
                         [ reads "dk-1"
                         , Query.has [ attribute (Html.Attributes.attribute "data-state" "answer") ]
                         ]
         , test "a shortened option of a focused card keeps the key to its details" <|
             \_ ->
-                page
+                cardsPage
                     [ card "c1"
                         |> asks "Ship dk-1 (Fix the fonts)?"
                         |> offers [ "Land dk-1 (Fix the fonts)" ]
                         |> detailed [ optionDetail "Land dk-1 (Fix the fonts)" "Cost" [ para "x" ] ]
                     ]
-                    |> after [ Main.CardFocused "c1" ]
+                    |> apply [ Main.CardFocused "c1" ]
                     |> option "c1" 0
                     |> reads "aS-aLand dk-1 (suggested)"
         ]
@@ -1215,7 +1217,7 @@ openingParts =
             (\row ->
                 test row.name <|
                     \_ ->
-                        page
+                        cardsPage
                             [ card "c1"
                                 |> briefed [ para "Built.", para "dk-1 (Fix the fonts) passed." ]
                                 |> follows "c0" "Which?" ""
@@ -1227,7 +1229,7 @@ openingParts =
                                     , detail "dk-2 (Add a key) later" [ para "x" ]
                                     ]
                             ]
-                            |> after row.steps
+                            |> apply row.steps
                             |> row.find
                             |> reads row.want
             )
@@ -1262,13 +1264,13 @@ ownersWords =
             [ { name = "a typed answer"
               , cards = [ answered "dk-1 (Fix the fonts)" (card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> offers [ "Yes" ]) ]
               , open = []
-              , find = drawn >> Query.find [ id "card-c1" ] >> Query.find [ class "chip-typed" ]
+              , find = viewing >> Query.find [ id "card-c1" ] >> Query.find [ class "chip-typed" ]
               , want = "Typed dk-1 (Fix the fonts) ✓"
               }
             , { name = "the earlier answer in the quote"
               , cards = [ card "c1" |> follows "" "Is dk-1 (Fix the fonts) done?" "dk-1 (Fix the fonts)" ]
               , open = []
-              , find = part "c1" "follows-answer"
+              , find = partOfCard "c1" "follows-answer"
               , want = "dk-1 (Fix the fonts)"
               }
             ]
@@ -1294,7 +1296,7 @@ otherStates =
             , { name = "an answered card's suggestion"
               , cards = [ answered "Yes" (card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> suggests "Land dk-1 (Fix the fonts)") ]
               , open = []
-              , find = part "c1" "suggestion"
+              , find = partOfCard "c1" "suggestion"
               , want = "Suggested: Land dk-1"
               }
             ]
@@ -1324,22 +1326,16 @@ pageSavedBefore =
 -- The page
 
 
-page : List Board.Card -> Main.Model
-page cards =
+cardsPage : List Board.Card -> Main.Model
+cardsPage cards =
     let
         board : Board.Board
         board =
             Fixtures.board
     in
-    Main.update
-        (Main.BoardLoaded Nothing (Ok { board | prefixes = [ "bs", "dk" ], sessions = [ Fixtures.session cards ] }))
-        Fixtures.fresh
-        |> Tuple.first
-
-
-after : List Main.Msg -> Main.Model -> Main.Model
-after msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
+    update
+        (TestPage.boardLoaded { board | prefixes = [ "bs", "dk" ], sessions = [ Fixtures.session cards ] })
+        TestPage.fresh
 
 
 titled : String -> String -> Main.Msg
@@ -1502,64 +1498,49 @@ bullets items =
 -- Parts of the page
 
 
-drawn : Main.Model -> Query.Single Main.Msg
-drawn model =
-    Main.view model |> Query.fromHtml
-
-
-dataPart : String -> Selector
-dataPart name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-piece : String -> Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-part : String -> String -> Main.Model -> Query.Single Main.Msg
-part cardId name =
-    drawn >> Query.find [ id ("card-" ++ cardId) ] >> Query.find [ dataPart name ]
+partOfCard : String -> String -> Main.Model -> Query.Single Main.Msg
+partOfCard cardId name =
+    viewing >> Query.find [ id ("card-" ++ cardId) ] >> Query.find [ dataPart name ]
 
 
 question : String -> Main.Model -> Query.Single Main.Msg
 question cardId =
-    part cardId "question"
+    partOfCard cardId "question"
 
 
 sourceName : Main.Model -> Query.Single Main.Msg
 sourceName =
-    drawn >> Query.find [ dataPart "source-name" ]
+    viewing >> Query.find [ dataPart "source-name" ]
 
 
 firstLine : Main.Model -> Query.Single Main.Msg
 firstLine =
-    drawn >> Query.find [ dataPart "first-line" ]
+    viewing >> Query.find [ dataPart "first-line" ]
 
 
 rest : Main.Model -> Query.Single Main.Msg
 rest =
-    drawn >> Query.find [ dataPart "briefing" ] >> Query.find [ dataPart "rest" ]
+    viewing >> Query.find [ dataPart "briefing" ] >> Query.find [ dataPart "rest" ]
 
 
 option : String -> Int -> Main.Model -> Query.Single Main.Msg
 option cardId index =
-    drawn >> Query.find [ id ("option-" ++ cardId ++ "-" ++ String.fromInt index) ]
+    viewing >> Query.find [ id ("option-" ++ cardId ++ "-" ++ String.fromInt index) ]
 
 
 optionBox : String -> Main.Model -> Query.Single Main.Msg
 optionBox cardId =
-    drawn >> Query.find [ id ("option-details-" ++ cardId) ]
+    viewing >> Query.find [ id ("option-details-" ++ cardId) ]
 
 
 detailTitle : String -> Int -> Main.Model -> Query.Single Main.Msg
 detailTitle cardId index =
-    drawn >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ tag "summary" ]
+    viewing >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ tag "summary" ]
 
 
 detailBody : String -> Int -> Main.Model -> Query.Single Main.Msg
 detailBody cardId index =
-    drawn >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ dataPart "rich-text" ]
+    viewing >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ dataPart "rich-text" ]
 
 
 

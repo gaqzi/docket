@@ -15,11 +15,12 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag)
+import Test.Html.Selector exposing (attribute, containing, exactText, tag)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart)
 
 
 suite : Test
@@ -126,7 +127,7 @@ suite =
 
                     restoring : Main.Model
                     restoring =
-                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "backlog", unsent = stored kept, touch = False, connection = Fixtures.connection } |> Tuple.first
+                        Main.init { flags | page = "page-2", report = Just "r1", view = "backlog", unsent = stored kept } |> Tuple.first
 
                     arrives : Main.Msg
                     arrives =
@@ -151,7 +152,7 @@ type alias Session =
 
 session : Session
 session =
-    ( Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    ( Main.init { flags | view = "backlog" }
         |> Tuple.first
         |> apply [ read ]
     , []
@@ -206,7 +207,7 @@ stored ( _, held ) =
 
 reloaded : Session -> Main.Model
 reloaded kept =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = stored kept, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | page = "page-2", view = "backlog", unsent = stored kept } |> Tuple.first
 
 
 {-| Sets a bead's priority by tap; the session and the changes sent.
@@ -215,9 +216,9 @@ choose : String -> String -> Session -> ( Session, List Api.Request )
 choose beadId digit kept =
     let
         ( opened, _ ) =
-            tap (row beadId >> Query.find [ tag "button", part "priority" ]) kept
+            tap (row beadId >> Query.find [ tag "button", dataPart "priority" ]) kept
     in
-    tap (Query.find [ part "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]) opened
+    tap (Query.find [ dataPart "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]) opened
 
 
 tap : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Session -> ( Session, List Api.Request )
@@ -228,11 +229,6 @@ tap target (( model, _ ) as kept) =
 
         Err _ ->
             ( kept, [] )
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 read : Main.Msg
@@ -252,10 +248,8 @@ read =
 
 boarded : Main.Msg
 boarded =
-    Main.BoardLoaded Nothing
-        (Ok
-            { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
-        )
+    TestPage.boardLoaded
+        { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
 
 
 metadata : Int -> Http.Metadata
@@ -265,12 +259,12 @@ metadata code =
 
 landed : String -> Main.Msg
 landed change =
-    Main.ChangeReplied change (Sync.Landed 5)
+    TestPage.replyLanded change 5
 
 
 refused : String -> Main.Msg
 refused change =
-    Main.ChangeReplied change (Sync.Refused "database is locked")
+    TestPage.replyRefused change "database is locked"
 
 
 url : String -> String
@@ -288,14 +282,9 @@ changesSent model msg =
     Main.requestsFor model msg |> List.filter (\request -> changeId request /= "")
 
 
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
-
-
 row : String -> Query.Single msg -> Query.Single msg
 row beadId =
-    Query.find [ part "bead", containing [ exactText beadId ] ]
+    Query.find [ dataPart "bead", containing [ exactText beadId ] ]
 
 
 rowShows : String -> String -> Bool -> Main.Model -> Expect.Expectation
@@ -312,11 +301,6 @@ rowShows beadId priority unsent =
     viewing
         >> row beadId
         >> Expect.all
-            [ Query.find [ tag "button", part "priority" ] >> Query.has [ exactText priority ]
-            , Query.findAll [ part "unsent", exactText "Not sent yet" ] >> Query.count (Expect.equal marks)
+            [ Query.find [ tag "button", dataPart "priority" ] >> Query.has [ exactText priority ]
+            , Query.findAll [ dataPart "unsent", exactText "Not sent yet" ] >> Query.count (Expect.equal marks)
             ]
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

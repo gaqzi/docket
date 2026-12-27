@@ -11,10 +11,11 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, id)
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (dataPlace)
 
 
 suite : Test
@@ -37,7 +38,7 @@ suite =
         , test "a send moves on to the next open card of the page, never to an opened earlier card" <|
             \_ ->
                 twoStacks ( [ followUp "c2" ], [ open "c3" ] )
-                    |> applied
+                    |> apply
                         [ Main.EarlierPressed "c2" "c0"
                         , Main.EarlierLoaded "c2" (Ok (open "c0"))
                         , Main.CardFocused "c2"
@@ -47,7 +48,7 @@ suite =
         , test "the next stack comes before a card skipped in an earlier stack" <|
             \_ ->
                 loaded 1 [ stack "s1" [ open "c1" ], stack "s2" [ answered "c3" ], stack "s3" [ open "c5" ] ]
-                    |> applied [ Main.CardFocused "c3", Main.SendKeyed "s2" ]
+                    |> apply [ Main.CardFocused "c3", Main.SendKeyed "s2" ]
                     |> activeIs (Just ( "c5", "s3" ))
         , describe "a click on Send in a stack the owner is not on"
             (List.map clickRow
@@ -65,33 +66,33 @@ suite =
         , test "an answer still in the queue counts, so its card is passed over" <|
             \_ ->
                 twoStacks ( [ answered "c1", answered "c2" ], [ open "c3", open "c4" ] )
-                    |> applied [ Main.AnswerPressed "c3" "yes", Main.CardFocused "c2", Main.SendKeyed "s1" ]
+                    |> apply [ Main.AnswerPressed "c3" "yes", Main.CardFocused "c2", Main.SendKeyed "s1" ]
                     |> activeIs (Just ( "c4", "s2" ))
         , test "a send docket refuses leaves the card it made active" <|
             \_ ->
                 finishedFirst
-                    |> applied [ Main.SendKeyed "s1", Main.ChangeReplied "page-1:1" (Sync.Refused "nothing to send") ]
+                    |> apply [ Main.SendKeyed "s1", TestPage.replyRefused "page-1:1" "nothing to send" ]
                     |> activeIs (Just ( "c3", "s2" ))
         , test "the keys act on the card a send made active" <|
             \_ ->
                 finishedFirst
-                    |> applied [ Main.SendKeyed "s1" ]
+                    |> apply [ Main.SendKeyed "s1" ]
                     |> pressA
                     |> Expect.equal (Ok (Main.OptionKeyed "c3" "yes"))
         , test "a send leaves a half-typed answer alone" <|
             \_ ->
                 finishedFirst
-                    |> applied [ Main.FieldFocused "c3", Main.TypedChanged "c3" "the old host", Main.SendPressed "s1" ]
+                    |> apply [ Main.FieldFocused "c3", Main.TypedChanged "c3" "the old host", Main.SendPressed "s1" ]
                     |> Expect.all
                         [ typingIs "c3" "s2"
-                        , page >> Query.find [ id "card-c3" ] >> Query.has [ attribute (Html.Attributes.value "the old host") ]
+                        , viewing >> Query.find [ id "card-c3" ] >> Query.has [ attribute (Html.Attributes.value "the old host") ]
                         ]
         , describe "a card that arrives while nothing is active"
             [ test "is tagged Start here and is not active" <|
                 \_ ->
                     arrivedAfterBothSent
                         |> Expect.all
-                            [ page >> Query.find [ id "card-c5" ] >> Query.has startHereTag
+                            [ viewing >> Query.find [ id "card-c5" ] >> Query.has startHereTag
                             , activeIs Nothing
                             ]
             , test "is not answered by a key" <|
@@ -104,14 +105,14 @@ suite =
         , test "a card that arrives leaves the card being typed in alone" <|
             \_ ->
                 twoStacks ( [ open "c1", open "c2" ], [ open "c3", open "c4" ] )
-                    |> applied
+                    |> apply
                         [ Main.FieldFocused "c3"
                         , Main.TypedChanged "c3" "the old host"
                         , boardChanged 2 [ stack "s1" [ open "c1", open "c2", open "c5" ], stack "s2" [ open "c3", open "c4" ] ]
                         ]
                     |> Expect.all
                         [ typingIs "c3" "s2"
-                        , page >> Query.findAll startHereTag >> Query.count (Expect.equal 0)
+                        , viewing >> Query.findAll startHereTag >> Query.count (Expect.equal 0)
                         ]
         ]
 
@@ -136,7 +137,7 @@ ownStackRow row =
             test (row.name ++ ", " ++ how) <|
                 \_ ->
                     twoStacks row.cards
-                        |> applied [ Main.CardFocused row.before, send row.sent ]
+                        |> apply [ Main.CardFocused row.before, send row.sent ]
                         |> activeIs row.want
         )
         sends
@@ -155,7 +156,7 @@ clickRow row =
     test row.name <|
         \_ ->
             twoStacks ( [ answered "c1", answered "c2" ], [ row.third, open "c4" ] )
-                |> applied (row.before ++ [ Main.SendPressed "s1" ])
+                |> apply (row.before ++ [ Main.SendPressed "s1" ])
                 |> activeIs row.want
 
 
@@ -174,7 +175,7 @@ nothingSentRow row =
             test (row.name ++ ", " ++ how) <|
                 \_ ->
                     loaded 1 [ stack "s1" row.cards ]
-                        |> applied (row.before ++ [ send "s1" ])
+                        |> apply (row.before ++ [ send "s1" ])
                         |> activeIs row.want
         )
         sends
@@ -200,9 +201,9 @@ activeIs want =
         Nothing ->
             Expect.all
                 [ focusAndTyping >> Expect.equal (Ok ( Nothing, Nothing ))
-                , page >> Query.findAll [ place "focused" ] >> Query.count (Expect.equal 0)
-                , page >> Query.findAll [ place "typing" ] >> Query.count (Expect.equal 0)
-                , page >> Query.findAll [ activeLabel ] >> Query.count (Expect.equal 0)
+                , viewing >> Query.findAll [ dataPlace "focused" ] >> Query.count (Expect.equal 0)
+                , viewing >> Query.findAll [ dataPlace "typing" ] >> Query.count (Expect.equal 0)
+                , viewing >> Query.findAll [ activeLabel ] >> Query.count (Expect.equal 0)
                 ]
 
 
@@ -215,9 +216,9 @@ activeAs : String -> Maybe String -> String -> String -> Main.Model -> Expectati
 activeAs how typing card session =
     Expect.all
         [ focusAndTyping >> Expect.equal (Ok ( Just card, typing ))
-        , page >> Query.find [ id ("card-" ++ card) ] >> Query.has [ place how ]
-        , page >> Query.find [ id ("stack-" ++ session) ] >> Query.has [ activeLabel ]
-        , page >> Query.findAll [ activeLabel ] >> Query.count (Expect.equal 1)
+        , viewing >> Query.find [ id ("card-" ++ card) ] >> Query.has [ dataPlace how ]
+        , viewing >> Query.find [ id ("stack-" ++ session) ] >> Query.has [ activeLabel ]
+        , viewing >> Query.findAll [ activeLabel ] >> Query.count (Expect.equal 1)
         ]
 
 
@@ -229,16 +230,6 @@ focusAndTyping model =
                 (Decode.field "focused" (Decode.nullable Decode.string))
                 (Decode.field "typing" (Decode.nullable Decode.string))
             )
-
-
-page : Main.Model -> Query.Single Main.Msg
-page =
-    Main.view >> Query.fromHtml
-
-
-place : String -> Selector
-place name =
-    attribute (Html.Attributes.attribute "data-place" name)
 
 
 activeLabel : Selector
@@ -274,7 +265,7 @@ pressA model =
 finishedFirst : Main.Model
 finishedFirst =
     twoStacks ( [ answered "c1", answered "c2" ], [ open "c3", open "c4" ] )
-        |> applied [ Main.CardFocused "c2" ]
+        |> apply [ Main.CardFocused "c2" ]
 
 
 {-| Both stacks sent by click from c2, then c5 posted by s2.
@@ -282,7 +273,7 @@ finishedFirst =
 arrivedAfterBothSent : Main.Model
 arrivedAfterBothSent =
     twoStacks ( [ answered "c1", answered "c2" ], [ answered "c3", answered "c4" ] )
-        |> applied
+        |> apply
             [ Main.CardFocused "c2"
             , Main.SendPressed "s1"
             , Main.SendPressed "s2"
@@ -300,12 +291,12 @@ twoStacks ( first, second ) =
 
 loaded : Int -> List Board.Session -> Main.Model
 loaded seq sessions =
-    applied [ Main.BoardLoaded Nothing (Ok (boardOf seq sessions)) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (boardOf seq sessions) ] TestPage.fresh
 
 
 boardChanged : Int -> List Board.Session -> Main.Msg
 boardChanged seq sessions =
-    Main.BoardChanged Nothing (boardOf seq sessions)
+    TestPage.boardChanged (boardOf seq sessions)
 
 
 boardOf : Int -> List Board.Session -> Board.Board
@@ -316,11 +307,6 @@ boardOf seq sessions =
             Fixtures.board
     in
     { base | seq = seq, sessions = sessions }
-
-
-applied : List Main.Msg -> Main.Model -> Main.Model
-applied msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 stack : String -> List Board.Card -> Board.Session

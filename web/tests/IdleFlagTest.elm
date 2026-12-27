@@ -18,6 +18,8 @@ import Main
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 import Time
 
 
@@ -64,11 +66,11 @@ zoned =
                         in
                         apply
                             (Main.ClockRead row.offset
-                                :: Main.BoardLoaded Nothing (Ok (boardOf 1 [ { base | idleSince = Just row.since } ]))
+                                :: TestPage.boardLoaded (boardOf 1 [ { base | idleSince = Just row.since } ])
                                 :: (row.replied |> Maybe.map (Main.ReplyTimed >> List.singleton) |> Maybe.withDefault [])
                                 ++ [ Main.TabOpened "work" ]
                             )
-                            Fixtures.fresh
+                            TestPage.fresh
                             |> statusReads row.want
             )
             [ { name = "the same day, from its first minute to its last", offset = 0, since = at 0 0, replied = Just (at 23 59), want = "idle since 00:00" }
@@ -106,17 +108,17 @@ stuck =
                 loadedBoard (runsBoard 1 [ stuckRun "al-e" ] [] [ { base | lastPrompt = Just "Fix the footer" } ])
                     |> Expect.all
                         [ statusReads "stuck: idle since 11:02 after a nudge"
-                        , view >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "status" ] >> Query.has [ marked ]
-                        , view >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "idle since 10:42" ]
-                        , view >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "last-prompt" ] >> Query.has [ Selector.text "Fix the footer" ]
-                        , view >> Query.find [ dataPiece "work-session" ] >> Query.has [ dataPart "remove" ]
-                        , view >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "header" ] >> Query.has [ Selector.attribute (Html.Attributes.attribute "data-blocked" "true") ]
-                        , view >> Query.find [ dataPiece "tabs" ] >> Query.has [ Selector.exactText "Work (1 idle)" ]
+                        , viewing >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "status" ] >> Query.has [ marked ]
+                        , viewing >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "idle since 10:42" ]
+                        , viewing >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "last-prompt" ] >> Query.has [ Selector.text "Fix the footer" ]
+                        , viewing >> Query.find [ dataPiece "work-session" ] >> Query.has [ dataPart "remove" ]
+                        , viewing >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "header" ] >> Query.has [ Selector.attribute (Html.Attributes.attribute "data-blocked" "true") ]
+                        , viewing >> Query.find [ dataPiece "tabs" ] >> Query.has [ Selector.exactText "Work (1 idle)" ]
                         ]
         , test "stands right after the status of a session waiting in its terminal, both shown and marked" <|
             \_ ->
                 loadedBoard (runsBoard 1 [ stuckRun "al-e" ] [ waitingInTerminal ] [ scheduled ])
-                    |> view
+                    |> viewing
                     |> Query.find [ dataPiece "work-session" ]
                     |> Query.find [ Selector.class "session-line" ]
                     |> Query.children []
@@ -132,7 +134,7 @@ stuck =
                             loadedBoard (runsBoard 1 row.runs row.running [ row.session ])
                                 |> Expect.all
                                     [ statusReads row.want
-                                    , view >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "stuck:" ]
+                                    , viewing >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "stuck:" ]
                                     ]
                 )
                 [ { name = "when its run has no flag", runs = [ unflaggedRun "al-e" ], running = [], session = scheduled, want = "idle since 10:42" }
@@ -144,7 +146,7 @@ stuck =
         , test "is shown when a whole reply differs from the page's board in the flag alone" <|
             \_ ->
                 loadedBoard (runsBoard 1 [ unflaggedRun "al-e" ] [] [ scheduled ])
-                    |> apply [ Main.BoardLoaded Nothing (Ok (runsBoard 1 [ stuckRun "al-e" ] [] [ scheduled ])) ]
+                    |> apply [ TestPage.boardLoaded (runsBoard 1 [ stuckRun "al-e" ] [] [ scheduled ]) ]
                     |> statusReads "stuck: idle since 11:02 after a nudge"
         , test "gives way to idle since after a changes reply without the flag" <|
             \_ ->
@@ -156,7 +158,7 @@ stuck =
                 flaggedPage
                     |> Expect.all
                         [ statusReads "stuck: idle since 11:02 after a nudge"
-                        , apply [ Main.BoardChanged Nothing (runsBoard 2 [ unflaggedRun "al-e" ] [] []) ]
+                        , apply [ TestPage.boardChanged (runsBoard 2 [ unflaggedRun "al-e" ] [] []) ]
                             >> statusReads "idle since 10:42"
                         ]
         ]
@@ -174,11 +176,11 @@ stuckTimes =
                     \_ ->
                         apply
                             [ Main.ClockRead row.offset
-                            , Main.BoardLoaded Nothing (Ok (runsBoard 1 (decodedRuns row.at) [] [ scheduled ]))
+                            , TestPage.boardLoaded (runsBoard 1 (decodedRuns row.at) [] [ scheduled ])
                             , Main.ReplyTimed row.replied
                             , Main.TabOpened "work"
                             ]
-                            Fixtures.fresh
+                            TestPage.fresh
                             |> statusReads row.want
             )
             [ { name = "the same day, without its seconds", offset = 0, at = "2026-12-25T11:02:59Z", replied = at 19 44, want = "stuck: idle since 11:02 after a nudge" }
@@ -256,7 +258,7 @@ runsBoard seq runs running sessions =
 -}
 loadedBoard : Board.Board -> Main.Model
 loadedBoard shown =
-    apply [ Main.ClockRead 0, Main.BoardLoaded Nothing (Ok shown), Main.ReplyTimed (at 19 44), Main.TabOpened "work" ] Fixtures.fresh
+    apply [ Main.ClockRead 0, TestPage.boardLoaded shown, Main.ReplyTimed (at 19 44), Main.TabOpened "work" ] TestPage.fresh
 
 
 marked : Selector
@@ -318,29 +320,9 @@ replied to at 19:44 on 25 December.
 -}
 loaded : List Board.Session -> Main.Model
 loaded sessions =
-    apply [ Main.ClockRead 0, Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)), Main.ReplyTimed (at 19 44), Main.TabOpened "work" ] Fixtures.fresh
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-view : Main.Model -> Query.Single Main.Msg
-view =
-    Main.view >> Query.fromHtml
+    apply [ Main.ClockRead 0, TestPage.boardLoaded (boardOf 1 sessions), Main.ReplyTimed (at 19 44), Main.TabOpened "work" ] TestPage.fresh
 
 
 statusReads : String -> Main.Model -> Expectation
 statusReads words =
-    view >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "status" ] >> Query.has [ Selector.exactText words ]
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)
+    viewing >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "status" ] >> Query.has [ Selector.exactText words ]

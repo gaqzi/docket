@@ -5,14 +5,15 @@ import Bead exposing (Bead)
 import Board
 import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
-import Html.Attributes
 import Json.Decode as Decode
 import Main
 import Piece
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, exactText, style)
+import Test.Html.Selector exposing (exactText, style)
+import TestPage exposing (update, viewing)
+import TestQuery exposing (dataPiece, dataState)
 
 
 suite : Test
@@ -31,19 +32,19 @@ showing : Test
 showing =
     describe "the title box"
         [ test "no box shows before any hover" <|
-            \_ -> viewing withBoard |> Query.hasNot [ piece "bead-title" ]
+            \_ -> viewing withBoard |> Query.hasNot [ dataPiece "bead-title" ]
         , test "while the title is on its way no box shows" <|
             \_ ->
                 hovered
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         , test "the box shows the kept title in the title state once it arrives, with the pointer on the link" <|
             \_ ->
                 hovered
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.find [ piece "bead-title" ]
-                    |> Query.has [ state "title", exactText "Ship the cart" ]
+                    |> Query.find [ dataPiece "bead-title" ]
+                    |> Query.has [ dataState "title", exactText "Ship the cart" ]
         , test "the box is placed at the anchor" <|
             \_ ->
                 hovered
@@ -57,8 +58,8 @@ showing =
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing
                     |> Expect.all
-                        [ Query.find [ cardId "c1" ] >> Query.hasNot [ piece "bead-title" ]
-                        , Query.findAll [ piece "bead-title" ] >> Query.count (Expect.equal 1)
+                        [ Query.find [ cardId "c1" ] >> Query.hasNot [ dataPiece "bead-title" ]
+                        , Query.findAll [ dataPiece "bead-title" ] >> Query.count (Expect.equal 1)
                         ]
         , test "a kept title shows again on the next hover" <|
             \_ ->
@@ -66,14 +67,14 @@ showing =
                     |> update Main.BeadHoverEnded
                     |> update (Main.BeadHovered "sh-12" "/work/shop" anchor)
                     |> viewing
-                    |> Query.find [ piece "bead-title" ]
-                    |> Query.has [ state "title", exactText "Ship the cart" ]
+                    |> Query.find [ dataPiece "bead-title" ]
+                    |> Query.has [ dataState "title", exactText "Ship the cart" ]
         , test "hovering another link shows only that link's title" <|
             \_ ->
                 titled
                     |> update (Main.BeadHovered "bl-3.1" "/work/shop" anchor)
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         ]
 
 
@@ -99,7 +100,7 @@ asking =
                     |> update (Main.BeadHovered "sh-12" "/work/shop" anchor)
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.find [ piece "bead-title" ]
+                    |> Query.find [ dataPiece "bead-title" ]
                     |> Query.has [ exactText "Ship the cart" ]
         , test "hovering another bead asks for that bead too" <|
             \_ ->
@@ -125,7 +126,7 @@ lateAnswers =
                     |> update Main.BeadHoverEnded
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         , test "is kept, so the next hover shows it and asks nothing" <|
             \_ ->
                 let
@@ -140,7 +141,7 @@ lateAnswers =
                     , \m ->
                         update (Main.BeadHovered "sh-12" "/work/shop" anchor) m
                             |> viewing
-                            |> Query.find [ piece "bead-title" ]
+                            |> Query.find [ dataPiece "bead-title" ]
                             |> Query.has [ exactText "Ship the cart" ]
                     ]
                     after
@@ -150,13 +151,13 @@ lateAnswers =
                     |> update (Main.BeadHovered "bl-3.1" "/work/shop" anchor)
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         , test "an answer whose bead has another id keeps no title" <|
             \_ ->
                 hovered
                     |> update (Main.BeadTitled "sh-12" (Ok { shopBead | id = "sh-13", title = "Other" }))
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         ]
 
 
@@ -168,8 +169,8 @@ failing =
                 hovered
                     |> update (Main.BeadTitled "sh-12" (Err "sh-12 was not found in /work/shop"))
                     |> viewing
-                    |> Query.find [ piece "bead-title" ]
-                    |> Query.has [ state "error", exactText "sh-12 was not found in /work/shop" ]
+                    |> Query.find [ dataPiece "bead-title" ]
+                    |> Query.has [ dataState "error", exactText "sh-12 was not found in /work/shop" ]
         , test "is asked again on the next hover" <|
             \_ ->
                 let
@@ -187,14 +188,14 @@ failing =
                     |> update Main.BeadHoverEnded
                     |> update (Main.BeadTitled "sh-12" (Err "nope"))
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         , test "for a bead other than the one pointed at shows no box" <|
             \_ ->
                 hovered
                     |> update (Main.BeadHovered "bl-3.1" "/work/shop" anchor)
                     |> update (Main.BeadTitled "sh-12" (Err "nope"))
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         , test "shows no error box on the next hover until it fails again" <|
             \_ ->
                 hovered
@@ -202,7 +203,7 @@ failing =
                     |> update Main.BeadHoverEnded
                     |> update (Main.BeadHovered "sh-12" "/work/shop" anchor)
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         ]
 
 
@@ -214,14 +215,14 @@ leaving =
                 titled
                     |> update Main.BeadHoverEnded
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         , test "hides an error" <|
             \_ ->
                 hovered
                     |> update (Main.BeadTitled "sh-12" (Err "nope"))
                     |> update Main.BeadHoverEnded
                     |> viewing
-                    |> Query.hasNot [ piece "bead-title" ]
+                    |> Query.hasNot [ dataPiece "bead-title" ]
         ]
 
 
@@ -232,7 +233,7 @@ untouched =
             \_ ->
                 titled
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it keeps the open bead panel as it was" <|
             \_ ->
                 withBoard
@@ -240,8 +241,8 @@ untouched =
                     |> update (Main.BeadHovered "sh-12" "/work/shop" anchor)
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
-                    |> Query.has [ state "loading" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
+                    |> Query.has [ dataState "loading" ]
         , test "it leaves the card focus as it was" <|
             \_ ->
                 withBoard
@@ -312,7 +313,7 @@ linking =
 
 withBoard : Main.Model
 withBoard =
-    update (Main.BoardLoaded Nothing (Ok linking)) Fixtures.fresh
+    update (TestPage.boardLoaded linking) TestPage.fresh
 
 
 shopBead : Bead
@@ -326,16 +327,6 @@ shopBead =
     , notes = Nothing
     , labels = []
     }
-
-
-update : Main.Msg -> Main.Model -> Main.Model
-update msg m =
-    Main.update msg m |> Tuple.first
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing m =
-    Main.view m |> Query.fromHtml
 
 
 focusOf : Main.Model -> Maybe String
@@ -353,13 +344,3 @@ cardId name =
 class_ : String -> Test.Html.Selector.Selector
 class_ =
     Test.Html.Selector.class
-
-
-piece : String -> Test.Html.Selector.Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-state : String -> Test.Html.Selector.Selector
-state name =
-    attribute (Html.Attributes.attribute "data-state" name)

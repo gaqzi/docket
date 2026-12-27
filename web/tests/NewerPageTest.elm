@@ -12,9 +12,10 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, tag)
+import TestPage exposing (apply, flags, viewing)
 
 
-{-| Fixtures.fresh is the page "build-1".
+{-| TestPage.fresh is the page "build-1".
 -}
 suite : Test
 suite =
@@ -29,11 +30,11 @@ suite =
                 )
                 [ ( "a 200 of the whole board carries the name with the board loaded"
                   , Http.GoodStatus_ (served 200) """{"whole":true,"seq":1,"sessions":[]}"""
-                  , Main.PageServed "build-2" (Main.BoardLoaded Nothing (Ok noCards))
+                  , Main.PageServed "build-2" (TestPage.boardLoaded noCards)
                   )
                 , ( "a 200 of the changes carries the name with the board changed"
                   , Http.GoodStatus_ (served 200) """{"seq":1,"sessions":[]}"""
-                  , Main.PageServed "build-2" (Main.BoardChanged Nothing noCards)
+                  , Main.PageServed "build-2" (TestPage.boardChanged noCards)
                   )
                 , ( "a 304 carries the name with the board unchanged"
                   , Http.BadStatus_ (served 304) ""
@@ -41,7 +42,7 @@ suite =
                   )
                 , ( "a 500 is a failed load, whatever it names"
                   , Http.BadStatus_ (served 500) ""
-                  , Main.BoardLoaded Nothing (Err (Http.BadStatus 500))
+                  , TestPage.boardLoadedWith Nothing (Err (Http.BadStatus 500))
                   )
                 ]
             )
@@ -50,7 +51,7 @@ suite =
                 (\( name, msgs, bars ) ->
                     test name <|
                         \_ ->
-                            apply msgs Fixtures.fresh
+                            apply msgs TestPage.fresh
                                 |> viewing
                                 |> Query.findAll [ reloadPiece ]
                                 |> Query.count (Expect.equal bars)
@@ -102,7 +103,7 @@ suite =
                                 |> Query.children []
                                 |> Query.count (Expect.equal 7)
                 )
-                [ ( "with no newer page", Fixtures.fresh )
+                [ ( "with no newer page", TestPage.fresh )
                 , ( "with a newer page", offering )
                 ]
             )
@@ -113,19 +114,19 @@ suite =
                     |> Expect.equal ( Fixtures.board, [ "BoardLoaded" ] )
         , test "an unchanged board naming a page is not recorded" <|
             \_ ->
-                apply [ Main.PageServed "build-2" Main.BoardUnchanged ] Fixtures.fresh
+                apply [ Main.PageServed "build-2" Main.BoardUnchanged ] TestPage.fresh
                     |> Main.messages
                     |> Expect.equal []
         , test "pressing reload is not recorded" <|
             \_ ->
-                apply [ Main.ReloadPressed ] Fixtures.fresh
+                apply [ Main.ReloadPressed ] TestPage.fresh
                     |> Main.messages
                     |> Expect.equal []
         , test "a report's saved model brings no reload bar to the page restoring it" <|
             \_ ->
                 case Decode.decodeValue Main.modelDecoder (Main.encodeModel offering) of
                     Ok saved ->
-                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                        Main.init { flags | page = "page-2", report = Just "r1" }
                             |> Tuple.first
                             |> apply
                                 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved })
@@ -142,14 +143,14 @@ suite =
 
 loaded : Main.Msg
 loaded =
-    Main.BoardLoaded Nothing (Ok Fixtures.board)
+    TestPage.boardLoaded Fixtures.board
 
 
 {-| A page that has heard of a newer one.
 -}
 offering : Main.Model
 offering =
-    apply [ Main.PageServed "build-2" loaded ] Fixtures.fresh
+    apply [ Main.PageServed "build-2" loaded ] TestPage.fresh
 
 
 noCards : Board.Board
@@ -163,16 +164,6 @@ names.
 served : Int -> Http.Metadata
 served status =
     { url = "/api/board", statusCode = status, statusText = "", headers = Dict.fromList [ ( "docket-page-build", "build-2" ) ] }
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
 
 
 reloadPiece : Selector

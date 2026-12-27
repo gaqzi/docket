@@ -8,6 +8,7 @@ import Fixtures exposing (emptyBacklog)
 import Main
 import Priorities
 import Test exposing (Test, describe, test)
+import TestPage exposing (flags, update)
 
 
 suite : Test
@@ -52,11 +53,6 @@ tick given =
 -}
 loaded : Main.Model
 loaded =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | view = "backlog" }
         |> Tuple.first
         |> update (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog)))
-
-
-update : Main.Msg -> Main.Model -> Main.Model
-update msg m =
-    Main.update msg m |> Tuple.first

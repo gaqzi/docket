@@ -12,7 +12,9 @@ import Main
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText, tag)
+import Test.Html.Selector exposing (attribute, exactText, tag)
+import TestPage exposing (update, viewing)
+import TestQuery exposing (dataPart)
 
 
 suite : Test
@@ -24,19 +26,19 @@ suite =
                     test name <|
                         \_ ->
                             typingIn "the old host"
-                                |> applied goes
+                                |> update goes
                                 |> dialog
                                 |> Expect.all
                                     [ Query.has [ exactText says ]
                                     , Query.has [ exactText "Which host?" ]
-                                    , Query.find [ part "typed" ] >> Query.has [ exactText "the old host" ]
+                                    , Query.find [ dataPart "typed" ] >> Query.has [ exactText "the old host" ]
                                     ]
                 )
                 [ { name = "withdrawn", goes = withdrawn, says = withdrawnNotice }
                 , { name = "sent from another page", goes = changed [ { c1 | status = Sent, answer = "yes" }, c2 ], says = "This thread was sent from another page while you were typing" }
-                , { name = "missing from a whole board", goes = Main.BoardLoaded Nothing (Ok (boardAt 2 [ c2 ])), says = withdrawnNotice }
-                , { name = "withdrawn in a whole board", goes = Main.BoardLoaded Nothing (Ok (boardAt 2 [ { c1 | status = Withdrawn }, c2 ])), says = withdrawnNotice }
-                , { name = "its session removed from another page", goes = Main.BoardChanged Nothing removedBoard, says = withdrawnNotice }
+                , { name = "missing from a whole board", goes = TestPage.boardLoaded (boardAt 2 [ c2 ]), says = withdrawnNotice }
+                , { name = "withdrawn in a whole board", goes = TestPage.boardLoaded (boardAt 2 [ { c1 | status = Withdrawn }, c2 ]), says = withdrawnNotice }
+                , { name = "its session removed from another page", goes = TestPage.boardChanged removedBoard, says = withdrawnNotice }
                 ]
             )
         , test "it takes the focus and the typing off the thread" <|
@@ -49,11 +51,11 @@ suite =
                     test ("\"" ++ typed ++ "\"") <|
                         \_ ->
                             typingIn typed
-                                |> applied withdrawn
+                                |> update withdrawn
                                 |> dialog
                                 |> Expect.all
                                     [ Query.has [ exactText withdrawnNotice ]
-                                    , Query.hasNot [ part "typed" ]
+                                    , Query.hasNot [ dataPart "typed" ]
                                     ]
                 )
                 [ "", "  " ]
@@ -62,13 +64,13 @@ suite =
             [ test "with the thread focused and the cursor not in its field" <|
                 \_ ->
                     typingIn "the old host"
-                        |> applied (Main.FieldBlurred "c1")
-                        |> applied withdrawn
+                        |> update (Main.FieldBlurred "c1")
+                        |> update withdrawn
                         |> Expect.all [ .lost >> Expect.equal Nothing, .focused >> Expect.equal Nothing ]
             , test "when another thread goes, and the typing goes on" <|
                 \_ ->
                     typingIn "the old host"
-                        |> applied (changed [ c1, { c2 | status = Withdrawn } ])
+                        |> update (changed [ c1, { c2 | status = Withdrawn } ])
                         |> Expect.all [ .lost >> Expect.equal Nothing, .typing >> Expect.equal (Just "c1") ]
             ]
         , describe "while it is open"
@@ -93,14 +95,14 @@ suite =
                         |> Expect.equal []
             , test "the end of an earlier dialog's 500 ms does not count for it" <|
                 \_ ->
-                    pressed (applied (Main.LostThreadEscapable "c9") lostModel) "Escape" |> Expect.equal []
+                    pressed (update (Main.LostThreadEscapable "c9") lostModel) "Escape" |> Expect.equal []
             , test "the page behind it is inert" <|
                 \_ ->
                     ( isInert lostModel, isInert (typingIn "the old host") )
                         |> Expect.equal ( True, False )
             , test "a click outside an open bead does not close the bead" <|
                 \_ ->
-                    applied (Main.BeadOpened "sh-1" "/work/shop") lostModel
+                    update (Main.BeadOpened "sh-1" "/work/shop") lostModel
                         |> Main.outsideClicksHeard
                         |> Expect.equal False
             , test "a report's page keeps it" <|
@@ -120,7 +122,7 @@ suite =
                         ]
         , test "once closed, keys work again" <|
             \_ ->
-                pressed (applied Main.LostThreadClosed lostModel) "j"
+                pressed (update Main.LostThreadClosed lostModel) "j"
                     |> Expect.equal [ Main.CardMoved "c2" ]
         ]
 
@@ -162,7 +164,7 @@ boardAt seq cards =
 
 changed : List Board.Card -> Main.Msg
 changed cards =
-    Main.BoardChanged Nothing (boardAt 2 cards)
+    TestPage.boardChanged (boardAt 2 cards)
 
 
 withdrawn : Main.Msg
@@ -182,25 +184,20 @@ removedBoard =
 
 typingIn : String -> Main.Model
 typingIn words =
-    Fixtures.fresh
-        |> applied (Main.BoardLoaded Nothing (Ok (boardAt 1 [ c1, c2 ])))
-        |> applied (Main.FieldFocused "c1")
-        |> applied (Main.TypedChanged "c1" words)
+    TestPage.fresh
+        |> update (TestPage.boardLoaded (boardAt 1 [ c1, c2 ]))
+        |> update (Main.FieldFocused "c1")
+        |> update (Main.TypedChanged "c1" words)
 
 
 lostModel : Main.Model
 lostModel =
-    typingIn "the old host" |> applied withdrawn
+    typingIn "the old host" |> update withdrawn
 
 
 settled : Main.Model -> Main.Model
 settled =
-    applied (Main.LostThreadEscapable "c1")
-
-
-applied : Main.Msg -> Main.Model -> Main.Model
-applied msg model =
-    Main.update msg model |> Tuple.first
+    update (Main.LostThreadEscapable "c1")
 
 
 {-| The messages the page's two key listeners send for the key.
@@ -232,12 +229,6 @@ dialog model =
 
 isInert : Main.Model -> Bool
 isInert model =
-    Main.view model
-        |> Query.fromHtml
+    viewing model
         |> Query.has [ attribute (Html.Attributes.attribute "inert" "") ]
         |> (==) Expect.pass
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

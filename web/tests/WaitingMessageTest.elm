@@ -15,7 +15,9 @@ import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag)
+import Test.Html.Selector exposing (attribute, containing, exactText, tag)
+import TestPage exposing (apply, flags, update, viewing)
+import TestQuery exposing (dataPart, dataPiece, openAttribute)
 
 
 suite : Test
@@ -34,17 +36,17 @@ scenarios =
     describe "scenarios"
         [ test "it starts folded: what the session waits for and the first line, the steps behind the fold" <|
             \_ ->
-                after [ loaded [ waiting "s1" ] ]
+                viewingAfter [ loaded [ waiting "s1" ] ]
                     |> flagOf "s1"
                     |> Expect.all
-                        [ Query.find [ tag "summary" ] >> Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
-                        , Query.find [ tag "summary" ] >> Query.find [ part "first-line" ] >> Query.has [ exactText "I'll run the migration now." ]
-                        , Query.find [ part "rest" ] >> Query.findAll [ tag "li" ] >> Query.count (Expect.equal 2)
+                        [ Query.find [ tag "summary" ] >> Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                        , Query.find [ tag "summary" ] >> Query.find [ dataPart "first-line" ] >> Query.has [ exactText "I'll run the migration now." ]
+                        , Query.find [ dataPart "rest" ] >> Query.findAll [ tag "li" ] >> Query.count (Expect.equal 2)
                         , isClosed
                         ]
         , test "pressing the first line sends that the session's message is open" <|
             \_ ->
-                after [ loaded [ waiting "s1" ] ]
+                viewingAfter [ loaded [ waiting "s1" ] ]
                     |> flagOf "s1"
                     |> Query.find [ tag "details" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
@@ -66,19 +68,19 @@ scenarios =
 
                     bothLists : Main.Msg
                     bothLists =
-                        Main.BoardLoaded Nothing (Ok { board | running = [ { listed | status = "waiting", waitingFor = "permission prompt" } ] })
+                        TestPage.boardLoaded { board | running = [ { listed | status = "waiting", waitingFor = "permission prompt" } ] }
                 in
-                ( Main.update bothLists onWork |> Tuple.first |> viewing, after [ bothLists ] )
+                ( update bothLists onWork |> viewing, viewingAfter [ bothLists ] )
                     |> Expect.all
                         [ Tuple.first
                             >> Query.find [ dataPiece "work-session" ]
-                            >> Query.find [ part "status" ]
+                            >> Query.find [ dataPart "status" ]
                             >> Query.has [ exactText "waiting: permission prompt" ]
                         , Tuple.second
                             >> flagOf "s1"
                             >> Expect.all
-                                [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
-                                , Query.find [ part "first-line" ] >> Query.has [ exactText "I'll run the migration now." ]
+                                [ Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                                , Query.find [ dataPart "first-line" ] >> Query.has [ exactText "I'll run the migration now." ]
                                 ]
                         ]
         ]
@@ -91,7 +93,7 @@ opening =
             (\row ->
                 test row.name <|
                     \_ ->
-                        after row.messages
+                        viewingAfter row.messages
                             |> flagOf row.session
                             |> row.expectation
             )
@@ -121,7 +123,7 @@ whileWaiting =
             (\( name, poll ) ->
                 test name <|
                     \_ ->
-                        after [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, poll ]
+                        viewingAfter [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, poll ]
                             |> flagOf "s1"
                             |> isOpen
             )
@@ -140,7 +142,7 @@ nextWait =
             (\( name, poll ) ->
                 test name <|
                     \_ ->
-                        after [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, poll, changed [ waiting "s1" ] ]
+                        viewingAfter [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, poll, changed [ waiting "s1" ] ]
                             |> flagOf "s1"
                             |> isClosed
             )
@@ -194,22 +196,17 @@ saved =
 -}
 onWork : Main.Model
 onWork =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | view = "work" } |> Tuple.first
 
 
 modelAfter : List Main.Msg -> Main.Model
 modelAfter msgs =
-    List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh msgs
+    apply msgs TestPage.fresh
 
 
-after : List Main.Msg -> Query.Single Main.Msg
-after msgs =
+viewingAfter : List Main.Msg -> Query.Single Main.Msg
+viewingAfter msgs =
     viewing (modelAfter msgs)
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
 
 
 boardAt : Int -> List Board.Session -> Board.Board
@@ -224,12 +221,12 @@ loaded =
 
 loadedAt : Int -> List Board.Session -> Main.Msg
 loadedAt seq sessions =
-    Main.BoardLoaded Nothing (Ok (boardAt seq sessions))
+    TestPage.boardLoaded (boardAt seq sessions)
 
 
 changed : List Board.Session -> Main.Msg
 changed sessions =
-    Main.BoardChanged Nothing (boardAt 2 sessions)
+    TestPage.boardChanged (boardAt 2 sessions)
 
 
 carriedOn : String -> Board.Session
@@ -291,7 +288,7 @@ flagOf name view =
             [ attribute (Html.Attributes.attribute "data-piece" "stack")
             , containing [ exactText name ]
             ]
-        |> Query.find [ part "waiting" ]
+        |> Query.find [ dataPart "waiting" ]
 
 
 isOpen : Query.Single msg -> Expect.Expectation
@@ -308,18 +305,3 @@ isClosed flag =
             [ Query.has [ tag "details" ]
             , Query.hasNot [ openAttribute ]
             ]
-
-
-openAttribute : Selector
-openAttribute =
-    attribute (Html.Attributes.attribute "open" "")
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

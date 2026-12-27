@@ -8,14 +8,14 @@ own.
 
 import Board exposing (Status(..))
 import Expect exposing (Expectation)
-import Fixtures exposing (Child(..), childrenAre, emptyBoard, emptySession)
-import Html.Attributes
+import Fixtures exposing (emptyBoard, emptySession)
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector)
+import Test.Html.Selector as Selector
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece)
 
 
 suite : Test
@@ -74,7 +74,7 @@ marks =
               }
             , { name = "replaced by a session whose last thread docket has taken the Send of, as plain text"
               , sessions = [ replacedBy "s2" (other "s1" [ card "c1" ]), startedByDocket "s2" [ answered "c2" ] ]
-              , steps = [ Main.SendPressed "s2", Main.ChangeReplied "page-1:1" (Sync.Landed 2) ]
+              , steps = [ Main.SendPressed "s2", TestPage.replyLanded "page-1:1" 2 ]
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
               }
@@ -123,7 +123,7 @@ unmarked =
     test "a session neither ended nor replaced has no mark, whether docket started it or not" <|
         \_ ->
             loaded [ startedByDocket "s1" [ card "c1" ], other "s2" [ card "c2" ] ]
-                |> view
+                |> viewing
                 |> Expect.all
                     [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 2)
                     , Query.findAll [ dataPart "session-mark" ] >> Query.count (Expect.equal 0)
@@ -145,7 +145,7 @@ following =
         , test "each stack has the id the scroll goes by" <|
             \_ ->
                 replacedOnC1
-                    |> view
+                    |> viewing
                     |> Expect.all
                         (List.map
                             (\session ->
@@ -217,7 +217,7 @@ inPlace =
                             typing =
                                 apply [ Main.FieldFocused "c4" ] (loaded [ before ])
                         in
-                        ( typing, apply [ Main.BoardChanged Nothing (boardOf 2 [ after ]) ] typing )
+                        ( typing, apply [ TestPage.boardChanged (boardOf 2 [ after ]) ] typing )
                             |> Expect.all
                                 [ Tuple.first >> stackParts before
                                 , Tuple.second >> stackParts after
@@ -340,33 +340,13 @@ boardOf seq sessions =
 
 loaded : List Board.Session -> Main.Model
 loaded sessions =
-    apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)) ] Fixtures.fresh
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-view : Main.Model -> Query.Single Main.Msg
-view =
-    Main.view >> Query.fromHtml
+    apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
 stackOf : String -> Main.Model -> Query.Single Main.Msg
 stackOf session =
-    view
+    viewing
         >> Query.find
             [ dataPiece "stack"
             , Selector.containing [ dataPart "session", Selector.exactText session ]
             ]
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)

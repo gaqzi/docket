@@ -14,11 +14,12 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText exposing (Block(..), Inline(..))
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector)
+import Test.Html.Selector as Selector
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, openAttribute)
 import Time
 
 
@@ -234,7 +235,7 @@ opening =
                             onWork [ ( idle, long ) ]
                                 |> press True "Fix fonts" "last-prompt"
                                 |> press True "Fix fonts" "last-response"
-                                |> apply [ gone, Main.BoardChanged Nothing (boardOf 3 [ ( idle, long ) ]) ]
+                                |> apply [ gone, TestPage.boardChanged (boardOf 3 [ ( idle, long ) ]) ]
                                 |> line "Fix fonts"
                                 |> Expect.all
                                     [ Query.find [ dataPart "last-prompt" ] >> isClosed
@@ -242,7 +243,7 @@ opening =
                                     ]
                 )
                 [ ( "by a changes reply", changed [ ( withCard "c1", { nothingSaid | name = Just "Fix fonts" } ) ] )
-                , ( "by a whole board", Main.BoardLoaded Nothing (Ok (boardOf 2 [ ( withCard "c1", nothingSaid ) ])) )
+                , ( "by a whole board", TestPage.boardLoaded (boardOf 2 [ ( withCard "c1", nothingSaid ) ]) )
                 ]
             )
         , test "asks docket for nothing when opened, and the press is recorded as it was" <|
@@ -342,7 +343,7 @@ removing =
                             case yes "s1" asked of
                                 Ok msg ->
                                     after msg asked
-                                        |> view
+                                        |> viewing
                                         |> Query.find [ dataPart "removed" ]
                                         |> Query.has [ Selector.exactText "Removed Fix fonts" ]
 
@@ -351,11 +352,11 @@ removing =
                 )
                 [ ( "while the remove is not yet taken", \msg -> apply [ msg ] )
                 , ( "once the board no longer holds the session"
-                  , \msg -> apply [ msg, Main.ChangeReplied "page-1:1" (Sync.Landed 2), changed [ ( removed, nothingSaid ) ] ]
+                  , \msg -> apply [ msg, TestPage.replyLanded "page-1:1" 2, changed [ ( removed, nothingSaid ) ] ]
                   )
                 , ( "when docket refused the remove", \msg -> apply [ msg, refusal ] )
                 , ( "after a reload, on a board without the session"
-                  , \msg asked -> reloaded msg asked |> apply [ Main.BoardLoaded Nothing (Ok (boardOf 2 [])) ]
+                  , \msg asked -> reloaded msg asked |> apply [ TestPage.boardLoaded (boardOf 2 []) ]
                   )
                 , ( "in a restored report, of a remove not yet taken", \msg -> apply [ msg ] >> restored )
                 , ( "in a restored report, of a refused remove", \msg -> apply [ msg, refusal ] >> restored )
@@ -366,7 +367,7 @@ removing =
 
 refusal : Main.Msg
 refusal =
-    Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+    TestPage.replyRefused "page-1:1" "unknown session s1"
 
 
 {-| A page loaded anew, finding what the message left in storage.
@@ -376,9 +377,9 @@ reloaded msg model =
     let
         held : List Encode.Value
         held =
-            List.foldl Fixtures.storageWrite [] (Main.unsentWritesFor model msg)
+            List.foldl TestPage.storageWrite [] (Main.unsentWritesFor model msg)
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
         |> Tuple.first
 
 
@@ -387,7 +388,7 @@ has no line, when the saved page does not decode.
 -}
 restored : Main.Model -> Main.Model
 restored filed =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
         |> apply
             [ Main.ReportLoaded
@@ -410,7 +411,7 @@ replaced =
                         \_ ->
                             loaded (( replacedByS2, nothingSaid ) :: row.successor)
                                 |> row.first
-                                |> view
+                                |> viewing
                                 |> Query.find [ Selector.id "stack-s1" ]
                                 |> Query.find [ dataPart "session-mark" ]
                                 |> Query.has row.reads
@@ -613,27 +614,17 @@ December.
 -}
 loaded : List ( Board.Session, About ) -> Main.Model
 loaded sessions =
-    apply [ Main.ClockRead 0, Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)), Main.ReplyTimed (at 19 44) ] Fixtures.fresh
+    apply [ Main.ClockRead 0, TestPage.boardLoaded (boardOf 1 sessions), Main.ReplyTimed (at 19 44) ] TestPage.fresh
 
 
 changed : List ( Board.Session, About ) -> Main.Msg
 changed sessions =
-    Main.BoardChanged Nothing (boardOf 2 sessions)
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-view : Main.Model -> Query.Single Main.Msg
-view =
-    Main.view >> Query.fromHtml
+    TestPage.boardChanged (boardOf 2 sessions)
 
 
 stack : String -> Main.Model -> Query.Single Main.Msg
 stack session =
-    view >> Query.find [ Selector.id ("stack-" ++ session) ]
+    viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
 onWork : List ( Board.Session, About ) -> Main.Model
@@ -645,7 +636,7 @@ onWork sessions =
 -}
 line : String -> Main.Model -> Query.Single Main.Msg
 line name =
-    view >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "work-session"), Selector.containing [ dataPart "label", Selector.exactText name ] ]
+    viewing >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "work-session"), Selector.containing [ dataPart "label", Selector.exactText name ] ]
 
 
 yes : String -> Main.Model -> Result String Main.Msg
@@ -716,13 +707,3 @@ isClosed =
         [ Query.findAll [ Selector.tag "details" ] >> Query.count (Expect.equal 1)
         , Query.findAll [ openAttribute ] >> Query.count (Expect.equal 0)
         ]
-
-
-openAttribute : Selector
-openAttribute =
-    Selector.attribute (Html.Attributes.attribute "open" "")
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)

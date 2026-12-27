@@ -12,6 +12,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, id, tag, text)
+import TestQuery exposing (dataPart)
 
 
 type Msg
@@ -38,7 +39,7 @@ blockSuite =
         [ test "the doc is wrapped in one div with data-part rich-text" <|
             \_ ->
                 cardOf (\c -> { c | whyDoc = [ offTheLine, Paragraph [ Text "hello" ] ] })
-                    |> Query.findAll [ part "rich-text" ]
+                    |> Query.findAll [ dataPart "rich-text" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 1)
                         , Query.index 0 >> Query.has [ tag "div" ]
@@ -156,7 +157,7 @@ linkSuite =
             \_ ->
                 whyCard [ Paragraph [ Link Path "internal/board/board.go" [ Text "board.go" ] ] ]
                     |> Expect.all
-                        [ Query.find [ part "path-link" ] >> Query.has [ tag "span", dataTarget "internal/board/board.go", text "board.go" ]
+                        [ Query.find [ dataPart "path-link" ] >> Query.has [ tag "span", dataTarget "internal/board/board.go", text "board.go" ]
                         , Query.findAll [ tag "a" ] >> Query.count (Expect.equal 0)
                         ]
         , test "a web link to http:// is also an a with href, target _blank and rel noopener noreferrer" <|
@@ -194,7 +195,7 @@ linkSuite =
                     |> Query.find [ tag "p" ]
                     |> Expect.all
                         [ Query.findAll [ tag "a" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ part "path-link" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "path-link" ] >> Query.count (Expect.equal 0)
                         , Query.find [ tag "strong" ] >> Query.has [ text "to us" ]
                         , Query.hasNot [ text "mailto" ]
                         ]
@@ -223,12 +224,12 @@ beadSuite =
             \_ ->
                 whyCard [ Paragraph [ Code "dk-12" ] ]
                     |> Query.find [ tag "code" ]
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Query.has [ tag "a", exactText "dk-12" ]
         , test "clicking the link sends the id to onBead" <|
             \_ ->
                 whyCard [ Paragraph [ Text "see dk-12 now" ] ]
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Event.simulate Event.click
                     |> Event.expect (OpenedBead "dk-12")
         , test "the words around the id stay text" <|
@@ -239,8 +240,8 @@ beadSuite =
             \_ ->
                 whyCard [ CodeBlock { language = "go", tokens = [ { class = "c1", text = "// " }, { class = "nx", text = "dk" }, { class = "o", text = "-" }, { class = "mi", text = "5lb" }, { class = "p", text = "." }, { class = "mi", text = "2" } ] } ]
                     |> Expect.all
-                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ part "bead-link" ]
+                        [ Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "bead-link" ]
                             >> Expect.all
                                 [ Query.has [ tag "a" ]
                                 , Query.findAll [ tag "span" ] >> Query.count (Expect.equal 5)
@@ -255,15 +256,15 @@ beadSuite =
             \_ ->
                 whyCard [ CodeBlock { language = "", tokens = [ { class = "", text = "dk-1 middle dk-2" } ] } ]
                     |> Expect.all
-                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 2)
-                        , Query.findAll [ part "bead-link" ] >> Query.index 0 >> Query.has [ exactText "dk-1" ]
-                        , Query.findAll [ part "bead-link" ] >> Query.index 1 >> Query.has [ exactText "dk-2" ]
+                        [ Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPart "bead-link" ] >> Query.index 0 >> Query.has [ exactText "dk-1" ]
+                        , Query.findAll [ dataPart "bead-link" ] >> Query.index 1 >> Query.has [ exactText "dk-2" ]
                         , Query.has [ text " middle " ]
                         ]
         , test "two ids side by side in one token are two links" <|
             \_ ->
                 whyCard [ CodeBlock { language = "", tokens = [ { class = "", text = "dk-5lb.1 dk-5lb.2" } ] } ]
-                    |> Query.findAll [ part "bead-link" ]
+                    |> Query.findAll [ dataPart "bead-link" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
                         , Query.index 0 >> Expect.all [ Query.has [ exactText "dk-5lb.1" ], Event.simulate Event.click >> Event.expect (OpenedBead "dk-5lb.1") ]
@@ -273,8 +274,8 @@ beadSuite =
             \_ ->
                 whyCard [ CodeBlock { language = "go", tokens = [ { class = "kd", text = "dk-5l" }, { class = "nx", text = "b.2" } ] } ]
                     |> Expect.all
-                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ part "bead-link" ]
+                        [ Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "bead-link" ]
                             >> Expect.all
                                 [ Query.find [ class "tok-kd" ] >> Query.has [ exactText "dk-5l" ]
                                 , Query.find [ class "tok-nx" ] >> Query.has [ exactText "b.2" ]
@@ -285,28 +286,28 @@ beadSuite =
             \_ ->
                 whyCard [ CodeBlock { language = "go", tokens = [ { class = "", text = "a " }, { class = "kd", text = "dk-5lb.4" }, { class = "", text = " b" } ] } ]
                     |> Expect.all
-                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ part "bead-link" ] >> Query.find [ class "tok-kd" ] >> Query.has [ exactText "dk-5lb.4" ]
+                        [ Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "bead-link" ] >> Query.find [ class "tok-kd" ] >> Query.has [ exactText "dk-5lb.4" ]
                         , Query.has [ text "a ", text " b" ]
                         ]
         , test "multi-byte characters before an id leave the cut at the id" <|
             \_ ->
                 whyCard [ CodeBlock { language = "", tokens = [ { class = "", text = "héllo 😀 dk-5lb.3 ünï" } ] } ]
                     |> Expect.all
-                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ part "bead-link" ] >> Query.has [ exactText "dk-5lb.3" ]
+                        [ Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "bead-link" ] >> Query.has [ exactText "dk-5lb.3" ]
                         , Query.has [ text "héllo 😀 ", text " ünï" ]
                         ]
         , test "a token of 4000 ids draws a link for each one" <|
             \_ ->
                 whyCard [ CodeBlock { language = "", tokens = [ { class = "", text = String.repeat 4000 "dk-5lb.1 " } ] } ]
-                    |> Query.findAll [ part "bead-link" ]
+                    |> Query.findAll [ dataPart "bead-link" ]
                     |> Query.count (Expect.equal 4000)
         , test "an unknown prefix stays plain text" <|
             \_ ->
                 whyCard [ Paragraph [ Text "see x-12 now" ] ]
                     |> Expect.all
-                        [ Query.hasNot [ part "bead-link" ]
+                        [ Query.hasNot [ dataPart "bead-link" ]
                         , Query.has [ text "see x-12 now" ]
                         ]
         , describe "stays text inside the label of a link"
@@ -330,12 +331,12 @@ beadSuite =
             \_ ->
                 optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { emptyDetail | title = "Why dk-12", body = "", bodyDoc = [], option = Just "9090" } ] }) "9090"
                     |> Query.find [ id "option-details-c1" ]
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Query.has [ tag "a", exactText "dk-12" ]
         , test "an id outside a link label still links beside a link" <|
             \_ ->
                 whyCard [ Paragraph [ Link Web "https://example.com" [ Text "dk-12" ], Text " and dk-13" ] ]
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Query.has [ exactText "dk-13" ]
         ]
 
@@ -346,7 +347,7 @@ fileSuite =
         [ test "in a text is a file-link that sends the path and its line" <|
             \_ ->
                 whyCard [ Paragraph [ Text "see web/cart.go:12 now" ] ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Expect.all
                         [ Query.has [ tag "a", exactText "web/cart.go:12" ]
                         , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go" (Just 12))
@@ -355,7 +356,7 @@ fileSuite =
             \_ ->
                 whyCard [ Paragraph [ Code "docs/a.md" ] ]
                     |> Query.find [ tag "code" ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "docs/a.md" ]
                         , Event.simulate Event.click >> Event.expect (OpenedFile "docs/a.md" Nothing)
@@ -364,8 +365,8 @@ fileSuite =
             \_ ->
                 whyCard [ CodeBlock { language = "go", tokens = [ { class = "s", text = "\"web/" }, { class = "s", text = "cart.go\"" } ] } ]
                     |> Expect.all
-                        [ Query.findAll [ part "file-link" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ part "file-link" ]
+                        [ Query.findAll [ dataPart "file-link" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "file-link" ]
                             >> Expect.all
                                 [ Query.findAll [ class "tok-s" ] >> Query.count (Expect.equal 2)
                                 , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go" Nothing)
@@ -374,12 +375,12 @@ fileSuite =
         , test "inside a link's label stays text" <|
             \_ ->
                 whyCard [ Paragraph [ Link Web "https://example.com" [ Text "web/cart.go" ] ] ]
-                    |> Query.hasNot [ part "file-link" ]
+                    |> Query.hasNot [ dataPart "file-link" ]
         , test "in a source's briefing doc links" <|
             \_ ->
                 stackWith [ Paragraph [ Text "the cart, see docs/a.md" ] ]
-                    |> Query.find [ part "briefing" ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "briefing" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Event.simulate Event.click
                     |> Event.expect (OpenedFile "docs/a.md" Nothing)
         ]
@@ -392,7 +393,7 @@ placeSuite =
             \_ ->
                 cardOf (\c -> { c | details = [ { emptyDetail | body = "legacy", bodyDoc = [ Paragraph [ Strong [ Text "drawn" ] ] ] } ] })
                     |> Query.find [ tag "details" ]
-                    |> Query.find [ part "rich-text" ]
+                    |> Query.find [ dataPart "rich-text" ]
                     |> Expect.all
                         [ Query.find [ tag "strong" ] >> Query.has [ text "drawn" ]
                         , Query.hasNot [ text "legacy" ]
@@ -401,7 +402,7 @@ placeSuite =
             \_ ->
                 optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { emptyDetail | title = "Why 9090", body = "legacy", bodyDoc = [ ListBlock { ordered = False, start = 0, items = [ plainItem "free" ] } ], option = Just "9090" } ] }) "9090"
                     |> Query.find [ id "option-details-c1" ]
-                    |> Query.find [ part "rich-text" ]
+                    |> Query.find [ dataPart "rich-text" ]
                     |> Expect.all
                         [ Query.find [ tag "li" ] >> Query.has [ text "free" ]
                         , Query.hasNot [ text "legacy" ]
@@ -410,22 +411,22 @@ placeSuite =
             \_ ->
                 cardOf (\c -> { c | why = "legacy", whyDoc = [ Paragraph [ Emphasis [ Text "drawn" ] ] ] })
                     |> Expect.all
-                        [ Query.find [ part "suggestion" ] >> Query.find [ tag "em" ] >> Query.has [ text "drawn" ]
+                        [ Query.find [ dataPart "suggestion" ] >> Query.find [ tag "em" ] >> Query.has [ text "drawn" ]
                         , Query.hasNot [ text "legacy" ]
                         ]
         , test "a source's briefing draws its first paragraph in the line and the blocks after it in the rest" <|
             \_ ->
                 stackWith [ Paragraph [ Text "Where it stands." ], ListBlock { ordered = False, start = 0, items = [ plainItem "a" ] } ]
-                    |> Query.find [ part "briefing" ]
+                    |> Query.find [ dataPart "briefing" ]
                     |> Expect.all
-                        [ Query.find [ part "first-line" ] >> Query.has [ text "Where it stands." ]
-                        , Query.find [ part "rest" ] >> Query.find [ tag "ul" ] >> Query.has [ tag "li" ]
+                        [ Query.find [ dataPart "first-line" ] >> Query.has [ text "Where it stands." ]
+                        , Query.find [ dataPart "rest" ] >> Query.find [ tag "ul" ] >> Query.has [ tag "li" ]
                         ]
         , test "a bead id in a source's briefing doc links" <|
             \_ ->
                 stackWith [ Paragraph [ Code "dk-7" ] ]
-                    |> Query.find [ part "briefing" ]
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "briefing" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "dk-7" ]
                         , Event.simulate Event.click >> Event.expect (OpenedBead "dk-7")
@@ -433,7 +434,7 @@ placeSuite =
         , test "the question stays plain text, a backticked name shown with its backticks" <|
             \_ ->
                 cardOf (\c -> { c | question = "Is `go.mod` right?" })
-                    |> Query.find [ part "question" ]
+                    |> Query.find [ dataPart "question" ]
                     |> Expect.all
                         [ Query.has [ text "`go.mod`" ]
                         , Query.hasNot [ tag "code" ]
@@ -464,7 +465,7 @@ linksOnce ( name, doc ) =
     test name <|
         \_ ->
             whyCard doc
-                |> Query.findAll [ part "bead-link" ]
+                |> Query.findAll [ dataPart "bead-link" ]
                 |> Expect.all
                     [ Query.count (Expect.equal 1)
                     , Query.index 0 >> Query.has [ tag "a" ]
@@ -478,7 +479,7 @@ drawsLabelOnly ( name, kind, linkTarget ) =
             whyCard [ Paragraph [ Link kind linkTarget [ Text "the label" ] ] ]
                 |> Expect.all
                     [ Query.findAll [ tag "a" ] >> Query.count (Expect.equal 0)
-                    , Query.findAll [ part "path-link" ] >> Query.count (Expect.equal 0)
+                    , Query.findAll [ dataPart "path-link" ] >> Query.count (Expect.equal 0)
                     , Query.has [ text "the label" ]
                     ]
 
@@ -502,7 +503,7 @@ staysText ( name, doc ) =
     test name <|
         \_ ->
             whyCard doc
-                |> Query.hasNot [ part "bead-link" ]
+                |> Query.hasNot [ dataPart "bead-link" ]
 
 
 {-| The doc of a card's why, as the one rich text of a card with no details.
@@ -510,7 +511,7 @@ staysText ( name, doc ) =
 whyCard : RichText.Doc -> Query.Single Msg
 whyCard doc =
     cardOf (\c -> { c | whyDoc = offTheLine :: doc })
-        |> Query.find [ part "rich-text" ]
+        |> Query.find [ dataPart "rich-text" ]
 
 
 {-| An empty heading to start a why with: a why that does not start with a
@@ -589,11 +590,6 @@ stackWith briefing =
         , waiting = Nothing
         }
         |> Query.fromHtml
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
 
 
 dataLevel : String -> Selector

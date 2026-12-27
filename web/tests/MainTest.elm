@@ -4,7 +4,7 @@ import Api
 import Board exposing (Status(..))
 import Dict
 import Expect
-import Fixtures exposing (Child(..), card, childrenAre, emptyBoard, emptyDetail, emptySession, emptyUnit)
+import Fixtures exposing (card, emptyBoard, emptyDetail, emptySession, emptyUnit)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -14,11 +14,12 @@ import Outbox
 import Piece
 import RichText
 import Set
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector, attribute, class, containing, disabled, exactText, id, tag, text)
+import TestPage exposing (apply, flags, update, viewing)
+import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece, dataPlace, dataState, openAttribute)
 import Time
 
 
@@ -33,10 +34,9 @@ suite =
                     |> Expect.atMost 1500
         , test "the style-guide view draws the guide, only the report buttons of its Bar and Reporter samples, and its board sample and the lanes sample's two boards hold the project headings" <|
             \_ ->
-                Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                Main.init { flags | view = "style-guide" }
                     |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> viewing
                     |> Expect.all
                         [ Query.has [ class "guide" ]
                         , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 2)
@@ -48,14 +48,13 @@ suite =
                         ]
         , test "the board screen's document title is the title made from its board" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] })) model
-                    |> Tuple.first
+                update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] }) TestPage.fresh
                     |> Main.document
                     |> .title
                     |> Expect.equal "(2) docket"
         , test "the style-guide screen's document title is docket whatever the board holds" <|
             \_ ->
-                Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                Main.init { flags | view = "style-guide" }
                     |> Tuple.first
                     |> (\m -> { m | board = { emptyBoard | sessions = [ session [ card ] ] } })
                     |> Main.document
@@ -63,19 +62,19 @@ suite =
                     |> Expect.equal "docket"
         , test "the board view draws no style-guide figure" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Expect.all
                         [ Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 0)
                         , Query.has [ id "report-button" ]
                         ]
         , test "the report button is the reporter piece" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ id "report-button" ]
                     |> Query.has [ dataPiece "report-button" ]
         , test "on the mockup board the Report button reads Report, then the ~ keycap of class k" <|
             \_ ->
-                pageOf (summaryLoaded mockupSessions)
+                viewing (summaryLoaded mockupSessions)
                     |> Query.find [ id "report-button" ]
                     |> Query.children []
                     |> Expect.all
@@ -108,7 +107,7 @@ suite =
                         ]
         , test "a card shows its question, recommendation and why" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Expect.all
                         [ Query.has [ text "Which port?" ]
                         , Query.has [ text "Use 8080" ]
@@ -116,19 +115,19 @@ suite =
                         ]
         , test "the first option is labelled suggested and the others by their text" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Expect.all
                         [ Query.has [ tag "button", text "8080 (suggested)" ]
                         , Query.has [ tag "button", text "9090" ]
                         ]
         , test "a source shows its briefing" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ dataPart "briefing" ]
                     |> Query.has [ text "story-1", text "the server story; the docs carry on" ]
         , test "a briefing's line break ends its first line, and the rest is folded under it" <|
             \_ ->
-                viewOf [ session [ { card | briefingDoc = RichText.fromText "Where it stands.\nWhat waits on it." } ] ]
+                viewingSessions [ session [ { card | briefingDoc = RichText.fromText "Where it stands.\nWhat waits on it." } ] ]
                     |> Query.find [ dataPart "briefing" ]
                     |> Expect.all
                         [ Query.find [ dataPart "first-line" ] >> Query.has [ text "Where it stands." ]
@@ -137,12 +136,12 @@ suite =
                         ]
         , test "a detail is a details element with its title as summary, closed at first" <|
             \_ ->
-                viewOf [ session [ { card | details = [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." } ] } ] ]
+                viewingSessions [ session [ { card | details = [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." } ] } ] ]
                     |> Query.find [ tag "details" ]
                     |> Expect.all
                         [ Query.has [ tag "summary", text "Today" ]
                         , Query.has [ text "We log everything at info." ]
-                        , Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
+                        , Query.hasNot [ openAttribute ]
                         ]
         , test "sources are listed in the order their first ask arrived, with their cards" <|
             \_ ->
@@ -154,7 +153,7 @@ suite =
                         , { card | id = "c3", source = "story-2" }
                         ]
                 in
-                viewOf [ session cards ]
+                viewingSessions [ session cards ]
                     |> Expect.all
                         [ Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ dataPart "source" ] >> Query.index 0 >> Query.has [ text "story-2" ]
@@ -174,7 +173,7 @@ suite =
                         , { card | id = "c3", source = "story-2" }
                         ]
                 in
-                viewOf [ session cards ]
+                viewingSessions [ session cards ]
                     |> Query.findAll [ dataPart "source" ]
                     |> Expect.all
                         [ Query.index 0
@@ -194,21 +193,21 @@ suite =
                         ]
         , test "a sent card is not shown" <|
             \_ ->
-                viewOf [ session [ { card | status = Sent, answer = "9090" }, { card | id = "c2" } ] ]
+                viewingSessions [ session [ { card | status = Sent, answer = "9090" }, { card | id = "c2" } ] ]
                     |> Expect.all
                         [ Query.hasNot [ id "card-c1" ]
                         , Query.has [ id "card-c2" ]
                         ]
         , test "a withdrawn card is not shown" <|
             \_ ->
-                viewOf [ session [ { card | status = Withdrawn }, { card | id = "c2" } ] ]
+                viewingSessions [ session [ { card | status = Withdrawn }, { card | id = "c2" } ] ]
                     |> Expect.all
                         [ Query.hasNot [ id "card-c1" ]
                         , Query.has [ id "card-c2" ]
                         ]
         , test "a project whose sessions hold only withdrawn cards is not listed" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/shop" [ { card | id = "c1", status = Withdrawn } ]
                     , sessionIn "s2" "/work/blog" [ { card | id = "c2" } ]
                     ]
@@ -219,9 +218,9 @@ suite =
                         ]
         , test "a withdrawn card leaves a stack's count" <|
             \_ ->
-                viewOf [ session [ { card | status = Withdrawn }, { card | id = "c2" }, { card | id = "c3" } ] ]
+                viewingSessions [ session [ { card | status = Withdrawn }, { card | id = "c2" }, { card | id = "c3" } ] ]
                     |> Query.find [ dataPart "count" ]
-                    |> Fixtures.countReads "0/2"
+                    |> TestQuery.countReads "0/2"
         , test "a board that brings the focused card withdrawn clears focus, typing and its typed text" <|
             \_ ->
                 typingInC1
@@ -242,7 +241,7 @@ suite =
                         ]
         , test "an answered card shows the Answered label and not the text answered: " <|
             \_ ->
-                viewOf [ session [ { card | status = Answered, answer = "9090" } ] ]
+                viewingSessions [ session [ { card | status = Answered, answer = "9090" } ] ]
                     |> Query.find [ id "card-c1" ]
                     |> Expect.all
                         [ Query.has [ class "answered-label", text "Answered" ]
@@ -250,7 +249,7 @@ suite =
                         ]
         , test "a later card shows the parked tag and not the text later" <|
             \_ ->
-                viewOf [ session [ { card | status = Later } ] ]
+                viewingSessions [ session [ { card | status = Later } ] ]
                     |> Query.find [ id "card-c1" ]
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-state" "parked") ]
@@ -259,7 +258,7 @@ suite =
                         ]
         , test "an open card shows neither the Answered label nor the parked tag" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ id "card-c1" ]
                     |> Expect.all
                         [ Query.hasNot [ class "answered-label" ]
@@ -267,17 +266,17 @@ suite =
                         ]
         , test "a typed answer shows as the chip Typed with the text and a tick" <|
             \_ ->
-                viewOf [ session [ { card | status = Answered, answer = "no, drop it" } ] ]
+                viewingSessions [ session [ { card | status = Answered, answer = "no, drop it" } ] ]
                     |> Query.find [ class "chip-typed" ]
                     |> Query.has [ text "Typed", text "no, drop it ✓" ]
         , test "an answer equal to an option shows that option picked" <|
             \_ ->
-                viewOf [ session [ { card | status = Answered, answer = "9090" } ] ]
+                viewingSessions [ session [ { card | status = Answered, answer = "9090" } ] ]
                     |> Query.find [ class "option-picked" ]
                     |> Query.has [ exactText "9090 ✓" ]
         , test "each card shows its position among its session's shown cards, in screen order, counted from 1" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ session
                         [ { card | id = "c1", source = "story-2" }
                         , { card | id = "c2", source = "story-1", status = Sent, answer = "8080" }
@@ -297,8 +296,7 @@ suite =
                 shownThen
                     [ session [ { card | id = "c3", source = "build" } ] ]
                     [ session [ { card | id = "c1", source = "a" }, { card | id = "c3", source = "build" } ] ]
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> viewing
                     |> Expect.all
                         [ positionOf "c3" "1"
                         , positionOf "c1" "2"
@@ -322,12 +320,12 @@ suite =
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( name, _ ) -> name /= "layout") >> Encode.object)
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-                    |> Result.withDefault model
-                    |> pageOf
+                    |> Result.withDefault TestPage.fresh
+                    |> viewing
                     |> cardsDrawn [ "c1", "c3" ]
         , test "the park button on a card sends LaterPressed" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "park" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.LaterPressed "c1")
@@ -337,7 +335,7 @@ suite =
                     (\row ->
                         test row.name <|
                             \_ ->
-                                pageOf row.page
+                                viewing row.page
                                     |> row.list
                                     |> childrenAre row.want
                     )
@@ -372,7 +370,7 @@ suite =
                     , { name = "the focused card and the card before it, taken by one update, leave two empty nodes before the next card"
                       , page =
                             startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c2", cardNamed "c3" ] ]
-                                |> appliedTo2 [ Main.CardFocused "c2" ]
+                                |> apply [ Main.CardFocused "c2" ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                       , list = Query.find [ dataPart "source" ]
                       , want = [ Holds (dataPart "briefing"), Empty, Empty, Holds (id "card-c3") ]
@@ -404,14 +402,14 @@ suite =
 
                         unfocused : Main.Model
                         unfocused =
-                            left |> appliedTo2 [ Main.CardFocused "gone", Main.NoOp ]
+                            left |> apply [ Main.CardFocused "gone", Main.NoOp ]
 
                         updated : Main.Model
                         updated =
                             unfocused
-                                |> appliedTo2 [ boardAt 3 [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ] ]
+                                |> apply [ boardAt 3 [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ] ]
                     in
-                    ( pageOf unfocused, pageOf updated )
+                    ( viewing unfocused, viewing updated )
                         |> Expect.all
                             [ Tuple.first
                                 >> Query.find [ dataPart "source" ]
@@ -435,20 +433,20 @@ suite =
                         landed =
                             focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", answeredC3, parkedC4 ] ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ answeredC3, parkedC4 ] ]
-                                |> appliedTo2 [ Main.SendPressed "s3", Main.ChangeReplied "page-1:1" (Sync.Landed 3) ]
+                                |> apply [ Main.SendPressed "s3", TestPage.replyLanded "page-1:1" 3 ]
 
                         updated : Main.Model
                         updated =
                             landed
-                                |> appliedTo2
-                                    [ Main.BoardChanged Nothing
+                                |> apply
+                                    [ TestPage.boardChanged
                                         { emptyBoard
                                             | seq = 3
                                             , sessions = [ sessionIn "s3" "/work/shop" [ { answeredC3 | status = Sent } ] ]
                                         }
                                     ]
                     in
-                    ( pageOf landed, pageOf updated )
+                    ( viewing landed, viewing updated )
                         |> Expect.all
                             [ Tuple.first
                                 >> Query.find [ dataPart "source" ]
@@ -463,9 +461,9 @@ suite =
                 [ { name = "a stack that a confirmed Send emptied, and a new card brought back, is drawn and kept last"
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ sentC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
                   , want = [ "c3", "c4" ]
@@ -474,9 +472,9 @@ suite =
                 , { name = "a lane that a confirmed Send emptied, and a new card brought back, is drawn and kept last"
                   , before = [ sessionIn "s1" "/work/cafe" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/cafe" [ sentC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
                   , want = [ "c3", "c4" ]
@@ -485,9 +483,9 @@ suite =
                 , { name = "a source that a confirmed Send emptied, and a new card brought back, is drawn and kept last in its stack"
                   , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ { sentC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c4", source = "build" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
                   , want = [ "c2", "c4", "c3" ]
@@ -496,9 +494,9 @@ suite =
                 , { name = "a new card of a source whose other card a confirmed Send took is drawn and kept after the card that stayed"
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c2" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ sentC1, cardNamed "c2", cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
                   , want = [ "c2", "c4", "c3" ]
@@ -507,10 +505,10 @@ suite =
                 , { name = "a Send refused after a new card arrived while it was pending leaves every card where it was"
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
-                            , Main.ChangeReplied "page-1:1" (Sync.Refused "no")
+                            , TestPage.replyRefused "page-1:1" "no"
                             ]
                   , want = [ "c1", "c4", "c3" ]
                   , startsAt = "c4"
@@ -518,9 +516,9 @@ suite =
                 , { name = "a sent card that an older board shows again with a new card is drawn and kept last, ahead of the new one"
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 3)
+                            , TestPage.replyLanded "page-1:1" 3
                             , boardAt 2 [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
                   , want = [ "c3", "c1", "c4" ]
@@ -529,9 +527,9 @@ suite =
                 , { name = "a sent card that an older board shows again, without the card that stayed in its source, is drawn and kept after the other source"
                   , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c3", source = "build" } ] ]
                   , steps =
-                        appliedTo2
+                        apply
                             [ Main.SendKeyed "s1"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 3)
+                            , TestPage.replyLanded "page-1:1" 3
                             , boardAt 2 [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ] ]
                             ]
                   , want = [ "c2", "c1" ]
@@ -540,8 +538,8 @@ suite =
                 , { name = "a sent card that shows again when a restored page drops its saved changes is drawn and kept last"
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        appliedTo2 [ Main.SendKeyed "s1", Main.ChangeReplied "page-1:1" (Sync.Landed 2) ]
-                            >> (\sent -> appliedTo2 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (decodedFrom sent) }), Main.UndoKeyed ] model)
+                        apply [ Main.SendKeyed "s1", TestPage.replyLanded "page-1:1" 2 ]
+                            >> (\sent -> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (decodedFrom sent) }), Main.UndoKeyed ] TestPage.fresh)
                   , want = [ "c3", "c1" ]
                   , startsAt = "c3"
                   }
@@ -605,15 +603,13 @@ suite =
                 , test "no card is where to start once a card is focused" <|
                     \_ ->
                         startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2" }, { card | id = "c3" } ]
-                            |> Main.update (Main.CardFocused "c3")
-                            |> Tuple.first
+                            |> update (Main.CardFocused "c3")
                             |> placesOf [ "c1", "c2", "c3" ]
                             |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.Focused ]
                 , test "no card is where to start once a field is focused" <|
                     \_ ->
                         startBoard [ { card | id = "c1" }, { card | id = "c2" } ]
-                            |> Main.update (Main.FieldFocused "c2")
-                            |> Tuple.first
+                            |> update (Main.FieldFocused "c2")
                             |> placesOf [ "c1", "c2" ]
                             |> Expect.equal [ Piece.NoPlace, Piece.Typing "" ]
                 , test "with nothing open no card is where to start" <|
@@ -786,7 +782,7 @@ suite =
             )
         , test "the send button reads Send 0 answers and is disabled when nothing is answered" <|
             \_ ->
-                viewOf [ session [ card, { card | id = "c2", status = Later } ] ]
+                viewingSessions [ session [ card, { card | id = "c2", status = Later } ] ]
                     |> Query.find [ dataPiece "send" ]
                     |> Expect.all
                         [ Query.has [ dataState "nothing answered" ]
@@ -795,7 +791,7 @@ suite =
                         ]
         , test "the send button reads Send 1 answer and is enabled with one answered card" <|
             \_ ->
-                viewOf [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ]
+                viewingSessions [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ]
                     |> Query.find [ dataPiece "send" ]
                     |> Expect.all
                         [ Query.has [ dataState "with answers" ]
@@ -804,7 +800,7 @@ suite =
                         ]
         , test "the send button reads Send 2 answers with two answered cards, not counting sent ones" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ session
                         [ { card | status = Answered, answer = "8080" }
                         , { card | id = "c2", status = Answered, answer = "x" }
@@ -815,32 +811,32 @@ suite =
                     |> Query.has [ text "Send 2 answers" ]
         , test "pressing an option button produces the message that answers the card with the option" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "8080" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.AnswerPressed "c1" "8080")
         , test "pressing Send produces the message that sends the session" <|
             \_ ->
-                viewOf [ session [ { card | status = Answered, answer = "8080" } ] ]
+                viewingSessions [ session [ { card | status = Answered, answer = "8080" } ] ]
                     |> Query.find [ dataPiece "send" ]
                     |> Query.find [ tag "button" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.SendPressed "s1")
         , test "typing in a card's field produces the message that changes its text" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.input "no, drop it")
                     |> Event.expect (Main.TypedChanged "c1" "no, drop it")
         , test "pressing Enter in a card's field produces the message that keys in the typed answer" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ), ( "shiftKey", Encode.bool False ) ]))
                     |> Event.expect (Main.TypedKeyed "c1")
         , test "pressing Use produces the message that uses the typed answer" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "Use" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.TypedUsed "c1")
@@ -851,17 +847,14 @@ suite =
         , test "using a typed answer clears the field" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.update (Main.TypedUsed "c1")
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (Main.TypedUsed "c1")
+                    |> viewing
                     |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "") ]
         , test "the field shows what was typed until it is used" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> viewing
                     |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "no, drop it") ]
         , test "using a blank typed answer makes no request" <|
@@ -874,11 +867,11 @@ suite =
                     |> Expect.equal []
         , test "pressing an option makes the answer request with the page id the page started with" <|
             \_ ->
-                Main.requestsFor model (Main.AnswerPressed "c1" "9090")
+                Main.requestsFor TestPage.fresh (Main.AnswerPressed "c1" "9090")
                     |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "9090" ]
         , test "pressing later makes the later request with the page id" <|
             \_ ->
-                Main.requestsFor model (Main.LaterPressed "c2")
+                Main.requestsFor TestPage.fresh (Main.LaterPressed "c2")
                     |> Expect.equal [ Api.laterRequest "page-1" "page-1:1" "c2" ]
         , test "pressing Send makes the send request with the page id" <|
             \_ ->
@@ -889,14 +882,13 @@ suite =
 
                     withAnswer : Main.Model
                     withAnswer =
-                        Main.update (Main.BoardLoaded Nothing (Ok answeredBoard)) model
-                            |> Tuple.first
+                        update (TestPage.boardLoaded answeredBoard) TestPage.fresh
                 in
                 Main.requestsFor withAnswer (Main.SendPressed "s1")
                     |> Expect.equal [ Api.sendRequest "page-1" "page-1:1" "s1" ]
         , test "each session is a stack in the inactive state with its session name" <|
             \_ ->
-                viewOf [ session [ card ] ]
+                viewingSessions [ session [ card ] ]
                     |> Query.find [ dataPiece "stack" ]
                     |> Expect.all
                         [ Query.has [ dataState "inactive" ]
@@ -904,7 +896,7 @@ suite =
                         ]
         , test "a stack shows a source with its briefing line for each source" <|
             \_ ->
-                viewOf [ session [ card, { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the README" } ] ]
+                viewingSessions [ session [ card, { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the README" } ] ]
                     |> Query.findAll [ dataPart "source" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
@@ -913,7 +905,7 @@ suite =
                         ]
         , test "a stack counts its answered cards over all its cards, a parked card counting as left" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ session
                         [ { card | status = Answered, answer = "8080" }
                         , { card | id = "c2", status = Later }
@@ -922,15 +914,13 @@ suite =
                     , sessionIn "s3" "/work/shop" [ { card | id = "c4" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> Fixtures.countReads "1/3"
-                        , Query.findAll [ dataPart "count" ] >> Query.index 1 >> Fixtures.countReads "0/1"
+                        [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> TestQuery.countReads "1/3"
+                        , Query.findAll [ dataPart "count" ] >> Query.index 1 >> TestQuery.countReads "0/1"
                         ]
         , test "the board's Work section is the work piece holding a project, a session and one unit piece per unit, in the board's order" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ workUnit "dk-1", workUnit "dk-2" ] })) onWork
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | units = [ workUnit "dk-1", workUnit "dk-2" ] }) onWork
+                    |> viewing
                     |> Query.find [ dataPiece "work" ]
                     |> Expect.all
                         [ Query.has [ dataState "default", id "work" ]
@@ -944,22 +934,18 @@ suite =
                         ]
         , test "the Work section groups units by project, then by the session their record names, labelled by its name" <|
             \_ ->
-                Main.update
-                    (Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | units =
-                                    [ unitOf "dk-1" "docket" "s-1a2b3c4d5e" "Docket dispatch"
-                                    , unitOf "dk-2" "docket" "s-9f8e7d6c5b" ""
-                                    , unitOf "dk-3" "blog" "s-1a2b3c4d5e" "Docket dispatch"
-                                    ]
-                            }
-                        )
+                update
+                    (TestPage.boardLoaded
+                        { emptyBoard
+                            | units =
+                                [ unitOf "dk-1" "docket" "s-1a2b3c4d5e" "Docket dispatch"
+                                , unitOf "dk-2" "docket" "s-9f8e7d6c5b" ""
+                                , unitOf "dk-3" "blog" "s-1a2b3c4d5e" "Docket dispatch"
+                                ]
+                        }
                     )
                     onWork
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> viewing
                     |> Query.find [ id "work" ]
                     |> Expect.all
                         [ Query.findAll [ dataPiece "work-project" ] >> Query.count (Expect.equal 2)
@@ -971,29 +957,23 @@ suite =
                         ]
         , test "a session's line says how many of its open and parked asks wait on the owner" <|
             \_ ->
-                Main.update
-                    (Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | units = [ unitOf "dk-1" "/work/p" "s1" "Docket dispatch" ]
-                                , sessions = [ session [ card, { card | id = "c2", status = Later }, { card | id = "c3", status = Answered, answer = "8080" } ] ]
-                            }
-                        )
+                update
+                    (TestPage.boardLoaded
+                        { emptyBoard
+                            | units = [ unitOf "dk-1" "/work/p" "s1" "Docket dispatch" ]
+                            , sessions = [ session [ card, { card | id = "c2", status = Later }, { card | id = "c3", status = Answered, answer = "8080" } ] ]
+                        }
                     )
                     onWork
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> viewing
                     |> Query.find [ dataPiece "work-session" ]
                     |> Query.find [ dataPart "waiting" ]
                     |> Query.has [ exactText "2 threads waiting" ]
         , test "Work lists every running session in its project, with its status, threads, units and mark" <|
             \_ ->
                 onWork
-                    |> Main.update (runningLoaded [ dispatching, planning, fixing ])
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (runningLoaded [ dispatching, planning, fixing ])
+                    |> viewing
                     |> Query.find [ id "work" ]
                     |> Query.findAll [ dataPiece "work-project" ]
                     |> Expect.all
@@ -1031,10 +1011,8 @@ suite =
         , test "a session waiting in its terminal marks its project's header and no other" <|
             \_ ->
                 onWork
-                    |> Main.update (runningLoaded [ planning, { fixing | status = "waiting", waitingFor = "permission prompt" }, tidying ])
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (runningLoaded [ planning, { fixing | status = "waiting", waitingFor = "permission prompt" }, tidying ])
+                    |> viewing
                     |> Query.findAll [ dataPiece "work-project" ]
                     |> Expect.all
                         [ Query.index 0 >> Query.find [ dataPart "header" ] >> Query.has [ attribute (Html.Attributes.attribute "data-blocked" "false") ]
@@ -1043,12 +1021,9 @@ suite =
         , test "a board that differs only in the running sessions drops the ended one from Work" <|
             \_ ->
                 onWork
-                    |> Main.update (runningLoaded [ planning, fixing ])
-                    |> Tuple.first
-                    |> Main.update (runningLoaded [ fixing ])
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (runningLoaded [ planning, fixing ])
+                    |> update (runningLoaded [ fixing ])
+                    |> viewing
                     |> Query.find [ id "work" ]
                     |> Expect.all
                         [ Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 2)
@@ -1057,13 +1032,10 @@ suite =
                         ]
         , test "the threads of an ended session stay on Threads" <|
             \_ ->
-                Fixtures.fresh
-                    |> Main.update (runningLoaded [ planning ])
-                    |> Tuple.first
-                    |> Main.update (runningLoaded [])
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                TestPage.fresh
+                    |> update (runningLoaded [ planning ])
+                    |> update (runningLoaded [])
+                    |> viewing
                     |> Expect.all
                         [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
                         , Query.findAll [ dataPiece "card" ] >> Query.count (Expect.equal 2)
@@ -1073,14 +1045,10 @@ suite =
         , test "a session removed on Threads keeps its Work line" <|
             \_ ->
                 onWork
-                    |> Main.update (runningLoaded [ planning ])
-                    |> Tuple.first
-                    |> Main.update (Main.RemovePressed "s2")
-                    |> Tuple.first
-                    |> Main.update (Main.RemoveConfirmed "s2")
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (runningLoaded [ planning ])
+                    |> update (Main.RemovePressed "s2")
+                    |> update (Main.RemoveConfirmed "s2")
+                    |> viewing
                     |> Query.findAll [ dataPiece "work-session", containing [ dataPart "label", exactText "Plan the backlog" ] ]
                     |> Query.count (Expect.equal 1)
         , describe "a unit's progress on the Work tab counts to the last board reply"
@@ -1097,16 +1065,15 @@ suite =
                 dispatchLoaded : List Main.Msg
                 dispatchLoaded =
                     [ Main.ClockRead 0
-                    , Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ dispatch ] })
+                    , TestPage.boardLoaded { emptyBoard | units = [ dispatch ] }
                     ]
              in
              List.map
                 (\row ->
                     test row.name <|
                         \_ ->
-                            List.foldl (\msg m -> Main.update msg m |> Tuple.first) onWork (dispatchLoaded ++ row.msgs)
-                                |> Main.view
-                                |> Query.fromHtml
+                            apply (dispatchLoaded ++ row.msgs) onWork
+                                |> viewing
                                 |> Query.find [ id "work" ]
                                 |> Query.find [ dataPart "progress" ]
                                 |> Query.has [ exactText row.want ]
@@ -1125,10 +1092,8 @@ suite =
                     |> Event.expect (Main.UnitToggled "docket" "dk-9")
         , test "clicking a unit's id sends BeadOpened with the id and the unit's project name" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | prefixes = [ "dk" ], units = [ unit ] })) onWork
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | prefixes = [ "dk" ], units = [ unit ] }) onWork
+                    |> viewing
                     |> Query.find [ id "work" ]
                     |> Query.find [ dataPiece "unit" ]
                     |> Query.find [ dataPart "bead-link" ]
@@ -1153,30 +1118,27 @@ suite =
 
                     detailsCount : Main.Model -> Expect.Expectation
                     detailsCount m =
-                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 0)
+                        viewing m |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 0)
 
                     openCount : Main.Model -> Expect.Expectation
                     openCount m =
-                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 1)
+                        viewing m |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 1)
 
                     withUnit : Main.Model
                     withUnit =
-                        Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork |> Tuple.first
+                        update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                 in
                 Expect.all
                     [ detailsCount
-                    , \m -> Main.update toggled m |> Tuple.first |> openCount
-                    , \m -> Main.update toggled m |> Tuple.first |> Main.update toggled |> Tuple.first |> detailsCount
+                    , \m -> update toggled m |> openCount
+                    , \m -> update toggled m |> update toggled |> detailsCount
                     ]
                     withUnit
         , test "toggling one unit leaves another's details hidden" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit, { unit | unit = "dk-10" } ] })) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.UnitToggled "docket" "dk-9")
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | units = [ unit, { unit | unit = "dk-10" } ] }) onWork
+                    |> update (Main.UnitToggled "docket" "dk-9")
+                    |> viewing
                     |> Query.findAll [ dataPart "details" ]
                     |> Query.count (Expect.equal 1)
         , test "toggling a unit issues no request" <|
@@ -1194,14 +1156,10 @@ suite =
                     second =
                         { unit | unit = "dk-2", step = "writing" }
                 in
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, units = [ first, second ] })) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.UnitToggled "docket" "dk-2")
-                    |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, units = [ { first | step = "styling the view" }, second ] }))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | seq = 1, units = [ first, second ] }) onWork
+                    |> update (Main.UnitToggled "docket" "dk-2")
+                    |> update (TestPage.boardLoaded { emptyBoard | seq = 2, units = [ { first | step = "styling the view" }, second ] })
+                    |> viewing
                     |> Expect.all
                         [ Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1)
                         , Query.find [ dataPart "details" ] >> Query.has [ dataPart "step", exactText "writing" ]
@@ -1209,23 +1167,20 @@ suite =
                         ]
         , test "the open units survive encodeModel and modelDecoder" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.UnitToggled "docket" "dk-9")
-                    |> Tuple.first
+                update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
+                    |> update (Main.UnitToggled "docket" "dk-9")
                     |> Main.encodeModel
                     |> Decode.decodeValue Main.modelDecoder
-                    |> Result.map (Main.view >> Query.fromHtml >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1))
+                    |> Result.map (viewing >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1))
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a saved model without openUnits decodes with every unit closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
-                    |> Tuple.first
+                update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
                     |> Result.map (Dict.remove "openUnits" >> Encode.dict identity identity)
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-                    |> Result.map (Main.view >> Query.fromHtml >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 0))
+                    |> Result.map (viewing >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 0))
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "each session's line on the Work tab has an id of its project and the session's current id" <|
             \_ ->
@@ -1239,10 +1194,8 @@ suite =
                         { emptyBoard | running = [ { running | formerly = [ "S0" ] } ], units = [ unitOf "al-1" "alpha" "S0" "", unitOf "be-1" "beta" "S1" "" ] }
                 in
                 onWork
-                    |> Main.update (Main.BoardLoaded Nothing (Ok board))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (TestPage.boardLoaded board)
+                    |> viewing
                     |> Expect.all
                         [ Query.findAll [ id "work-line/alpha/S1", dataPiece "work-session", containing [ exactText "al-1" ] ] >> Query.count (Expect.equal 1)
                         , Query.findAll [ id "work-line/beta/S1", dataPiece "work-session", containing [ exactText "be-1" ] ] >> Query.count (Expect.equal 1)
@@ -1267,20 +1220,20 @@ suite =
 
                     unfolded : Main.Model -> Expect.Expectation
                     unfolded m =
-                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 1)
+                        viewing m |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 1)
 
                     folded : Main.Model -> Expect.Expectation
                     folded m =
-                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 0)
+                        viewing m |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 0)
 
                     withUnit : Main.Model
                     withUnit =
-                        Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork |> Tuple.first
+                        update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                 in
                 Expect.all
                     [ unfolded
-                    , \m -> Main.update toggled m |> Tuple.first |> folded
-                    , \m -> Main.update toggled m |> Tuple.first |> Main.update toggled |> Tuple.first |> unfolded
+                    , \m -> update toggled m |> folded
+                    , \m -> update toggled m |> update toggled |> unfolded
                     ]
                     withUnit
         , test "toggling a project issues no request" <|
@@ -1290,18 +1243,14 @@ suite =
         , test "a folded project stays folded with its summary following a polled board, and another project stays unfolded" <|
             \_ ->
                 let
-                    board : Int -> String -> Result Http.Error Board.Board
+                    board : Int -> String -> Board.Board
                     board seq standing =
-                        Ok { emptyBoard | seq = seq, units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ] }
+                        { emptyBoard | seq = seq, units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ] }
                 in
-                Main.update (Main.BoardLoaded Nothing (board 1 "working")) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.ProjectToggled "docket")
-                    |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (board 2 "done"))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded (board 1 "working")) onWork
+                    |> update (Main.ProjectToggled "docket")
+                    |> update (TestPage.boardLoaded (board 2 "done"))
+                    |> viewing
                     |> Query.findAll [ dataPiece "work-project" ]
                     |> Expect.all
                         [ Query.index 0 >> Query.has [ dataState "unfolded" ]
@@ -1311,39 +1260,29 @@ suite =
                         ]
         , test "a folded project's header sums the asks waiting of all its sessions" <|
             \_ ->
-                Main.update
-                    (Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | units = [ unitOf "dk-1" "docket" "s1" "One", unitOf "dk-2" "docket" "s2" "Two" ]
-                                , sessions =
-                                    [ sessionIn "s1" "docket" [ card, { card | id = "c2", status = Later } ]
-                                    , sessionIn "s2" "docket" [ { card | id = "c3" } ]
-                                    ]
-                            }
-                        )
+                update
+                    (TestPage.boardLoaded
+                        { emptyBoard
+                            | units = [ unitOf "dk-1" "docket" "s1" "One", unitOf "dk-2" "docket" "s2" "Two" ]
+                            , sessions =
+                                [ sessionIn "s1" "docket" [ card, { card | id = "c2", status = Later } ]
+                                , sessionIn "s2" "docket" [ { card | id = "c3" } ]
+                                ]
+                        }
                     )
                     onWork
-                    |> Tuple.first
-                    |> Main.update (Main.ProjectToggled "docket")
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (Main.ProjectToggled "docket")
+                    |> viewing
                     |> Query.find [ dataPiece "work-project" ]
                     |> Query.find [ dataPart "waiting" ]
                     |> Query.has [ exactText "3 threads waiting" ]
         , test "units opened before a fold show their details again after the project is unfolded" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ] })) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.UnitToggled "docket" "dk-2")
-                    |> Tuple.first
-                    |> Main.update (Main.ProjectToggled "docket")
-                    |> Tuple.first
-                    |> Main.update (Main.ProjectToggled "docket")
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ] }) onWork
+                    |> update (Main.UnitToggled "docket" "dk-2")
+                    |> update (Main.ProjectToggled "docket")
+                    |> update (Main.ProjectToggled "docket")
+                    |> viewing
                     |> Query.findAll [ dataPiece "unit" ]
                     |> Expect.all
                         [ Query.index 1 >> Expect.all [ Query.find [ dataPart "id" ] >> Query.has [ exactText "dk-2" ], Query.find [ dataPart "details" ] >> Query.find [ dataPart "branch" ] >> Query.has [ exactText "worktree-dk-2" ] ]
@@ -1351,13 +1290,11 @@ suite =
                         ]
         , test "the folded projects survive encodeModel and modelDecoder" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.ProjectToggled "docket")
-                    |> Tuple.first
+                update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
+                    |> update (Main.ProjectToggled "docket")
                     |> Main.encodeModel
                     |> Decode.decodeValue Main.modelDecoder
-                    |> Result.map (Main.view >> Query.fromHtml >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "folded" ])
+                    |> Result.map (viewing >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "folded" ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "the snapshot lists the folded projects only when something is folded" <|
             \_ ->
@@ -1368,25 +1305,23 @@ suite =
                 in
                 Expect.all
                     [ \m -> foldedKey m |> Expect.equal (Ok Nothing)
-                    , \m -> Main.update (Main.ProjectToggled "docket") m |> Tuple.first |> foldedKey |> Expect.equal (Ok (Just [ "docket" ]))
-                    , \m -> Main.update (Main.ProjectToggled "docket") m |> Tuple.first |> Main.update (Main.ProjectToggled "docket") |> Tuple.first |> foldedKey |> Expect.equal (Ok Nothing)
+                    , \m -> update (Main.ProjectToggled "docket") m |> foldedKey |> Expect.equal (Ok (Just [ "docket" ]))
+                    , \m -> update (Main.ProjectToggled "docket") m |> update (Main.ProjectToggled "docket") |> foldedKey |> Expect.equal (Ok Nothing)
                     ]
                     onWork
         , test "a saved model without foldedProjects decodes with every project unfolded" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ] })) onWork
-                    |> Tuple.first
-                    |> Main.update (Main.ProjectToggled "docket")
-                    |> Tuple.first
+                update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
+                    |> update (Main.ProjectToggled "docket")
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
                     |> Result.map (Dict.remove "foldedProjects" >> Encode.dict identity identity)
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-                    |> Result.map (Main.view >> Query.fromHtml >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "unfolded" ])
+                    |> Result.map (viewing >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "unfolded" ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a sent card leaves a stack's count" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ session
                         [ { card | status = Sent, answer = "8080" }
                         , { card | id = "c2" }
@@ -1394,10 +1329,10 @@ suite =
                         ]
                     ]
                     |> Query.find [ dataPart "count" ]
-                    |> Fixtures.countReads "0/2"
+                    |> TestQuery.countReads "0/2"
         , test "a project is one board heading with its sessions' stacks inside it" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/shop" [ { card | id = "c1" } ]
                     , sessionIn "s3" "/work/shop" [ { card | id = "c3" } ]
                     ]
@@ -1408,7 +1343,7 @@ suite =
                         ]
         , test "projects are headed once each in order of first appearance, with their sessions' cards grouped under them" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/shop" [ { card | id = "c1", source = "story-1" } ]
                     , sessionIn "s2" "/work/blog" [ { card | id = "c2", source = "post-7" } ]
                     , sessionIn "s3" "/work/shop" [ { card | id = "c3", source = "story-4" } ]
@@ -1430,7 +1365,7 @@ suite =
                         ]
         , test "projects keep the order of their first ask ever posted, even when that session is fully sent" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/shop" [ { card | id = "c1", status = Sent, answer = "8080" } ]
                     , sessionIn "s2" "/work/blog" [ { card | id = "c2" } ]
                     , sessionIn "s3" "/work/shop" [ { card | id = "c3" } ]
@@ -1444,7 +1379,7 @@ suite =
                         ]
         , test "a project whose sessions are all sent is not listed" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/shop" [ { card | id = "c1", status = Sent, answer = "8080" } ]
                     , sessionIn "s2" "/work/blog" [ { card | id = "c2" } ]
                     ]
@@ -1455,7 +1390,7 @@ suite =
                         ]
         , test "each listed session has a heading with its id" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/shop" [ { card | id = "c1" } ]
                     , sessionIn "s3" "/work/shop" [ { card | id = "c3" } ]
                     ]
@@ -1467,7 +1402,7 @@ suite =
                         ]
         , test "a session with no cards or only sent cards is not listed, nor a project left with no listed session" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/empty" []
                     , sessionIn "s2" "/work/done" [ { card | status = Sent, answer = "8080" } ]
                     , sessionIn "s3" "/work/live" [ { card | id = "c3" } ]
@@ -1482,19 +1417,15 @@ suite =
                         ]
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1 })) withBoard
-                    |> Tuple.first
+                update (TestPage.boardLoaded { emptyBoard | seq = 1 }) withBoard
                     |> Main.encodeModel
                     |> Expect.equal (Main.encodeModel withBoard)
         , test "a board with the same seq but different units replaces the units" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.TabOpened "work")
-                    |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, units = [ unit ], sessions = [ session [ card ] ] }))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (Main.TabOpened "work")
+                    |> update (TestPage.boardLoaded { emptyBoard | seq = 1, units = [ unit ], sessions = [ session [ card ] ] })
+                    |> viewing
                     |> Query.has [ id "work", text "dk-9" ]
         , test "a unit shows in the Work section with its id, project, standing, title and step" <|
             \_ ->
@@ -1574,10 +1505,8 @@ suite =
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = [ session [ { card | id = "c9" } ] ] }))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = [ session [ { card | id = "c9" } ] ] })
+                    |> viewing
                     |> Expect.all
                         [ Query.has [ id "card-c9" ]
                         , Query.hasNot [ id "card-c1" ]
@@ -1585,10 +1514,8 @@ suite =
         , test "a board with a lower seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 0, sessions = [ session [ { card | id = "c9" } ] ] }))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (TestPage.boardLoaded { emptyBoard | seq = 0, sessions = [ session [ { card | id = "c9" } ] ] })
+                    |> viewing
                     |> Expect.all
                         [ Query.has [ id "card-c9" ]
                         , Query.hasNot [ id "card-c1" ]
@@ -1596,83 +1523,68 @@ suite =
         , test "a typed answer survives a board with a new seq" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = [ session [ card ] ] }))
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = [ session [ card ] ] })
+                    |> viewing
                     |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "no, drop it") ]
         , test "toggling a detail open renders it with the open attribute" <|
             \_ ->
                 withDetail
-                    |> Main.update (Main.DetailToggled "c1" "Today" True)
-                    |> Tuple.first
+                    |> update (Main.DetailToggled "c1" "Today" True)
                     |> detailsOf
-                    |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                    |> Query.has [ openAttribute ]
         , test "an open detail stays open after a board with a new seq" <|
             \_ ->
                 withDetail
-                    |> Main.update (Main.DetailToggled "c1" "Today" True)
-                    |> Tuple.first
-                    |> Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 3, sessions = [ session [ cardWithDetail ] ] }))
-                    |> Tuple.first
+                    |> update (Main.DetailToggled "c1" "Today" True)
+                    |> update (TestPage.boardLoaded { emptyBoard | seq = 3, sessions = [ session [ cardWithDetail ] ] })
                     |> detailsOf
-                    |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                    |> Query.has [ openAttribute ]
         , test "toggling a detail closed removes the open attribute" <|
             \_ ->
                 withDetail
-                    |> Main.update (Main.DetailToggled "c1" "Today" True)
-                    |> Tuple.first
-                    |> Main.update (Main.DetailToggled "c1" "Today" False)
-                    |> Tuple.first
+                    |> update (Main.DetailToggled "c1" "Today" True)
+                    |> update (Main.DetailToggled "c1" "Today" False)
                     |> detailsOf
-                    |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
+                    |> Query.hasNot [ openAttribute ]
         , test "opening one card's detail leaves another card's detail of the same title closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
-                    |> Tuple.first
-                    |> Main.update (Main.DetailToggled "c1" "Today" True)
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] }) TestPage.fresh
+                    |> update (Main.DetailToggled "c1" "Today" True)
+                    |> viewing
                     |> Query.find [ id "card-c2" ]
                     |> Query.find [ tag "details" ]
-                    |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
+                    |> Query.hasNot [ openAttribute ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | details = [ { emptyDetail | title = "Today", body = "a", bodyDoc = RichText.fromText "a" }, { emptyDetail | title = "Later", body = "b", bodyDoc = RichText.fromText "b" } ] } ] ] })) model
-                    |> Tuple.first
-                    |> Main.update (Main.DetailToggled "c1" "Today" True)
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | details = [ { emptyDetail | title = "Today", body = "a", bodyDoc = RichText.fromText "a" }, { emptyDetail | title = "Later", body = "b", bodyDoc = RichText.fromText "b" } ] } ] ] }) TestPage.fresh
+                    |> update (Main.DetailToggled "c1" "Today" True)
+                    |> viewing
                     |> Query.findAll [ tag "details" ]
                     |> Query.index 1
-                    |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
+                    |> Query.hasNot [ openAttribute ]
         , test "DetailsKeyed, opening and closing the details, leaves the shown option details alone" <|
             \_ ->
                 let
                     shown : Main.Model
                     shown =
                         withDetail
-                            |> Main.update (Main.OptionDetailsKeyed "c1" "9090")
-                            |> Tuple.first
+                            |> update (Main.OptionDetailsKeyed "c1" "9090")
 
                     opened : Main.Model
                     opened =
-                        Main.update (Main.DetailsKeyed "c1") shown |> Tuple.first
+                        update (Main.DetailsKeyed "c1") shown
 
                     closed : Main.Model
                     closed =
-                        Main.update (Main.DetailsKeyed "c1") opened |> Tuple.first
+                        update (Main.DetailsKeyed "c1") opened
                 in
                 [ opened.optionDetails, closed.optionDetails ]
                     |> Expect.equal [ Dict.fromList [ ( "c1", "9090" ) ], Dict.fromList [ ( "c1", "9090" ) ] ]
         , test "the toggle event on a detail produces the message with its open state" <|
             \_ ->
                 withDetail
-                    |> Main.view
-                    |> Query.fromHtml
+                    |> viewing
                     |> Query.find [ tag "details" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                     |> Event.expect (Main.DetailToggled "c1" "Today" True)
@@ -1681,12 +1593,12 @@ suite =
                 let
                     failed : Main.Msg
                     failed =
-                        Main.BoardLoaded Nothing (Err Http.NetworkError)
+                        TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
                 in
                 Expect.all
-                    [ \m -> Main.update failed m |> Tuple.first |> .board |> Expect.equal m.board
+                    [ \m -> update failed m |> .board |> Expect.equal m.board
                     , \m -> Main.requestsFor m failed |> Expect.equal []
-                    , \m -> Main.update failed m |> Tuple.first |> Main.view |> Query.fromHtml |> Query.hasNot [ text "rror" ]
+                    , \m -> update failed m |> viewing |> Query.hasNot [ text "rror" ]
                     ]
                     withBoard
         , describe "the board's tag"
@@ -1696,7 +1608,7 @@ suite =
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
                         , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
-                        model
+                        TestPage.fresh
             , test "once a board loaded with a tag, Started, Tick and a change's reply all send it" <|
                 \_ ->
                     Expect.all
@@ -1707,14 +1619,12 @@ suite =
                         withTaggedBoard
             , test "a later board replaces the tag" <|
                 \_ ->
-                    Main.update (Main.BoardLoaded (Just "\"t2\"") (Ok { emptyBoard | seq = 2 })) withTaggedBoard
-                        |> Tuple.first
+                    update (TestPage.boardLoadedWith (Just "\"t2\"") (Ok { emptyBoard | seq = 2 })) withTaggedBoard
                         |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"t2\"") ]
             , test "a board loaded without a tag clears it" <|
                 \_ ->
-                    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2 })) withTaggedBoard
-                        |> Tuple.first
+                    update (TestPage.boardLoaded { emptyBoard | seq = 2 }) withTaggedBoard
                         |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 Nothing ]
             , test "a failed board request leaves the board and its tag as they were" <|
@@ -1722,8 +1632,7 @@ suite =
                     let
                         failed : Main.Model
                         failed =
-                            Main.update (Main.BoardLoaded Nothing (Err Http.NetworkError)) withTaggedBoard
-                                |> Tuple.first
+                            update (TestPage.boardLoadedWith Nothing (Err Http.NetworkError)) withTaggedBoard
                     in
                     Expect.all
                         [ \m -> m.board |> Expect.equal withTaggedBoard.board
@@ -1735,8 +1644,7 @@ suite =
                     let
                         unchanged : Main.Model
                         unchanged =
-                            Main.update Main.BoardUnchanged withTaggedBoard
-                                |> Tuple.first
+                            update Main.BoardUnchanged withTaggedBoard
                     in
                     Expect.all
                         [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
@@ -1750,8 +1658,7 @@ suite =
                 ++ [ test "a new card and a new session's card are drawn, and a card that arrives sent is not" <|
                         \_ ->
                             changed [ session [ { card | id = "c2", status = Sent }, { card | id = "c4" } ], sessionIn "s2" "/work/shop" [ { card | id = "c5" } ] ] twoSessions
-                                |> Main.view
-                                |> Query.fromHtml
+                                |> viewing
                                 |> Expect.all
                                     [ Query.has [ id "card-c1" ]
                                     , Query.hasNot [ id "card-c2" ]
@@ -1772,15 +1679,13 @@ suite =
                    , test "a pending scroll to the focused card is done with" <|
                         \_ ->
                             twoSessions
-                                |> Main.update (Main.OptionKeyed "c1" "8080")
-                                |> Tuple.first
+                                |> update (Main.OptionKeyed "c1" "8080")
                                 |> changed [ session [ { card | id = "c4" } ] ]
                                 |> .scrollPending
                                 |> Expect.equal False
                    , test "the next requests ask for the changes since its seq, with its tag" <|
                         \_ ->
-                            Main.update (Main.BoardChanged (Just "\"t2\"") { emptyBoard | seq = 4 }) withTaggedBoard
-                                |> Tuple.first
+                            update (TestPage.boardChangedWith (Just "\"t2\"") { emptyBoard | seq = 4 }) withTaggedBoard
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\""), Api.backlogRequest "page-1" ]
                                     , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
@@ -1788,12 +1693,11 @@ suite =
                                     ]
                    , test "it makes no request of its own" <|
                         \_ ->
-                            Main.requestsFor withTaggedBoard (Main.BoardChanged (Just "\"t2\"") { emptyBoard | seq = 4 })
+                            Main.requestsFor withTaggedBoard (TestPage.boardChangedWith (Just "\"t2\"") { emptyBoard | seq = 4 })
                                 |> Expect.equal []
                    , test "one with a lower seq than the page's is stale and changes neither the board nor the tag" <|
                         \_ ->
-                            Main.update (Main.BoardChanged (Just "\"t0\"") { emptyBoard | seq = 0, prefixes = [ "bl" ], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
-                                |> Tuple.first
+                            update (TestPage.boardChangedWith (Just "\"t0\"") { emptyBoard | seq = 0, prefixes = [ "bl" ], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
                                 |> Expect.all
                                     [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
                                     , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
@@ -1803,7 +1707,7 @@ suite =
         , describe "a waiting session"
             [ test "only its stack is flagged, with what it waits for and its message" <|
                 \_ ->
-                    viewOf [ waitingSession "permission prompt" [ { card | id = "c1" } ], sessionIn "s2" "/work/q" [ { card | id = "c2" } ] ]
+                    viewingSessions [ waitingSession "permission prompt" [ { card | id = "c1" } ], sessionIn "s2" "/work/q" [ { card | id = "c2" } ] ]
                         |> Query.findAll [ dataPiece "stack" ]
                         |> Expect.all
                             [ Query.index 0 >> Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
@@ -1812,7 +1716,7 @@ suite =
                             ]
             , test "with no card shown on the page it gets no stack and no flag" <|
                 \_ ->
-                    viewOf [ waitingSession "permission prompt" [ { card | id = "c1", status = Sent } ], sessionIn "s2" "/work/q" [ { card | id = "c2" } ] ]
+                    viewingSessions [ waitingSession "permission prompt" [ { card | id = "c1", status = Sent } ], sessionIn "s2" "/work/q" [ { card | id = "c2" } ] ]
                         |> Expect.all
                             [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
                             , Query.hasNot [ dataPart "waiting" ]
@@ -1822,8 +1726,7 @@ suite =
                     (\( name, ( held, reply ), want ) ->
                         test name <|
                             \_ ->
-                                Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ held [ card ] ] })) model
-                                    |> Tuple.first
+                                update (TestPage.boardLoaded { emptyBoard | sessions = [ held [ card ] ] }) TestPage.fresh
                                     |> changed [ reply [] ]
                                     |> .board
                                     |> .sessions
@@ -1845,33 +1748,30 @@ suite =
         , test "a whole board without the focused card clears focus, typing and its typed text, and keeps other typed text" <|
             \_ ->
                 typingOnTwo
-                    |> Main.update (Main.TypedChanged "c2" "another answer")
-                    |> Tuple.first
+                    |> update (Main.TypedChanged "c2" "another answer")
                     |> loaded [ session [ { card | id = "c2" } ] ]
                     |> focusAndTyped
                     |> Expect.equal ( Nothing, Nothing, Dict.fromList [ ( "c2", "another answer" ) ] )
         , test "a poll tick makes the board request with the page id" <|
             \_ ->
-                Main.requestsFor model Main.Tick
+                Main.requestsFor TestPage.fresh Main.Tick
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
-                Main.requestsFor model Main.Started
+                Main.requestsFor TestPage.fresh Main.Started
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
         , test "the focused card's options carry the letters a, b, c, d in order, and an unfocused card none" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | sessions =
-                                    [ session
-                                        [ { card | id = "c1", options = [ "one", "two", "three", "four" ] }
-                                        , { card | id = "c2", options = [ "five", "six" ] }
-                                        ]
+                    [ TestPage.boardLoaded
+                        { emptyBoard
+                            | sessions =
+                                [ session
+                                    [ { card | id = "c1", options = [ "one", "two", "three", "four" ] }
+                                    , { card | id = "c2", options = [ "five", "six" ] }
                                     ]
-                            }
-                        )
+                                ]
+                        }
                     , Main.CardFocused "c1"
                     ]
                     |> Expect.all
@@ -1889,15 +1789,13 @@ suite =
         , test "the focused card's stack shows S-s in its Send button and no h l in its header, another stack shows no keycap" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | sessions =
-                                    [ sessionIn "s1" "/work/p" [ { card | id = "c1" } ]
-                                    , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
-                                    ]
-                            }
-                        )
+                    [ TestPage.boardLoaded
+                        { emptyBoard
+                            | sessions =
+                                [ sessionIn "s1" "/work/p" [ { card | id = "c1" } ]
+                                , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
+                                ]
+                        }
                     , Main.CardFocused "c1"
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
@@ -1908,7 +1806,7 @@ suite =
                         ]
         , test "with no card focused the Start here card and its stack header show no keycap, only the keys hint and the Report button do" <|
             \_ ->
-                viewOf
+                viewingSessions
                     [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
                     , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
                     ]
@@ -1932,15 +1830,13 @@ suite =
         , test "after j focuses the Start here card its stack is active with S-s and no h l" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | sessions =
-                                    [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
-                                    , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
-                                    ]
-                            }
-                        )
+                    [ TestPage.boardLoaded
+                        { emptyBoard
+                            | sessions =
+                                [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
+                                , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
+                                ]
+                        }
                     , Main.CardFocused "c1"
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
@@ -1953,7 +1849,7 @@ suite =
         , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or S-s" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] }
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     ]
@@ -1968,7 +1864,7 @@ suite =
         , test "the stack has S-s again, and still no h l, once the field is left" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] }
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     , Main.TypingLeft "c1"
@@ -1980,20 +1876,18 @@ suite =
         , test "the focused card's option with its own details shows S- and its letter" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded Nothing
-                        (Ok
-                            { emptyBoard
-                                | sessions =
-                                    [ session
-                                        [ { card
-                                            | id = "c1"
-                                            , options = [ "one", "two" ]
-                                            , details = [ { emptyDetail | title = "Why two", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "two" } ]
-                                          }
-                                        ]
+                    [ TestPage.boardLoaded
+                        { emptyBoard
+                            | sessions =
+                                [ session
+                                    [ { card
+                                        | id = "c1"
+                                        , options = [ "one", "two" ]
+                                        , details = [ { emptyDetail | title = "Why two", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "two" } ]
+                                      }
                                     ]
-                            }
-                        )
+                                ]
+                        }
                     , Main.CardFocused "c1"
                     ]
                     |> Query.find [ id "card-c1" ]
@@ -2008,23 +1902,23 @@ suite =
                 \_ ->
                     Expect.all
                         [ \m -> keyListOf m |> Expect.equal (Ok False)
-                        , \m -> Main.view m |> Query.fromHtml |> Query.hasNot [ dataPiece "key-list" ]
+                        , \m -> viewing m |> Query.hasNot [ dataPiece "key-list" ]
                         ]
-                        model
+                        TestPage.fresh
             , test "KeyListToggled opens the list, and a second one closes it" <|
                 \_ ->
                     Expect.all
-                        [ \m -> keyListOf (Main.update Main.KeyListToggled m |> Tuple.first) |> Expect.equal (Ok True)
-                        , \m -> keyListOf (appliedTo2 [ Main.KeyListToggled, Main.KeyListToggled ] m) |> Expect.equal (Ok False)
+                        [ \m -> keyListOf (update Main.KeyListToggled m) |> Expect.equal (Ok True)
+                        , \m -> keyListOf (apply [ Main.KeyListToggled, Main.KeyListToggled ] m) |> Expect.equal (Ok False)
                         ]
-                        model
+                        TestPage.fresh
             , test "KeyListClosed closes an open list and leaves a closed one closed" <|
                 \_ ->
                     Expect.all
-                        [ \m -> keyListOf (appliedTo2 [ Main.KeyListToggled, Main.KeyListClosed ] m) |> Expect.equal (Ok False)
-                        , \m -> keyListOf (appliedTo2 [ Main.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        [ \m -> keyListOf (apply [ Main.KeyListToggled, Main.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        , \m -> keyListOf (apply [ Main.KeyListClosed ] m) |> Expect.equal (Ok False)
                         ]
-                        model
+                        TestPage.fresh
             , test "an open list draws the key-list piece" <|
                 \_ ->
                     viewAfter [ Main.KeyListToggled ]
@@ -2066,7 +1960,7 @@ suite =
                         |> Expect.equal (Ok (Ok False))
             , test "update records KeyListToggled and KeyListClosed in order" <|
                 \_ ->
-                    appliedTo2 [ Main.KeyListToggled, Main.KeyListClosed ] model
+                    apply [ Main.KeyListToggled, Main.KeyListClosed ] TestPage.fresh
                         |> Main.messages
                         |> Expect.equal [ "KeyListToggled", "KeyListClosed" ]
             , describe "one Escape closes one thing: the key list, then the bead, then the report box"
@@ -2110,7 +2004,7 @@ suite =
                 )
             , test "the keys hint shows with nothing focused, with the keycap ? and the text keys" <|
                 \_ ->
-                    viewOf [ session [ card ] ]
+                    viewingSessions [ session [ card ] ]
                         |> Query.find [ dataPart "keys-hint" ]
                         |> Expect.all
                             [ Query.has [ containing [ keycapOf "?" ] ]
@@ -2119,7 +2013,7 @@ suite =
             , test "the keys hint shows with a card focused" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card ] ] })
+                        [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
                         , Main.CardFocused "c1"
                         ]
                         |> Query.has [ dataPart "keys-hint" ]
@@ -2128,14 +2022,14 @@ suite =
                     Expect.all
                         [ \_ ->
                             viewAfter
-                                [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card ] ] })
+                                [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
                                 , Main.CardFocused "c1"
                                 , Main.FieldFocused "c1"
                                 ]
                                 |> Query.hasNot [ dataPart "keys-hint" ]
                         , \_ ->
                             viewAfter
-                                [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card ] ] })
+                                [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
                                 , Main.CardFocused "c1"
                                 , Main.FieldFocused "c1"
                                 , Main.TypingLeft "c1"
@@ -2168,10 +2062,8 @@ suite =
             , test "a focused card with eight options shows keycap g on the seventh, none on the eighth, and a click picks the eighth" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing
-                            (Ok
-                                { emptyBoard | sessions = [ session [ { card | options = [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8" ] } ] ] }
-                            )
+                        [ TestPage.boardLoaded
+                            { emptyBoard | sessions = [ session [ { card | options = [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8" ] } ] ] }
                         , Main.CardFocused "c1"
                         ]
                         |> Query.find [ id "card-c1" ]
@@ -2186,7 +2078,7 @@ suite =
                 \_ ->
                     Main.restore [ Main.DetailsKeyed "c1" ] withDetail
                         |> detailsOf
-                        |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                        |> Query.has [ openAttribute ]
             ]
         , describe "view rules no browser test runs"
             [ test "a card of an earlier source drawn below the cards shown shows its own briefing above it" <|
@@ -2219,8 +2111,7 @@ suite =
                     shownThen
                         [ session [ build, deploy ] ]
                         [ session [ build, laterBuild, deploy ] ]
-                        |> Main.view
-                        |> Query.fromHtml
+                        |> viewing
                         |> Query.findAll [ dataPart "source" ]
                         |> Expect.all
                             [ Query.count (Expect.equal 3)
@@ -2230,7 +2121,7 @@ suite =
             , test "a picked card that is focused keeps keycaps a and b and shows no go back" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] })
+                        [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
                         , Main.CardFocused "c1"
                         ]
                         |> Query.find [ id "card-c1" ]
@@ -2247,7 +2138,7 @@ suite =
             , test "a stack of two sources has one S-s keycap, and the other source's card has no keycap" <|
                 \_ ->
                     viewAfter
-                        [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2" }, { card | id = "c3", source = "story-2" } ] ] })
+                        [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" }, { card | id = "c3", source = "story-2" } ] ] }
                         , Main.CardFocused "c1"
                         ]
                         |> Expect.all
@@ -2264,7 +2155,7 @@ suite =
                         test name <|
                             \_ ->
                                 viewAfter
-                                    (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2", options = [ "use http://y:90", "no" ] } ] ] })
+                                    (TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2", options = [ "use http://y:90", "no" ] } ] ] }
                                         :: shown
                                         ++ [ Main.TypedChanged "c2" answer ]
                                     )
@@ -2281,22 +2172,21 @@ suite =
                     let
                         focused : Main.Model
                         focused =
-                            appliedTo [ Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = [ session threeCards ] }), Main.FieldFocused "c3" ]
+                            appliedTo [ TestPage.boardLoaded { emptyBoard | seq = 2, sessions = [ session threeCards ] }, Main.FieldFocused "c3" ]
 
                         written : Main.Model
                         written =
-                            Main.update (Main.TypedChanged "c3" "retry twice") focused |> Tuple.first
+                            update (Main.TypedChanged "c3" "retry twice") focused
 
                         left : Main.Model
                         left =
-                            Main.update (Main.FieldBlurred "c3") written |> Tuple.first
+                            update (Main.FieldBlurred "c3") written
                     in
                     Expect.all
                         [ \_ -> Main.requestsFor focused (Main.TypedChanged "c3" "retry twice") |> Expect.equal []
                         , \_ -> Main.requestsFor written (Main.FieldBlurred "c3") |> Expect.equal []
                         , \_ ->
-                            Main.view left
-                                |> Query.fromHtml
+                            viewing left
                                 |> Query.find [ id "card-c3" ]
                                 |> Expect.all
                                     [ Query.has [ dataState "open" ]
@@ -2314,7 +2204,7 @@ suite =
                     let
                         nextBoard : Int -> Main.Msg
                         nextBoard seq =
-                            Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] })
+                            TestPage.boardLoaded { emptyBoard | seq = seq, sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] }
 
                         moved : Main.Model
                         moved =
@@ -2322,7 +2212,7 @@ suite =
 
                         unasked : Main.Model
                         unasked =
-                            Main.update (nextBoard 2) moved |> Tuple.first
+                            update (nextBoard 2) moved
 
                         answered : Main.Model
                         answered =
@@ -2330,11 +2220,11 @@ suite =
 
                         answersOwn : Main.Model
                         answersOwn =
-                            Main.update (nextBoard 2) answered |> Tuple.first
+                            update (nextBoard 2) answered
 
                         later : Main.Model
                         later =
-                            Main.update (nextBoard 3) answersOwn |> Tuple.first
+                            update (nextBoard 3) answersOwn
                     in
                     List.map scrollPendingOf [ moved, unasked, answered, answersOwn, later ]
                         |> Expect.equal [ Ok False, Ok False, Ok True, Ok False, Ok False ]
@@ -2348,62 +2238,62 @@ suite =
                                 |> Expect.equal row.want
                 )
                 [ { name = "on a phone, Enter with the Shift the phone turned on by itself answers the card and focuses the next"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both of them.", Enters "c1" True ]
                   , want = answers "c1" "Both of them." (Just "c2")
                   }
                 , { name = "on a phone, Enter alone answers the card"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", Enters "c1" False ]
                   , want = answers "c1" "Both" (Just "c2")
                   }
                 , { name = "on a phone, a tap on Shift then Enter makes a new line"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Enters "c1" True ]
                   , want = holds "Both\n"
                   }
                 , { name = "on a phone, a tap on Shift that turns the phone's own Shift off, then Enter, makes a new line"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both of them.", ShiftDown "c1", ShiftUp "c1", Enters "c1" False ]
                   , want = holds "Both of them.\n"
                   }
                 , { name = "on a phone, a letter typed after a tap on Shift lets Enter answer again"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Types "c1" "BothS", Enters "c1" True ]
                   , want = answers "c1" "BothS" (Just "c2")
                   }
                 , { name = "on a phone, a held Shift makes a new line at each of two Enters"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Enters "c1" True, Enters "c1" True, ShiftUp "c1" ]
                   , want = holds "Both\n\n"
                   }
                 , { name = "on a phone, a Shift pressed before the box lost focus still makes a new line"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Leaves "c1", Focuses "c1", Enters "c1" False ]
                   , want = holds "Both\n"
                   }
                 , { name = "on a phone, a Shift held as the box lost focus is not held once text is typed"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Leaves "c1", Focuses "c1", Types "c1" "Both.", Enters "c1" True ]
                   , want = answers "c1" "Both." (Just "c2")
                   }
                 , { name = "on a phone, a Shift tapped in one box does not count in another"
-                  , page = Fixtures.phone
+                  , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", Leaves "c1", Focuses "c2", Types "c2" "Port 8080", Leaves "c2", Focuses "c1", ShiftDown "c1", ShiftUp "c1", Leaves "c1", Focuses "c2", Enters "c2" False ]
                   , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Port 8080" ], c1 = Just "Both", focused = Just "c2" }
                   }
                 , { name = "on a computer, Enter answers the card"
-                  , page = model
+                  , page = TestPage.fresh
                   , gestures = [ Focuses "c1", Types "c1" "Both", Enters "c1" False ]
                   , want = answers "c1" "Both" (Just "c2")
                   }
                 , { name = "on a computer, Enter with Shift held makes a new line"
-                  , page = model
+                  , page = TestPage.fresh
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Enters "c1" True ]
                   , want = holds "Both\n"
                   }
                 , { name = "on a computer, Shift pressed and let go before Enter answers the card"
-                  , page = model
+                  , page = TestPage.fresh
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Enters "c1" False ]
                   , want = answers "c1" "Both" (Just "c2")
                   }
@@ -2412,14 +2302,14 @@ suite =
         , describe "what the page remembers of Shift"
             [ test "a box that lost focus with Shift held no longer holds it, and still counts it as pressed" <|
                 \_ ->
-                    gesturedModel [ Focuses "c1", ShiftDown "c1", Leaves "c1" ] (twoCardsOn Fixtures.phone)
+                    gesturedModel [ Focuses "c1", ShiftDown "c1", Leaves "c1" ] (twoCardsOn TestPage.phone)
                         |> shiftOf
                         |> Expect.equal ( [], [ "c1" ] )
             , test "a field filled from the card's typed chip no longer counts Shift as pressed" <|
                 \_ ->
-                    Fixtures.phone
-                        |> appliedTo2
-                            [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] })
+                    TestPage.phone
+                        |> apply
+                            [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] }
                             , Main.CardFocused "c1"
                             , Main.ShiftPressed "c1"
                             , Main.ShiftReleased "c1"
@@ -2429,8 +2319,8 @@ suite =
                         |> Expect.equal ( Just "no, drop it", ( [], [] ) )
             , test "a field emptied by Use no longer counts Shift as pressed" <|
                 \_ ->
-                    twoCardsOn Fixtures.phone
-                        |> appliedTo2
+                    twoCardsOn TestPage.phone
+                        |> apply
                             [ Main.TypedChanged "c1" "Both"
                             , Main.ShiftPressed "c1"
                             , Main.ShiftReleased "c1"
@@ -2440,15 +2330,15 @@ suite =
                         |> Expect.equal ( [], [] )
             , test "a saved page brings back which boxes hold Shift and which had it pressed" <|
                 \_ ->
-                    twoCardsOn Fixtures.phone
-                        |> appliedTo2 [ Main.ShiftPressed "c1", Main.ShiftPressed "report", Main.ShiftReleased "report" ]
+                    twoCardsOn TestPage.phone
+                        |> apply [ Main.ShiftPressed "c1", Main.ShiftPressed "report", Main.ShiftReleased "report" ]
                         |> Main.encodeModel
                         |> Decode.decodeValue Main.modelDecoder
                         |> Result.map shiftOf
                         |> Expect.equal (Ok ( [ "c1" ], [ "c1", "report" ] ))
             , test "a phone's page with no Shift to remember writes only the keys a page wrote before Shift was remembered" <|
                 \_ ->
-                    Main.encodeModel Fixtures.phone
+                    Main.encodeModel TestPage.phone
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map (List.map Tuple.first >> List.sort)
                         |> Expect.equal (Ok [ "bead", "board", "file", "focused", "keyList", "open", "optionDetails", "page", "reportList", "scrollPending", "typed", "typing" ])
@@ -2462,14 +2352,14 @@ suite =
                     (\row ->
                         test row.name <|
                             \_ ->
-                                Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = row.here, connection = Fixtures.connection }
+                                Main.init { flags | report = Just "r1", touch = row.here }
                                     |> Tuple.first
-                                    |> appliedTo2 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = row.saved }) ]
+                                    |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = row.saved }) ]
                                     |> .touch
                                     |> Expect.equal row.here
                     )
-                    [ { name = "a phone restoring a computer's page is still a phone", here = True, saved = Just model }
-                    , { name = "a computer restoring a phone's page is still a computer", here = False, saved = Just Fixtures.phone }
+                    [ { name = "a phone restoring a computer's page is still a phone", here = True, saved = Just TestPage.fresh }
+                    , { name = "a computer restoring a phone's page is still a computer", here = False, saved = Just TestPage.phone }
                     , { name = "a phone opening a report with no saved page is still a phone", here = True, saved = Nothing }
                     ]
                 )
@@ -2477,7 +2367,7 @@ suite =
         , describe "the summary line"
             [ test "the page shows the heading Docket and counts the mockup board's cards over both stacks" <|
                 \_ ->
-                    pageOf (summaryLoaded mockupSessions)
+                    viewing (summaryLoaded mockupSessions)
                         |> Expect.all
                             [ Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
                             , Query.find [ dataPiece "bar" ] >> Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
@@ -2485,39 +2375,39 @@ suite =
                             ]
             , test "one stack is counted in the singular" <|
                 \_ ->
-                    pageOf (summaryLoaded [ sessionIn "invoice-flow" "/home/ba/workspace/shop" [ { card | id = "c1", source = "shop-42" } ] ])
+                    viewing (summaryLoaded [ sessionIn "invoice-flow" "/home/ba/workspace/shop" [ { card | id = "c1", source = "shop-42" } ] ])
                         |> summaryReads "1 stack: 1 open, 0 answered, 0 parked"
             , test "an empty board still shows the summary" <|
                 \_ ->
-                    pageOf (summaryLoaded [])
+                    viewing (summaryLoaded [])
                         |> summaryReads "0 stacks: 0 open, 0 answered, 0 parked"
             , test "a sent card leaves the count once the board reloads with the changes" <|
                 \_ ->
                     summaryLoaded mockupSessions
-                        |> appliedTo2
+                        |> apply
                             [ Main.SendPressed "orm-post"
-                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
-                            , Main.BoardChanged Nothing
+                            , TestPage.replyLanded "page-1:1" 2
+                            , TestPage.boardChanged
                                 { emptyBoard
                                     | seq = 2
                                     , prefixes = [ "shop" ]
                                     , sessions = [ sessionIn "orm-post" "/home/ba/workspace/blog" [ { ormTyped | status = Sent } ] ]
                                 }
                             ]
-                        |> pageOf
+                        |> viewing
                         |> summaryReads "2 stacks: 2 open, 1 answered, 1 parked"
             , test "a pick still on its way to docket is counted as answered" <|
                 \_ ->
                     summaryLoaded mockupSessions
-                        |> appliedTo2 [ Main.AnswerPressed "c2" "8080" ]
-                        |> pageOf
+                        |> apply [ Main.AnswerPressed "c2" "8080" ]
+                        |> viewing
                         |> summaryReads "2 stacks: 1 open, 3 answered, 1 parked"
             , describe "it counts only the cards the stacks show"
                 (List.map
                     (\( name, sessions ) ->
                         test name <|
                             \_ ->
-                                pageOf (summaryLoaded sessions)
+                                viewing (summaryLoaded sessions)
                                     |> summaryReads "1 stack: 1 open, 0 answered, 0 parked"
                     )
                     [ ( "sent and withdrawn cards in a shown stack count nowhere"
@@ -2532,9 +2422,8 @@ suite =
                 )
             , test "the bar comes before the summary, which sits right above the lanes, with no Work section between them" <|
                 \_ ->
-                    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ unit ], sessions = [ session [ card ] ] })) model
-                        |> Tuple.first
-                        |> pageOf
+                    update (TestPage.boardLoaded { emptyBoard | units = [ unit ], sessions = [ session [ card ] ] }) TestPage.fresh
+                        |> viewing
                         |> Query.children []
                         |> Expect.all
                             [ Query.index -3 >> Query.has [ dataPiece "bar" ]
@@ -2543,9 +2432,9 @@ suite =
                             ]
             , test "while a report restores the bar's heading stays and no summary is shown" <|
                 \_ ->
-                    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                    Main.init { flags | report = Just "r1" }
                         |> Tuple.first
-                        |> pageOf
+                        |> viewing
                         |> Expect.all
                             [ Query.find [ dataPiece "bar" ] >> Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
                             , Query.findAll [ dataPart "summary" ] >> Query.count (Expect.equal 0)
@@ -2582,7 +2471,7 @@ holds text_ =
 
 twoCardsOn : Main.Model -> Main.Model
 twoCardsOn =
-    appliedTo2 [ Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] }) ]
+    apply [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] } ]
 
 
 shiftOf : Main.Model -> ( List String, List String )
@@ -2623,13 +2512,13 @@ gesture done soFar =
             fire id_ (Event.input text_) soFar
 
         ShiftDown id_ ->
-            fire id_ (Fixtures.keyDown "Shift" True) soFar
+            fire id_ (TestPage.keyDown "Shift" True) soFar
 
         ShiftUp id_ ->
-            fire id_ (Fixtures.keyUp "Shift") soFar
+            fire id_ (TestPage.keyUp "Shift") soFar
 
         Enters id_ shift ->
-            case Fixtures.onBox ("answer-" ++ id_) (Fixtures.keyDown "Enter" shift) (Tuple.first soFar) of
+            case TestPage.onBox ("answer-" ++ id_) (TestPage.keyDown "Enter" shift) (Tuple.first soFar) of
                 Ok msg ->
                     sending msg soFar
 
@@ -2641,14 +2530,14 @@ gesture done soFar =
 -}
 fire : String -> ( String, Encode.Value ) -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
 fire id_ event soFar =
-    Fixtures.onBox ("answer-" ++ id_) event (Tuple.first soFar)
+    TestPage.onBox ("answer-" ++ id_) event (Tuple.first soFar)
         |> Result.map (\msg -> sending msg soFar)
         |> Result.withDefault soFar
 
 
 sending : Main.Msg -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
 sending msg ( m, sent ) =
-    ( Main.update msg m |> Tuple.first, sent ++ Main.requestsFor m msg )
+    ( update msg m, sent ++ Main.requestsFor m msg )
 
 
 earlierCards : Test
@@ -2667,7 +2556,7 @@ earlierCards =
         , test "a press picks nothing and changes nothing on the board, and only that quote says Loading" <|
             \_ ->
                 followed
-                    |> appliedTo2 [ pressC2 ]
+                    |> apply [ pressC2 ]
                     |> Expect.all
                         [ .board >> Expect.equal followed.board
                         , .typed >> Expect.equal Dict.empty
@@ -2680,7 +2569,7 @@ earlierCards =
                     test row.name <|
                         \_ ->
                             followed
-                                |> appliedTo2 row.steps
+                                |> apply row.steps
                                 |> row.expect
                 )
                 [ { name = "the reply shows the earlier card in the quote that asked, and no other quote of it", steps = [ pressC2, loadedC2 ], expect = shownQuoteOfC2 }
@@ -2693,7 +2582,7 @@ earlierCards =
         , test "two follow-ups of one card fold independently" <|
             \_ ->
                 followed
-                    |> appliedTo2 [ pressC2, loadedC2, Main.EarlierPressed "c3" "c1", Main.EarlierLoaded "c3" (Ok earlierCard), pressC2 ]
+                    |> apply [ pressC2, loadedC2, Main.EarlierPressed "c3" "c1", Main.EarlierLoaded "c3" (Ok earlierCard), pressC2 ]
                     |> Expect.all
                         [ quoteOf "c2" >> Query.hasNot [ exactText "The server needs a port" ]
                         , quoteOf "c3" >> Query.has [ exactText "The server needs a port" ]
@@ -2704,10 +2593,10 @@ earlierCards =
                     test row.name <|
                         \_ ->
                             followed
-                                |> appliedTo2 row.before
+                                |> apply row.before
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m pressC2 |> Expect.equal []
-                                    , appliedTo2 [ pressC2 ] >> shortQuoteOfC2
+                                    , apply [ pressC2 ] >> shortQuoteOfC2
                                     ]
                 )
                 [ { name = "on its way", before = [ pressC2 ] }
@@ -2721,7 +2610,7 @@ earlierCards =
                     test row.name <|
                         \_ ->
                             followed
-                                |> appliedTo2 row.before
+                                |> apply row.before
                                 |> (\m -> Main.requestsFor m pressC2)
                                 |> Expect.equal [ Api.earlierCardRequest "page-1" "c1" ]
                 )
@@ -2732,7 +2621,7 @@ earlierCards =
         , test "an open quote stays open over a board refresh" <|
             \_ ->
                 followed
-                    |> appliedTo2 [ pressC2, loadedC2 ]
+                    |> apply [ pressC2, loadedC2 ]
                     |> changed [ session [ followerCard "c2", followerCard "c3", { card | id = "c4" } ] ]
                     |> quoteOf "c2"
                     |> Query.has [ exactText "The server needs a port" ]
@@ -2742,7 +2631,7 @@ earlierCards =
                     test row.name <|
                         \_ ->
                             followed
-                                |> appliedTo2 row.steps
+                                |> apply row.steps
                                 |> decodedFrom
                                 |> Expect.all
                                     [ quoteOf "c2" >> Query.has [ exactText row.shows ]
@@ -2766,8 +2655,7 @@ followerCard cardId =
 -}
 followed : Main.Model
 followed =
-    Main.update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) model
-        |> Tuple.first
+    update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) TestPage.fresh
 
 
 earlierCard : Board.Card
@@ -2792,8 +2680,7 @@ refusedC2 =
 
 quoteOf : String -> Main.Model -> Query.Single Main.Msg
 quoteOf cardId m =
-    Main.view m
-        |> Query.fromHtml
+    viewing m
         |> Query.find [ id ("card-" ++ cardId) ]
         |> Query.find [ dataPart "follows" ]
 
@@ -2825,14 +2712,9 @@ pageSavedBeforeShift =
     """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
 
 
-model : Main.Model
-model =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
-
-
 onWork : Main.Model
 onWork =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | view = "work" } |> Tuple.first
 
 
 {-| The requests set off when the page's first change, a Later on c1, lands.
@@ -2840,20 +2722,18 @@ onWork =
 requestsOnLanded : Main.Model -> List Api.Request
 requestsOnLanded before =
     Main.requestsFor
-        (Main.update (Main.LaterPressed "c1") before |> Tuple.first)
-        (Main.ChangeReplied "page-1:1" (Sync.Landed 5))
+        (update (Main.LaterPressed "c1") before)
+        (TestPage.replyLanded "page-1:1" 5)
 
 
 withTaggedBoard : Main.Model
 withTaggedBoard =
-    Main.update (Main.BoardLoaded (Just "\"t1\"") (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) model
-        |> Tuple.first
+    update (TestPage.boardLoadedWith (Just "\"t1\"") (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) TestPage.fresh
 
 
 withBoard : Main.Model
 withBoard =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) model
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ card ] ] }) TestPage.fresh
 
 
 twoSessionsBoard : Board.Board
@@ -2871,23 +2751,19 @@ twoSessionsBoard =
 
 twoSessions : Main.Model
 twoSessions =
-    Main.update (Main.BoardLoaded Nothing (Ok twoSessionsBoard)) model
-        |> Tuple.first
+    update (TestPage.boardLoaded twoSessionsBoard) TestPage.fresh
 
 
 typingOnTwo : Main.Model
 typingOnTwo =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first)
-        twoSessions
-        [ Main.FieldFocused "c1", Main.TypedChanged "c1" "half an answer" ]
+    apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" "half an answer" ] twoSessions
 
 
 {-| The model after a changes reply at seq 4 holding these sessions.
 -}
 changed : List Board.Session -> Main.Model -> Main.Model
 changed sessions m =
-    Main.update (Main.BoardChanged Nothing { emptyBoard | seq = 4, prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
-        |> Tuple.first
+    update (TestPage.boardChanged { emptyBoard | seq = 4, prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
 
 
 focusAndTyped : Main.Model -> ( Maybe String, Maybe String, Dict.Dict String String )
@@ -2906,8 +2782,7 @@ mergeRow : MergeRow -> Test
 mergeRow row =
     test row.name <|
         \_ ->
-            Main.update (Main.BoardChanged Nothing row.changes) twoSessions
-                |> Tuple.first
+            update (TestPage.boardChanged row.changes) twoSessions
                 |> .board
                 |> Expect.equal row.want
 
@@ -2954,8 +2829,7 @@ sameSeqRow : { name : String, tag : Maybe String, want : List String } -> Test
 sameSeqRow row =
     test row.name <|
         \_ ->
-            Main.update (Main.BoardLoaded row.tag (Ok { emptyBoard | seq = 1, sessions = [ session [ { card | id = "c9" } ] ] })) withTaggedBoard
-                |> Tuple.first
+            update (TestPage.boardLoadedWith row.tag (Ok { emptyBoard | seq = 1, sessions = [ session [ { card | id = "c9" } ] ] })) withTaggedBoard
                 |> .board
                 |> .sessions
                 |> List.concatMap .cards
@@ -2965,8 +2839,7 @@ sameSeqRow row =
 
 typed : String -> String -> Main.Model
 typed cardId text =
-    Main.update (Main.TypedChanged cardId text) withBoard
-        |> Tuple.first
+    update (Main.TypedChanged cardId text) withBoard
 
 
 cardWithDetail : Board.Card
@@ -2976,13 +2849,12 @@ cardWithDetail =
 
 withDetail : Main.Model
 withDetail =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] })) model
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] }) TestPage.fresh
 
 
 detailsOf : Main.Model -> Query.Single Main.Msg
 detailsOf m =
-    Main.view m |> Query.fromHtml |> Query.find [ tag "details" ]
+    viewing m |> Query.find [ tag "details" ]
 
 
 keycapOf : String -> Selector
@@ -2995,14 +2867,12 @@ sessions running.
 -}
 runningLoaded : List Board.Running -> Main.Msg
 runningLoaded running =
-    Main.BoardLoaded Nothing
-        (Ok
-            { emptyBoard
-                | units = [ unitOf "dk-1" "docket" "s1" "Docket dispatch" ]
-                , running = running
-                , sessions = [ sessionIn "s2" "/w/docket" [ card, { card | id = "c2" } ] ]
-            }
-        )
+    TestPage.boardLoaded
+        { emptyBoard
+            | units = [ unitOf "dk-1" "docket" "s1" "Docket dispatch" ]
+            , running = running
+            , sessions = [ sessionIn "s2" "/w/docket" [ card, { card | id = "c2" } ] ]
+        }
 
 
 dispatching : Board.Running
@@ -3056,12 +2926,10 @@ workUnit unitId =
     }
 
 
-viewOf : List Board.Session -> Query.Single Main.Msg
-viewOf sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) model
-        |> Tuple.first
-        |> Main.view
-        |> Query.fromHtml
+viewingSessions : List Board.Session -> Query.Single Main.Msg
+viewingSessions sessions =
+    update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
+        |> viewing
 
 
 unitOf : String -> String -> String -> String -> Board.Unit
@@ -3076,10 +2944,8 @@ unitOf id project sessionId name =
 
 closedWorkOf : Board.Unit -> Query.Single Main.Msg
 closedWorkOf u =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ u ] })) onWork
-        |> Tuple.first
-        |> Main.view
-        |> Query.fromHtml
+    update (TestPage.boardLoaded { emptyBoard | units = [ u ] }) onWork
+        |> viewing
         |> Query.find [ id "work" ]
 
 
@@ -3087,12 +2953,9 @@ closedWorkOf u =
 -}
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | units = [ u ] })) onWork
-        |> Tuple.first
-        |> Main.update (Main.UnitToggled u.project u.unit)
-        |> Tuple.first
-        |> Main.view
-        |> Query.fromHtml
+    update (TestPage.boardLoaded { emptyBoard | units = [ u ] }) onWork
+        |> update (Main.UnitToggled u.project u.unit)
+        |> viewing
         |> Query.find [ id "work" ]
 
 
@@ -3151,10 +3014,10 @@ orderRow row =
             startBoardOf row.before
                 |> row.steps
                 |> Expect.all
-                    [ pageOf >> cardsDrawn row.want
+                    [ viewing >> cardsDrawn row.want
                     , .layout >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
-                    , appliedTo2 [ Main.CardFocused "gone" ] >> pressedJ >> Expect.equal (Ok (Main.CardMoved row.startsAt))
-                    , decodedFrom >> pageOf >> cardsDrawn row.want
+                    , apply [ Main.CardFocused "gone" ] >> pressedJ >> Expect.equal (Ok (Main.CardMoved row.startsAt))
+                    , decodedFrom >> viewing >> cardsDrawn row.want
                     ]
 
 
@@ -3190,12 +3053,12 @@ decodedFrom : Main.Model -> Main.Model
 decodedFrom m =
     Main.encodeModel m
         |> Decode.decodeValue Main.modelDecoder
-        |> Result.withDefault model
+        |> Result.withDefault TestPage.fresh
 
 
 boardAt : Int -> List Board.Session -> Main.Msg
 boardAt seq sessions =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, sessions = sessions })
+    TestPage.boardLoaded { emptyBoard | seq = seq, sessions = sessions }
 
 
 answeredC1 : Board.Card
@@ -3211,7 +3074,7 @@ sentC1 =
 focusedOnC3 : List Board.Session -> Main.Model
 focusedOnC3 sessions =
     startBoardOf sessions
-        |> appliedTo2 [ Main.CardFocused "c3" ]
+        |> apply [ Main.CardFocused "c3" ]
 
 
 flagged : Board.Session -> Board.Session
@@ -3219,16 +3082,9 @@ flagged base =
     { base | waiting = (waitingSession "permission prompt" []).waiting }
 
 
-pageOf : Main.Model -> Query.Single Main.Msg
-pageOf m =
-    Main.view m
-        |> Query.fromHtml
-
-
 summaryLoaded : List Board.Session -> Main.Model
 summaryLoaded sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | prefixes = [ "shop" ], sessions = sessions })) model
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | prefixes = [ "shop" ], sessions = sessions }) TestPage.fresh
 
 
 summaryReads : String -> Query.Single Main.Msg -> Expect.Expectation
@@ -3277,21 +3133,6 @@ positionOf cardId position view =
         |> Query.has [ exactText position ]
 
 
-dataPiece : String -> Selector
-dataPiece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataState : String -> Selector
-dataState name =
-    attribute (Html.Attributes.attribute "data-state" name)
-
-
 {-| s1 holds c1 and c2 in /work/shop, s3 holds c3 in /work/blog.
 -}
 threeCards : List Board.Card
@@ -3309,7 +3150,7 @@ cardNamed cardId =
 
 appliedTo : List Main.Msg -> Main.Model
 appliedTo msgs =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) withBoard msgs
+    apply msgs withBoard
 
 
 focusOf : Main.Model -> Maybe String
@@ -3343,16 +3184,15 @@ focusView msgs cards =
                     ]
             }
     in
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model (Main.BoardLoaded Nothing (Ok board) :: msgs)
-        |> Main.view
-        |> Query.fromHtml
+    apply (TestPage.boardLoaded board :: msgs) TestPage.fresh
+        |> viewing
 
 
 placeOn : String -> String -> Query.Single Main.Msg -> Expect.Expectation
 placeOn cardId place view =
     view
         |> Query.find [ id ("card-" ++ cardId) ]
-        |> Query.has [ attribute (Html.Attributes.attribute "data-place" place) ]
+        |> Query.has [ dataPlace place ]
 
 
 stackOfSession : String -> Query.Single Main.Msg -> Query.Single Main.Msg
@@ -3371,17 +3211,15 @@ shownThen : List Board.Session -> List Board.Session -> Main.Model
 shownThen first later =
     List.foldl
         (\( seq, sessions ) m ->
-            Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, sessions = sessions })) m
-                |> Tuple.first
+            update (TestPage.boardLoaded { emptyBoard | seq = seq, sessions = sessions }) m
         )
-        model
+        TestPage.fresh
         [ ( 1, first ), ( 2, later ) ]
 
 
 startBoardOf : List Board.Session -> Main.Model
 startBoardOf sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) model
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
 
 placesOf : List String -> Main.Model -> List Piece.Place
@@ -3394,36 +3232,30 @@ placesOf ids m =
 
 reporterView : (Main.Model -> Main.Model) -> Query.Single Main.Msg
 reporterView change =
-    Main.update Main.ReportOpened model
-        |> Tuple.first
+    update Main.ReportOpened TestPage.fresh
         |> change
-        |> Main.view
-        |> Query.fromHtml
+        |> viewing
 
 
 reporterViewAfter : List Main.Msg -> Query.Single Main.Msg
 reporterViewAfter msgs =
-    reporterView (\m -> List.foldl (\msg acc -> Main.update msg acc |> Tuple.first) m msgs)
+    reporterView (\m -> apply msgs m)
 
 
 viewAfter : List Main.Msg -> Query.Single Main.Msg
 viewAfter msgs =
-    List.foldl (\msg acc -> Main.update msg acc |> Tuple.first) model msgs
-        |> Main.view
-        |> Query.fromHtml
+    apply msgs TestPage.fresh
+        |> viewing
 
 
 typingInC1 : Main.Model
 typingInC1 =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first)
-        withBoard
-        [ Main.FieldFocused "c1", Main.TypedChanged "c1" "80" ]
+    apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" "80" ] withBoard
 
 
 loaded : List Board.Session -> Main.Model -> Main.Model
 loaded sessions m =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = sessions })) m
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = sessions }) m
 
 
 scrollPendingOf : Main.Model -> Result Decode.Error Bool
@@ -3459,17 +3291,10 @@ openThingsOf m =
     }
 
 
-appliedTo2 : List Main.Msg -> Main.Model -> Main.Model
-appliedTo2 msgs start =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) start msgs
-
-
 workBeadLink : Query.Single Main.Msg
 workBeadLink =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | prefixes = [ "dk" ], units = [ unit ] })) onWork
-        |> Tuple.first
-        |> Main.view
-        |> Query.fromHtml
+    update (TestPage.boardLoaded { emptyBoard | prefixes = [ "dk" ], units = [ unit ] }) onWork
+        |> viewing
         |> Query.find [ id "work" ]
         |> Query.find [ dataPiece "unit" ]
         |> Query.find [ dataPart "bead-link" ]
@@ -3554,7 +3379,7 @@ idleLine =
         , test "when the session becomes busy the mark, the messages and Remove go, with no reload" <|
             \_ ->
                 idleStart
-                    |> appliedTo2 [ idleBoard 2 [ { idleRunning | status = "busy" } ] [] [] ]
+                    |> apply [ idleBoard 2 [ { idleRunning | status = "busy" } ] [] [] ]
                     |> Expect.all
                         [ statusReads "busy" False
                         , nothingAbout
@@ -3565,7 +3390,7 @@ idleLine =
             \_ ->
                 idleWith [] [ idleFlagged ]
                     |> Expect.all
-                        [ pageOf >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "shop" ]
+                        [ viewing >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "shop" ]
                         , idleWorkLine >> Query.find [ dataPart "label" ] >> Query.has [ exactText "Fix fonts" ]
                         , statusReads "idle since 10:42" True
                         , idleAbout >> Query.has [ dataPart "last-prompt" ]
@@ -3583,7 +3408,7 @@ idleLine =
                     response =
                         idleAbout >> Query.find [ dataPart "last-response" ]
                 in
-                appliedTo2 [ Main.BoardLoaded Nothing (Ok { emptyBoard | running = [ idleRunning ], prefixes = [ "dk" ], sessions = [ linked ] }) ] onWork
+                apply [ TestPage.boardLoaded { emptyBoard | running = [ idleRunning ], prefixes = [ "dk" ], sessions = [ linked ] } ] onWork
                     |> Expect.all
                         [ response
                             >> Query.find [ dataPart "bead-link" ]
@@ -3611,7 +3436,7 @@ idleLine =
                         [ eachAbout 2 (Query.has [ dataPart "last-prompt" ])
                         , eachAbout 2 (Query.has [ dataPart "last-response" ])
                         , eachAbout 2 (Query.has [ dataPart "remove" ])
-                        , pageOf
+                        , viewing
                             >> Query.findAll [ dataPart "status", attribute (Html.Attributes.attribute "data-marked" "true") ]
                             >> Query.count (Expect.equal 2)
                         , headersMarked [ "true", "true" ]
@@ -3656,12 +3481,12 @@ idleRemove =
                                 asked =
                                     idleWith [ { idleRunning | session = "s-1a2b3c4d5e", name = row.running } ]
                                         [ { idleFlagged | session = "s-1a2b3c4d5e", name = Nothing } ]
-                                        |> appliedTo2 [ Main.RemovePressed "s-1a2b3c4d5e" ]
+                                        |> apply [ Main.RemovePressed "s-1a2b3c4d5e" ]
                             in
                             asked
                                 |> Expect.all
                                     [ idleAbout >> Query.find [ dataPart "remove-question" ] >> Query.has [ exactText ("Remove " ++ row.want ++ " from the docket?") ]
-                                    , appliedTo2 [ Main.RemoveConfirmed "s-1a2b3c4d5e" ]
+                                    , apply [ Main.RemoveConfirmed "s-1a2b3c4d5e" ]
                                         >> idleAbout
                                         >> Query.find [ dataPart "removed" ]
                                         >> Query.has [ exactText ("Removed " ++ row.want) ]
@@ -3676,11 +3501,11 @@ idleRemove =
                 let
                     asked : Main.Model
                     asked =
-                        appliedTo2 [ Main.RemovePressed "s1" ] idleInTwo
+                        apply [ Main.RemovePressed "s1" ] idleInTwo
 
                     yes : Int -> Main.Model -> Expect.Expectation
                     yes index =
-                        pageOf
+                        viewing
                             >> Query.findAll [ dataPart "about" ]
                             >> Query.index index
                             >> Query.find [ tag "button", containing [ exactText "Yes" ] ]
@@ -3692,7 +3517,7 @@ idleRemove =
                         [ eachAbout 2 (Query.has [ dataPart "remove-question" ])
                         , yes 0
                         , yes 1
-                        , appliedTo2 [ Main.RemoveConfirmed "s1" ]
+                        , apply [ Main.RemoveConfirmed "s1" ]
                             >> eachAbout 2 (Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ])
                         ]
         ]
@@ -3717,7 +3542,7 @@ idleRemoved =
         , test "Removed goes once the page has a board from after the remove, and the running session keeps its line" <|
             \_ ->
                 idleYes
-                    |> appliedTo2 [ idleLanded, idleBoard 3 [ { idleRunning | takesMessages = False } ] [] [] ]
+                    |> apply [ idleLanded, idleBoard 3 [ { idleRunning | takesMessages = False } ] [] [] ]
                     |> Expect.all
                         [ statusReads "idle" False
                         , nothingAbout
@@ -3728,13 +3553,13 @@ idleRemoved =
                     removed : Main.Model
                     removed =
                         idleWith [] [ idleFlagged ]
-                            |> appliedTo2 [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ]
+                            |> apply [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ]
                 in
                 removed
                     |> Expect.all
                         [ idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts" ]
-                        , appliedTo2 [ idleLanded, idleBoard 3 [] [] [] ]
-                            >> pageOf
+                        , apply [ idleLanded, idleBoard 3 [] [] [] ]
+                            >> viewing
                             >> Query.findAll [ dataPiece "work-session" ]
                             >> Query.count (Expect.equal 0)
                         ]
@@ -3746,10 +3571,10 @@ idleRemoved =
                         { idleFlagged | messages = [ { batch = "b1", text = "Skip the docs", change = "" } ] }
                 in
                 idleWith [ idleRunning ] [ written ]
-                    |> appliedTo2
+                    |> apply
                         [ Main.RemovePressed "s1"
                         , Main.RemoveConfirmed "s1"
-                        , Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+                        , TestPage.replyRefused "page-1:1" "unknown session s1"
                         ]
                     |> Expect.all
                         [ idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent: unknown session s1" ]
@@ -3765,7 +3590,7 @@ idleRemoved =
                     test row.name <|
                         \_ ->
                             idleYes
-                                |> appliedTo2 (Main.ChangeReplied "page-1:1" (Sync.Refused "disk full") :: row.boards)
+                                |> apply (TestPage.replyRefused "page-1:1" "disk full" :: row.boards)
                                 |> row.expect
                 )
                 [ { name = "stays over a newer board that still has the session idle"
@@ -3800,11 +3625,11 @@ idleRemoved =
 
                 refused : Main.Msg
                 refused =
-                    Main.ChangeReplied "page-1:1" (Sync.Refused "disk full")
+                    TestPage.replyRefused "page-1:1" "disk full"
 
                 removedOnStack : Main.Model
                 removedOnStack =
-                    appliedTo2
+                    apply
                         [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
                         , Main.ReplyTimed (Time.millisToPosix 1798207140000)
                         , Main.RemovePressed "s1"
@@ -3812,7 +3637,7 @@ idleRemoved =
                         , refused
                         , Main.TabOpened "work"
                         ]
-                        model
+                        TestPage.fresh
 
                 markedAndCounted : Main.Model -> Expect.Expectation
                 markedAndCounted =
@@ -3831,16 +3656,16 @@ idleRemoved =
                     test row.name <|
                         \_ ->
                             row.from
-                                |> appliedTo2 row.boards
+                                |> apply row.boards
                                 |> row.expect
                 )
                 [ { name = "pressed on Work, the line is drawn as the board has it at the new ask"
-                  , from = appliedTo2 [ refused ] idleYes
+                  , from = apply [ refused ] idleYes
                   , boards = asks
                   , expect = Expect.all [ statusReads "idle" False, nothingAbout ]
                   }
                 , { name = "pressed on Work, the session is marked and counted when it idles after the new ask"
-                  , from = appliedTo2 [ refused ] idleYes
+                  , from = apply [ refused ] idleYes
                   , boards = idlesAgain
                   , expect = markedAndCounted
                   }
@@ -3856,15 +3681,15 @@ idleRemoved =
                 let
                     held : List Encode.Value
                     held =
-                        List.foldl Fixtures.storageWrite
+                        List.foldl TestPage.storageWrite
                             []
                             (Main.unsentWritesFor idleAsked (Main.RemoveConfirmed "s1")
-                                ++ Main.unsentWritesFor idleYes (Main.ChangeReplied "page-1:1" (Sync.Refused "disk full"))
+                                ++ Main.unsentWritesFor idleYes (TestPage.replyRefused "page-1:1" "disk full")
                             )
                 in
-                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+                Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
                     |> Tuple.first
-                    |> appliedTo2 [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ]
+                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ]
                     |> Expect.all
                         [ statusReads "idle since 10:42" True
                         , idleAbout >> Query.hasNot [ dataPart "removed" ]
@@ -3878,7 +3703,7 @@ idleRemoved =
                         { idleRunning | session = "s2", formerly = [ "s1" ] }
                 in
                 idleYes
-                    |> appliedTo2
+                    |> apply
                         [ idleBoard 2 [ { cleared | status = "busy" } ] [] []
                         , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2" } ] []
                         ]
@@ -3896,7 +3721,7 @@ idleRemoved =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            appliedTo2
+                            apply
                                 (idleBoard 1 [] [ row.session ] [ Fixtures.unitIn "docket" "s1" "dk-1" ]
                                     :: idleBoard 2 [] [ row.session ] []
                                     :: row.presses
@@ -3904,7 +3729,7 @@ idleRemoved =
                                 onWork
                                 |> decodedFrom
                                 |> Expect.all
-                                    [ pageOf >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "docket" ]
+                                    [ viewing >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "docket" ]
                                     , idleAbout >> Query.has [ dataPart row.shows ]
                                     ]
                 )
@@ -3916,7 +3741,7 @@ idleRemoved =
         , test "a removed session that comes to wait in its terminal keeps its mark and is counted as blocked" <|
             \_ ->
                 idleYes
-                    |> appliedTo2 [ idleBoard 2 [ { idleRunning | status = "waiting", waitingFor = "permission prompt" } ] [ idleFlagged ] [] ]
+                    |> apply [ idleBoard 2 [ { idleRunning | status = "waiting", waitingFor = "permission prompt" } ] [ idleFlagged ] [] ]
                     |> Expect.all
                         [ statusReads "waiting: permission prompt" True
                         , idleAbout >> Query.has [ dataPart "removed" ]
@@ -3928,11 +3753,11 @@ idleRemoved =
                 let
                     held : List Encode.Value
                     held =
-                        List.foldl Fixtures.storageWrite [] (Main.unsentWritesFor idleAsked (Main.RemoveConfirmed "s1"))
+                        List.foldl TestPage.storageWrite [] (Main.unsentWritesFor idleAsked (Main.RemoveConfirmed "s1"))
                 in
-                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+                Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
                     |> Tuple.first
-                    |> appliedTo2 [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [] ]
+                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [] ]
                     |> idleAbout
                     |> Query.find [ dataPart "removed" ]
                     |> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ]
@@ -3942,7 +3767,7 @@ idleRemoved =
                     removed : Main.Model
                     removed =
                         idleStart
-                            |> appliedTo2
+                            |> apply
                                 [ Main.MessagePressed "s1" "shop"
                                 , Main.MessageTyped "s1" "go on"
                                 , Main.RemovePressed "s1"
@@ -3951,28 +3776,28 @@ idleRemoved =
 
                     boxHeld : Main.Model -> Expect.Expectation
                     boxHeld =
-                        pageOf >> Query.find [ id "message-box-s1" ] >> Query.has [ attribute (Html.Attributes.value "go on") ]
+                        viewing >> Query.find [ id "message-box-s1" ] >> Query.has [ attribute (Html.Attributes.value "go on") ]
                 in
                 removed
                     |> Expect.all
                         [ boxHeld
                         , idleAbout >> Query.has [ dataPart "removed" ]
-                        , appliedTo2 [ idleLanded, idleBoard 3 [] [] [] ] >> boxHeld
+                        , apply [ idleLanded, idleBoard 3 [] [] [] ] >> boxHeld
                         ]
         , describe "a remove pressed on a stack takes the mark, the messages and Remove off the Work tab and adds no Removed line"
             (List.map
                 (\row ->
                     test row.name <|
                         \_ ->
-                            model
-                                |> appliedTo2
+                            TestPage.fresh
+                                |> apply
                                     [ idleBoard 1 row.running [ idleWithThread ] []
                                     , Main.RemovePressed "s1"
                                     , Main.RemoveConfirmed "s1"
                                     , Main.TabOpened "work"
                                     ]
-                                |> appliedTo2 row.boards
-                                |> pageOf
+                                |> apply row.boards
+                                |> viewing
                                 |> Expect.all
                                     [ Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal row.lines)
                                     , Query.hasNot [ dataPart "removed" ]
@@ -4009,26 +3834,26 @@ refusedThenCleared =
 
         goesOn : List Main.Msg
         goesOn =
-            [ Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+            [ TestPage.replyRefused "page-1:1" "unknown session s1"
             , idleBoard 2 [ { cleared | status = "busy" } ] [] []
             , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2" } ] []
             ]
 
         fromWork : Main.Model
         fromWork =
-            appliedTo2 goesOn idleYes
+            apply goesOn idleYes
 
         fromStack : Main.Model
         fromStack =
-            appliedTo2
+            apply
                 [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
                 , Main.ReplyTimed (Time.millisToPosix 1798207140000)
                 , Main.RemovePressed "s1"
                 , Main.RemoveConfirmed "s1"
                 , Main.TabOpened "work"
                 ]
-                model
-                |> appliedTo2 goesOn
+                TestPage.fresh
+                |> apply goesOn
     in
     describe "a refused remove of the former id does not hide the session that goes on through /clear and goes idle"
         (List.map
@@ -4062,13 +3887,13 @@ refusedThenCleared =
             , { name = "pressed on a stack: marked and counted, with no Removed line"
               , from = fromStack
               , first = Empty
-              , removedLine = pageOf >> Query.hasNot [ dataPart "removed" ]
+              , removedLine = viewing >> Query.hasNot [ dataPart "removed" ]
               }
             ]
             ++ [ test "Remove and Yes on the new id shows Removed with Not sent yet in place of the old refusal, the mark, the messages and Remove" <|
                     \_ ->
                         fromWork
-                            |> appliedTo2 [ Main.RemovePressed "s2", Main.RemoveConfirmed "s2" ]
+                            |> apply [ Main.RemovePressed "s2", Main.RemoveConfirmed "s2" ]
                             |> Expect.all
                                 [ statusReads "idle" False
                                 , idleAbout >> childrenAre [ Holds (dataPart "removed"), Empty, Empty, Empty, Empty, Empty ]
@@ -4080,16 +3905,16 @@ refusedThenCleared =
                , test "Remove and Yes on the new id, once docket takes it and a board passes it, leave no Removed line, the old refusal gone too" <|
                     \_ ->
                         fromWork
-                            |> appliedTo2
+                            |> apply
                                 [ Main.RemovePressed "s2"
                                 , Main.RemoveConfirmed "s2"
-                                , Main.ChangeReplied "page-1:2" (Sync.Landed 4)
+                                , TestPage.replyLanded "page-1:2" 4
                                 , idleBoard 5 [ cleared ] [] []
                                 ]
                             |> Expect.all
                                 [ statusReads "idle" False
-                                , pageOf >> Query.hasNot [ dataPart "removed" ]
-                                , pageOf >> Query.hasNot [ text "Not sent: unknown session s1" ]
+                                , viewing >> Query.hasNot [ dataPart "removed" ]
+                                , viewing >> Query.hasNot [ text "Not sent: unknown session s1" ]
                                 ]
                ]
         )
@@ -4101,7 +3926,7 @@ idleQuestion =
         [ test "stays over a board that still has the session idle" <|
             \_ ->
                 idleAsked
-                    |> appliedTo2 [ idleBoard 2 [ idleRunning ] [ idleFlagged ] [] ]
+                    |> apply [ idleBoard 2 [ idleRunning ] [ idleFlagged ] [] ]
                     |> idleAbout
                     |> Query.has [ dataPart "remove-question" ]
         , describe "goes on No or Escape, with Remove back and nothing removed"
@@ -4110,7 +3935,7 @@ idleQuestion =
                     test name <|
                         \_ ->
                             idleAsked
-                                |> appliedTo2 [ msg ]
+                                |> apply [ msg ]
                                 |> idleAbout
                                 |> Expect.all
                                     [ Query.has [ dataPart "remove" ]
@@ -4126,7 +3951,7 @@ idleQuestion =
                     test row.name <|
                         \_ ->
                             idleWith row.running [ row.asked ]
-                                |> appliedTo2 (Main.RemovePressed "s1" :: row.boards)
+                                |> apply (Main.RemovePressed "s1" :: row.boards)
                                 |> idleAbout
                                 |> Query.find [ dataPart "remove-question" ]
                                 |> Query.has [ exactText "Remove Fix fonts from the docket?" ]
@@ -4162,7 +3987,7 @@ idleQuestion =
                     test ("on its Work line, " ++ row.name) <|
                         \_ ->
                             onWork
-                                |> appliedTo2
+                                |> apply
                                     [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
                                     , Main.RemovePressed "s1"
                                     , idleBoard 2 row.running [ row.then_ ] []
@@ -4178,12 +4003,12 @@ idleQuestion =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            appliedTo2
+                            apply
                                 [ idleBoard 1 [ { idleRunning | status = "busy" } ] [ busyWithThread ] []
                                 , Main.RemovePressed "s1"
                                 , idleBoard 2 row.running [ row.then_ ] []
                                 ]
-                                model
+                                TestPage.fresh
                                 |> askedOn "stack"
                 )
                 [ { name = "its process gone", running = [], then_ = busyWithThread }
@@ -4196,7 +4021,7 @@ idleQuestion =
                     test ("on its Work line, " ++ row.name) <|
                         \_ ->
                             onWork
-                                |> appliedTo2
+                                |> apply
                                     [ idleBoard 1 [ idleRunning ] [ row.asked ] []
                                     , Main.RemovePressed "s1"
                                     , idleBoard 2 row.running [ row.then_ ] []
@@ -4216,9 +4041,9 @@ idleQuestion =
         , test "asked while idle and saved with the page, goes on the restored page when the mark goes" <|
             \_ ->
                 idleWith [ idleRunning ] [ idleRestartFailed ]
-                    |> appliedTo2 [ Main.RemovePressed "s1" ]
+                    |> apply [ Main.RemovePressed "s1" ]
                     |> decodedFrom
-                    |> appliedTo2 [ idleBoard 2 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
+                    |> apply [ idleBoard 2 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
                     |> idleAbout
                     |> Expect.all
                         [ Query.has [ dataPart "remove" ]
@@ -4233,14 +4058,14 @@ idleQuestion =
                                 restored : Main.Model
                                 restored =
                                     idleWith [ idleRunning ] [ idleRestartFailed ]
-                                        |> appliedTo2 [ Main.RemovePressed "s1" ]
+                                        |> apply [ Main.RemovePressed "s1" ]
                                         |> decodedWithHowAsked row.saved
-                                        |> appliedTo2 [ idleBoard 2 [ idleRunning ] [ idleRestartFailed ] [] ]
+                                        |> apply [ idleBoard 2 [ idleRunning ] [ idleRestartFailed ] [] ]
                             in
                             restored
                                 |> Expect.all
                                     [ askedOn "work-session"
-                                    , appliedTo2 [ idleBoard 3 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
+                                    , apply [ idleBoard 3 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
                                         >> idleAbout
                                         >> Expect.all
                                             [ Query.has [ dataPart "remove" ]
@@ -4261,13 +4086,13 @@ idleQuestion =
 
                     restored : Main.Model
                     restored =
-                        appliedTo2 [ busy, Main.RemovePressed "s1" ] model
+                        apply [ busy, Main.RemovePressed "s1" ] TestPage.fresh
                             |> decodedWithHowAsked []
                 in
                 restored
                     |> Expect.all
                         [ askedOn "stack"
-                        , appliedTo2 [ busy ] >> askedOn "stack"
+                        , apply [ busy ] >> askedOn "stack"
                         ]
         , describe "asked for a landing note, goes with the offer, and is not asked when Remove is offered again"
             (List.map
@@ -4275,7 +4100,7 @@ idleQuestion =
                     test row.name <|
                         \_ ->
                             idleWith [ idleRunning ] [ landingAsked ]
-                                |> appliedTo2
+                                |> apply
                                     [ Main.RemovePressed "s1"
                                     , idleBoard 2 [ idleRunning ] [ row.then_ ] []
                                     , idleBoard 3 [ idleRunning ] [ landingAsked ] []
@@ -4296,7 +4121,7 @@ idleQuestion =
                     test row.name <|
                         \_ ->
                             idleAsked
-                                |> appliedTo2 [ idleBoard 2 row.running row.sessions [], idleBoard 3 [ idleRunning ] [ idleFlagged ] [] ]
+                                |> apply [ idleBoard 2 row.running row.sessions [], idleBoard 3 [ idleRunning ] [ idleFlagged ] [] ]
                                 |> idleAbout
                                 |> Expect.all
                                     [ Query.has [ dataPart "remove" ]
@@ -4320,14 +4145,14 @@ decodedWithHowAsked saved m =
         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
         |> Result.map (List.filter (\( name, _ ) -> name /= "removingAsked") >> (\kept -> Encode.object (kept ++ saved)))
         |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-        |> Result.withDefault model
+        |> Result.withDefault TestPage.fresh
 
 
 {-| The work line or stack of the one session asks about removing it.
 -}
 askedOn : String -> Main.Model -> Expect.Expectation
 askedOn piece =
-    pageOf
+    viewing
         >> Query.find [ dataPiece piece ]
         >> Query.find [ dataPart "remove-question" ]
         >> Query.has [ exactText "Remove Fix fonts from the docket?" ]
@@ -4403,12 +4228,12 @@ landedClosable =
 
 idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Main.Msg
 idleBoard seq running sessions units =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, running = running, units = units, sessions = sessions })
+    TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
 idleWith : List Board.Running -> List Board.Session -> Main.Model
 idleWith running sessions =
-    appliedTo2 [ idleBoard 1 running sessions [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ] onWork
+    apply [ idleBoard 1 running sessions [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ] onWork
 
 
 idleStart : Main.Model
@@ -4420,27 +4245,27 @@ idleStart =
 -}
 idleInTwo : Main.Model
 idleInTwo =
-    appliedTo2 [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] ] onWork
+    apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] ] onWork
 
 
 idleAsked : Main.Model
 idleAsked =
-    appliedTo2 [ Main.RemovePressed "s1" ] idleStart
+    apply [ Main.RemovePressed "s1" ] idleStart
 
 
 idleYes : Main.Model
 idleYes =
-    appliedTo2 [ Main.RemoveConfirmed "s1" ] idleAsked
+    apply [ Main.RemoveConfirmed "s1" ] idleAsked
 
 
 idleLanded : Main.Msg
 idleLanded =
-    Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+    TestPage.replyLanded "page-1:1" 2
 
 
 idleWorkLine : Main.Model -> Query.Single Main.Msg
 idleWorkLine =
-    pageOf >> Query.find [ dataPiece "work-session" ]
+    viewing >> Query.find [ dataPiece "work-session" ]
 
 
 idleAbout : Main.Model -> Query.Single Main.Msg
@@ -4452,7 +4277,7 @@ idleAbout =
 -}
 eachAbout : Int -> (Query.Single Main.Msg -> Expect.Expectation) -> Main.Model -> Expect.Expectation
 eachAbout count want =
-    pageOf
+    viewing
         >> Query.findAll [ dataPart "about" ]
         >> Expect.all
             (Query.count (Expect.equal count)
@@ -4483,7 +4308,7 @@ markedAs marked =
 
 headersMarked : List String -> Main.Model -> Expect.Expectation
 headersMarked want =
-    pageOf
+    viewing
         >> Query.findAll [ dataPart "header" ]
         >> Expect.all
             (Query.count (Expect.equal (List.length want))
@@ -4495,7 +4320,7 @@ headersMarked want =
 
 workTabReads : String -> Main.Model -> Expect.Expectation
 workTabReads words =
-    pageOf
+    viewing
         >> Query.find [ dataPiece "tabs" ]
         >> Query.find [ attribute (Html.Attributes.href "/work") ]
         >> Query.has [ exactText words ]

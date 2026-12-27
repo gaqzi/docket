@@ -8,16 +8,16 @@ for as long as the stack stands.
 import Board exposing (Status(..))
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
-import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector)
+import Test.Html.Selector as Selector
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, openAttribute)
 import Time
 
 
@@ -229,7 +229,7 @@ staying =
                             |> isOpen
             )
             [ ( "over a changes reply with the session still busy", [ changed 2 [ prompted twoParagraphs ] ] )
-            , ( "over a whole board", [ Main.BoardLoaded Nothing (Ok (boardOf 2 [ prompted twoParagraphs ])) ] )
+            , ( "over a whole board", [ TestPage.boardLoaded (boardOf 2 [ prompted twoParagraphs ]) ] )
             , ( "when the session goes idle", [ changed 2 [ idle (prompted twoParagraphs) ] ] )
             , ( "when the session goes idle and busy again", [ changed 2 [ idle (prompted twoParagraphs) ], changed 3 [ prompted twoParagraphs ] ] )
             , ( "when the session starts waiting and goes on", [ changed 2 [ waiting (prompted twoParagraphs) ], changed 3 [ prompted twoParagraphs ] ] )
@@ -258,7 +258,7 @@ forgotten =
             [ ( "after its last thread was sent", [ changed 2 [ withCards [ card Sent "c1" ] (prompted twoParagraphs) ] ] )
             , ( "after its last thread was withdrawn", [ changed 2 [ withCards [ card Withdrawn "c1" ] (prompted twoParagraphs) ] ] )
             , ( "after the session was removed", [ changed 2 [ removed (prompted twoParagraphs) ] ] )
-            , ( "after a whole board without the session", [ Main.BoardLoaded Nothing (Ok (boardOf 2 [])) ] )
+            , ( "after a whole board without the session", [ TestPage.boardLoaded (boardOf 2 []) ] )
             ]
             ++ [ test "after the owner's Send took its last thread, before the next board" <|
                     \_ ->
@@ -277,7 +277,7 @@ forgotten =
                                 (\send ->
                                     apply
                                         [ send
-                                        , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                                        , TestPage.replyLanded "page-1:1" 2
                                         , changed 2 [ withCards [ card Sent "c1", card Open "c2" ] (prompted twoParagraphs) ]
                                         ]
                                         opened_
@@ -303,7 +303,7 @@ forgotten =
                                 (\yes ->
                                     apply
                                         [ yes
-                                        , Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+                                        , TestPage.replyRefused "page-1:1" "unknown session s1"
                                         , changed 2 [ prompted twoParagraphs ]
                                         ]
                                         asked
@@ -348,11 +348,11 @@ others =
                     |> Expect.all
                         [ firstPrompt "s1" >> isOpen
                         , apply [ Main.TabOpened "work" ]
-                            >> view
+                            >> viewing
                             >> Query.find [ dataPart "last-prompt" ]
                             >> isClosed
                         , apply [ Main.TabOpened "work" ]
-                            >> view
+                            >> viewing
                             >> Query.find [ dataPart "last-response" ]
                             >> isClosed
                         ]
@@ -372,11 +372,11 @@ others =
                             >> Expect.all
                                 [ firstPrompt "s1" >> isClosed
                                 , apply [ Main.TabOpened "work" ]
-                                    >> view
+                                    >> viewing
                                     >> Query.find [ dataPart "last-prompt" ]
                                     >> isOpen
                                 , apply [ Main.TabOpened "work" ]
-                                    >> view
+                                    >> viewing
                                     >> Query.find [ dataPart "last-response" ]
                                     >> isOpen
                                 ]
@@ -396,17 +396,12 @@ reloading =
             case toggle True "s1" model of
                 Ok msg ->
                     Main.init
-                        { page = "page-2"
-                        , pageBuild = "build-1"
-                        , pageCommit = "abc123"
-                        , report = Nothing
-                        , view = "board"
-                        , unsent = Just (Encode.encode 0 (Encode.list identity (List.foldl Fixtures.storageWrite [] (Main.unsentWritesFor model msg))))
-                        , touch = False
-                        , connection = Fixtures.connection
+                        { flags
+                            | page = "page-2"
+                            , unsent = Just (Encode.encode 0 (Encode.list identity (List.foldl TestPage.storageWrite [] (Main.unsentWritesFor model msg))))
                         }
                         |> Tuple.first
-                        |> apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 [ prompted twoParagraphs ])) ]
+                        |> apply [ TestPage.boardLoaded (boardOf 1 [ prompted twoParagraphs ]) ]
                         |> firstPrompt "s1"
                         |> isClosed
 
@@ -530,7 +525,7 @@ boardOf seq sessions =
 
 changed : Int -> List Board.Session -> Main.Msg
 changed seq sessions =
-    Main.BoardChanged Nothing (boardOf seq sessions)
+    TestPage.boardChanged (boardOf seq sessions)
 
 
 
@@ -541,25 +536,15 @@ loaded : List Board.Session -> Main.Model
 loaded sessions =
     apply
         [ Main.ClockRead 0
-        , Main.BoardLoaded Nothing (Ok (boardOf 1 sessions))
+        , TestPage.boardLoaded (boardOf 1 sessions)
         , Main.ReplyTimed (Time.millisToPosix 1798207140000)
         ]
-        Fixtures.fresh
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-view : Main.Model -> Query.Single Main.Msg
-view =
-    Main.view >> Query.fromHtml
+        TestPage.fresh
 
 
 stack : String -> Main.Model -> Query.Single Main.Msg
 stack session =
-    view >> Query.find [ Selector.id ("stack-" ++ session) ]
+    viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
 {-| What s1's stack says of its start.
@@ -610,13 +595,3 @@ isClosed =
         [ Query.findAll [ Selector.tag "details" ] >> Query.count (Expect.equal 1)
         , Query.findAll [ openAttribute ] >> Query.count (Expect.equal 0)
         ]
-
-
-openAttribute : Selector
-openAttribute =
-    Selector.attribute (Html.Attributes.attribute "open" "")
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)

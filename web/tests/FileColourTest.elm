@@ -15,6 +15,8 @@ import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag)
+import TestPage exposing (update, viewing)
+import TestQuery exposing (dataPart)
 
 
 suite : Test
@@ -84,12 +86,12 @@ panelSuite =
                 panel Nothing (FileColoured source sourceTokens)
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-state" "shown") ]
-                        , Query.find [ part "text" ] >> Query.has [ class "file-text-coloured" ]
+                        , Query.find [ dataPart "text" ] >> Query.has [ class "file-text-coloured" ]
                         ]
         , test "the text block of a plain file is not marked as coloured" <|
             \_ ->
                 panel Nothing (FileShown source)
-                    |> Query.find [ part "text" ]
+                    |> Query.find [ dataPart "text" ]
                     |> Query.hasNot [ class "file-text-coloured" ]
         , describe "each line holds its part of the tokens, and the lines together the file's text"
             (List.map
@@ -97,7 +99,7 @@ panelSuite =
                     test row.name <|
                         \_ ->
                             panel Nothing (FileColoured row.text row.tokens)
-                                |> Query.findAll [ part "line" ]
+                                |> Query.findAll [ dataPart "line" ]
                                 |> holdsLines row.lines
                 )
                 [ { name = "a final break, a blank line and a block comment over two lines"
@@ -146,7 +148,7 @@ panelSuite =
         , test "the lines are numbered and named as a plain file's are" <|
             \_ ->
                 panel Nothing (FileColoured source sourceTokens)
-                    |> Query.findAll [ part "line" ]
+                    |> Query.findAll [ dataPart "line" ]
                     |> Expect.all
                         [ Query.index 0 >> Query.has [ lineNo 1, id "file-line-1" ]
                         , Query.index 1 >> Query.has [ lineNo 2, id "file-line-2" ]
@@ -196,12 +198,11 @@ reports =
                 Main.encodeModel (loaded (FileColoured source sourceTokens))
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map
-                        (Main.view
-                            >> Query.fromHtml
-                            >> Query.find [ part "text" ]
+                        (viewing
+                            >> Query.find [ dataPart "text" ]
                             >> Expect.all
                                 [ Query.hasNot [ class "file-text-coloured" ]
-                                , Query.findAll [ part "line" ]
+                                , Query.findAll [ dataPart "line" ]
                                     >> holdsLines
                                         [ [ Bare "package cart\n" ]
                                         , [ Bare "\n" ]
@@ -223,7 +224,7 @@ reports =
                         [ Encode.encode 0
                             >> Expect.equal (Encode.encode 0 (onBacklog (FileShown source)))
                         , Decode.decodeValue Main.modelDecoder
-                            >> Result.map (Main.view >> Query.fromHtml >> Query.has [ part "text" ])
+                            >> Result.map (viewing >> Query.has [ dataPart "text" ])
                             >> Result.withDefault (Expect.fail "the model did not decode")
                         ]
         ]
@@ -313,15 +314,10 @@ arrival content =
 
 loaded : FileContent -> Main.Model
 loaded content =
-    Fixtures.fresh
-        |> update (Main.BoardLoaded Nothing (Ok board))
+    TestPage.fresh
+        |> update (TestPage.boardLoaded board)
         |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
         |> update (arrival content)
-
-
-update : Main.Msg -> Main.Model -> Main.Model
-update msg model =
-    Main.update msg model |> Tuple.first
 
 
 board : Board.Board
@@ -339,8 +335,3 @@ metadata =
 lineNo : Int -> Test.Html.Selector.Selector
 lineNo n =
     attribute (Html.Attributes.attribute "data-line" (String.fromInt n))
-
-
-part : String -> Test.Html.Selector.Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

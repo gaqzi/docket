@@ -14,6 +14,8 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, id, tag, text)
+import TestPage exposing (flags, update, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataPlace)
 
 
 suite : Test
@@ -49,7 +51,7 @@ sessionNames =
                             listing [ row.bead ]
                                 |> update (boardRead 1 [ cartDispatch ] row.units)
                                 |> viewing
-                                |> Query.find [ part row.line ]
+                                |> Query.find [ dataPart row.line ]
                                 |> followsTitle row.want
                 )
                 [ { name = "a bead's row, between its status and its priority", bead = inProgress (item "al-1" 1), units = [ cartUnit "al-1" ], line = "bead", want = [ Progress, SessionButton "Cart dispatch", Priority ] }
@@ -70,7 +72,7 @@ sessionNames =
 
                     line : List Follower -> Main.Model -> Expect.Expectation
                     line want =
-                        viewing >> Query.find [ part "bead" ] >> followsTitle want
+                        viewing >> Query.find [ dataPart "bead" ] >> followsTitle want
                 in
                 listing [ inProgress (item "al-1" 1) ]
                     |> reads 1 []
@@ -91,7 +93,7 @@ sessionPresses =
                 listing [ inProgress (item "al-1" 1) ]
                     |> update (boardRead 1 [ { cartDispatch | formerly = [ "S0" ] } ] [ Fixtures.unitIn "alpha" "S0" "al-1" ])
                     |> viewing
-                    |> Query.find [ tag "button", part "session" ]
+                    |> Query.find [ tag "button", dataPart "session" ]
                     |> Event.simulate Event.click
                     |> Expect.all
                         [ Event.expect (Main.WorkSessionPressed "alpha" "S1")
@@ -117,7 +119,7 @@ sessionPresses =
 
 boardRead : Int -> List Board.Running -> List Board.Unit -> Main.Msg
 boardRead seq running units =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, running = running, units = units })
+    TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units }
 
 
 cartDispatch : Board.Running
@@ -256,7 +258,7 @@ searching =
                     |> Expect.all
                         [ Query.has [ containing [ exactText "No bead has labels matching “nosuch”" ] ]
                         , projectsRead [ ( "alpha", "beads not listed" ) ]
-                        , Query.find [ part "failure" ] >> Query.has [ exactText "bd could not list the beads: Error: database is locked" ]
+                        , Query.find [ dataPart "failure" ] >> Query.has [ exactText "bd could not list the beads: Error: database is locked" ]
                         , Query.find [ tag "input", findField ] >> Query.has [ attribute (Html.Attributes.value "  nosuch ") ]
                         ]
         , test "when nothing matches in readable projects the tab says so, the field as typed and no project drawn" <|
@@ -312,7 +314,7 @@ searching =
                         [ viewing >> Query.find [ id "start-selected" ] >> Query.has [ exactText "Start work on selected (1)" ]
                         , update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
                             >> viewing
-                            >> Query.find [ part "bead", containing [ exactText "al-3" ] ]
+                            >> Query.find [ dataPart "bead", containing [ exactText "al-3" ] ]
                             >> Query.has [ tag "input", attribute (Html.Attributes.checked True) ]
                         ]
         , test "a bead shown for a match under it can be ticked" <|
@@ -328,7 +330,7 @@ searching =
                 searchable
                     |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> viewing
-                    |> Query.find [ part "heading", containing [ exactText "al-1" ] ]
+                    |> Query.find [ dataPart "heading", containing [ exactText "al-1" ] ]
                     |> Query.find [ tag "input" ]
                     |> Query.has [ attribute (Html.Attributes.disabled False) ]
         , describe "a press on the heading of a bead shown for a match under it opens, ticks or focuses it"
@@ -339,12 +341,12 @@ searching =
                             searchable
                                 |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                                 |> viewing
-                                |> Query.find [ part "heading", containing [ exactText "al-1" ] ]
+                                |> Query.find [ dataPart "heading", containing [ exactText "al-1" ] ]
                                 |> row.pressed
                                 |> Event.simulate Event.click
                                 |> Event.expect row.want
                 )
-                [ { name = "its id link opens the bead with its project", pressed = Query.find [ tag "a", part "bead-link" ], want = Main.BeadOpened "al-1" "/w/alpha" }
+                [ { name = "its id link opens the bead with its project", pressed = Query.find [ tag "a", dataPart "bead-link" ], want = Main.BeadOpened "al-1" "/w/alpha" }
                 , { name = "its checkbox ticks the bead", pressed = Query.find [ tag "input" ], want = Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }) }
                 , { name = "the line itself focuses the bead", pressed = identity, want = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }) }
                 ]
@@ -356,8 +358,8 @@ searching =
                         \_ ->
                             List.foldl pressKey (update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words)) searchable) row.keys
                                 |> viewing
-                                |> Query.find [ place "focused" ]
-                                |> Query.find [ part "id" ]
+                                |> Query.find [ dataPlace "focused" ]
+                                |> Query.find [ dataPart "id" ]
                                 |> Query.has [ exactText row.focused ]
                 )
                 [ { name = "j stops at the last match, short of a project left out", words = "triage", keys = [ "j", "j", "j", "j" ], focused = "al-2" }
@@ -378,11 +380,11 @@ searching =
                                 |> Query.findAll [ row.shown ]
                                 |> Query.count (Expect.equal row.want)
                 )
-                [ { name = "a hidden bead loses the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-3" }), shown = place "focused", want = 0 }
-                , { name = "a match keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = place "focused", want = 1 }
-                , { name = "a bead above a match keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = place "focused", want = 1 }
-                , { name = "the choices of a hidden bead close", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-3" }), shown = part "choices", want = 0 }
-                , { name = "the choices of a match stay open", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = part "choices", want = 1 }
+                [ { name = "a hidden bead loses the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-3" }), shown = dataPlace "focused", want = 0 }
+                , { name = "a match keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = dataPlace "focused", want = 1 }
+                , { name = "a bead above a match keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 1 }
+                , { name = "the choices of a hidden bead close", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-3" }), shown = dataPart "choices", want = 0 }
+                , { name = "the choices of a match stay open", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = dataPart "choices", want = 1 }
                 ]
             )
         , test "typing sends nothing, with the choices open on a bead it hides" <|
@@ -405,9 +407,9 @@ searching =
                                 |> Query.findAll [ row.shown ]
                                 |> Query.count (Expect.equal row.want)
                 )
-                [ { name = "the focused bead that stopped matching loses the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = place "focused", want = 0 }
-                , { name = "the open choices of a bead that stopped matching close", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = part "choices", want = 0 }
-                , { name = "a bead still listed keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = place "focused", want = 1 }
+                [ { name = "the focused bead that stopped matching loses the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = dataPlace "focused", want = 0 }
+                , { name = "the open choices of a bead that stopped matching close", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = dataPart "choices", want = 0 }
+                , { name = "a bead still listed keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 1 }
                 ]
             )
         , test "with the field empty, a focused bead that a read no longer lists stays unfocused when it is listed again" <|
@@ -417,7 +419,7 @@ searching =
                     |> update (backlogOf [ { searchAlpha | beads = List.filter (\bead -> bead.id /= "al-3") searchBeads }, searchBeta ])
                     |> update (backlogOf searchProjects)
                     |> viewing
-                    |> Query.findAll [ place "focused" ]
+                    |> Query.findAll [ dataPlace "focused" ]
                     |> Query.count (Expect.equal 0)
         ]
 
@@ -442,7 +444,7 @@ searchState =
                 listingProjects [ alphaProject ]
                     |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "nosuch"))
                     |> viewing
-                    |> Query.find [ piece "tabs" ]
+                    |> Query.find [ dataPiece "tabs" ]
                     |> Query.has [ containing [ exactText "Backlog (1 ready)" ] ]
         , test "a report's history records them" <|
             \_ ->
@@ -560,7 +562,7 @@ idsRead ids page =
     let
         drawn : Query.Multiple msg
         drawn =
-            Query.findAll [ part "id" ] page
+            Query.findAll [ dataPart "id" ] page
     in
     Expect.all
         ((\_ -> drawn |> Query.count (Expect.equal (List.length ids)))
@@ -586,8 +588,8 @@ markedAbove lines page =
                     marked
                         |> Query.index index
                         |> Expect.all
-                            [ Query.has [ part line ]
-                            , Query.find [ part "id" ] >> Query.has [ exactText beadId ]
+                            [ Query.has [ dataPart line ]
+                            , Query.find [ dataPart "id" ] >> Query.has [ exactText beadId ]
                             ]
                 )
                 lines
@@ -602,7 +604,7 @@ projectsRead projects page =
     let
         drawn : Query.Multiple msg
         drawn =
-            Query.findAll [ piece "backlog-project" ] page
+            Query.findAll [ dataPiece "backlog-project" ] page
     in
     Expect.all
         ((\_ -> drawn |> Query.count (Expect.equal (List.length projects)))
@@ -611,8 +613,8 @@ projectsRead projects page =
                     drawn
                         |> Query.index index
                         |> Expect.all
-                            [ Query.find [ part "name" ] >> Query.has [ exactText name ]
-                            , Query.find [ part "count" ] >> Query.has [ exactText count ]
+                            [ Query.find [ dataPart "name" ] >> Query.has [ exactText name ]
+                            , Query.find [ dataPart "count" ] >> Query.has [ exactText count ]
                             ]
                 )
                 projects
@@ -713,16 +715,16 @@ drawing =
         [ test "each project has a section headed by its name, in the order given" <|
             \_ ->
                 viewing loaded
-                    |> Query.findAll [ tag "section", piece "backlog-project" ]
+                    |> Query.findAll [ tag "section", dataPiece "backlog-project" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
-                        , Query.index 0 >> Query.find [ part "name" ] >> Query.has [ exactText "alpha" ]
-                        , Query.index 1 >> Query.find [ part "name" ] >> Query.has [ exactText "beta" ]
+                        , Query.index 0 >> Query.find [ dataPart "name" ] >> Query.has [ exactText "alpha" ]
+                        , Query.index 1 >> Query.find [ dataPart "name" ] >> Query.has [ exactText "beta" ]
                         ]
         , test "a bead's row shows its id, title, status and priority, and the rows keep the server's order" <|
             \_ ->
                 viewing loaded
-                    |> Query.findAll [ part "bead" ]
+                    |> Query.findAll [ dataPart "bead" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
                         , Query.index 0 >> rowReads "al-2" "Pick a font" "in_progress" "P2"
@@ -731,7 +733,7 @@ drawing =
         , test "a project with no beads says so" <|
             \_ ->
                 viewing loaded
-                    |> Query.findAll [ piece "backlog-project" ]
+                    |> Query.findAll [ dataPiece "backlog-project" ]
                     |> Expect.all
                         [ Query.index 1 >> Query.has [ containing [ exactText "No unclosed beads" ] ]
                         , Query.index 0 >> Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
@@ -739,7 +741,7 @@ drawing =
         , test "pressing a bead's id opens the bead with its project" <|
             \_ ->
                 viewing loaded
-                    |> Query.find [ tag "a", part "bead-link", containing [ exactText "al-1" ] ]
+                    |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-1" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "al-1" "/w/alpha")
         , test "a failed read keeps the backlog last shown" <|
@@ -747,14 +749,14 @@ drawing =
                 loaded
                     |> update (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server")))
                     |> viewing
-                    |> Query.findAll [ part "bead" ]
+                    |> Query.findAll [ dataPart "bead" ]
                     |> Query.count (Expect.equal 2)
         , test "a later read holding a new bead draws it" <|
             \_ ->
                 loaded
                     |> update grownRead
                     |> viewing
-                    |> Query.findAll [ part "bead" ]
+                    |> Query.findAll [ dataPart "bead" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 3)
                         , Query.index 2 >> rowReads "al-3" "Ship it" "open" "P3"
@@ -765,8 +767,8 @@ drawing =
                     |> update (Main.BeadOpened "al-1" "/w/alpha")
                     |> viewing
                     |> Expect.all
-                        [ Query.find [ piece "bead-panel" ] >> Query.find [ part "id" ] >> Query.has [ exactText "al-1" ]
-                        , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 2)
+                        [ Query.find [ dataPiece "bead-panel" ] >> Query.find [ dataPart "id" ] >> Query.has [ exactText "al-1" ]
+                        , Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 2)
                         ]
         ]
 
@@ -881,9 +883,9 @@ grouping =
                             listing row.beads
                                 |> viewing
                                 |> Expect.all
-                                    [ Query.find [ part "heading" ] >> markedReady row.heading
-                                    , Query.findAll [ part "bead" ] >> Query.index 0 >> markedReady row.first
-                                    , Query.findAll [ part "bead" ] >> Query.index 1 >> markedReady row.second
+                                    [ Query.find [ dataPart "heading" ] >> markedReady row.heading
+                                    , Query.findAll [ dataPart "bead" ] >> Query.index 0 >> markedReady row.first
+                                    , Query.findAll [ dataPart "bead" ] >> Query.index 1 >> markedReady row.second
                                     ]
                 )
                 [ { name = "is on a ready bead's row, and not on its epic or a bead that is not ready"
@@ -904,32 +906,32 @@ grouping =
             \_ ->
                 listing [ phoneApp ]
                     |> viewing
-                    |> Query.find [ part "group" ]
-                    |> Query.find [ part "heading" ]
+                    |> Query.find [ dataPart "group" ]
+                    |> Query.find [ dataPart "heading" ]
                     |> Expect.all
-                        [ Query.find [ part "id" ] >> Query.has [ exactText "al-e" ]
-                        , Query.find [ part "title" ] >> Query.has [ exactText "Phone app" ]
-                        , Query.find [ part "priority" ] >> Query.has [ exactText "P1" ]
+                        [ Query.find [ dataPart "id" ] >> Query.has [ exactText "al-e" ]
+                        , Query.find [ dataPart "title" ] >> Query.has [ exactText "Phone app" ]
+                        , Query.find [ dataPart "priority" ] >> Query.has [ exactText "P1" ]
                         ]
         , test "pressing the id in an epic's heading opens the epic with its project" <|
             \_ ->
                 listing [ phoneApp ]
                     |> viewing
-                    |> Query.find [ part "heading" ]
-                    |> Query.find [ tag "a", part "bead-link", containing [ exactText "al-e" ] ]
+                    |> Query.find [ dataPart "heading" ]
+                    |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-e" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "al-e" "/w/alpha")
         , test "a nested epic's heading shows what any epic's does, and no status" <|
             \_ ->
                 listing [ phoneApp, offline ]
                     |> viewing
-                    |> Query.find [ part "heading", containing [ exactText "al-e.2" ] ]
+                    |> Query.find [ dataPart "heading", containing [ exactText "al-e.2" ] ]
                     |> Expect.all
                         [ Query.has [ tag "input", attribute (Html.Attributes.type_ "checkbox") ]
-                        , Query.find [ part "type" ] >> isTypeMark "📦" "epic"
-                        , Query.find [ part "title" ] >> Query.has [ exactText "Offline" ]
-                        , Query.find [ part "priority" ] >> Query.has [ exactText "P2" ]
-                        , Query.findAll [ part "status" ] >> Query.count (Expect.equal 0)
+                        , Query.find [ dataPart "type" ] >> isTypeMark "📦" "epic"
+                        , Query.find [ dataPart "title" ] >> Query.has [ exactText "Offline" ]
+                        , Query.find [ dataPart "priority" ] >> Query.has [ exactText "P2" ]
+                        , Query.findAll [ dataPart "status" ] >> Query.count (Expect.equal 0)
                         ]
         ]
 
@@ -942,10 +944,10 @@ tree =
                 listing background
                     |> pressRow "al-2"
                     |> viewing
-                    |> Query.findAll [ place "focused" ]
+                    |> Query.findAll [ dataPlace "focused" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 1)
-                        , Query.index 0 >> Query.find [ part "id" ] >> Query.has [ exactText "al-2" ]
+                        , Query.index 0 >> Query.find [ dataPart "id" ] >> Query.has [ exactText "al-2" ]
                         ]
         , test "j goes down the tree as drawn: three times from al-6 reaches the nested epic al-4" <|
             \_ ->
@@ -955,8 +957,8 @@ tree =
                     |> pressJ
                     |> pressJ
                     |> viewing
-                    |> Query.find [ place "focused" ]
-                    |> Query.find [ part "id" ]
+                    |> Query.find [ dataPlace "focused" ]
+                    |> Query.find [ dataPart "id" ]
                     |> Query.has [ exactText "al-4" ]
         ]
 
@@ -971,13 +973,13 @@ typeMarks =
                         \_ ->
                             listing [ ofType row.kind ]
                                 |> viewing
-                                |> Query.find [ part row.line ]
+                                |> Query.find [ dataPart row.line ]
                                 |> Query.children []
                                 |> Expect.all
                                     [ Query.index 0 >> Query.has [ tag "input", attribute (Html.Attributes.type_ "checkbox") ]
                                     , Query.index 1 >> isTypeMark row.mark row.typeName
                                     , Query.index 1 >> drawnAsTag row.asTag
-                                    , Query.index 2 >> Query.has [ part "id" ]
+                                    , Query.index 2 >> Query.has [ dataPart "id" ]
                                     ]
                 )
                 [ { name = "an epic's heading starts with a package", kind = "epic", line = "heading", mark = "📦", typeName = "epic", asTag = False }
@@ -996,7 +998,7 @@ typeMarks =
             \_ ->
                 listing [ crash ]
                     |> viewing
-                    |> Query.find [ part "heading" ]
+                    |> Query.find [ dataPart "heading" ]
                     |> Query.findAll [ tag "span" ]
                     |> Query.count (Expect.equal 0)
         ]
@@ -1009,7 +1011,7 @@ folding =
             \_ ->
                 viewing foldable
                     |> inSection 0
-                    |> Query.find [ tag "button", part "header" ]
+                    |> Query.find [ tag "button", dataPart "header" ]
                     |> Event.simulate Event.click
                     |> Event.expect toggleAlpha
         , describe "the name line is one button with the mark, the name and the count, folded or not"
@@ -1049,10 +1051,10 @@ folding =
                                             ]
                                     ]
                 )
-                [ { name = "its beads are hidden", project = alphaProject, hidden = part "bead" }
-                , { name = "the sentence saying its beads could not be listed is hidden", project = { alphaProject | beads = [], error = Just "bd could not list the beads: Error: database is locked" }, hidden = part "failure" }
-                , { name = "the sentence saying bd could not tell the ready ones is hidden", project = { alphaProject | readyError = Just "bd could not tell which beads are ready: Error: database is locked" }, hidden = part "failure" }
-                , { name = "the line saying docket cannot start sessions there is hidden", project = { alphaProject | startAs = Nothing }, hidden = part "cannot-start" }
+                [ { name = "its beads are hidden", project = alphaProject, hidden = dataPart "bead" }
+                , { name = "the sentence saying its beads could not be listed is hidden", project = { alphaProject | beads = [], error = Just "bd could not list the beads: Error: database is locked" }, hidden = dataPart "failure" }
+                , { name = "the sentence saying bd could not tell the ready ones is hidden", project = { alphaProject | readyError = Just "bd could not tell which beads are ready: Error: database is locked" }, hidden = dataPart "failure" }
+                , { name = "the line saying docket cannot start sessions there is hidden", project = { alphaProject | startAs = Nothing }, hidden = dataPart "cannot-start" }
                 , { name = "the line saying there are no unclosed beads is hidden", project = { alphaProject | beads = [] }, hidden = containing [ exactText "No unclosed beads" ] }
                 ]
             )
@@ -1064,7 +1066,7 @@ folding =
                     |> inSection 1
                     |> Expect.all
                         [ nameLineReads "▾" "true" "beta" "1 bead"
-                        , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 1)
                         ]
         , test "a second press unfolds the project with its beads" <|
             \_ ->
@@ -1075,7 +1077,7 @@ folding =
                     |> inSection 0
                     |> Expect.all
                         [ nameLineReads "▾" "true" "alpha" "3 beads, 1 ready"
-                        , Query.findAll [ part "id" ] >> Query.count (Expect.equal 3)
+                        , Query.findAll [ dataPart "id" ] >> Query.count (Expect.equal 3)
                         ]
         , test "two projects of one name fold apart" <|
             \_ ->
@@ -1083,8 +1085,8 @@ folding =
                     |> update toggleAlpha
                     |> viewing
                     |> Expect.all
-                        [ inSection 0 >> Query.find [ part "header" ] >> Query.has [ ariaExpanded "false" ]
-                        , inSection 1 >> Query.find [ part "header" ] >> Query.has [ ariaExpanded "true" ]
+                        [ inSection 0 >> Query.find [ dataPart "header" ] >> Query.has [ ariaExpanded "false" ]
+                        , inSection 1 >> Query.find [ dataPart "header" ] >> Query.has [ ariaExpanded "true" ]
                         ]
         , test "a fold outlasts a read of the backlog and a visit to another tab" <|
             \_ ->
@@ -1095,7 +1097,7 @@ folding =
                     |> update (Main.TabOpened "backlog")
                     |> viewing
                     |> inSection 0
-                    |> Query.find [ part "header" ]
+                    |> Query.find [ dataPart "header" ]
                     |> Query.has [ ariaExpanded "false" ]
         , test "j skips a folded project" <|
             \_ ->
@@ -1103,8 +1105,8 @@ folding =
                     |> update toggleAlpha
                     |> pressJ
                     |> viewing
-                    |> Query.find [ place "focused" ]
-                    |> Query.find [ part "id" ]
+                    |> Query.find [ dataPlace "focused" ]
+                    |> Query.find [ dataPart "id" ]
                     |> Query.has [ exactText "be-1" ]
         , describe "a fold takes the focus and the open choices from its own project's beads alone"
             (List.map
@@ -1119,10 +1121,10 @@ folding =
                                 |> Query.findAll [ row.shown ]
                                 |> Query.count (Expect.equal row.want)
                 )
-                [ { name = "the focused bead of the folded project is no longer focused", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = place "focused", want = 0 }
-                , { name = "a focused bead of another project keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/beta", id = "be-1" }), shown = place "focused", want = 1 }
-                , { name = "the open choices of a bead of the folded project are closed", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }), shown = part "choices", want = 0 }
-                , { name = "the open choices of a bead of another project stay open", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/beta", id = "be-1" }), shown = part "choices", want = 1 }
+                [ { name = "the focused bead of the folded project is no longer focused", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 0 }
+                , { name = "a focused bead of another project keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/beta", id = "be-1" }), shown = dataPlace "focused", want = 1 }
+                , { name = "the open choices of a bead of the folded project are closed", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }), shown = dataPart "choices", want = 0 }
+                , { name = "the open choices of a bead of another project stay open", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/beta", id = "be-1" }), shown = dataPart "choices", want = 1 }
                 ]
             )
         , test "a fold sends nothing and changes no priority, with a bead's choices open" <|
@@ -1138,10 +1140,10 @@ folding =
                         , update toggleAlpha
                             >> update toggleAlpha
                             >> viewing
-                            >> Query.find [ part "bead", containing [ exactText "al-1" ] ]
+                            >> Query.find [ dataPart "bead", containing [ exactText "al-1" ] ]
                             >> Expect.all
-                                [ Query.find [ part "priority" ] >> Query.has [ exactText "P1" ]
-                                , Query.hasNot [ part "unsent" ]
+                                [ Query.find [ dataPart "priority" ] >> Query.has [ exactText "P1" ]
+                                , Query.hasNot [ dataPart "unsent" ]
                                 ]
                         ]
         , test "ticks outlast a fold and a read of the backlog made while folded" <|
@@ -1173,7 +1175,7 @@ folding =
                 Expect.all
                     [ \_ -> foldedKey "foldedProjects" (update toggleAlpha foldable) |> Expect.equal (Ok Nothing)
                     , \_ -> foldedKey "foldedBacklogProjects" foldedOnWork |> Expect.equal (Ok Nothing)
-                    , \_ -> viewing foldedOnWork |> inSection 0 |> Query.find [ part "header" ] |> Query.has [ ariaExpanded "true" ]
+                    , \_ -> viewing foldedOnWork |> inSection 0 |> Query.find [ dataPart "header" ] |> Query.has [ ariaExpanded "true" ]
                     ]
                     ()
         , test "the snapshot lists the folded projects' folders only while something is folded" <|
@@ -1190,7 +1192,7 @@ folding =
                     |> update (reportArrives (update toggleAlpha foldable))
                     |> viewing
                     |> inSection 0
-                    |> Query.find [ part "header" ]
+                    |> Query.find [ dataPart "header" ]
                     |> Query.has [ ariaExpanded "false" ]
         , test "a snapshot saved without the folds opens with every project unfolded" <|
             \_ ->
@@ -1199,7 +1201,7 @@ folding =
                     |> Main.encodeModel
                     |> without [ "foldedBacklogProjects" ]
                     |> Decode.decodeValue Main.modelDecoder
-                    |> Result.map (viewing >> Query.findAll [ part "bead" ] >> Query.count (Expect.equal 3))
+                    |> Result.map (viewing >> Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 3))
                     |> Result.withDefault (Expect.fail "the snapshot did not decode")
         ]
 
@@ -1212,7 +1214,7 @@ failures =
                 opened "backlog" Nothing
                     |> viewing
                     |> Expect.all
-                        [ Query.hasNot [ piece "backlog-project" ]
+                        [ Query.hasNot [ dataPiece "backlog-project" ]
                         , Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
                         ]
         , test "a failed list shows its sentence alone on its project, beside another that lists its beads" <|
@@ -1220,19 +1222,19 @@ failures =
                 opened "backlog" Nothing
                     |> update (backlogRead (twoProjects listedAlpha failedBeta))
                     |> viewing
-                    |> Query.findAll [ piece "backlog-project" ]
+                    |> Query.findAll [ dataPiece "backlog-project" ]
                     |> Expect.all
                         [ Query.index 0
                             >> Expect.all
-                                [ Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
-                                , Query.findAll [ part "failure" ] >> Query.count (Expect.equal 0)
+                                [ Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 1)
+                                , Query.findAll [ dataPart "failure" ] >> Query.count (Expect.equal 0)
                                 ]
                         , Query.index 1
                             >> Expect.all
                                 [ Query.has [ attribute (Html.Attributes.attribute "data-state" "failed") ]
-                                , Query.find [ part "name" ] >> Query.has [ exactText "beta" ]
-                                , Query.find [ part "failure" ] >> Query.has [ exactText "bd could not list the beads: Error: database is locked" ]
-                                , Query.findAll [ part "group" ] >> Query.count (Expect.equal 0)
+                                , Query.find [ dataPart "name" ] >> Query.has [ exactText "beta" ]
+                                , Query.find [ dataPart "failure" ] >> Query.has [ exactText "bd could not list the beads: Error: database is locked" ]
+                                , Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 0)
                                 , Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
                                 ]
                         ]
@@ -1241,11 +1243,11 @@ failures =
                 opened "backlog" Nothing
                     |> update (backlogRead (twoProjects unreadyAlpha emptyBeta))
                     |> viewing
-                    |> Query.findAll [ piece "backlog-project" ]
+                    |> Query.findAll [ dataPiece "backlog-project" ]
                     |> Query.index 0
                     |> Expect.all
-                        [ Query.find [ part "failure" ] >> Query.has [ exactText "bd could not tell which beads are ready: Error: database is locked" ]
-                        , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                        [ Query.find [ dataPart "failure" ] >> Query.has [ exactText "bd could not tell which beads are ready: Error: database is locked" ]
+                        , Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 1)
                         , markedReady 0
                         ]
         , test "a failed ready on a project with no beads still shows its sentence" <|
@@ -1260,7 +1262,7 @@ failures =
                             )
                         )
                     |> viewing
-                    |> Query.find [ part "failure" ]
+                    |> Query.find [ dataPart "failure" ]
                     |> Query.has [ exactText "bd could not tell which beads are ready: Error: database is locked" ]
         , test "a list failing after it listed a bead shows the sentence in its place, until a read lists it again" <|
             \_ ->
@@ -1275,14 +1277,14 @@ failures =
                     |> Expect.all
                         [ viewing
                             >> Expect.all
-                                [ Query.findAll [ part "failure" ] >> Query.count (Expect.equal 1)
-                                , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 0)
+                                [ Query.findAll [ dataPart "failure" ] >> Query.count (Expect.equal 1)
+                                , Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 0)
                                 ]
                         , update (backlogRead (twoProjects listedAlpha emptyBeta))
                             >> viewing
                             >> Expect.all
-                                [ Query.findAll [ part "failure" ] >> Query.count (Expect.equal 0)
-                                , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                                [ Query.findAll [ dataPart "failure" ] >> Query.count (Expect.equal 0)
+                                , Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 1)
                                 ]
                         ]
         ]
@@ -1329,28 +1331,28 @@ beside =
         [ test "the backlog page draws no asks and no work tree, and keeps the report button" <|
             \_ ->
                 loaded
-                    |> update (Main.BoardLoaded Nothing (Ok busyBoard))
+                    |> update (TestPage.boardLoaded busyBoard)
                     |> viewing
                     |> Expect.all
-                        [ Query.hasNot [ piece "lanes" ]
+                        [ Query.hasNot [ dataPiece "lanes" ]
                         , Query.hasNot [ id "card-c1" ]
-                        , Query.hasNot [ piece "work" ]
+                        , Query.hasNot [ dataPiece "work" ]
                         , Query.has [ id "report-button" ]
                         ]
         , test "the board page draws the asks, no work tree and no backlog" <|
             \_ ->
                 opened "board" Nothing
-                    |> update (Main.BoardLoaded Nothing (Ok busyBoard))
+                    |> update (TestPage.boardLoaded busyBoard)
                     |> viewing
                     |> Expect.all
                         [ Query.has [ id "card-c1" ]
-                        , Query.hasNot [ piece "work" ]
-                        , Query.hasNot [ piece "backlog-project" ]
+                        , Query.hasNot [ dataPiece "work" ]
+                        , Query.hasNot [ dataPiece "backlog-project" ]
                         ]
         , test "on the backlog page a card key answers no hidden card" <|
             \_ ->
                 loaded
-                    |> update (Main.BoardLoaded Nothing (Ok busyBoard))
+                    |> update (TestPage.boardLoaded busyBoard)
                     |> update (Main.CardFocused "c1")
                     |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) keyA)
                     |> Expect.err
@@ -1395,14 +1397,14 @@ snapshots =
                         , update arrival
                             >> viewing
                             >> Expect.all
-                                [ Query.findAll [ part "bead" ] >> Query.count (Expect.equal 2)
-                                , Query.hasNot [ piece "lanes" ]
+                                [ Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 2)
+                                , Query.hasNot [ dataPiece "lanes" ]
                                 ]
                         ]
         , test "a snapshot saved without the backlog fields is the board page" <|
             \_ ->
                 opened "board" Nothing
-                    |> update (Main.BoardLoaded Nothing (Ok busyBoard))
+                    |> update (TestPage.boardLoaded busyBoard)
                     |> Main.encodeModel
                     |> without [ "screen", "backlog" ]
                     |> Decode.decodeValue Main.modelDecoder
@@ -1410,7 +1412,7 @@ snapshots =
                         (viewing
                             >> Expect.all
                                 [ Query.has [ id "card-c1" ]
-                                , Query.hasNot [ piece "backlog-project" ]
+                                , Query.hasNot [ dataPiece "backlog-project" ]
                                 ]
                         )
                     |> Result.withDefault (Expect.fail "the snapshot did not decode")
@@ -1426,7 +1428,7 @@ labelTags =
                     \_ ->
                         listing [ row.bead ]
                             |> viewing
-                            |> Query.find [ part row.line ]
+                            |> Query.find [ dataPart row.line ]
                             |> followsTitle row.want
             )
             [ { name = "a bead labelled \"triage\" shows that tag", bead = labelled [ "triage" ] (item "al-1" 1), line = "bead", want = [ Tag "triage", Status, Priority ] }
@@ -1445,7 +1447,7 @@ labelTags =
 
 opened : String -> Maybe String -> Main.Model
 opened view unsent =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = view, unsent = unsent, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | view = view, unsent = unsent } |> Tuple.first
 
 
 loaded : Main.Model
@@ -1501,7 +1503,7 @@ foldable =
 
 inSection : Int -> Query.Single msg -> Query.Single msg
 inSection index =
-    Query.findAll [ piece "backlog-project" ] >> Query.index index
+    Query.findAll [ dataPiece "backlog-project" ] >> Query.index index
 
 
 ariaExpanded : String -> Selector
@@ -1513,13 +1515,13 @@ ariaExpanded value =
 -}
 nameLineReads : String -> String -> String -> String -> Query.Single msg -> Expect.Expectation
 nameLineReads mark expanded name count =
-    Query.find [ tag "button", part "header" ]
+    Query.find [ tag "button", dataPart "header" ]
         >> Expect.all
             [ Query.has [ ariaExpanded expanded, attribute (Html.Attributes.type_ "button") ]
             , Query.children [] >> Query.count (Expect.equal 3)
             , Query.children [] >> Query.index 0 >> Query.has [ exactText mark ]
-            , Query.children [] >> Query.index 1 >> Query.has [ part "name", exactText name ]
-            , Query.children [] >> Query.index 2 >> Query.has [ part "count", exactText count ]
+            , Query.children [] >> Query.index 1 >> Query.has [ dataPart "name", exactText name ]
+            , Query.children [] >> Query.index 2 >> Query.has [ dataPart "count", exactText count ]
             ]
 
 
@@ -1640,22 +1642,22 @@ drawnFollower : Follower -> List Selector
 drawnFollower follower =
     case follower of
         Ready ->
-            [ part "ready", exactText "ready" ]
+            [ dataPart "ready", exactText "ready" ]
 
         Tag label ->
-            [ tag "span", part "label", class "bead-tag", exactText label ]
+            [ tag "span", dataPart "label", class "bead-tag", exactText label ]
 
         Status ->
-            [ part "status", exactText "open" ]
+            [ dataPart "status", exactText "open" ]
 
         Progress ->
-            [ part "status", exactText "in_progress" ]
+            [ dataPart "status", exactText "in_progress" ]
 
         SessionButton label ->
-            [ tag "button", part "session", attribute (Html.Attributes.attribute "aria-label" (label ++ ", on the Work tab")), exactText label ]
+            [ tag "button", dataPart "session", attribute (Html.Attributes.attribute "aria-label" (label ++ ", on the Work tab")), exactText label ]
 
         Priority ->
-            [ part "priority", exactText "P1" ]
+            [ dataPart "priority", exactText "P1" ]
 
 
 {-| The element carries this many "ready" marks, each a span reading "ready".
@@ -1663,8 +1665,8 @@ drawnFollower follower =
 markedReady : Int -> Query.Single msg -> Expect.Expectation
 markedReady marks =
     Expect.all
-        [ Query.findAll [ part "ready" ] >> Query.count (Expect.equal marks)
-        , Query.findAll [ tag "span", part "ready", containing [ exactText "ready" ] ] >> Query.count (Expect.equal marks)
+        [ Query.findAll [ dataPart "ready" ] >> Query.count (Expect.equal marks)
+        , Query.findAll [ tag "span", dataPart "ready", containing [ exactText "ready" ] ] >> Query.count (Expect.equal marks)
         ]
 
 
@@ -1710,7 +1712,7 @@ drawnAs sections page =
     let
         drawn : Query.Multiple msg
         drawn =
-            Query.findAll [ part "group" ] page
+            Query.findAll [ dataPart "group" ] page
     in
     Expect.all
         ((\_ -> drawn |> Query.count (Expect.equal (List.length sections)))
@@ -1727,7 +1729,7 @@ sectionReads section =
         NoEpic lines ->
             Expect.all
                 [ Query.children [] >> Query.count (Expect.equal 2)
-                , Query.children [] >> Query.index 0 >> Query.has [ tag "h3", part "heading", exactText "No epic" ]
+                , Query.children [] >> Query.index 0 >> Query.has [ tag "h3", dataPart "heading", exactText "No epic" ]
                 , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
                 , Query.children [] >> Query.index 1 >> listReads lines
                 ]
@@ -1744,8 +1746,8 @@ sectionReads section =
 headingReads : String -> Query.Single msg -> Expect.Expectation
 headingReads epicId =
     Expect.all
-        [ Query.has [ tag "h3", part "heading" ]
-        , Query.find [ part "id" ] >> Query.has [ exactText epicId ]
+        [ Query.has [ tag "h3", dataPart "heading" ]
+        , Query.find [ dataPart "id" ] >> Query.has [ exactText epicId ]
         ]
 
 
@@ -1754,9 +1756,9 @@ headingReads epicId =
 rowHolds : String -> Query.Single msg -> Expect.Expectation
 rowHolds beadId =
     Expect.all
-        [ Query.has [ part "bead" ]
-        , Query.findAll [ part "id" ] >> Query.count (Expect.equal 1)
-        , Query.find [ part "id" ] >> Query.has [ exactText beadId ]
+        [ Query.has [ dataPart "bead" ]
+        , Query.findAll [ dataPart "id" ] >> Query.count (Expect.equal 1)
+        , Query.find [ dataPart "id" ] >> Query.has [ exactText beadId ]
         ]
 
 
@@ -1839,7 +1841,7 @@ offline =
 pressRow : String -> Main.Model -> Main.Model
 pressRow beadId model =
     viewing model
-        |> Query.find [ part "bead", containing [ exactText beadId ] ]
+        |> Query.find [ dataPart "bead", containing [ exactText beadId ] ]
         |> Event.simulate Event.click
         |> Event.toResult
         |> Result.map (\msg -> update msg model)
@@ -1862,7 +1864,7 @@ pressKey key model =
 -}
 restoring : Main.Model
 restoring =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | page = "page-2", report = Just "r1" } |> Tuple.first
 
 
 {-| The arrival of a report filed from this page.
@@ -1986,23 +1988,13 @@ requested msg m =
     Main.requestsFor m msg |> List.map (\r -> ( r.method, r.url ))
 
 
-update : Main.Msg -> Main.Model -> Main.Model
-update msg m =
-    Main.update msg m |> Tuple.first
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing m =
-    Main.view m |> Query.fromHtml
-
-
 rowReads : String -> String -> String -> String -> Query.Single msg -> Expect.Expectation
 rowReads bead title status priority =
     Expect.all
-        [ Query.find [ part "id" ] >> Query.has [ exactText bead ]
-        , Query.find [ part "title" ] >> Query.has [ exactText title ]
-        , Query.find [ part "status" ] >> Query.has [ exactText status ]
-        , Query.find [ part "priority" ] >> Query.has [ exactText priority ]
+        [ Query.find [ dataPart "id" ] >> Query.has [ exactText bead ]
+        , Query.find [ dataPart "title" ] >> Query.has [ exactText title ]
+        , Query.find [ dataPart "status" ] >> Query.has [ exactText status ]
+        , Query.find [ dataPart "priority" ] >> Query.has [ exactText priority ]
         ]
 
 
@@ -2030,21 +2022,6 @@ without names value =
         |> Result.withDefault []
         |> List.filter (\( name, _ ) -> not (List.member name names))
         |> Encode.object
-
-
-piece : String -> Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-place : String -> Selector
-place name =
-    attribute (Html.Attributes.attribute "data-place" name)
 
 
 belowMark : Selector

@@ -5,8 +5,8 @@ import Expect
 import Fixtures
 import Json.Decode as Decode
 import Main exposing (Motion(..))
-import Sync
 import Test exposing (Test, describe, test)
+import TestPage exposing (apply)
 
 
 suite : Test
@@ -85,23 +85,23 @@ suite =
                   , want = Just ( "c1", Jump )
                   }
                 , { name = "an option's details closed by key scroll nowhere"
-                  , before = applied [ Main.OptionDetailsKeyed "c1" "9090" ] detailOnC1
+                  , before = apply [ Main.OptionDetailsKeyed "c1" "9090" ] detailOnC1
                   , msg = Main.OptionDetailsKeyed "c1" "9090"
                   , want = Nothing
                   }
                 , { name = "the loaded board an answer's scroll waited for glides to the focused card"
                   , before = answeredC1
-                  , msg = Main.BoardLoaded Nothing (Ok boardAfterAnswer)
+                  , msg = TestPage.boardLoaded boardAfterAnswer
                   , want = Just ( "c2", Glide )
                   }
                 , { name = "the changed board an answer's scroll waited for glides to the focused card"
                   , before = answeredC1
-                  , msg = Main.BoardChanged Nothing boardAfterAnswer
+                  , msg = TestPage.boardChanged boardAfterAnswer
                   , want = Just ( "c2", Glide )
                   }
                 , { name = "the board an answer's scroll waited for glides to the card the owner has since moved to"
-                  , before = applied [ Main.CardMoved "c3" ] answeredC1
-                  , msg = Main.BoardChanged Nothing boardAfterAnswer
+                  , before = apply [ Main.CardMoved "c3" ] answeredC1
+                  , msg = TestPage.boardChanged boardAfterAnswer
                   , want = Just ( "c3", Glide )
                   }
                 , { name = "an answer on a card a pending Send has locked scrolls nowhere"
@@ -121,7 +121,7 @@ suite =
                   }
                 , { name = "a board with no scroll pending scrolls nowhere"
                   , before = focusedOnC1
-                  , msg = Main.BoardChanged Nothing boardAfterAnswer
+                  , msg = TestPage.boardChanged boardAfterAnswer
                   , want = Nothing
                   }
                 , { name = "a card that only takes focus scrolls nowhere"
@@ -160,43 +160,43 @@ suite =
                   , want = Nothing
                   }
                 , { name = "the board shown after a Send that moved on glides to the new card"
-                  , before = applied [ Main.SendKeyed "s1" ] onFinishedStack
-                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , before = apply [ Main.SendKeyed "s1" ] onFinishedStack
+                  , msg = TestPage.boardChanged boardAfterSend
                   , want = Just ( "c2", Glide )
                   }
                 , { name = "the board shown after a Send that left the active card scrolls nowhere"
-                  , before = applied [ Main.SendPressed "s1" ] onOtherStack
-                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , before = apply [ Main.SendPressed "s1" ] onOtherStack
+                  , msg = TestPage.boardChanged boardAfterSend
                   , want = Nothing
                   }
                 , { name = "a board that still holds the sent card after a Send that moved on scrolls nowhere"
-                  , before = applied [ Main.SendKeyed "s1" ] onFinishedStack
-                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , before = apply [ Main.SendKeyed "s1" ] onFinishedStack
+                  , msg = TestPage.boardChanged boardBeforeSend
                   , want = Nothing
                   }
                 , { name = "the board without the sent card glides to the new card, also after one that still held it"
-                  , before = applied [ Main.SendKeyed "s1", Main.BoardChanged Nothing boardBeforeSend ] onFinishedStack
-                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , before = apply [ Main.SendKeyed "s1", TestPage.boardChanged boardBeforeSend ] onFinishedStack
+                  , msg = TestPage.boardChanged boardAfterSend
                   , want = Just ( "c2", Glide )
                   }
                 , { name = "a model saved and read back after a Send still glides on the board without the sent card"
-                  , before = applied [ Main.BoardChanged Nothing boardBeforeSend ] (savedAndRead (applied [ Main.SendKeyed "s1" ] onFinishedStack))
-                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , before = apply [ TestPage.boardChanged boardBeforeSend ] (savedAndRead (apply [ Main.SendKeyed "s1" ] onFinishedStack))
+                  , msg = TestPage.boardChanged boardAfterSend
                   , want = Just ( "c2", Glide )
                   }
                 , { name = "the next board after a refused Send glides to the new card, though it still holds the card"
-                  , before = applied [ Main.SendKeyed "s1", refusedSend ] onFinishedStack
-                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , before = apply [ Main.SendKeyed "s1", refusedSend ] onFinishedStack
+                  , msg = TestPage.boardChanged boardBeforeSend
                   , want = Just ( "c2", Glide )
                   }
                 , { name = "a refused Send does not hold back the scroll of a later answer"
-                  , before = applied [ Main.SendKeyed "s1", refusedSend, Main.OptionKeyed "c2" "8080" ] onFinishedStack
-                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , before = apply [ Main.SendKeyed "s1", refusedSend, Main.OptionKeyed "c2" "8080" ] onFinishedStack
+                  , msg = TestPage.boardChanged boardBeforeSend
                   , want = Just ( "c4", Glide )
                   }
                 , { name = "a Send that leaves the active card does not hold back a pending answer's scroll"
-                  , before = applied [ Main.OptionKeyed "c2" "8080", Main.SendKeyed "s1" ] (onStacks [ answered "c1" ] "c2")
-                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , before = apply [ Main.OptionKeyed "c2" "8080", Main.SendKeyed "s1" ] (onStacks [ answered "c1" ] "c2")
+                  , msg = TestPage.boardChanged boardBeforeSend
                   , want = Just ( "c4", Glide )
                   }
                 ]
@@ -206,7 +206,7 @@ suite =
                 let
                     after : Main.Model
                     after =
-                        applied [ Main.GlideMeasured "c2" (Just 412) ] answeredC1
+                        apply [ Main.GlideMeasured "c2" (Just 412) ] answeredC1
                 in
                 ( Main.encodeModel after, Main.messages after )
                     |> Expect.equal ( Main.encodeModel answeredC1, Main.messages answeredC1 )
@@ -217,7 +217,7 @@ suite =
                     |> Expect.notEqual Cmd.none
         , test "a glide measured for a card focus has since left is not sent" <|
             \_ ->
-                Main.update (Main.GlideMeasured "c2" (Just 412)) (applied [ Main.CardMoved "c1" ] answeredC1)
+                Main.update (Main.GlideMeasured "c2" (Just 412)) (apply [ Main.CardMoved "c1" ] answeredC1)
                     |> Tuple.second
                     |> Expect.equal Cmd.none
         ]
@@ -235,13 +235,8 @@ scrollRow : ScrollRow -> Test
 scrollRow { name, before, msg, want } =
     test name <|
         \_ ->
-            Main.cardToScroll msg before (applied [ msg ] before)
+            Main.cardToScroll msg before (apply [ msg ] before)
                 |> Expect.equal want
-
-
-applied : List Main.Msg -> Main.Model -> Main.Model
-applied msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 boardOf : Int -> List Board.Card -> Board.Board
@@ -276,7 +271,7 @@ answered id =
 
 shown : List Board.Card -> Main.Model
 shown cards =
-    applied [ Main.BoardLoaded Nothing (Ok (boardOf 1 cards)), Main.CardFocused "c1" ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (boardOf 1 cards), Main.CardFocused "c1" ] TestPage.fresh
 
 
 focusedOnC1 : Main.Model
@@ -286,7 +281,7 @@ focusedOnC1 =
 
 typedOnC1 : String -> Main.Model
 typedOnC1 text =
-    applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" text ] focusedOnC1
+    apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" text ] focusedOnC1
 
 
 detailOnC1 : Main.Model
@@ -301,14 +296,14 @@ detailOnC1 =
 
 openedOnC1 : Main.Model
 openedOnC1 =
-    applied [ Main.DetailToggled "c1" "Today" True ] detailOnC1
+    apply [ Main.DetailToggled "c1" "Today" True ] detailOnC1
 
 
 {-| c1 has just been picked: focus is on c2 and a scroll waits for the board.
 -}
 answeredC1 : Main.Model
 answeredC1 =
-    applied [ Main.OptionKeyed "c1" "8080" ] focusedOnC1
+    apply [ Main.OptionKeyed "c1" "8080" ] focusedOnC1
 
 
 boardAfterAnswer : Board.Board
@@ -335,7 +330,7 @@ twoStacks seq first =
 
 onStacks : List Board.Card -> String -> Main.Model
 onStacks first focus =
-    applied [ Main.BoardLoaded Nothing (Ok (twoStacks 1 first)), Main.CardFocused focus ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (twoStacks 1 first), Main.CardFocused focus ] TestPage.fresh
 
 
 onFinishedStack : Main.Model
@@ -374,15 +369,15 @@ boardAfterSend =
 -}
 refusedSend : Main.Msg
 refusedSend =
-    Main.ChangeReplied "page-1:1" (Sync.Refused "nothing to send")
+    TestPage.replyRefused "page-1:1" "nothing to send"
 
 
 savedAndRead : Main.Model -> Main.Model
 savedAndRead model =
     Decode.decodeValue Main.modelDecoder (Main.encodeModel model)
-        |> Result.withDefault Fixtures.fresh
+        |> Result.withDefault TestPage.fresh
 
 
 lockedC1 : Main.Model
 lockedC1 =
-    applied [ Main.SendPressed "s1" ] (shown [ answered "c1", card "c2" ])
+    apply [ Main.SendPressed "s1" ] (shown [ answered "c1", card "c2" ])

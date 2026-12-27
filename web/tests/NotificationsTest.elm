@@ -9,14 +9,15 @@ import Api
 import Board
 import Expect exposing (Expectation)
 import Fixtures
-import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector)
+import Test.Html.Selector as Selector
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 
 
 suite : Test
@@ -27,7 +28,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply row.msgs Fixtures.fresh
+                            apply row.msgs TestPage.fresh
                                 |> row.check
                 )
                 [ { name = "offers to turn them on with no subscription", msgs = [ board 1 (Just []), found Nothing ], check = button "Notify me" }
@@ -52,7 +53,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Main.pushFor (apply row.msgs Fixtures.fresh) Main.NotifyPressed
+                            Main.pushFor (apply row.msgs TestPage.fresh) Main.NotifyPressed
                                 |> Maybe.map (Encode.encode 0)
                                 |> Expect.equal (Just row.want)
                 )
@@ -64,7 +65,7 @@ suite =
             )
         , test "a press sends docket nothing until the browser has done its part" <|
             \_ ->
-                Main.requestsFor (apply [ board 1 (Just []), found Nothing ] Fixtures.fresh) Main.NotifyPressed
+                Main.requestsFor (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) Main.NotifyPressed
                     |> Expect.equal []
         , describe "what the shell reports is read from its port"
             (List.map
@@ -88,7 +89,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply row.before Fixtures.fresh
+                            apply row.before TestPage.fresh
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m row.msg |> Expect.equal [ notifyRequest "page-1" 1 row.on ]
                                     , apply [ row.msg ] >> button row.label
@@ -103,7 +104,7 @@ suite =
             )
         , test "the change waits its turn behind a pick and is retried with the same id" <|
             \_ ->
-                apply [ board 1 (Just []), found Nothing, Main.AnswerPressed "c1" "8080" ] Fixtures.fresh
+                apply [ board 1 (Just []), found Nothing, Main.AnswerPressed "c1" "8080" ] TestPage.fresh
                     |> Expect.all
                         [ \m -> Main.requestsFor m turnedOn |> Expect.equal []
                         , apply [ turnedOn ]
@@ -118,7 +119,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            reloadAfter row.msg (apply row.before Fixtures.fresh)
+                            reloadAfter row.msg (apply row.before TestPage.fresh)
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
                                     , apply row.after >> button row.label
@@ -140,18 +141,18 @@ suite =
                                     [ button "Notify me"
                                     , refusalByButton row.want
                                     , syncLine Nothing
-                                    , viewOf >> Query.findAll [ dataPiece "notice" ] >> Query.count (Expect.equal 0)
+                                    , viewing >> Query.findAll [ dataPiece "notice" ] >> Query.count (Expect.equal 0)
                                     ]
                 )
-                [ { name = "as it is refused", page = apply [ board 1 (Just []), found Nothing, turnedOn ] Fixtures.fresh, msgs = [], want = Just "Not applied: no such name" }
-                , { name = "through a change of the board", page = apply [ board 1 (Just []), found Nothing, turnedOn ] Fixtures.fresh, msgs = [ boardChanged 2 (Just []) ], want = Just "Not applied: no such name" }
+                [ { name = "as it is refused", page = apply [ board 1 (Just []), found Nothing, turnedOn ] TestPage.fresh, msgs = [], want = Just "Not applied: no such name" }
+                , { name = "through a change of the board", page = apply [ board 1 (Just []), found Nothing, turnedOn ] TestPage.fresh, msgs = [ boardChanged 2 (Just []) ], want = Just "Not applied: no such name" }
                 , { name = "of a change stored before a reload"
-                  , page = reloadAfter turnedOn (apply [ board 1 (Just []), found Nothing ] Fixtures.fresh) |> apply [ board 1 (Just []), found (Just device) ]
+                  , page = reloadAfter turnedOn (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) |> apply [ board 1 (Just []), found (Just device) ]
                   , msgs = []
                   , want = Just "Not applied: no such name"
                   }
-                , { name = "of turning them off", page = apply (onDevice ++ [ turnedOff ]) Fixtures.fresh, msgs = [], want = Just "Not applied: no such name" }
-                , { name = "until the next change", page = apply [ board 1 (Just []), found Nothing, turnedOn ] Fixtures.fresh, msgs = [ turnedOn, landed 2 2, turnedOff, landed 3 3 ], want = Nothing }
+                , { name = "of turning them off", page = apply (onDevice ++ [ turnedOff ]) TestPage.fresh, msgs = [], want = Just "Not applied: no such name" }
+                , { name = "until the next change", page = apply [ board 1 (Just []), found Nothing, turnedOn ] TestPage.fresh, msgs = [ turnedOn, landed 2 2, turnedOff, landed 3 3 ], want = Nothing }
                 ]
             )
         , describe "on a page restored from a report, the owner's change discards the saved ones and is sent"
@@ -159,7 +160,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Main.requestsFor (restored (apply [ board 1 (Just []), found Nothing, turnedOn, failed 1 ] Fixtures.fresh)) row.msg
+                            Main.requestsFor (restored (apply [ board 1 (Just []), found Nothing, turnedOn, failed 1 ] TestPage.fresh)) row.msg
                                 |> Expect.equal [ notifyRequest "page-1" 1 row.on ]
                 )
                 [ { name = "turning them on", msg = turnedOn, on = True }
@@ -185,17 +186,17 @@ suite =
                                            )
                                     ]
                 )
-                [ { name = "on", page = apply onDevice Fixtures.fresh, check = button "Notifying this device" }
-                , { name = "refused permission", page = apply [ board 1 (Just []), foundBlocked ] Fixtures.fresh, check = blocked }
-                , { name = "a change not yet sent", page = apply [ board 1 (Just []), found Nothing, turnedOn ] Fixtures.fresh, check = button "Notifying this device" }
-                , { name = "a change docket took that the board does not show yet", page = apply (onDevice ++ [ turnedOff, landed 1 2 ]) Fixtures.fresh, check = button "Notify me" }
-                , { name = "a stored change refused before a board", page = reloadAfter turnedOn (apply [ board 1 (Just []), found Nothing ] Fixtures.fresh) |> apply [ refused "no such name" ], check = noButton }
-                , { name = "docket's refusal", page = apply [ board 1 (Just []), found Nothing, turnedOn, refused "no such name" ] Fixtures.fresh, check = refusalByButton (Just "Not applied: no such name") }
+                [ { name = "on", page = apply onDevice TestPage.fresh, check = button "Notifying this device" }
+                , { name = "refused permission", page = apply [ board 1 (Just []), foundBlocked ] TestPage.fresh, check = blocked }
+                , { name = "a change not yet sent", page = apply [ board 1 (Just []), found Nothing, turnedOn ] TestPage.fresh, check = button "Notifying this device" }
+                , { name = "a change docket took that the board does not show yet", page = apply (onDevice ++ [ turnedOff, landed 1 2 ]) TestPage.fresh, check = button "Notify me" }
+                , { name = "a stored change refused before a board", page = reloadAfter turnedOn (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) |> apply [ refused "no such name" ], check = noButton }
+                , { name = "docket's refusal", page = apply [ board 1 (Just []), found Nothing, turnedOn, refused "no such name" ] TestPage.fresh, check = refusalByButton (Just "Not applied: no such name") }
                 ]
             )
         , test "the history a report lists holds no keys of a subscription made or ended" <|
             \_ ->
-                apply [ turnedOn, turnedOff ] Fixtures.fresh
+                apply [ turnedOn, turnedOff ] TestPage.fresh
                     |> Main.messages
                     |> Expect.equal [ "PushTurnedOn", "PushTurnedOff" ]
         ]
@@ -225,17 +226,17 @@ boardOf seq devices =
 
 noNotifyOnThePage : Main.Model -> Expectation
 noNotifyOnThePage =
-    viewOf >> Query.findAll [ dataPart "notify" ] >> Query.count (Expect.equal 0)
+    viewing >> Query.findAll [ dataPart "notify" ] >> Query.count (Expect.equal 0)
 
 
 board : Int -> Maybe (List String) -> Main.Msg
 board seq devices =
-    Main.BoardLoaded Nothing (Ok (boardOf seq devices))
+    TestPage.boardLoaded (boardOf seq devices)
 
 
 boardChanged : Int -> Maybe (List String) -> Main.Msg
 boardChanged seq devices =
-    Main.BoardChanged Nothing (boardOf seq devices)
+    TestPage.boardChanged (boardOf seq devices)
 
 
 report : Encode.Value -> Main.Msg
@@ -272,17 +273,17 @@ onDevice =
 
 landed : Int -> Int -> Main.Msg
 landed n seq =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n) (Sync.Landed seq)
+    TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
 failed : Int -> Main.Msg
 failed n =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n) Sync.Failed
+    TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
 
 refused : String -> Main.Msg
 refused why =
-    Main.ChangeReplied "page-1:1" (Sync.Refused why)
+    TestPage.replyRefused "page-1:1" why
 
 
 notifyRequest : String -> Int -> Bool -> Api.Request
@@ -306,11 +307,6 @@ notifyRequest page n on =
     }
 
 
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
 {-| The page reloaded after the message, finding what its writes added.
 -}
 reloadAfter : Main.Msg -> Main.Model -> Main.Model
@@ -321,7 +317,7 @@ reloadAfter msg model =
             Sync.writes model.sync (apply [ msg ] model).sync
                 |> List.filterMap (Decode.decodeValue (Decode.field "add" Decode.value) >> Result.toMaybe)
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity added)), touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity added)) }
         |> Tuple.first
 
 
@@ -329,7 +325,7 @@ reloadAfter msg model =
 -}
 restored : Main.Model -> Main.Model
 restored saved =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
 
@@ -341,14 +337,9 @@ keysIn value =
     List.filter (\key -> String.contains key (Encode.encode 0 value)) [ device.p256dh, device.auth ]
 
 
-viewOf : Main.Model -> Query.Single Main.Msg
-viewOf model =
-    Main.view model |> Query.fromHtml
-
-
 heading : Main.Model -> Query.Single Main.Msg
 heading =
-    viewOf >> Query.find [ dataPiece "masthead" ]
+    viewing >> Query.find [ dataPiece "masthead" ]
 
 
 {-| The heading holds one button with this label, which has no key, and a click
@@ -405,21 +396,11 @@ syncLine : Maybe String -> Main.Model -> Expectation
 syncLine want model =
     case want of
         Just line ->
-            viewOf model
+            viewing model
                 |> Query.find [ dataPiece "sync" ]
                 |> Query.has [ Selector.exactText line ]
 
         Nothing ->
-            viewOf model
+            viewing model
                 |> Query.findAll [ dataPiece "sync" ]
                 |> Query.count (Expect.equal 0)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)

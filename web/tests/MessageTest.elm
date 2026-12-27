@@ -16,11 +16,12 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 
 
 suite : Test
@@ -54,7 +55,7 @@ button =
         , test "a press sends MessagePressed with the session and the project of the line" <|
             \_ ->
                 start
-                    |> view
+                    |> viewing
                     |> Query.find [ dataPart "message-button" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.MessagePressed "s1" "shop")
@@ -69,7 +70,7 @@ box =
                 apply [ press ] start
                     |> Expect.all
                         [ boxHolds "s1" ""
-                        , view >> Query.find [ Selector.id "message-box-s1" ] >> Query.has [ aria "Message to Fix fonts" ]
+                        , viewing >> Query.find [ Selector.id "message-box-s1" ] >> Query.has [ aria "Message to Fix fonts" ]
                         , buttonsAre []
                         ]
         , describe "a control of the box produces its message"
@@ -78,7 +79,7 @@ box =
                     test name <|
                         \_ ->
                             apply [ press ] start
-                                |> view
+                                |> viewing
                                 |> Query.find [ dataPart "message-box" ]
                                 |> Query.find control
                                 |> Event.simulate event
@@ -93,8 +94,8 @@ box =
             \_ ->
                 apply [ press ] start
                     |> Expect.all
-                        [ Fixtures.onBox "message-box-s1" (Fixtures.keyDown "Enter" False) >> Expect.equal (Ok (Main.MessageSubmitted "s1"))
-                        , Fixtures.onBox "message-box-s1" (Fixtures.keyDown "Enter" True) >> Expect.err
+                        [ TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" False) >> Expect.equal (Ok (Main.MessageSubmitted "s1"))
+                        , TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" True) >> Expect.err
                         ]
         , describe "Enter on a phone"
             (List.map
@@ -102,7 +103,7 @@ box =
                     test name <|
                         \_ ->
                             apply (press :: msgs) (loadedOn phone running1)
-                                |> Fixtures.onBox "message-box-s1" (Fixtures.keyDown "Enter" True)
+                                |> TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" True)
                                 |> Expect.equal want
                 )
                 [ ( "submits though the keyboard turned Shift on by itself", [], Ok (Main.MessageSubmitted "s1") )
@@ -112,7 +113,7 @@ box =
         , test "Enter on a phone after a press of Shift does not submit" <|
             \_ ->
                 apply [ press, Main.ShiftPressed "s1", Main.ShiftReleased "s1" ] (loadedOn phone running1)
-                    |> Fixtures.onBox "message-box-s1" (Fixtures.keyDown "Enter" True)
+                    |> TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" True)
                     |> Expect.err
         , test "a second press for a session with an open box opens no second box" <|
             \_ ->
@@ -137,7 +138,7 @@ box =
             \_ ->
                 loaded (boardOf 1 [ fonts ] [] [ unitOf "s1" "Fix fonts", { unit | project = "till", unit = "dk-2" } ])
                     |> apply [ Main.MessagePressed "s1" "till" ]
-                    |> view
+                    |> viewing
                     |> Query.findAll [ dataPiece "work-project" ]
                     |> Query.index 1
                     |> Query.has [ Selector.id "message-box-s1" ]
@@ -183,7 +184,7 @@ sending =
                     |> withMsg submit
                         (\msg m ->
                             Main.requestsFor m msg
-                                |> Fixtures.sameRequests [ messageRequest 1 "s1" "  Continue\nwith the tests " ]
+                                |> TestPage.sameRequests [ messageRequest 1 "s1" "  Continue\nwith the tests " ]
                         )
         , test "closes the box and shows the message at once as not sent yet" <|
             \_ ->
@@ -225,7 +226,7 @@ severalBoxes =
                     |> withMsg submit
                         (\msg m ->
                             Expect.all
-                                [ \_ -> Main.requestsFor m msg |> Fixtures.sameRequests [ messageRequest 1 "s1" "one" ]
+                                [ \_ -> Main.requestsFor m msg |> TestPage.sameRequests [ messageRequest 1 "s1" "one" ]
                                 , \_ -> apply [ msg ] m |> Expect.all [ boxes 1, boxHolds "s2" "two" ]
                                 ]
                                 ()
@@ -243,21 +244,21 @@ newBoards =
         [ describe "that gives the session a new id"
             [ test "leaves the box, its text and its key on the line, which has no button" <|
                 \_ ->
-                    apply [ press, typed "draft", board (renewed 2) ] start
+                    apply [ press, typed "draft", TestPage.boardLoaded (renewed 2) ] start
                         |> Expect.all [ lines 1, boxHolds "s1" "draft", buttonsAre [] ]
             , test "sends what is submitted to the new id" <|
                 \_ ->
-                    apply [ press, typed "go", board (renewed 2) ] start
+                    apply [ press, typed "go", TestPage.boardLoaded (renewed 2) ] start
                         |> withMsg submit
-                            (\msg m -> Main.requestsFor m msg |> Fixtures.sameRequests [ messageRequest 1 "s3" "go" ])
+                            (\msg m -> Main.requestsFor m msg |> TestPage.sameRequests [ messageRequest 1 "s3" "go" ])
             , test "sends a message not yet sent to the new id under its change id" <|
                 \_ ->
-                    apply [ press, typed "go", submit, Main.ChangeReplied "page-1:1" Sync.Failed, board (renewed 2) ] start
+                    apply [ press, typed "go", submit, TestPage.replyFailed "page-1:1", TestPage.boardLoaded (renewed 2) ] start
                         |> (\m -> Main.requestsFor m Main.RetryTicked)
-                        |> Fixtures.sameRequests [ messageRequest 1 "s3" "go" ]
+                        |> TestPage.sameRequests [ messageRequest 1 "s3" "go" ]
             , test "moves a refused message to the running line" <|
                 \_ ->
-                    apply [ press, typed "go", submit, refused 1 "unknown session s1", board (renewed 2) ] start
+                    apply [ press, typed "go", submit, refused 1 "unknown session s1", TestPage.boardLoaded (renewed 2) ] start
                         |> Expect.all
                             [ lines 1
                             , buttonsAre [ "Message Fix fonts" ]
@@ -267,7 +268,7 @@ newBoards =
         , describe "without the session or its line"
             [ test "keeps the line for the open box, with its text and no button" <|
                 \_ ->
-                    apply [ press, typed "draft", board (gone 2) ] start
+                    apply [ press, typed "draft", TestPage.boardLoaded (gone 2) ] start
                         |> Expect.all
                             [ lineIn "shop" "Fix fonts"
                             , boxHolds "s1" "draft"
@@ -276,18 +277,18 @@ newBoards =
                             ]
             , test "keeps it under the name and project the line was last shown with" <|
                 \_ ->
-                    apply [ press, board (boardOf 2 [ { fonts | name = "Fix icons", project = "till" } ] [] []), board (gone 3) ] start
+                    apply [ press, TestPage.boardLoaded (boardOf 2 [ { fonts | name = "Fix icons", project = "till" } ] [] []), TestPage.boardLoaded (gone 3) ] start
                         |> lineIn "till" "Fix icons"
             , test "drops the line once the box is cancelled, and then says no agents are at work" <|
                 \_ ->
-                    apply [ press, board (gone 2) ] start
+                    apply [ press, TestPage.boardLoaded (gone 2) ] start
                         |> Expect.all
                             [ lines 1
                             , apply [ Main.MessageCancelled "s1" ] >> Expect.all [ lines 0, noAgents 1 ]
                             ]
             , test "keeps the line for a message refused there, until Dismiss" <|
                 \_ ->
-                    apply [ press, typed "go", board (gone 2), submit, refused 1 "session s1 has ended" ] start
+                    apply [ press, typed "go", TestPage.boardLoaded (gone 2), submit, refused 1 "session s1 has ended" ] start
                         |> Expect.all
                             [ lineIn "shop" "Fix fonts"
                             , messageReads 0 "go" (refusedState "session s1 has ended")
@@ -296,7 +297,7 @@ newBoards =
             , test "keeps the line of a session that did not run, and whose unit goes, in that unit's project" <|
                 \_ ->
                     loaded (withUnits [ { unit | project = "blog" } ] (withMessage 1 [] "Skip the docs"))
-                        |> apply [ board (withMessage 2 [] "Skip the docs") ]
+                        |> apply [ TestPage.boardLoaded (withMessage 2 [] "Skip the docs") ]
                         |> lineIn "blog" "Fix fonts"
             , test "keeps it in the last shown project when a session that did not run loses units in two one by one" <|
                 \_ ->
@@ -307,13 +308,13 @@ newBoards =
                     in
                     loaded (withUnits [ { unit | project = "blog" }, till ] (withMessage 1 [] "Skip the docs"))
                         |> apply
-                            [ board (withUnits [ till ] (withMessage 2 [] "Skip the docs"))
-                            , board (withMessage 3 [] "Skip the docs")
+                            [ TestPage.boardLoaded (withUnits [ till ] (withMessage 2 [] "Skip the docs"))
+                            , TestPage.boardLoaded (withMessage 3 [] "Skip the docs")
                             ]
                         |> lineIn "till" "Fix fonts"
             , test "keeps the line for a message docket holds, under the project it was last shown in" <|
                 \_ ->
-                    apply [ board (withMessage 2 [] "Skip the docs") ] start
+                    apply [ TestPage.boardLoaded (withMessage 2 [] "Skip the docs") ] start
                         |> Expect.all
                             [ lineIn "shop" "Fix fonts"
                             , messageReads 0 "Skip the docs" (goneState "not picked up, the session has ended")
@@ -364,20 +365,20 @@ lostReply =
                 let
                     lost : Main.Model
                     lost =
-                        apply [ press, typed "go", submit, Main.ChangeReplied "page-1:1" Sync.Failed ] start
+                        apply [ press, typed "go", submit, TestPage.replyFailed "page-1:1" ] start
 
                     held : Main.Model
                     held =
-                        apply [ board (withMessageSent "page-1:1" 2 [ fonts ] "go") ] lost
+                        apply [ TestPage.boardLoaded (withMessageSent "page-1:1" 2 [ fonts ] "go") ] lost
 
                     claimed : Main.Model
                     claimed =
-                        apply [ board (boardOf 3 [ fonts ] [] []) ] held
+                        apply [ TestPage.boardLoaded (boardOf 3 [ fonts ] [] []) ] held
                 in
                 Expect.all
                     [ \_ -> held |> Expect.all [ messages 1, messageReads 0 "go" (waitingState "not picked up yet") ]
                     , \_ -> messages 0 claimed
-                    , \_ -> Main.requestsFor claimed Main.RetryTicked |> Fixtures.sameRequests [ messageRequest 1 "s1" "go" ]
+                    , \_ -> Main.requestsFor claimed Main.RetryTicked |> TestPage.sameRequests [ messageRequest 1 "s1" "go" ]
                     ]
                     ()
         ]
@@ -389,7 +390,7 @@ dismissing =
         [ test "on a message of a gone session sends MessagesDismissed with the session" <|
             \_ ->
                 ended
-                    |> view
+                    |> viewing
                     |> Query.find [ dataPart "dismiss" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.MessagesDismissed "s1")
@@ -397,7 +398,7 @@ dismissing =
             \_ ->
                 ended
                     |> withMsg (Main.MessagesDismissed "s1")
-                        (\msg m -> Main.requestsFor m msg |> Fixtures.sameRequests [ dismissRequest 1 "s1" ])
+                        (\msg m -> Main.requestsFor m msg |> TestPage.sameRequests [ dismissRequest 1 "s1" ])
         , test "of a gone session's messages takes them and the line off at once" <|
             \_ ->
                 ended
@@ -410,13 +411,13 @@ dismissing =
                 apply [ Main.MessagesDismissed "s1", refused 1 "no such luck" ] ended
                     |> Expect.all
                         [ messages 1
-                        , view >> Query.find [ dataPart "message" ] >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText "Not sent: no such luck" ]
-                        , view >> Query.findAll [ dataPart "dismiss" ] >> Query.count (Expect.equal 1)
+                        , viewing >> Query.find [ dataPart "message" ] >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText "Not sent: no such luck" ]
+                        , viewing >> Query.findAll [ dataPart "dismiss" ] >> Query.count (Expect.equal 1)
                         ]
         , test "on a refused message sends RefusedMessageDismissed with its change" <|
             \_ ->
                 apply [ press, typed "go", submit, refused 1 "no" ] start
-                    |> view
+                    |> viewing
                     |> Query.find [ dataPart "dismiss" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.RefusedMessageDismissed "page-1:1")
@@ -468,7 +469,7 @@ keeping =
         , test "over a reload, a message not yet sent stands on a line of its own when the session is gone" <|
             \_ ->
                 reloaded [ press, typed "go", submit ]
-                    |> apply [ board (gone 1) ]
+                    |> apply [ TestPage.boardLoaded (gone 1) ]
                     |> Expect.all
                         [ lineIn "shop" "Fix fonts"
                         , messageReads 0 "go" unsentState
@@ -489,7 +490,7 @@ keeping =
                             []
                 in
                 reloaded [ press, typed "refused", submit, press, typed "landed", submit ]
-                    |> apply [ refused 1 "no", Main.ChangeReplied (changeId 2) (Sync.Landed 2), board first ]
+                    |> apply [ refused 1 "no", TestPage.replyLanded (changeId 2) 2, TestPage.boardLoaded first ]
                     |> Expect.all
                         [ messages 3
                         , messageReads 0 "older" (waitingState "not picked up yet")
@@ -501,11 +502,11 @@ keeping =
                 (\( name, msgs, want ) ->
                     test name <|
                         \_ ->
-                            apply msgs (restored (apply [ press, typed "old", submit, board (withMessage 2 [] "held") ] start))
+                            apply msgs (restored (apply [ press, typed "old", submit, TestPage.boardLoaded (withMessage 2 [] "held") ] start))
                                 |> want
                 )
                 [ ( "when it is a message"
-                  , [ board (withMessage 3 [ fonts ] "held"), press, typed "new", submit ]
+                  , [ TestPage.boardLoaded (withMessage 3 [ fonts ] "held"), press, typed "new", submit ]
                   , Expect.all [ messages 2, messageReads 1 "new" unsentState ]
                   )
                 , ( "when it is a Dismiss"
@@ -522,7 +523,7 @@ ordering =
     describe "the order of the Work tab"
         [ test "with a box open, new lines go last in the page and are placed by CSS order" <|
             \_ ->
-                apply [ Main.MessagePressed "s1" "shop", board (boardOf 2 [ zed, amy, maxine ] [] []) ] (loaded (boardOf 1 [ zed ] [] []))
+                apply [ Main.MessagePressed "s1" "shop", TestPage.boardLoaded (boardOf 2 [ zed, amy, maxine ] [] []) ] (loaded (boardOf 1 [ zed ] [] []))
                     |> Expect.all
                         [ labelsAre [ "Zed", "Amy", "Max" ]
                         , placedAt "1" [ Selector.containing [ dataPart "label", Selector.exactText "Max" ] ]
@@ -530,7 +531,7 @@ ordering =
                         ]
         , test "with a box open, a new project goes last in the page and is placed by CSS order" <|
             \_ ->
-                apply [ press, board (boardOf 2 [ fonts, { amy | project = "blog" } ] [] []) ] start
+                apply [ press, TestPage.boardLoaded (boardOf 2 [ fonts, { amy | project = "blog" } ] [] []) ] start
                     |> Expect.all
                         [ projectsAre [ "shop", "blog" ]
                         , placedAt "0" [ Selector.containing [ dataPart "name", Selector.exactText "blog" ] ]
@@ -538,13 +539,13 @@ ordering =
                         ]
         , test "with no box open, the page holds the lines in the order shown" <|
             \_ ->
-                apply [ Main.MessagePressed "s1" "shop", board (boardOf 2 [ zed, amy ] [] []), Main.MessageCancelled "s1" ] (loaded (boardOf 1 [ zed ] [] []))
+                apply [ Main.MessagePressed "s1" "shop", TestPage.boardLoaded (boardOf 2 [ zed, amy ] [] []), Main.MessageCancelled "s1" ] (loaded (boardOf 1 [ zed ] [] []))
                     |> labelsAre [ "Amy", "Zed" ]
         , test "the line of an open box keeps its place in the page when its session gets a new id" <|
             \_ ->
                 apply
                     [ Main.MessagePressed "s2" "shop"
-                    , board (boardOf 2 [ zed, { amy | session = "s4", formerly = [ "s2" ] } ] [] [])
+                    , TestPage.boardLoaded (boardOf 2 [ zed, { amy | session = "s4", formerly = [ "s2" ] } ] [] [])
                     ]
                     (loaded (boardOf 1 [ zed, amy ] [] []))
                     |> Expect.all [ labelsAre [ "Amy", "Zed" ], boxHolds "s2" "" ]
@@ -670,7 +671,7 @@ focusAndTyping model =
 
 onWork : Bool -> Main.Model
 onWork touch =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Nothing, touch = touch, connection = Fixtures.connection }
+    Main.init { flags | view = "work", touch = touch }
         |> Tuple.first
 
 
@@ -681,7 +682,7 @@ phone =
 
 loadedOn : Main.Model -> Board.Board -> Main.Model
 loadedOn model shown =
-    apply [ board shown ] model
+    apply [ TestPage.boardLoaded shown ] model
 
 
 loaded : Board.Board -> Main.Model
@@ -698,7 +699,7 @@ start =
 -}
 ended : Main.Model
 ended =
-    apply [ board (withMessage 2 [] "Skip the docs") ] (loaded (withMessage 1 [ fonts ] "Skip the docs"))
+    apply [ TestPage.boardLoaded (withMessage 2 [] "Skip the docs") ] (loaded (withMessage 1 [ fonts ] "Skip the docs"))
 
 
 both : Main.Model
@@ -710,11 +711,6 @@ both =
         , Main.MessageTyped "s2" "two"
         ]
         (loaded (boardOf 1 [ fonts, amy ] [] []))
-
-
-board : Board.Board -> Main.Msg
-board shown =
-    Main.BoardLoaded Nothing (Ok shown)
 
 
 press : Main.Msg
@@ -734,12 +730,7 @@ submit =
 
 refused : Int -> String -> Main.Msg
 refused n why =
-    Main.ChangeReplied (changeId n) (Sync.Refused why)
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
+    TestPage.replyRefused (changeId n) why
 
 
 withMsg : Main.Msg -> (Main.Msg -> Main.Model -> Expectation) -> Main.Model -> Expectation
@@ -755,12 +746,12 @@ reloaded msgs =
         held : List Encode.Value
         held =
             List.foldl
-                (\msg ( model, stored ) -> ( apply [ msg ] model, List.foldl Fixtures.storageWrite stored (Main.unsentWritesFor model msg) ))
+                (\msg ( model, stored ) -> ( apply [ msg ] model, List.foldl TestPage.storageWrite stored (Main.unsentWritesFor model msg) ))
                 ( start, [] )
                 msgs
                 |> Tuple.second
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
         |> Tuple.first
 
 
@@ -768,7 +759,7 @@ reloaded msgs =
 -}
 restored : Main.Model -> Main.Model
 restored saved =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "work", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | report = Just "r1", view = "work" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
 
@@ -806,14 +797,9 @@ dismissRequest n session =
 -- THE VIEW
 
 
-view : Main.Model -> Query.Single Main.Msg
-view model =
-    Main.view model |> Query.fromHtml
-
-
 counted : List Selector -> Int -> Main.Model -> Expectation
 counted selectors want =
-    view >> Query.findAll selectors >> Query.count (Expect.equal want)
+    viewing >> Query.findAll selectors >> Query.count (Expect.equal want)
 
 
 boxes : Int -> Main.Model -> Expectation
@@ -838,14 +824,14 @@ noAgents =
 
 boxHolds : String -> String -> Main.Model -> Expectation
 boxHolds key text =
-    view >> Query.find [ Selector.id ("message-box-" ++ key) ] >> Query.has [ Selector.attribute (Html.Attributes.value text) ]
+    viewing >> Query.find [ Selector.id ("message-box-" ++ key) ] >> Query.has [ Selector.attribute (Html.Attributes.value text) ]
 
 
 {-| The buttons on the page have these accessible names, in order.
 -}
 buttonsAre : List String -> Main.Model -> Expectation
 buttonsAre names =
-    view
+    viewing
         >> Query.findAll [ dataPart "message-button" ]
         >> Expect.all
             (Query.count (Expect.equal (List.length names))
@@ -878,7 +864,7 @@ projectsAre =
 -}
 textsAre : List Selector -> String -> List String -> Main.Model -> Expectation
 textsAre piece part texts =
-    view
+    viewing
         >> Query.findAll piece
         >> Expect.all
             (Query.count (Expect.equal (List.length texts))
@@ -922,7 +908,7 @@ refusedState why =
 
 messageReads : Int -> String -> State -> Main.Model -> Expectation
 messageReads index text state =
-    view
+    viewing
         >> Query.findAll [ dataPart "message" ]
         >> Query.index index
         >> Expect.all
@@ -935,13 +921,3 @@ messageReads index text state =
 aria : String -> Selector
 aria name =
     Selector.attribute (Html.Attributes.attribute "aria-label" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)

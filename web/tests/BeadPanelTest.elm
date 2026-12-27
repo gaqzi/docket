@@ -5,14 +5,15 @@ import Bead exposing (Bead)
 import Board
 import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
-import Html.Attributes
 import Json.Decode as Decode
 import Main
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, containing, exactText, text)
+import Test.Html.Selector exposing (containing, exactText, text)
+import TestPage exposing (apply, update, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataState)
 
 
 suite : Test
@@ -36,44 +37,44 @@ linksInBoard =
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
                     |> Expect.all
-                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 2)
-                        , Query.has [ part "bead-link", exactText "sh-12" ]
-                        , Query.has [ part "bead-link", exactText "bl-3.1" ]
-                        , Query.hasNot [ part "bead-link", exactText "x-12" ]
+                        [ Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 2)
+                        , Query.has [ dataPart "bead-link", exactText "sh-12" ]
+                        , Query.has [ dataPart "bead-link", exactText "bl-3.1" ]
+                        , Query.hasNot [ dataPart "bead-link", exactText "x-12" ]
                         , Query.has [ text "x-12" ]
                         ]
         , test "clicking an id of the ask's own project opens it with that project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
-                    |> Query.find [ part "bead-link", containing [ exactText "sh-12" ] ]
+                    |> Query.find [ dataPart "bead-link", containing [ exactText "sh-12" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "sh-12" "/work/shop")
         , test "clicking an id of another known project opens it with the ask's project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
-                    |> Query.find [ part "bead-link", containing [ exactText "bl-3.1" ] ]
+                    |> Query.find [ dataPart "bead-link", containing [ exactText "bl-3.1" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "bl-3.1" "/work/shop")
         , test "an id in an ask of the other session opens with that session's project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c2" ]
-                    |> Query.find [ part "bead-link", containing [ exactText "sh-12" ] ]
+                    |> Query.find [ dataPart "bead-link", containing [ exactText "sh-12" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "sh-12" "/work/blog")
         , test "an id in a source's briefing opens with the session's project" <|
             \_ ->
                 viewing withBoard
-                    |> Query.find [ part "briefing", containingText "the cart, see" ]
-                    |> Query.find [ part "bead-link", containing [ exactText "sh-7" ] ]
+                    |> Query.find [ dataPart "briefing", containingText "the cart, see" ]
+                    |> Query.find [ dataPart "bead-link", containing [ exactText "sh-7" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "sh-7" "/work/shop")
         , test "a board with no prefixes has no links" <|
             \_ ->
-                viewing (update (Main.BoardLoaded Nothing (Ok { linking | prefixes = [] })) Fixtures.fresh)
-                    |> Query.hasNot [ part "bead-link" ]
+                viewing (update (TestPage.boardLoaded { linking | prefixes = [] }) TestPage.fresh)
+                    |> Query.hasNot [ dataPart "bead-link" ]
         ]
 
 
@@ -81,14 +82,14 @@ opening : Test
 opening =
     describe "BeadOpened"
         [ test "no panel is shown at first" <|
-            \_ -> viewing withBoard |> Query.hasNot [ piece "bead-panel" ]
+            \_ -> viewing withBoard |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it shows the panel loading, with the id" <|
             \_ ->
                 viewing (update (Main.BeadOpened "sh-12" "/work/shop") withBoard)
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "loading" ]
-                        , Query.find [ part "id" ] >> Query.has [ exactText "sh-12" ]
+                        [ Query.has [ dataState "loading" ]
+                        , Query.find [ dataPart "id" ] >> Query.has [ exactText "sh-12" ]
                         ]
         , test "it asks for the bead with the page id and the project" <|
             \_ ->
@@ -102,10 +103,10 @@ opening =
                     |> update (Main.BeadOpened "bl-3.1" "/work/shop")
                     |> viewing
                     |> Expect.all
-                        [ Query.findAll [ piece "bead-panel" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ piece "bead-panel" ] >> Query.has [ state "loading" ]
-                        , Query.find [ part "id" ] >> Query.has [ exactText "bl-3.1" ]
-                        , Query.hasNot [ part "title" ]
+                        [ Query.findAll [ dataPiece "bead-panel" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPiece "bead-panel" ] >> Query.has [ dataState "loading" ]
+                        , Query.find [ dataPart "id" ] >> Query.has [ exactText "bl-3.1" ]
+                        , Query.hasNot [ dataPart "title" ]
                         ]
         , test "opening a bead leaves the card, its typed text and focus as they were" <|
             \_ ->
@@ -128,16 +129,16 @@ arriving =
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "id" ] >> Query.has [ exactText "sh-12" ]
-                        , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
-                        , Query.find [ part "status" ] >> Query.has [ exactText "open" ]
-                        , Query.find [ part "description" ] >> Query.has [ text "Carts are kept a day." ]
-                        , Query.hasNot [ part "design" ]
-                        , Query.hasNot [ part "acceptance-criteria" ]
-                        , Query.hasNot [ part "notes" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "id" ] >> Query.has [ exactText "sh-12" ]
+                        , Query.find [ dataPart "title" ] >> Query.has [ exactText "Ship the cart" ]
+                        , Query.find [ dataPart "status" ] >> Query.has [ exactText "open" ]
+                        , Query.find [ dataPart "description" ] >> Query.has [ text "Carts are kept a day." ]
+                        , Query.hasNot [ dataPart "design" ]
+                        , Query.hasNot [ dataPart "acceptance-criteria" ]
+                        , Query.hasNot [ dataPart "notes" ]
                         ]
         , test "the fields the bead has are all shown" <|
             \_ ->
@@ -148,9 +149,9 @@ arriving =
                         )
                     |> viewing
                     |> Expect.all
-                        [ Query.find [ part "design" ] >> Query.has [ text "Use a cookie." ]
-                        , Query.find [ part "acceptance-criteria" ] >> Query.has [ text "Survives a reload." ]
-                        , Query.find [ part "notes" ] >> Query.has [ text "Asked Monday." ]
+                        [ Query.find [ dataPart "design" ] >> Query.has [ text "Use a cookie." ]
+                        , Query.find [ dataPart "acceptance-criteria" ] >> Query.has [ text "Survives a reload." ]
+                        , Query.find [ dataPart "notes" ] >> Query.has [ text "Asked Monday." ]
                         ]
         , test "a bead whose fields are empty text shows no field element for them" <|
             \_ ->
@@ -162,13 +163,13 @@ arriving =
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Decode.decodeString Bead.decoder json |> Result.mapError Decode.errorToString))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.hasNot [ part "description" ]
-                        , Query.hasNot [ part "design" ]
-                        , Query.hasNot [ part "acceptance-criteria" ]
-                        , Query.hasNot [ part "notes" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.hasNot [ dataPart "description" ]
+                        , Query.hasNot [ dataPart "design" ]
+                        , Query.hasNot [ dataPart "acceptance-criteria" ]
+                        , Query.hasNot [ dataPart "notes" ]
                         ]
         , test "the decoder reads empty text as a part the bead lacks" <|
             \_ ->
@@ -181,10 +182,10 @@ arriving =
                     |> Decode.decodeString Main.modelDecoder
                     |> Result.map
                         (viewing
-                            >> Query.find [ piece "bead-panel" ]
+                            >> Query.find [ dataPiece "bead-panel" ]
                             >> Expect.all
-                                [ Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
-                                , Query.hasNot [ part "labels" ]
+                                [ Query.find [ dataPart "title" ] >> Query.has [ exactText "Ship the cart" ]
+                                , Query.hasNot [ dataPart "labels" ]
                                 ]
                         )
                     |> Result.withDefault (Expect.fail "the saved page did not decode")
@@ -193,11 +194,11 @@ arriving =
                 update (Main.BeadOpened "sh-99" "/work/shop") withBoard
                     |> update (Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop"))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "error" ]
-                        , Query.find [ part "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
-                        , Query.find [ part "id" ] >> Query.has [ exactText "sh-99" ]
+                        [ Query.has [ dataState "error" ]
+                        , Query.find [ dataPart "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
+                        , Query.find [ dataPart "id" ] >> Query.has [ exactText "sh-99" ]
                         ]
         , test "an error for a bead the panel does not wait for leaves the panel unchanged" <|
             \_ ->
@@ -211,27 +212,27 @@ arriving =
                 shown
                     |> update (Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop"))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "id" ] >> Query.has [ exactText "sh-12" ]
-                        , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
-                        , Query.hasNot [ part "error" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "id" ] >> Query.has [ exactText "sh-12" ]
+                        , Query.find [ dataPart "title" ] >> Query.has [ exactText "Ship the cart" ]
+                        , Query.hasNot [ dataPart "error" ]
                         ]
         , test "an error for a bead the panel still waits for does not replace a loading panel of another id" <|
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop"))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
-                    |> Query.has [ state "loading" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
+                    |> Query.has [ dataState "loading" ]
         , test "a bead that arrives after the panel was closed shows nothing" <|
             \_ ->
                 opened
                     |> update Main.BeadClosed
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "an arrival sets off no request" <|
             \_ ->
                 Main.requestsFor opened (Main.BeadLoaded "sh-12" (Ok shopBead)) |> Expect.equal []
@@ -242,28 +243,28 @@ closing : Test
 closing =
     describe "BeadClosed"
         [ test "it removes the panel while loading" <|
-            \_ -> opened |> update Main.BeadClosed |> viewing |> Query.hasNot [ piece "bead-panel" ]
+            \_ -> opened |> update Main.BeadClosed |> viewing |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it removes the panel when shown" <|
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
                     |> update Main.BeadClosed
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it removes the panel in error" <|
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Err "nope"))
                     |> update Main.BeadClosed
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the close button sends BeadClosed" <|
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
-                    |> Query.find [ part "close" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
+                    |> Query.find [ dataPart "close" ]
                     |> Event.simulate Event.click
                     |> Event.expect Main.BeadClosed
         , test "closing sets off no request" <|
@@ -272,10 +273,10 @@ closing =
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
-                    |> update (Main.BoardLoaded Nothing (Ok { linking | seq = 2 }))
+                    |> update (TestPage.boardLoaded { linking | seq = 2 })
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
-                    |> Query.has [ state "shown" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
+                    |> Query.has [ dataState "shown" ]
         ]
 
 
@@ -288,14 +289,14 @@ escape =
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
                     |> update Main.EscapePressed
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it closes the bead panel in error" <|
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Err "x"))
                     |> update Main.EscapePressed
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the focused card stays focused" <|
             \_ ->
                 withBoard
@@ -324,7 +325,7 @@ outsideClicks =
             (\row ->
                 test row.name <|
                     \_ ->
-                        List.foldl update withBoard row.msgs
+                        apply row.msgs withBoard
                             |> Main.outsideClicksHeard
                             |> Expect.equal row.heard
             )
@@ -341,38 +342,38 @@ persistence : Test
 persistence =
     describe "the panel in a report"
         [ test "encodeModel and modelDecoder bring back a loading panel" <|
-            \_ -> roundTripView opened |> Query.has [ piece "bead-panel", state "loading" ]
+            \_ -> roundTripView opened |> Query.has [ dataPiece "bead-panel", dataState "loading" ]
         , test "encodeModel and modelDecoder bring back a shown panel with its fields" <|
             \_ ->
                 roundTripView (opened |> update (Main.BeadLoaded "sh-12" (Ok shopBead)))
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
-                        , Query.find [ part "description" ] >> Query.has [ text "Carts are kept a day." ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "title" ] >> Query.has [ exactText "Ship the cart" ]
+                        , Query.find [ dataPart "description" ] >> Query.has [ text "Carts are kept a day." ]
                         ]
         , test "encodeModel and modelDecoder bring back an error panel with its text" <|
             \_ ->
                 roundTripView (opened |> update (Main.BeadLoaded "sh-12" (Err "sh-12 was not found in /work/shop")))
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "error" ]
-                        , Query.find [ part "error" ] >> Query.has [ exactText "sh-12 was not found in /work/shop" ]
+                        [ Query.has [ dataState "error" ]
+                        , Query.find [ dataPart "error" ] >> Query.has [ exactText "sh-12 was not found in /work/shop" ]
                         ]
         , test "a model with no panel decodes with no panel" <|
-            \_ -> roundTripView withBoard |> Query.hasNot [ piece "bead-panel" ]
+            \_ -> roundTripView withBoard |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the prefixes survive the round trip, so ids still link" <|
-            \_ -> roundTripView withBoard |> Query.has [ part "bead-link", exactText "sh-12" ]
+            \_ -> roundTripView withBoard |> Query.has [ dataPart "bead-link", exactText "sh-12" ]
         , test "the opening and the arrival show the open panel" <|
             \_ ->
                 Main.restore
                     [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Ok shopBead) ]
                     withBoard
                     |> viewing
-                    |> Query.find [ piece "bead-panel" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "title" ] >> Query.has [ exactText "Ship the cart" ]
                         ]
         , test "an opening, an arrival and a close leave no panel" <|
             \_ ->
@@ -380,7 +381,7 @@ persistence =
                     [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Ok shopBead), Main.BeadClosed ]
                     withBoard
                     |> viewing
-                    |> Query.hasNot [ piece "bead-panel" ]
+                    |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the messages of an opening are kept in the history" <|
             \_ ->
                 opened
@@ -418,7 +419,7 @@ linking =
 
 withBoard : Main.Model
 withBoard =
-    update (Main.BoardLoaded Nothing (Ok linking)) Fixtures.fresh
+    update (TestPage.boardLoaded linking) TestPage.fresh
 
 
 opened : Main.Model
@@ -439,20 +440,10 @@ shopBead =
     }
 
 
-update : Main.Msg -> Main.Model -> Main.Model
-update msg m =
-    Main.update msg m |> Tuple.first
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing m =
-    Main.view m |> Query.fromHtml
-
-
 roundTripView : Main.Model -> Query.Single Main.Msg
 roundTripView m =
     Decode.decodeValue Main.modelDecoder (Main.encodeModel m)
-        |> Result.withDefault Fixtures.fresh
+        |> Result.withDefault TestPage.fresh
         |> viewing
 
 
@@ -471,18 +462,3 @@ cardId name =
 containingText : String -> Test.Html.Selector.Selector
 containingText s =
     Test.Html.Selector.containing [ text s ]
-
-
-piece : String -> Test.Html.Selector.Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-state : String -> Test.Html.Selector.Selector
-state name =
-    attribute (Html.Attributes.attribute "data-state" name)
-
-
-part : String -> Test.Html.Selector.Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

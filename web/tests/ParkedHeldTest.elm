@@ -16,11 +16,12 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, id, tag, text)
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (dataState)
 
 
 suite : Test
@@ -118,7 +119,7 @@ heldCards =
                 let
                     refusedMidPress : List Main.Msg
                     refusedMidPress =
-                        [ Main.LaterPressed "c1", Main.PressStarted, Main.ChangeReplied "page-1:1" (Sync.Refused "thread c1 was withdrawn") ]
+                        [ Main.LaterPressed "c1", Main.PressStarted, TestPage.replyRefused "page-1:1" "thread c1 was withdrawn" ]
                 in
                 Expect.all
                     [ \_ -> cardIn "c1" (modelAfter refusedMidPress) |> Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "refused") ]
@@ -129,7 +130,7 @@ heldCards =
             \_ ->
                 modelAfter
                     [ Main.LaterPressed "c1"
-                    , Main.ChangeReplied "page-1:1" (Sync.Refused "thread c1 was withdrawn")
+                    , TestPage.replyRefused "page-1:1" "thread c1 was withdrawn"
                     , Main.LaterPressed "c2"
                     , Main.PressStarted
                     ]
@@ -170,7 +171,7 @@ answeredWhileParked =
                         modelAfter row.msgs
                             |> cardIn "c5"
                             |> Expect.all
-                                [ Query.has [ attribute (Html.Attributes.attribute "data-state" row.state) ]
+                                [ Query.has [ dataState row.state ]
                                 , row.drawn
                                 ]
             )
@@ -205,7 +206,7 @@ answeredWhileParked =
               , drawn = isFolded
               }
             , { name = "is folded again when docket refuses the answer"
-              , msgs = answering ++ [ Main.ChangeReplied "page-1:1" (Sync.Refused "thread c5 was sent") ]
+              , msgs = answering ++ [ TestPage.replyRefused "page-1:1" "thread c5 was sent" ]
               , state = "parked"
               , drawn = isFolded
               }
@@ -412,7 +413,7 @@ parkLandsMidPress =
 -}
 parkLanded : Int -> Main.Msg
 parkLanded number =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt number) (Sync.Landed 2)
+    TestPage.replyLanded ("page-1:" ++ String.fromInt number) 2
 
 
 {-| The focused c5 is answered with an option, and the focus is then on the open
@@ -491,24 +492,22 @@ session cards =
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq cards =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, home = "/home/ba", sessions = [ session cards ] })
+    TestPage.boardLoaded { emptyBoard | seq = seq, home = "/home/ba", sessions = [ session cards ] }
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
-    Main.BoardChanged Nothing { emptyBoard | seq = 2, home = "/home/ba", sessions = [ session cards ] }
+    TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", sessions = [ session cards ] }
 
 
 {-| The open c1, c2 and c3, and the parked c5 and c6, after the messages.
 -}
 modelAfter : List Main.Msg -> Main.Model
 modelAfter msgs =
-    (loaded 1 [ open "c1", open "c2", open "c3", parked "c5", parked "c6" ] :: msgs)
-        |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh
+    apply (loaded 1 [ open "c1", open "c2", open "c3", parked "c5", parked "c6" ] :: msgs) TestPage.fresh
 
 
 cardIn : String -> Main.Model -> Query.Single Main.Msg
 cardIn card model =
-    Main.view model
-        |> Query.fromHtml
+    viewing model
         |> Query.find [ id ("card-" ++ card) ]

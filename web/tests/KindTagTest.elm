@@ -17,6 +17,7 @@ import Piece exposing (Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id)
+import TestPage exposing (update, viewing)
 
 
 suite : Test
@@ -34,27 +35,23 @@ suite =
                     dk9 =
                         { card | source = "dk-9", kind = "security" }
 
-                    view : Query.Single Main.Msg
-                    view =
-                        Main.update
-                            (Main.BoardLoaded Nothing
-                                (Ok
-                                    { emptyBoard
-                                        | sessions = [ Fixtures.session [ dk9, { dk9 | id = "c2" } ] ]
-                                    }
-                                )
+                    shown : Query.Single Main.Msg
+                    shown =
+                        update
+                            (TestPage.boardLoaded
+                                { emptyBoard
+                                    | sessions = [ Fixtures.session [ dk9, { dk9 | id = "c2" } ] ]
+                                }
                             )
-                            Fixtures.fresh
-                            |> Tuple.first
-                            |> Main.view
-                            |> Query.fromHtml
+                            TestPage.fresh
+                            |> viewing
 
                     showsSecurity : String -> Query.Single Main.Msg -> Expect.Expectation
                     showsSecurity cardId =
                         Query.find [ id cardId ]
                             >> Query.has [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "security" ]
                 in
-                view
+                shown
                     |> Expect.all
                         [ showsSecurity "card-c1"
                         , showsSecurity "card-c2"

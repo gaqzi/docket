@@ -19,11 +19,12 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 
 
 suite : Test
@@ -78,12 +79,12 @@ button =
                     )
                     |> Expect.all
                         [ counted [ dataPart "rename-button" ] 1
-                        , view >> Query.find [ dataPart "rename-button" ] >> Query.has [ aria "Rename Fix fonts" ]
+                        , viewing >> Query.find [ dataPart "rename-button" ] >> Query.has [ aria "Rename Fix fonts" ]
                         ]
         , test "is the last thing on the Work line before Message" <|
             \_ ->
                 loadedOn (onWork False) (boardOf 1 [ { fonts | docket = "off" } ] [ thread "s1" "Fix fonts" ] [])
-                    |> view
+                    |> viewing
                     |> Query.find [ Selector.class "session-line" ]
                     |> Query.children []
                     |> Expect.all
@@ -101,7 +102,7 @@ button =
             , test "with the session and the project of the line from a Work line" <|
                 \_ ->
                     onLine
-                        |> view
+                        |> viewing
                         |> Query.find [ dataPart "rename-button" ]
                         |> Event.simulate Event.click
                         |> Event.expect (Main.RenamePressed "s1" "shop")
@@ -117,7 +118,7 @@ box =
                 apply [ pressStack ] (loaded threads)
                     |> Expect.all
                         [ boxHolds "Fix fonts"
-                        , view >> Query.find [ dataPart "rename-box" ] >> Query.find [ Selector.tag "input" ] >> Query.has [ aria "New name for Fix fonts" ]
+                        , viewing >> Query.find [ dataPart "rename-box" ] >> Query.find [ Selector.tag "input" ] >> Query.has [ aria "New name for Fix fonts" ]
                         , stack >> Query.has [ dataPart "rename-box" ]
                         , stack >> Query.findAll [ dataPart "session" ] >> Query.count (Expect.equal 0)
                         ]
@@ -135,7 +136,7 @@ box =
                     |> apply [ Main.RenamePressed "s1" "till" ]
                     |> Expect.all
                         [ counted [ dataPart "rename-box" ] 1
-                        , view >> Query.findAll [ dataPiece "work-project" ] >> Query.index 1 >> Query.has [ dataPart "rename-box" ]
+                        , viewing >> Query.findAll [ dataPiece "work-project" ] >> Query.index 1 >> Query.has [ dataPart "rename-box" ]
                         ]
         , describe "a control of it produces its message"
             (List.map
@@ -143,15 +144,15 @@ box =
                     test name <|
                         \_ ->
                             apply [ pressStack ] (loaded threads)
-                                |> view
+                                |> viewing
                                 |> Query.find [ dataPart "rename-box" ]
                                 |> Query.find control
                                 |> Event.simulate event
                                 |> Event.expect msg
                 )
                 [ ( "typing", [ Selector.tag "input" ], ( Event.input "Beads", Main.RenameTyped "Beads" ) )
-                , ( "Enter", [ Selector.tag "input" ], ( Fixtures.keyDown "Enter" False, Main.RenameSubmitted ) )
-                , ( "Escape", [ Selector.tag "input" ], ( Fixtures.keyDown "Escape" False, Main.RenameCancelled ) )
+                , ( "Enter", [ Selector.tag "input" ], ( TestPage.keyDown "Enter" False, Main.RenameSubmitted ) )
+                , ( "Escape", [ Selector.tag "input" ], ( TestPage.keyDown "Escape" False, Main.RenameCancelled ) )
                 , ( "Save", [ dataPart "save" ], ( Event.click, Main.RenameSubmitted ) )
                 , ( "Cancel", [ dataPart "cancel" ], ( Event.click, Main.RenameCancelled ) )
                 ]
@@ -159,10 +160,10 @@ box =
         , test "Enter on a phone submits though the keyboard turned Shift on by itself" <|
             \_ ->
                 apply [ pressStack ] (loadedOn (onThreads True) threads)
-                    |> view
+                    |> viewing
                     |> Query.find [ dataPart "rename-box" ]
                     |> Query.find [ Selector.tag "input" ]
-                    |> Event.simulate (Fixtures.keyDown "Enter" True)
+                    |> Event.simulate (TestPage.keyDown "Enter" True)
                     |> Event.expect Main.RenameSubmitted
         , test "Cancel closes it, sends nothing, keeps the name and drops the text" <|
             \_ ->
@@ -195,7 +196,7 @@ sending =
                         \_ ->
                             apply [ pressStack, typed text ] (loaded threads)
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m submit |> Fixtures.sameRequests [ renameRequest 1 "s1" sent ]
+                                    [ \m -> Main.requestsFor m submit |> TestPage.sameRequests [ renameRequest 1 "s1" sent ]
                                     , apply [ submit ] >> boxes 0
                                     ]
                 )
@@ -236,7 +237,7 @@ limit =
                             apply [ pressStack, typed text ] (loaded threads)
                                 |> Expect.all
                                     [ tooLong 0
-                                    , \m -> Main.requestsFor m submit |> Fixtures.sameRequests [ renameRequest 1 "s1" sent ]
+                                    , \m -> Main.requestsFor m submit |> TestPage.sameRequests [ renameRequest 1 "s1" sent ]
                                     ]
                 )
                 [ ( "emoji, each two UTF-16 units", String.repeat 100 "🎉", String.repeat 100 "🎉" )
@@ -293,27 +294,27 @@ shownName =
                         ]
         , test "stays, without the mark, once docket has taken it and before a board shows it" <|
             \_ ->
-                apply [ landed 1 2, board threads ] renamed
+                apply [ landed 1 2, TestPage.boardLoaded threads ] renamed
                     |> Expect.all [ stackName "Beads order", counted [ dataPart "unsent" ] 0 ]
         , test "gives way to what a later board calls the session" <|
             \_ ->
                 renamed
                     |> Expect.all
                         [ stackName "Beads order"
-                        , apply [ landed 1 2, board (named 3 "Scheduler") ] >> stackName "Scheduler"
+                        , apply [ landed 1 2, TestPage.boardLoaded (named 3 "Scheduler") ] >> stackName "Scheduler"
                         ]
         , test "a lost reply is sent again under the same change id, and the name stays not sent" <|
             \_ ->
-                apply [ Main.ChangeReplied (changeId 1) Sync.Failed ] renamed
+                apply [ TestPage.replyFailed (changeId 1) ] renamed
                     |> Expect.all
                         [ stackName "Beads order"
                         , stack >> Query.has [ dataPart "unsent" ]
-                        , \m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ renameRequest 1 "s1" "Beads order" ]
+                        , \m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ renameRequest 1 "s1" "Beads order" ]
                         , apply [ Main.RetryTicked, landed 1 2 ] >> counted [ dataPart "unsent" ] 0
                         ]
         , test "stays on the line of a session that no longer runs, over the name its unit gives" <|
             \_ ->
-                apply [ pressLine, typed "Beads order", submit, board (boardOf 2 [] [] [ unitOf "s1" "Fix fonts" ]) ] onLine
+                apply [ pressLine, typed "Beads order", submit, TestPage.boardLoaded (boardOf 2 [] [] [ unitOf "s1" "Fix fonts" ]) ] onLine
                     |> lineName "Beads order"
         , test "of two quick renames the last shows throughout and is sent after the first" <|
             \_ ->
@@ -325,8 +326,8 @@ shownName =
                 twice
                     |> Expect.all
                         [ stackName "Scheduler"
-                        , \m -> Main.requestsFor m (landed 1 2) |> Fixtures.sameRequests [ renameRequest 2 "s1" "Scheduler", Api.boardRequest "page-1" 1 Nothing ]
-                        , apply [ landed 1 2, board (named 2 "Beads order") ]
+                        , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ renameRequest 2 "s1" "Scheduler", Api.boardRequest "page-1" 1 Nothing ]
+                        , apply [ landed 1 2, TestPage.boardLoaded (named 2 "Beads order") ]
                             >> Expect.all [ stackName "Scheduler", stack >> Query.has [ dataPart "unsent" ] ]
                         ]
         ]
@@ -344,7 +345,7 @@ everywhere =
                 in
                 loaded (boardOf 1 [ fonts ] [ { old | replacedBy = Just "s1" }, thread "s1" "Fix fonts" ] [])
                     |> apply [ pressStack, typed "Beads order", submit ]
-                    |> view
+                    |> viewing
                     |> Query.find [ Selector.id "stack-s0" ]
                     |> Query.find [ dataPart "session-mark" ]
                     |> Query.has [ Selector.exactText "Beads order" ]
@@ -363,7 +364,7 @@ everywhere =
                         , Main.TabOpened "backlog"
                         , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/shop", name = "shop", beads = [ bead ] } ] }))
                         ]
-                    |> view
+                    |> viewing
                     |> Query.find [ Selector.tag "button", dataPart "session" ]
                     |> Query.has [ Selector.exactText "Beads order" ]
         , test "in the question Remove asks on the stack" <|
@@ -375,7 +376,7 @@ everywhere =
         , test "in the line that says the session was removed" <|
             \_ ->
                 apply [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ] renamed
-                    |> view
+                    |> viewing
                     |> Query.find [ dataPart "removed" ]
                     |> Query.has [ Selector.exactText "Removed Beads order" ]
         ]
@@ -389,7 +390,7 @@ newBoards =
                 apply
                     [ pressStack
                     , typed "draft"
-                    , board (boardOf 2 [ { fonts | name = "Scheduler" }, amy ] [ thread "s2" "Amy", thread "s1" "Scheduler" ] [])
+                    , TestPage.boardLoaded (boardOf 2 [ { fonts | name = "Scheduler" }, amy ] [ thread "s2" "Amy", thread "s1" "Scheduler" ] [])
                     ]
                     (loaded threads)
                     |> Expect.all [ boxes 1, boxHolds "draft" ]
@@ -400,36 +401,36 @@ newBoards =
                     three =
                         boardOf 1 [ fonts ] [ thread "s2" "Amy", thread "s3" "Max", thread "s1" "Fix fonts" ] []
                 in
-                apply [ pressStack, typed "draft", board (boardOf 2 [ fonts ] [ thread "s1" "Fix fonts" ] []) ] (loaded three)
-                    |> view
+                apply [ pressStack, typed "draft", TestPage.boardLoaded (boardOf 2 [ fonts ] [ thread "s1" "Fix fonts" ] []) ] (loaded three)
+                    |> viewing
                     |> Query.find [ Selector.class "board-stacks" ]
-                    |> Fixtures.childrenAre [ Fixtures.Empty, Fixtures.Empty, Fixtures.Holds (dataPart "rename-box") ]
+                    |> TestQuery.childrenAre [ TestQuery.Empty, TestQuery.Empty, TestQuery.Holds (dataPart "rename-box") ]
         , test "closes the box for good when the stack it is on goes" <|
             \_ ->
-                apply [ pressStack, typed "draft", board (boardOf 2 [ fonts ] [] []) ] (loaded threads)
+                apply [ pressStack, typed "draft", TestPage.boardLoaded (boardOf 2 [ fonts ] [] []) ] (loaded threads)
                     |> Expect.all
                         [ \_ -> apply [ pressStack ] (loaded threads) |> boxes 1
                         , boxes 0
-                        , apply [ board (named 3 "Fix fonts") ] >> boxes 0
+                        , apply [ TestPage.boardLoaded (named 3 "Fix fonts") ] >> boxes 0
                         ]
         , test "closes the box for good when the Work line it is on goes" <|
             \_ ->
-                apply [ pressLine, typed "draft", board (boardOf 2 [] [] []) ] onLine
+                apply [ pressLine, typed "draft", TestPage.boardLoaded (boardOf 2 [] [] []) ] onLine
                     |> Expect.all
                         [ \_ -> apply [ pressLine ] onLine |> boxes 1
                         , boxes 0
                         , counted [ dataPiece "work-session" ] 0
-                        , apply [ board (boardOf 3 [ fonts ] [] []) ] >> boxes 0
+                        , apply [ TestPage.boardLoaded (boardOf 3 [ fonts ] [] []) ] >> boxes 0
                         ]
         , test "puts a new line last in the page and places it by CSS order, so that the box keeps the cursor" <|
             \_ ->
                 loadedOn (onWork False) (boardOf 1 [ { fonts | name = "Zed" } ] [] [])
-                    |> apply [ pressLine, board (boardOf 2 [ { fonts | name = "Zed" }, amy, { fonts | session = "s3", name = "Max" } ] [] []) ]
+                    |> apply [ pressLine, TestPage.boardLoaded (boardOf 2 [ { fonts | name = "Zed" }, amy, { fonts | session = "s3", name = "Max" } ] [] []) ]
                     |> Expect.all
-                        [ view >> Query.find [ dataPiece "work-project" ] >> Query.findAll [ Selector.style "order" "0", Selector.containing [ dataPart "label", Selector.exactText "Amy" ] ] >> Query.count (Expect.equal 1)
+                        [ viewing >> Query.find [ dataPiece "work-project" ] >> Query.findAll [ Selector.style "order" "0", Selector.containing [ dataPart "label", Selector.exactText "Amy" ] ] >> Query.count (Expect.equal 1)
                         , counted [ Selector.style "order" "1", Selector.containing [ dataPart "label", Selector.exactText "Max" ] ] 1
                         , counted [ Selector.style "order" "2", Selector.containing [ dataPart "rename-box" ] ] 1
-                        , view >> Query.findAll [ dataPiece "work-session" ] >> Query.index 0 >> Query.has [ dataPart "rename-box" ]
+                        , viewing >> Query.findAll [ dataPiece "work-session" ] >> Query.index 0 >> Query.has [ dataPart "rename-box" ]
                         ]
         ]
 
@@ -439,7 +440,7 @@ refusal =
     describe "a rename docket refuses"
         [ test "shows on the stack the old name, why, and what was typed, with no mark of not sent" <|
             \_ ->
-                apply [ board (boardOf 1 [] [ thread "s1" "Fix fonts" ] []), refused 1 "session s1 has ended" ] renamed
+                apply [ TestPage.boardLoaded (boardOf 1 [] [ thread "s1" "Fix fonts" ] []), refused 1 "session s1 has ended" ] renamed
                     |> Expect.all
                         [ stackName "Fix fonts"
                         , stack >> refusedFor "session s1 has ended"
@@ -456,7 +457,7 @@ refusal =
                         ]
         , test "shows until the next rename, over later boards and a cancelled box" <|
             \_ ->
-                apply [ refused 1 "no", board (named 2 "Fix fonts"), pressStack, Main.RenameCancelled ] renamed
+                apply [ refused 1 "no", TestPage.boardLoaded (named 2 "Fix fonts"), pressStack, Main.RenameCancelled ] renamed
                     |> Expect.all
                         [ stack >> refusedFor "no"
                         , apply [ pressStack, typed "Scheduler", submit ]
@@ -483,15 +484,15 @@ refusal =
                             apply ([ pressLine, typed "Beads order", submit ] ++ msgs) onLine
                                 |> Expect.all
                                     [ counted [ dataPiece "work-session" ] 1
-                                    , view >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ Selector.exactText "shop" ]
+                                    , viewing >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ Selector.exactText "shop" ]
                                     , lineName "Fix fonts"
                                     , line >> refusedFor "unknown session s1"
                                     , counted [ dataPart "rename-button" ] 0
                                     ]
                 )
-                [ ( "when it goes before the refusal", [ board (boardOf 2 [] [] []), refused 1 "unknown session s1" ] )
-                , ( "when it goes after the refusal", [ refused 1 "unknown session s1", board (boardOf 2 [] [] []) ] )
-                , ( "when it stops running and is held with no cards", [ refused 1 "unknown session s1", board (boardOf 2 [] [ cardless ] []) ] )
+                [ ( "when it goes before the refusal", [ TestPage.boardLoaded (boardOf 2 [] [] []), refused 1 "unknown session s1" ] )
+                , ( "when it goes after the refusal", [ refused 1 "unknown session s1", TestPage.boardLoaded (boardOf 2 [] [] []) ] )
+                , ( "when it stops running and is held with no cards", [ refused 1 "unknown session s1", TestPage.boardLoaded (boardOf 2 [] [ cardless ] []) ] )
                 ]
             )
         , test "under the session's former id shows on the line of the one that runs now" <|
@@ -501,7 +502,7 @@ refusal =
                     , typed "Beads order"
                     , submit
                     , refused 1 "no"
-                    , board (boardOf 2 [ { fonts | session = "s9", formerly = [ "s1" ] } ] [] [])
+                    , TestPage.boardLoaded (boardOf 2 [ { fonts | session = "s9", formerly = [ "s1" ] } ] [] [])
                     ]
                     onLine
                     |> line
@@ -520,7 +521,7 @@ undoing =
                         , apply [ Main.UndoKeyed ]
                             >> Expect.all
                                 [ stackName "Beads order"
-                                , \m -> Main.requestsFor m (landed 1 2) |> Fixtures.sameRequests [ Api.boardRequest "page-1" 1 Nothing ]
+                                , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ Api.boardRequest "page-1" 1 Nothing ]
                                 ]
                         ]
         , test "passes over a rename docket has taken and takes back the card the board offers" <|
@@ -532,7 +533,7 @@ undoing =
                 in
                 apply [ pressStack, typed "Beads order", submit, landed 1 2 ] (loaded offered)
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.UndoKeyed |> Fixtures.sameRequests [ Api.undoRequest "page-1" (changeId 2) "card-of-s1" ]
+                        [ \m -> Main.requestsFor m Main.UndoKeyed |> TestPage.sameRequests [ Api.undoRequest "page-1" (changeId 2) "card-of-s1" ]
                         , apply [ Main.UndoKeyed ] >> stackName "Beads order"
                         ]
         ]
@@ -544,7 +545,7 @@ keeping =
         [ test "over a reload, a rename not yet sent shows its name as not sent yet" <|
             \_ ->
                 reloaded [ pressStack, typed "Beads order", submit ]
-                    |> apply [ board threads ]
+                    |> apply [ TestPage.boardLoaded threads ]
                     |> Expect.all
                         [ stackName "Beads order"
                         , stack >> Query.find [ dataPart "unsent" ] >> Query.has [ Selector.exactText "Not sent yet" ]
@@ -553,12 +554,12 @@ keeping =
         , test "over a reload, a rename still to be sent that docket then refuses shows the refusal" <|
             \_ ->
                 reloaded [ pressStack, typed "Beads order", submit ]
-                    |> apply [ board threads, refused 1 "no" ]
+                    |> apply [ TestPage.boardLoaded threads, refused 1 "no" ]
                     |> Expect.all [ stackName "Fix fonts", stack >> refusedFor "no" ]
         , test "over a reload, a refusal is gone" <|
             \_ ->
                 reloaded [ pressStack, typed "Beads order", submit, refused 1 "no" ]
-                    |> apply [ board threads ]
+                    |> apply [ TestPage.boardLoaded threads ]
                     |> Expect.all [ stackName "Fix fonts", counted [ dataPart "rename-refused" ] 0 ]
         , describe "in its saved model, as a report carries it"
             (List.map
@@ -671,7 +672,7 @@ threads =
 
 onPage : String -> Bool -> Main.Model
 onPage screen touch =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = screen, unsent = Nothing, touch = touch, connection = Fixtures.connection }
+    Main.init { flags | view = screen, touch = touch }
         |> Tuple.first
 
 
@@ -687,7 +688,7 @@ onWork =
 
 loadedOn : Main.Model -> Board.Board -> Main.Model
 loadedOn model shown =
-    apply [ board shown ] model
+    apply [ TestPage.boardLoaded shown ] model
 
 
 {-| The Threads tab of a computer showing this board.
@@ -709,11 +710,6 @@ onLine =
 renamed : Main.Model
 renamed =
     apply [ pressStack, typed "Beads order", submit ] (loaded threads)
-
-
-board : Board.Board -> Main.Msg
-board shown =
-    Main.BoardLoaded Nothing (Ok shown)
 
 
 pressStack : Main.Msg
@@ -738,17 +734,12 @@ submit =
 
 landed : Int -> Int -> Main.Msg
 landed n seq =
-    Main.ChangeReplied (changeId n) (Sync.Landed seq)
+    TestPage.replyLanded (changeId n) seq
 
 
 refused : Int -> String -> Main.Msg
 refused n why =
-    Main.ChangeReplied (changeId n) (Sync.Refused why)
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
+    TestPage.replyRefused (changeId n) why
 
 
 {-| A Threads page loaded anew, finding what these messages left in storage.
@@ -759,12 +750,12 @@ reloaded msgs =
         held : List Encode.Value
         held =
             List.foldl
-                (\msg ( model, stored ) -> ( apply [ msg ] model, List.foldl Fixtures.storageWrite stored (Main.unsentWritesFor model msg) ))
+                (\msg ( model, stored ) -> ( apply [ msg ] model, List.foldl TestPage.storageWrite stored (Main.unsentWritesFor model msg) ))
                 ( loaded threads, [] )
                 msgs
                 |> Tuple.second
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
         |> Tuple.first
 
 
@@ -791,21 +782,16 @@ renameRequest n session name =
 -- THE VIEW
 
 
-view : Main.Model -> Query.Single Main.Msg
-view model =
-    Main.view model |> Query.fromHtml
-
-
 stack : Main.Model -> Query.Single Main.Msg
 stack =
-    view >> Query.find [ Selector.id "stack-s1" ]
+    viewing >> Query.find [ Selector.id "stack-s1" ]
 
 
 {-| The first Work line.
 -}
 line : Main.Model -> Query.Single Main.Msg
 line =
-    view >> Query.findAll [ dataPiece "work-session" ] >> Query.index 0
+    viewing >> Query.findAll [ dataPiece "work-session" ] >> Query.index 0
 
 
 stackName : String -> Main.Model -> Expectation
@@ -820,7 +806,7 @@ lineName name =
 
 counted : List Selector -> Int -> Main.Model -> Expectation
 counted selectors want =
-    view >> Query.findAll selectors >> Query.count (Expect.equal want)
+    viewing >> Query.findAll selectors >> Query.count (Expect.equal want)
 
 
 boxes : Int -> Main.Model -> Expectation
@@ -830,7 +816,7 @@ boxes =
 
 boxHolds : String -> Main.Model -> Expectation
 boxHolds text =
-    view
+    viewing
         >> Query.find [ dataPart "rename-box" ]
         >> Query.find [ Selector.tag "input" ]
         >> Query.has [ Selector.attribute (Html.Attributes.value text) ]
@@ -840,7 +826,7 @@ boxHolds text =
 -}
 tooLong : Int -> Main.Model -> Expectation
 tooLong times =
-    view
+    viewing
         >> Query.find [ dataPart "rename-box" ]
         >> Query.findAll [ Selector.exactText "at most 100 characters" ]
         >> Query.count (Expect.equal times)
@@ -854,13 +840,3 @@ refusedFor why =
 aria : String -> Selector
 aria name =
     Selector.attribute (Html.Attributes.attribute "aria-label" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)

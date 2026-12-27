@@ -15,11 +15,12 @@ import Http
 import Json.Encode as Encode
 import Main
 import RichText
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 import Time
 
 
@@ -54,11 +55,11 @@ offered =
         , test "comes on the Work line once a changes reply says the session is closable" <|
             \_ ->
                 loadedOnWork [ notClosable ]
-                    |> apply [ Main.BoardChanged Nothing (boardOf 2 [ closableSession ]) ]
+                    |> apply [ TestPage.boardChanged (boardOf 2 [ closableSession ]) ]
                     |> buttons "s2" 1
         , test "goes from the Work line once a changes reply no longer says the session is closable" <|
             \_ ->
-                apply [ Main.BoardChanged Nothing (boardOf 2 [ { notClosable | landNote = Just "landed" } ]) ] startOnWork
+                apply [ TestPage.boardChanged (boardOf 2 [ { notClosable | landNote = Just "landed" } ]) ] startOnWork
                     |> buttons "s2" 0
         ]
 
@@ -69,7 +70,7 @@ pressing =
         [ test "posts one close under the page's next change id" <|
             \_ ->
                 Main.requestsFor start press
-                    |> Fixtures.sameRequests [ closeRequest 1 ]
+                    |> TestPage.sameRequests [ closeRequest 1 ]
         , test "leaves another closable session's line with its button and no mark" <|
             \_ ->
                 apply [ press ] (loadedOnWork [ closableSession, Fixtures.closable "s3" [] ])
@@ -77,7 +78,7 @@ pressing =
         , test "marks no card of its stack" <|
             \_ ->
                 apply [ press ] (loaded [ Fixtures.closable "s2" [ card "c4" ] ])
-                    |> view
+                    |> viewing
                     |> Query.find [ Selector.id "card-c4" ]
                     |> Expect.all [ Query.has [ Selector.id "card-c4" ], Query.hasNot [ dataPart "unsent" ] ]
         , test "shows on the session's stack neither that it is not yet sent nor why it was refused" <|
@@ -93,7 +94,7 @@ pressing =
                     |> Expect.all
                         [ \m -> Main.requestsFor m press |> Expect.equal []
                         , apply [ press ]
-                            >> view
+                            >> viewing
                             >> Query.find [ dataPiece "sync" ]
                             >> Query.has [ Selector.text "Sending 1 change…" ]
                         ]
@@ -102,7 +103,7 @@ pressing =
                 apply [ press, failed 1 ] startOnWork
                     |> Expect.all
                         [ closing
-                        , \m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ closeRequest 1 ]
+                        , \m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ closeRequest 1 ]
                         , apply [ Main.RetryTicked ] >> closing
                         ]
         , test "on a page restored from a report drops the unsent close and posts its own" <|
@@ -114,7 +115,7 @@ pressing =
 
                     restored : Main.Model
                     restored =
-                        Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                        Main.init { flags | report = Just "r1" }
                             |> Tuple.first
                             |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply [ press ] { both | page = "page-0" }) }) ]
 
@@ -125,7 +126,7 @@ pressing =
                 restored
                     |> Expect.all
                         [ closing
-                        , \m -> Main.requestsFor m pressOther |> Fixtures.sameRequests [ Api.closeRequest "page-1" "page-1:1" "s3" ]
+                        , \m -> Main.requestsFor m pressOther |> TestPage.sameRequests [ Api.closeRequest "page-1" "page-1:1" "s3" ]
                         , apply [ pressOther ] >> buttons "s2" 1
                         , apply [ pressOther ] >> unmarked "s2"
                         , apply [ pressOther ] >> buttons "s3" 0
@@ -145,7 +146,7 @@ inPlace =
                             typing =
                                 apply [ Main.FieldFocused "c4" ] (loaded [ before ])
                         in
-                        ( typing, apply [ Main.BoardChanged Nothing (boardOf 2 [ after ]) ] typing )
+                        ( typing, apply [ TestPage.boardChanged (boardOf 2 [ after ]) ] typing )
                             |> Expect.all
                                 [ Tuple.first >> startedStackParts shownBefore
                                 , Tuple.second >> startedStackParts shownAfter
@@ -166,14 +167,14 @@ startedStackParts shown =
         >> Expect.all
             [ Query.findAll [ dataPart "landing" ] >> Query.count (Expect.equal shown)
             , Query.has [ Selector.id "card-c4" ]
-            , Fixtures.childrenAre
-                [ Fixtures.Holds (Selector.class "shead")
-                , Fixtures.Holds (dataPart "started")
-                , Fixtures.Empty
-                , Fixtures.Empty
-                , Fixtures.Holds (dataPart "source")
-                , Fixtures.Holds (dataPiece "send")
-                , Fixtures.Holds (dataPart "remove")
+            , TestQuery.childrenAre
+                [ TestQuery.Holds (Selector.class "shead")
+                , TestQuery.Holds (dataPart "started")
+                , TestQuery.Empty
+                , TestQuery.Empty
+                , TestQuery.Holds (dataPart "source")
+                , TestQuery.Holds (dataPiece "send")
+                , TestQuery.Holds (dataPart "remove")
                 ]
             ]
 
@@ -190,8 +191,8 @@ accepted =
                                 |> Expect.all [ buttons "s2" 0, unmarked "s2", unrefused "s2" ]
                 )
                 [ ( "before the board that carries it arrives", [] )
-                , ( "over a board older than it", [ Main.BoardChanged Nothing (boardOf 3 [ closableSession ]) ] )
-                , ( "once the board carries it", [ Main.BoardChanged Nothing (boardOf 5 [ { notClosable | landNote = Just "landed" } ]) ] )
+                , ( "over a board older than it", [ TestPage.boardChanged (boardOf 3 [ closableSession ]) ] )
+                , ( "once the board carries it", [ TestPage.boardChanged (boardOf 5 [ { notClosable | landNote = Just "landed" } ]) ] )
                 ]
             )
         , test "a press before the board carries it posts nothing" <|
@@ -232,7 +233,7 @@ refusals =
                 apply [ press, refused 1 rexFailure ] start
                     |> Expect.all
                         [ .notice >> Expect.equal Nothing
-                        , view >> Query.findAll [ dataPiece "sync" ] >> Query.count (Expect.equal 0)
+                        , viewing >> Query.findAll [ dataPiece "sync" ] >> Query.count (Expect.equal 0)
                         ]
         , test "shows on no other session's line" <|
             \_ ->
@@ -242,7 +243,7 @@ refusals =
             \_ ->
                 apply [ press, refused 1 rexFailure ] startOnWork
                     |> Expect.all
-                        [ \m -> Main.requestsFor m press |> Fixtures.sameRequests [ closeRequest 2 ]
+                        [ \m -> Main.requestsFor m press |> TestPage.sameRequests [ closeRequest 2 ]
                         , apply [ press ] >> closing
                         , apply [ press ] >> unrefused "s2"
                         ]
@@ -274,7 +275,7 @@ reloading =
         [ test "is posted again under its change id, from the new page" <|
             \_ ->
                 Main.requestsFor (reloaded [ press, failed 1 ]) Main.Started
-                    |> Fixtures.sameRequests
+                    |> TestPage.sameRequests
                         [ Api.closeRequest "page-2" "page-1:1" "s2"
                         , Api.boardRequest "page-2" 0 Nothing
                         , Api.backlogRequest "page-2"
@@ -282,7 +283,7 @@ reloading =
         , test "shows no button and marks the line on the board the new page gets" <|
             \_ ->
                 reloaded [ press ]
-                    |> apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])), Main.TabOpened "work" ]
+                    |> apply [ TestPage.boardLoaded (boardOf 1 [ closableSession ]), Main.TabOpened "work" ]
                     |> closing
         , describe "and then refused says why on its line, with no page notice"
             (List.map
@@ -293,8 +294,8 @@ reloading =
                                 |> apply (msgs ++ [ Main.TabOpened "work" ])
                                 |> Expect.all [ refusedOnLine, .notice >> Expect.equal Nothing ]
                 )
-                [ ( "when the reply follows the board", [ Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])), refused 1 rexFailure ] )
-                , ( "when the reply comes before the board", [ refused 1 rexFailure, Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])) ] )
+                [ ( "when the reply follows the board", [ TestPage.boardLoaded (boardOf 1 [ closableSession ]), refused 1 rexFailure ] )
+                , ( "when the reply comes before the board", [ refused 1 rexFailure, TestPage.boardLoaded (boardOf 1 [ closableSession ]) ] )
                 ]
             )
         ]
@@ -366,7 +367,7 @@ boardOf seq sessions =
 
 loaded : List Board.Session -> Main.Model
 loaded sessions =
-    apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
 start : Main.Model
@@ -395,19 +396,14 @@ reloaded msgs =
         stored =
             List.foldl
                 (\msg ( model, held ) ->
-                    ( apply [ msg ] model, List.foldl Fixtures.storageWrite held (Main.unsentWritesFor model msg) )
+                    ( apply [ msg ] model, List.foldl TestPage.storageWrite held (Main.unsentWritesFor model msg) )
                 )
                 ( start, [] )
                 msgs
                 |> Tuple.second
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity stored)), touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity stored)) }
         |> Tuple.first
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 press : Main.Msg
@@ -422,12 +418,12 @@ closeRequest n =
 
 landed : Int -> Int -> Main.Msg
 landed n seq =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n) (Sync.Landed seq)
+    TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
 failed : Int -> Main.Msg
 failed n =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n) Sync.Failed
+    TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
 
 {-| Docket's 409 to the change with this number; a reloaded page's stored change
@@ -435,7 +431,7 @@ keeps the number the first page gave it.
 -}
 refused : Int -> String -> Main.Msg
 refused n why =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n)
+    TestPage.changeReplied ("page-1:" ++ String.fromInt n)
         (Api.changeResult
             (Http.BadStatus_ { url = "", statusCode = 409, statusText = "", headers = Dict.empty }
                 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))
@@ -461,10 +457,10 @@ workLandings =
                             |> Expect.all
                                 [ workLine
                                     >> Query.find [ Selector.class "session-line" ]
-                                    >> Fixtures.childrenAre
-                                        [ Fixtures.Holds (dataPart "label")
-                                        , Fixtures.Holds (dataPart "status")
-                                        , Fixtures.Holds (dataPart "landing")
+                                    >> TestQuery.childrenAre
+                                        [ TestQuery.Holds (dataPart "label")
+                                        , TestQuery.Holds (dataPart "status")
+                                        , TestQuery.Holds (dataPart "landing")
                                         ]
                                 , lineReads "label" "Fix fonts"
                                 , lineReads "status" row.status
@@ -512,19 +508,19 @@ workLandings =
                     \_ ->
                         onWork [ fontsRunning ] [ restartFailed ]
                             |> workAbout
-                            |> Fixtures.childrenAre
-                                [ Fixtures.Empty
-                                , Fixtures.Holds (Selector.class "last-messages")
-                                , Fixtures.Empty
-                                , Fixtures.Empty
-                                , Fixtures.Empty
-                                , Fixtures.Holds (dataPart "remove")
+                            |> TestQuery.childrenAre
+                                [ TestQuery.Empty
+                                , TestQuery.Holds (Selector.class "last-messages")
+                                , TestQuery.Empty
+                                , TestQuery.Empty
+                                , TestQuery.Empty
+                                , TestQuery.Holds (dataPart "remove")
                                 ]
                , test "a session whose process is gone keeps a line under its folder's project, with its note, no status, Close tab and Remove" <|
                     \_ ->
                         onWork [] [ landedFonts ]
                             |> Expect.all
-                                [ view >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ Selector.exactText "shop" ]
+                                [ viewing >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ Selector.exactText "shop" ]
                                 , lineReads "label" "Fix fonts"
                                 , lineReads "landing" "landed"
                                 , workLine >> Query.hasNot [ dataPart "status" ]
@@ -533,11 +529,11 @@ workLandings =
                , test "a session with lines in two projects shows its note and buttons on both" <|
                     \_ ->
                         apply
-                            [ Main.BoardLoaded Nothing (Ok (workBoard 1 [ fontsRunning ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] [ landedFonts ]))
+                            [ TestPage.boardLoaded (workBoard 1 [ fontsRunning ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] [ landedFonts ])
                             , Main.TabOpened "work"
                             ]
-                            Fixtures.fresh
-                            |> view
+                            TestPage.fresh
+                            |> viewing
                             |> Query.findAll [ dataPiece "work-session" ]
                             |> Expect.all
                                 (Query.count (Expect.equal 2)
@@ -557,8 +553,8 @@ workLandings =
                         onWork [ fontsRunning ] [ landedFonts ]
                             |> Expect.all
                                 [ lineReads "landing" "landed"
-                                , view >> Query.find [ dataPart "header" ] >> Query.has [ Selector.attribute (Html.Attributes.attribute "data-blocked" "false") ]
-                                , view >> Query.find [ dataPiece "tabs" ] >> Query.find [ Selector.attribute (Html.Attributes.href "/work") ] >> Query.has [ Selector.exactText "Work" ]
+                                , viewing >> Query.find [ dataPart "header" ] >> Query.has [ Selector.attribute (Html.Attributes.attribute "data-blocked" "false") ]
+                                , viewing >> Query.find [ dataPiece "tabs" ] >> Query.find [ Selector.attribute (Html.Attributes.href "/work") ] >> Query.has [ Selector.exactText "Work" ]
                                 ]
                ]
         )
@@ -574,7 +570,7 @@ workOffers =
                         onWork row.running [ row.session ]
                             |> Expect.all
                                 [ underButtons row.buttons
-                                , view >> Query.findAll [ dataPart "landing" ] >> Query.count (Expect.equal row.notes)
+                                , viewing >> Query.findAll [ dataPart "landing" ] >> Query.count (Expect.equal row.notes)
                                 ]
             )
             [ { name = "Remove for a landing note while the session waits in its terminal"
@@ -647,7 +643,7 @@ workOffers =
             ++ [ test "what docket holds for a former id of a running session gets no line of its own" <|
                     \_ ->
                         onWork [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [ landedFonts ]
-                            |> view
+                            |> viewing
                             |> Query.findAll [ dataPiece "work-session" ]
                             |> Query.count (Expect.equal 1)
                , describe "an open thread under a running session's former id takes no Remove off its line"
@@ -692,13 +688,13 @@ workClosing =
                     |> Expect.all
                         [ underButtons [ "Remove" ]
                         , workAbout
-                            >> Fixtures.childrenAre
-                                [ Fixtures.Empty
-                                , Fixtures.Empty
-                                , Fixtures.Empty
-                                , Fixtures.Holds (dataPart "unsent")
-                                , Fixtures.Empty
-                                , Fixtures.Holds (dataPart "remove")
+                            >> TestQuery.childrenAre
+                                [ TestQuery.Empty
+                                , TestQuery.Empty
+                                , TestQuery.Empty
+                                , TestQuery.Holds (dataPart "unsent")
+                                , TestQuery.Empty
+                                , TestQuery.Holds (dataPart "remove")
                                 ]
                         , workAbout >> Query.find [ dataPart "unsent" ] >> Query.has [ Selector.exactText "Not sent yet" ]
                         ]
@@ -708,18 +704,18 @@ workClosing =
                     |> apply
                         [ Main.ClosePressed "s1"
                         , refused 1 "rex could not close the tab: no server running"
-                        , Main.BoardLoaded Nothing (Ok (workBoard 2 [ fontsRunning ] [] [ landedFonts ]))
+                        , TestPage.boardLoaded (workBoard 2 [ fontsRunning ] [] [ landedFonts ])
                         ]
                     |> Expect.all
                         [ underButtons [ "Close tab", "Remove" ]
                         , workAbout
-                            >> Fixtures.childrenAre
-                                [ Fixtures.Empty
-                                , Fixtures.Empty
-                                , Fixtures.Holds (dataPart "close")
-                                , Fixtures.Empty
-                                , Fixtures.Holds (dataPart "refused")
-                                , Fixtures.Holds (dataPart "remove")
+                            >> TestQuery.childrenAre
+                                [ TestQuery.Empty
+                                , TestQuery.Empty
+                                , TestQuery.Holds (dataPart "close")
+                                , TestQuery.Empty
+                                , TestQuery.Holds (dataPart "refused")
+                                , TestQuery.Holds (dataPart "remove")
                                 ]
                         , workAbout >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText "Not applied: rex could not close the tab: no server running" ]
                         , workLine >> Query.hasNot [ dataPart "unsent" ]
@@ -736,7 +732,7 @@ workUnsentWindow =
     let
         closedUnheard : Main.Msg
         closedUnheard =
-            Main.BoardLoaded Nothing (Ok (workBoard 2 [] [] [ { landedFonts | closable = False, landNote = Nothing } ]))
+            TestPage.boardLoaded (workBoard 2 [] [] [ { landedFonts | closable = False, landNote = Nothing } ])
 
         pressed : Main.Model
         pressed =
@@ -765,7 +761,7 @@ workUnsentWindow =
                 let
                     tabClosed : Int -> Main.Msg
                     tabClosed seq =
-                        Main.BoardLoaded Nothing (Ok (workBoard seq [] [] [ { landedFonts | closable = False, landNote = Nothing } ]))
+                        TestPage.boardLoaded (workBoard seq [] [] [ { landedFonts | closable = False, landNote = Nothing } ])
                 in
                 pressed
                     |> apply
@@ -773,7 +769,7 @@ workUnsentWindow =
                         , tabClosed 2
                         , landed 1 3
                         , tabClosed 3
-                        , Main.BoardLoaded Nothing (Ok (workBoard 4 [ fontsRunning ] [] [ { restartFailed | landNote = Nothing } ]))
+                        , TestPage.boardLoaded (workBoard 4 [ fontsRunning ] [] [ { restartFailed | landNote = Nothing } ])
                         ]
                     |> Expect.all
                         [ underButtons [ "Remove" ]
@@ -806,7 +802,7 @@ workRemoving =
             , { name = "after a refused close", before = [ Main.ClosePressed "s1", refused 1 "no server" ], after = [], says = "Not sent yet", unsent = 1 }
             , { name = "and they do not come back when docket refuses the remove"
               , before = [ Main.ClosePressed "s1", refused 1 "no server" ]
-              , after = [ Main.ChangeReplied "page-1:2" (Sync.Refused "disk full"), Main.BoardLoaded Nothing (Ok (workBoard 2 [ fontsRunning ] [] [ { restartFailed | closable = True } ])) ]
+              , after = [ TestPage.replyRefused "page-1:2" "disk full", TestPage.boardLoaded (workBoard 2 [ fontsRunning ] [] [ { restartFailed | closable = True } ]) ]
               , says = "Not sent: disk full"
               , unsent = 0
               }
@@ -817,7 +813,7 @@ workRemoving =
                             |> apply
                                 [ Main.RemovePressed "s1"
                                 , Main.RemoveConfirmed "s1"
-                                , Main.BoardLoaded Nothing (Ok (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ]))
+                                , TestPage.boardLoaded (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ])
                                 ]
                             |> Expect.all
                                 [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts" ]
@@ -829,21 +825,21 @@ workRemoving =
                             |> apply
                                 [ Main.RemovePressed "s1"
                                 , Main.RemoveConfirmed "s1"
-                                , Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
-                                , Main.BoardLoaded Nothing (Ok (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ]))
+                                , TestPage.replyRefused "page-1:1" "unknown session s1"
+                                , TestPage.boardLoaded (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ])
                                 ]
                             |> Expect.all
                                 [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts", Selector.exactText "Not sent: unknown session s1" ]
                                 , lineReads "landing" "landed"
                                 , underButtons [ "Close tab", "Remove" ]
                                 , workAbout
-                                    >> Fixtures.childrenAre
-                                        [ Fixtures.Holds (dataPart "removed")
-                                        , Fixtures.Empty
-                                        , Fixtures.Holds (dataPart "close")
-                                        , Fixtures.Empty
-                                        , Fixtures.Empty
-                                        , Fixtures.Holds (dataPart "remove")
+                                    >> TestQuery.childrenAre
+                                        [ TestQuery.Holds (dataPart "removed")
+                                        , TestQuery.Empty
+                                        , TestQuery.Holds (dataPart "close")
+                                        , TestQuery.Empty
+                                        , TestQuery.Empty
+                                        , TestQuery.Holds (dataPart "remove")
                                         ]
                                 ]
                ]
@@ -894,16 +890,16 @@ workBoard seq running units sessions =
 onWork : List Board.Running -> List Board.Session -> Main.Model
 onWork running sessions =
     apply
-        [ Main.BoardLoaded Nothing (Ok (workBoard 1 running [] sessions))
+        [ TestPage.boardLoaded (workBoard 1 running [] sessions)
         , Main.ReplyTimed (Time.millisToPosix 1798207140000)
         , Main.TabOpened "work"
         ]
-        Fixtures.fresh
+        TestPage.fresh
 
 
 workLine : Main.Model -> Query.Single Main.Msg
 workLine =
-    view >> Query.find [ dataPiece "work-session" ]
+    viewing >> Query.find [ dataPiece "work-session" ]
 
 
 workAbout : Main.Model -> Query.Single Main.Msg
@@ -932,21 +928,16 @@ underButtons want =
 -- THE VIEW
 
 
-view : Main.Model -> Query.Single Main.Msg
-view model =
-    Main.view model |> Query.fromHtml
-
-
 stackOf : String -> Main.Model -> Query.Single Main.Msg
 stackOf session =
-    view >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
+    viewing >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
 
 
 {-| The Work line of the session with that id, which names it when it has no name.
 -}
 lineOf : String -> Main.Model -> Query.Single Main.Msg
 lineOf session =
-    view >> Query.find [ dataPiece "work-session", Selector.containing [ dataPart "label", Selector.exactText session ] ]
+    viewing >> Query.find [ dataPiece "work-session", Selector.containing [ dataPart "label", Selector.exactText session ] ]
 
 
 closeButton : List Selector
@@ -1004,13 +995,3 @@ lineRefusal line want =
     lineOf "s2"
         >> Query.findAll [ dataPart "refused", Selector.containing [ Selector.exactText line ] ]
         >> Query.count (Expect.equal want)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)

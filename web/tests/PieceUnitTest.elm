@@ -11,7 +11,8 @@ import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, class, exactText, id, tag, text)
+import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
+import TestQuery exposing (dataPart, dataPiece, dataState)
 import Time
 
 
@@ -979,18 +980,3 @@ base =
 unit : String -> Board.Unit
 unit id =
     { base | unit = id }
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-dataState : String -> Selector
-dataState name =
-    attribute (Html.Attributes.attribute "data-state" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    attribute (Html.Attributes.attribute "data-part" name)

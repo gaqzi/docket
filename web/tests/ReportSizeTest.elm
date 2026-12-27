@@ -17,6 +17,7 @@ import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
+import TestPage exposing (apply, flags, update, viewing)
 
 
 suite : Test
@@ -45,15 +46,13 @@ suite =
                     |> Expect.equal (Ok ( everyField.beadTitles, everyField.beadHover ))
         , test "a report restored from its model shows the bead title that was on screen when it was filed" <|
             \_ ->
-                Main.update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just titledOnScreen })) Fixtures.fresh
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
+                update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just titledOnScreen })) TestPage.fresh
+                    |> viewing
                     |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "bead-title") ]
                     |> Query.has [ exactText "Ship the cart" ]
         , test "a model written before bead titles were carried decodes with none" <|
             \_ ->
-                Main.encodeModel Fixtures.fresh
+                Main.encodeModel TestPage.fresh
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map (\m -> ( m.beadTitles, m.beadHover ))
                     |> Expect.equal (Ok ( Dict.empty, Nothing ))
@@ -66,8 +65,8 @@ suite =
 
                     filed : Encode.Value
                     filed =
-                        Fixtures.filedPage { x = 0, y = 0 }
-                            (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | kind = "security" } ])) ])
+                        TestPage.filedPage { x = 0, y = 0 }
+                            (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | kind = "security" } ])) ])
                 in
                 Decode.decodeValue Main.reportDecoder filed
                     |> Result.map
@@ -75,17 +74,17 @@ suite =
                             let
                                 opened : Main.Model
                                 opened =
-                                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                                    Main.init { flags | page = "page-2", report = Just "r1" }
                                         |> Tuple.first
                             in
-                            (Main.update (Main.ReportLoaded (Ok report)) opened |> Tuple.first).board.sessions
+                            (update (Main.ReportLoaded (Ok report)) opened).board.sessions
                                 |> List.concatMap .cards
                                 |> List.map .kind
                         )
                     |> Expect.equal (Ok [ "security" ])
         , test "a page's snapshot marks that it restores from its model, beside the model, messages and scroll" <|
             \_ ->
-                Fixtures.filedPage { x = 3, y = 120 } everyField
+                TestPage.filedPage { x = 3, y = 120 } everyField
                     |> Expect.all
                         [ Decode.decodeValue (Decode.field "restoreFrom" Decode.string) >> Expect.equal (Ok "model")
                         , Decode.decodeValue (Decode.field "model" Decode.value) >> Result.map (Encode.encode 0) >> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel everyField)))
@@ -248,7 +247,7 @@ modelWithBrokenCard =
                   )
                 ]
     in
-    Main.encodeModel Fixtures.fresh
+    Main.encodeModel TestPage.fresh
         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
         |> Result.withDefault []
         |> List.map
@@ -279,15 +278,15 @@ everyField =
     let
         base : Main.Model
         base =
-            Fixtures.fresh
+            TestPage.fresh
 
         withBead : Main.Model
         withBead =
-            Main.update (Main.BeadOpened "bl-3.1" "/work/blog") base |> Tuple.first
+            update (Main.BeadOpened "bl-3.1" "/work/blog") base
 
         withBacklogFold : Main.Model
         withBacklogFold =
-            Main.update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead |> Tuple.first
+            update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
     in
     { withBacklogFold
         | page = "page-9"
@@ -328,10 +327,10 @@ titledOnScreen =
         bead =
             { id = "sh-12", title = "Ship the cart", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }
     in
-    Fixtures.fresh
-        |> (\m -> Main.update (Main.BoardLoaded Nothing (Ok linking)) m |> Tuple.first)
-        |> (\m -> Main.update (Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }) m |> Tuple.first)
-        |> (\m -> Main.update (Main.BeadTitled "sh-12" (Ok bead)) m |> Tuple.first)
+    TestPage.fresh
+        |> (\m -> update (TestPage.boardLoaded linking) m)
+        |> (\m -> update (Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }) m)
+        |> (\m -> update (Main.BeadTitled "sh-12" (Ok bead)) m)
 
 
 boardWith : List Status -> Board.Board
@@ -386,7 +385,7 @@ referenceForm =
                     |> expectSame
         , test "is the whole form when no board has an ETag" <|
             \_ ->
-                forms (applied [ Main.BoardLoaded Nothing (Ok loadedBoard), Main.ReportOpened, Main.ReportTyped "see c2" ])
+                forms (freshAfter [ TestPage.boardLoaded loadedBoard, Main.ReportOpened, Main.ReportTyped "see c2" ])
                     |> Result.map (\f -> ( f.reference, f.whole ))
                     |> expectSame
         , test "leaves no boardTag in the whole form" <|
@@ -406,17 +405,17 @@ restoredReferenceForm =
         (List.map restoredRow
             [ { name = "a page restored from the model keeps its cards whole once changes are merged into them"
               , report = modelReport
-              , reply = Main.BoardChanged (Just secondTag) (boardOf 2 [ cardOf "c4" Open "" ])
+              , reply = TestPage.boardChangedWith (Just secondTag) (boardOf 2 [ cardOf "c4" Open "" ])
               , modelForm = identity
               }
             , { name = "a restored page keeps its cards whole after a whole board it does not draw"
               , report = modelReport
-              , reply = Main.BoardLoaded (Just secondTag) (Ok (boardOf 1 [ cardOf "c1" Open "" ]))
+              , reply = TestPage.boardLoadedWith (Just secondTag) (Ok (boardOf 1 [ cardOf "c1" Open "" ]))
               , modelForm = identity
               }
             , { name = "a restored page names its cards by reference once a whole board replaces them"
               , report = modelReport
-              , reply = Main.BoardLoaded (Just secondTag) (Ok (boardOf 2 [ cardOf "c1" Open "" ]))
+              , reply = TestPage.boardLoadedWith (Just secondTag) (Ok (boardOf 2 [ cardOf "c1" Open "" ]))
               , modelForm =
                     setAt [ "model", "boardTag" ] (JString secondTag)
                         >> setAt [ "model", "board", "sessions", "0", "cards" ] (JArray [ reference "c1" "open" (Just "") ])
@@ -440,14 +439,12 @@ restoredRow row =
             let
                 restored : Main.Model
                 restored =
-                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                    Main.init { flags | page = "page-2", report = Just "r1" }
                         |> Tuple.first
 
                 filing : Main.Model
                 filing =
-                    List.foldl (\msg model -> Main.update msg model |> Tuple.first)
-                        restored
-                        [ Main.ReportLoaded row.report, row.reply, Main.ReportOpened, Main.ReportTyped "see c1" ]
+                    apply [ Main.ReportLoaded row.report, row.reply, Main.ReportOpened, Main.ReportTyped "see c1" ] restored
             in
             forms filing
                 |> Result.map (\f -> ( f.reference, row.modelForm f.whole ))
@@ -458,7 +455,7 @@ restoredRow row =
 -}
 modelReport : Result String Main.Report
 modelReport =
-    Fixtures.filedPage { x = 0, y = 0 } (applied [ Main.BoardLoaded Nothing (Ok loadedBoard) ])
+    TestPage.filedPage { x = 0, y = 0 } (freshAfter [ TestPage.boardLoaded loadedBoard ])
         |> Decode.decodeValue Main.reportDecoder
         |> Result.mapError Decode.errorToString
 
@@ -485,7 +482,7 @@ referenceRow row =
                 follows =
                     Maybe.map (\answer -> { card = "c9", question = "Which host?", answer = answer }) row.quoted
             in
-            forms (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Main.ReportOpened, Main.ReportTyped "see c1" ])
+            forms (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Main.ReportOpened, Main.ReportTyped "see c1" ])
                 |> Result.map (.reference >> getAt [ "model", "board", "sessions", "0", "cards" ])
                 |> Expect.equal (Ok (Just (JArray [ row.want ])))
 
@@ -525,16 +522,16 @@ changedBoard =
     boardOf 2 [ cardOf "c2" Sent "db1" ]
 
 
-applied : List Main.Msg -> Main.Model
-applied msgs =
-    List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh msgs
+freshAfter : List Main.Msg -> Main.Model
+freshAfter msgs =
+    apply msgs TestPage.fresh
 
 
 taggedReport : Main.Model
 taggedReport =
-    applied
-        [ Main.BoardLoaded (Just firstTag) (Ok loadedBoard)
-        , Main.BoardChanged (Just secondTag) changedBoard
+    freshAfter
+        [ TestPage.boardLoadedWith (Just firstTag) (Ok loadedBoard)
+        , TestPage.boardChangedWith (Just secondTag) changedBoard
         , Main.ReportOpened
         , Main.ReportTyped "see c"
         , Main.ReportTyped "see c2"
@@ -587,9 +584,9 @@ fullBoardReport =
         board =
             { emptyBoard | sessions = List.map session (List.range 0 23) }
     in
-    applied
-        ([ Main.BoardLoaded (Just firstTag) (Ok board)
-         , Main.BoardLoaded (Just firstTag) (Ok board)
+    freshAfter
+        ([ TestPage.boardLoadedWith (Just firstTag) (Ok board)
+         , TestPage.boardLoadedWith (Just firstTag) (Ok board)
          , Main.ReportOpened
          ]
             ++ List.map (\n -> Main.ReportTyped (String.left n longText)) (List.range 1 2000)

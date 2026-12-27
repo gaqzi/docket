@@ -7,7 +7,7 @@ card in its place.
 
 import Board
 import Expect
-import Fixtures exposing (Child(..), childrenAre, emptyDetail)
+import Fixtures exposing (emptyDetail)
 import Html.Attributes
 import Json.Decode as Decode
 import Piece exposing (Answer(..), Place(..))
@@ -16,6 +16,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, tag)
+import TestQuery exposing (Child(..), childrenAre, dataPart)
 
 
 suite : Test
@@ -30,19 +31,19 @@ suite =
                     |> Expect.all
                         [ Query.index 0
                             >> Expect.all
-                                [ Query.has [ part "follows" ]
-                                , Query.hasNot [ part "question" ]
-                                , Query.find [ part "follows-question" ] >> Query.has [ exactText "Which host?" ]
-                                , Query.find [ part "follows-answer" ] >> Query.has [ exactText "localhost" ]
+                                [ Query.has [ dataPart "follows" ]
+                                , Query.hasNot [ dataPart "question" ]
+                                , Query.find [ dataPart "follows-question" ] >> Query.has [ exactText "Which host?" ]
+                                , Query.find [ dataPart "follows-answer" ] >> Query.has [ exactText "localhost" ]
                                 ]
-                        , Query.index 1 >> Query.find [ part "question" ] >> Query.has [ exactText "Which port?" ]
+                        , Query.index 1 >> Query.find [ dataPart "question" ] >> Query.has [ exactText "Which port?" ]
                         ]
         , test "shows the question alone while the quoted ask has no answer" <|
             \_ ->
                 shown Open (following "Which host?" "")
                     |> Expect.all
-                        [ Query.find [ part "follows-question" ] >> Query.has [ exactText "Which host?" ]
-                        , Query.hasNot [ part "follows-answer" ]
+                        [ Query.find [ dataPart "follows-question" ] >> Query.has [ exactText "Which host?" ]
+                        , Query.hasNot [ dataPart "follows-answer" ]
                         ]
         , test "shows both as one plain text each, whole, with line breaks and nothing linked or marked up" <|
             \_ ->
@@ -57,21 +58,21 @@ suite =
                 in
                 shown Open (following question answer)
                     |> Expect.all
-                        [ Query.find [ part "follows-question" ] >> childrenAre [ Holds (exactText question) ]
-                        , Query.find [ part "follows-answer" ] >> childrenAre [ Holds (exactText answer) ]
+                        [ Query.find [ dataPart "follows-question" ] >> childrenAre [ Holds (exactText question) ]
+                        , Query.find [ dataPart "follows-answer" ] >> childrenAre [ Holds (exactText answer) ]
                         ]
         , test "shows the quote while it is set aside" <|
             \_ ->
                 shown Parked (following "Which host?" "localhost")
                     |> Expect.all
                         [ Query.has [ exactText "Set aside. Click it to answer or leave it." ]
-                        , Query.find [ part "follows-question" ] >> Query.has [ exactText "Which host?" ]
-                        , Query.find [ part "follows-answer" ] >> Query.has [ exactText "localhost" ]
+                        , Query.find [ dataPart "follows-question" ] >> Query.has [ exactText "Which host?" ]
+                        , Query.find [ dataPart "follows-answer" ] >> Query.has [ exactText "localhost" ]
                         ]
         , test "has no quote when the card follows none" <|
             \_ ->
                 shown Open Fixtures.card
-                    |> Query.hasNot [ part "follows" ]
+                    |> Query.hasNot [ dataPart "follows" ]
         , test "the short quote is one button, closed, holding the question and the answer and nothing else" <|
             \_ ->
                 quoteWith Piece.EarlierShort follower
@@ -80,7 +81,7 @@ suite =
                         , Query.find [ tag "button" ]
                             >> Expect.all
                                 [ Query.has [ expanded "false" ]
-                                , childrenAre [ Holds (part "follows-question"), Holds (part "follows-answer") ]
+                                , childrenAre [ Holds (dataPart "follows-question"), Holds (dataPart "follows-answer") ]
                                 ]
                         ]
         , test "a press on the short quote sends the press" <|
@@ -95,8 +96,8 @@ suite =
                     |> Expect.all
                         [ Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
                         , Query.findAll [ expanded "false" ] >> Query.count (Expect.equal 0)
-                        , Query.find [ part "follows-question" ] >> Query.has [ exactText "Which port?" ]
-                        , Query.find [ part "follows-answer" ] >> Query.has [ exactText "9090" ]
+                        , Query.find [ dataPart "follows-question" ] >> Query.has [ exactText "Which port?" ]
+                        , Query.find [ dataPart "follows-answer" ] >> Query.has [ exactText "9090" ]
                         ]
         , describe "while the earlier card is on its way or was refused, the open quote says so last, under the question and answer"
             (List.map
@@ -110,9 +111,9 @@ suite =
                                             [ Query.has [ expanded "true" ]
                                             , Query.has [ exactText "Which port?" ]
                                             ]
-                                    , Query.find [ part "follows-answer" ] >> Query.has [ exactText "9090" ]
-                                    , Query.children [] >> Query.index -1 >> Query.has [ part "follows-status", exactText row.says ]
-                                    , Query.hasNot [ part "follows-briefing" ]
+                                    , Query.find [ dataPart "follows-answer" ] >> Query.has [ exactText "9090" ]
+                                    , Query.children [] >> Query.index -1 >> Query.has [ dataPart "follows-status", exactText row.says ]
+                                    , Query.hasNot [ dataPart "follows-briefing" ]
                                     ]
                 )
                 [ { name = "on its way", content = Piece.EarlierLoading, says = "Loading" }
@@ -125,23 +126,23 @@ suite =
                     |> Expect.all
                         [ childrenAre
                             [ Holds (tag "button")
-                            , Holds (part "follows-briefing")
-                            , Holds (part "follows-options")
-                            , Holds (part "follows-suggestion")
-                            , Holds (part "follows-detail")
+                            , Holds (dataPart "follows-briefing")
+                            , Holds (dataPart "follows-options")
+                            , Holds (dataPart "follows-suggestion")
+                            , Holds (dataPart "follows-detail")
                             ]
                         , Query.find [ tag "button" ]
                             >> Expect.all
                                 [ Query.has [ expanded "true" ]
-                                , Query.find [ part "follows-question" ] >> Query.has [ exactText "Which port?" ]
+                                , Query.find [ dataPart "follows-question" ] >> Query.has [ exactText "Which port?" ]
                                 ]
-                        , Query.find [ part "follows-briefing" ] >> Query.has [ exactText "The server needs a port" ]
-                        , Query.find [ part "follows-suggestion" ]
+                        , Query.find [ dataPart "follows-briefing" ] >> Query.has [ exactText "The server needs a port" ]
+                        , Query.find [ dataPart "follows-suggestion" ]
                             >> Expect.all
                                 [ Query.has [ exactText "Use 8080" ]
                                 , Query.has [ exactText "It is free on every machine." ]
                                 ]
-                        , Query.find [ part "follows-detail" ]
+                        , Query.find [ dataPart "follows-detail" ]
                             >> Expect.all
                                 [ Query.has [ exactText "Today" ]
                                 , Query.find [ tag "strong" ] >> Query.has [ exactText "4747" ]
@@ -154,9 +155,9 @@ suite =
                         \_ ->
                             opened row.answer earlier
                                 |> Expect.all
-                                    [ Query.findAll [ part "follows-option" ] >> textsAre [ "8080", "9090" ]
-                                    , Query.findAll [ part "follows-option", attribute (Html.Attributes.attribute "data-state" "answer") ] >> textsAre row.marked
-                                    , Query.findAll [ part "follows-answer" ] >> textsAre row.below
+                                    [ Query.findAll [ dataPart "follows-option" ] >> textsAre [ "8080", "9090" ]
+                                    , Query.findAll [ dataPart "follows-option", attribute (Html.Attributes.attribute "data-state" "answer") ] >> textsAre row.marked
+                                    , Query.findAll [ dataPart "follows-answer" ] >> textsAre row.below
                                     ]
                 )
                 [ { name = "answered with an option", answer = "9090", marked = [ "9090" ], below = [] }
@@ -169,11 +170,11 @@ suite =
                 opened "Neither, use 80" earlier
                     |> childrenAre
                         [ Holds (tag "button")
-                        , Holds (part "follows-briefing")
-                        , Holds (part "follows-options")
-                        , Holds (part "follows-answer")
-                        , Holds (part "follows-suggestion")
-                        , Holds (part "follows-detail")
+                        , Holds (dataPart "follows-briefing")
+                        , Holds (dataPart "follows-options")
+                        , Holds (dataPart "follows-answer")
+                        , Holds (dataPart "follows-suggestion")
+                        , Holds (dataPart "follows-detail")
                         ]
         , test "a detail naming an option stands whole under it, every other after the why, and none is folded" <|
             \_ ->
@@ -186,7 +187,7 @@ suite =
                             ]
                     }
                     |> Expect.all
-                        [ Query.findAll [ part "follows-option" ]
+                        [ Query.findAll [ dataPart "follows-option" ]
                             >> Expect.all
                                 [ Query.index 0 >> Query.hasNot [ exactText "Firewall" ]
                                 , Query.index 1
@@ -195,7 +196,7 @@ suite =
                                         , Query.has [ exactText "It blocks 9090." ]
                                         ]
                                 ]
-                        , Query.findAll [ part "follows-detail" ]
+                        , Query.findAll [ dataPart "follows-detail" ]
                             >> Expect.all
                                 [ Query.count (Expect.equal 2)
                                 , Query.index 0 >> Query.has [ exactText "Today" ]
@@ -216,8 +217,8 @@ suite =
                         , details = []
                     }
                     |> Expect.all
-                        [ Query.find [ part "follows-briefing" ] >> Query.has [ exactText "Second part." ]
-                        , Query.find [ part "follows-suggestion" ] >> Query.has [ exactText "It is known." ]
+                        [ Query.find [ dataPart "follows-briefing" ] >> Query.has [ exactText "Second part." ]
+                        , Query.find [ dataPart "follows-suggestion" ] >> Query.has [ exactText "It is known." ]
                         , Query.findAll [ tag "details" ] >> Query.count (Expect.equal 0)
                         ]
         , test "the earlier card's own quote stands above its question as plain text" <|
@@ -227,7 +228,7 @@ suite =
                         [ Query.children []
                             >> Query.index 0
                             >> Expect.all
-                                [ Query.has [ part "follows-earlier" ]
+                                [ Query.has [ dataPart "follows-earlier" ]
                                 , Query.has [ exactText "Which host?" ]
                                 , Query.has [ exactText "localhost" ]
                                 ]
@@ -253,8 +254,8 @@ suite =
             \_ ->
                 opened "9090" earlier
                     |> Expect.all
-                        [ Query.has [ part "follows-briefing" ]
-                        , Query.find [ part "follows-briefing" ]
+                        [ Query.has [ dataPart "follows-briefing" ]
+                        , Query.find [ dataPart "follows-briefing" ]
                             >> Event.simulate Event.click
                             >> Event.toResult
                             >> Expect.err
@@ -262,7 +263,7 @@ suite =
         , test "a bead link in the open quote opens the bead, as on a card" <|
             \_ ->
                 opened "9090" { earlier | briefing = "See dk-9", briefingDoc = [ paragraph "See dk-9" ] }
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Event.simulate Event.click
                     |> Event.expect (BeadHeard "dk-9")
         ]
@@ -324,8 +325,8 @@ opened answer card =
 
 quoteWith : Piece.Earlier -> Board.Card -> Query.Single Heard
 quoteWith content card =
-    drawn Open content card
-        |> Query.find [ part "follows" ]
+    drawnCard Open content card
+        |> Query.find [ dataPart "follows" ]
 
 
 expanded : String -> Selector
@@ -351,18 +352,13 @@ following question answer =
     { base | follows = Just { card = "c9", question = question, answer = answer } }
 
 
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
 shown : Answer -> Board.Card -> Query.Single Heard
 shown answer card =
-    drawn answer Piece.EarlierShort card
+    drawnCard answer Piece.EarlierShort card
 
 
-drawn : Answer -> Piece.Earlier -> Board.Card -> Query.Single Heard
-drawn answer content card =
+drawnCard : Answer -> Piece.Earlier -> Board.Card -> Query.Single Heard
+drawnCard answer content card =
     Piece.card
         { position = 1
         , card = card

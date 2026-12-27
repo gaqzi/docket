@@ -16,11 +16,12 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Set
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPlace)
 
 
 suite : Test
@@ -156,7 +157,7 @@ choices =
                     escaped =
                         opened |> keyed (keydown "Escape" "TEXTAREA" False)
                 in
-                ( viewing opened |> Query.findAll [ part "choices" ], escaped )
+                ( viewing opened |> Query.findAll [ dataPart "choices" ], escaped )
                     |> Expect.all
                         [ Tuple.first >> Query.count (Expect.equal 1)
                         , Tuple.second >> openChoices 0
@@ -302,9 +303,9 @@ focusing =
                 in
                 opened
                     |> Expect.all
-                        [ viewing >> inProject "beta" >> Query.findAll [ place "focused" ] >> Query.count (Expect.equal 1)
-                        , viewing >> inProject "alpha" >> Query.findAll [ place "focused" ] >> Query.count (Expect.equal 0)
-                        , viewing >> inProject "beta" >> Query.findAll [ part "choices" ] >> Query.count (Expect.equal 1)
+                        [ viewing >> inProject "beta" >> Query.findAll [ dataPlace "focused" ] >> Query.count (Expect.equal 1)
+                        , viewing >> inProject "alpha" >> Query.findAll [ dataPlace "focused" ] >> Query.count (Expect.equal 0)
+                        , viewing >> inProject "beta" >> Query.findAll [ dataPart "choices" ] >> Query.count (Expect.equal 1)
                         , openChoices 1
                         , \m -> List.map .url (sentBy "1" m) |> Expect.equal [ "/api/beads/al-1/priority?project=%2Fw%2Fbeta" ]
                         , key "1" >> viewing >> inProject "beta" >> row "al-1" >> priorityReads "P1" True
@@ -315,7 +316,7 @@ focusing =
                 let
                     onEpic : Main.Model
                     onEpic =
-                        page [ ( "alpha", [ epic "al-d" 1, epic "al-e" 2 ] ) ] |> keys [ "j", "j", "p" ]
+                        backlogPage [ ( "alpha", [ epic "al-d" 1, epic "al-e" 2 ] ) ] |> keys [ "j", "j", "p" ]
 
                     ( chosen, change ) =
                         sending "0" onEpic
@@ -421,7 +422,7 @@ confirming =
                         \_ ->
                             let
                                 ( chosen, change ) =
-                                    page [ ( "alpha", move.beads ) ] |> focus move.bead |> choose move.bead move.digit
+                                    backlogPage [ ( "alpha", move.beads ) ] |> focus move.bead |> choose move.bead move.digit
                             in
                             chosen
                                 |> apply [ landed change 5 ]
@@ -521,9 +522,9 @@ refusing =
             \_ ->
                 refusedOnThird
                     |> Expect.all
-                        [ viewing >> row "al-3" >> Query.find [ part "refused" ] >> Query.has [ exactText "Not applied: bd could not set al-3's priority: database is locked" ]
+                        [ viewing >> row "al-3" >> Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not applied: bd could not set al-3's priority: database is locked" ]
                         , rowShows "al-3" "P3" False
-                        , viewing >> Query.findAll [ part "refused" ] >> Query.count (Expect.equal 1)
+                        , viewing >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 1)
                         ]
         , describe "the reason stays until the owner next sets that bead's priority"
             (List.map
@@ -533,7 +534,7 @@ refusing =
                             choose next.bead "1" refusedOnThird
                                 |> Tuple.first
                                 |> viewing
-                                |> Query.findAll [ part "refused" ]
+                                |> Query.findAll [ dataPart "refused" ]
                                 |> Query.count (Expect.equal next.reasons)
                 )
                 [ { name = "setting that bead again removes it", bead = "al-3", reasons = 0 }
@@ -590,7 +591,7 @@ retrying =
 
                     again : Main.Model
                     again =
-                        once |> apply [ Main.RetryTicked, Main.ChangeReplied one Sync.Failed ]
+                        once |> apply [ Main.RetryTicked, TestPage.replyFailed one ]
 
                     resent : Api.Request
                     resent =
@@ -599,7 +600,7 @@ retrying =
                 once
                     |> Expect.all
                         [ rowShows "al-3" "P0" True
-                        , viewing >> Query.findAll [ part "refused" ] >> Query.count (Expect.equal 0)
+                        , viewing >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
                         , \m -> changesSent m Main.RetryTicked |> Expect.equal [ resent ]
                         , \_ -> changesSent again Main.RetryTicked |> Expect.equal []
                         , \_ -> changesSent (again |> apply [ Main.RetryTicked ]) Main.RetryTicked |> Expect.equal [ resent ]
@@ -889,9 +890,9 @@ ready listed_ =
 
 {-| The backlog page after a read at seq 1 of these projects.
 -}
-page : List ( String, List Listed ) -> Main.Model
-page projects =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
+backlogPage : List ( String, List Listed ) -> Main.Model
+backlogPage projects =
+    Main.init { flags | view = "backlog" }
         |> Tuple.first
         |> apply [ read 1 projects ]
 
@@ -903,7 +904,7 @@ threeBeads =
 
 three : Main.Model
 three =
-    page [ ( "alpha", threeBeads ) ]
+    backlogPage [ ( "alpha", threeBeads ) ]
 
 
 {-| The three beads, on a page whose board has two open threads.
@@ -919,7 +920,7 @@ threaded =
         board =
             { emptyBoard | sessions = [ Fixtures.session [ { card | id = "c1" }, { card | id = "c2" } ] ] }
     in
-    three |> apply [ Main.BoardLoaded Nothing (Ok board) ]
+    three |> apply [ TestPage.boardLoaded board ]
 
 
 {-| al-3's change to 0 failed twice, was sent again and was confirmed.
@@ -942,7 +943,7 @@ grouped =
         child =
             bead "al-e.1" 2
     in
-    page
+    backlogPage
         [ ( "alpha", [ bead "al-9" 1, epic "al-e" 2, { child | parent = Just "al-e" } ] )
         , ( "beta", [ bead "be-1" 0 ] )
         ]
@@ -950,7 +951,7 @@ grouped =
 
 twins : Main.Model
 twins =
-    page [ ( "alpha", [ bead "al-1" 2 ] ), ( "beta", [ bead "al-1" 2 ] ) ]
+    backlogPage [ ( "alpha", [ bead "al-1" 2 ] ), ( "beta", [ bead "al-1" 2 ] ) ]
 
 
 refusedOnThird : Main.Model
@@ -1007,7 +1008,7 @@ saving filed =
 
 restoring : Main.Report -> Main.Model
 restoring report =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | report = Just "r1", view = "backlog" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
 
@@ -1057,12 +1058,12 @@ metadata code seq =
 
 landed : String -> Int -> Main.Msg
 landed change seq =
-    Main.ChangeReplied change (Api.changeResult (Http.GoodStatus_ (metadata 200 seq) "{}"))
+    TestPage.changeReplied change (Api.changeResult (Http.GoodStatus_ (metadata 200 seq) "{}"))
 
 
 replied : String -> Http.Response String -> Main.Msg
 replied change response =
-    Main.ChangeReplied change (Api.changeResult response)
+    TestPage.changeReplied change (Api.changeResult response)
 
 
 status : Int -> String -> Http.Response String
@@ -1106,11 +1107,6 @@ changesSent model msg =
 
 
 -- THE OWNER
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 keydown : String -> String -> Bool -> Encode.Value
@@ -1285,7 +1281,7 @@ failing n ( model, change ) =
     let
         failed : Main.Model
         failed =
-            apply [ Main.ChangeReplied change Sync.Failed ] model
+            apply [ TestPage.replyFailed change ] model
     in
     if n <= 1 then
         failed
@@ -1312,11 +1308,6 @@ untilSent change ticks model =
 -- THE PAGE AS DRAWN
 
 
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
-
-
 {-| The page's encoded state, which holds no history.
 -}
 saved : Main.Model -> String
@@ -1326,32 +1317,32 @@ saved model =
 
 row : String -> Query.Single msg -> Query.Single msg
 row beadId =
-    Query.find [ part "bead", containing [ exactText beadId ] ]
+    Query.find [ dataPart "bead", containing [ exactText beadId ] ]
 
 
 heading : String -> Query.Single msg -> Query.Single msg
 heading beadId =
-    Query.find [ part "heading", containing [ exactText beadId ] ]
+    Query.find [ dataPart "heading", containing [ exactText beadId ] ]
 
 
 inProject : String -> Query.Single msg -> Query.Single msg
 inProject name =
-    Query.find [ attribute (Html.Attributes.attribute "data-piece" "backlog-project"), containing [ part "name", containing [ exactText name ] ] ]
+    Query.find [ attribute (Html.Attributes.attribute "data-piece" "backlog-project"), containing [ dataPart "name", containing [ exactText name ] ] ]
 
 
 priorityButton : (Query.Single msg -> Query.Single msg) -> Query.Single msg -> Query.Single msg
 priorityButton entry =
-    entry >> Query.find [ tag "button", part "priority" ]
+    entry >> Query.find [ tag "button", dataPart "priority" ]
 
 
 choice : String -> Query.Single msg -> Query.Single msg
 choice digit =
-    Query.find [ part "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]
+    Query.find [ dataPart "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]
 
 
 openChoices : Int -> Main.Model -> Expect.Expectation
 openChoices count =
-    viewing >> Query.findAll [ part "choices" ] >> Query.count (Expect.equal count)
+    viewing >> Query.findAll [ dataPart "choices" ] >> Query.count (Expect.equal count)
 
 
 {-| The entry holds the five choices in order, the current one only marked so.
@@ -1360,7 +1351,7 @@ choicesIn : (Query.Single Main.Msg -> Query.Single Main.Msg) -> String -> Main.M
 choicesIn entry current =
     viewing
         >> entry
-        >> Query.find [ part "choices" ]
+        >> Query.find [ dataPart "choices" ]
         >> Expect.all
             [ Query.findAll [ tag "button", attribute (Html.Attributes.attribute "aria-current" "true") ] >> Query.count (Expect.equal 1)
             , Query.findAll [ tag "button" ]
@@ -1398,9 +1389,9 @@ priorityReads priority unsent entry =
                 0
     in
     Expect.all
-        [ Query.find [ tag "button", part "priority" ] >> Query.has [ exactText priority ]
-        , Query.findAll [ part "unsent" ] >> Query.count (Expect.equal marks)
-        , Query.findAll [ part "unsent", exactText "Not sent yet" ] >> Query.count (Expect.equal marks)
+        [ Query.find [ tag "button", dataPart "priority" ] >> Query.has [ exactText priority ]
+        , Query.findAll [ dataPart "unsent" ] >> Query.count (Expect.equal marks)
+        , Query.findAll [ dataPart "unsent", exactText "Not sent yet" ] >> Query.count (Expect.equal marks)
         ]
         entry
 
@@ -1414,12 +1405,12 @@ rowShows beadId priority unsent =
 -}
 listed : List String -> Main.Model -> Expect.Expectation
 listed ids =
-    viewing >> Query.findAll [ part "bead" ] >> reads ids
+    viewing >> Query.findAll [ dataPart "bead" ] >> reads ids
 
 
 headings : List String -> Main.Model -> Expect.Expectation
 headings ids =
-    viewing >> Query.findAll [ part "heading" ] >> reads ids
+    viewing >> Query.findAll [ dataPart "heading" ] >> reads ids
 
 
 reads : List String -> Query.Multiple msg -> Expect.Expectation
@@ -1436,8 +1427,8 @@ focusedIs : String -> Int -> Main.Model -> Expect.Expectation
 focusedIs beadId drawn =
     viewing
         >> Expect.all
-            [ Query.findAll [ place "focused" ] >> reads [ beadId ]
-            , Query.findAll [ place "none" ] >> Query.count (Expect.equal (drawn - 1))
+            [ Query.findAll [ dataPlace "focused" ] >> reads [ beadId ]
+            , Query.findAll [ dataPlace "none" ] >> Query.count (Expect.equal (drawn - 1))
             ]
 
 
@@ -1454,13 +1445,3 @@ syncLine want =
 
         Nothing ->
             viewing >> Query.findAll [ line ] >> Query.count (Expect.equal 0)
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-place : String -> Selector
-place name =
-    attribute (Html.Attributes.attribute "data-place" name)

@@ -17,7 +17,9 @@ import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText, tag, text)
+import Test.Html.Selector exposing (attribute, exactText, tag, text)
+import TestPage exposing (apply, flags, update, viewing)
+import TestQuery exposing (dataPart, openAttribute)
 
 
 suite : Test
@@ -36,39 +38,39 @@ scenarios =
     describe "scenarios"
         [ test "a source that is a bead shows its title and the briefing's first line, the rest not shown" <|
             \_ ->
-                after [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice" ]
+                viewingAfter [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice" ]
                     |> sourceOf "invoice-flow"
                     |> Expect.all
                         [ reads "shop-42: Pay by invoice" (Just "Blocks the invoice endpoint and its tests.")
                         , isClosed
-                        , Query.find [ part "rest" ] >> Query.has [ text "Done meanwhile: the mailer is stubbed." ]
+                        , Query.find [ dataPart "rest" ] >> Query.has [ text "Done meanwhile: the mailer is stubbed." ]
                         ]
         , test "the owner opens the rest of the briefing by clicking the source line" <|
             \_ ->
-                after [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice", Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                viewingAfter [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice", Main.BriefingToggled "invoice-flow" "shop-42" True ]
                     |> sourceOf "invoice-flow"
                     |> Expect.all
                         [ isOpen
-                        , Query.find [ part "rest" ] >> Query.has [ text "Done meanwhile: the mailer is stubbed." ]
+                        , Query.find [ dataPart "rest" ] >> Query.has [ text "Done meanwhile: the mailer is stubbed." ]
                         ]
         , test "a source that is no bead shows its text and the briefing's first line" <|
             \_ ->
-                after [ loaded [ ormPost ] ]
+                viewingAfter [ loaded [ ormPost ] ]
                     |> sourceOf "orm-post"
                     |> reads "Draft: Why I stopped using an ORM" (Just "Blocks the outline.")
         , test "a bead whose title cannot be fetched shows its id alone" <|
             \_ ->
-                after [ loaded [ invoiceFlow ], Main.BeadTitled "shop-42" (Err "shop-42 was not found") ]
+                viewingAfter [ loaded [ invoiceFlow ], Main.BeadTitled "shop-42" (Err "shop-42 was not found") ]
                     |> sourceOf "invoice-flow"
                     |> reads "shop-42" (Just "Blocks the invoice endpoint and its tests.")
         , test "a bead whose title is on its way shows its id alone" <|
             \_ ->
-                after [ loaded [ invoiceFlow ] ]
+                viewingAfter [ loaded [ invoiceFlow ] ]
                     |> sourceOf "invoice-flow"
                     |> reads "shop-42" (Just "Blocks the invoice endpoint and its tests.")
         , test "the owner closes the briefing again" <|
             \_ ->
-                after
+                viewingAfter
                     [ loaded [ invoiceFlow ]
                     , Main.BriefingToggled "invoice-flow" "shop-42" True
                     , Main.BriefingToggled "invoice-flow" "shop-42" False
@@ -93,8 +95,8 @@ scenarios =
                     |> Expect.equal [ True, True, True, True, True, True, False ]
         , test "after the sixth reply every source line shows its bead's title" <|
             \_ ->
-                after (loaded sixStacks :: List.map (\n -> titled ("shop-" ++ n) ("Title " ++ n)) sixNumbers)
-                    |> Query.findAll [ part "source-name" ]
+                viewingAfter (loaded sixStacks :: List.map (\n -> titled ("shop-" ++ n) ("Title " ++ n)) sixNumbers)
+                    |> Query.findAll [ dataPart "source-name" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 6)
                         , Query.index 0 >> Query.has [ exactText "shop-1: Title 1" ]
@@ -112,20 +114,20 @@ toggling =
     describe "which briefings are open"
         [ test "toggling the drawn briefing sends its session, source and state" <|
             \_ ->
-                after [ loaded [ invoiceFlow ] ]
+                viewingAfter [ loaded [ invoiceFlow ] ]
                     |> sourceOf "invoice-flow"
-                    |> Query.find [ part "briefing" ]
+                    |> Query.find [ dataPart "briefing" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                     |> Event.expect (Main.BriefingToggled "invoice-flow" "shop-42" True)
         , test "opening one source's briefing leaves the same source of another session closed" <|
             \_ ->
-                after [ loaded twoSessionsOneSource, Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                viewingAfter [ loaded twoSessionsOneSource, Main.BriefingToggled "invoice-flow" "shop-42" True ]
                     |> sourceOf "refunds"
                     |> isClosed
         , test "opening one source's briefing leaves another source of the session closed" <|
             \_ ->
-                after [ loaded [ twoSources ], Main.BriefingToggled "invoice-flow" "shop-42" True ]
-                    |> Query.findAll [ part "briefing" ]
+                viewingAfter [ loaded [ twoSources ], Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                    |> Query.findAll [ dataPart "briefing" ]
                     |> Query.index 1
                     |> isClosed
         , test "toggling a briefing asks nothing" <|
@@ -134,7 +136,7 @@ toggling =
                     |> Expect.equal []
         , test "folding a BriefingToggled message into a fresh page opens the briefing" <|
             \_ ->
-                Main.restore [ loaded [ invoiceFlow ], Main.BriefingToggled "invoice-flow" "shop-42" True ] Fixtures.fresh
+                Main.restore [ loaded [ invoiceFlow ], Main.BriefingToggled "invoice-flow" "shop-42" True ] TestPage.fresh
                     |> viewing
                     |> sourceOf "invoice-flow"
                     |> isOpen
@@ -169,8 +171,8 @@ askingTitles =
         [ test "a later board that brings the prefix asks for the source's title" <|
             \_ ->
                 asked
-                    [ Main.BoardLoaded Nothing (Ok { emptyBoard | home = "/home/ba", sessions = [ invoiceFlow ] })
-                    , Main.BoardChanged Nothing { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ] }
+                    [ TestPage.boardLoaded { emptyBoard | home = "/home/ba", sessions = [ invoiceFlow ] }
+                    , TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ] }
                     ]
                     |> Expect.equal [ [], [ titleRequest "shop-42" ] ]
         , test "a page restored from a report asks for a title whose reply the report does not hold" <|
@@ -178,7 +180,7 @@ askingTitles =
                 let
                     restoring : Main.Model
                     restoring =
-                        Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
+                        Main.init { flags | report = Just "r1" } |> Tuple.first
 
                     saved : Maybe Main.Model
                     saved =
@@ -294,7 +296,7 @@ asked : List Main.Msg -> List (List Api.Request)
 asked msgs =
     List.foldl
         (\msg ( model, requests ) -> ( update msg model, Main.requestsFor model msg :: requests ))
-        ( Fixtures.fresh, [] )
+        ( TestPage.fresh, [] )
         msgs
         |> Tuple.second
         |> List.reverse
@@ -313,40 +315,30 @@ sends msgs =
             in
             ( next, (cmd /= Cmd.none) :: sent )
         )
-        ( Fixtures.fresh, [] )
+        ( TestPage.fresh, [] )
         msgs
         |> Tuple.second
         |> List.reverse
 
 
-update : Main.Msg -> Main.Model -> Main.Model
-update msg model =
-    Main.update msg model |> Tuple.first
-
-
 modelAfter : List Main.Msg -> Main.Model
 modelAfter msgs =
-    List.foldl update Fixtures.fresh msgs
+    apply msgs TestPage.fresh
 
 
-after : List Main.Msg -> Query.Single Main.Msg
-after msgs =
+viewingAfter : List Main.Msg -> Query.Single Main.Msg
+viewingAfter msgs =
     viewing (modelAfter msgs)
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
 
 
 loaded : List Board.Session -> Main.Msg
 loaded sessions =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions })
+    TestPage.boardLoaded { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
 
 changed : List Board.Session -> Main.Msg
 changed sessions =
-    Main.BoardChanged Nothing { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
+    TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
 
 titled : String -> String -> Main.Msg
@@ -449,13 +441,13 @@ sourceOf session view =
             [ attribute (Html.Attributes.attribute "data-piece" "stack")
             , Test.Html.Selector.containing [ exactText session ]
             ]
-        |> Query.find [ part "source" ]
+        |> Query.find [ dataPart "source" ]
 
 
 lineParts : Query.Single msg -> Query.Multiple msg
 lineParts source =
     source
-        |> Query.find [ part "source-line" ]
+        |> Query.find [ dataPart "source-line" ]
         |> Query.children []
 
 
@@ -468,16 +460,16 @@ reads name firstLine source =
             lineParts source
                 |> Expect.all
                     [ Query.count (Expect.equal 3)
-                    , Query.index 0 >> Query.has [ part "source-name", exactText name ]
+                    , Query.index 0 >> Query.has [ dataPart "source-name", exactText name ]
                     , Query.index 1 >> Query.has [ exactText " · " ]
-                    , Query.index 2 >> Query.has [ part "first-line", exactText line ]
+                    , Query.index 2 >> Query.has [ dataPart "first-line", exactText line ]
                     ]
 
         Nothing ->
             lineParts source
                 |> Expect.all
                     [ Query.count (Expect.equal 1)
-                    , Query.index 0 >> Query.has [ part "source-name", exactText name ]
+                    , Query.index 0 >> Query.has [ dataPart "source-name", exactText name ]
                     ]
 
 
@@ -495,13 +487,3 @@ isClosed source =
             [ Query.has [ tag "details" ]
             , Query.hasNot [ openAttribute ]
             ]
-
-
-openAttribute : Selector
-openAttribute =
-    attribute (Html.Attributes.attribute "open" "")
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

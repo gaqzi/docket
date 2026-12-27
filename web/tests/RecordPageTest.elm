@@ -11,6 +11,7 @@ import Main
 import Outbox
 import RecordShape exposing (Entry(..), Load, aLoad, aRun, at, loadShape, loadsShape, noTests, outcome)
 import Test exposing (Test, describe, test)
+import TestPage exposing (apply, flags)
 import Time
 
 
@@ -27,7 +28,7 @@ theStart =
             (\view ->
                 test ("on " ++ view) <|
                     \_ ->
-                        Main.connectionRecordWriteAtStart (flags Nothing view Nothing)
+                        Main.connectionRecordWriteAtStart (flagsKeeping Nothing view Nothing)
                             |> Maybe.map RecordShape.shape
                             |> Expect.equal (Just (loadShape startedLoad))
             )
@@ -44,7 +45,7 @@ theTidying =
                 kept =
                     Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad [ aLoad "p1", { startedLoad | page = "bad", served = "x" }, aLoad "p2" ]))
             in
-            Main.connectionRecordTidyAtStart (flags Nothing "board" kept)
+            Main.connectionRecordTidyAtStart (flagsKeeping Nothing "board" kept)
                 |> Maybe.map (\tidy -> ( tidy.was, RecordShape.textShape tidy.tidied ))
                 |> Expect.equal (Just ( kept, loadsShape [ aLoad "p1", aLoad "p2", startedLoad ] ))
 
@@ -57,7 +58,7 @@ checks =
                 (\( name, reply, key ) ->
                     test name <|
                         \_ ->
-                            writtenFor (checked 0 300 reply) Fixtures.fresh
+                            writtenFor (checked 0 300 reply) TestPage.fresh
                                 |> Expect.equal
                                     (Just
                                         (loadShape
@@ -78,11 +79,11 @@ checks =
                 (\( name, reply ) ->
                     test name <|
                         \_ ->
-                            writtenFor (checked 0 300 reply) Fixtures.fresh
+                            writtenFor (checked 0 300 reply) TestPage.fresh
                                 |> Expect.equal (Just (loadShape { startedLoad | answered = Just (at 300) }))
                 )
                 [ ( "a board", boardLoaded )
-                , ( "changes to the board", Main.BoardChanged Nothing Fixtures.board )
+                , ( "changes to the board", TestPage.boardChanged Fixtures.board )
                 , ( "no change", Main.BoardUnchanged )
                 , ( "a status 499", failed (Http.BadStatus 499) )
                 , ( "a body that cannot be read", failed (Http.BadBody "not a board") )
@@ -90,7 +91,7 @@ checks =
             )
         , test "answered after the first writes nothing" <|
             \_ ->
-                apply [ checked 0 300 Main.BoardUnchanged ] Fixtures.fresh
+                apply [ checked 0 300 Main.BoardUnchanged ] TestPage.fresh
                     |> writtenFor (checked 1500 1800 Main.BoardUnchanged)
                     |> Expect.equal Nothing
         , describe "does to the page what its reply does"
@@ -98,9 +99,9 @@ checks =
                 (\( name, replies ) ->
                     test name <|
                         \_ ->
-                            apply (List.map (checked 0 300) replies) Fixtures.fresh
+                            apply (List.map (checked 0 300) replies) TestPage.fresh
                                 |> pageAndHistory
-                                |> Expect.equal (pageAndHistory (apply replies Fixtures.fresh))
+                                |> Expect.equal (pageAndHistory (apply replies TestPage.fresh))
                 )
                 [ ( "a board", [ boardLoaded ] )
                 , ( "two failures, which say there is no connection", [ failed Http.NetworkError, failed Http.Timeout ] )
@@ -118,7 +119,7 @@ events =
                 (\( name, event, entry ) ->
                     test name <|
                         \_ ->
-                            writtenFor (happened event 5000) Fixtures.fresh
+                            writtenFor (happened event 5000) TestPage.fresh
                                 |> Expect.equal (Just (loadShape { startedLoad | entries = [ entry (at 5000) ] }))
                 )
                 [ ( "hidden", ConnectionRecord.Hidden, RecordShape.Hidden )
@@ -131,7 +132,7 @@ events =
                 (\( name, msg ) ->
                     test name <|
                         \_ ->
-                            writtenFor msg Fixtures.fresh
+                            writtenFor msg TestPage.fresh
                                 |> Expect.equal Nothing
                 )
                 [ ( "the page is hidden", Main.VisibilityChanged Browser.Events.Hidden )
@@ -147,8 +148,8 @@ tests =
     describe "a test"
         [ test "is made for the run with its second failed check, and not its first" <|
             \_ ->
-                ( Main.connectionRecordTestFor Fixtures.fresh firstFailure /= Nothing
-                , Main.connectionRecordTestFor (apply [ firstFailure ] Fixtures.fresh) secondFailure /= Nothing
+                ( Main.connectionRecordTestFor TestPage.fresh firstFailure /= Nothing
+                , Main.connectionRecordTestFor (apply [ firstFailure ] TestPage.fresh) secondFailure /= Nothing
                 )
                     |> Expect.equal ( False, True )
         , test "writes what it found to the run it was made for" <|
@@ -353,13 +354,13 @@ pagesWithNone =
                                 |> Expect.equal ( [ Nothing, Nothing ], Nothing )
                     ]
             )
-            [ ( "before the report has loaded", flags (Just "r1") "board" (Just keptText), [] )
-            , ( "once the report is restored", flags (Just "r1") "board" (Just keptText), [ Main.ReportLoaded filedReport ] )
-            , ( "as the style guide", flags Nothing "style-guide" (Just keptText), [] )
+            [ ( "before the report has loaded", flagsKeeping (Just "r1") "board" (Just keptText), [] )
+            , ( "once the report is restored", flagsKeeping (Just "r1") "board" (Just keptText), [ Main.ReportLoaded filedReport ] )
+            , ( "as the style guide", flagsKeeping Nothing "style-guide" (Just keptText), [] )
             ]
             ++ [ test "a report filed from a restored report holds no connection, neither its own nor the report's" <|
                     \_ ->
-                        Main.init (flags (Just "r1") "board" (Just keptText))
+                        Main.init (flagsKeeping (Just "r1") "board" (Just keptText))
                             |> Tuple.first
                             |> apply [ Main.ReportLoaded filedReport ]
                             |> filing "still stuck"
@@ -370,14 +371,14 @@ pagesWithNone =
         )
 
 
-flags : Maybe String -> String -> Maybe String -> Main.Flags
-flags report view kept =
+flagsKeeping : Maybe String -> String -> Maybe String -> Main.Flags
+flagsKeeping report view kept =
     let
         start : { kept : Maybe String, at : Int, how : String, served : String }
         start =
-            Fixtures.connection
+            TestPage.connection
     in
-    { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = report, view = view, unsent = Nothing, touch = False, connection = { start | kept = kept, at = at -60000 } }
+    { flags | report = report, view = view, connection = { start | kept = kept, at = at -60000 } }
 
 
 {-| A board's page with this id, started when these loads were kept.
@@ -387,7 +388,7 @@ pageHolding page kept =
     let
         start : Main.Flags
         start =
-            flags Nothing "board" (Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad kept)))
+            flagsKeeping Nothing "board" (Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad kept)))
     in
     Main.init { start | page = page } |> Tuple.first
 
@@ -406,7 +407,7 @@ keptText =
 -}
 filedReport : Result String Main.Report
 filedReport =
-    Fixtures.filedPage { x = 0, y = 0 } (pageHolding "r1-page" [ aLoad "r1-kept" ])
+    TestPage.filedPage { x = 0, y = 0 } (pageHolding "r1-page" [ aLoad "r1-kept" ])
         |> Decode.decodeValue Main.reportDecoder
         |> Result.mapError Decode.errorToString
 
@@ -418,12 +419,12 @@ checked sent ended =
 
 failed : Http.Error -> Main.Msg
 failed error =
-    Main.BoardLoaded Nothing (Err error)
+    TestPage.boardLoadedWith Nothing (Err error)
 
 
 boardLoaded : Main.Msg
 boardLoaded =
-    Main.BoardLoaded Nothing (Ok Fixtures.board)
+    TestPage.boardLoaded Fixtures.board
 
 
 happened : ConnectionRecord.Event -> Int -> Main.Msg
@@ -445,20 +446,15 @@ secondFailure =
 -}
 failingPage : Main.Model
 failingPage =
-    apply [ firstFailure, secondFailure ] Fixtures.fresh
+    apply [ firstFailure, secondFailure ] TestPage.fresh
 
 
 {-| The run failingPage's test was made for; -1 when it made none.
 -}
 testedRun : Int
 testedRun =
-    Main.connectionRecordTestFor (apply [ firstFailure ] Fixtures.fresh) secondFailure
+    Main.connectionRecordTestFor (apply [ firstFailure ] TestPage.fresh) secondFailure
         |> Maybe.withDefault -1
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 writtenFor : Main.Msg -> Main.Model -> Maybe (Result String RecordShape.Shape)

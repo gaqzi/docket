@@ -16,6 +16,8 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
+import TestPage exposing (update, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataState, openAttribute)
 
 
 type Msg
@@ -78,7 +80,7 @@ cardSuite =
                 cardIn Open
                     |> Expect.all
                         [ Query.hasNot [ text "Answered" ]
-                        , Query.hasNot [ part "tag" ]
+                        , Query.hasNot [ dataPart "tag" ]
                         ]
         , test "the position is shown before the question" <|
             \_ ->
@@ -88,7 +90,7 @@ cardSuite =
             \_ ->
                 cardIn Open
                     |> Expect.all
-                        [ Query.find [ part "question" ] >> Query.has [ text "Which port?" ]
+                        [ Query.find [ dataPart "question" ] >> Query.has [ text "Which port?" ]
                         , Query.has [ text "Use 8080" ]
                         , Query.has [ text "It is free on every machine." ]
                         ]
@@ -270,12 +272,12 @@ cardSuite =
             , test "the tag reads parked" <|
                 \_ ->
                     cardIn Parked
-                        |> Query.find [ part "tag" ]
+                        |> Query.find [ dataPart "tag" ]
                         |> Query.has [ text "parked" ]
             , test "the question is struck through" <|
                 \_ ->
                     cardIn Parked
-                        |> Query.find [ part "question" ]
+                        |> Query.find [ dataPart "question" ]
                         |> Query.has [ class "question-parked" ]
             ]
         , describe "place"
@@ -287,7 +289,7 @@ cardSuite =
                                 [ attribute (Html.Attributes.attribute "data-state" "open")
                                 , attribute (Html.Attributes.attribute "data-place" "focused")
                                 ]
-                            , Query.hasNot [ part "tag" ]
+                            , Query.hasNot [ dataPart "tag" ]
                             ]
             , test "a typing card is data-place typing, tagged Typing and not Start here" <|
                 \_ ->
@@ -297,8 +299,8 @@ cardSuite =
                                 [ attribute (Html.Attributes.attribute "data-state" "open")
                                 , attribute (Html.Attributes.attribute "data-place" "typing")
                                 ]
-                            , Query.find [ part "tag" ] >> Query.has [ exactText "Typing" ]
-                            , Query.findAll [ part "tag" ] >> Query.count (Expect.equal 1)
+                            , Query.find [ dataPart "tag" ] >> Query.has [ exactText "Typing" ]
+                            , Query.findAll [ dataPart "tag" ] >> Query.count (Expect.equal 1)
                             ]
             , test "a start here card is data-place start here and tagged Start here" <|
                 \_ ->
@@ -308,8 +310,8 @@ cardSuite =
                                 [ attribute (Html.Attributes.attribute "data-state" "open")
                                 , attribute (Html.Attributes.attribute "data-place" "start here")
                                 ]
-                            , Query.find [ part "tag" ] >> Query.has [ exactText "Start here" ]
-                            , Query.findAll [ part "tag" ] >> Query.count (Expect.equal 1)
+                            , Query.find [ dataPart "tag" ] >> Query.has [ exactText "Start here" ]
+                            , Query.findAll [ dataPart "tag" ] >> Query.count (Expect.equal 1)
                             ]
             ]
         , describe "details"
@@ -325,12 +327,12 @@ cardSuite =
                 \_ ->
                     cardIn Open
                         |> Query.find [ tag "details" ]
-                        |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
+                        |> Query.hasNot [ openAttribute ]
             , test "a detail the details function says is open has the open attribute" <|
                 \_ ->
                     cardWith (\_ -> True) Open
                         |> Query.find [ tag "details" ]
-                        |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                        |> Query.has [ openAttribute ]
             , test "toggling a detail sends onToggle with its title and open state" <|
                 \_ ->
                     cardIn Open
@@ -414,7 +416,7 @@ cardSuite =
                             [ Query.count (Expect.equal 4)
                             , Query.index 0 >> Query.has [ tag "summary", text "Why 9090" ]
                             , Query.index 3 >> Query.has [ tag "summary", text "Plain" ]
-                            , Query.each (Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ])
+                            , Query.each (Query.hasNot [ openAttribute ])
                             ]
             ]
         ]
@@ -469,7 +471,7 @@ sendSuite =
                 sendWith 2
                     |> Expect.all
                         [ Query.findAll [ class "spinner" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ part "refused" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
                         ]
         , describe "while sending it is disabled, with a spinner and the count it sends"
             (List.map
@@ -497,7 +499,7 @@ sendSuite =
                     |> Query.children []
                     |> Expect.all
                         [ Query.index 0 >> Query.has [ tag "button", attribute (Html.Attributes.disabled False) ]
-                        , Query.index 1 >> Query.has [ part "refused", exactText "Not sent: nothing to send" ]
+                        , Query.index 1 >> Query.has [ dataPart "refused", exactText "Not sent: nothing to send" ]
                         ]
         ]
 
@@ -519,27 +521,27 @@ stackSuite =
         , test "the header shows the session name" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
-                    |> Query.find [ part "session" ]
+                    |> Query.find [ dataPart "session" ]
                     |> Query.has [ exactText "session-a" ]
         , test "an inactive stack has no active label" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
-                    |> Query.hasNot [ part "active-label" ]
+                    |> Query.hasNot [ dataPart "active-label" ]
         , test "an active stack has the label active" <|
             \_ ->
                 stackIn Active "story-1" "Waiting" 1
                     |> Query.find [ tag "h3" ]
                     |> Expect.all
-                        [ Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
-                        , Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
+                        [ Query.find [ dataPart "active-label" ] >> Query.has [ exactText "active" ]
+                        , Query.find [ dataPart "session" ] >> Query.has [ exactText "session-a" ]
                         ]
         , test "a source shows its name and its briefing's first line in one element" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting on the port choice" 1
-                    |> Query.find [ part "source" ]
+                    |> Query.find [ dataPart "source" ]
                     |> Expect.all
-                        [ Query.find [ part "briefing" ] >> Query.has [ text "story-1", text "Waiting on the port choice" ]
-                        , Query.findAll [ part "briefing" ] >> Query.count (Expect.equal 1)
+                        [ Query.find [ dataPart "briefing" ] >> Query.has [ text "story-1", text "Waiting on the port choice" ]
+                        , Query.findAll [ dataPart "briefing" ] >> Query.count (Expect.equal 1)
                         ]
         , test "nothing says blocks" <|
             \_ ->
@@ -548,17 +550,17 @@ stackSuite =
         , test "the count's figure reads answered of total" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
-                    |> Query.find [ part "count" ]
-                    |> Query.find [ part "figure" ]
+                    |> Query.find [ dataPart "count" ]
+                    |> Query.find [ dataPart "figure" ]
                     |> Query.has [ exactText "1/3" ]
         , test "the count's figure is followed by its label, answered" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
-                    |> Query.find [ part "count" ]
+                    |> Query.find [ dataPart "count" ]
                     |> Query.children []
                     |> Expect.all
-                        [ Query.index 0 >> Query.has [ part "figure" ]
-                        , Query.index 1 >> Query.has [ part "label", exactText "answered" ]
+                        [ Query.index 0 >> Query.has [ dataPart "figure" ]
+                        , Query.index 1 >> Query.has [ dataPart "label", exactText "answered" ]
                         ]
         , test "the cards are drawn inside the stack" <|
             \_ ->
@@ -570,7 +572,7 @@ stackSuite =
         , test "each source holds its own cards and not the other source's" <|
             \_ ->
                 stackOfTwoSources
-                    |> Query.findAll [ part "source" ]
+                    |> Query.findAll [ dataPart "source" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
                         , Query.index 0
@@ -609,7 +611,7 @@ stackWaitingSuite =
         [ test "a stack of a session that is not waiting has no flag" <|
             \_ ->
                 stackWaiting Nothing
-                    |> Query.hasNot [ part "waiting" ]
+                    |> Query.hasNot [ dataPart "waiting" ]
         , test "a long message is folded: the reason and the first line as markdown, the other blocks behind it" <|
             \_ ->
                 stackWaiting
@@ -618,14 +620,14 @@ stackWaitingSuite =
                         , RichText.Paragraph [ RichText.Text "Then ", RichText.Emphasis [ RichText.Text "the tests" ], RichText.Text "." ]
                         ]
                     )
-                    |> Query.find [ part "waiting" ]
+                    |> Query.find [ dataPart "waiting" ]
                     |> Query.find [ tag "details" ]
                     |> Expect.all
-                        [ Query.find [ tag "summary" ] >> Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
-                        , Query.find [ tag "summary" ] >> Query.find [ part "first-line" ] >> Query.find [ tag "strong" ] >> Query.has [ exactText "the migration" ]
+                        [ Query.find [ tag "summary" ] >> Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                        , Query.find [ tag "summary" ] >> Query.find [ dataPart "first-line" ] >> Query.find [ tag "strong" ] >> Query.has [ exactText "the migration" ]
                         , Query.find [ tag "summary" ] >> Query.hasNot [ text "the tests" ]
-                        , Query.find [ part "rest" ] >> Query.find [ part "rich-text" ] >> Query.find [ tag "em" ] >> Query.has [ exactText "the tests" ]
-                        , Query.find [ part "rest" ] >> Query.hasNot [ text "the migration" ]
+                        , Query.find [ dataPart "rest" ] >> Query.find [ dataPart "rich-text" ] >> Query.find [ tag "em" ] >> Query.has [ exactText "the tests" ]
+                        , Query.find [ dataPart "rest" ] >> Query.hasNot [ text "the migration" ]
                         ]
         , describe "a message with no first line is behind the reason alone, whole"
             (List.map
@@ -633,12 +635,12 @@ stackWaitingSuite =
                     test name <|
                         \_ ->
                             stackWaiting (messageOf doc)
-                                |> Query.find [ part "waiting" ]
+                                |> Query.find [ dataPart "waiting" ]
                                 |> Query.find [ tag "details" ]
                                 |> Expect.all
-                                    [ Query.find [ tag "summary" ] >> Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
-                                    , Query.find [ tag "summary" ] >> Query.hasNot [ part "first-line" ]
-                                    , Query.find [ part "rest" ] >> Query.find [ part "rich-text" ] >> Query.has shown
+                                    [ Query.find [ tag "summary" ] >> Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                                    , Query.find [ tag "summary" ] >> Query.hasNot [ dataPart "first-line" ]
+                                    , Query.find [ dataPart "rest" ] >> Query.find [ dataPart "rich-text" ] >> Query.has shown
                                     ]
                 )
                 [ ( "one that starts with a table"
@@ -652,39 +654,39 @@ stackWaitingSuite =
         , test "a message of one line is shown as it is, with nothing to open" <|
             \_ ->
                 stackWaiting (messageOf [ RichText.Paragraph [ RichText.Text "I'll run the migration now." ] ])
-                    |> Query.find [ part "waiting" ]
+                    |> Query.find [ dataPart "waiting" ]
                     |> Expect.all
-                        [ Query.find [ part "rich-text" ] >> Query.has [ text "I'll run the migration now." ]
+                        [ Query.find [ dataPart "rich-text" ] >> Query.has [ text "I'll run the migration now." ]
                         , Query.hasNot [ tag "details" ]
-                        , Query.hasNot [ part "first-line" ]
+                        , Query.hasNot [ dataPart "first-line" ]
                         ]
         , test "bead ids in the first line and in the rest of a long message are links" <|
             \_ ->
                 stackWaiting (messageOf [ RichText.Paragraph [ RichText.Text "Closing dk-7." ], RichText.Paragraph [ RichText.Text "Then dk-8." ] ])
-                    |> Query.find [ part "waiting" ]
+                    |> Query.find [ dataPart "waiting" ]
                     |> Expect.all
-                        [ Query.find [ part "first-line" ] >> Query.has [ part "bead-link" ]
-                        , Query.find [ part "rest" ] >> Query.has [ part "bead-link" ]
+                        [ Query.find [ dataPart "first-line" ] >> Query.has [ dataPart "bead-link" ]
+                        , Query.find [ dataPart "rest" ] >> Query.has [ dataPart "bead-link" ]
                         ]
         , test "a waiting session with no message has the flag and no text under it" <|
             \_ ->
                 stackWaiting (Just { waitingFor = "input needed", message = "", messageDoc = [] })
-                    |> Query.find [ part "waiting" ]
+                    |> Query.find [ dataPart "waiting" ]
                     |> Expect.all
-                        [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: input needed" ]
-                        , Query.hasNot [ part "rich-text" ]
+                        [ Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: input needed" ]
+                        , Query.hasNot [ dataPart "rich-text" ]
                         , Query.hasNot [ tag "details" ]
                         ]
         , test "a bead id in the message is a link, as in a briefing" <|
             \_ ->
                 stackWaiting (Just { waitingFor = "permission prompt", message = "Closing dk-7.", messageDoc = RichText.fromText "Closing dk-7." })
-                    |> Query.find [ part "waiting" ]
-                    |> Query.has [ part "bead-link" ]
+                    |> Query.find [ dataPart "waiting" ]
+                    |> Query.has [ dataPart "bead-link" ]
         , test "an absolute path under the session's project is a file link in the message" <|
             \_ ->
                 stackWaiting (messageOf (RichText.fromText "see /work/p/web/a.elm:3 now"))
-                    |> Query.find [ part "waiting" ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "waiting" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Query.has [ tag "a", exactText "/work/p/web/a.elm:3" ]
         ]
 
@@ -728,13 +730,13 @@ stackCountSuite =
         [ test "a stack of three with one parked card reads \"0/3\" answered" <|
             \_ ->
                 stackOfThreeWith Board.Later
-                    |> Query.find [ part "count" ]
-                    |> Fixtures.countReads "0/3"
+                    |> Query.find [ dataPart "count" ]
+                    |> TestQuery.countReads "0/3"
         , test "a stack of three with one sent card reads \"0/2\" answered" <|
             \_ ->
                 stackOfThreeWith Board.Sent
                     |> Expect.all
-                        [ Query.find [ part "count" ] >> Fixtures.countReads "0/2"
+                        [ Query.find [ dataPart "count" ] >> TestQuery.countReads "0/2"
                         , Query.hasNot [ id "card-c1" ]
                         ]
         ]
@@ -753,10 +755,8 @@ stackOfThreeWith status =
         sessions =
             [ Fixtures.session [ { card | status = status }, { card | id = "c2" }, { card | id = "c3" } ] ]
     in
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) Fixtures.fresh
-        |> Tuple.first
-        |> Main.view
-        |> Query.fromHtml
+    update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
+        |> viewing
         |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "stack") ]
 
 
@@ -776,7 +776,7 @@ boardSuite =
                     |> Query.find [ tag "h2" ]
                     |> Expect.all
                         [ Query.has [ exactText "docket" ]
-                        , Query.has [ part "project" ]
+                        , Query.has [ dataPart "project" ]
                         ]
         , test "the stacks sit inside the board-stacks container" <|
             \_ ->
@@ -833,7 +833,7 @@ mastheadSuite =
                     test line <|
                         \_ ->
                             mastheadIn (Just counts)
-                                |> Query.find [ part "summary" ]
+                                |> Query.find [ dataPart "summary" ]
                                 |> Query.has [ exactText line ]
                 )
                 [ ( { stacks = 0, open = 0, answered = 0, parked = 0 }, "0 stacks: 0 open, 0 answered, 0 parked" )
@@ -844,7 +844,7 @@ mastheadSuite =
         , test "with no counts it shows no summary" <|
             \_ ->
                 mastheadIn Nothing
-                    |> Query.findAll [ part "summary" ]
+                    |> Query.findAll [ dataPart "summary" ]
                     |> Query.count (Expect.equal 0)
         ]
 
@@ -933,11 +933,6 @@ boardIn =
         |> Query.fromHtml
 
 
-part : String -> Test.Html.Selector.Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
 keycapSuite : Test
 keycapSuite =
     describe "keycaps"
@@ -958,8 +953,8 @@ keycapSuite =
                 cardPlaced NoPlace
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                        , Query.hasNot [ part "move-keys" ]
-                        , Query.hasNot [ part "hint" ]
+                        , Query.hasNot [ dataPart "move-keys" ]
+                        , Query.hasNot [ dataPart "hint" ]
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                         ]
         , test "a typing card shows no letters, p, d, u or move keys, only the Enter and Esc hints after the Use button" <|
@@ -967,13 +962,13 @@ keycapSuite =
                 cardPlaced (Typing "")
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
-                        , Query.hasNot [ part "move-keys" ]
+                        , Query.hasNot [ dataPart "move-keys" ]
                         , Query.find [ class "options" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         , Query.find [ class "actions" ] >> Query.children [] >> Query.index 0 >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                        , Query.find [ class "actions" ] >> Query.findAll [ part "hint" ] >> Query.count (Expect.equal 2)
+                        , Query.find [ class "actions" ] >> Query.findAll [ dataPart "hint" ] >> Query.count (Expect.equal 2)
                         , Query.find [ class "actions" ] >> Query.children [] >> Query.index 2 >> Query.has [ tag "button", text "Use" ]
-                        , Query.find [ class "actions" ] >> Query.children [] >> Query.index 3 >> Query.has [ part "hint", containing [ keycapLabelled "Enter" ], text "use" ]
-                        , Query.find [ class "actions" ] >> Query.children [] >> Query.index 4 >> Query.has [ part "hint", containing [ keycapLabelled "Esc" ], text "leave" ]
+                        , Query.find [ class "actions" ] >> Query.children [] >> Query.index 3 >> Query.has [ dataPart "hint", containing [ keycapLabelled "Enter" ], text "use" ]
+                        , Query.find [ class "actions" ] >> Query.children [] >> Query.index 4 >> Query.has [ dataPart "hint", containing [ keycapLabelled "Esc" ], text "leave" ]
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                         ]
         , test "a start here card shows no keycap and no move keys" <|
@@ -981,8 +976,8 @@ keycapSuite =
                 cardPlaced StartHere
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                        , Query.hasNot [ part "move-keys" ]
-                        , Query.hasNot [ part "hint" ]
+                        , Query.hasNot [ dataPart "move-keys" ]
+                        , Query.hasNot [ dataPart "hint" ]
                         , Query.find [ class "options" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                         ]
@@ -1088,10 +1083,10 @@ keycapSuite =
                 cardAt Focused (\_ -> False) Open
                     |> Query.find [ class "actions" ]
                     |> Expect.all
-                        [ Query.findAll [ part "hint" ] >> Query.count (Expect.equal 1)
-                        , Query.findAll [ part "hint" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "S-d" ], text "details" ]
+                        [ Query.findAll [ dataPart "hint" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPart "hint" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "S-d" ], text "details" ]
                         , Query.children [] >> Query.index 2 >> Query.has [ tag "button", text "Use" ]
-                        , Query.children [] >> Query.index 3 >> Query.has [ part "hint", text "details" ]
+                        , Query.children [] >> Query.index 3 >> Query.has [ dataPart "hint", text "details" ]
                         , Query.children [] >> Query.count (Expect.equal 4)
                         , Query.hasNot [ text "go back" ]
                         ]
@@ -1100,7 +1095,7 @@ keycapSuite =
                 cardWithoutDetails Focused
                     |> Query.find [ class "actions" ]
                     |> Expect.all
-                        [ Query.hasNot [ part "hint" ]
+                        [ Query.hasNot [ dataPart "hint" ]
                         , Query.hasNot [ text "go back" ]
                         , Query.hasNot [ text "details" ]
                         ]
@@ -1109,7 +1104,7 @@ keycapSuite =
                 cardPlaced Focused
                     |> Expect.all
                         [ Query.find [ class "position" ] >> Query.has [ exactText "2" ]
-                        , Query.hasNot [ part "move-keys" ]
+                        , Query.hasNot [ dataPart "move-keys" ]
                         , Query.find [ class "position" ] >> Query.hasNot [ keycapPiece ]
                         ]
         , test "the keycaps are all aria-hidden so the buttons keep their names" <|
@@ -1131,11 +1126,11 @@ keycapSuiteStacks =
                 stackIn ActiveTyping "story-1" "the briefing" 1
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-state" "active") ]
-                        , Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
-                        , Query.hasNot [ part "stack-keys" ]
+                        , Query.find [ dataPart "active-label" ] >> Query.has [ exactText "active" ]
+                        , Query.hasNot [ dataPart "stack-keys" ]
                         , Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                        , Query.find [ piece "send" ] >> Query.hasNot [ keycapPiece ]
-                        , Query.find [ piece "send" ] >> Query.has [ text "Send 1 answer" ]
+                        , Query.find [ dataPiece "send" ] >> Query.hasNot [ keycapPiece ]
+                        , Query.find [ dataPiece "send" ] >> Query.has [ text "Send 1 answer" ]
                         ]
         , test "an active stack's header holds the active label and no stack keys or keycaps" <|
             \_ ->
@@ -1143,15 +1138,15 @@ keycapSuiteStacks =
                     |> Query.find [ class "shead" ]
                     |> Query.find [ tag "h3" ]
                     |> Expect.all
-                        [ Query.children [] >> Query.index 1 >> Query.has [ part "active-label", exactText "active" ]
+                        [ Query.children [] >> Query.index 1 >> Query.has [ dataPart "active-label", exactText "active" ]
                         , Query.children [] >> Query.count (Expect.equal 2)
-                        , Query.hasNot [ part "stack-keys" ]
+                        , Query.hasNot [ dataPart "stack-keys" ]
                         , Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         ]
         , test "an active stack's Send button holds S-s after its label, and keeps its text" <|
             \_ ->
                 stackIn Active "story-1" "the briefing" 1
-                    |> Query.find [ piece "send" ]
+                    |> Query.find [ dataPiece "send" ]
                     |> Query.find [ tag "button" ]
                     |> Expect.all
                         [ Query.has [ text "Send 1 answer" ]
@@ -1162,14 +1157,14 @@ keycapSuiteStacks =
                 stackIn StartingHere "story-1" "the briefing" 1
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-state" "inactive") ]
-                        , Query.hasNot [ part "active-label" ]
-                        , Query.find [ class "shead" ] >> Query.hasNot [ part "stack-keys" ]
+                        , Query.hasNot [ dataPart "active-label" ]
+                        , Query.find [ class "shead" ] >> Query.hasNot [ dataPart "stack-keys" ]
                         , Query.find [ class "shead" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         ]
         , test "a stack starting here has no keycap in its Send button, which keeps its text" <|
             \_ ->
                 stackIn StartingHere "story-1" "the briefing" 1
-                    |> Query.find [ piece "send" ]
+                    |> Query.find [ dataPiece "send" ]
                     |> Expect.all
                         [ Query.hasNot [ keycapPiece ]
                         , Query.find [ tag "button" ] >> Query.has [ exactText "Send 1 answer" ]
@@ -1179,25 +1174,20 @@ keycapSuiteStacks =
                 stackIn Inactive "story-1" "the briefing" 1
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                        , Query.hasNot [ part "stack-keys" ]
+                        , Query.hasNot [ dataPart "stack-keys" ]
                         , Query.find [ tag "button" ] >> Query.has [ exactText "Send 1 answer" ]
                         ]
         ]
 
 
-piece : String -> Test.Html.Selector.Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
 keycapPiece : Test.Html.Selector.Selector
 keycapPiece =
-    piece "keycap"
+    dataPiece "keycap"
 
 
 keycapLabelled : String -> Test.Html.Selector.Selector
 keycapLabelled label =
-    Test.Html.Selector.all [ piece "keycap", exactText label ]
+    Test.Html.Selector.all [ dataPiece "keycap", exactText label ]
 
 
 cardWithoutDetails : Place -> Query.Single Msg
@@ -1585,17 +1575,17 @@ reportBoxSuite =
         , test "with no text the state is empty" <|
             \_ ->
                 boxWith ""
-                    |> Query.has [ boxState "empty" ]
+                    |> Query.has [ dataState "empty" ]
         , test "with text the state is with text" <|
             \_ ->
                 boxWith "The Send button is hidden"
-                    |> Query.has [ boxState "with text" ]
+                    |> Query.has [ dataState "with text" ]
         , test "the text area holds the text" <|
             \_ ->
                 boxWith "The Send button is hidden"
                     |> Query.find [ id "report-text" ]
                     |> Expect.all
-                        [ Query.has [ tag "textarea", part "text" ]
+                        [ Query.has [ tag "textarea", dataPart "text" ]
                         , Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
                         ]
         , test "typing in the text area produces onType with the text" <|
@@ -1661,7 +1651,7 @@ reportBoxSuite =
                     |> Query.find [ id "report-files" ]
                     |> Query.has
                         [ tag "input"
-                        , part "files"
+                        , dataPart "files"
                         , attribute (Html.Attributes.type_ "file")
                         , attribute (Html.Attributes.multiple True)
                         ]
@@ -1686,7 +1676,7 @@ reportBoxSuite =
         , test "dragover on the dropzone is prevented and produces onDragOver" <|
             \_ ->
                 boxWith ""
-                    |> Query.find [ part "dropzone" ]
+                    |> Query.find [ dataPart "dropzone" ]
                     |> Expect.all
                         [ Event.simulate (Event.custom "dragover" (Encode.object [])) >> Event.expect DraggedOverMsg
                         , Event.simulate (Event.custom "dragover" (Encode.object [])) >> Event.expectPreventDefault
@@ -1700,7 +1690,7 @@ reportBoxSuite =
                             (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [] ) ] ) ])
                 in
                 boxWith ""
-                    |> Query.find [ part "dropzone" ]
+                    |> Query.find [ dataPart "dropzone" ]
                     |> Expect.all
                         [ Event.simulate drop >> Event.expect (FilesMsg [])
                         , Event.simulate drop >> Event.expectPreventDefault
@@ -1718,7 +1708,7 @@ reportBoxSuite =
                             (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [ file ] ) ] ) ])
                 in
                 boxWith ""
-                    |> Query.find [ part "dropzone" ]
+                    |> Query.find [ dataPart "dropzone" ]
                     |> Event.simulate drop
                     |> Event.expect (FilesMsg [ { name = "shot.png", value = file } ])
         , test "the File button reads File and produces onSubmit" <|
@@ -1726,7 +1716,7 @@ reportBoxSuite =
                 boxWith ""
                     |> Query.find [ id "report-send" ]
                     |> Expect.all
-                        [ Query.has [ tag "button", part "file", exactText "File" ]
+                        [ Query.has [ tag "button", dataPart "file", exactText "File" ]
                         , Event.simulate Event.click >> Event.expect SentMsg
                         ]
         , test "the Cancel button reads Cancel and produces onCancel" <|
@@ -1734,7 +1724,7 @@ reportBoxSuite =
                 boxWith ""
                     |> Query.find [ id "report-cancel" ]
                     |> Expect.all
-                        [ Query.has [ tag "button", part "cancel", exactText "Cancel" ]
+                        [ Query.has [ tag "button", dataPart "cancel", exactText "Cancel" ]
                         , Event.simulate Event.click >> Event.expect CancelledMsg
                         ]
         , test "what is unsent is drawn directly after Cancel" <|
@@ -1917,11 +1907,6 @@ reportBoxWith text_ shift =
         |> Query.fromHtml
 
 
-boxState : String -> Test.Html.Selector.Selector
-boxState name =
-    attribute (Html.Attributes.attribute "data-state" name)
-
-
 type alias Mods =
     { shift : Bool, ctrl : Bool, alt : Bool, meta : Bool }
 
@@ -1963,7 +1948,7 @@ keyListSuite =
         , test "it has two groups, On the page first and On a thread second, each headed by an h3" <|
             \_ ->
                 keyList
-                    |> Query.findAll [ part "group" ]
+                    |> Query.findAll [ dataPart "group" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
                         , Query.index 0 >> Query.find [ tag "h3" ] >> Query.has [ exactText "On the page" ]
@@ -1972,20 +1957,20 @@ keyListSuite =
         , test "the first group holds the page's rows and the second a card's, in the table's order" <|
             \_ ->
                 keyList
-                    |> Query.findAll [ part "group" ]
+                    |> Query.findAll [ dataPart "group" ]
                     |> Expect.all
-                        [ Query.index 0 >> Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Page)))
-                        , Query.index 1 >> Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Card)))
-                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next thread" ]
-                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 7 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
-                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
-                        , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
-                        , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 6 >> Query.has [ containing [ keycapLabelled "Esc" ], text "leave" ]
+                        [ Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Page)))
+                        , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Card)))
+                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next thread" ]
+                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 7 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
+                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
+                        , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
+                        , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.index 6 >> Query.has [ containing [ keycapLabelled "Esc" ], text "leave" ]
                         ]
         , test "it draws one row for every page and card row of Keys.table, so a row added to them shows with no other change" <|
             \_ ->
                 keyList
-                    |> Query.findAll [ part "row" ]
+                    |> Query.findAll [ dataPart "row" ]
                     |> Query.count (Expect.equal (List.length threadRows))
         , describe "each page and card row of Keys.table, in order, holds the keycaps and the meaning the table gives"
             (List.indexedMap
@@ -1993,7 +1978,7 @@ keyListSuite =
                     test (scopeLabel row.scope ++ " row " ++ row.meaning) <|
                         \_ ->
                             keyList
-                                |> Query.findAll [ part "row" ]
+                                |> Query.findAll [ dataPart "row" ]
                                 |> Query.index place
                                 |> Expect.all
                                     [ Query.has [ text row.meaning ]
@@ -2041,7 +2026,7 @@ keyListSuite =
         , test "its Close button reads Close and sends onClose" <|
             \_ ->
                 keyList
-                    |> Query.find [ part "close" ]
+                    |> Query.find [ dataPart "close" ]
                     |> Expect.all
                         [ Query.has [ tag "button", exactText "Close" ]
                         , Event.simulate Event.click >> Event.expect KeyListClosedMsg
@@ -2057,7 +2042,7 @@ keysHintSuite =
                 Piece.keysHint
                     |> Query.fromHtml
                     |> Expect.all
-                        [ Query.has [ part "keys-hint", class "hint" ]
+                        [ Query.has [ dataPart "keys-hint", class "hint" ]
                         , Query.has [ containing [ keycapLabelled "?" ] ]
                         , Query.has [ text "keys" ]
                         , Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 1)
@@ -2074,7 +2059,7 @@ keyList =
 rowAt : Int -> Query.Single Msg
 rowAt place =
     keyList
-        |> Query.findAll [ part "row" ]
+        |> Query.findAll [ dataPart "row" ]
         |> Query.index place
 
 

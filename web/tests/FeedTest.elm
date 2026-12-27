@@ -18,6 +18,8 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag, text)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
 import Time
 
 
@@ -49,7 +51,7 @@ tabCount =
             (\row ->
                 test row.name <|
                     \_ ->
-                        apply row.msgs Fixtures.fresh
+                        apply row.msgs TestPage.fresh
                             |> viewing
                             |> feedTabReads row.want
             )
@@ -74,7 +76,7 @@ entries =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply row.msgs Fixtures.fresh
+                            apply row.msgs TestPage.fresh
                                 |> viewing
                                 |> entriesRead row.want
                 )
@@ -90,39 +92,39 @@ entries =
             )
         , test "a page opened at /feed shows them and no thread" <|
             \_ ->
-                Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "feed", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                Main.init { flags | view = "feed" }
                     |> Tuple.first
                     |> apply [ loaded [ first ] ]
                     |> viewing
                     |> Expect.all
                         [ entriesRead [ "Landed the first" ]
-                        , Query.hasNot [ piece "lanes" ]
+                        , Query.hasNot [ dataPiece "lanes" ]
                         , Query.hasNot [ exactText "Nothing to read" ]
                         ]
         , test "with none the tab says \"Nothing to read\"" <|
             \_ ->
-                apply [ loaded [], toFeed ] Fixtures.fresh
+                apply [ loaded [], toFeed ] TestPage.fresh
                     |> viewing
                     |> Expect.all
-                        [ Query.find [ piece "feed" ] >> Query.has [ exactText "Nothing to read" ]
-                        , Query.findAll [ piece "feed-entry" ] >> Query.count (Expect.equal 0)
+                        [ Query.find [ dataPiece "feed" ] >> Query.has [ exactText "Nothing to read" ]
+                        , Query.findAll [ dataPiece "feed-entry" ] >> Query.count (Expect.equal 0)
                         ]
         , test "opening the tab asks docket for nothing" <|
             \_ ->
-                Main.requestsFor (apply [ loaded [ first ] ] Fixtures.fresh) toFeed
+                Main.requestsFor (apply [ loaded [ first ] ] TestPage.fresh) toFeed
                     |> Expect.equal []
         , test "the browser's title does not count them" <|
             \_ ->
-                apply [ loaded [ first, second ], toFeed ] Fixtures.fresh
+                apply [ loaded [ first, second ], toFeed ] TestPage.fresh
                     |> Expect.all
                         [ Main.document >> .title >> Expect.equal "(1) docket"
                         , viewing >> feedTabReads "Feed (2)"
                         ]
         , test "\"Mark read\" is the last thing of an entry, below its title and text" <|
             \_ ->
-                apply [ loaded [ first ], toFeed ] Fixtures.fresh
+                apply [ loaded [ first ], toFeed ] TestPage.fresh
                     |> viewing
-                    |> Query.find [ piece "feed-entry" ]
+                    |> Query.find [ dataPiece "feed-entry" ]
                     |> Query.children []
                     |> Query.index -1
                     |> Expect.all
@@ -149,9 +151,9 @@ times =
                             , Main.ReplyTimed (on 2 15 0)
                             , toFeed
                             ]
-                            Fixtures.fresh
+                            TestPage.fresh
                             |> viewing
-                            |> Query.find [ piece "feed-entry" ]
+                            |> Query.find [ dataPiece "feed-entry" ]
                             |> Expect.all
                                 [ Query.has [ text row.shown ]
                                 , Query.hasNot [ text row.absent ]
@@ -173,9 +175,9 @@ names =
             (\row ->
                 test row.name <|
                     \_ ->
-                        apply [ loaded [ row.entry ], toFeed ] Fixtures.fresh
+                        apply [ loaded [ row.entry ], toFeed ] TestPage.fresh
                             |> viewing
-                            |> Query.find [ piece "feed-entry" ]
+                            |> Query.find [ dataPiece "feed-entry" ]
                             |> Expect.all
                                 [ \found -> Expect.all (List.map (\words -> Query.has [ text words ]) row.shown) found
                                 , \found -> Expect.all (List.map (\words -> Query.hasNot [ text words ]) row.absent) found
@@ -212,9 +214,9 @@ texts =
                         ]
                     , toFeed
                     ]
-                    Fixtures.fresh
+                    TestPage.fresh
                     |> viewing
-                    |> Query.find [ piece "feed-entry" ]
+                    |> Query.find [ dataPiece "feed-entry" ]
                     |> Expect.all
                         [ Query.has [ tag "strong", exactText "20 px" ]
                         , Query.has [ tag "li", text "a call we made" ]
@@ -236,10 +238,10 @@ texts =
                                     ]
                                 , toFeed
                                 ]
-                                Fixtures.fresh
+                                TestPage.fresh
                                 |> viewing
-                                |> Query.find [ piece "feed-entry" ]
-                                |> Query.find [ part "bead-link", containing [ exactText row.bead ] ]
+                                |> Query.find [ dataPiece "feed-entry" ]
+                                |> Query.find [ dataPart "bead-link", containing [ exactText row.bead ] ]
                                 |> Event.simulate Event.click
                                 |> Event.expect (Main.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1")
                 )
@@ -249,11 +251,11 @@ texts =
             )
         , test "the bead's panel shows over the feed" <|
             \_ ->
-                apply [ loaded [ first ], toFeed, Main.BeadOpened "shop-12" "/w/shop" ] Fixtures.fresh
+                apply [ loaded [ first ], toFeed, Main.BeadOpened "shop-12" "/w/shop" ] TestPage.fresh
                     |> viewing
                     |> Expect.all
-                        [ Query.has [ piece "bead-panel" ]
-                        , Query.has [ piece "feed" ]
+                        [ Query.has [ dataPiece "bead-panel" ]
+                        , Query.has [ dataPiece "feed" ]
                         ]
         , test "names of files are plain text" <|
             \_ ->
@@ -272,13 +274,13 @@ texts =
                         ]
                     , toFeed
                     ]
-                    Fixtures.fresh
+                    TestPage.fresh
                     |> viewing
-                    |> Query.find [ piece "feed-entry" ]
+                    |> Query.find [ dataPiece "feed-entry" ]
                     |> Expect.all
                         [ Query.has [ text "web/src/Main.elm:12" ]
                         , Query.has [ text "the decisions" ]
-                        , Query.hasNot [ part "file-link" ]
+                        , Query.hasNot [ dataPart "file-link" ]
                         ]
         ]
 
@@ -292,7 +294,7 @@ marking =
     describe "a press on \"Mark read\""
         [ test "takes that entry away at once and lowers the count" <|
             \_ ->
-                apply [ loaded [ first, second ], toFeed ] Fixtures.fresh
+                apply [ loaded [ first, second ], toFeed ] TestPage.fresh
                     |> press "Landed the first"
                     |> viewing
                     |> Expect.all
@@ -301,7 +303,7 @@ marking =
                         ]
         , test "on the last entry leaves \"Nothing to read\" and no count" <|
             \_ ->
-                apply [ loaded [ first ], toFeed ] Fixtures.fresh
+                apply [ loaded [ first ], toFeed ] TestPage.fresh
                     |> press "Landed the first"
                     |> viewing
                     |> Expect.all
@@ -322,8 +324,8 @@ marking =
                                     ]
                 )
                 [ { name = "through a board that still has it while the press is out", msgs = [ loadedAt 1 [ first, second ] ] }
-                , { name = "once docket took it, on a board from before that", msgs = [ Main.ChangeReplied "page-1:1" (Sync.Landed 2), loadedAt 1 [ first, second ] ] }
-                , { name = "on the board that shows it read", msgs = [ Main.ChangeReplied "page-1:1" (Sync.Landed 2), loadedAt 2 [ second ] ] }
+                , { name = "once docket took it, on a board from before that", msgs = [ TestPage.replyLanded "page-1:1" 2, loadedAt 1 [ first, second ] ] }
+                , { name = "on the board that shows it read", msgs = [ TestPage.replyLanded "page-1:1" 2, loadedAt 2 [ second ] ] }
                 ]
             )
         ]
@@ -337,17 +339,17 @@ sending =
                 let
                     before : Main.Model
                     before =
-                        apply [ loaded [ first, second ], toFeed ] Fixtures.fresh
+                        apply [ loaded [ first, second ], toFeed ] TestPage.fresh
                 in
                 before
                     |> pressMsg "Landed the first"
                     |> Result.map (\( msg, _ ) -> Main.requestsFor before msg)
-                    |> Result.map (Fixtures.sameRequests [ readRequest "page-1" "page-1:1" "f9" ])
+                    |> Result.map (TestPage.sameRequests [ readRequest "page-1" "page-1:1" "f9" ])
                     |> expectPressed
         , test "is sent again after a failure, under the same change id" <|
             \_ ->
-                Main.requestsFor (apply [ Main.ChangeReplied "page-1:1" Sync.Failed ] pressed) Main.RetryTicked
-                    |> Fixtures.sameRequests [ readRequest "page-1" "page-1:1" "f9" ]
+                Main.requestsFor (apply [ TestPage.replyFailed "page-1:1" ] pressed) Main.RetryTicked
+                    |> TestPage.sameRequests [ readRequest "page-1" "page-1:1" "f9" ]
         , describe "shows on the sync line"
             (List.map
                 (\row ->
@@ -356,11 +358,11 @@ sending =
                             pressed
                                 |> apply row.msgs
                                 |> viewing
-                                |> Query.find [ piece "sync" ]
+                                |> Query.find [ dataPiece "sync" ]
                                 |> Query.has [ text row.want ]
                 )
                 [ { name = "as sending", msgs = [], want = "Sending 1 change…" }
-                , { name = "as waiting once an attempt failed", msgs = [ Main.ChangeReplied "page-1:1" Sync.Failed ], want = "No connection: 1 change waits to send." }
+                , { name = "as waiting once an attempt failed", msgs = [ TestPage.replyFailed "page-1:1" ], want = "No connection: 1 change waits to send." }
                 ]
             )
         , test "is kept over a reload, sent again, and its entry stays away" <|
@@ -373,7 +375,7 @@ sending =
                         , \model ->
                             Main.requestsFor model Main.Started
                                 |> List.take 1
-                                |> Fixtures.sameRequests [ readRequest "page-2" "page-1:1" "f9" ]
+                                |> TestPage.sameRequests [ readRequest "page-2" "page-1:1" "f9" ]
                         ]
         ]
 
@@ -391,7 +393,7 @@ refusals =
                                 |> Expect.all
                                     [ entriesRead [ "Landed the first", "Landed the second" ]
                                     , feedTabReads "Feed (2)"
-                                    , Query.findAll [ piece "feed-entry" ]
+                                    , Query.findAll [ dataPiece "feed-entry" ]
                                         >> Expect.all
                                             [ Query.index 0 >> Query.has [ exactText "Not sent: disk full" ]
                                             , Query.index 1 >> Query.hasNot [ text "Not sent" ]
@@ -431,19 +433,19 @@ undoing =
     let
         picked : Main.Model
         picked =
-            apply [ loaded [ first, second ], Main.AnswerPressed "c1" "8080" ] Fixtures.fresh
+            apply [ loaded [ first, second ], Main.AnswerPressed "c1" "8080" ] TestPage.fresh
     in
     describe "the page's undo"
         [ test "takes back the pick made before, not the \"Mark read\" docket took after it" <|
             \_ ->
                 picked
-                    |> apply [ Main.ChangeReplied "page-1:1" (Sync.Landed 2), toFeed ]
+                    |> apply [ TestPage.replyLanded "page-1:1" 2, toFeed ]
                     |> press "Landed the first"
-                    |> apply [ Main.ChangeReplied "page-1:2" (Sync.Landed 3) ]
+                    |> apply [ TestPage.replyLanded "page-1:2" 3 ]
                     |> Expect.all
                         [ \model ->
                             Main.requestsFor model Main.UndoKeyed
-                                |> Fixtures.sameRequests [ Api.undoRequest "page-1" "page-1:3" "c1" ]
+                                |> TestPage.sameRequests [ Api.undoRequest "page-1" "page-1:3" "c1" ]
                         , apply [ Main.UndoKeyed ] >> viewing >> entriesRead [ "Landed the second" ]
                         ]
         , test "does not drop a \"Mark read\" still waiting behind the pick" <|
@@ -455,7 +457,7 @@ undoing =
                     |> viewing
                     |> Expect.all
                         [ entriesRead [ "Landed the second" ]
-                        , Query.find [ piece "sync" ] >> Query.has [ text "Sending 3 changes…" ]
+                        , Query.find [ dataPiece "sync" ] >> Query.has [ text "Sending 3 changes…" ]
                         ]
         ]
 
@@ -468,16 +470,16 @@ reports : Test
 reports =
     test "a report filed on the Feed tab restores there, a marked entry still away" <|
         \_ ->
-            case Decode.decodeValue Main.reportDecoder (Fixtures.filedPage { x = 0, y = 0 } pressed) of
+            case Decode.decodeValue Main.reportDecoder (TestPage.filedPage { x = 0, y = 0 } pressed) of
                 Ok report ->
-                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                    Main.init { flags | page = "page-2", report = Just "r1" }
                         |> Tuple.first
                         |> apply [ Main.ReportLoaded (Ok report) ]
                         |> viewing
                         |> Expect.all
                             [ entriesRead [ "Landed the second" ]
                             , feedTabReads "Feed (1)"
-                            , Query.find [ piece "tabs" ]
+                            , Query.find [ dataPiece "tabs" ]
                                 >> Query.find [ tag "a", attribute (Html.Attributes.href "/feed") ]
                                 >> Query.has [ attribute (Html.Attributes.attribute "aria-current" "page") ]
                             ]
@@ -584,12 +586,12 @@ loaded =
 
 loadedAt : Int -> List Board.Entry -> Main.Msg
 loadedAt seq feed =
-    Main.BoardLoaded Nothing (Ok (boardWith seq feed))
+    TestPage.boardLoaded (boardWith seq feed)
 
 
 changed : List Board.Entry -> Main.Msg
 changed feed =
-    Main.BoardChanged Nothing (boardWith 2 feed)
+    TestPage.boardChanged (boardWith 2 feed)
 
 
 
@@ -605,7 +607,7 @@ toFeed =
 -}
 pressed : Main.Model
 pressed =
-    apply [ loaded [ first, second ], toFeed ] Fixtures.fresh
+    apply [ loaded [ first, second ], toFeed ] TestPage.fresh
         |> press "Landed the first"
 
 
@@ -616,13 +618,13 @@ reloaded =
     let
         before : Main.Model
         before =
-            apply [ loaded [ first, second ], toFeed ] Fixtures.fresh
+            apply [ loaded [ first, second ], toFeed ] TestPage.fresh
 
         held : List Encode.Value
         held =
-            List.foldl Fixtures.storageWrite [] (Sync.writes before.sync (press "Landed the first" before).sync)
+            List.foldl TestPage.storageWrite [] (Sync.writes before.sync (press "Landed the first" before).sync)
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "feed", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", view = "feed", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
         |> Tuple.first
 
 
@@ -659,7 +661,7 @@ expectPressed result =
 
 refused : String -> Main.Msg
 refused why =
-    Main.ChangeReplied "page-1:1" (Sync.Refused why)
+    TestPage.replyRefused "page-1:1" why
 
 
 readRequest : String -> String -> String -> Api.Request
@@ -672,19 +674,9 @@ readRequest page changeId id =
     { other | url = "/api/feed/" ++ id ++ "/read", body = Nothing }
 
 
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing =
-    Main.view >> Query.fromHtml
-
-
 feedTabReads : String -> Query.Single msg -> Expectation
 feedTabReads name =
-    Query.find [ piece "tabs" ]
+    Query.find [ dataPiece "tabs" ]
         >> Query.find [ tag "a", attribute (Html.Attributes.href "/feed") ]
         >> Query.has [ exactText name ]
 
@@ -693,8 +685,8 @@ feedTabReads name =
 -}
 entriesRead : List String -> Query.Single msg -> Expectation
 entriesRead titles =
-    Query.find [ piece "feed" ]
-        >> Query.findAll [ piece "feed-entry" ]
+    Query.find [ dataPiece "feed" ]
+        >> Query.findAll [ dataPiece "feed-entry" ]
         >> Expect.all
             (Query.count (Expect.equal (List.length titles))
                 :: List.indexedMap (\place title -> Query.index place >> Query.has [ text title ]) titles
@@ -704,13 +696,3 @@ entriesRead titles =
 ariaLabel : String -> Selector
 ariaLabel label =
     attribute (Html.Attributes.attribute "aria-label" label)
-
-
-piece : String -> Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

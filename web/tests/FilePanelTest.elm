@@ -14,6 +14,8 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, tag, text)
+import TestPage exposing (update, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataState)
 
 
 suite : Test
@@ -37,37 +39,36 @@ linksInBoard =
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
                     |> Expect.all
-                        [ Query.findAll [ part "file-link" ] >> Query.count (Expect.equal 1)
-                        , Query.has [ part "file-link", exactText "web/cart.go:3" ]
+                        [ Query.findAll [ dataPart "file-link" ] >> Query.count (Expect.equal 1)
+                        , Query.has [ dataPart "file-link", exactText "web/cart.go:3" ]
                         , Query.has [ text "README.md" ]
                         ]
         , test "clicking a path opens it with the ask's session, the path without its line and the line" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.FileOpened "s1" "web/cart.go" (Just 3))
         , test "a path in an ask of the other session opens with that session" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c2" ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.FileOpened "s2" "posts/a.md" Nothing)
         , test "an absolute path links only under the ask's own project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c2" ]
-                    |> Query.findAll [ part "file-link" ]
+                    |> Query.findAll [ dataPart "file-link" ]
                     |> Query.count (Expect.equal 1)
         , test "an absolute path with a line opens with the path as written and the line" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok absoluteBoard)) Fixtures.fresh
-                    |> Tuple.first
+                update (TestPage.boardLoaded absoluteBoard) TestPage.fresh
                     |> viewing
                     |> Query.find [ cardId "c1" ]
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "/work/shop/web/cart.go:3" ]
                         , Event.simulate Event.click >> Event.expect (Main.FileOpened "s1" "/work/shop/web/cart.go" (Just 3))
@@ -75,8 +76,8 @@ linksInBoard =
         , test "a path in a source's briefing opens with the session" <|
             \_ ->
                 viewing withBoard
-                    |> Query.find [ part "source", containing [ text "the cart, see" ] ]
-                    |> Query.find [ part "file-link", containing [ exactText "docs/a.md" ] ]
+                    |> Query.find [ dataPart "source", containing [ text "the cart, see" ] ]
+                    |> Query.find [ dataPart "file-link", containing [ exactText "docs/a.md" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.FileOpened "s1" "docs/a.md" Nothing)
         ]
@@ -86,14 +87,14 @@ opening : Test
 opening =
     describe "FileOpened"
         [ test "no panel is shown at first" <|
-            \_ -> viewing withBoard |> Query.hasNot [ piece "file-panel" ]
+            \_ -> viewing withBoard |> Query.hasNot [ dataPiece "file-panel" ]
         , test "it shows the panel loading, with the path" <|
             \_ ->
                 viewing opened
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "loading" ]
-                        , Query.find [ part "path" ] >> Query.has [ exactText "web/cart.go" ]
+                        [ Query.has [ dataState "loading" ]
+                        , Query.find [ dataPart "path" ] >> Query.has [ exactText "web/cart.go" ]
                         ]
         , test "it asks for the file with the page id, the session and the path" <|
             \_ ->
@@ -114,10 +115,10 @@ opening =
                     |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> viewing
                     |> Expect.all
-                        [ Query.findAll [ piece "file-panel" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ piece "file-panel" ] >> Query.has [ state "loading" ]
-                        , Query.find [ part "path" ] >> Query.has [ exactText "docs/a.md" ]
-                        , Query.hasNot [ part "text" ]
+                        [ Query.findAll [ dataPiece "file-panel" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPiece "file-panel" ] >> Query.has [ dataState "loading" ]
+                        , Query.find [ dataPart "path" ] >> Query.has [ exactText "docs/a.md" ]
+                        , Query.hasNot [ dataPart "text" ]
                         ]
         , test "opening a file closes an open bead panel" <|
             \_ ->
@@ -126,8 +127,8 @@ opening =
                     |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
                     |> viewing
                     |> Expect.all
-                        [ Query.hasNot [ piece "bead-panel" ]
-                        , Query.has [ piece "file-panel" ]
+                        [ Query.hasNot [ dataPiece "bead-panel" ]
+                        , Query.has [ dataPiece "file-panel" ]
                         ]
         , test "opening a bead closes an open file panel" <|
             \_ ->
@@ -135,8 +136,8 @@ opening =
                     |> update (Main.BeadOpened "sh-12" "/work/shop")
                     |> viewing
                     |> Expect.all
-                        [ Query.hasNot [ piece "file-panel" ]
-                        , Query.has [ piece "bead-panel" ]
+                        [ Query.hasNot [ dataPiece "file-panel" ]
+                        , Query.has [ dataPiece "bead-panel" ]
                         ]
         , test "opening a file leaves the card, its typed text and focus as they were" <|
             \_ ->
@@ -159,28 +160,28 @@ arriving =
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileImage "image/webp" "UklGRg==")))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "image" ] >> Query.has [ tag "img", attribute (Html.Attributes.src "data:image/webp;base64,UklGRg==") ]
-                        , Query.hasNot [ part "text" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "image" ] >> Query.has [ tag "img", attribute (Html.Attributes.src "data:image/webp;base64,UklGRg==") ]
+                        , Query.hasNot [ dataPart "text" ]
                         ]
         , test "the text shows in the panel with its line breaks kept" <|
             \_ ->
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n\n// Carts are kept a day.\n")))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "path" ] >> Query.has [ exactText "web/cart.go" ]
-                        , Query.find [ part "text" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "path" ] >> Query.has [ exactText "web/cart.go" ]
+                        , Query.find [ dataPart "text" ]
                             >> Expect.all
                                 [ Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
-                                , Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
-                                , Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
-                                , Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
-                                , Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                                , Query.findAll [ dataPart "line" ] >> Query.count (Expect.equal 3)
+                                , Query.findAll [ dataPart "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                                , Query.findAll [ dataPart "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                                , Query.findAll [ dataPart "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
                                 ]
                         ]
         , test "an error shows its text in the panel" <|
@@ -188,11 +189,11 @@ arriving =
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Err "web/cart.go was not found in /work/shop"))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "error" ]
-                        , Query.find [ part "error" ] >> Query.has [ exactText "web/cart.go was not found in /work/shop" ]
-                        , Query.hasNot [ part "text" ]
+                        [ Query.has [ dataState "error" ]
+                        , Query.find [ dataPart "error" ] >> Query.has [ exactText "web/cart.go was not found in /work/shop" ]
+                        , Query.hasNot [ dataPart "text" ]
                         ]
         , test "an answer for a path the panel does not wait for leaves the panel unchanged" <|
             \_ ->
@@ -200,10 +201,10 @@ arriving =
                     |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "loading" ]
-                        , Query.find [ part "path" ] >> Query.has [ exactText "docs/a.md" ]
+                        [ Query.has [ dataState "loading" ]
+                        , Query.find [ dataPart "path" ] >> Query.has [ exactText "docs/a.md" ]
                         ]
         , test "an error for a path the panel does not wait for leaves the panel unchanged" <|
             \_ ->
@@ -211,17 +212,17 @@ arriving =
                     |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Err "gone"))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
-                    |> Query.has [ state "loading" ]
+                    |> Query.find [ dataPiece "file-panel" ]
+                    |> Query.has [ dataState "loading" ]
         , test "an answer for the same path in another session leaves the panel loading" <|
             \_ ->
                 opened
                     |> update (Main.FileOpened "s2" "web/cart.go" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "text of s1")))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "loading" ]
+                        [ Query.has [ dataState "loading" ]
                         , Query.hasNot [ text "text of s1" ]
                         ]
         , test "a file that arrives after the panel was closed shows nothing" <|
@@ -230,13 +231,13 @@ arriving =
                     |> update Main.FileClosed
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")))
                     |> viewing
-                    |> Query.hasNot [ piece "file-panel" ]
+                    |> Query.hasNot [ dataPiece "file-panel" ]
         , test "a line the file has marks that line alone and no other" <|
             \_ ->
                 openedAt (Just 3)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Query.findAll [ marked ]
                     |> Expect.all
                         [ Query.count (Expect.equal 1)
@@ -247,26 +248,26 @@ arriving =
                 openedAt (Just 4)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
                         [ Query.findAll [ marked ] >> Query.count (Expect.equal 0)
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.count (Expect.equal 3)
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
                         ]
         , test "line 0 marks none and shows the whole text" <|
             \_ ->
                 openedAt (Just 0)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
                         [ Query.findAll [ marked ] >> Query.count (Expect.equal 0)
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
-                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.count (Expect.equal 3)
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                        , Query.find [ dataPart "text" ] >> Query.findAll [ dataPart "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
                         ]
         , test "no line marks none" <|
             \_ ->
@@ -331,28 +332,28 @@ closing : Test
 closing =
     describe "FileClosed"
         [ test "it removes a loading panel" <|
-            \_ -> opened |> update Main.FileClosed |> viewing |> Query.hasNot [ piece "file-panel" ]
+            \_ -> opened |> update Main.FileClosed |> viewing |> Query.hasNot [ dataPiece "file-panel" ]
         , test "it removes a shown panel" <|
             \_ ->
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.FileClosed
                     |> viewing
-                    |> Query.hasNot [ piece "file-panel" ]
+                    |> Query.hasNot [ dataPiece "file-panel" ]
         , test "it removes an error panel" <|
             \_ ->
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Err "nope"))
                     |> update Main.FileClosed
                     |> viewing
-                    |> Query.hasNot [ piece "file-panel" ]
+                    |> Query.hasNot [ dataPiece "file-panel" ]
         , test "the close button sends FileClosed" <|
             \_ ->
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
-                    |> Query.find [ part "close" ]
+                    |> Query.find [ dataPiece "file-panel" ]
+                    |> Query.find [ dataPart "close" ]
                     |> Event.simulate Event.click
                     |> Event.expect Main.FileClosed
         , test "it sets off no request" <|
@@ -369,9 +370,9 @@ escape =
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.EscapePressed
                     |> viewing
-                    |> Query.hasNot [ piece "file-panel" ]
+                    |> Query.hasNot [ dataPiece "file-panel" ]
         , test "it closes the file panel while loading" <|
-            \_ -> opened |> update Main.EscapePressed |> viewing |> Query.hasNot [ piece "file-panel" ]
+            \_ -> opened |> update Main.EscapePressed |> viewing |> Query.hasNot [ dataPiece "file-panel" ]
         , test "the focused card stays focused" <|
             \_ ->
                 withBoard
@@ -392,7 +393,7 @@ escape =
                     |> viewing
                     |> Expect.all
                         [ Query.hasNot [ Test.Html.Selector.id "report-box" ]
-                        , Query.has [ piece "file-panel" ]
+                        , Query.has [ dataPiece "file-panel" ]
                         ]
         , test "a second Escape then closes the file panel" <|
             \_ ->
@@ -403,7 +404,7 @@ escape =
                     |> viewing
                     |> Expect.all
                         [ Query.hasNot [ Test.Html.Selector.id "report-box" ]
-                        , Query.hasNot [ piece "file-panel" ]
+                        , Query.hasNot [ dataPiece "file-panel" ]
                         ]
         ]
 
@@ -414,26 +415,26 @@ persistence =
         [ test "encodeModel and modelDecoder bring back a loading panel" <|
             \_ ->
                 roundTripView opened
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "loading" ]
-                        , Query.find [ part "path" ] >> Query.has [ exactText "web/cart.go" ]
+                        [ Query.has [ dataState "loading" ]
+                        , Query.find [ dataPart "path" ] >> Query.has [ exactText "web/cart.go" ]
                         ]
         , test "encodeModel and modelDecoder bring back a shown panel with its text" <|
             \_ ->
                 roundTripView (opened |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n"))))
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "text" ] >> Query.has [ text "package cart\n" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "text" ] >> Query.has [ text "package cart\n" ]
                         ]
         , test "encodeModel and modelDecoder bring back a shown panel with its image" <|
             \_ ->
                 roundTripView (opened |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo="))))
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
                         ]
         , test "the opening and the arrival of an image show the image" <|
             \_ ->
@@ -441,23 +442,23 @@ persistence =
                     [ Main.FileOpened "s1" "web/shot.png" Nothing, Main.FileLoaded "s1" "web/shot.png" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo=")) ]
                     withBoard
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
                         ]
         , test "encodeModel and modelDecoder bring back an error panel with its text" <|
             \_ ->
                 roundTripView (opened |> update (Main.FileLoaded "s1" "web/cart.go" (Err "web/cart.go is not text")))
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "error" ]
-                        , Query.find [ part "error" ] >> Query.has [ exactText "web/cart.go is not text" ]
+                        [ Query.has [ dataState "error" ]
+                        , Query.find [ dataPart "error" ] >> Query.has [ exactText "web/cart.go is not text" ]
                         ]
         , test "encodeModel and modelDecoder bring back the marked line of a shown panel" <|
             \_ ->
                 roundTripView (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText))))
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Query.findAll [ marked ]
                     |> Expect.all
                         [ Query.count (Expect.equal 1)
@@ -494,23 +495,23 @@ persistence =
                             >> Encode.object
                         )
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-                    |> Result.map (viewing >> Query.find [ piece "file-panel" ])
+                    |> Result.map (viewing >> Query.find [ dataPiece "file-panel" ])
                     |> Result.map
                         (Expect.all
-                            [ Query.has [ state "shown" ]
-                            , Query.find [ part "text" ] >> Query.has [ text "package cart\n" ]
+                            [ Query.has [ dataState "shown" ]
+                            , Query.find [ dataPart "text" ] >> Query.has [ text "package cart\n" ]
                             ]
                         )
                     |> Result.withDefault (Expect.fail "a model with the old shown panel did not decode")
         , test "a model with no panel decodes with no panel" <|
-            \_ -> roundTripView withBoard |> Query.hasNot [ piece "file-panel" ]
+            \_ -> roundTripView withBoard |> Query.hasNot [ dataPiece "file-panel" ]
         , test "a model whose JSON has no file key decodes with no file panel" <|
             \_ ->
                 Main.encodeModel withBoard
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> key /= "file") >> Encode.object)
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
-                    |> Result.map (viewing >> Query.hasNot [ piece "file-panel" ])
+                    |> Result.map (viewing >> Query.hasNot [ dataPiece "file-panel" ])
                     |> Result.withDefault (Expect.fail "a model without a file key did not decode")
         , test "a model with no panel encodes the file as null" <|
             \_ ->
@@ -523,10 +524,10 @@ persistence =
                     [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")) ]
                     withBoard
                     |> viewing
-                    |> Query.find [ piece "file-panel" ]
+                    |> Query.find [ dataPiece "file-panel" ]
                     |> Expect.all
-                        [ Query.has [ state "shown" ]
-                        , Query.find [ part "text" ] >> Query.has [ text "package cart" ]
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "text" ] >> Query.has [ text "package cart" ]
                         ]
         , test "an opening, an arrival and a close leave no panel" <|
             \_ ->
@@ -534,7 +535,7 @@ persistence =
                     [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")), Main.FileClosed ]
                     withBoard
                     |> viewing
-                    |> Query.hasNot [ piece "file-panel" ]
+                    |> Query.hasNot [ dataPiece "file-panel" ]
         , test "the messages of an opening are kept in the history" <|
             \_ ->
                 opened
@@ -557,7 +558,7 @@ reportPage =
                         withBoard
                             |> viewedImage "web/a.png" "AAAA"
                             |> closeThen (viewedImage "web/b.png" "BBBB")
-                            |> Fixtures.filedPage { x = 0, y = 0 }
+                            |> TestPage.filedPage { x = 0, y = 0 }
                 in
                 ( Encode.encode 0 page, Decode.decodeValue Main.reportDecoder page )
                     |> Expect.all
@@ -568,8 +569,8 @@ reportPage =
                                 (\report ->
                                     update (Main.ReportLoaded (Ok report)) withBoard
                                         |> viewing
-                                        |> Query.find [ piece "file-panel" ]
-                                        |> Query.find [ part "image" ]
+                                        |> Query.find [ dataPiece "file-panel" ]
+                                        |> Query.find [ dataPart "image" ]
                                         |> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,BBBB") ]
                                 )
                             >> Result.withDefault (Expect.fail "the report did not decode")
@@ -597,7 +598,7 @@ reportPage =
 
 pageText : Main.Model -> String
 pageText =
-    Fixtures.filedPage { x = 0, y = 0 } >> Encode.encode 0
+    TestPage.filedPage { x = 0, y = 0 } >> Encode.encode 0
 
 
 viewedImage : String -> String -> Main.Model -> Main.Model
@@ -659,7 +660,7 @@ absoluteBoard =
 
 withBoard : Main.Model
 withBoard =
-    update (Main.BoardLoaded Nothing (Ok linking)) Fixtures.fresh
+    update (TestPage.boardLoaded linking) TestPage.fresh
 
 
 opened : Main.Model
@@ -708,20 +709,10 @@ lineNo n =
     attribute (Html.Attributes.attribute "data-line" (String.fromInt n))
 
 
-update : Main.Msg -> Main.Model -> Main.Model
-update msg m =
-    Main.update msg m |> Tuple.first
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing m =
-    Main.view m |> Query.fromHtml
-
-
 roundTripView : Main.Model -> Query.Single Main.Msg
 roundTripView m =
     Decode.decodeValue Main.modelDecoder (Main.encodeModel m)
-        |> Result.withDefault Fixtures.fresh
+        |> Result.withDefault TestPage.fresh
         |> viewing
 
 
@@ -735,18 +726,3 @@ focusOf m =
 cardId : String -> Test.Html.Selector.Selector
 cardId name =
     Test.Html.Selector.id ("card-" ++ name)
-
-
-piece : String -> Test.Html.Selector.Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-state : String -> Test.Html.Selector.Selector
-state name =
-    attribute (Html.Attributes.attribute "data-state" name)
-
-
-part : String -> Test.Html.Selector.Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

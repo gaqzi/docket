@@ -17,11 +17,12 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, id, tag, text)
+import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (dataPart, dataPlace, dataState)
 
 
 suite : Test
@@ -47,11 +48,10 @@ mockupScenarios =
     describe "on the mockup board"
         [ test "invoice-flow's count holds the figure 1/3 and after it the label answered" <|
             \_ ->
-                Main.view (modelAfter [])
-                    |> Query.fromHtml
+                viewing (modelAfter [])
                     |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "stack"), containing [ text "invoice-flow" ] ]
-                    |> Query.find [ part "count" ]
-                    |> Fixtures.countReads "1/3"
+                    |> Query.find [ dataPart "count" ]
+                    |> TestQuery.countReads "1/3"
         , test "with c2 focused, c1 shows its options, Round each line marked as picked, and no park button, answer field or Use button" <|
             \_ ->
                 cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
@@ -165,11 +165,11 @@ undoMidPress =
         [ test "c1 is open and still shows none" <|
             \_ ->
                 cardIn "c1" (modelAfter (undoing ++ undoLands))
-                    |> Expect.all [ hasState "open", hasNoControls "c1", Query.has [ part "unsent" ] ]
+                    |> Expect.all [ hasState "open", hasNoControls "c1", Query.has [ dataPart "unsent" ] ]
         , test "it shows them, without the line, once the press ends" <|
             \_ ->
                 cardIn "c1" (modelAfter (undoing ++ undoLands ++ [ Main.PressEnded ]))
-                    |> Expect.all [ hasControls "c1", Query.hasNot [ part "unsent" ] ]
+                    |> Expect.all [ hasControls "c1", Query.hasNot [ dataPart "unsent" ] ]
         ]
 
 
@@ -251,11 +251,11 @@ answersUnderWay =
                 , test (row.name ++ ": its line stays when the answer lands during a press") <|
                     \_ ->
                         cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" row.answer ] ]))
-                            |> Expect.all [ hasState row.state, hasNoControls "c2", Query.has [ part "unsent" ] ]
+                            |> Expect.all [ hasState row.state, hasNoControls "c2", Query.has [ dataPart "unsent" ] ]
                 , test (row.name ++ ": the line goes when that press ends") <|
                     \_ ->
                         cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" row.answer ], Main.PressEnded ]))
-                            |> Query.hasNot [ part "unsent" ]
+                            |> Query.hasNot [ dataPart "unsent" ]
                 ]
             )
             [ { name = "picked by its button", msgs = [ Main.AnswerPressed "c2" "8080" ], answer = "8080", state = "answered, picked" }
@@ -348,11 +348,11 @@ listening =
             , { name = "no press once the answer has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, changed [ answered "c2" "8080" ] ], start = False, release = False }
             , { name = "no press once it has landed and a whole board lacks the card", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, loaded 2 [ open "c3" ] ], start = False, release = False }
             , { name = "still a press when only a poll has shown the card answered", msgs = [ Main.AnswerPressed "c2" "8080", changed [ answered "c2" "8080" ] ], start = True, release = False }
-            , { name = "no press after an answer that docket refused", msgs = [ Main.AnswerPressed "c2" "8080", Main.ChangeReplied "page-1:1" (Sync.Refused "thread c2 was sent") ], start = False, release = False }
+            , { name = "no press after an answer that docket refused", msgs = [ Main.AnswerPressed "c2" "8080", TestPage.replyRefused "page-1:1" "thread c2 was sent" ], start = False, release = False }
             , { name = "still a press after a changes reply that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", changed [ open "c2" ] ], start = True, release = False }
             , { name = "still a press after a whole board that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", loaded 2 [ open "c2", open "c3" ] ], start = True, release = False }
             , { name = "a press while an undo is on its way", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, Main.CardFocused "c3" ], start = True, release = False }
-            , { name = "still a press after the undo's reply, while the board shows the card answered", msgs = [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c3", Main.ChangeReplied "page-1:1" (Sync.Landed 3) ], start = True, release = False }
+            , { name = "still a press after the undo's reply, while the board shows the card answered", msgs = [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c3", TestPage.replyLanded "page-1:1" 3 ], start = True, release = False }
             , { name = "no press once the undo has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, landed 2, changed [ open "c2" ], Main.CardFocused "c3" ], start = False, release = False }
             , { name = "a press while a typed answer's change to a pick is on its way", msgs = [ changed [ answered "c1" "Round none" ], Main.AnswerPressed "c1" "Round the total" ], start = True, release = False }
             , { name = "no press once that pick has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.AnswerPressed "c1" "Round the total", landed 1, changed [ answered "c1" "Round the total" ] ], start = False, release = False }
@@ -469,7 +469,7 @@ typedToPickedMidPress =
 -}
 landed : Int -> Main.Msg
 landed number =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt number) (Sync.Landed 2)
+    TestPage.replyLanded ("page-1:" ++ String.fromInt number) 2
 
 
 {-| After a change of c1 that has landed: u, the reply that takes the undo, the
@@ -483,7 +483,7 @@ undone card =
 linkOfC1 : String -> Event.Event Main.Msg
 linkOfC1 kind =
     cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
-        |> Query.find [ part kind ]
+        |> Query.find [ dataPart kind ]
         |> Event.simulate Event.click
 
 
@@ -541,7 +541,7 @@ keepsPickedAnswer =
     Expect.all
         [ hasTwoOptions
         , Query.find [ class "option-picked" ] >> Query.has [ text "Round each line (suggested) ✓" ]
-        , Query.find [ part "suggestion" ] >> Query.has [ text "Suggested: " ]
+        , Query.find [ dataPart "suggestion" ] >> Query.has [ text "Suggested: " ]
         , Query.has [ text "Readers skip links." ]
         , Query.findAll [ tag "details" ] >> Query.count (Expect.equal 1)
         ]
@@ -549,17 +549,12 @@ keepsPickedAnswer =
 
 hasPlace : String -> Query.Single msg -> Expect.Expectation
 hasPlace place =
-    Query.has [ attribute (Html.Attributes.attribute "data-place" place) ]
+    Query.has [ dataPlace place ]
 
 
 hasState : String -> Query.Single msg -> Expect.Expectation
 hasState state =
-    Query.has [ attribute (Html.Attributes.attribute "data-state" state) ]
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
+    Query.has [ dataState state ]
 
 
 open : String -> Board.Card
@@ -640,12 +635,12 @@ sessions invoiceCards =
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq invoiceCards =
-    Main.BoardLoaded Nothing (Ok { emptyBoard | seq = seq, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions invoiceCards })
+    TestPage.boardLoaded { emptyBoard | seq = seq, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions invoiceCards }
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
-    Main.BoardChanged Nothing
+    TestPage.boardChanged
         { emptyBoard
             | seq = 2
             , home = "/home/ba"
@@ -659,7 +654,7 @@ the one an undo takes back.
 -}
 undoable : List Board.Card -> Main.Msg
 undoable cards =
-    Main.BoardChanged Nothing
+    TestPage.boardChanged
         { emptyBoard
             | undo = Maybe.map .id (List.head cards)
             , seq = 2
@@ -674,12 +669,10 @@ messages.
 -}
 modelAfter : List Main.Msg -> Main.Model
 modelAfter msgs =
-    (loaded 1 [ answered "c1" "Round each line", open "c2", open "c3" ] :: msgs)
-        |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh
+    apply (loaded 1 [ answered "c1" "Round each line", open "c2", open "c3" ] :: msgs) TestPage.fresh
 
 
 cardIn : String -> Main.Model -> Query.Single Main.Msg
 cardIn card model =
-    Main.view model
-        |> Query.fromHtml
+    viewing model
         |> Query.find [ id ("card-" ++ card) ]

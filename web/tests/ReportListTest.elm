@@ -4,8 +4,7 @@ import Backlog
 import BacklogTab
 import Board
 import Expect
-import Fixtures exposing (emptyBoard, fresh)
-import Html.Attributes
+import Fixtures exposing (emptyBoard)
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -13,7 +12,9 @@ import Main
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText, id, tag)
+import Test.Html.Selector exposing (exactText, id, tag)
+import TestPage exposing (apply, fresh, update, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataState)
 import Time
 
 
@@ -37,19 +38,19 @@ button =
         [ test "stands right after Report, with no key" <|
             \_ ->
                 viewing fresh
-                    |> Query.find [ piece "bar" ]
+                    |> Query.find [ dataPiece "bar" ]
                     |> Query.children []
                     |> Expect.all
                         [ Query.index 4 >> Query.has [ id "report-button" ]
-                        , Query.index 5 >> Query.has [ piece "reports-button" ]
-                        , Query.index 5 >> Query.hasNot [ piece "keycap" ]
+                        , Query.index 5 >> Query.has [ dataPiece "reports-button" ]
+                        , Query.index 5 >> Query.hasNot [ dataPiece "keycap" ]
                         ]
         , describe "counts the reports not reviewed"
             (List.map
                 (\( name, reports, want ) ->
                     test name <|
                         \_ ->
-                            page reports []
+                            listPage reports []
                                 |> viewing
                                 |> buttonReads want
                 )
@@ -64,7 +65,7 @@ button =
                 (\tab ->
                     test ("on the tab " ++ tab) <|
                         \_ ->
-                            page [ missed ] []
+                            listPage [ missed ] []
                                 |> update (Main.TabOpened tab)
                                 |> viewing
                                 |> buttonReads "Reports (1)"
@@ -74,19 +75,19 @@ button =
         , test "pressing it produces ReportListToggled" <|
             \_ ->
                 viewing fresh
-                    |> Query.find [ piece "reports-button" ]
+                    |> Query.find [ dataPiece "reports-button" ]
                     |> Event.simulate Event.click
                     |> Event.expect Main.ReportListToggled
         , test "a report not sent yet is neither counted nor listed" <|
             \_ ->
-                page [] []
+                listPage [] []
                     |> update (Main.ReportsListed [ { id = "page-0:r1", text = "not sent", files = [] } ])
                     |> update Main.ReportListToggled
                     |> viewing
                     |> Expect.all
                         [ buttonReads "Reports"
                         , list >> Query.has [ exactText "No open reports" ]
-                        , list >> Query.findAll [ part "report" ] >> Query.count (Expect.equal 0)
+                        , list >> Query.findAll [ dataPart "report" ] >> Query.count (Expect.equal 0)
                         ]
         ]
 
@@ -99,9 +100,9 @@ openAndClose =
                 (\( name, msgs, want ) ->
                     test name <|
                         \_ ->
-                            List.foldl update (page [ missed ] []) msgs
+                            apply msgs (listPage [ missed ] [])
                                 |> viewing
-                                |> Query.findAll [ piece "reports-list" ]
+                                |> Query.findAll [ dataPiece "reports-list" ]
                                 |> Query.count (Expect.equal want)
                 )
                 [ ( "it is closed at first", [], 0 )
@@ -115,7 +116,7 @@ openAndClose =
                 opened [ missed ] []
                     |> viewing
                     |> list
-                    |> Query.find [ part "close" ]
+                    |> Query.find [ dataPart "close" ]
                     |> Event.simulate Event.click
                     |> Event.expect Main.ReportListClosed
         ]
@@ -138,7 +139,7 @@ escape =
                             let
                                 before : Main.Model
                                 before =
-                                    List.foldl update (opened [] []) msgs
+                                    apply msgs (opened [] [])
 
                                 once : Main.Model
                                 once =
@@ -157,13 +158,13 @@ escape =
                 , ( "the start form", [ Main.StartOpened ], .start >> .shown )
                 , ( "the report box", [ Main.ReportOpened ], .reporter >> (/=) Nothing )
                 , ( "a file's panel", [ Main.FileOpened "s1" "web/cart.go" Nothing ], .file >> (/=) Nothing )
-                , ( "the question about removing a session", [ Main.BoardLoaded Nothing (Ok Fixtures.board), Main.RemovePressed "s1" ], .removing >> (/=) Nothing )
+                , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovePressed "s1" ], .removing >> (/=) Nothing )
                 ]
             )
         , test "while an answer field has the cursor it sends nothing, so the list stays" <|
             \_ ->
                 fresh
-                    |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+                    |> update (TestPage.boardLoaded Fixtures.board)
                     |> update (Main.FieldFocused "c1")
                     |> update Main.ReportListToggled
                     |> (\model -> Decode.decodeValue (Main.keyDecoder model) escapeInField)
@@ -180,14 +181,14 @@ groups =
                 opened [ built, missed, wanted ] []
                     |> viewing
                     |> list
-                    |> Query.findAll [ part "group" ]
+                    |> Query.findAll [ dataPart "group" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
-                        , Query.index 0 >> Query.has [ state "unhandled" ]
-                        , Query.index 0 >> Query.find [ part "heading" ] >> Query.has [ exactText "Not handled yet (2)" ]
+                        , Query.index 0 >> Query.has [ dataState "unhandled" ]
+                        , Query.index 0 >> Query.find [ dataPart "heading" ] >> Query.has [ exactText "Not handled yet (2)" ]
                         , Query.index 0 >> idsRead [ "r62", "r60" ]
-                        , Query.index 1 >> Query.has [ state "in-bead" ]
-                        , Query.index 1 >> Query.find [ part "heading" ] >> Query.has [ exactText "In a bead (1)" ]
+                        , Query.index 1 >> Query.has [ dataState "in-bead" ]
+                        , Query.index 1 >> Query.find [ dataPart "heading" ] >> Query.has [ exactText "In a bead (1)" ]
                         , Query.index 1 >> idsRead [ "r56" ]
                         ]
         , test "each is newest first by report number, one with no time included, and two in one bead are two lines" <|
@@ -203,7 +204,7 @@ groups =
                     []
                     |> viewing
                     |> list
-                    |> Query.findAll [ part "group" ]
+                    |> Query.findAll [ dataPart "group" ]
                     |> Expect.all
                         [ Query.index 0 >> idsRead [ "r100", "r10", "r9" ]
                         , Query.index 1 >> idsRead [ "r30", "r4", "r2" ]
@@ -216,10 +217,10 @@ groups =
                             opened [ report ] []
                                 |> viewing
                                 |> list
-                                |> Query.findAll [ part "group" ]
+                                |> Query.findAll [ dataPart "group" ]
                                 |> Expect.all
                                     [ Query.count (Expect.equal 1)
-                                    , Query.index 0 >> Query.has [ state want ]
+                                    , Query.index 0 >> Query.has [ dataState want ]
                                     ]
                 )
                 [ ( "with none in a bead", missed, "unhandled" )
@@ -233,7 +234,7 @@ groups =
                     |> list
                     |> Expect.all
                         [ Query.has [ exactText "No open reports" ]
-                        , Query.findAll [ part "group" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 0)
                         ]
         ]
 
@@ -250,7 +251,7 @@ lines =
                         [ partReads "id" "r62"
                         , partReads "at" "14:43"
                         , partReads "text" "We need a log of events"
-                        , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 0)
                         ]
         , test "of a report in a bead reads also the bead's id, title and state" <|
             \_ ->
@@ -308,7 +309,7 @@ lines =
                         [ partReads "id" "r6"
                         , partReads "bead" "dk-abc1"
                         , Query.has [ exactText lostText ]
-                        , Query.findAll [ part "at" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "at" ] >> Query.count (Expect.equal 0)
                         ]
         ]
 
@@ -321,7 +322,7 @@ beads =
                 opened [ built ] [ renameBead ]
                     |> viewing
                     |> line
-                    |> Query.find [ tag "a", part "bead-link" ]
+                    |> Query.find [ tag "a", dataPart "bead-link" ]
                     |> Event.simulate Event.click
                     |> Event.toResult
                     |> Result.map beadOpened
@@ -332,8 +333,8 @@ beads =
                     |> update (Main.BeadOpened "dk-abc1" "")
                     |> viewing
                     |> Expect.all
-                        [ Query.has [ piece "bead-panel" ]
-                        , Query.has [ piece "reports-list" ]
+                        [ Query.has [ dataPiece "bead-panel" ]
+                        , Query.has [ dataPiece "reports-list" ]
                         ]
         , test "whose prefix docket does not know is plain text, with why it has no state" <|
             \_ ->
@@ -344,7 +345,7 @@ beads =
                     |> line
                     |> Expect.all
                         [ partReads "bead" "bs-aqew"
-                        , Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 0)
                         , partReads "status" "docket does not know its project"
                         ]
         , test "that bd could not read has bd's trouble in the state's place, and no title" <|
@@ -355,7 +356,7 @@ beads =
                     |> Expect.all
                         [ partReads "bead" "dk-abc1"
                         , partReads "status" "bd could not say how far it is"
-                        , Query.findAll [ part "title" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "title" ] >> Query.count (Expect.equal 0)
                         ]
         , test "reads its state with a space for each underscore" <|
             \_ ->
@@ -374,12 +375,12 @@ beads =
                                 |> line
                                 |> Expect.all
                                     [ partReads "bead" "dk-abc1"
-                                    , Query.findAll [ part "title" ] >> Query.count (Expect.equal 0)
-                                    , Query.findAll [ part "status" ] >> Query.count (Expect.equal 0)
+                                    , Query.findAll [ dataPart "title" ] >> Query.count (Expect.equal 0)
+                                    , Query.findAll [ dataPart "status" ] >> Query.count (Expect.equal 0)
                                     ]
                 )
                 [ ( "before the backlog is read", update (boardArrives [ built ]) atToday )
-                , ( "while the backlog says nothing of it", page [ built ] [] )
+                , ( "while the backlog says nothing of it", listPage [ built ] [] )
                 ]
             )
         ]
@@ -392,7 +393,7 @@ following =
             \_ ->
                 opened [ wanted, missed, built ] [ renameBead ]
                     |> update
-                        (Main.BoardChanged Nothing
+                        (TestPage.boardChanged
                             (boardOf
                                 [ """{"id":"r62","at":1798296180000,"text":"We need a log of events","bead":"dk-abc2"}"""
                                 , missed
@@ -403,8 +404,8 @@ following =
                     |> viewing
                     |> Expect.all
                         [ buttonReads "Reports (1)"
-                        , list >> Query.findAll [ part "group" ] >> Query.index 0 >> idsRead [ "r60" ]
-                        , list >> Query.findAll [ part "group" ] >> Query.index 1 >> idsRead [ "r62" ]
+                        , list >> Query.findAll [ dataPart "group" ] >> Query.index 0 >> idsRead [ "r60" ]
+                        , list >> Query.findAll [ dataPart "group" ] >> Query.index 1 >> idsRead [ "r62" ]
                         , lineAt 1 >> partReads "title" "Read what happened on the Feed"
                         ]
         , test "a backlog read that changes only a report's bead reaches the page" <|
@@ -435,7 +436,7 @@ saved =
                     |> Result.map
                         (viewing
                             >> Expect.all
-                                [ list >> Query.findAll [ part "report" ] >> Query.count (Expect.equal 2)
+                                [ list >> Query.findAll [ dataPart "report" ] >> Query.count (Expect.equal 2)
                                 , lineAt 1 >> partReads "title" "Rename a session from the page"
                                 ]
                         )
@@ -519,7 +520,7 @@ boardOf reports =
 
 boardArrives : List String -> Main.Msg
 boardArrives reports =
-    Main.BoardLoaded Nothing (boardRead reports |> Result.mapError (Decode.errorToString >> Http.BadBody))
+    TestPage.boardLoadedWith Nothing (boardRead reports |> Result.mapError (Decode.errorToString >> Http.BadBody))
 
 
 backlogArrives : List String -> Main.Msg
@@ -540,8 +541,8 @@ atToday =
     update (Main.ReplyTimed (Time.millisToPosix today)) fresh
 
 
-page : List String -> List String -> Main.Model
-page reports reportBeads =
+listPage : List String -> List String -> Main.Model
+listPage reports reportBeads =
     atToday
         |> update (boardArrives reports)
         |> update (backlogArrives reportBeads)
@@ -549,72 +550,47 @@ page reports reportBeads =
 
 opened : List String -> List String -> Main.Model
 opened reports reportBeads =
-    update Main.ReportListToggled (page reports reportBeads)
+    update Main.ReportListToggled (listPage reports reportBeads)
 
 
 
 -- LOOKING
 
 
-update : Main.Msg -> Main.Model -> Main.Model
-update msg model =
-    Main.update msg model |> Tuple.first
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing model =
-    Main.view model |> Query.fromHtml
-
-
-piece : String -> Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-state : String -> Selector
-state name =
-    attribute (Html.Attributes.attribute "data-state" name)
-
-
 buttonReads : String -> Query.Single msg -> Expect.Expectation
 buttonReads words =
-    Query.find [ piece "reports-button" ] >> Query.has [ exactText words ]
+    Query.find [ dataPiece "reports-button" ] >> Query.has [ exactText words ]
 
 
 list : Query.Single msg -> Query.Single msg
 list =
-    Query.find [ piece "reports-list" ]
+    Query.find [ dataPiece "reports-list" ]
 
 
 {-| The only line of the list.
 -}
 line : Query.Single msg -> Query.Single msg
 line =
-    list >> Query.find [ part "report" ]
+    list >> Query.find [ dataPart "report" ]
 
 
 {-| The line at this place in the list, from 0.
 -}
 lineAt : Int -> Query.Single msg -> Query.Single msg
 lineAt index =
-    list >> Query.findAll [ part "report" ] >> Query.index index
+    list >> Query.findAll [ dataPart "report" ] >> Query.index index
 
 
 partReads : String -> String -> Query.Single msg -> Expect.Expectation
 partReads name words =
-    Query.find [ part name ] >> Query.has [ exactText words ]
+    Query.find [ dataPart name ] >> Query.has [ exactText words ]
 
 
 {-| The ids of a group's lines, in order.
 -}
 idsRead : List String -> Query.Single msg -> Expect.Expectation
 idsRead ids =
-    Query.findAll [ part "report" ]
+    Query.findAll [ dataPart "report" ]
         >> Expect.all
             (Query.count (Expect.equal (List.length ids))
                 :: List.indexedMap (\index reportId -> Query.index index >> partReads "id" reportId) ids

@@ -10,10 +10,10 @@ import Json.Encode as Encode
 import Main
 import RichText
 import Set
-import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, id, text)
+import TestPage exposing (apply, update, viewing)
 
 
 suite : Test
@@ -126,7 +126,7 @@ suite =
             )
         , test "the key is ignored when there is no card to focus" <|
             \_ ->
-                decode Fixtures.fresh (keyEvent "j" "BODY" False noMods)
+                decode TestPage.fresh (keyEvent "j" "BODY" False noMods)
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         , describe "a letter picks the option at its index, letters a b c d e f g"
@@ -217,14 +217,12 @@ suite =
         , describe "ParkKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
-                    Main.update (Main.ParkKeyed "c1") (focusedOn "c1")
-                        |> Tuple.first
+                    update (Main.ParkKeyed "c1") (focusedOn "c1")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
             , test "keeps focus on the stack's last card" <|
                 \_ ->
-                    Main.update (Main.ParkKeyed "c4") (focusedOn "c4")
-                        |> Tuple.first
+                    update (Main.ParkKeyed "c4") (focusedOn "c4")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c4"))
             , test "makes the request for putting the card off" <|
@@ -270,14 +268,12 @@ suite =
                         |> Expect.equal [ Api.undoRequest "page-1" "page-1:1" "c2" ]
             , test "keeps the focus where it is with nothing to undo" <|
                 \_ ->
-                    Main.update Main.UndoKeyed (focusedOn "c2")
-                        |> Tuple.first
+                    update Main.UndoKeyed (focusedOn "c2")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
             , test "focuses the card undone and ends typing" <|
                 \_ ->
-                    Main.update Main.UndoKeyed (undoable "c2" (typingIn "c1"))
-                        |> Tuple.first
+                    update Main.UndoKeyed (undoable "c2" (typingIn "c1"))
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c2", Nothing ))
             ]
@@ -314,21 +310,21 @@ suite =
                         |> Expect.equal Nothing
             , test "gives SendKeyed for a stack whose only answer is still queued" <|
                 \_ ->
-                    pressShifted (focusedIn (applied [ Main.AnswerPressed "c5" "8080" ] boarded) "c5") "S"
+                    pressShifted (focusedIn (apply [ Main.AnswerPressed "c5" "8080" ] boarded) "c5") "S"
                         |> Expect.equal (Ok (Main.SendKeyed "s2"))
             , test "does nothing when the stack's only answer has a queued Later" <|
                 \_ ->
-                    pressShifted (focusedIn (applied [ Main.LaterPressed "c4" ] boarded) "c1") "S"
+                    pressShifted (focusedIn (apply [ Main.LaterPressed "c4" ] boarded) "c1") "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing while the stack's Send is pending" <|
                 \_ ->
-                    pressShifted (applied [ Main.SendPressed "s1" ] (focusedOn "c1")) "S"
+                    pressShifted (apply [ Main.SendPressed "s1" ] (focusedOn "c1")) "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing once the stack's Send has landed and left nothing answered" <|
                 \_ ->
-                    pressShifted (focusedIn (applied [ Main.SendPressed "s1", Main.ChangeReplied "page-1:1" (Sync.Landed 2) ] boarded) "c1") "S"
+                    pressShifted (focusedIn (apply [ Main.SendPressed "s1", TestPage.replyLanded "page-1:1" 2 ] boarded) "c1") "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing when nothing is focused" <|
@@ -397,8 +393,7 @@ suite =
                         |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "page-1:1" "s1" ]
             , test "ends typing in an answered card it moves on from" <|
                 \_ ->
-                    Main.update (Main.SendKeyed "s1") (typingIn "c4")
-                        |> Tuple.first
+                    update (Main.SendKeyed "s1") (typingIn "c4")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Nothing ))
             ]
@@ -620,8 +615,7 @@ suite =
         , describe "OptionDetailsKeyed leaves the rest alone"
             [ test "keeps the focus where it was and picks nothing" <|
                 \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (focusedIn optionDetailed "c1")
-                        |> Tuple.first
+                    update (Main.OptionDetailsKeyed "c1" "o3") (focusedIn optionDetailed "c1")
                         |> Expect.all
                             [ focusedCard >> Expect.equal (Ok (Just "c1"))
                             , \m -> Main.requestsFor m (Main.OptionDetailsKeyed "c1" "o3") |> Expect.equal []
@@ -629,8 +623,7 @@ suite =
                             ]
             , test "leaves the card's details open state alone" <|
                 \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (opened [ ( "c1", "Plain" ) ] (focusedIn optionDetailed "c1"))
-                        |> Tuple.first
+                    update (Main.OptionDetailsKeyed "c1" "o3") (opened [ ( "c1", "Plain" ) ] (focusedIn optionDetailed "c1"))
                         |> .open
                         |> Expect.equal (Set.singleton ( "c1", "Plain" ))
             ]
@@ -737,8 +730,7 @@ suite =
         , describe "DetailsKeyed"
             [ test "keeps the focus where it was" <|
                 \_ ->
-                    Main.update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")
-                        |> Tuple.first
+                    update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c1"))
             , test "makes no request" <|
@@ -751,7 +743,7 @@ suite =
                 (\c ->
                     test c.name <|
                         \_ ->
-                            Main.openedSections c.msg c.model (applied [ c.msg ] c.model)
+                            Main.openedSections c.msg c.model (apply [ c.msg ] c.model)
                                 |> Expect.equal c.want
                 )
                 [ { name = "a click on a summary opens that detail"
@@ -879,20 +871,17 @@ suite =
         , describe "OptionKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
-                    Main.update (Main.OptionKeyed "c1" "8080") (focusedOn "c1")
-                        |> Tuple.first
+                    update (Main.OptionKeyed "c1" "8080") (focusedOn "c1")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
             , test "keeps focus on the stack's last card" <|
                 \_ ->
-                    Main.update (Main.OptionKeyed "c4" "8080") (focusedOn "c4")
-                        |> Tuple.first
+                    update (Main.OptionKeyed "c4" "8080") (focusedOn "c4")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c4"))
             , test "moves focus past a card that is not shown" <|
                 \_ ->
-                    Main.update (Main.OptionKeyed "c2" "8080") (focusedOn "c2")
-                        |> Tuple.first
+                    update (Main.OptionKeyed "c2" "8080") (focusedOn "c2")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c4"))
             , test "makes the request AnswerPressed makes" <|
@@ -1042,20 +1031,17 @@ suite =
         , describe "TypeKeyed"
             [ test "focuses the card and starts typing in it" <|
                 \_ ->
-                    Main.update (Main.TypeKeyed "c1") (focusedOn "c1")
-                        |> Tuple.first
+                    update (Main.TypeKeyed "c1") (focusedOn "c1")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Just "c1" ))
             , test "starts typing in an answered card" <|
                 \_ ->
-                    Main.update (Main.TypeKeyed "c4") (focusedOn "c4")
-                        |> Tuple.first
+                    update (Main.TypeKeyed "c4") (focusedOn "c4")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c4", Just "c4" ))
             , test "starts typing in a card of a second source" <|
                 \_ ->
-                    Main.update (Main.TypeKeyed "c3") (focusedIn twoSources "c3")
-                        |> Tuple.first
+                    update (Main.TypeKeyed "c3") (focusedIn twoSources "c3")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c3", Just "c3" ))
             , test "makes no request" <|
@@ -1071,7 +1057,7 @@ suite =
                             let
                                 after : Main.Model
                                 after =
-                                    applied [ msg ] before
+                                    apply [ msg ] before
                             in
                             { typed = after.typed, focused = after.focused, typing = after.typing }
                                 |> Expect.equal { typed = Dict.fromList want, focused = Just "c1", typing = typing }
@@ -1095,7 +1081,7 @@ suite =
                   , typing = Just "c1"
                   }
                 , { name = "t puts in an answer still waiting to be sent, over the board's"
-                  , before = applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" "Port 8080", Main.TypedKeyed "c1" ] ledgerAnswered
+                  , before = apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" "Port 8080", Main.TypedKeyed "c1" ] ledgerAnswered
                   , msg = Main.TypeKeyed "c1"
                   , want = [ ( "c1", "Port 8080" ) ]
                   , typing = Just "c1"
@@ -1137,7 +1123,7 @@ suite =
                   , typing = Just "c1"
                   }
                 , { name = "after Enter on an emptied box, the box taking the cursor fills it again"
-                  , before = applied [ Main.TypedKeyed "c1", Main.TypingLeft "c1" ] emptiedBox
+                  , before = apply [ Main.TypedKeyed "c1", Main.TypingLeft "c1" ] emptiedBox
                   , msg = Main.FieldFocused "c1"
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
@@ -1176,19 +1162,18 @@ suite =
             )
         , test "a tap on the chip of another card focuses it and takes the cursor" <|
             \_ ->
-                applied [ Main.CardFocused "c2", Main.ChipPressed "c1", Main.CardFocused "c1" ] ledgerAnswered
+                apply [ Main.CardFocused "c2", Main.ChipPressed "c1", Main.CardFocused "c1" ] ledgerAnswered
                     |> focusAndTyping
                     |> Expect.equal (Ok ( Just "c1", Just "c1" ))
         , test "Enter on the text t put back answers with it again and moves on" <|
             \_ ->
-                clicked (applied [ Main.TypeKeyed "c1" ] ledgerAnswered) (Main.TypedKeyed "c1")
+                clicked (apply [ Main.TypeKeyed "c1" ] ledgerAnswered) (Main.TypedKeyed "c1")
                     |> Expect.equal { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" ledger ], focused = Just "c2", typing = Nothing, typed = "" }
         , test "leaving the box after an edit keeps the answer as it was, and the edited text in the box" <|
             \_ ->
-                applied [ Main.TypeKeyed "c1", Main.TypedChanged "c1" (ledger ++ " (or both)"), Main.TypingLeft "c1" ] ledgerAnswered
+                apply [ Main.TypeKeyed "c1", Main.TypedChanged "c1" (ledger ++ " (or both)"), Main.TypingLeft "c1" ] ledgerAnswered
                     |> Expect.all
-                        [ Main.view
-                            >> Query.fromHtml
+                        [ viewing
                             >> Query.find [ id "card-c1" ]
                             >> Query.find [ class "chip-typed" ]
                             >> Query.has [ text (" " ++ ledger ++ " ✓") ]
@@ -1197,14 +1182,12 @@ suite =
         , describe "TypingLeft"
             [ test "ends typing and keeps focus" <|
                 \_ ->
-                    Main.update (Main.TypingLeft "c1") (typingIn "c1")
-                        |> Tuple.first
+                    update (Main.TypingLeft "c1") (typingIn "c1")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Nothing ))
             , test "keeps the typed text" <|
                 \_ ->
-                    Main.update (Main.TypingLeft "c1") (typedIn "c1" "Ledg")
-                        |> Tuple.first
+                    update (Main.TypingLeft "c1") (typedIn "c1" "Ledg")
                         |> typedOf "c1"
                         |> Expect.equal "Ledg"
             , test "makes no request" <|
@@ -1215,44 +1198,37 @@ suite =
         , describe "TypedKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c1") (typedIn "c1" "Ledger")
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c1") (typedIn "c1" "Ledger")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c2", Nothing ))
             , test "keeps focus on the stack's last card" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c4") (typedIn "c4" "Ledger")
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c4") (typedIn "c4" "Ledger")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c4", Nothing ))
             , test "moves focus past a card that is not shown" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c2") (typedIn "c2" "Ledger")
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c2") (typedIn "c2" "Ledger")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c4", Nothing ))
             , test "moves focus to the next source's card" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c2") (typedIn "c2" "Ledger" |> withBoardOf twoSources)
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c2") (typedIn "c2" "Ledger" |> withBoardOf twoSources)
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c3", Nothing ))
             , test "moves nothing when the text is blank" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c1") (typedIn "c1" "   ")
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c1") (typedIn "c1" "   ")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Just "c1" ))
             , test "moves nothing when nothing was typed" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c1") (typingIn "c1")
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c1") (typingIn "c1")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Just "c1" ))
             , test "clears the typed text" <|
                 \_ ->
-                    Main.update (Main.TypedKeyed "c1") (typedIn "c1" "Ledger")
-                        |> Tuple.first
+                    update (Main.TypedKeyed "c1") (typedIn "c1" "Ledger")
                         |> typedOf "c1"
                         |> Expect.equal ""
             , test "makes the answer request for the typed text" <|
@@ -1263,8 +1239,7 @@ suite =
         , describe "TypedUsed"
             [ test "clears the typed text" <|
                 \_ ->
-                    Main.update (Main.TypedUsed "c1") (typedIn "c1" "Ledger")
-                        |> Tuple.first
+                    update (Main.TypedUsed "c1") (typedIn "c1" "Ledger")
                         |> typedOf "c1"
                         |> Expect.equal ""
             , test "makes the answer request for the typed text" <|
@@ -1373,8 +1348,7 @@ suite =
         , describe "CardMoved"
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
-                    Main.update (Main.CardMoved "c2") (typingIn "c1")
-                        |> Tuple.first
+                    update (Main.CardMoved "c2") (typingIn "c1")
                         |> Main.encodeModel
                         |> Decode.decodeValue
                             (Decode.map2 Tuple.pair
@@ -1398,8 +1372,7 @@ suite =
                         |> Expect.equal [ Api.answerRequest answeredWithNine.page "page-1:1" "c1" "o2" ]
             , test "CardMoved leaves an open option details box on the card focus left" <|
                 \_ ->
-                    Main.update (Main.CardMoved "c2") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
-                        |> Tuple.first
+                    update (Main.CardMoved "c2") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
                         |> .optionDetails
                         |> Expect.equal (Dict.fromList [ ( "c1", "o3" ) ])
             , test "with the key list open, j still moves to the next card" <|
@@ -1483,7 +1456,7 @@ sharedProject =
 
 keyListOpen : Main.Model -> Main.Model
 keyListOpen model =
-    Main.update Main.KeyListToggled model |> Tuple.first
+    update Main.KeyListToggled model
 
 
 answeredWithNine : Main.Model
@@ -1572,33 +1545,32 @@ ledgerAnswered =
 
 neitherInBox : Main.Model
 neitherInBox =
-    applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" "Neither", Main.TypingLeft "c1" ] ledgerAnswered
+    apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" "Neither", Main.TypingLeft "c1" ] ledgerAnswered
 
 
 emptiedBox : Main.Model
 emptiedBox =
-    applied [ Main.TypeKeyed "c1", Main.TypedChanged "c1" "", Main.TypingLeft "c1" ] ledgerAnswered
+    apply [ Main.TypeKeyed "c1", Main.TypedChanged "c1" "", Main.TypingLeft "c1" ] ledgerAnswered
 
 
 ledgerLocked : Main.Model
 ledgerLocked =
-    applied [ Main.SendPressed "s1", Main.CardFocused "c1" ] ledgerAnswered
+    apply [ Main.SendPressed "s1", Main.CardFocused "c1" ] ledgerAnswered
 
 
 focusedOn : String -> Main.Model
 focusedOn cardId =
-    Main.update (Main.CardFocused cardId) boarded |> Tuple.first
+    update (Main.CardFocused cardId) boarded
 
 
 typingIn : String -> Main.Model
 typingIn cardId =
-    Main.update (Main.FieldFocused cardId) boarded |> Tuple.first
+    update (Main.FieldFocused cardId) boarded
 
 
 typingWithBeadAndReport : String -> Main.Model
 typingWithBeadAndReport cardId =
-    [ Main.BeadOpened "sh-12" "/work/shop", Main.ReportOpened ]
-        |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) (typingIn cardId)
+    apply [ Main.BeadOpened "sh-12" "/work/shop", Main.ReportOpened ] (typingIn cardId)
 
 
 boarded : Main.Model
@@ -1646,14 +1618,9 @@ answeredTwoSources =
     withCards [ answered "c1", { card | id = "c2", source = "story-2" } ]
 
 
-applied : List Main.Msg -> Main.Model -> Main.Model
-applied msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
 focusedIn : Main.Model -> String -> Main.Model
 focusedIn model cardId =
-    Main.update (Main.CardFocused cardId) model |> Tuple.first
+    update (Main.CardFocused cardId) model
 
 
 threeOpen : Main.Model
@@ -1663,10 +1630,8 @@ threeOpen =
 
 typedOnThreeOpen : String -> String -> Main.Model
 typedOnThreeOpen cardId text =
-    Main.update (Main.FieldFocused cardId) threeOpen
-        |> Tuple.first
-        |> Main.update (Main.TypedChanged cardId text)
-        |> Tuple.first
+    update (Main.FieldFocused cardId) threeOpen
+        |> update (Main.TypedChanged cardId text)
 
 
 clicked : Main.Model -> Main.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
@@ -1674,7 +1639,7 @@ clicked before msg =
     let
         after : Main.Model
         after =
-            Main.update msg before |> Tuple.first
+            update msg before
     in
     { sent = Main.requestsFor before msg
     , focused = after.focused
@@ -1688,7 +1653,7 @@ movedBy before msg =
     let
         after : Main.Model
         after =
-            Main.update msg before |> Tuple.first
+            update msg before
     in
     { focused = after.focused
     , scrollPending = after.scrollPending
@@ -1716,14 +1681,12 @@ withCards cards =
 
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = sessions })) Fixtures.fresh
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
 
 arrivedAfter : List Board.Session -> List Board.Session -> Main.Model
 arrivedAfter first later_ =
-    Main.update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 2, sessions = later_ })) (withSessions first)
-        |> Tuple.first
+    update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = later_ }) (withSessions first)
 
 
 open : String -> Board.Card
@@ -1774,7 +1737,7 @@ focusAndTyping model =
 
 typedIn : String -> String -> Main.Model
 typedIn cardId text =
-    Main.update (Main.TypedChanged cardId text) (typingIn cardId) |> Tuple.first
+    update (Main.TypedChanged cardId text) (typingIn cardId)
 
 
 typedOf : String -> Main.Model -> String

@@ -17,7 +17,9 @@ import Main
 import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector)
+import Test.Html.Selector as Selector
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece, dataState)
 
 
 suite : Test
@@ -140,7 +142,7 @@ suite =
                         [ \m -> Main.requestsFor m (refused 1 "thread c1 was withdrawn") |> Expect.equal [ answer 2 "c2" "8080", nextBoard ]
                         , apply [ refused 1 "thread c1 was withdrawn" ] >> cardShows "c1" "open" 0
                         , apply [ refused 1 "thread c1 was withdrawn" ]
-                            >> viewOf
+                            >> viewing
                             >> Query.find [ Selector.id "card-c1" ]
                             >> Query.find [ dataPart "refused" ]
                             >> Query.has [ Selector.exactText "Not applied: thread c1 was withdrawn" ]
@@ -162,7 +164,7 @@ suite =
                 , { name = "a card set aside loses the quoted answer", cards = [ answered "c1" "8080", follower "c1" "8080" ], msgs = [ Main.LaterPressed "c1" ], quoted = "" }
                 , { name = "a pick being undone loses the quoted answer"
                   , cards = [ open "c1", follower "c1" "" ]
-                  , msgs = [ pick "c1", landed 1 2, Main.BoardChanged Nothing (boardOf 2 (Just "c1") [ answered "c1" "8080", follower "c1" "8080" ]), Main.UndoKeyed ]
+                  , msgs = [ pick "c1", landed 1 2, TestPage.boardChanged (boardOf 2 (Just "c1") [ answered "c1" "8080", follower "c1" "8080" ]), Main.UndoKeyed ]
                   , quoted = ""
                   }
                 , { name = "a quote saved without its card's id stays as served", cards = [ open "c1", follower "" "" ], msgs = [ pick "c1" ], quoted = "" }
@@ -183,7 +185,7 @@ suite =
                     test name <|
                         \_ ->
                             apply ([ pick "c1", refused 1 "thread c1 was withdrawn" ] ++ msgs) start
-                                |> viewOf
+                                |> viewing
                                 |> Query.find [ Selector.id "card-c1" ]
                                 |> Query.findAll [ dataPart "refused" ]
                                 |> Query.count (Expect.equal want)
@@ -201,7 +203,7 @@ suite =
                     test name <|
                         \_ ->
                             apply ([ Main.TypedChanged "c1" "keep it", Main.TypedUsed "c1" ] ++ typedSince ++ [ refused 1 "thread c1 already sent" ]) start
-                                |> viewOf
+                                |> viewing
                                 |> Query.find [ Selector.id "card-c1" ]
                                 |> Query.find [ Selector.tag "textarea" ]
                                 |> Query.has [ Selector.attribute (Html.Attributes.value want) ]
@@ -395,7 +397,7 @@ suite =
                       , line = Just "Sending 1 change…"
                       }
                     , { name = "a pick over a change that had landed"
-                      , page = savedModel [ pick "c1", Main.ChangeReplied "page-0:1" (Sync.Landed 2) ] start
+                      , page = savedModel [ pick "c1", TestPage.replyLanded "page-0:1" 2 ] start
                       , msg = pick "c2"
                       , want = [ answer 1 "c2" "8080" ]
                       , line = Just "Sending 1 change…"
@@ -405,11 +407,11 @@ suite =
             , test "leaves no pick history for a later Undo" <|
                 \_ ->
                     restored
-                        |> apply [ Main.BoardChanged Nothing (boardOf 2 (Just "c1") [ answered "c1" "8080", open "c2" ]), Main.UndoKeyed ]
+                        |> apply [ TestPage.boardChanged (boardOf 2 (Just "c1") [ answered "c1" "8080", open "c2" ]), Main.UndoKeyed ]
                         |> cardShows "c1" "answered, picked" 1
             , test "shows a saved Send as sending and never sends it" <|
                 \_ ->
-                    savedModel [ send, Main.ChangeReplied "page-0:1" Sync.Failed ] twoAnswered
+                    savedModel [ send, TestPage.replyFailed "page-0:1" ] twoAnswered
                         |> Expect.all
                             [ sendShows (sending "Sending 2 answers…")
                             , unsentText "c1" (Just "Sending")
@@ -417,7 +419,7 @@ suite =
                             ]
             , test "shows a saved send refusal" <|
                 \_ ->
-                    savedModel [ send, Main.ChangeReplied "page-0:1" (Sync.Refused "nothing to send") ] twoAnswered
+                    savedModel [ send, TestPage.replyRefused "page-0:1" "nothing to send" ] twoAnswered
                         |> sendRefusals [ "Not sent: nothing to send" ]
             ]
         , sendSuite
@@ -671,7 +673,7 @@ sendSuite =
             \_ ->
                 loadedWith Nothing [ answered "c1" "8080" ]
                     |> apply [ send, landed 1 2 ]
-                    |> viewOf
+                    |> viewing
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Query.count (Expect.equal 0)
         , test "refused, says why by the button, shows the board's state and fetches it again" <|
@@ -850,7 +852,7 @@ storageSuite =
             )
         , test "restoring a report writes nothing" <|
             \_ ->
-                Sync.writes Fixtures.fresh.sync restored.sync
+                Sync.writes TestPage.fresh.sync restored.sync
                     |> Expect.equal []
         , test "a pick made before a reload is shown as not sent after it" <|
             \_ ->
@@ -948,7 +950,7 @@ storageSuite =
                         ]
         , test "a page restoring a report ignores the stored changes, also when the report fails to load" <|
             \_ ->
-                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = stored [ storedPick 1 "c1" "8080" ], touch = False, connection = Fixtures.connection }
+                Main.init { flags | page = "page-2", report = Just "r1", unsent = stored [ storedPick 1 "c1" "8080" ] }
                     |> Tuple.first
                     |> Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
@@ -1016,7 +1018,7 @@ storageSuite =
                                 |> apply row.msgs
                                 |> Expect.all
                                     [ .notice >> Expect.equal Nothing
-                                    , viewOf
+                                    , viewing
                                         >> Query.find [ Selector.id "card-c1" ]
                                         >> Query.find [ dataPart "refused" ]
                                         >> Query.has [ Selector.exactText "Not applied: thread c1 was busy" ]
@@ -1049,7 +1051,7 @@ storageSuite =
                         [ whole 1 [ open "c1" ]
                         , pick "c1"
                         , changes 2 [ withdrawnCard "c1" ]
-                        , Main.ChangeReplied "page-2:1" (Sync.Refused "thread c1 was withdrawn")
+                        , TestPage.replyRefused "page-2:1" "thread c1 was withdrawn"
                         ]
                     |> .notice
                     |> Expect.equal Nothing
@@ -1060,7 +1062,7 @@ storageSuite =
 -}
 reloaded : Maybe String -> Main.Model
 reloaded unsent =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = unsent, touch = False, connection = Fixtures.connection }
+    Main.init { flags | page = "page-2", unsent = unsent }
         |> Tuple.first
 
 
@@ -1083,7 +1085,7 @@ storageAfter msgs model held =
                 next =
                     apply [ msg ] model
             in
-            storageAfter rest next (List.foldl Fixtures.storageWrite held (Sync.writes model.sync next.sync))
+            storageAfter rest next (List.foldl TestPage.storageWrite held (Sync.writes model.sync next.sync))
 
 
 {-| The writes a message sets off, as "add <id>", "replace <id>" or
@@ -1182,12 +1184,12 @@ nothingAnswered =
 
 sendShows : SendButton -> Main.Model -> Expect.Expectation
 sendShows want =
-    viewOf >> Query.find [ dataPiece "send" ] >> isSendButton want
+    viewing >> Query.find [ dataPiece "send" ] >> isSendButton want
 
 
 stackSendShows : String -> SendButton -> Main.Model -> Expect.Expectation
 stackSendShows session want =
-    viewOf
+    viewing
         >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
         >> Query.find [ dataPiece "send" ]
         >> isSendButton want
@@ -1209,7 +1211,7 @@ sendRefusals want model =
     let
         lines : Query.Multiple Main.Msg
         lines =
-            viewOf model
+            viewing model
                 |> Query.findAll [ dataPart "refused" ]
     in
     lines
@@ -1224,7 +1226,7 @@ unsentText cardId want model =
     let
         found : Query.Multiple Main.Msg
         found =
-            viewOf model
+            viewing model
                 |> Query.find [ Selector.id ("card-" ++ cardId) ]
                 |> Query.findAll [ dataPart "unsent" ]
     in
@@ -1262,7 +1264,7 @@ controls want cardId =
     in
     -- An answered card draws its controls only while the owner is on it.
     apply [ Main.CardFocused cardId ]
-        >> viewOf
+        >> viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
         >> Expect.all
             [ Query.findAll [ Selector.tag "button" ] >> Query.count (Expect.equal 4)
@@ -1275,7 +1277,7 @@ controls want cardId =
 -}
 cardsGone : List String -> Main.Model -> Expect.Expectation
 cardsGone gone =
-    viewOf
+    viewing
         >> Expect.all (List.map (drawnUnless gone) [ "c1", "c2" ])
 
 
@@ -1295,7 +1297,7 @@ drawnUnless gone cardId =
 
 headerCount : String -> Main.Model -> Expect.Expectation
 headerCount want =
-    viewOf >> Query.find [ dataPart "count" ] >> Fixtures.countReads want
+    viewing >> Query.find [ dataPart "count" ] >> TestQuery.countReads want
 
 
 send : Main.Msg
@@ -1320,17 +1322,15 @@ twoAnswered =
 twoStacks : Main.Model
 twoStacks =
     apply
-        [ Main.BoardLoaded Nothing
-            (Ok
-                { emptyBoard
-                    | sessions =
-                        [ Fixtures.session [ answered "c1" "8080" ]
-                        , { emptySession | session = "s2", cards = [ answered "c4" "8080" ] }
-                        ]
-                }
-            )
+        [ TestPage.boardLoaded
+            { emptyBoard
+                | sessions =
+                    [ Fixtures.session [ answered "c1" "8080" ]
+                    , { emptySession | session = "s2", cards = [ answered "c4" "8080" ] }
+                    ]
+            }
         ]
-        Fixtures.fresh
+        TestPage.fresh
 
 
 sentCard : String -> Board.Card
@@ -1445,7 +1445,7 @@ follower followed value =
 -}
 quoteReads : String -> Main.Model -> Expect.Expectation
 quoteReads value =
-    viewOf
+    viewing
         >> Query.find [ Selector.id "card-c2" ]
         >> Expect.all
             [ Query.find [ dataPart "follows-question" ] >> Query.has [ Selector.exactText "Which port?" ]
@@ -1459,7 +1459,7 @@ quoteReads value =
 
 loadedWith : Maybe String -> List Board.Card -> Main.Model
 loadedWith undo cards =
-    apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 undo cards)) ] Fixtures.fresh
+    apply [ TestPage.boardLoaded (boardOf 1 undo cards) ] TestPage.fresh
 
 
 start : Main.Model
@@ -1472,12 +1472,10 @@ start =
 withClosable : Main.Model
 withClosable =
     apply
-        [ Main.BoardLoaded Nothing
-            (Ok
-                { emptyBoard | sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ] }
-            )
+        [ TestPage.boardLoaded
+            { emptyBoard | sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ] }
         ]
-        Fixtures.fresh
+        TestPage.fresh
 
 
 close : Main.Msg
@@ -1497,7 +1495,7 @@ waited to be sent again.
 -}
 restored : Main.Model
 restored =
-    savedModel [ pick "c1", Main.ChangeReplied "page-0:1" Sync.Failed ] start
+    savedModel [ pick "c1", TestPage.replyFailed "page-0:1" ] start
 
 
 {-| A page that restored the model another page saved after these messages.
@@ -1509,7 +1507,7 @@ savedModel msgs base =
 
 restoring : Main.Report -> Main.Model
 restoring report =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+    Main.init { flags | report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
 
@@ -1526,17 +1524,17 @@ pick cardId =
 
 landed : Int -> Int -> Main.Msg
 landed n seq =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n) (Sync.Landed seq)
+    TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
 failed : Int -> Main.Msg
 failed n =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n) Sync.Failed
+    TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
 
 refused : Int -> String -> Main.Msg
 refused n why =
-    Main.ChangeReplied ("page-1:" ++ String.fromInt n)
+    TestPage.changeReplied ("page-1:" ++ String.fromInt n)
         (Api.changeResult (status 409 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))))
 
 
@@ -1547,12 +1545,12 @@ status code body =
 
 changes : Int -> List Board.Card -> Main.Msg
 changes seq cards =
-    Main.BoardChanged Nothing (boardOf seq Nothing cards)
+    TestPage.boardChanged (boardOf seq Nothing cards)
 
 
 whole : Int -> List Board.Card -> Main.Msg
 whole seq cards =
-    Main.BoardLoaded Nothing (Ok (boardOf seq Nothing cards))
+    TestPage.boardLoaded (boardOf seq Nothing cards)
 
 
 answer : Int -> String -> String -> Api.Request
@@ -1565,11 +1563,6 @@ answer n card value =
 nextBoard : Api.Request
 nextBoard =
     Api.boardRequest "page-1" 1 Nothing
-
-
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 {-| The requests each message sets off, in turn.
@@ -1617,7 +1610,7 @@ failedAttempts n reply model =
     let
         after : Main.Model
         after =
-            apply [ Main.ChangeReplied "page-1:1" reply ] model
+            apply [ TestPage.changeReplied "page-1:1" reply ] model
     in
     if n <= 1 then
         after
@@ -1626,14 +1619,9 @@ failedAttempts n reply model =
         failedAttempts (n - 1) reply (untilSent after)
 
 
-viewOf : Main.Model -> Query.Single Main.Msg
-viewOf model =
-    Main.view model |> Query.fromHtml
-
-
 cardShows : String -> String -> Int -> Main.Model -> Expect.Expectation
 cardShows cardId state unsent =
-    viewOf
+    viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
         >> Expect.all
             [ Query.has [ dataState state ]
@@ -1644,7 +1632,7 @@ cardShows cardId state unsent =
 
 pickedOption : String -> String -> Main.Model -> Expect.Expectation
 pickedOption cardId label =
-    viewOf
+    viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
         >> Query.find [ Selector.class "option-picked" ]
         >> Query.has [ Selector.text label ]
@@ -1654,31 +1642,16 @@ syncLine : Maybe String -> Main.Model -> Expect.Expectation
 syncLine want model =
     case want of
         Just line ->
-            viewOf model
+            viewing model
                 |> Query.find [ dataPiece "sync" ]
                 |> Query.children []
                 |> Query.index 0
                 |> Query.has [ Selector.text line ]
 
         Nothing ->
-            viewOf model
+            viewing model
                 |> Query.findAll [ dataPiece "sync" ]
                 |> Query.count (Expect.equal 0)
-
-
-dataPiece : String -> Selector
-dataPiece name =
-    Selector.attribute (Html.Attributes.attribute "data-piece" name)
-
-
-dataPart : String -> Selector
-dataPart name =
-    Selector.attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataState : String -> Selector
-dataState name =
-    Selector.attribute (Html.Attributes.attribute "data-state" name)
 
 
 messageSuite : Test
@@ -1706,7 +1679,7 @@ messageSuite =
                             let
                                 base : Main.Model
                                 base =
-                                    Fixtures.fresh
+                                    TestPage.fresh
                             in
                             Main.requestsFor { base | sync = replied 1 Sync.Failed emptyBoard queue } Main.RetryTicked
                                 |> Expect.equal [ want ]

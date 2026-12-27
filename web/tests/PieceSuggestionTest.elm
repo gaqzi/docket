@@ -11,6 +11,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id, tag, text)
+import TestQuery exposing (dataPart)
 
 
 type Msg
@@ -101,7 +102,7 @@ sentenceSuite =
                                 , Query.index 5 >> Query.has [ tag "strong", exactText "then" ]
                                 , Query.index 6 >> Query.has [ tag "s", exactText "never" ]
                                 , Query.index 7 >> Query.has [ tag "br" ]
-                                , Query.index 8 >> Query.has [ part "path-link", exactText "the cart" ]
+                                , Query.index 8 >> Query.has [ dataPart "path-link", exactText "the cart" ]
                                 ]
                         ]
         , test "the line and the rest are drawn from the why's doc and not from its raw text" <|
@@ -124,7 +125,7 @@ restSuite =
                     |> Expect.all
                         [ line >> Query.has [ exactText "One." ]
                         , Query.findAll [ class "why" ] >> Query.count (Expect.equal 1)
-                        , Query.findAll [ part "rich-text" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPart "rich-text" ] >> Query.count (Expect.equal 0)
                         ]
         , test "of several paragraphs the first is on the line and the others are below, apart and in order" <|
             \_ ->
@@ -154,11 +155,11 @@ restSuite =
                     |> Query.first
                     |> Query.children []
                     |> Expect.all
-                        [ Query.index 1 >> Query.has [ class "why", part "suggestion" ]
+                        [ Query.index 1 >> Query.has [ class "why", dataPart "suggestion" ]
                         , Query.index 2
                             >> Expect.all
                                 [ Query.has [ class "why" ]
-                                , Query.find [ part "rich-text" ] >> Query.has [ exactText "Two." ]
+                                , Query.find [ dataPart "rich-text" ] >> Query.has [ exactText "Two." ]
                                 ]
                         , Query.index 3 >> Query.has [ class "options" ]
                         ]
@@ -205,7 +206,7 @@ linkSuite =
                 cardOf (\c -> { c | recommendation = "Follow dk-12" })
                     |> line
                     |> Query.find [ tag "strong" ]
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Expect.all
                         [ Query.has [ tag "a", exactText "dk-12" ]
                         , Event.simulate Event.click >> Event.expect (OpenedBead "dk-12")
@@ -217,7 +218,7 @@ linkSuite =
                     |> line
                     |> Expect.all
                         [ Query.find [ tag "strong" ]
-                            >> Query.find [ part "file-link" ]
+                            >> Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
                             >> Event.expect (OpenedFile "web/cart.go" Nothing)
                         , Query.children [] >> Query.index 1 >> Query.has [ exactText " " ]
@@ -226,7 +227,7 @@ linkSuite =
             \_ ->
                 cardOf (withWhy [ Paragraph [ Text "Because of dk-12" ] ])
                     |> line
-                    |> Query.find [ part "bead-link" ]
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Expect.all
                         [ Query.has [ tag "a", exactText "dk-12" ]
                         , Event.simulate Event.click >> Event.expect (OpenedBead "dk-12")
@@ -236,7 +237,7 @@ linkSuite =
             \_ ->
                 cardOf (withWhy [ Paragraph [ Text "see web/cart.go:12" ] ])
                     |> line
-                    |> Query.find [ part "file-link" ]
+                    |> Query.find [ dataPart "file-link" ]
                     |> Event.simulate Event.click
                     |> Event.expect (OpenedFile "web/cart.go" (Just 12))
         , test "a web link in the why's first paragraph is an a on the line" <|
@@ -259,7 +260,7 @@ linkSuite =
 
 line : Query.Single Msg -> Query.Single Msg
 line =
-    Query.find [ class "why", part "suggestion" ]
+    Query.find [ class "why", dataPart "suggestion" ]
 
 
 {-| The second why of a card, which follows the suggestion line and holds the
@@ -269,7 +270,7 @@ rest : Query.Single Msg -> Query.Single Msg
 rest =
     Query.findAll [ class "why" ]
         >> Query.index 1
-        >> Query.find [ part "rich-text" ]
+        >> Query.find [ dataPart "rich-text" ]
 
 
 withWhy : RichText.Doc -> Board.Card -> Board.Card
@@ -323,11 +324,6 @@ goesBelow ( name, first, drawn ) =
                             , Query.index 1 >> Query.has [ tag "p", exactText "after" ]
                             ]
                     ]
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
 
 
 cardOf : (Board.Card -> Board.Card) -> Query.Single Msg

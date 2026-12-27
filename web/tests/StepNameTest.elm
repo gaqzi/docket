@@ -10,8 +10,8 @@ import Expect
 import Fixtures
 import Main
 import Outbox
-import Sync
 import Test exposing (Test, describe, test)
+import TestPage
 import Time
 
 
@@ -21,8 +21,8 @@ suite =
         [ describe "names each message after itself"
             (List.map named
                 [ ( Main.Started, "Started" )
-                , ( Main.BoardLoaded Nothing (Ok Fixtures.board), "BoardLoaded" )
-                , ( Main.BoardChanged Nothing Fixtures.board, "BoardChanged" )
+                , ( TestPage.boardLoaded Fixtures.board, "BoardLoaded" )
+                , ( TestPage.boardChanged Fixtures.board, "BoardChanged" )
                 , ( Main.BoardUnchanged, "BoardUnchanged" )
                 , ( Main.AnswerPressed "c1" "8080", "AnswerPressed" )
                 , ( Main.LaterPressed "c1", "LaterPressed" )
@@ -73,7 +73,7 @@ suite =
                 , ( Main.OptionKeyed "c1" "9090", "OptionKeyed" )
                 , ( Main.ParkKeyed "c1", "ParkKeyed" )
                 , ( Main.UndoKeyed, "UndoKeyed" )
-                , ( Main.ChangeReplied "page-1:1" Sync.Failed, "ChangeReplied" )
+                , ( TestPage.replyFailed "page-1:1", "ChangeReplied" )
                 , ( Main.RetryTicked, "RetryTicked" )
                 , ( Main.DetailsKeyed "c1", "DetailsKeyed" )
                 , ( Main.OptionDetailsKeyed "c1" "7070", "OptionDetailsKeyed" )

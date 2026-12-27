@@ -16,7 +16,9 @@ import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, class, exactText, id, tag, text)
+import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
+import TestPage exposing (apply, viewing)
+import TestQuery exposing (dataPart, dataState)
 
 
 type Msg
@@ -38,7 +40,7 @@ focusable =
     describe "what of a folded card can take focus"
         [ test "nothing when its question holds no link" <|
             \_ ->
-                piece Parked NoPlace
+                drawnCard Parked NoPlace
                     |> Expect.all
                         [ Query.hasNot [ tag "a" ]
                         , Query.hasNot [ tag "button" ]
@@ -49,7 +51,7 @@ focusable =
         , test "the link its question holds" <|
             \_ ->
                 linked
-                    |> Query.find [ part "question" ]
+                    |> Query.find [ dataPart "question" ]
                     |> Query.has [ tag "a", text "/home/ba/workspace/blog/bench.md" ]
         , test "and focus reaching that link focuses the card" <|
             \_ ->
@@ -72,21 +74,21 @@ pieceRules =
                 (\( name, place ) ->
                     [ test (name ++ ": its question stays, tagged parked") <|
                         \_ ->
-                            piece Parked place
+                            drawnCard Parked place
                                 |> Expect.all
                                     [ Query.has [ id "card-c5", dataState "parked" ]
-                                    , Query.find [ part "question" ] >> Query.has [ class "question-parked", text "Include the benchmark chart, or link to the gist?" ]
-                                    , Query.find [ part "tag" ] >> Query.has [ exactText "parked" ]
+                                    , Query.find [ dataPart "question" ] >> Query.has [ class "question-parked", text "Include the benchmark chart, or link to the gist?" ]
+                                    , Query.find [ dataPart "tag" ] >> Query.has [ exactText "parked" ]
                                     ]
                     , test (name ++ ": it says how to answer it, for a mouse and for touch") <|
                         \_ ->
-                            piece Parked place |> saysSetAside
+                            drawnCard Parked place |> saysSetAside
                     , test (name ++ ": it shows nothing to read or answer with") <|
                         \_ ->
-                            piece Parked place |> showsNoBody
+                            drawnCard Parked place |> showsNoBody
                     , test (name ++ ": a click on it focuses it") <|
                         \_ ->
-                            piece Parked place
+                            drawnCard Parked place
                                 |> Event.simulate Event.click
                                 |> Event.expect Focused_
                     ]
@@ -98,13 +100,13 @@ pieceRules =
                 (\( name, place ) ->
                     [ test (name ++ ": it has its options, recommendation, why, details, field and buttons") <|
                         \_ ->
-                            piece Parked place |> showsBody
+                            drawnCard Parked place |> showsBody
                     , test (name ++ ": it has neither Set aside line") <|
                         \_ ->
-                            piece Parked place |> saysNothingSetAside
+                            drawnCard Parked place |> saysNothingSetAside
                     , test (name ++ ": the card itself takes no click") <|
                         \_ ->
-                            piece Parked place |> takesNoClick
+                            drawnCard Parked place |> takesNoClick
                     ]
                 )
                 [ ( "focused", Focused ), ( "typed in", Typing "maybe" ) ]
@@ -112,18 +114,18 @@ pieceRules =
         , describe "is the only kind of card that folds"
             [ test "an open card with no place shows in full" <|
                 \_ ->
-                    piece Open NoPlace
+                    drawnCard Open NoPlace
                         |> Expect.all [ showsBody, saysNothingSetAside ]
             , test "an open card takes no click itself" <|
                 \_ ->
-                    piece Open NoPlace |> takesNoClick
+                    drawnCard Open NoPlace |> takesNoClick
             , test "a picked card with no place does not fold" <|
                 \_ ->
-                    piece (Picked "gist") NoPlace
+                    drawnCard (Picked "gist") NoPlace
                         |> Expect.all [ offersChartAndGist, saysNothingSetAside ]
             , test "a typed card with no place does not fold" <|
                 \_ ->
-                    piece (Typed "both") NoPlace
+                    drawnCard (Typed "both") NoPlace
                         |> Expect.all [ offersChartAndGist, saysNothingSetAside ]
             ]
         ]
@@ -136,8 +138,8 @@ mockupBoard =
             \_ ->
                 cardAfter "c5" [ Main.CardFocused "c2" ]
                     |> Expect.all
-                        [ Query.find [ part "question" ] >> Query.has [ class "question-parked", text "Include the benchmark chart, or link to the gist?" ]
-                        , Query.find [ part "tag" ] >> Query.has [ exactText "parked" ]
+                        [ Query.find [ dataPart "question" ] >> Query.has [ class "question-parked", text "Include the benchmark chart, or link to the gist?" ]
+                        , Query.find [ dataPart "tag" ] >> Query.has [ exactText "parked" ]
                         , saysSetAside
                         , showsNoBody
                         ]
@@ -194,7 +196,7 @@ showsNoBody =
     Expect.all
         [ Query.hasNot [ class "options" ]
         , Query.hasNot [ class "option-details" ]
-        , Query.hasNot [ part "suggestion" ]
+        , Query.hasNot [ dataPart "suggestion" ]
         , Query.hasNot [ class "why" ]
         , Query.hasNot [ text "Readers skip links." ]
         , Query.hasNot [ tag "details" ]
@@ -207,7 +209,7 @@ showsBody : Query.Single msg -> Expect.Expectation
 showsBody =
     Expect.all
         [ Query.find [ class "options" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.equal 2)
-        , Query.find [ part "suggestion" ] >> Query.has [ text "Suggested: " ]
+        , Query.find [ dataPart "suggestion" ] >> Query.has [ text "Suggested: " ]
         , Query.has [ text "Readers skip links." ]
         , Query.has [ class "option-details" ]
         , Query.findAll [ tag "details" ] >> Query.count (Expect.equal 2)
@@ -261,8 +263,8 @@ parkedCard =
     }
 
 
-piece : Answer -> Place -> Query.Single Msg
-piece =
+drawnCard : Answer -> Place -> Query.Single Msg
+drawnCard =
     pieceOf parkedCard
 
 
@@ -340,18 +342,6 @@ sessions =
 -}
 cardAfter : String -> List Main.Msg -> Query.Single Main.Msg
 cardAfter card msgs =
-    (Main.BoardLoaded Nothing (Ok { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }) :: msgs)
-        |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh
-        |> Main.view
-        |> Query.fromHtml
+    apply (TestPage.boardLoaded { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions } :: msgs) TestPage.fresh
+        |> viewing
         |> Query.find [ id ("card-" ++ card) ]
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)
-
-
-dataState : String -> Selector
-dataState name =
-    attribute (Html.Attributes.attribute "data-state" name)

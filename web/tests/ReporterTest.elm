@@ -5,7 +5,7 @@ import BacklogTab
 import Board
 import Dict
 import Expect
-import Fixtures exposing (cardWithDetail, emptyBoard, emptyUnit, fresh)
+import Fixtures exposing (cardWithDetail, emptyBoard, emptyUnit)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -18,6 +18,8 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, id, tag, text)
+import TestPage exposing (apply, flags, fresh, update, viewing)
+import TestQuery exposing (openAttribute)
 import Time
 
 
@@ -67,7 +69,7 @@ suite =
                         |> Expect.all
                             [ Query.has [ id "report-box" ]
                             , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
-                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            , Query.find [ tag "details" ] >> Query.has [ openAttribute ]
                             ]
             , test "ReportClosed closes the box and leaves typed answers and open details as they were" <|
                 \_ ->
@@ -78,7 +80,7 @@ suite =
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
                             , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
-                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            , Query.find [ tag "details" ] >> Query.has [ openAttribute ]
                             ]
             , test "typing shows the text in the field" <|
                 \_ ->
@@ -90,10 +92,10 @@ suite =
             , test "a whole board with a higher seq, as after a new log file, keeps the typed text" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded Nothing (Ok (shopBoard 1 [ sentCard ])))
+                        |> update (TestPage.boardLoaded (shopBoard 1 [ sentCard ]))
                         |> update Main.ReportOpened
                         |> update (Main.ReportTyped "x")
-                        |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ openCard ])))
+                        |> update (TestPage.boardLoaded (shopBoard 2 [ openCard ]))
                         |> viewing
                         |> Expect.all
                             [ Query.has [ id "card-c2" ]
@@ -167,10 +169,9 @@ suite =
                     Expect.all
                         [ \m -> Main.requestsFor m Main.ReportSubmitted |> Expect.equal []
                         , \m -> Main.update Main.ReportSubmitted m |> Tuple.second |> Expect.equal Cmd.none
-                        , \m -> Main.update Main.ReportSubmitted m |> Tuple.first |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
+                        , \m -> update Main.ReportSubmitted m |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
                         , \m ->
-                            Main.update Main.ReportSubmitted m
-                                |> Tuple.first
+                            update Main.ReportSubmitted m
                                 |> viewing
                                 |> Query.find [ id "report-text" ]
                                 |> Query.has [ attribute (Html.Attributes.value "   ") ]
@@ -198,7 +199,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Fixtures.phone
+                            TestPage.phone
                                 |> update Main.ReportOpened
                                 |> onReportBox (Event.input "The total is off.")
                                 |> (\m -> List.foldl onReportBox m row.since)
@@ -211,12 +212,12 @@ suite =
                   , want = { filed = Just "The total is off.", box = Just "The total is off." }
                   }
                 , { name = "a tap on Shift then Enter files nothing and makes a new line"
-                  , since = [ Fixtures.keyDown "Shift" True, Fixtures.keyUp "Shift" ]
+                  , since = [ TestPage.keyDown "Shift" True, TestPage.keyUp "Shift" ]
                   , shiftKey = True
                   , want = { filed = Nothing, box = Just "The total is off.\n" }
                   }
                 , { name = "a letter typed after a tap on Shift lets Enter file again"
-                  , since = [ Fixtures.keyDown "Shift" True, Fixtures.keyUp "Shift", Event.input "The total is off.S" ]
+                  , since = [ TestPage.keyDown "Shift" True, TestPage.keyUp "Shift", Event.input "The total is off.S" ]
                   , shiftKey = True
                   , want = { filed = Just "The total is off.S", box = Just "The total is off.S" }
                   }
@@ -312,12 +313,12 @@ suite =
         , describe "the steps a filed report lists"
             [ test "500 steps are all listed, oldest first" <|
                 \_ ->
-                    List.foldl update fresh (Main.ReportOpened :: List.repeat 498 Main.Started ++ [ Main.NoOp ])
+                    apply (Main.ReportOpened :: List.repeat 498 Main.Started ++ [ Main.NoOp ]) fresh
                         |> listed
                         |> Expect.equal (Ok ("ReportOpened" :: List.repeat 498 "Started" ++ [ "NoOp" ]))
             , test "of 501 steps the newest 500 are listed" <|
                 \_ ->
-                    List.foldl update fresh (Main.ReportOpened :: Main.ReportClosed :: List.repeat 498 Main.Started ++ [ Main.NoOp ])
+                    apply (Main.ReportOpened :: Main.ReportClosed :: List.repeat 498 Main.Started ++ [ Main.NoOp ]) fresh
                         |> listed
                         |> Expect.equal (Ok ("ReportClosed" :: List.repeat 498 "Started" ++ [ "NoOp" ]))
             , test "a report filed from an opened one lists the names that one held, then the steps since" <|
@@ -364,7 +365,7 @@ suite =
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
                             , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
-                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            , Query.find [ tag "details" ] >> Query.has [ openAttribute ]
                             ]
             , test "a report from before this change opens from its saved state, its messages not run again" <|
                 \_ ->
@@ -389,7 +390,7 @@ suite =
                         |> Expect.all
                             [ Query.hasNot [ id "report-notice" ]
                             , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Ledger") ]
-                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            , Query.find [ tag "details" ] >> Query.has [ openAttribute ]
                             ]
             , test "a report whose saved state holds a read backlog, a focused bead, open choices, a tick, a folded project and a label search opens with all six as they were" <|
                 \_ ->
@@ -442,7 +443,7 @@ suite =
                 \_ ->
                     restoring
                         |> update (Main.ReportLoaded tooOld)
-                        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+                        |> update (TestPage.boardLoaded Fixtures.board)
                         |> viewing
                         |> Query.has [ id "card-c1" ]
             ]
@@ -460,7 +461,7 @@ suite =
             , test "is exactly the page id, board, typed texts, open details, option details, focus, typing, the bead panel, the scroll flag, the key list and the report list" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1 }))
+                        |> update (TestPage.boardLoaded { emptyBoard | seq = 1 })
                         |> update (Main.DetailToggled "c1" "Today" True)
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
@@ -569,39 +570,39 @@ suite =
             , test "a 500 is a failed load with no tag" <|
                 \_ ->
                     Main.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 500, statusText = "Internal Server Error" } "")
-                        |> Expect.equal (Main.BoardLoaded Nothing (Err (Http.BadStatus 500)))
+                        |> Expect.equal (TestPage.boardLoadedWith Nothing (Err (Http.BadStatus 500)))
             , test "a network error is a failed load with no tag" <|
                 \_ ->
                     Main.boardResponse Http.NetworkError_
-                        |> Expect.equal (Main.BoardLoaded Nothing (Err Http.NetworkError))
+                        |> Expect.equal (TestPage.boardLoadedWith Nothing (Err Http.NetworkError))
             , test "a timeout is a failed load with no tag" <|
                 \_ ->
                     Main.boardResponse Http.Timeout_
-                        |> Expect.equal (Main.BoardLoaded Nothing (Err Http.Timeout))
+                        |> Expect.equal (TestPage.boardLoadedWith Nothing (Err Http.Timeout))
             , test "a 200 marked whole is the board loaded, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (TestPage.boardLoadedWith (Just "\"a1b2c3d4e5f60718\"") (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 not marked whole is the changes, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } changesJson)
-                        |> Expect.equal (Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") changes)
+                        |> Expect.equal (TestPage.boardChangedWith (Just "\"a1b2c3d4e5f60718\"") changes)
             , test "changes whose etag is not a quoted 16 hex digit tag carry no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } changesJson)
-                        |> Expect.equal (Main.BoardChanged Nothing changes)
+                        |> Expect.equal (TestPage.boardChanged changes)
             , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (TestPage.boardLoaded { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] })
             , test "a 200 whose etag is 18 characters with a newline inside the quotes carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (TestPage.boardLoaded { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] })
             , test "a 200 whose etag is 18 characters of upper case hex carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (TestPage.boardLoaded { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] })
             ]
         , describe "restoring page"
             [ test "starting requests only the report fetch" <|
@@ -649,13 +650,13 @@ suite =
                         live =
                             fresh
                                 |> update (Main.TabOpened "work")
-                                |> update (Main.BoardLoaded Nothing (Ok (shopBoard 1 [ sentCard ])))
+                                |> update (TestPage.boardLoaded (shopBoard 1 [ sentCard ]))
                                 |> update (Main.ProjectToggled "shop")
-                                |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ sentCard, openCard ])))
+                                |> update (TestPage.boardLoaded (shopBoard 2 [ sentCard, openCard ]))
 
                         loaded : Result String Main.Report
                         loaded =
-                            Fixtures.filedPage { x = 0, y = 0 } live
+                            TestPage.filedPage { x = 0, y = 0 } live
                                 |> Decode.decodeValue Main.reportDecoder
                                 |> Result.mapError Decode.errorToString
                     in
@@ -675,7 +676,7 @@ message.
 -}
 onReportBox : ( String, Encode.Value ) -> Main.Model -> Main.Model
 onReportBox event m =
-    Fixtures.onBox "report-text" event m
+    TestPage.onBox "report-text" event m
         |> Result.map (\msg -> update msg m)
         |> Result.withDefault m
 
@@ -691,7 +692,7 @@ enterInReportBox shift m =
         boxOf =
             .reporter >> Maybe.map .text
     in
-    case Fixtures.onBox "report-text" (Fixtures.keyDown "Enter" shift) m of
+    case TestPage.onBox "report-text" (TestPage.keyDown "Enter" shift) m of
         Ok Main.ReportSubmitted ->
             { filed =
                 Main.reportStoreFor m (Main.ReportScrolled { x = 0, y = 0 })
@@ -717,7 +718,7 @@ historyRow : HistoryRow -> Test
 historyRow row =
     test row.name <|
         \_ ->
-            List.foldl update fresh row.sent
+            apply row.sent fresh
                 |> Main.messages
                 |> Expect.equal row.kept
 
@@ -833,7 +834,7 @@ lettersIn card count =
 -}
 load : Int -> Main.Msg
 load n =
-    Main.BoardLoaded (Just ("B" ++ String.fromInt n)) (Ok Fixtures.board)
+    TestPage.boardLoadedWith (Just ("B" ++ String.fromInt n)) (Ok Fixtures.board)
 
 
 typed : Int -> Main.Msg
@@ -843,19 +844,19 @@ typed n =
 
 emptyLoad : Main.Msg
 emptyLoad =
-    Main.BoardLoaded (Just "E1") (Ok emptyBoard)
+    TestPage.boardLoadedWith (Just "E1") (Ok emptyBoard)
 
 
 failedLoad : Main.Msg
 failedLoad =
-    Main.BoardLoaded Nothing (Err Http.NetworkError)
+    TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
 
 
 {-| The names in the page a report filed from this one holds.
 -}
 listed : Main.Model -> Result Decode.Error (List String)
 listed =
-    Fixtures.filedPage { x = 0, y = 0 }
+    TestPage.filedPage { x = 0, y = 0 }
         >> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
 
 
@@ -863,7 +864,7 @@ listed =
 -}
 reportOf : Main.Model -> Result String Main.Report
 reportOf model =
-    Fixtures.filedPage { x = 0, y = 0 } model
+    TestPage.filedPage { x = 0, y = 0 } model
         |> Decode.decodeValue Main.reportDecoder
         |> Result.mapError Decode.errorToString
 
@@ -895,16 +896,6 @@ tooOld =
 oldTyped : String -> Encode.Value
 oldTyped text =
     Encode.object [ ( "type", Encode.string "TypedChanged" ), ( "card", Encode.string "c1" ), ( "text", Encode.string text ) ]
-
-
-update : Main.Msg -> Main.Model -> Main.Model
-update msg m =
-    Main.update msg m |> Tuple.first
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing m =
-    Main.view m |> Query.fromHtml
 
 
 {-| A fresh page's saved state with these fields beside its own.
@@ -979,13 +970,13 @@ savedBacklogTab =
 
 restoring : Main.Model
 restoring =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | report = Just "r1" } |> Tuple.first
 
 
 withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
-        |> update (Main.BoardLoaded Nothing (Ok { emptyBoard | seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] })
         |> update (Main.DetailToggled "c1" "Today" True)
         |> update (Main.TypedChanged "c1" "maybe 80")
 
@@ -1167,7 +1158,7 @@ keyJsonCode k code tagName editable mods =
 focusedBoard : Main.Model
 focusedBoard =
     fresh
-        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+        |> update (TestPage.boardLoaded Fixtures.board)
         |> update (Main.CardFocused "c1")
 
 

@@ -22,6 +22,8 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag, text)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece, openAttribute)
 import Time
 
 
@@ -118,8 +120,8 @@ switching =
                     |> apply [ toBacklog ]
                     |> viewing
                     |> Expect.all
-                        [ Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
-                        , Query.hasNot [ piece "lanes" ]
+                        [ Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 1)
+                        , Query.hasNot [ dataPiece "lanes" ]
                         ]
         ]
 
@@ -136,9 +138,9 @@ screens =
                             |> viewing
                             |> Expect.all
                                 [ Query.findAll [ attribute (Html.Attributes.id "card-c1") ] >> Query.count (Expect.equal row.threads)
-                                , Query.findAll [ piece "lanes" ] >> Query.count (Expect.equal row.threads)
-                                , Query.findAll [ piece "work" ] >> Query.count (Expect.equal row.tree)
-                                , Query.findAll [ piece "unit" ] >> Query.count (Expect.equal row.units)
+                                , Query.findAll [ dataPiece "lanes" ] >> Query.count (Expect.equal row.threads)
+                                , Query.findAll [ dataPiece "work" ] >> Query.count (Expect.equal row.tree)
+                                , Query.findAll [ dataPiece "unit" ] >> Query.count (Expect.equal row.units)
                                 ]
             )
             [ { name = "the landing page shows the thread and no project tree", view = "board", msgs = [ oneBlocked ], threads = 1, tree = 0, units = 0 }
@@ -159,9 +161,9 @@ screens =
                                 ]
                             |> viewing
                             |> Expect.all
-                                [ Query.hasNot [ piece "lanes" ]
-                                , Query.findAll [ part "details" ] >> Query.count (Expect.equal 1)
-                                , Query.findAll [ piece "work-project" ]
+                                [ Query.hasNot [ dataPiece "lanes" ]
+                                , Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1)
+                                , Query.findAll [ dataPiece "work-project" ]
                                     >> Expect.all
                                         [ Query.index 0 >> Query.has [ attribute (Html.Attributes.attribute "data-state" "unfolded") ]
                                         , Query.index 1 >> Query.has [ attribute (Html.Attributes.attribute "data-state" "folded") ]
@@ -185,7 +187,7 @@ noAgents =
                             |> Query.count (Expect.equal row.lines)
             )
             [ { name = "is not on Work before the first board arrives", view = "work", msgs = [], lines = 0 }
-            , { name = "is not on Work when the first read of the board failed", view = "work", msgs = [ Main.BoardLoaded Nothing (Err Http.NetworkError) ], lines = 0 }
+            , { name = "is not on Work when the first read of the board failed", view = "work", msgs = [ TestPage.boardLoadedWith Nothing (Err Http.NetworkError) ], lines = 0 }
             , { name = "is on Work once a board with no units arrives", view = "work", msgs = [ boardWithUnits 1 [] [] ], lines = 1 }
             , { name = "is on Work once the board of an empty log arrives, at seq 0", view = "work", msgs = [ boardWithUnits 0 [] [] ], lines = 1 }
             , { name = "is not on Work while a unit is listed", view = "work", msgs = [ oneBlocked ], lines = 0 }
@@ -438,22 +440,22 @@ shared =
                                 |> apply (Main.PageServed "build-2" Main.BoardUnchanged :: busy ++ row.msgs)
                                 |> viewing
                                 |> Expect.all
-                                    [ Query.children [ piece "bar" ] >> Query.count (Expect.equal 1)
-                                    , Query.find [ piece "bar" ]
+                                    [ Query.children [ dataPiece "bar" ] >> Query.count (Expect.equal 1)
+                                    , Query.find [ dataPiece "bar" ]
                                         >> Expect.all
                                             [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
-                                            , Query.find [ piece "tabs" ] >> Query.has [ exactText "Threads (1)" ]
-                                            , Query.has [ piece "report-button" ]
-                                            , Query.has [ part "keys-hint" ]
+                                            , Query.find [ dataPiece "tabs" ] >> Query.has [ exactText "Threads (1)" ]
+                                            , Query.has [ dataPiece "report-button" ]
+                                            , Query.has [ dataPart "keys-hint" ]
                                             ]
                                     , Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
-                                    , Query.findAll [ piece "tabs" ] >> Query.count (Expect.equal 1)
-                                    , Query.find [ piece "sync" ] >> Query.has [ tag "button", text "Reload" ]
-                                    , Query.find [ piece "reload" ] >> Query.has [ tag "button", text "Reload" ]
-                                    , Query.findAll [ piece "report-button" ] >> Query.count (Expect.equal 1)
-                                    , Query.findAll [ piece "masthead" ] >> Query.count (Expect.equal row.masthead)
+                                    , Query.findAll [ dataPiece "tabs" ] >> Query.count (Expect.equal 1)
+                                    , Query.find [ dataPiece "sync" ] >> Query.has [ tag "button", text "Reload" ]
+                                    , Query.find [ dataPiece "reload" ] >> Query.has [ tag "button", text "Reload" ]
+                                    , Query.findAll [ dataPiece "report-button" ] >> Query.count (Expect.equal 1)
+                                    , Query.findAll [ dataPiece "masthead" ] >> Query.count (Expect.equal row.masthead)
                                     , Query.findAll [ exactText "1 stack: 1 open, 0 answered, 0 parked" ] >> Query.count (Expect.equal row.masthead)
-                                    , Query.findAll [ piece "work" ] >> Query.count (Expect.equal row.work)
+                                    , Query.findAll [ dataPiece "work" ] >> Query.count (Expect.equal row.work)
                                     ]
                 )
                 [ { name = "the threads", msgs = [], masthead = 1, work = 0 }
@@ -500,8 +502,8 @@ keys =
                         opened "backlog"
                             |> apply [ toThreads, Main.KeyListToggled ]
                             |> viewing
-                            |> Query.find [ piece "key-list" ]
-                            |> Query.findAll [ part "group" ]
+                            |> Query.find [ dataPiece "key-list" ]
+                            |> Query.findAll [ dataPart "group" ]
                             |> Query.count (Expect.equal 2)
                ]
         )
@@ -559,11 +561,11 @@ keysOn { tab, to, list } =
                 opened "board"
                     |> apply [ to, Main.KeyListToggled ]
                     |> viewing
-                    |> Query.find [ piece "key-list" ]
+                    |> Query.find [ dataPiece "key-list" ]
                     |> Expect.all
-                        [ Query.findAll [ part "group" ] >> Query.count (Expect.equal list.groups)
+                        [ Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal list.groups)
                         , Query.hasNot [ exactText "On a thread" ]
-                        , Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length list.rows))
+                        , Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length list.rows))
                         , Expect.all (List.map keyListed list.rows)
                         ]
         ]
@@ -571,7 +573,7 @@ keysOn { tab, to, list } =
 
 keyListed : ( String, String ) -> Query.Single msg -> Expect.Expectation
 keyListed ( key, meaning ) =
-    Query.findAll [ part "row", containing [ piece "keycap", exactText key ], containing [ text meaning ] ]
+    Query.findAll [ dataPart "row", containing [ dataPiece "keycap", exactText key ], containing [ text meaning ] ]
         >> Query.count (Expect.equal 1)
 
 
@@ -592,11 +594,11 @@ reports =
                                 filed : Encode.Value
                                 filed =
                                     opened row.view
-                                        |> Fixtures.filedPage { x = 0, y = 0 }
+                                        |> TestPage.filedPage { x = 0, y = 0 }
                             in
                             case Decode.decodeValue Main.reportDecoder filed of
                                 Ok report ->
-                                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                                    Main.init { flags | page = "page-2", report = Just "r1" }
                                         |> Tuple.first
                                         |> apply [ Main.ReportLoaded (Ok report) ]
                                         |> viewing
@@ -613,7 +615,7 @@ reports =
             \_ ->
                 opened "backlog"
                     |> apply [ Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
-                    |> Fixtures.filedPage { x = 0, y = 0 }
+                    |> TestPage.filedPage { x = 0, y = 0 }
                     |> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
                     |> Expect.equal (Ok [ "BacklogLabelsTyped" ])
         ]
@@ -632,7 +634,7 @@ waitingSessions =
                 in
                 away
                     |> Expect.all
-                        [ viewing >> Query.hasNot [ part "waiting-for" ]
+                        [ viewing >> Query.hasNot [ dataPart "waiting-for" ]
                         , apply [ toThreads ] >> viewing >> messageIsOpen
                         ]
         , test "a wait that ends while the backlog shows and starts again is drawn folded on the threads" <|
@@ -656,11 +658,11 @@ waitingSessions =
                     filed =
                         messageOpened
                             |> apply [ toBacklog ]
-                            |> Fixtures.filedPage { x = 0, y = 0 }
+                            |> TestPage.filedPage { x = 0, y = 0 }
                 in
                 case Decode.decodeValue Main.reportDecoder filed of
                     Ok report ->
-                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
+                        Main.init { flags | page = "page-2", report = Just "r1" }
                             |> Tuple.first
                             |> apply [ Main.ReportLoaded (Ok report) ]
                             |> Expect.all
@@ -717,7 +719,7 @@ waitingBlocked =
         board =
             asWaiting (boardOf [ [ cardIn "c1" Sent ] ])
     in
-    Main.BoardLoaded Nothing (Ok { board | units = [ blockedUnit ] })
+    TestPage.boardLoaded { board | units = [ blockedUnit ] }
 
 
 {-| The board with every session waiting with a message long enough to fold.
@@ -744,11 +746,6 @@ messageIsOpen =
         >> Query.count (Expect.equal 1)
 
 
-openAttribute : Selector
-openAttribute =
-    attribute (Html.Attributes.attribute "open" "")
-
-
 toThreads : Main.Msg
 toThreads =
     Main.TabOpened "board"
@@ -766,7 +763,7 @@ toBacklog =
 
 opened : String -> Main.Model
 opened view =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = view, unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
+    Main.init { flags | view = view } |> Tuple.first
 
 
 onBacklog : Main.Model
@@ -827,9 +824,9 @@ busy =
         board =
             boardOf [ [ cardIn "c1" Open ] ]
     in
-    [ Main.BoardLoaded Nothing (Ok { board | units = [ blockedUnit ] })
-    , Main.BoardLoaded Nothing (Err Http.NetworkError)
-    , Main.BoardLoaded Nothing (Err Http.NetworkError)
+    [ TestPage.boardLoaded { board | units = [ blockedUnit ] }
+    , TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
+    , TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
     ]
 
 
@@ -856,7 +853,7 @@ waitingRunning =
         running =
             Fixtures.running "s3"
     in
-    Main.BoardLoaded Nothing (Ok { board | running = [ { running | status = "waiting" } ] })
+    TestPage.boardLoaded { board | running = [ { running | status = "waiting" } ] }
 
 
 {-| A board with session s1 idle, and beside it these running sessions.
@@ -868,7 +865,7 @@ idleBeside running =
         board =
             boardOf []
     in
-    Main.BoardLoaded Nothing (Ok { board | sessions = [ idleSession ], running = Fixtures.running "s1" :: running })
+    TestPage.boardLoaded { board | sessions = [ idleSession ], running = Fixtures.running "s1" :: running }
 
 
 idleSession : Board.Session
@@ -893,7 +890,7 @@ boardWithUnits seq stacks units =
         board =
             boardOf stacks
     in
-    Main.BoardLoaded Nothing (Ok { board | seq = seq, units = units })
+    TestPage.boardLoaded { board | seq = seq, units = units }
 
 
 backlogArrives : Main.Msg
@@ -967,14 +964,14 @@ failedRead =
 
 backlogTabReads : String -> Query.Single msg -> Expectation
 backlogTabReads name =
-    Query.find [ piece "tabs" ]
+    Query.find [ dataPiece "tabs" ]
         >> Query.find [ tag "a", attribute (Html.Attributes.href "/backlog") ]
         >> Query.has [ exactText name ]
 
 
 loadedBoard : List (List Board.Card) -> Main.Msg
 loadedBoard stacks =
-    Main.BoardLoaded Nothing (Ok (boardOf stacks))
+    TestPage.boardLoaded (boardOf stacks)
 
 
 laterBoard : List (List Board.Card) -> Main.Msg
@@ -986,7 +983,7 @@ laterBoard stacks =
 -}
 boardAfter : Int -> Board.Board -> Main.Msg
 boardAfter changes board =
-    Main.BoardLoaded Nothing (Ok { board | seq = board.seq + changes })
+    TestPage.boardLoaded { board | seq = board.seq + changes }
 
 
 {-| A board with one session for each list of cards.
@@ -1028,20 +1025,10 @@ blockedUnit =
     }
 
 
-apply : List Main.Msg -> Main.Model -> Main.Model
-apply msgs model =
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
-
-
-viewing : Main.Model -> Query.Single Main.Msg
-viewing m =
-    Main.view m |> Query.fromHtml
-
-
 tabsRead : String -> String -> String -> Query.Single msg -> Expectation
 tabsRead threads work current =
     Expect.all
-        [ Query.find [ piece "tabs" ]
+        [ Query.find [ dataPiece "tabs" ]
             >> Query.findAll [ tag "a" ]
             >> Expect.all
                 [ Query.count (Expect.equal 4)
@@ -1058,7 +1045,7 @@ tabsRead threads work current =
 -}
 currentTab : String -> Query.Single msg -> Expectation
 currentTab current =
-    Query.find [ piece "tabs" ]
+    Query.find [ dataPiece "tabs" ]
         >> Query.findAll [ tag "a" ]
         >> Expect.all
             (List.indexedMap
@@ -1091,7 +1078,7 @@ plainClick =
 
 clicked : String -> Click -> Query.Single Main.Msg -> Event.Event Main.Msg
 clicked href click =
-    Query.find [ piece "tabs" ]
+    Query.find [ dataPiece "tabs" ]
         >> Query.find [ tag "a", attribute (Html.Attributes.href href) ]
         >> Event.simulate
             (Event.custom "click"
@@ -1117,13 +1104,3 @@ keydown key shift =
         , ( "repeat", Encode.bool False )
         , ( "target", Encode.object [ ( "tagName", Encode.string "BODY" ), ( "isContentEditable", Encode.bool False ) ] )
         ]
-
-
-piece : String -> Selector
-piece name =
-    attribute (Html.Attributes.attribute "data-piece" name)
-
-
-part : String -> Selector
-part name =
-    attribute (Html.Attributes.attribute "data-part" name)

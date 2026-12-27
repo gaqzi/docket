@@ -13,7 +13,9 @@ import Expect
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Main
+import SavedQueue
 import Sync
+import SyncLine
 import Test exposing (Test, describe, test)
 
 
@@ -62,10 +64,10 @@ suite =
                 let
                     queue : Sync.Queue
                     queue =
-                        Sync.fromStorage storedChanges
+                        SavedQueue.fromStorage storedChanges
                 in
-                ( (Sync.progress queue).count
-                , Sync.writes Sync.empty queue
+                ( (SyncLine.progress queue).count
+                , SavedQueue.writes Sync.empty queue
                     |> List.filterMap (Decode.decodeValue (Decode.at [ "add", "id" ] Decode.string) >> Result.toMaybe)
                 )
                     |> Expect.equal
@@ -76,7 +78,7 @@ suite =
             \_ ->
                 Result.map2 lostFields
                     (parsed storedChanges)
-                    (Sync.writes Sync.empty (Sync.fromStorage storedChanges)
+                    (SavedQueue.writes Sync.empty (SavedQueue.fromStorage storedChanges)
                         |> List.filterMap (Decode.decodeValue (Decode.field "add" Decode.value) >> Result.toMaybe)
                         |> Encode.list identity
                         |> written

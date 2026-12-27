@@ -13,7 +13,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
-import Sync
+import SavedQueue
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -622,7 +622,7 @@ reloaded =
 
         held : List Encode.Value
         held =
-            List.foldl TestPage.storageWrite [] (Sync.writes before.sync (press "Landed the first" before).sync)
+            List.foldl TestPage.storageWrite [] (SavedQueue.writes before.sync (press "Landed the first" before).sync)
     in
     Main.init { flags | page = "page-2", view = "feed", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
         |> Tuple.first

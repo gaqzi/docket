@@ -12,7 +12,7 @@ import Fixtures
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
+import SavedQueue
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
@@ -314,7 +314,7 @@ reloadAfter msg model =
     let
         added : List Encode.Value
         added =
-            Sync.writes model.sync (apply [ msg ] model).sync
+            SavedQueue.writes model.sync (apply [ msg ] model).sync
                 |> List.filterMap (Decode.decodeValue (Decode.field "add" Decode.value) >> Result.toMaybe)
     in
     Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity added)) }

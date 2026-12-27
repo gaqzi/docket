@@ -4,8 +4,9 @@ import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
 import Fixtures exposing (card, emptyBoard, emptySession, unitIn)
+import Removals
 import RichText
-import Sync
+import SessionMessages
 import Test exposing (Test, describe, test)
 import Time
 import WorkTree
@@ -775,7 +776,7 @@ attachedSuite =
                     base =
                         Fixtures.running "new"
 
-                    old : Sync.SessionMessage
+                    old : SessionMessages.SessionMessage
                     old =
                         { boardNote | session = "old" }
                 in
@@ -918,14 +919,14 @@ nothingKept =
     { messages = [], boxes = [], places = Dict.empty, removals = [] }
 
 
-note : Sync.SessionMessage
+note : SessionMessages.SessionMessage
 note =
-    { session = "s1", name = "Fix fonts", project = "shop", text = "Continue", state = Sync.NotPickedUp }
+    { session = "s1", name = "Fix fonts", project = "shop", text = "Continue", state = SessionMessages.NotPickedUp }
 
 
 {-| A message as the board gives it, with no name or project.
 -}
-boardNote : Sync.SessionMessage
+boardNote : SessionMessages.SessionMessage
 boardNote =
     { note | name = "", project = "" }
 
@@ -999,7 +1000,7 @@ blockedUnit session =
 
 {-| A pending remove of s1, pressed on the Work tab.
 -}
-removedOnWork : Sync.Removal
+removedOnWork : Removals.Removal
 removedOnWork =
     { session = "s1", name = "Fix fonts", project = "/w/shop", unsent = True, refused = Nothing, onWork = True }
 

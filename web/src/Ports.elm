@@ -36,7 +36,7 @@ port focusUnmoved : String -> Cmd msg
 port selectFocus : String -> Cmd msg
 
 
-{-| Makes one of Sync.writes', Priorities.writes' or Start.writes' writes to the
+{-| Makes one of SavedQueue.writes', Priorities.writes' or Start.writes' writes to the
 changes kept in storage.
 -}
 port storeUnsent : Encode.Value -> Cmd msg

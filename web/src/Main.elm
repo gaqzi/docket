@@ -29,6 +29,7 @@ import Json.Encode as Encode
 import Keys
 import Layout exposing (Layout)
 import Linkify
+import Marks
 import Outbox
 import Piece
 import Ports
@@ -36,16 +37,20 @@ import Priorities
 import Process
 import Push
 import Refusals
+import Removals
 import Repeats
 import ReportStep
 import RichView
 import Saved exposing (encodeMaybe)
+import SavedQueue
 import Scroll exposing (Motion(..), jumpTo, scrollIntoViewIn, scrollToCard)
+import SessionMessages
 import Set exposing (Set)
 import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
 import Slots exposing (inSlots, orEmptyNodes)
 import Start
 import Sync
+import SyncLine
 import Task
 import Time
 import Title
@@ -113,7 +118,7 @@ type alias Model =
     , reportList : Bool -- the list of reports is open
     , sync : Sync.Queue
     , reports : Outbox.Queue
-    , marks : Dict String Sync.Mark
+    , marks : Dict String Marks.Mark
     , priorities : Priorities.Queue
     , connection : Connection.State
     , push : Maybe Push.Found -- Nothing until the shell reports web push
@@ -1021,7 +1026,7 @@ init flags =
             , scrollAwaitsSend = Nothing
             , keyList = False
             , reportList = False
-            , sync = Sync.fromStorage (storedAtStart flags)
+            , sync = SavedQueue.fromStorage (storedAtStart flags)
             , reports = Outbox.empty
             , marks = Dict.empty
             , priorities = initialPriorities flags
@@ -1454,7 +1459,7 @@ workTree model =
 
 workExtra : Model -> WorkTree.Extra
 workExtra model =
-    { messages = Sync.messages model.board model.sync, boxes = model.messageBoxes, places = model.places, removals = Sync.removals model.board model.sync }
+    { messages = SessionMessages.messages model.board (Sync.contents model.sync), boxes = model.messageBoxes, places = model.places, removals = Removals.removals model.board (Sync.contents model.sync) }
 
 
 {-| Brings the open boxes' names and projects and the Work tab's slots up to the
@@ -1561,7 +1566,7 @@ pending or taken.
 renamable : Model -> String -> Bool
 renamable model session =
     List.any (\r -> r.session == session && r.takesMessages) model.board.running
-        && List.all (\r -> r.refused /= Nothing) (WorkTree.removalsOf model.board.running (Sync.removals model.board model.sync) session)
+        && List.all (\r -> r.refused /= Nothing) (WorkTree.removalsOf model.board.running (Removals.removals model.board (Sync.contents model.sync)) session)
 
 
 {-| The name the page shows for the session on its stack, or with a project on
@@ -1706,7 +1711,7 @@ other's.
 -}
 queueWrites : Model -> Model -> List Encode.Value
 queueWrites before after =
-    Sync.writes before.sync after.sync ++ Priorities.writes before.priorities after.priorities
+    SavedQueue.writes before.sync after.sync ++ Priorities.writes before.priorities after.priorities
 
 
 {-| Drops the Shift pressed in a box whose text the message changed, however it
@@ -4968,7 +4973,7 @@ encodeStart start =
 -}
 encodeSync : Sync.Queue -> List ( String, Encode.Value )
 encodeSync queue =
-    Sync.encode queue
+    SavedQueue.encode queue
         |> Maybe.map (\value -> [ ( "sync", value ) ])
         |> Maybe.withDefault []
 
@@ -5997,9 +6002,9 @@ viewSync model =
     let
         unsent : { count : Int, wait : Maybe Int }
         unsent =
-            unsentChanges model
+            SyncLine.unsentChanges model
     in
-    case List.filterMap identity [ Sync.sentence unsent, Connection.line model.connection ] of
+    case List.filterMap identity [ SyncLine.sentence unsent, Connection.line model.connection ] of
         [] ->
             text ""
 
@@ -6013,24 +6018,6 @@ viewSync model =
                     else
                         Nothing
                 }
-
-
-{-| The changes of both queues not yet taken, and the shorter of their waits.
--}
-unsentChanges : Model -> { count : Int, wait : Maybe Int }
-unsentChanges model =
-    let
-        threads : { count : Int, wait : Maybe Int }
-        threads =
-            Sync.progress model.sync
-
-        priorities : { count : Int, wait : Maybe Int }
-        priorities =
-            Priorities.progress model.priorities
-    in
-    { count = threads.count + priorities.count
-    , wait = List.minimum (List.filterMap identity [ threads.wait, priorities.wait ])
-    }
 
 
 {-| What stays at the top of the window on every tab.
@@ -6354,7 +6341,7 @@ viewMessageBox model label box =
         }
 
 
-viewSessionMessage : Sync.SessionMessage -> Html Msg
+viewSessionMessage : SessionMessages.SessionMessage -> Html Msg
 viewSessionMessage message =
     let
         bare : { text : String, state : Maybe String, unsent : Bool, refused : Maybe String, onDismiss : Maybe Msg }
@@ -6366,19 +6353,19 @@ viewSessionMessage message =
             Piece.sessionMessage { bare | state = Just state, refused = why, onDismiss = Just (MessagesDismissed message.session) }
     in
     case message.state of
-        Sync.NotPickedUp ->
+        SessionMessages.NotPickedUp ->
             Piece.sessionMessage { bare | state = Just "not picked up yet" }
 
-        Sync.EndedBefore why ->
+        SessionMessages.EndedBefore why ->
             gone "not picked up, the session has ended" why
 
-        Sync.ReplacedBefore why ->
+        SessionMessages.ReplacedBefore why ->
             gone "not picked up, the session was replaced" why
 
-        Sync.MessageUnsent ->
+        SessionMessages.MessageUnsent ->
             Piece.sessionMessage { bare | unsent = True }
 
-        Sync.MessageRefused change why ->
+        SessionMessages.MessageRefused change why ->
             Piece.sessionMessage { bare | refused = Just why, onDismiss = Just (RefusedMessageDismissed change) }
 
 
@@ -6960,7 +6947,7 @@ viewCard model session above position card =
         -- Lazy as well, as a node of another kind would replace the pressed one.
         ( Just held, _ ) ->
             let
-                mark : Sync.Mark
+                mark : Marks.Mark
                 mark =
                     { card = drawnCard model card
                     , unsent = held.note.unsent
@@ -7082,12 +7069,12 @@ cardView session seat card place inputs open earlier prefixes =
     Piece.card (cardConfig session seat card place inputs open earlier prefixes)
 
 
-lazyMarkedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+lazyMarkedCardView : Session -> Int -> Marks.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
 lazyMarkedCardView =
     Html.Lazy.lazy8 (\session seat mark place inputs open earlier prefixes -> markedCardView session seat mark place inputs open earlier prefixes)
 
 
-markedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+markedCardView : Session -> Int -> Marks.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
 markedCardView session seat mark place inputs open earlier prefixes =
     Piece.notedCard mark (cardConfig session seat mark.card place inputs open earlier prefixes)
 

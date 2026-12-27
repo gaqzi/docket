@@ -9,7 +9,9 @@ import Dict exposing (Dict)
 import DrawnBoard exposing (drawnCard, stackRemovals)
 import Keys
 import Layout exposing (Layout)
+import Marks
 import Piece
+import Removals
 import Sync
 
 
@@ -18,12 +20,12 @@ removal.
 -}
 type Entry
     = Stacked Session (List ( Card, List Card ))
-    | Gone Sync.Removal
+    | Gone Removals.Removal
 
 
 {-| The card with the id, when it is shown.
 -}
-shownCard : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> String -> Maybe Board.Card
+shownCard : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> String -> Maybe Board.Card
 shownCard model id =
     shownCardsInOrder model
         |> List.filter (\c -> c.id == id)
@@ -32,7 +34,7 @@ shownCard model id =
 
 {-| The shown card ids of each stack, in page order.
 -}
-stacks : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> List (List String)
+stacks : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> List (List String)
 stacks model =
     shownProjects model
         |> List.concatMap Tuple.second
@@ -42,7 +44,7 @@ stacks model =
 {-| The card `offset` places from the focused one in its stack, clamped to the
 stack's ends; the Start here card when nothing is focused.
 -}
-cardAfter : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout, focused : Maybe String } -> Int -> Maybe String
+cardAfter : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String } -> Int -> Maybe String
 cardAfter model offset =
     case model.focused of
         Nothing ->
@@ -64,10 +66,10 @@ typedIn model card =
 {-| The lanes the page draws, in the layout's order: each project with what
 stands at its sessions' places.
 -}
-shownLanes : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> List ( String, List ( String, Entry ) )
+shownLanes : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> List ( String, List ( String, Entry ) )
 shownLanes model =
     let
-        removals : List Sync.Removal
+        removals : List Removals.Removal
         removals =
             stackRemovals model
 
@@ -93,7 +95,7 @@ shownLanes model =
 {-| The projects with a stack the page draws: each with its sessions and their
 source groups, a group led by its first card.
 -}
-shownProjects : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> List ( String, List ( Session, List ( Card, List Card ) ) )
+shownProjects : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> List ( String, List ( Session, List ( Card, List Card ) ) )
 shownProjects model =
     let
         stacked : ( String, Entry ) -> Maybe ( Session, List ( Card, List Card ) )
@@ -136,7 +138,7 @@ shownGroup session ( _, ids ) =
 
 {-| Each source the page draws, with its project, in page order.
 -}
-shownSources : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> List ( String, String )
+shownSources : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> List ( String, String )
 shownSources model =
     shownProjects model
         |> List.concatMap Tuple.second
@@ -145,7 +147,7 @@ shownSources model =
 
 {-| The cards the page draws, in page order.
 -}
-shownCardsInOrder : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> List Card
+shownCardsInOrder : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> List Card
 shownCardsInOrder model =
     shownProjects model
         |> List.concatMap Tuple.second
@@ -159,7 +161,7 @@ groupKeyOf model first =
     Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
 
 
-hasStack : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> String -> Bool
+hasStack : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> String -> Bool
 hasStack model id =
     shownProjects model
         |> List.concatMap Tuple.second
@@ -169,7 +171,7 @@ hasStack model id =
 {-| Where the owner's attention is on a card, held to the shape the card had when
 a press not yet released began, where that differs.
 -}
-placeOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String, pressed : Maybe (Dict String { held | drawn : Piece.Drawn }) } -> Card -> Piece.Place
+placeOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String, pressed : Maybe (Dict String { held | drawn : Piece.Drawn }) } -> Card -> Piece.Place
 placeOf model card =
     let
         live : Piece.Place
@@ -191,7 +193,7 @@ placeOf model card =
 {-| Where the owner's attention is on a card: typing in it, on it, the card to
 start with, or elsewhere.
 -}
-livePlaceOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String } -> Card -> Piece.Place
+livePlaceOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String } -> Card -> Piece.Place
 livePlaceOf model card =
     if model.typing == Just card.id then
         Piece.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
@@ -208,7 +210,7 @@ livePlaceOf model card =
 
 {-| The card to start with: the first open card in the order the page draws them.
 -}
-startHere : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark, layout : Layout } -> Maybe String
+startHere : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout } -> Maybe String
 startHere model =
     shownCardsInOrder model
         |> List.filter (\c -> (drawnCard model c).status == Open)

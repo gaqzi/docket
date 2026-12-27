@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -13,7 +13,9 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Refusals
+import Removals
 import ReportStep
+import SessionMessages
 import Sync
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -146,6 +148,20 @@ switchScheduler page on =
 switchRefusal : Sync.Queue -> Maybe String
 switchRefusal queue =
     Refusals.why Change.OnScheduler (Sync.refusals queue)
+
+
+{-| The messages not picked up of the queue over this board.
+-}
+messages : Board.Board -> Sync.Queue -> List SessionMessages.SessionMessage
+messages board queue =
+    SessionMessages.messages board (Sync.contents queue)
+
+
+{-| The stacks the queue shows as removed on this board.
+-}
+removals : Board.Board -> Sync.Queue -> List Removals.Removal
+removals board queue =
+    Removals.removals board (Sync.contents queue)
 
 
 {-| The message the drawn page's box sends for an event, an error when it sends

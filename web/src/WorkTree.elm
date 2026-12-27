@@ -7,7 +7,8 @@ or have something to show, then those units.
 import Board exposing (Status(..), lineId)
 import Dict exposing (Dict)
 import Refusals
-import Sync
+import Removals
+import SessionMessages
 
 
 type alias Project =
@@ -25,20 +26,20 @@ type alias SessionNode =
     , withoutDocket : Bool
     , inTerminal : Bool -- the session waits for the owner in its terminal
     , takesMessages : Bool -- its running line does, and no box of it is open
-    , messages : List Sync.SessionMessage
+    , messages : List SessionMessages.SessionMessage
     , box : Maybe Box
     , idle : Maybe Board.Session -- set when the session counts as idle
-    , removal : Maybe Sync.Removal -- a remove of it pressed on the Work tab
+    , removal : Maybe Removals.Removal -- a remove of it pressed on the Work tab
     }
 
 
 {-| What the page shows of sessions beside the board.
 -}
 type alias Extra =
-    { messages : List Sync.SessionMessage
+    { messages : List SessionMessages.SessionMessage
     , boxes : List Box
     , places : Dict String Place
-    , removals : List Sync.Removal
+    , removals : List Removals.Removal
     }
 
 
@@ -171,7 +172,7 @@ keptLine refused extra board id =
         place =
             Dict.get id extra.places
 
-        message : Maybe Sync.SessionMessage
+        message : Maybe SessionMessages.SessionMessage
         message =
             List.head (List.filter (\m -> m.session == id) extra.messages)
 
@@ -179,7 +180,7 @@ keptLine refused extra board id =
         session =
             List.head (List.filter (\s -> s.session == id) board.sessions)
 
-        removal : Maybe Sync.Removal
+        removal : Maybe Removals.Removal
         removal =
             List.head (List.filter (\r -> r.session == id) extra.removals)
     in
@@ -459,7 +460,7 @@ no message while docket has not refused a remove of it.
 withRemoval : Extra -> Board.Board -> SessionNode -> SessionNode
 withRemoval extra board node =
     let
-        removals : List Sync.Removal
+        removals : List Removals.Removal
         removals =
             removalsOf board.running extra.removals node.id
     in
@@ -472,7 +473,7 @@ withRemoval extra board node =
 {-| The removals of the session with this current id, made under it or under a
 former id of it.
 -}
-removalsOf : List Board.Running -> List Sync.Removal -> String -> List Sync.Removal
+removalsOf : List Board.Running -> List Removals.Removal -> String -> List Removals.Removal
 removalsOf running removals id =
     List.filter (\r -> lineId running r.session == id) removals
 

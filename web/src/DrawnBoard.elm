@@ -7,6 +7,8 @@ function here is pure.
 import Board exposing (Board, Card, Session, Status(..))
 import Change exposing (Action(..))
 import Dict exposing (Dict)
+import Marks
+import Removals
 import Sync
 import WorkTree
 
@@ -21,10 +23,10 @@ calledNow model session =
 {-| Draws up the marks of the model's queue over its board. A mark that did not
 change stays the very same value, so that typing does not redraw its card.
 -}
-markCards : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark } -> { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark }
+markCards : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark }
 markCards model =
     let
-        keepHeld : String -> Sync.Mark -> Sync.Mark
+        keepHeld : String -> Marks.Mark -> Marks.Mark
         keepHeld id mark =
             case Dict.get id model.marks of
                 Just held ->
@@ -37,12 +39,12 @@ markCards model =
                 Nothing ->
                     mark
     in
-    { model | marks = Dict.map keepHeld (Sync.marks (cardsOf model.board) model.sync) }
+    { model | marks = Dict.map keepHeld (Marks.marks (cardsOf model.board) (Sync.contents model.sync)) }
 
 
 {-| The card as the page draws it, with the owner's changes laid over it.
 -}
-drawnCard : { page | marks : Dict String Sync.Mark } -> Card -> Card
+drawnCard : { page | marks : Dict String Marks.Mark } -> Card -> Card
 drawnCard model card =
     Dict.get card.id model.marks
         |> Maybe.map .card
@@ -53,16 +55,16 @@ drawnCard model card =
 whose removal was made under a former id stays, but does not count as idle
 while that removal is pending or taken.
 -}
-drawnBoard : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark } -> Board
+drawnBoard : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> Board
 drawnBoard model =
     let
         board : Board
         board =
             withNewNames model.sync model.board
 
-        removals : List Sync.Removal
+        removals : List Removals.Removal
         removals =
-            Sync.removals model.board model.sync
+            Removals.removals model.board (Sync.contents model.sync)
 
         unflagRemoved : Session -> Session
         unflagRemoved session =
@@ -84,7 +86,7 @@ drawnBoard model =
 while a close of it is not yet taken, also when docket has closed it and the
 reply was lost, so that the Work line stays to say the close is not sent.
 -}
-drawnSession : { page | sync : Sync.Queue, marks : Dict String Sync.Mark } -> Session -> Session
+drawnSession : { page | sync : Sync.Queue, marks : Dict String Marks.Mark } -> Session -> Session
 drawnSession model session =
     { session
         | cards = List.map (drawnCard model) session.cards
@@ -92,7 +94,7 @@ drawnSession model session =
     }
 
 
-isLocked : { page | marks : Dict String Sync.Mark } -> String -> Bool
+isLocked : { page | marks : Dict String Marks.Mark } -> String -> Bool
 isLocked model card =
     Dict.get card model.marks
         |> Maybe.map .locked
@@ -101,7 +103,7 @@ isLocked model card =
 
 {-| The project and session of each stack the queue shows as removed.
 -}
-removedStacks : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark } -> List ( String, String )
+removedStacks : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> List ( String, String )
 removedStacks model =
     List.map (\removal -> ( removal.project, removal.session )) (stackRemovals model)
 
@@ -109,29 +111,29 @@ removedStacks model =
 {-| The removals that have a line on the Threads tab: not one made on the Work
 tab of a session without threads, as that had no stack.
 -}
-stackRemovals : { page | board : Board, sync : Sync.Queue, marks : Dict String Sync.Mark } -> List Sync.Removal
+stackRemovals : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> List Removals.Removal
 stackRemovals model =
     let
         hasThreads : String -> Bool
         hasThreads session =
             List.any (\s -> s.session == session && Board.hasThreads (drawnSession model s)) model.board.sessions
     in
-    Sync.removals model.board model.sync
+    Removals.removals model.board (Sync.contents model.sync)
         |> List.filter (\removal -> not removal.onWork || hasThreads removal.session)
 
 
 {-| The removal the page shows in the session's place, if it shows one.
 -}
-removalOf : { page | board : Board, sync : Sync.Queue } -> String -> Maybe Sync.Removal
+removalOf : { page | board : Board, sync : Sync.Queue } -> String -> Maybe Removals.Removal
 removalOf model session =
-    Sync.removals model.board model.sync
+    Removals.removals model.board (Sync.contents model.sync)
         |> List.filter (\removal -> removal.session == session)
         |> List.head
 
 
 {-| What the card shows of its state; open when the board does not hold it.
 -}
-shownOn : { page | board : Board, marks : Dict String Sync.Mark } -> String -> Change.Shown
+shownOn : { page | board : Board, marks : Dict String Marks.Mark } -> String -> Change.Shown
 shownOn model id =
     cardsOf model.board
         |> List.filter (\c -> c.id == id)

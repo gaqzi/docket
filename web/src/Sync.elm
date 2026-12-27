@@ -1,4 +1,4 @@
-module Sync exposing (Mark, MessageState(..), Queue, Removal, SessionMessage, add, boardShown, closeAsked, closeUnsent, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, notifying, placeRefusals, progress, refusals, removals, renameUnsent, reply, restored, retryWait, sending, sentence, switching, tick, toSend, undo, unreadEntries, unsettled, unshown, writes)
+module Sync exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, notifying, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unreadEntries, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -7,51 +7,12 @@ reloaded page sends them. Every function here is pure; the page sends and stores
 what they return.
 -}
 
-import Board exposing (Board, Card, Status(..))
+import Board exposing (Board)
 import Change exposing (Action(..), Change, Reply(..), Shown)
-import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
-import Json.Encode as Encode
 import Refusals exposing (Refusals)
+import SessionMessages exposing (RefusedMessage)
 import Set exposing (Set)
-
-
-{-| A message not picked up, as the page shows it. name and project are "" for
-one the board holds.
--}
-type alias SessionMessage =
-    { session : String
-    , name : String
-    , project : String
-    , text : String
-    , state : MessageState
-    }
-
-
-{-| Where a message is: docket holds it for a session that takes it, or that has
-ended or was replaced, each with why the last Dismiss was refused; the page has
-yet to send it; or docket refused it, with the change's id and the reason.
--}
-type MessageState
-    = NotPickedUp
-    | EndedBefore (Maybe String)
-    | ReplacedBefore (Maybe String)
-    | MessageUnsent
-    | MessageRefused String String
-
-
-{-| A card as the page draws it while a change or a refusal is on it. It is
-sending when the newest change not yet taken is a Send, and locked, so that it
-takes no other change, while that Send is still to be taken or refused. A
-paused queue locks nothing.
--}
-type alias Mark =
-    { card : Card
-    , unsent : Bool
-    , sending : Bool
-    , locked : Bool
-    , refused : Maybe String
-    }
 
 
 {-| The head of the pending changes is out, or waits this many seconds to be
@@ -65,35 +26,6 @@ type Phase
 type alias LandedChange =
     { seq : Int
     , change : Change
-    }
-
-
-{-| A refused message and docket's reason, shown until it is dismissed. batch
-and after keep its place among the messages docket took: the highest batch
-number on the board when it was refused, and the change ids of the messages then
-landed that the board did not show. A stored one is unplaced until the next board
-is shown, which sets its batch anew; a saved one counts as placed.
--}
-type alias RefusedMessage =
-    { change : Change
-    , why : String
-    , batch : Int
-    , after : List String
-    , unplaced : Bool
-    }
-
-
-{-| A session the page shows as removed, in place of its stack or under its Work
-line: whether docket has yet to take the
-remove, why it was refused, and whether it was pressed on the Work tab.
--}
-type alias Removal =
-    { session : String
-    , name : String
-    , project : String
-    , unsent : Bool
-    , refused : Maybe String
-    , onWork : Bool
     }
 
 
@@ -136,79 +68,6 @@ empty =
         , failures = 0
         , paused = False
         }
-
-
-{-| The queue of a page that finds this in storage: the changes of a JSON array,
-oldest first, pending under their stored ids. An entry that is no change is
-skipped, and a value that is no array holds none.
--}
-fromStorage : String -> Queue
-fromStorage text =
-    let
-        changes : List Change
-        changes =
-            Decode.decodeString (Decode.list Decode.value) text
-                |> Result.withDefault []
-                |> List.filterMap (Decode.decodeValue Change.changeDecoder >> Result.toMaybe)
-
-        (Queue fresh) =
-            empty
-    in
-    Queue
-        { fresh
-            | pending = changes
-            , past = List.reverse (List.filter (\c -> (Change.about c.action).past) changes)
-            , stored = Set.fromList (List.map .id changes)
-        }
-
-
-{-| What to write to storage when the queue goes from the first to the second:
-`{"remove": id}` for a change no longer pending, `{"add": change}` for a new one
-and `{"replace": change}` for one that changed. A paused queue never writes, and
-counts as empty when the queue goes on from it.
--}
-writes : Queue -> Queue -> List Encode.Value
-writes (Queue before) (Queue after) =
-    if after.paused then
-        []
-
-    else
-        let
-            byId : List Change -> Dict String Change
-            byId changes =
-                Dict.fromList (List.map (\c -> ( c.id, c )) changes)
-
-            old : Dict String Change
-            old =
-                if before.paused then
-                    Dict.empty
-
-                else
-                    byId before.pending
-
-            new : Dict String Change
-            new =
-                byId after.pending
-
-            removed : List Encode.Value
-            removed =
-                Dict.keys (Dict.diff old new)
-                    |> List.map (\id -> Encode.object [ ( "remove", Encode.string id ) ])
-
-            written : Change -> Maybe Encode.Value
-            written c =
-                case Dict.get c.id old of
-                    Nothing ->
-                        Just (Encode.object [ ( "add", Change.encodeChange c ) ])
-
-                    Just held ->
-                        if held == c then
-                            Nothing
-
-                        else
-                            Just (Encode.object [ ( "replace", Change.encodeChange c ) ])
-        in
-        removed ++ List.filterMap written after.pending
 
 
 {-| The pending change to send without a new one being made: the head, unless it
@@ -273,6 +132,21 @@ add page running draft (Queue queue) =
 refusals : Queue -> Refusals
 refusals (Queue queue) =
     queue.refusals
+
+
+{-| What SessionMessages, Removals and Marks read of the queue: the changes
+docket took that the board does not show yet and the pending ones, each oldest
+first, and what else they need.
+-}
+contents : Queue -> { landed : List Change, pending : List Change, paused : Bool, seen : Set String, refusedMessages : List RefusedMessage, refusals : Refusals }
+contents (Queue queue) =
+    { landed = List.map .change queue.landed
+    , pending = queue.pending
+    , paused = queue.paused
+    , seen = queue.seen
+    , refusedMessages = queue.refusedMessages
+    , refusals = queue.refusals
+    }
 
 
 {-| The changes the board does not show yet, oldest first.
@@ -410,257 +284,6 @@ follow running (Queue queue) =
             | pending = List.map moved queue.pending
             , refusedMessages = List.map (\r -> { r | change = moved r.change }) queue.refusedMessages
         }
-
-
-{-| The messages not picked up, in the order they were sent: those the board
-holds, those docket took that it does not show yet, and the pending, with each
-refused one in the place it was refused at. A pending or landed message that a
-board shows, or has shown, is not repeated. A Dismiss or a Remove of a session
-hides what docket took for it before.
--}
-messages : Board -> Queue -> List SessionMessage
-messages board (Queue queue) =
-    let
-        changes : List Change
-        changes =
-            List.map .change queue.landed ++ queue.pending
-
-        shown : Set String
-        shown =
-            Set.union queue.seen (changesOn board)
-
-        held : List PlacedMessage
-        held =
-            board.sessions
-                |> List.filter (\s -> not (List.any (Change.dropsMessagesOf s.session) changes))
-                |> List.concatMap
-                    (\s ->
-                        List.map
-                            (\m ->
-                                { batch = Just (batchNumber m)
-                                , change = m.change
-                                , message = { session = s.session, name = "", project = "", text = m.text, state = takenState board queue.refusals s.session }
-                                }
-                            )
-                            s.messages
-                    )
-                |> List.sortBy (.batch >> Maybe.withDefault 0)
-
-        landed : List PlacedMessage
-        landed =
-            queue.landed
-                |> List.indexedMap
-                    (\index l ->
-                        case l.change.action of
-                            Message m ->
-                                if Set.member l.change.id shown || List.any (Change.dropsMessagesOf m.session) (List.drop (index + 1) changes) then
-                                    Nothing
-
-                                else
-                                    Just { batch = Nothing, change = l.change.id, message = shownMessage (takenState board queue.refusals m.session) m }
-
-                            _ ->
-                                Nothing
-                    )
-                |> List.filterMap identity
-
-        unsentOnes : List PlacedMessage
-        unsentOnes =
-            queue.pending
-                |> List.filter (\c -> not (Set.member c.id shown))
-                |> List.filterMap
-                    (\c ->
-                        messageOf MessageUnsent c
-                            |> Maybe.map (\m -> { batch = Nothing, change = c.id, message = m })
-                    )
-    in
-    withRefused queue.refusedMessages (held ++ landed ++ unsentOnes)
-
-
-{-| A message with what places it among the refused ones: its batch number, when
-the board holds it, and its change id.
--}
-type alias PlacedMessage =
-    { batch : Maybe Int
-    , change : String
-    , message : SessionMessage
-    }
-
-
-{-| The messages with each refused one, oldest first, put behind those that
-stood before it when it was refused.
--}
-withRefused : List RefusedMessage -> List PlacedMessage -> List SessionMessage
-withRefused refused placed =
-    let
-        place : RefusedMessage -> ( List SessionMessage, List PlacedMessage ) -> ( List SessionMessage, List PlacedMessage )
-        place next ( done, left ) =
-            let
-                standsBefore : PlacedMessage -> Bool
-                standsBefore p =
-                    List.member p.change next.after
-                        || (Maybe.map (\batch -> batch <= next.batch) p.batch |> Maybe.withDefault False)
-
-                ( before, behind ) =
-                    List.partition standsBefore left
-
-                shownRefused : List SessionMessage
-                shownRefused =
-                    List.filterMap (messageOf (MessageRefused next.change.id next.why)) [ next.change ]
-            in
-            ( done ++ List.map .message before ++ shownRefused, behind )
-
-        ( placedBefore, rest ) =
-            List.foldl place ( [], placed ) refused
-    in
-    placedBefore ++ List.map .message rest
-
-
-{-| The number in the message's batch id, such as 10 for b10.
--}
-batchNumber : Board.Message -> Int
-batchNumber message =
-    String.dropLeft 1 message.batch |> String.toInt |> Maybe.withDefault 0
-
-
-{-| The highest batch number among the messages; 0 for none.
--}
-highestBatch : List Board.Message -> Int
-highestBatch =
-    List.map batchNumber >> List.maximum >> Maybe.withDefault 0
-
-
-{-| An unplaced refused message, placed by this board: behind the board's messages
-older than every one the page sent after it, whose change ids are among these and
-not in its after. A placed one is unchanged.
--}
-placeRefused : Board -> List String -> RefusedMessage -> RefusedMessage
-placeRefused board sent refused =
-    if refused.unplaced then
-        let
-            onBoard : List Board.Message
-            onBoard =
-                List.concatMap .messages board.sessions
-
-            sentAfter : Set String
-            sentAfter =
-                Set.diff (Set.fromList sent) (Set.fromList refused.after)
-
-            before : List Board.Message
-            before =
-                case onBoard |> List.filter (\m -> Set.member m.change sentAfter) |> List.map batchNumber |> List.minimum of
-                    Just lowest ->
-                        List.filter (\m -> batchNumber m < lowest) onBoard
-
-                    Nothing ->
-                        onBoard
-        in
-        { refused | batch = highestBatch before, unplaced = False }
-
-    else
-        refused
-
-
-{-| The change ids of the messages the board holds.
--}
-changesOn : Board -> Set String
-changesOn board =
-    board.sessions
-        |> List.concatMap .messages
-        |> List.map .change
-        |> Set.fromList
-
-
-{-| The message of a Message change, in this state; none for any other change.
--}
-messageOf : MessageState -> Change -> Maybe SessionMessage
-messageOf state c =
-    case c.action of
-        Message message ->
-            Just (shownMessage state message)
-
-        _ ->
-            Nothing
-
-
-shownMessage : MessageState -> { session : String, name : String, project : String, text : String } -> SessionMessage
-shownMessage state message =
-    { session = message.session, name = message.name, project = message.project, text = message.text, state = state }
-
-
-{-| The state of a message docket holds for the session.
--}
-takenState : Board -> Refusals -> String -> MessageState
-takenState board refused session =
-    if List.any (\r -> r.session == session && r.takesMessages) board.running then
-        NotPickedUp
-
-    else
-        let
-            why : Maybe String
-            why =
-                Refusals.why (Change.OnDismiss session) refused
-        in
-        if List.any (\s -> s.session == session && s.replacedBy /= Nothing) board.sessions then
-            ReplacedBefore why
-
-        else
-            EndedBefore why
-
-
-{-| The name, or the session's id for a remove refused before names were kept.
--}
-nameOr : String -> String -> String
-nameOr session name =
-    if name == "" then
-        session
-
-    else
-        name
-
-
-{-| The stacks that show as removed on this board: those of a Remove that is
-pending, or taken and not yet passed by the board, and those of a refused one. A
-taken Remove shows none while the board holds a card of the session that is
-neither sent, withdrawn nor named by the Remove.
--}
-removals : Board -> Queue -> List Removal
-removals board (Queue queue) =
-    let
-        removal : Bool -> Change -> Maybe Removal
-        removal unsent c =
-            case c.action of
-                Remove removed ->
-                    Just { session = removed.session, name = removed.name, project = removed.project, unsent = unsent, refused = Nothing, onWork = removed.onWork }
-
-                _ ->
-                    Nothing
-
-        named : List String
-        named =
-            List.concatMap (.change >> Change.removedCards) queue.landed
-
-        hasUnnamed : Removal -> Bool
-        hasUnnamed r =
-            board.sessions
-                |> List.filter (\s -> s.session == r.session)
-                |> List.concatMap Board.liveCards
-                |> List.any (\c -> not (List.member c.id named))
-
-        asked : List Removal
-        asked =
-            (List.filterMap (.change >> removal False) queue.landed
-                |> List.filter (not << hasUnnamed)
-            )
-                ++ List.filterMap (removal True) queue.pending
-
-        refused : List Removal
-        refused =
-            Refusals.refusedRemoves queue.refusals
-                |> List.filter (\removed -> not (List.any (\r -> r.session == removed.session) asked))
-                |> List.map (\r -> { session = r.session, name = nameOr r.session r.name, project = r.project, unsent = False, refused = Just r.why, onWork = r.onWork })
-    in
-    asked ++ refused
 
 
 {-| Whether a change docket took at this seq is one a board at boardSeq does not
@@ -982,7 +605,7 @@ showRefusal board why refused (Queue queue) =
             message =
                 { change = refused
                 , why = why
-                , batch = highestBatch (List.concatMap .messages board.sessions)
+                , batch = SessionMessages.highestBatch (List.concatMap .messages board.sessions)
                 , after = queue.landed |> List.map .change |> List.filter Change.isMessage |> List.map .id
                 , unplaced = Set.member refused.id queue.stored
                 }
@@ -1185,8 +808,8 @@ boardShown board (Queue queue) =
     Queue
         { queue
             | landed = landed
-            , refusedMessages = List.map (placeRefused board sent) queue.refusedMessages
-            , seen = Set.intersect unsettledMessages (Set.union queue.seen (changesOn board))
+            , refusedMessages = List.map (SessionMessages.placeRefused board sent) queue.refusedMessages
+            , seen = Set.intersect unsettledMessages (Set.union queue.seen (SessionMessages.changesOn board))
             , refusals = Refusals.boardShown board queue.refusals
         }
 
@@ -1215,293 +838,8 @@ discardRestored (Queue queue) =
         Queue queue
 
 
-{-| How many changes are not yet taken, and the seconds until the next attempt
-while one waits.
--}
-progress : Queue -> { count : Int, wait : Maybe Int }
-progress (Queue queue) =
-    { count = List.length queue.pending
-    , wait =
-        case queue.phase of
-            Out ->
-                Nothing
-
-            Waiting seconds ->
-                Just seconds
-    }
-
-
-{-| The line for this many changes not yet taken, waiting this long; Nothing
-when there is none.
--}
-sentence : { count : Int, wait : Maybe Int } -> Maybe String
-sentence unsent =
-    case unsent.count of
-        0 ->
-            Nothing
-
-        count ->
-            let
-                changes : String
-                changes =
-                    if count == 1 then
-                        "1 change"
-
-                    else
-                        String.fromInt count ++ " changes"
-            in
-            case unsent.wait of
-                Nothing ->
-                    Just ("Sending " ++ changes ++ "…")
-
-                Just seconds ->
-                    let
-                        waits : String
-                        waits =
-                            if count == 1 then
-                                " waits"
-
-                            else
-                                " wait"
-                    in
-                    Just ("No connection: " ++ changes ++ waits ++ " to send. Retrying in " ++ String.fromInt seconds ++ " s.")
-
-
-{-| The marks of the cards that have a change or a refusal on them, by card id.
-The newest change of a card wins; a card that left the board keeps its state. A
-card a landed Send took shows as sent, and one a landed Remove named as
-withdrawn. A card that follows one of the cards drawn otherwise than held
-quotes it as drawn, and is marked for that.
--}
-marks : List Card -> Queue -> Dict String Mark
-marks cards (Queue queue) =
-    let
-        changes : List Change
-        changes =
-            List.map .change queue.landed ++ queue.pending
-
-        shows : Dict String Shown
-        shows =
-            changes
-                |> List.filter (not << takesAsSent)
-                |> List.map (\c -> ( c.card, c.shows ))
-                |> Dict.fromList
-
-        sent : List String
-        sent =
-            List.concatMap (.change >> Change.sentCards) queue.landed
-
-        removed : List String
-        removed =
-            List.concatMap (.change >> Change.removedCards) queue.landed
-
-        unsent : Dict String Bool
-        unsent =
-            queue.pending
-                |> List.concatMap
-                    (\c ->
-                        if takesAsSent c then
-                            List.map (\card -> ( card, True )) (Change.sentCards c)
-
-                        else
-                            [ ( c.card, False ) ]
-                    )
-                |> Dict.fromList
-
-        drawn : Card -> Card
-        drawn card =
-            let
-                shown : Card
-                shown =
-                    Maybe.withDefault card (Maybe.map (laidOver card) (Dict.get card.id shows))
-            in
-            if List.member card.id sent && not (Board.isGone shown) then
-                { shown | status = Sent }
-
-            else if List.member card.id removed && not (Board.isGone shown) then
-                { shown | status = Withdrawn }
-
-            else
-                shown
-
-        held : Dict String Card
-        held =
-            Dict.fromList (List.map (\card -> ( card.id, card )) cards)
-
-        requoted : Card -> Maybe Board.Quote
-        requoted card =
-            card.follows
-                |> Maybe.andThen (\quote -> Dict.get quote.card held)
-                |> Maybe.andThen
-                    (\followed ->
-                        let
-                            now : Card
-                            now =
-                                drawn followed
-                        in
-                        if now == followed then
-                            Nothing
-
-                        else
-                            Just (quoteOf now)
-                    )
-
-        markOf : Card -> Maybe ( String, Mark )
-        markOf card =
-            let
-                sendingCard : Bool
-                sendingCard =
-                    Dict.get card.id unsent == Just True
-
-                quote : Maybe Board.Quote
-                quote =
-                    requoted card
-
-                shownCard : Card
-                shownCard =
-                    drawn card
-
-                mark : Mark
-                mark =
-                    { card =
-                        case quote of
-                            Just _ ->
-                                { shownCard | follows = quote }
-
-                            Nothing ->
-                                shownCard
-                    , unsent = Dict.member card.id unsent
-                    , sending = sendingCard
-                    , locked = sendingCard && not queue.paused
-                    , refused = Refusals.why (Change.OnCard card.id) queue.refusals
-                    }
-            in
-            if Dict.member card.id shows || List.member card.id sent || List.member card.id removed || mark.unsent || mark.refused /= Nothing || quote /= Nothing then
-                Just ( card.id, mark )
-
-            else
-                Nothing
-    in
-    if List.isEmpty changes && queue.refusals == Refusals.empty then
-        Dict.empty
-
-    else
-        Dict.fromList (List.filterMap markOf cards)
-
-
-{-| Whether the cards the change takes then show as sent.
--}
-takesAsSent : Change -> Bool
-takesAsSent c =
-    Maybe.map .shownAs (Change.about c.action).takes == Just Sent
-
-
-{-| What a follow-up quotes of the card.
--}
-quoteOf : Card -> Board.Quote
-quoteOf card =
-    { card = card.id
-    , question = card.question
-    , answer =
-        if card.status == Answered || card.status == Sent then
-            card.answer
-
-        else
-            ""
-    }
-
-
-laidOver : Card -> Shown -> Card
-laidOver card shown =
-    if Board.isGone card then
-        card
-
-    else
-        { card | status = shown.status, answer = shown.answer }
-
-
-{-| The queue with the keys of every Notify's device blank, for a report; what
-goes to storage keeps them.
--}
-withoutKeys : Queue -> Queue
-withoutKeys (Queue queue) =
-    Queue
-        { queue
-            | pending = List.map Change.withoutKeys queue.pending
-            , landed = List.map (\landed -> { landed | change = Change.withoutKeys landed.change }) queue.landed
-            , refusals = Refusals.withoutKeys queue.refusals
-        }
-
-
-{-| The queue as a report keeps it; Nothing when it is empty.
--}
-encode : Queue -> Maybe Encode.Value
-encode whole =
-    let
-        (Queue queue) =
-            withoutKeys whole
-    in
-    if Queue queue == empty then
-        Nothing
-
-    else
-        Just
-            (Encode.object
-                ([ ( "made", Encode.int queue.made )
-                 , ( "pending", Encode.list Change.encodeChange queue.pending )
-                 , ( "landed", Encode.list encodeLanded queue.landed )
-                 , ( "past", Encode.list Change.encodeChange queue.past )
-                 , ( "wait"
-                   , case queue.phase of
-                        Out ->
-                            Encode.int 0
-
-                        Waiting seconds ->
-                            Encode.int seconds
-                   )
-                 , ( "failures", Encode.int queue.failures )
-                 , ( "paused", Encode.bool queue.paused )
-                 ]
-                    ++ encodeStored queue.stored
-                    ++ Refusals.encode queue.refusals
-                    ++ (if List.isEmpty queue.refusedMessages then
-                            []
-
-                        else
-                            [ ( "refusedMessages", Encode.list encodeRefusedMessage queue.refusedMessages ) ]
-                       )
-                )
-            )
-
-
-{-| What a queue keeps of stored changes; nothing for a page that found none.
--}
-encodeStored : Set String -> List ( String, Encode.Value )
-encodeStored stored =
-    if Set.isEmpty stored then
-        []
-
-    else
-        [ ( "stored", Encode.set Encode.string stored ) ]
-
-
-encodeRefusedMessage : RefusedMessage -> Encode.Value
-encodeRefusedMessage refused =
-    Encode.object
-        [ ( "change", Change.encodeChange refused.change )
-        , ( "why", Encode.string refused.why )
-        , ( "batch", Encode.int refused.batch )
-        , ( "after", Encode.list Encode.string refused.after )
-        ]
-
-
-encodeLanded : LandedChange -> Encode.Value
-encodeLanded landed =
-    Encode.object [ ( "seq", Encode.int landed.seq ), ( "change", Change.encodeChange landed.change ) ]
-
-
-{-| Reads back what encode wrote, also before it wrote stored changes or refused
-messages. Refusals.decoder reads the refusals.
+{-| Reads back what SavedQueue.encode wrote, also before it wrote stored changes
+or refused messages. Refusals.decoder reads the refusals.
 -}
 decoder : Decoder Queue
 decoder =
@@ -1535,17 +873,4 @@ decoder =
         (Decode.field "paused" Decode.bool)
         (Decode.oneOf [ Decode.field "stored" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> Decode.map2 (|>) Refusals.decoder
-        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "refusedMessages" (Decode.list refusedMessageDecoder), Decode.succeed [] ])
-
-
-{-| A refused message saved without its place has batch 0 and no after. A saved
-one is placed.
--}
-refusedMessageDecoder : Decoder RefusedMessage
-refusedMessageDecoder =
-    Decode.map5 RefusedMessage
-        (Decode.field "change" Change.changeDecoder)
-        (Decode.field "why" Decode.string)
-        (Decode.oneOf [ Decode.field "batch" Decode.int, Decode.succeed 0 ])
-        (Decode.oneOf [ Decode.field "after" (Decode.list Decode.string), Decode.succeed [] ])
-        (Decode.succeed False)
+        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "refusedMessages" (Decode.list SessionMessages.refusedMessageDecoder), Decode.succeed [] ])

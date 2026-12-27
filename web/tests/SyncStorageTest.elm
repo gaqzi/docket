@@ -6,7 +6,7 @@ import Expect
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Sync
+import SavedQueue
 import SyncFixtures exposing (Controls(..), answered, cardShows, changes, close, controls, failed, landed, open, pick, pickedOption, refused, reloaded, requestsAlong, restored, send, sendRefusals, sendShows, sending, sentCard, start, stored, storedChange, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable, withdrawnCard)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -74,7 +74,7 @@ storageSuite =
             )
         , test "restoring a report writes nothing" <|
             \_ ->
-                Sync.writes TestPage.fresh.sync restored.sync
+                SavedQueue.writes TestPage.fresh.sync restored.sync
                     |> Expect.equal []
         , test "a pick made before a reload is shown as not sent after it" <|
             \_ ->
@@ -299,7 +299,7 @@ storageAfter msgs model held =
                 next =
                     apply [ msg ] model
             in
-            storageAfter rest next (List.foldl TestPage.storageWrite held (Sync.writes model.sync next.sync))
+            storageAfter rest next (List.foldl TestPage.storageWrite held (SavedQueue.writes model.sync next.sync))
 
 
 {-| The writes a message sets off, as "add <id>", "replace <id>" or
@@ -316,7 +316,7 @@ writesOf msg model =
                 , Decode.map (\id -> "remove " ++ id) (Decode.field "remove" Decode.string)
                 ]
     in
-    Sync.writes model.sync (apply [ msg ] model).sync
+    SavedQueue.writes model.sync (apply [ msg ] model).sync
         |> List.map (\value -> Decode.decodeValue named value |> Result.withDefault (Encode.encode 0 value))
         |> List.sort
 

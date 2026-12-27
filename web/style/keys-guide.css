@@ -1,8 +1,0 @@
-.guide-flow .key-list,
-.guide-flow [data-part="keys-hint"] {
-  position: static;
-}
-
-.guide-flow .key-list {
-  max-width: none;
-}

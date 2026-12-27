@@ -36,8 +36,8 @@ it to a temporary file and pass the file.
 ## 2. Group by theme
 
 Group the reports by theme. A group is one or more reports that one
-story would address. Draft the story of each group as "As X, I want Y,
-so that Z".
+story, or a few that build on each other, would address. Draft each
+story as "As X, I want Y, so that Z".
 
 ## 3. Check each group
 
@@ -67,7 +67,9 @@ Each ask:
 
 - details, each a title and a body:
 
-  - "Story": the "As X, I want Y, so that Z" sentence.
+  - "Story": the "As X, I want Y, so that Z" sentence. When the group
+    needs several stories, all of them, numbered in the order they will
+    be built, each with what it waits for.
 
   - "Reports": each report id with its text quoted and its attachment
     paths.

@@ -1,0 +1,357 @@
+// When a session is flagged as idle, since when, what the changes say of it,
+// and what a remove does to a session.
+
+package board_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/board"
+	"docket/internal/log"
+	"docket/internal/richtext"
+)
+
+const waitingState = `{"status":"waiting","waitingFor":"permission prompt","project":"/work/shop"}`
+
+// stateOnly is the view of s1 while the board does not hold it, not flagged.
+func stateOnly() board.SessionView {
+	return board.SessionView{Session: "s1", Project: "/work/shop", Cards: []board.Card{}}
+}
+
+func flagged(view board.SessionView, minutes int) board.SessionView {
+	view.IdleSince = minute(minutes).UnixMilli()
+	return view
+}
+
+func markedEnded(view board.SessionView) board.SessionView {
+	view.Ended = true
+	return view
+}
+
+func TestState_Shown_flags_a_state_only_session_in_the_project_it_last_said(t *testing.T) {
+	t.Parallel()
+	s := apply(t, at(42, said(1, "s1", idleState)), at(42, said(2, "s1", busyState)),
+		at(42, said(3, "s1", `{"status":"idle","project":"/work/blog"}`)))
+
+	got := s.Shown().Sessions
+
+	want := flagged(stateOnly(), 42)
+	want.Project = "/work/blog"
+	require.Equal(t, []board.SessionView{want}, got, "expected s1 flagged in /work/blog")
+}
+
+func TestState_Shown_flags_an_idle_session_only_with_each_card_sent_or_withdrawn(t *testing.T) {
+	t.Parallel()
+	since := minute(42).UnixMilli()
+	answer := answered(0, "c1", "8080")
+	send := sentWith(0, "s1", "b1", "c1", "8080", "a")
+	cases := []struct {
+		name  string
+		given []log.Line
+		want  idleStack
+	}{
+		{"sent", []log.Line{answer, send}, idleStack{"s1", since, []string{}}},
+		{"withdrawn", []log.Line{withdrawn(0, "s1", `["c1"]`)}, idleStack{"s1", since, []string{}}},
+		{"open", nil, idleStack{"s1", 0, []string{"c1:open"}}},
+		{"later", []log.Line{later(0, "c1")}, idleStack{"s1", 0, []string{"c1:later"}}},
+		{"answered", []log.Line{answer}, idleStack{"s1", 0, []string{"c1:answered"}}},
+		{"one open beside one sent", []log.Line{asked(0, "s1", "c2"), answered(0, "c2", "db"), sentWith(0, "s1", "b1", "c2", "db", "db")},
+			idleStack{"s1", 0, []string{"c1:open"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, asked(1, "s1", "c1"))
+			applyNext(t, s, c.given...)
+			applyNext(t, s, at(42, said(0, "s1", idleState)))
+
+			got := idleStacks(s.Shown())
+
+			require.Equal(t, []idleStack{c.want}, got, "expected the stack of s1")
+		})
+	}
+}
+
+func TestState_ChangedSince_follows_the_cards_of_an_idle_session_and_keeps_its_idle_time(t *testing.T) {
+	t.Parallel()
+	since := minute(42).UnixMilli()
+	withdrawal := withdrawn(0, "s1", `["c1"]`)
+	cases := []struct {
+		name  string
+		given []log.Line
+		act   log.Line
+		// was is the stack before the act, shown the board after it and changes
+		// what changed with it.
+		was, shown, changes idleStack
+	}{
+		{"an answered card is sent", []log.Line{answered(0, "c1", "8080")}, sentWith(0, "s1", "b1", "c1", "8080", "a"),
+			idleStack{"s1", 0, []string{"c1:answered"}},
+			idleStack{"s1", since, []string{}}, idleStack{"s1", since, []string{"c1:sent"}}},
+		{"an open card is withdrawn", nil, withdrawal,
+			idleStack{"s1", 0, []string{"c1:open"}},
+			idleStack{"s1", since, []string{}}, idleStack{"s1", since, []string{"c1:withdrawn"}}},
+		{"a flagged session posts an ask", []log.Line{withdrawal}, asked(0, "s1", "c2"),
+			idleStack{"s1", since, []string{}},
+			idleStack{"s1", 0, []string{"c2:open"}}, idleStack{"s1", 0, []string{"c2:open"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, asked(1, "s1", "c1"), at(42, said(2, "s1", idleState)))
+			applyNext(t, s, c.given...)
+			was, before := idleStacks(s.Shown()), s.Seq()
+
+			applyNext(t, s, at(50, c.act))
+
+			require.Equal(t, []idleStack{c.was}, was, "expected the stack of s1 before")
+			require.Equal(t, []idleStack{c.shown}, idleStacks(s.Shown()), "expected the stack of s1")
+			require.Equal(t, []idleStack{c.changes}, idleStacks(s.ChangedSince(before)), "expected the changes of s1")
+		})
+	}
+}
+
+func TestState_Shown_dates_the_idle_flag_at_the_state_that_began_the_run_of_idle_states(t *testing.T) {
+	t.Parallel()
+	answeredDone := flagged(stateOnly(), 42)
+	answeredDone.LastMessageDoc = richtext.PlainText("Done.")
+	again := at(50, said(0, "s1", idleState))
+	cases := []struct {
+		name string
+		// then follows the idle state of 10:42.
+		then []log.Line
+		want board.SessionView
+	}{
+		{"nothing since", nil, flagged(stateOnly(), 42)},
+		{"an idle state that changes only the message",
+			[]log.Line{at(50, said(0, "s1", `{"status":"idle","lastMessage":"Done.","project":"/work/shop"}`))}, answeredDone},
+		{"busy, then idle", []log.Line{at(50, said(0, "s1", busyState)), again}, flagged(stateOnly(), 50)},
+		{"waiting, then idle", []log.Line{at(50, said(0, "s1", waitingState)), again}, flagged(stateOnly(), 50)},
+		{"docket off, then the same idle state", []log.Line{turnedOff(0, "s1"), again}, flagged(stateOnly(), 50)},
+		{"the end, then idle", []log.Line{ended(0, "s1"), again}, markedEnded(flagged(stateOnly(), 50))},
+		{"a removal, then idle, an ask and its withdrawal",
+			[]log.Line{removed(0, "s1"), again, asked(0, "s1", "c1"), withdrawn(0, "s1", `["c1"]`)}, flagged(stateOnly(), 50)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := numbered(append([]log.Line{at(42, said(0, "s1", idleState))}, c.then...)...)
+
+			live, back := apply(t, lines...), restarted(t, lines...)
+
+			want := []board.SessionView{c.want}
+			require.Equal(t, [][]board.SessionView{want, want}, [][]board.SessionView{live.Shown().Sessions, back.Shown().Sessions},
+				"expected the flag's time, also after a restart")
+		})
+	}
+}
+
+func TestState_Shown_flags_a_state_only_session_that_ended_beside_ended_once_idle_again(t *testing.T) {
+	t.Parallel()
+	lines := []log.Line{at(42, said(1, "s1", idleState)), ended(2, "s1"), at(42, said(3, "s1", idleState))}
+
+	live, back := apply(t, lines...), restarted(t, lines...)
+
+	want := []board.SessionView{markedEnded(flagged(stateOnly(), 42))}
+	require.Equal(t, [][]board.SessionView{want, want, want, want},
+		[][]board.SessionView{live.Shown().Sessions, live.ChangedSince(2).Sessions, back.Shown().Sessions, back.ChangedSince(2).Sessions},
+		"expected s1 flagged and ended, shown and in the changes since its end, also after a restart")
+}
+
+func TestState_ChangedSince_lists_a_state_only_session_once_more_as_its_flag_goes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		act  log.Line
+	}{
+		{"busy", said(0, "s1", busyState)},
+		{"waiting", said(0, "s1", waitingState)},
+		{"docket off", turnedOff(0, "s1")},
+		{"ended", ended(0, "s1")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, at(42, said(1, "s1", idleState)))
+			applyNext(t, s, c.act)
+			shown, changes, after := s.Shown().Sessions, s.ChangedSince(1).Sessions, s.ChangedSince(2).Sessions
+			next := at(42, said(3, "s1", busyState))
+
+			applyNext(t, s, next)
+
+			none := []board.SessionView{}
+			require.Equal(t, none, shown, "expected no stack once the flag is gone")
+			require.Equal(t, []board.SessionView{stateOnly()}, changes, "expected s1 once more, unflagged, for the page to drop")
+			require.Equal(t, none, after, "expected nothing of s1 since its flag went")
+			require.Equal(t, none, s.ChangedSince(2).Sessions, "expected nothing of s1 for a later state with no flag")
+			back := restarted(t, numbered(at(42, said(0, "s1", idleState)), c.act, next)...)
+			require.Equal(t, none, back.Shown().Sessions, "expected no stack after a restart")
+		})
+	}
+}
+
+func TestState_Shown_drops_the_idle_flag_of_a_stack_with_a_sent_card(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		act  log.Line
+	}{
+		{"busy", said(0, "s1", busyState)},
+		{"waiting", said(0, "s1", waitingState)},
+		{"docket off", turnedOff(0, "s1")},
+		{"ended", ended(0, "s1")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := numbered(asked(0, "s1", "c1"), answered(0, "c1", "8080"), sentWith(0, "s1", "b1", "c1", "8080", "a"),
+				at(42, said(0, "s1", idleState)), c.act)
+			s := apply(t, lines[:4]...)
+			was := idleStacks(s.Shown())
+
+			applyNext(t, s, c.act)
+
+			want := []idleStack{{"s1", 0, []string{}}}
+			back := restarted(t, lines...)
+			require.Equal(t, []idleStack{{"s1", minute(42).UnixMilli(), []string{}}}, was, "expected s1 flagged before")
+			require.Equal(t, want, idleStacks(s.Shown()), "expected the stack of s1 unflagged")
+			require.Equal(t, want, idleStacks(s.ChangedSince(4)), "expected the change to reach a page that shows the flag")
+			require.Equal(t, want, idleStacks(back.Shown()), "expected the stack of s1 unflagged after a restart")
+		})
+	}
+}
+
+// idleMarks is what the board says of a session's idle flag, land and end.
+type idleMarks struct {
+	idleSince                int64
+	landing, closable, ended bool
+	landNote, replacedBy     string
+}
+
+func idleMarksOf(t *testing.T, s *board.State, session string) idleMarks {
+	t.Helper()
+	for _, v := range s.Shown().Sessions {
+		if v.Session == session {
+			return idleMarks{v.IdleSince, v.Landing, v.Closable, v.Ended, v.LandNote, v.ReplacedBy}
+		}
+	}
+	t.Fatalf("expected the board to show %s", session)
+	return idleMarks{}
+}
+
+func TestState_Shown_flags_an_idle_session_beside_the_marks_of_its_land_and_end(t *testing.T) {
+	t.Parallel()
+	const (
+		calledOffNote = "landing called off: new thread c1"
+		openCause     = "rex could not open the tab: Error: no server"
+		closeCause    = "rex could not close the tab: Error: no server"
+		askCause      = "rex could not ask for the hand-off: Error: no server"
+	)
+	since := minute(42).UnixMilli()
+	idle := at(42, said(0, "s1", idleState))
+	callOff := []log.Line{asked(0, "s1", "c1"), calledOff(0, "s1", "c1"), withdrawn(0, "s1", `["c1"]`), idle}
+	replace := []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2"), opened(0, "s1", "dk-2")}
+	cases := []struct {
+		name string
+		// given follows the typed land of s1.
+		given []log.Line
+		want  idleMarks
+	}{
+		{"landing", []log.Line{idle}, idleMarks{landing: true}},
+		{"waiting for the hand-off", []log.Line{plain(0, "s1", board.ActionHandOffAskedAgain), idle},
+			idleMarks{landNote: "waiting for hand-off"}},
+		{"landed", []log.Line{complete(0, "s1", ""), idle}, idleMarks{landNote: "landed", closable: true}},
+		{"its landing called off", callOff, idleMarks{landNote: calledOffNote, idleSince: since}},
+		{"its restart failed", []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2"), failedRestart(0, "s1", openCause), idle},
+			idleMarks{landNote: "restart failed: " + openCause, idleSince: since}},
+		{"docket could not ask for the hand-off", []log.Line{failedAsk(0, "s1", askCause), idle},
+			idleMarks{landNote: askCause, idleSince: since}},
+		{"replaced", append(replace[:3:3], closedByDocket(0, "s1"), replacedBy(0, "s1", "dk-2"), idle),
+			idleMarks{replacedBy: "dk-2"}},
+		{"replaced, its tab still open", append(replace[:3:3], replacedTabOpen(0, "s1", "dk-2", closeCause), idle),
+			idleMarks{replacedBy: "dk-2", landNote: closeCause, closable: true}},
+		{"idle, then ended", append(callOff[:4:4], ended(0, "s1")), idleMarks{ended: true, landNote: calledOffNote}},
+		{"ended, then resumed and idle", []log.Line{ended(0, "s1"), idle}, idleMarks{ended: true, idleSince: since}},
+		{"docket off since it went idle, then a land", append(callOff[:4:4], turnedOff(0, "s1"), requested(0, "s1"), typed(0, "s1"),
+			asked(0, "s1", "c2"), calledOff(0, "s1", "c2"), withdrawn(0, "s1", `["c2"]`)),
+			idleMarks{landNote: "landing called off: new thread c2"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := numbered(append(landing("s1"), c.given...)...)
+
+			live, back := apply(t, lines...), restarted(t, lines...)
+
+			require.Equal(t, []idleMarks{c.want, c.want}, []idleMarks{idleMarksOf(t, live, "s1"), idleMarksOf(t, back, "s1")},
+				"expected the marks of s1, also after a restart")
+		})
+	}
+}
+
+func TestState_a_removed_session_stays_absent_while_idle_and_is_back_once_it_asks(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		known log.Line
+		// card is the id of the card asked after the remove.
+		card string
+	}{
+		{"known only from states, flagged idle", said(1, "s1", idleState), "c1"},
+		{"known only from states, waiting", said(1, "s1", waitingState), "c1"},
+		{"on the board with an open card", asked(1, "s1", "c1"), "c2"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := []log.Line{at(42, c.known), removed(2, "s1"), at(42, said(3, "s1", idleState))}
+			s := apply(t, lines[:1]...)
+			removable := s.Removable("s1")
+			applyNext(t, s, lines[1])
+			shown, changes := s.Shown().Sessions, s.ChangedSince(1).Sessions
+			removedAt, isRemoved := s.RemovedAt("s1")
+			applyNext(t, s, lines[2])
+			idleShown, idleChanges := s.Shown().Sessions, s.ChangedSince(2).Sessions
+			back := restarted(t, lines...)
+			restartedShown := back.Shown().Sessions
+			applyNext(t, back, asked(0, "s1", c.card))
+			askedStacks := idleStacks(back.Shown())
+
+			applyNext(t, back, said(0, "s1", busyState), at(50, said(0, "s1", idleState)),
+				answered(0, c.card, "db"), sentWith(0, "s1", "b1", c.card, "db", "db"))
+
+			none := []board.SessionView{}
+			gone := stateOnly()
+			gone.Removed = true
+			require.True(t, removable, "expected s1 to have something to remove")
+			require.Equal(t, none, shown, "expected no stack of the removed session")
+			require.Equal(t, []board.SessionView{gone}, changes, "expected s1 reported removed")
+			require.True(t, isRemoved, "expected s1 removed, so that a second remove logs nothing")
+			require.Equal(t, 2, removedAt, "expected s1 removed by the line at seq 2")
+			require.Equal(t, none, idleShown, "expected no stack when it goes idle")
+			require.Equal(t, none, idleChanges, "expected nothing of it in the changes since the remove")
+			require.Equal(t, none, restartedShown, "expected no stack after a restart")
+			require.Equal(t, []idleStack{{"s1", 0, []string{c.card + ":open"}}}, askedStacks, "expected s1 back with its new ask")
+			require.Equal(t, []idleStack{{"s1", minute(50).UnixMilli(), []string{}}}, idleStacks(back.Shown()), "expected s1 flagged as any other")
+		})
+	}
+}
+
+func TestState_Shown_drops_the_waiting_flag_from_before_a_remove_once_the_session_asks(t *testing.T) {
+	t.Parallel()
+	s := apply(t, said(1, "s1", waitingState), removed(2, "s1"))
+
+	applyNext(t, s, asked(0, "s1", "c1"))
+
+	got := s.Shown().Sessions
+	require.Len(t, got, 1, "expected the stack of s1")
+	require.Nil(t, got[0].Waiting, "expected no waiting flag from before the remove")
+}
+
+func TestState_a_removed_state_only_session_stays_removed_when_linked_until_it_asks(t *testing.T) {
+	t.Parallel()
+	lines := []log.Line{at(42, said(1, "s1", idleState)), removed(2, "s1"), opened(3, "p1", "dk-1"), linked(4, "s1", "dk-1")}
+	s := apply(t, lines...)
+	shown, back := s.Shown().Sessions, restarted(t, lines...)
+	restartedShown := back.Shown().Sessions
+
+	applyNext(t, back, asked(0, "s1", "c1"))
+
+	require.Equal(t, []board.SessionView{}, shown, "expected no stack of the removed session once linked")
+	require.Equal(t, []board.SessionView{}, restartedShown, "expected no stack after a restart")
+	require.Equal(t, []idleStack{{"s1", 0, []string{"c1:open"}}}, idleStacks(back.Shown()), "expected s1 back with its ask")
+}

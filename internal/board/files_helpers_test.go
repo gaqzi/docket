@@ -218,3 +218,63 @@ func readSample(t *testing.T, folder string) map[string][]byte {
 	}
 	return sample
 }
+
+// at dates the line at minute n.
+func at(n int, l log.Line) log.Line {
+	l.At = minute(n)
+	return l
+}
+
+// applyNext applies the lines to s, each with the seq after the one before.
+func applyNext(t *testing.T, s *board.State, lines ...log.Line) {
+	t.Helper()
+	for _, l := range lines {
+		l.Seq = s.Seq() + 1
+		require.NoError(t, s.Apply(l), "expected line %d, %s, to apply", l.Seq, l.Action)
+	}
+}
+
+// restarted is the board a start gives once docket has logged the lines.
+func restarted(t *testing.T, lines ...log.Line) *board.State {
+	t.Helper()
+	return begun(t, texts(t, apply(t, lines...)), lines)
+}
+
+// landing is a tab docket opened for the session, which it has asked to land
+// and typed into.
+func landing(session string) []log.Line {
+	return []log.Line{opened(0, "p1", "dk-1"), linked(0, session, "dk-1"), requested(0, session), typed(0, session)}
+}
+
+func failedRestart(seq int, session, cause string) log.Line {
+	return line(seq, session, board.ActionRestartFailed, `{"error":"`+cause+`"}`)
+}
+
+// failedAsk is docket having failed to ask for the hand-off.
+func failedAsk(seq int, session, cause string) log.Line {
+	return line(seq, session, board.ActionHandOffAskFailed, `{"error":"`+cause+`"}`)
+}
+
+// replacedTabOpen is a replacement whose old tab could not be closed.
+func replacedTabOpen(seq int, session, token, cause string) log.Line {
+	return line(seq, session, board.ActionReplaced, `{"tab":"`+token+`","closeError":"`+cause+`"}`)
+}
+
+// idleStack is a shown session's idle time and its cards, as "<id>:<status>".
+type idleStack struct {
+	session   string
+	idleSince int64
+	cards     []string
+}
+
+func idleStacks(v board.View) []idleStack {
+	stacks := []idleStack{}
+	for _, s := range v.Sessions {
+		got := idleStack{session: s.Session, idleSince: s.IdleSince, cards: []string{}}
+		for _, c := range s.Cards {
+			got.cards = append(got.cards, c.ID+":"+c.Status)
+		}
+		stacks = append(stacks, got)
+	}
+	return stacks
+}

@@ -119,24 +119,20 @@ func withoutPath(err error) error {
 	return err
 }
 
-// readCommits returns the names each commit reachable from HEAD touched,
-// whatever the user's git config says.
-func readCommits(git gitFunc, root string) ([][]string, error) {
-	return readLog(git, root, "%x00")
-}
-
-// readLog is readCommits with git's format for what starts each commit.
-func readLog(git gitFunc, root, format string) ([][]string, error) {
-	out, err := git(root, "log", "-z", "--no-merges", "--no-renames", "--name-only", "--format="+format,
+// readCommits returns the commits reachable from HEAD, whatever the user's git
+// config says.
+func readCommits(git gitFunc, root string) ([]commit, error) {
+	out, err := git(root, "log", "-z", "--no-merges", "--no-renames", "--name-only", "--format="+commitFormat,
 		"--root", "--no-show-signature", "--no-relative", "HEAD", "--")
 	if err != nil {
 		return nil, fmt.Errorf("read the commits: %w", err)
 	}
-	return parseLog(out), nil
+	return parseCommits(parseLog(out))
 }
 
-// parseLog reads the output of git log -z --name-only --format=%x00: an empty
-// field starts each commit, and a newline parts it from its first name.
+// parseLog splits the output of git log -z --name-only, with a format starting
+// with %x00, into the fields of each commit: an empty field starts it, then
+// come what the format prints and the names it touched.
 func parseLog(out []byte) [][]string {
 	var commits [][]string
 	starting := true
@@ -145,14 +141,12 @@ func parseLog(out []byte) [][]string {
 			starting = true
 			continue
 		}
-		if !starting {
-			commits[len(commits)-1] = append(commits[len(commits)-1], field)
+		if starting {
+			commits = append(commits, []string{field})
+			starting = false
 			continue
 		}
-		if name := strings.TrimPrefix(field, "\n"); name != "" {
-			commits = append(commits, []string{name})
-			starting = false
-		}
+		commits[len(commits)-1] = append(commits[len(commits)-1], field)
 	}
 	return commits
 }

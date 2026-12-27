@@ -1,11 +1,11 @@
 package main
 
 import (
-	"cmp"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,17 +14,15 @@ import (
 
 var errGit = errors.New("git failed")
 
-// plainFormat is the format git log is given in every mode but commits.
-const plainFormat = "%x00"
+// logFormat is the format git log is given.
+const logFormat = "%x00%ct %H %h %s"
 
 // standIn is the repo git is stood in for: its root on disk, the paths git
-// lists, what git log prints, the format git log must be given, plainFormat
-// when empty, and the subcommand that fails.
+// lists, what git log prints and the subcommand that fails.
 type standIn struct {
 	root   string
 	listed []string
 	log    string
-	format string
 	fails  string
 	calls  []string
 }
@@ -58,6 +56,12 @@ func unreadableFolder(t *testing.T) string {
 	return dir
 }
 
+// changes is what git log prints for n commits that each touched names.
+func changes(n int, names ...string) string {
+	c := logged{at: day(1), hash: hashA, subject: "change", names: names}
+	return commitLog(slices.Repeat([]logged{c}, n))
+}
+
 // newRepo is a repo of two files in a/, one at the root and one in tree/, and,
 // all listed by git but not to be counted, a missing file, a symlink, a symlink
 // to itself, a symlink into a folder the caller cannot read, a submodule, a
@@ -87,7 +91,7 @@ func newRepo(t *testing.T) *standIn {
 			"a/blob", "a/gone.go", "a/link.go", "a/x.go", "a/x_test.go",
 			"gone/x.go", "loop", "old/t.go", "priv", "sub", "sum/go.sum", "top.go", "tree/t.go",
 		},
-		log: "\x00\x00\na/x.go\x00" + "\x00\x00\na/x.go\x00top.go\x00" + "\x00\x00\na/gone.go\x00",
+		log: changes(1, "a/x.go") + changes(1, "a/x.go", "top.go") + changes(1, "a/gone.go"),
 	}
 }
 
@@ -110,7 +114,7 @@ func (s *standIn) git(t *testing.T, dir string) gitFunc {
 			requireDir(t, s.root, gitDir)
 			return []byte(strings.Join(s.listed, "\x00") + "\x00"), nil
 		case "log":
-			requireArgs(t, args, "-z", "--no-merges", "--no-renames", "--name-only", "--format="+cmp.Or(s.format, plainFormat), "HEAD")
+			requireArgs(t, args, "-z", "--no-merges", "--no-renames", "--name-only", "--format="+logFormat, "HEAD")
 			return []byte(s.log), nil
 		}
 		t.Errorf("unexpected git %q", args)
@@ -269,7 +273,7 @@ func TestRun_reads_a_path_named_hot_written_with_a_dot(t *testing.T) {
 			repo := newRepo(t)
 			writeFile(t, repo.root, "hot/h.go", "1\n")
 			repo.listed = append(repo.listed, "hot/h.go")
-			repo.log += "\x00\x00\nhot/h.go\x00"
+			repo.log += changes(1, "hot/h.go")
 			var stdout, stderr strings.Builder
 
 			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
@@ -293,7 +297,7 @@ func busyRepo(t *testing.T) *standIn {
 		t.Helper()
 		writeFile(t, root, path, strings.Repeat("\n", lines))
 		repo.listed = append(repo.listed, path)
-		repo.log += strings.Repeat("\x00\x00\n"+path+"\x00", commits)
+		repo.log += changes(commits, path)
 	}
 	add("app/README.md", 5000, 9)
 	add("app/board.go", 100, 8)
@@ -362,7 +366,7 @@ func pairedRepo(t *testing.T) *standIn {
 		writeFile(t, root, left, "1\n")
 		writeFile(t, root, right, "1\n")
 		repo.listed = append(repo.listed, left, right)
-		repo.log += strings.Repeat("\x00\x00\n"+left+"\x00"+right+"\x00", 5)
+		repo.log += changes(5, left, right)
 	}
 	return repo
 }
@@ -449,7 +453,7 @@ func TestRun_reads_a_path_named_pairs_written_with_a_dot_after_the_mode(t *testi
 	repo := newRepo(t)
 	writeFile(t, repo.root, "pairs/p.go", "1\n")
 	repo.listed = append(repo.listed, "pairs/p.go")
-	repo.log += strings.Repeat("\x00\x00\npairs/p.go\x00top.go\x00", 5)
+	repo.log += changes(5, "pairs/p.go", "top.go")
 	var stdout, stderr strings.Builder
 
 	err := run([]string{"pairs", "./pairs"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)

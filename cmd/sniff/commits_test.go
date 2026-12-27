@@ -12,9 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// commitsFormat is the format git log is given in the commits mode.
-const commitsFormat = "%x00%ct %H %h %s"
-
 // The full hashes of the commits, and the short ones git prints for them.
 var (
 	hashA = strings.Repeat("a", 40)
@@ -28,7 +25,7 @@ const (
 	shortC = "ccccccccc"
 )
 
-// logged is one commit as git logs it in the commits mode.
+// logged is one commit as git logs it.
 type logged struct {
 	at      time.Time
 	hash    string
@@ -36,8 +33,7 @@ type logged struct {
 	names   []string
 }
 
-// commitLog is what git log -z --name-only prints for the commits in the
-// commits mode.
+// commitLog is what git log -z --name-only prints for the commits.
 func commitLog(commits []logged) string {
 	var b strings.Builder
 	for _, c := range commits {
@@ -62,14 +58,14 @@ func fillers(n int) []string {
 	return names
 }
 
-// sharingRepo is a repo whose log is that of the commits mode. It holds the
+// sharingRepo is a repo whose log holds the commits. It holds the
 // code files a/x.go, a/other.go, a/sub/s.go, b/y.go, commits/c.go, top.go and
 // 29 in f/, the test file a/x_test.go and the docs file a/notes.md.
 func sharingRepo(t *testing.T, commits ...logged) *standIn {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err, "expected the temp dir to resolve")
-	repo := &standIn{root: root, format: commitsFormat, log: commitLog(commits)}
+	repo := &standIn{root: root, log: commitLog(commits)}
 	repo.listed = append([]string{
 		"a/x.go", "a/other.go", "a/sub/s.go", "a/x_test.go", "a/notes.md", "b/y.go", "commits/c.go", "top.go",
 	}, fillers(29)...)
@@ -374,7 +370,6 @@ func TestRun_returns_a_write_error_of_the_shared_commits(t *testing.T) {
 
 func TestRun_reads_a_path_named_commits_written_with_a_dot(t *testing.T) {
 	repo := sharingRepo(t)
-	repo.format = plainFormat
 	var stdout, stderr strings.Builder
 
 	err := run([]string{"./commits"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)

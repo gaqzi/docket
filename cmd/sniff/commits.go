@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// commitFormat is what starts each commit in the log of the commits mode: the
-// committer's unix time, the full hash, the short hash and the subject.
+// commitFormat is what starts each commit in the log: the committer's unix
+// time, the full hash, the short hash and the subject.
 const commitFormat = "%x00%ct %H %h %s"
 
 // commit is one commit and the names it touched.
@@ -38,11 +38,7 @@ func writeShared(w io.Writer, git gitFunc, root, dir string, paths []string) err
 			return err
 		}
 	}
-	log, err := readLog(git, root, commitFormat)
-	if err != nil {
-		return err
-	}
-	commits, err := parseCommits(log)
+	commits, err := readCommits(git, root)
 	if err != nil {
 		return err
 	}
@@ -108,6 +104,15 @@ func parseCommits(log [][]string) ([]commit, error) {
 		})
 	}
 	return commits, nil
+}
+
+// touchedNames returns the names each commit touched.
+func touchedNames(commits []commit) [][]string {
+	names := make([][]string, len(commits))
+	for i, c := range commits {
+		names[i] = c.names
+	}
+	return names
 }
 
 // sharedCommits returns the commits that link both a and b, each a code file

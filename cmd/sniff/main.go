@@ -149,7 +149,7 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
-	return writeResults(stdout, asked.mode, files, commits, named)
+	return writeResults(stdout, asked.mode, files, touchedNames(commits), named)
 }
 
 // writeResults writes the parts the mode asks for: with none, the tree, the

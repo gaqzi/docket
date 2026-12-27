@@ -672,7 +672,7 @@ threads =
 
 onPage : String -> Bool -> Main.Model
 onPage screen touch =
-    Main.init { flags | view = screen, touch = touch }
+    Main.init { flags | page = "page-1", view = screen, touch = touch }
         |> Tuple.first
 
 

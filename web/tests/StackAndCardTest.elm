@@ -13,7 +13,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
-import TestPage exposing (apply, update, viewing)
+import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece, dataState, openAttribute)
 import ThreadsFixtures exposing (answeredC1, appliedTo, boardAt, cardNamed, changed, decodedFrom, keycapOf, loaded, planning, runningLoaded, sentC1, session, sessionIn, shownThen, startBoardOf, threeCards, viewAfter, viewingSessions, withBoard)
 
@@ -494,7 +494,7 @@ suite =
                         ]
         , test "the threads of an ended session stay on Threads" <|
             \_ ->
-                TestPage.fresh
+                (Main.init { flags | view = "board" } |> Tuple.first)
                     |> update (runningLoaded [ planning ])
                     |> update (runningLoaded [])
                     |> viewing

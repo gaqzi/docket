@@ -378,7 +378,7 @@ flagsKeeping report view kept =
         start =
             TestPage.connection
     in
-    { flags | report = report, view = view, connection = { start | kept = kept, at = at -60000 } }
+    { flags | page = "page-1", report = report, view = view, connection = { start | kept = kept, at = at -60000 } }
 
 
 {-| A board's page with this id, started when these loads were kept.

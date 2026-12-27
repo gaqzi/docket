@@ -12,7 +12,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (containing, exactText, text)
-import TestPage exposing (apply, update, viewing)
+import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
 
 
@@ -419,7 +419,7 @@ linking =
 
 withBoard : Main.Model
 withBoard =
-    update (TestPage.boardLoaded linking) TestPage.fresh
+    update (TestPage.boardLoaded linking) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
 opened : Main.Model

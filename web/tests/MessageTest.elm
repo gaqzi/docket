@@ -671,7 +671,7 @@ focusAndTyping model =
 
 onWork : Bool -> Main.Model
 onWork touch =
-    Main.init { flags | view = "work", touch = touch }
+    Main.init { flags | page = "page-1", view = "work", touch = touch }
         |> Tuple.first
 
 

@@ -17,7 +17,7 @@ onWork =
 
 withBoard : Main.Model
 withBoard =
-    update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ card ] ] }) TestPage.fresh
+    update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ card ] ] }) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
 {-| The model after a changes reply at seq 4 holding these sessions.
@@ -73,7 +73,7 @@ workUnit unitId =
 
 viewingSessions : List Board.Session -> Query.Single Main.Msg
 viewingSessions sessions =
-    update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
+    update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) (Main.init { flags | view = "board" } |> Tuple.first)
         |> viewing
 
 

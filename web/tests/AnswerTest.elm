@@ -123,11 +123,11 @@ suite =
                     |> Expect.equal []
         , test "pressing an option makes the answer request with the page id the page started with" <|
             \_ ->
-                Main.requestsFor TestPage.fresh (Main.AnswerPressed "c1" "9090")
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Main.AnswerPressed "c1" "9090")
                     |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "9090" ]
         , test "pressing later makes the later request with the page id" <|
             \_ ->
-                Main.requestsFor TestPage.fresh (Main.LaterPressed "c2")
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Main.LaterPressed "c2")
                     |> Expect.equal [ Api.laterRequest "page-1" "page-1:1" "c2" ]
         , test "pressing Send makes the send request with the page id" <|
             \_ ->
@@ -138,7 +138,7 @@ suite =
 
                     withAnswer : Main.Model
                     withAnswer =
-                        update (TestPage.boardLoaded answeredBoard) TestPage.fresh
+                        update (TestPage.boardLoaded answeredBoard) (Main.init { flags | page = "page-1" } |> Tuple.first)
                 in
                 Main.requestsFor withAnswer (Main.SendPressed "s1")
                     |> Expect.equal [ Api.sendRequest "page-1" "page-1:1" "s1" ]
@@ -292,17 +292,17 @@ suite =
                   , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Port 8080" ], c1 = Just "Both", focused = Just "c2" }
                   }
                 , { name = "on a computer, Enter answers the card"
-                  , page = TestPage.fresh
+                  , page = Main.init { flags | page = "page-1", touch = False } |> Tuple.first
                   , gestures = [ Focuses "c1", Types "c1" "Both", Enters "c1" False ]
                   , want = answers "c1" "Both" (Just "c2")
                   }
                 , { name = "on a computer, Enter with Shift held makes a new line"
-                  , page = TestPage.fresh
+                  , page = Main.init { flags | page = "page-1", touch = False } |> Tuple.first
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Enters "c1" True ]
                   , want = holds "Both\n"
                   }
                 , { name = "on a computer, Shift pressed and let go before Enter answers the card"
-                  , page = TestPage.fresh
+                  , page = Main.init { flags | page = "page-1", touch = False } |> Tuple.first
                   , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Enters "c1" False ]
                   , want = answers "c1" "Both" (Just "c2")
                   }
@@ -367,7 +367,7 @@ suite =
                                     |> .touch
                                     |> Expect.equal row.here
                     )
-                    [ { name = "a phone restoring a computer's page is still a phone", here = True, saved = Just TestPage.fresh }
+                    [ { name = "a phone restoring a computer's page is still a phone", here = True, saved = Just (Main.init { flags | touch = False } |> Tuple.first) }
                     , { name = "a computer restoring a phone's page is still a computer", here = False, saved = Just TestPage.phone }
                     , { name = "a phone opening a report with no saved page is still a phone", here = True, saved = Nothing }
                     ]

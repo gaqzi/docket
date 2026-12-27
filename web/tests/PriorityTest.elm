@@ -892,7 +892,7 @@ ready listed_ =
 -}
 backlogPage : List ( String, List Listed ) -> Main.Model
 backlogPage projects =
-    Main.init { flags | view = "backlog" }
+    Main.init { flags | page = "page-1", view = "backlog" }
         |> Tuple.first
         |> apply [ read 1 projects ]
 

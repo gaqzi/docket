@@ -180,7 +180,7 @@ askingTitles =
                 let
                     restoring : Main.Model
                     restoring =
-                        Main.init { flags | report = Just "r1" } |> Tuple.first
+                        Main.init { flags | page = "page-1", report = Just "r1" } |> Tuple.first
 
                     saved : Maybe Main.Model
                     saved =

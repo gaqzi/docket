@@ -535,7 +535,7 @@ theStore =
                                 |> List.map (Encode.encode 0)
                                 |> Expect.equal expected
                 )
-                [ ( "the board", flags, [ """{"list":true}""" ] )
+                [ ( "the board", { flags | view = "board" }, [ """{"list":true}""" ] )
                 , ( "the backlog", { flags | view = "backlog" }, [ """{"list":true}""" ] )
                 , ( "a restored report", { flags | report = Just "r1" }, [] )
                 , ( "the style guide", { flags | view = "style-guide" }, [] )
@@ -723,12 +723,12 @@ thePageCommit =
     describe "the commit of the page a report is filed from"
         [ test "is stored as commit in the whole and the by-reference form of the page" <|
             \_ ->
-                apply (boxWith "cards jump" []) TestPage.fresh
+                apply (boxWith "cards jump" []) (Main.init { flags | pageCommit = "abc123" } |> Tuple.first)
                     |> commitsStored
                     |> Expect.equal (Ok [ "abc123", "abc123" ])
         , test "is sent unchanged when a page served at a later commit sends the kept report" <|
             \_ ->
-                apply (boxWith "cards jump" []) TestPage.fresh
+                apply (boxWith "cards jump" []) (Main.init { flags | pageCommit = "abc123" } |> Tuple.first)
                     |> storedPages
                     |> Result.map
                         (\( page, refPage ) ->
@@ -780,7 +780,7 @@ thePageCommit =
                     |> Expect.equal (Ok [ "def456", "def456" ])
         , test "is not part of the model a report carries" <|
             \_ ->
-                Main.encodeModel TestPage.fresh
+                Main.encodeModel (Main.init { flags | pageCommit = "abc123" } |> Tuple.first)
                     |> Encode.encode 0
                     |> String.contains "abc123"
                     |> Expect.equal False

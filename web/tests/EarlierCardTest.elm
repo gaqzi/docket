@@ -12,7 +12,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, id, tag)
-import TestPage exposing (apply, update, viewing)
+import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart)
 import ThreadsFixtures exposing (boardAt, changed, decodedFrom, session)
 
@@ -139,7 +139,7 @@ followerCard cardId =
 -}
 followed : Main.Model
 followed =
-    update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) TestPage.fresh
+    update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
 earlierCard : Board.Card

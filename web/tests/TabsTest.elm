@@ -763,7 +763,7 @@ toBacklog =
 
 opened : String -> Main.Model
 opened view =
-    Main.init { flags | view = view } |> Tuple.first
+    Main.init { flags | page = "page-1", view = view } |> Tuple.first
 
 
 onBacklog : Main.Model

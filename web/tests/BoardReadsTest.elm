@@ -11,7 +11,7 @@ import Main
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, id, tag, text)
-import TestPage exposing (apply, update, viewing)
+import TestPage exposing (apply, flags, update, viewing)
 import ThreadsFixtures exposing (changed, loaded, session, sessionIn, typed, unit, withBoard)
 
 
@@ -79,7 +79,7 @@ suite =
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
                         , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
-                        TestPage.fresh
+                        (Main.init { flags | page = "page-1" } |> Tuple.first)
             , test "once a board loaded with a tag, Started, Tick and a change's reply all send it" <|
                 \_ ->
                     Expect.all
@@ -95,7 +95,7 @@ suite =
                         |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"t2\"") ]
             , test "a board loaded without a tag clears it" <|
                 \_ ->
-                    update (TestPage.boardLoaded { emptyBoard | seq = 2 }) withTaggedBoard
+                    update (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | seq = 2 })) withTaggedBoard
                         |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 2 Nothing ]
             , test "a failed board request leaves the board and its tag as they were" <|
@@ -191,11 +191,11 @@ suite =
                     |> Expect.equal ( Nothing, Nothing, Dict.fromList [ ( "c2", "another answer" ) ] )
         , test "a poll tick makes the board request with the page id" <|
             \_ ->
-                Main.requestsFor TestPage.fresh Main.Tick
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) Main.Tick
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
-                Main.requestsFor TestPage.fresh Main.Started
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) Main.Started
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
         ]
 
@@ -211,7 +211,7 @@ requestsOnLanded before =
 
 withTaggedBoard : Main.Model
 withTaggedBoard =
-    update (TestPage.boardLoadedWith (Just "\"t1\"") (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) TestPage.fresh
+    update (TestPage.boardLoadedWith (Just "\"t1\"") (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
 twoSessionsBoard : Board.Board

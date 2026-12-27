@@ -33,7 +33,7 @@ suite =
                         ]
         , test "the board screen's document title is the title made from its board" <|
             \_ ->
-                update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] }) TestPage.fresh
+                update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] }) (Main.init { flags | view = "board" } |> Tuple.first)
                     |> Main.document
                     |> .title
                     |> Expect.equal "(2) docket"

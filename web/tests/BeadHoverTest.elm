@@ -12,7 +12,7 @@ import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, style)
-import TestPage exposing (update, viewing)
+import TestPage exposing (flags, update, viewing)
 import TestQuery exposing (dataPiece, dataState)
 
 
@@ -313,7 +313,7 @@ linking =
 
 withBoard : Main.Model
 withBoard =
-    update (TestPage.boardLoaded linking) TestPage.fresh
+    update (TestPage.boardLoaded linking) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
 shopBead : Bead

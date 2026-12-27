@@ -590,19 +590,19 @@ suite =
             , test "changes whose etag is not a quoted 16 hex digit tag carry no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } changesJson)
-                        |> Expect.equal (TestPage.boardChanged changes)
+                        |> Expect.equal (TestPage.boardChangedWith Nothing changes)
             , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
-                        |> Expect.equal (TestPage.boardLoaded { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] })
+                        |> Expect.equal (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters with a newline inside the quotes carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
-                        |> Expect.equal (TestPage.boardLoaded { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] })
+                        |> Expect.equal (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters of upper case hex carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
-                        |> Expect.equal (TestPage.boardLoaded { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] })
+                        |> Expect.equal (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             ]
         , describe "restoring page"
             [ test "starting requests only the report fetch" <|
@@ -970,7 +970,7 @@ savedBacklogTab =
 
 restoring : Main.Model
 restoring =
-    Main.init { flags | report = Just "r1" } |> Tuple.first
+    Main.init { flags | page = "page-1", report = Just "r1" } |> Tuple.first
 
 
 withTypedAndDetail : Main.Model

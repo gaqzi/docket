@@ -1507,7 +1507,7 @@ savedModel msgs base =
 
 restoring : Main.Report -> Main.Model
 restoring report =
-    Main.init { flags | report = Just "r1" }
+    Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
 

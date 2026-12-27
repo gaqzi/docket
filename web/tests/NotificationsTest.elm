@@ -325,7 +325,7 @@ reloadAfter msg model =
 -}
 restored : Main.Model -> Main.Model
 restored saved =
-    Main.init { flags | report = Just "r1" }
+    Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
 

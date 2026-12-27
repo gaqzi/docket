@@ -385,7 +385,7 @@ referenceForm =
                     |> expectSame
         , test "is the whole form when no board has an ETag" <|
             \_ ->
-                forms (freshAfter [ TestPage.boardLoaded loadedBoard, Main.ReportOpened, Main.ReportTyped "see c2" ])
+                forms (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard), Main.ReportOpened, Main.ReportTyped "see c2" ])
                     |> Result.map (\f -> ( f.reference, f.whole ))
                     |> expectSame
         , test "leaves no boardTag in the whole form" <|
@@ -455,7 +455,7 @@ restoredRow row =
 -}
 modelReport : Result String Main.Report
 modelReport =
-    TestPage.filedPage { x = 0, y = 0 } (freshAfter [ TestPage.boardLoaded loadedBoard ])
+    TestPage.filedPage { x = 0, y = 0 } (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard) ])
         |> Decode.decodeValue Main.reportDecoder
         |> Result.mapError Decode.errorToString
 

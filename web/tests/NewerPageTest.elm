@@ -51,7 +51,7 @@ suite =
                 (\( name, msgs, bars ) ->
                     test name <|
                         \_ ->
-                            apply msgs TestPage.fresh
+                            apply msgs (Main.init { flags | pageBuild = "build-1" } |> Tuple.first)
                                 |> viewing
                                 |> Query.findAll [ reloadPiece ]
                                 |> Query.count (Expect.equal bars)
@@ -126,7 +126,7 @@ suite =
             \_ ->
                 case Decode.decodeValue Main.modelDecoder (Main.encodeModel offering) of
                     Ok saved ->
-                        Main.init { flags | page = "page-2", report = Just "r1" }
+                        Main.init { flags | page = "page-2", pageBuild = "build-1", report = Just "r1" }
                             |> Tuple.first
                             |> apply
                                 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved })

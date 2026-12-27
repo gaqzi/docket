@@ -6,9 +6,9 @@ import Expect
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
-import Piece
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
+import StackView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -565,7 +565,7 @@ cardAt shown change =
 stackWith : RichText.Doc -> Query.Single Msg
 stackWith briefing =
     let
-        base : Piece.StackConfig Msg
+        base : StackView.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
 
@@ -573,7 +573,7 @@ stackWith briefing =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.stack
+    StackView.stack
         { base
             | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ) ]
             , total = 1

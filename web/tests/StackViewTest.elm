@@ -6,9 +6,9 @@ import Fixtures exposing (emptyBoard)
 import Html
 import Html.Attributes
 import Main
-import Piece exposing (Activity(..))
 import RichText
 import RichView
+import StackView exposing (Activity(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -300,7 +300,7 @@ sendSuite =
                 (\{ name, answered, sending, label } ->
                     test name <|
                         \_ ->
-                            Piece.send { answered = answered, sending = Just sending, refused = Nothing, onSend = SentMsg }
+                            StackView.send { answered = answered, sending = Just sending, refused = Nothing, onSend = SentMsg }
                                 |> Query.fromHtml
                                 |> Expect.all
                                     [ Query.has [ attribute (Html.Attributes.attribute "data-state" "sending") ]
@@ -316,7 +316,7 @@ sendSuite =
             )
         , test "a refusal is one line below the button, which stays enabled" <|
             \_ ->
-                Piece.send { answered = 1, sending = Nothing, refused = Just "nothing to send", onSend = SentMsg }
+                StackView.send { answered = 1, sending = Nothing, refused = Just "nothing to send", onSend = SentMsg }
                     |> Query.fromHtml
                     |> Query.children []
                     |> Expect.all
@@ -447,7 +447,7 @@ messageOf doc =
 stackWaiting : Maybe Board.Waiting -> Query.Single Msg
 stackWaiting waiting =
     let
-        base : Piece.StackConfig Msg
+        base : StackView.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
 
@@ -455,7 +455,7 @@ stackWaiting waiting =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.stack
+    StackView.stack
         { base
             | links =
                 { links
@@ -488,24 +488,24 @@ stackOfThreeWith status =
 
 lanesIn : Query.Single Msg
 lanesIn =
-    Piece.lanes [ ( "one", Html.p [] [ Html.text "lane one" ] ), ( "two", Html.p [] [ Html.text "lane two" ] ) ]
+    StackView.lanes [ ( "one", Html.p [] [ Html.text "lane one" ] ), ( "two", Html.p [] [ Html.text "lane two" ] ) ]
         |> Query.fromHtml
 
 
 sendWith : Int -> Query.Single Msg
 sendWith answered =
-    Piece.send { answered = answered, sending = Nothing, refused = Nothing, onSend = SentMsg }
+    StackView.send { answered = answered, sending = Nothing, refused = Nothing, onSend = SentMsg }
         |> Query.fromHtml
 
 
 stackIn : Activity -> String -> String -> Int -> Query.Single Msg
 stackIn activity name briefing answered =
     let
-        base : Piece.StackConfig Msg
+        base : StackView.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
     in
-    Piece.stack
+    StackView.stack
         { base
             | session = "session-a"
             , activity = activity
@@ -530,11 +530,11 @@ stackIn activity name briefing answered =
 stackOfTwoSources : Query.Single Msg
 stackOfTwoSources =
     let
-        base : Piece.StackConfig Msg
+        base : StackView.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
     in
-    Piece.stack
+    StackView.stack
         { base
             | sources =
                 [ ( "two", Just { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] } )
@@ -547,7 +547,7 @@ stackOfTwoSources =
 
 boardIn : Query.Single Msg
 boardIn =
-    Piece.board
+    StackView.board
         { project = "docket"
         , stacks = [ ( "one", Html.p [] [ Html.text "stack one" ] ), ( "two", Html.p [] [ Html.text "stack two" ] ) ]
         }

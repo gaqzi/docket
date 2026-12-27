@@ -12,6 +12,7 @@ import Panels exposing (BeadContent(..))
 import Piece exposing (BeadTitle(..))
 import RichText
 import RichView
+import StackView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -432,7 +433,7 @@ cardWithPrefixes prefixes change =
 stackWithBriefing : List String -> String -> Query.Single Msg
 stackWithBriefing prefixes briefing =
     let
-        base : Piece.StackConfig Msg
+        base : StackView.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
 
@@ -440,7 +441,7 @@ stackWithBriefing prefixes briefing =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.stack
+    StackView.stack
         { base
             | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ) ]
             , total = 1

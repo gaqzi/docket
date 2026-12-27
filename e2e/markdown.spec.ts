@@ -12,7 +12,7 @@
 // briefing's rest opens on a click, that a link in the line leaves it folded, and
 // that a bead source gets its title from the server, also when a later board is
 // the first to bring the prefix. Its rules are in web/tests/SourceLineTest.elm and
-// PieceSourceTest.elm.
+// StackSourceTest.elm.
 
 import { test, expect, APIRequestContext } from "@playwright/test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

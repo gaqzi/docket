@@ -1,15 +1,15 @@
-module PieceSourceTest exposing (suite)
+module StackSourceTest exposing (suite)
 
-{-| How Piece.stack draws a source's line and the folded rest of its briefing.
+{-| How StackView.stack draws a source's line and the folded rest of its briefing.
 -}
 
 import Expect
 import Html
 import Html.Attributes
 import Json.Encode as Encode
-import Piece
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
 import RichView
+import StackView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -208,7 +208,7 @@ twoLines =
 drawnSource : Source -> Query.Single Msg
 drawnSource source =
     let
-        base : Piece.StackConfig Msg
+        base : StackView.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
 
@@ -216,7 +216,7 @@ drawnSource source =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.stack
+    StackView.stack
         { base
             | sources =
                 [ ( "one"

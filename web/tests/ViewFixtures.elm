@@ -13,8 +13,9 @@ import Html
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Outbox
-import Piece exposing (Activity(..))
+import Piece
 import RichView
+import StackView exposing (Activity(..))
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText)
@@ -49,7 +50,7 @@ cardConfig msg =
     }
 
 
-stackConfig : msg -> Piece.StackConfig msg
+stackConfig : msg -> StackView.StackConfig msg
 stackConfig msg =
     { session = "session-a"
     , activity = Inactive

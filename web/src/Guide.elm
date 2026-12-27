@@ -12,10 +12,11 @@ import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
 import LastMessages
 import Panels
-import Piece exposing (Activity(..))
+import Piece
 import Removing
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
+import StackView exposing (Activity(..))
 import Time
 
 
@@ -36,13 +37,13 @@ view noop =
             ]
         , h3 [] [ text "Send" ]
         , div [ class "samples" ]
-            [ captioned "with answers" (Piece.send { answered = 1, sending = Nothing, refused = Nothing, onSend = noop })
-            , captioned "nothing answered" (Piece.send { answered = 0, sending = Nothing, refused = Nothing, onSend = noop })
+            [ captioned "with answers" (StackView.send { answered = 1, sending = Nothing, refused = Nothing, onSend = noop })
+            , captioned "nothing answered" (StackView.send { answered = 0, sending = Nothing, refused = Nothing, onSend = noop })
             ]
         , h3 [] [ text "Board" ]
         , div [ class "samples-wide" ]
             [ captioned "default"
-                (Piece.board
+                (StackView.board
                     { project = "docket"
                     , stacks = [ ( "a", sampleStack noop Inactive Nothing ), ( "b", sampleStack noop Active Nothing ) ]
                     }
@@ -51,9 +52,9 @@ view noop =
         , h3 [] [ text "Lanes" ]
         , div [ class "samples-wide" ]
             [ captioned "two projects"
-                (Piece.lanes
-                    [ ( "docket", Piece.board { project = "docket", stacks = [ ( "a", sampleStack noop Active Nothing ) ] } )
-                    , ( "shop", Piece.board { project = "shop", stacks = [ ( "a", sampleStack noop Inactive Nothing ) ] } )
+                (StackView.lanes
+                    [ ( "docket", StackView.board { project = "docket", stacks = [ ( "a", sampleStack noop Active Nothing ) ] } )
+                    , ( "shop", StackView.board { project = "shop", stacks = [ ( "a", sampleStack noop Inactive Nothing ) ] } )
                     ]
                 )
             ]
@@ -196,12 +197,12 @@ sampleLongWaiting =
 
 sampleStack : msg -> Activity -> Maybe Board.Waiting -> Html msg
 sampleStack noop activity waiting =
-    Piece.stack (sampleStackConfig noop activity waiting)
+    StackView.stack (sampleStackConfig noop activity waiting)
 
 
 sampleStartedStack : msg -> String -> Bool -> Html msg
 sampleStartedStack noop prompt open =
-    Piece.startedStack { text = prompt, open = open, onToggle = \_ -> noop }
+    StackView.startedStack { text = prompt, open = open, onToggle = \_ -> noop }
         Nothing
         False
         Nothing
@@ -211,7 +212,7 @@ sampleStartedStack noop prompt open =
         (sampleStackConfig noop Inactive Nothing)
 
 
-sampleStackConfig : msg -> Activity -> Maybe Board.Waiting -> Piece.StackConfig msg
+sampleStackConfig : msg -> Activity -> Maybe Board.Waiting -> StackView.StackConfig msg
 sampleStackConfig noop activity waiting =
     { session = "session-a"
     , activity = activity

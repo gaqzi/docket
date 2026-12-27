@@ -52,6 +52,7 @@ import SessionMessages
 import Set exposing (Set)
 import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
 import Slots exposing (inSlots, orEmptyNodes)
+import StackView
 import Start
 import Sync
 import SyncLine
@@ -5124,7 +5125,7 @@ viewScreen model =
 viewBoard : Model -> List (Html Msg)
 viewBoard model =
     if model.restoring == Nothing then
-        [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, entries ) -> ( project, viewProject model ( project, entries ) )) (shownLanes model)))) ]
+        [ StackView.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, entries ) -> ( project, viewProject model ( project, entries ) )) (shownLanes model)))) ]
 
     else
         []
@@ -5910,10 +5911,8 @@ lostThread sent model =
 
 viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg
 viewProject model ( project, entries ) slots =
-    Piece.board
-        { project = fromHome model.board.home project
-        , stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry model)) entries))
-        }
+    StackView.board
+        { project = fromHome model.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry model)) entries)) }
 
 
 viewEntry : Model -> Entry -> List Slots.Slot -> Html Msg
@@ -5966,7 +5965,7 @@ viewSession model session sources slots =
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
 
-        viewGroup : ( Card, List Card ) -> List Slots.Slot -> Piece.Source Msg
+        viewGroup : ( Card, List Card ) -> List Slots.Slot -> StackView.Source Msg
         viewGroup ( first, members ) cardSlots =
             let
                 above : Repeats.Above
@@ -5986,13 +5985,13 @@ viewSession model session sources slots =
     (session.firstPrompt
         |> Maybe.map
             (\prompt ->
-                Piece.startedStack
+                StackView.startedStack
                     (LastMessages.firstPromptOf LastMessagesMsg model.openMessages session.session prompt)
                     session.scheduledFor
                     session.landing
                     session.landNote
             )
-        |> Maybe.withDefault Piece.removableStack
+        |> Maybe.withDefault StackView.removableStack
     )
         (namingOn model { session = session.session, project = "" } (calledNow model session))
         (markOf model session)
@@ -6000,16 +5999,16 @@ viewSession model session sources slots =
         { session = session.session
         , activity =
             if List.any (\c -> model.typing == Just c.id) shown then
-                Piece.ActiveTyping
+                StackView.ActiveTyping
 
             else if List.any (\c -> model.focused == Just c.id) shown then
-                Piece.Active
+                StackView.Active
 
             else if model.focused == Nothing && List.any (\c -> startHere model == Just c.id) shown then
-                Piece.StartingHere
+                StackView.StartingHere
 
             else
-                Piece.Inactive
+                StackView.Inactive
         , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf model first, viewGroup group )) sources)
         , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)
         , total = List.length shown
@@ -6043,12 +6042,12 @@ calledBy model id =
 {-| The mark of a session that was replaced or, failing that, ended. Its
 successor can be followed to when the page draws a stack for it.
 -}
-markOf : Model -> Session -> Maybe (Piece.Mark Msg)
+markOf : Model -> Session -> Maybe (StackView.Mark Msg)
 markOf model session =
     case session.replacedBy of
         Just successor ->
             Just
-                (Piece.ReplacedBy
+                (StackView.ReplacedBy
                     { successor = calledBy model successor
                     , follow =
                         if hasStack model successor then
@@ -6061,7 +6060,7 @@ markOf model session =
 
         Nothing ->
             if session.ended then
-                Just Piece.Ended
+                Just StackView.Ended
 
             else
                 Nothing

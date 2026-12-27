@@ -153,7 +153,7 @@ type server struct {
 	backgroundStderr io.Writer
 	// stopping says the connections are about to be cut.
 	stopping atomic.Bool
-	// reported holds each colonless record line already reported.
+	// reported holds each record line already reported.
 	reported map[[sha256.Size]byte]bool
 	// unreadable holds the folders already reported as ones that cannot be read.
 	unreadable unreadableFolders
@@ -876,27 +876,33 @@ func isProjectDir(path string) bool {
 // reportColonless returns one stderr line for each record line with no colon
 // not reported before, and counts the new ones. The caller holds s.mu.
 func (s *server) reportColonless() []string {
+	reports := s.newLineReports(func(l work.Located) []work.Line { return l.NoColon }, "has no colon")
+	s.scans.ObserveLinesWithoutColon(len(reports))
+	return reports
+}
+
+// newLineReports returns one stderr line, saying complaint, for each record
+// line that linesOf picks and that was not reported before. The caller holds
+// s.mu.
+func (s *server) newLineReports(linesOf func(work.Located) []work.Line, complaint string) []string {
 	var reports []string
-	fresh := 0
 	for _, l := range s.located {
-		for _, line := range l.NoColon {
-			key := colonlessKey(l.Path, line)
+		for _, line := range linesOf(l) {
+			key := lineKey(l.Path, line)
 			if s.reported[key] {
 				continue
 			}
 			s.reported[key] = true
-			fresh++
-			reports = append(reports, fmt.Sprintf("work-status record %s line %d has no colon: %q\n",
-				escapeControl(l.Path), line.Number, line.Text))
+			reports = append(reports, fmt.Sprintf("work-status record %s line %d %s: %q\n",
+				escapeControl(l.Path), line.Number, complaint, line.Text))
 		}
 	}
-	s.scans.ObserveLinesWithoutColon(fresh)
 	return reports
 }
 
-// colonlessKey is a fixed-size identity for a record line: the path's length
-// and the line number frame the fields, so no two lines share a key.
-func colonlessKey(path string, line work.Line) [sha256.Size]byte {
+// lineKey is a fixed-size identity for a record line: the path's length and the
+// line number frame the fields, so no two lines share a key.
+func lineKey(path string, line work.Line) [sha256.Size]byte {
 	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00%d\x00%s", len(path), path, line.Number, line.Text)))
 }
 

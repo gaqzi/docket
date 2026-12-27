@@ -8,6 +8,7 @@ import Fixtures exposing (emptyBoard)
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Panels
 import Removing
@@ -159,7 +160,7 @@ escape =
                                 |> Expect.equal [ True, True, False, True, False ]
                 )
                 [ ( "the priority choices", [ Main.TabOpened "backlog", Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
-                , ( "the key list", [ Main.KeyListToggled ], .keyList )
+                , ( "the key list", [ Main.KeyListMsg KeyList.KeyListToggled ], .keyList )
                 , ( "a bead's panel", [ Main.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
                 , ( "the start form", [ Main.StartFormMsg StartForm.StartOpened ], .start >> .form >> .shown )
                 , ( "the report box", [ Main.ReporterMsg Reporter.ReportOpened ], .reporter >> .reporter >> (/=) Nothing )

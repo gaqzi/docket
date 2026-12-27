@@ -28,6 +28,7 @@ import Html.Lazy
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import KeyList
 import Keys
 import LastMessages
 import LostThread
@@ -86,7 +87,7 @@ type alias Model =
     , panels : Panels.State
     , beadTitles : BeadTitles.State
     , openMessages : LastMessages.State -- a session and the part of its open message
-    , keyList : Bool
+    , keyList : KeyList.State
     , sync : Sync.Queue
     , marks : Dict String Marks.Mark
     , priorities : Priorities.Queue
@@ -143,8 +144,7 @@ type Msg
     | ReportLoaded (Result String Report)
     | PanelsMsg Panels.Msg
     | BeadTitlesMsg BeadTitles.Msg
-    | KeyListToggled
-    | KeyListClosed
+    | KeyListMsg KeyList.Msg
     | EscapePressed
     | LostThreadMsg LostThread.Msg
     | PressMsg Press.Msg
@@ -305,7 +305,7 @@ pageKeyDecoder model =
                         Keys.outsideFields |> Decode.map (\() -> ReporterMsg Reporter.ReportOpened)
 
                     Just Keys.ToggleKeyList ->
-                        Keys.keyedOnce |> Decode.map (\() -> KeyListToggled)
+                        Keys.keyedOnce |> Decode.map (\() -> KeyListMsg KeyList.KeyListToggled)
 
                     Just Keys.Close ->
                         if model.threads.typing /= Nothing && model.reporter.reporter == Nothing then
@@ -374,7 +374,7 @@ init flags =
             , panels = Panels.initial
             , beadTitles = BeadTitles.initial
             , openMessages = LastMessages.initial
-            , keyList = False
+            , keyList = KeyList.initial
             , sync = SavedQueue.fromStorage (storedAtStart flags)
             , marks = Dict.empty
             , priorities = initialPriorities flags
@@ -918,6 +918,17 @@ lastMessagesStep lastMessagesMsg model =
     ( { model | openMessages = openMessages }, List.map (Effect.map LastMessagesMsg) effects )
 
 
+{-| Hands the key list its message.
+-}
+keyListStep : KeyList.Msg -> Model -> ( Model, List (Effect Msg) )
+keyListStep keyListMsg model =
+    let
+        ( keyList, effects ) =
+            KeyList.update keyListMsg model.keyList
+    in
+    ( { model | keyList = keyList }, List.map (Effect.map KeyListMsg) effects )
+
+
 {-| Hands the dialog of a lost thread its message.
 -}
 lostThreadStep : LostThread.Msg -> Model -> ( Model, List (Effect Msg) )
@@ -1080,11 +1091,8 @@ reportStep model msg =
         BeadTitlesMsg beadTitlesMsg ->
             BeadTitles.reportStep beadTitlesMsg
 
-        KeyListToggled ->
-            ReportStep.Listed "KeyListToggled"
-
-        KeyListClosed ->
-            ReportStep.Listed "KeyListClosed"
+        KeyListMsg keyListMsg ->
+            KeyList.reportStep keyListMsg
 
         EscapePressed ->
             ReportStep.Listed "EscapePressed"
@@ -1367,11 +1375,8 @@ step msg model =
         LastMessagesMsg lastMessagesMsg ->
             lastMessagesStep lastMessagesMsg model
 
-        KeyListToggled ->
-            ( { model | keyList = not model.keyList }, [] )
-
-        KeyListClosed ->
-            ( { model | keyList = False }, [] )
+        KeyListMsg keyListMsg ->
+            keyListStep keyListMsg model
 
         LostThreadMsg lostThreadMsg ->
             lostThreadStep lostThreadMsg model
@@ -1956,7 +1961,7 @@ encodeModelWithBoard board model =
             :: board
             ++ Threads.encode model.threads
             ++ Panels.encode model.panels
-            ++ [ ( "keyList", Encode.bool model.keyList ) ]
+            ++ KeyList.encode model.keyList
             ++ Reporter.encodeReports model.reporter
             ++ Press.encodePressed model.pressed
             ++ WorkTab.encode (workContext model) model.workTab
@@ -2090,7 +2095,7 @@ modelDecoder =
         |> andMap Threads.decoder
         |> andMap WorkTab.decoder
         |> andMap Panels.decoder
-        |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
+        |> andMap KeyList.decoder
         |> andMap BeadTitles.decoder
         |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
         |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
@@ -2851,11 +2856,7 @@ viewReporter model =
         [ Reporter.viewUnsent ReporterMsg model.reporter
         , Maybe.map Piece.notice model.notice |> Maybe.withDefault (text "")
         , Reporter.viewReportBox ReporterMsg (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift Reporter.reportBoxKey) model.reporter
-        , if model.keyList then
-            viewKeyList model.screen
-
-          else
-            text ""
+        , KeyList.viewKeyList KeyListMsg model.screen model.keyList
         , if model.newerPage then
             Piece.reloadBar { onReload = ReloadPressed }
 
@@ -2872,17 +2873,6 @@ viewReporter model =
             { board = model.board, connection = model.connection, backlog = model.backlogTab.backlog }
             model.reporter
         ]
-
-
-{-| The list of the keys that work on the screen.
--}
-viewKeyList : String -> Html Msg
-viewKeyList screen =
-    if screen /= "board" then
-        Piece.threadlessKeyList { onClose = KeyListClosed, beads = screen == "backlog" }
-
-    else
-        Piece.keyList { onClose = KeyListClosed }
 
 
 viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg

@@ -11,6 +11,7 @@ import Fixtures
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Panels
 import Reporter
@@ -186,7 +187,7 @@ theForm =
             )
         , test "with the key list open over the form, Esc closes the list and leaves the form with its text, and only the next Esc hides the form" <|
             \_ ->
-                apply [ Main.KeyListToggled ] filled
+                apply [ Main.KeyListMsg KeyList.KeyListToggled ] filled
                     |> Expect.all
                         [ apply [ Main.EscapePressed ]
                             >> Expect.all

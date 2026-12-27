@@ -4,6 +4,7 @@ import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail)
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Panels
 import Reporter
@@ -169,50 +170,50 @@ suite =
             , test "KeyListToggled opens the list, and a second one closes it" <|
                 \_ ->
                     Expect.all
-                        [ \m -> keyListOf (update Main.KeyListToggled m) |> Expect.equal (Ok True)
-                        , \m -> keyListOf (apply [ Main.KeyListToggled, Main.KeyListToggled ] m) |> Expect.equal (Ok False)
+                        [ \m -> keyListOf (update (Main.KeyListMsg KeyList.KeyListToggled) m) |> Expect.equal (Ok True)
+                        , \m -> keyListOf (apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListToggled ] m) |> Expect.equal (Ok False)
                         ]
                         TestPage.fresh
             , test "KeyListClosed closes an open list and leaves a closed one closed" <|
                 \_ ->
                     Expect.all
-                        [ \m -> keyListOf (apply [ Main.KeyListToggled, Main.KeyListClosed ] m) |> Expect.equal (Ok False)
-                        , \m -> keyListOf (apply [ Main.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        [ \m -> keyListOf (apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        , \m -> keyListOf (apply [ Main.KeyListMsg KeyList.KeyListClosed ] m) |> Expect.equal (Ok False)
                         ]
                         TestPage.fresh
             , test "an open list draws the key-list piece" <|
                 \_ ->
-                    viewAfter [ Main.KeyListToggled ]
+                    viewAfter [ Main.KeyListMsg KeyList.KeyListToggled ]
                         |> Query.has [ dataPiece "key-list" ]
             , test "the Close button of the list produces KeyListClosed" <|
                 \_ ->
-                    viewAfter [ Main.KeyListToggled ]
+                    viewAfter [ Main.KeyListMsg KeyList.KeyListToggled ]
                         |> Query.find [ dataPiece "key-list" ]
                         |> Query.find [ dataPart "close" ]
                         |> Event.simulate Event.click
-                        |> Event.expect Main.KeyListClosed
+                        |> Event.expect (Main.KeyListMsg KeyList.KeyListClosed)
             , test "an open list stays open when the card keys act" <|
                 \_ ->
-                    appliedTo [ Main.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.CardMoved "c1") ]
+                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.CardMoved "c1") ]
                         |> keyListOf
                         |> Expect.equal (Ok True)
             , test "an open list is encoded as keyList true and a closed one as false" <|
                 \_ ->
                     Expect.all
-                        [ \_ -> keyListOf (appliedTo [ Main.KeyListToggled ]) |> Expect.equal (Ok True)
+                        [ \_ -> keyListOf (appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ]) |> Expect.equal (Ok True)
                         , \_ -> keyListOf withBoard |> Expect.equal (Ok False)
                         ]
                         ()
             , test "encodeModel and modelDecoder bring back an open list" <|
                 \_ ->
-                    appliedTo [ Main.KeyListToggled ]
+                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ]
                         |> Main.encodeModel
                         |> Decode.decodeValue Main.modelDecoder
                         |> Result.map keyListOf
                         |> Expect.equal (Ok (Ok True))
             , test "a page saved without keyList decodes to a closed list" <|
                 \_ ->
-                    Main.encodeModel (appliedTo [ Main.KeyListToggled ])
+                    Main.encodeModel (appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ])
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map (List.filter (\( name, _ ) -> name /= "keyList") >> Encode.object)
                         |> Result.withDefault Encode.null
@@ -221,7 +222,7 @@ suite =
                         |> Expect.equal (Ok (Ok False))
             , test "update records KeyListToggled and KeyListClosed in order" <|
                 \_ ->
-                    apply [ Main.KeyListToggled, Main.KeyListClosed ] TestPage.fresh
+                    apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListClosed ] TestPage.fresh
                         |> Main.messages
                         |> Expect.equal [ "KeyListToggled", "KeyListClosed" ]
             , describe "one Escape closes one thing: the key list, then the bead, then the report box"
@@ -238,15 +239,15 @@ suite =
                       , left = { keyList = False, bead = False, report = Just "The total is off by one", file = False }
                       }
                     , { name = "with the key list, a bead and the report box open, the key list closes"
-                      , open = reportTyped ++ [ beadOpened, Main.KeyListToggled ]
+                      , open = reportTyped ++ [ beadOpened, Main.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = True, report = Just "The total is off by one", file = False }
                       }
                     , { name = "with the key list and the report box open, the key list closes"
-                      , open = reportTyped ++ [ Main.KeyListToggled ]
+                      , open = reportTyped ++ [ Main.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = False, report = Just "The total is off by one", file = False }
                       }
                     , { name = "with the key list and a bead open, the key list closes"
-                      , open = [ beadOpened, Main.KeyListToggled ]
+                      , open = [ beadOpened, Main.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = True, report = Nothing, file = False }
                       }
                     , { name = "with a bead alone open, the bead closes"
@@ -258,7 +259,7 @@ suite =
                       , left = { keyList = False, bead = False, report = Nothing, file = False }
                       }
                     , { name = "with the key list and a file panel open, the key list closes"
-                      , open = [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), Main.KeyListToggled ]
+                      , open = [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), Main.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = False, report = Nothing, file = True }
                       }
                     ]

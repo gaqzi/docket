@@ -1,10 +1,10 @@
-module Piece exposing (Notifying(..), bar, keyList, keysHint, masthead, notice, notifyingMasthead, reloadBar, syncLine, tabs, threadlessKeyList)
+module Piece exposing (Notifying(..), bar, masthead, notice, notifyingMasthead, reloadBar, syncLine, tabs)
 
-import Controls exposing (keycap, keycapOf, plainClick)
-import Html exposing (Html, a, br, button, div, h1, h3, nav, p, span, text)
+import Controls exposing (plainClick)
+import Html exposing (Html, a, br, button, div, h1, nav, p, text)
 import Html.Attributes exposing (attribute, class, href, id)
 import Html.Events exposing (onClick, preventDefaultOn)
-import Keys
+import KeyList
 import Reporter
 
 
@@ -178,99 +178,6 @@ namesLength characters =
         "short"
 
 
-{-| The hint beside the Report button that names the key which shows the key list.
--}
-keysHint : Html msg
-keysHint =
-    span [ attribute "data-part" "keys-hint", class "hint" ]
-        (keycapOf Keys.ToggleKeyList ++ [ text (meaningOf Keys.ToggleKeyList) ])
-
-
-meaningOf : Keys.Action -> String
-meaningOf action =
-    Keys.table
-        |> List.filter (\row -> Keys.keyOf action == List.head row.keys)
-        |> List.head
-        |> Maybe.map .meaning
-        |> Maybe.withDefault ""
-
-
-{-| The panel that lists every key the page takes, the page's keys then a card's,
-with a Close button.
--}
-keyList : { onClose : msg } -> Html msg
-keyList config =
-    keyPanel config.onClose
-        [ keyGroup "On the page" (rowsIn Keys.Page)
-        , keyGroup "On a thread" (rowsIn Keys.Card)
-        ]
-
-
-{-| The key list of a tab that shows no thread: only the report, key
-list and close keys work there, and a bead's keys where beads are listed.
--}
-threadlessKeyList : { onClose : msg, beads : Bool } -> Html msg
-threadlessKeyList config =
-    let
-        works : Keys.Row -> Bool
-        works row =
-            List.member (row.action 0) [ Keys.OpenReport, Keys.ToggleKeyList, Keys.Close ]
-    in
-    keyPanel config.onClose
-        (keyGroup "On the page" (List.filter works (rowsIn Keys.Page))
-            :: (if config.beads then
-                    [ keyGroup "On a bead" (rowsIn Keys.Bead) ]
-
-                else
-                    []
-               )
-        )
-
-
-keyPanel : msg -> List (Html msg) -> Html msg
-keyPanel onClose groups =
-    div
-        [ class "key-list"
-        , attribute "data-piece" "key-list"
-        , attribute "data-state" "default"
-        ]
-        (div [ class "key-list-head" ] [ button [ attribute "data-part" "close", onClick onClose ] [ text "Close" ] ]
-            :: groups
-        )
-
-
-rowsIn : Keys.Scope -> List Keys.Row
-rowsIn scope =
-    List.filter (\row -> row.scope == scope) Keys.table
-
-
-keyGroup : String -> List Keys.Row -> Html msg
-keyGroup heading rows =
-    div [ attribute "data-part" "group" ]
-        (h3 [] [ text heading ] :: List.map keyRow rows)
-
-
-keyRow : Keys.Row -> Html msg
-keyRow row =
-    div [ attribute "data-part" "row" ]
-        (keyRowCaps row ++ [ text (" " ++ row.meaning) ])
-
-
-keyRowCaps : Keys.Row -> List (Html msg)
-keyRowCaps row =
-    case ( row.shown, row.keys ) of
-        ( Keys.Range, first :: rest ) ->
-            [ keycap first
-            , text "to"
-            , keycap (List.foldl (\key _ -> key) first rest)
-            ]
-
-        _ ->
-            row.keys
-                |> List.map keycap
-                |> List.intersperse (text ", ")
-
-
 {-| The bar fixed at the top of the window: the page's heading, the tabs, the
 keys hint when asked for, the start button, the Report button and the Reports
 button.
@@ -281,7 +188,7 @@ bar config =
         [ h1 [] [ text "Docket" ]
         , config.tabs
         , if config.hint then
-            keysHint
+            KeyList.keysHint
 
           else
             text ""

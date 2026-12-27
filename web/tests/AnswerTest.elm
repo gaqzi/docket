@@ -10,6 +10,7 @@ import HeldShift
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import RichText
 import Set
@@ -209,7 +210,7 @@ suite =
         , describe "key rules no browser test runs"
             [ test "with the key list open, typing and leaving the field leaves the list open and the card focused" <|
                 \_ ->
-                    appliedTo [ Main.KeyListToggled, Main.ThreadsMsg (Threads.TypeKeyed "c1"), Main.ThreadsMsg (Threads.TypingLeft "c1") ]
+                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled, Main.ThreadsMsg (Threads.TypeKeyed "c1"), Main.ThreadsMsg (Threads.TypingLeft "c1") ]
                         |> Expect.all
                             [ keyListOf >> Expect.equal (Ok True)
                             , focusOf >> Expect.equal (Just "c1")
@@ -217,7 +218,7 @@ suite =
                             ]
             , test "picking by letter leaves the key list open" <|
                 \_ ->
-                    appliedTo [ Main.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090") ]
+                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090") ]
                         |> keyListOf
                         |> Expect.equal (Ok True)
             , test "a focused card with eight options shows keycap g on the seventh, none on the eighth, and a click picks the eighth" <|

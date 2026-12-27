@@ -11,6 +11,7 @@ import FileContent
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
+import KeyList
 import LastMessages
 import LostThread
 import Panels
@@ -83,7 +84,7 @@ view noop =
         , h3 [] [ text "Reporter" ]
         , div [ class "samples" ]
             [ captioned "Report button" (flowing (Reporter.reportButton { onOpen = noop }))
-            , captioned "keys hint" (flowing Piece.keysHint)
+            , captioned "keys hint" (flowing KeyList.keysHint)
             , captioned "empty" (flowing (sampleReportBox noop "" (text "")))
             , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
             , captioned "not filed" (flowing (sampleReportBox noop "" (sampleUnsent noop)))
@@ -93,7 +94,7 @@ view noop =
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
         , h3 [] [ text "Key list" ]
-        , div [ class "samples" ] [ captioned "key list" (flowing (Piece.keyList { onClose = noop })) ]
+        , div [ class "samples" ] [ captioned "key list" (flowing (KeyList.keyList { onClose = noop })) ]
         , h3 [] [ text "Bead panel" ]
         , div [ class "samples" ]
             [ captioned "bead shown" (flowing (Panels.beadPanel { id = "sh-12", content = Panels.BeadShown sampleBead, onClose = noop }))

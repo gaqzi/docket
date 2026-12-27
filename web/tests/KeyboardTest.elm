@@ -7,6 +7,7 @@ import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail, emptySession)
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Panels
 import Reporter
@@ -1462,7 +1463,7 @@ sharedProject =
 
 keyListOpen : Main.Model -> Main.Model
 keyListOpen model =
-    update Main.KeyListToggled model
+    update (Main.KeyListMsg KeyList.KeyListToggled) model
 
 
 answeredWithNine : Main.Model

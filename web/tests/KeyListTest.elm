@@ -2,8 +2,8 @@ module KeyListTest exposing (suite)
 
 import Expect
 import Html.Attributes
+import KeyList
 import Keys
-import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -128,7 +128,7 @@ keysHintSuite =
     describe "Piece.keysHint"
         [ test "it is a hint holding the keycap ? and the text keys" <|
             \_ ->
-                Piece.keysHint
+                KeyList.keysHint
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.has [ dataPart "keys-hint", class "hint" ]
@@ -141,7 +141,7 @@ keysHintSuite =
 
 keyList : Query.Single Msg
 keyList =
-    Piece.keyList { onClose = KeyListClosedMsg }
+    KeyList.keyList { onClose = KeyListClosedMsg }
         |> Query.fromHtml
 
 

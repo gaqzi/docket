@@ -16,6 +16,7 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Piece
 import Reporter
@@ -505,7 +506,7 @@ keys =
             ++ [ test "the key list on the threads shows both groups" <|
                     \_ ->
                         opened "backlog"
-                            |> apply [ toThreads, Main.KeyListToggled ]
+                            |> apply [ toThreads, Main.KeyListMsg KeyList.KeyListToggled ]
                             |> viewing
                             |> Query.find [ dataPiece "key-list" ]
                             |> Query.findAll [ dataPart "group" ]
@@ -557,14 +558,14 @@ keysOn { tab, to, list } =
                                 |> Expect.equal (Ok row.want)
                 )
                 [ { name = "~ opens the report box", key = "~", want = Main.ReporterMsg Reporter.ReportOpened }
-                , { name = "? toggles the key list", key = "?", want = Main.KeyListToggled }
+                , { name = "? toggles the key list", key = "?", want = Main.KeyListMsg KeyList.KeyListToggled }
                 , { name = "Esc asks to close", key = "Escape", want = Main.EscapePressed }
                 ]
             )
         , test ("the key list holds " ++ list.name ++ ", with no thread group") <|
             \_ ->
                 opened "board"
-                    |> apply [ to, Main.KeyListToggled ]
+                    |> apply [ to, Main.KeyListMsg KeyList.KeyListToggled ]
                     |> viewing
                     |> Query.find [ dataPiece "key-list" ]
                     |> Expect.all

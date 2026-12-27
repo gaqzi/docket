@@ -15,6 +15,7 @@ import Fixtures exposing (emptyBoard, emptyUnit)
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Panels
 import Reporter
@@ -233,7 +234,7 @@ escaping =
                                             ()
                                     )
                 )
-                [ ( "the key list", Main.KeyListToggled, .keyList )
+                [ ( "the key list", Main.KeyListMsg KeyList.KeyListToggled, .keyList )
                 , ( "the bead", Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/p"), .panels >> .bead >> (/=) Nothing )
                 , ( "the start form", Main.StartFormMsg StartForm.StartOpened, .start >> .form >> .shown )
                 , ( "the Report window", Main.ReporterMsg Reporter.ReportOpened, .reporter >> .reporter >> (/=) Nothing )

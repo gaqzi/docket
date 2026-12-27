@@ -11,6 +11,7 @@ import Expect
 import FeedTab
 import Fixtures
 import HeldShift
+import KeyList
 import LastMessages
 import LostThread
 import Main
@@ -117,8 +118,8 @@ suite =
                 , ( Main.BeadTitlesMsg BeadTitles.BeadHoverEnded, "BeadHoverEnded" )
                 , ( Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-99" (Err "no")), "BeadTitled" )
                 , ( Main.PanelsMsg Panels.BeadClosed, "BeadClosed" )
-                , ( Main.KeyListToggled, "KeyListToggled" )
-                , ( Main.KeyListClosed, "KeyListClosed" )
+                , ( Main.KeyListMsg KeyList.KeyListToggled, "KeyListToggled" )
+                , ( Main.KeyListMsg KeyList.KeyListClosed, "KeyListClosed" )
                 , ( Main.ReporterMsg Reporter.ReportListToggled, "ReportListToggled" )
                 , ( Main.ReporterMsg Reporter.ReportListClosed, "ReportListClosed" )
                 , ( Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), "FileOpened" )

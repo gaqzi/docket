@@ -14,6 +14,7 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Panels
 import Reporter
@@ -151,7 +152,7 @@ choices =
                 let
                     around : List Main.Msg
                     around =
-                        [ Main.KeyListToggled, Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Main.ReporterMsg Reporter.ReportOpened ]
+                        [ Main.KeyListMsg KeyList.KeyListToggled, Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Main.ReporterMsg Reporter.ReportOpened ]
 
                     opened : Main.Model
                     opened =
@@ -358,7 +359,7 @@ startForm =
                 , { name = "a digit on a waiting form with choices open sets no priority", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "1", onBody = [ Main.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
                 , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
                 , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
-                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.KeyListToggled ] }
+                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.KeyListMsg KeyList.KeyListToggled ] }
                 , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.ReporterMsg Reporter.ReportOpened ] }
                 , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Main.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
                 , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }

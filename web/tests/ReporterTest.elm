@@ -11,6 +11,7 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import KeyList
 import Main
 import Outbox
 import Panels
@@ -284,9 +285,9 @@ suite =
             , test "opens on the Backquote key with Shift, Ctrl, Alt and Meta all held" <|
                 \_ -> keyWith "§" "Backquote" "BODY" False { shift = True, ctrl = True, alt = True, meta = True } |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
             , test "? outside a field decodes to KeyListToggled" <|
-                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | shift = True } False) |> Expect.equal (Ok Main.KeyListToggled)
+                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | shift = True } False) |> Expect.equal (Ok (Main.KeyListMsg KeyList.KeyListToggled))
             , test "? typed without Shift decodes to KeyListToggled" <|
-                \_ -> keyIn fresh (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok Main.KeyListToggled)
+                \_ -> keyIn fresh (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok (Main.KeyListMsg KeyList.KeyListToggled))
             , test "? in an INPUT fails" <|
                 \_ -> keyIn fresh (keyJson "?" "INPUT" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "? in a TEXTAREA fails" <|
@@ -302,7 +303,7 @@ suite =
             , test "? on an auto-repeat fails, so holding it opens the list once" <|
                 \_ -> keyIn fresh (keyJson "?" "BODY" False noMods True) |> Result.toMaybe |> Expect.equal Nothing
             , test "? decodes on a board with a focused card" <|
-                \_ -> keyIn focusedBoard (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok Main.KeyListToggled)
+                \_ -> keyIn focusedBoard (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok (Main.KeyListMsg KeyList.KeyListToggled))
             , test "Escape with no typing decodes to EscapePressed" <|
                 \_ -> keyIn focusedBoard (keyJson "Escape" "BODY" False noMods False) |> Expect.equal (Ok Main.EscapePressed)
             , test "Escape while an answer field has the cursor fails, since the card's Escape only leaves the field" <|

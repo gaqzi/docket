@@ -186,6 +186,19 @@ func TestServer_a_wait_is_titled_with_a_name_the_session_got_with_that_state(t *
 	require.Equal(t, "Fix colours is waiting for you", read(t, phone, got)["title"], "expected the new name in the title")
 }
 
+// The session file calls s1 "Fix fonts" all along: the session has not run the
+// rename.
+func TestServer_a_wait_is_titled_with_the_name_the_owner_gave_the_session(t *testing.T) {
+	t.Parallel()
+	e, p, phone := busyFixFonts(t)
+	e.rename("p1:2", "s1", chosen)
+
+	e.says("s1", waitingOn("permission prompt"))
+
+	got := p.messages(t, phone)[phone.path]
+	require.Equal(t, chosen+" is waiting for you", read(t, phone, got)["title"], "expected the owner's name in the title")
+}
+
 func TestServer_a_wait_is_titled_with_the_logged_name_when_no_session_file_gives_one(t *testing.T) {
 	t.Parallel()
 	e, p, phone := busyFixFonts(t)

@@ -6,6 +6,7 @@ import Board
 import Dict
 import Expect
 import Fixtures exposing (cardWithDetail, emptyBoard, emptyUnit)
+import HeldShift
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -742,8 +743,8 @@ historyRows =
             , failedLoad
             , Main.ReporterMsg Reporter.ReportOpened
             , Main.ReporterMsg (Reporter.ReportTyped "x")
-            , Main.ShiftPressed "report"
-            , Main.ShiftReleased "report"
+            , Main.HeldShiftMsg (HeldShift.ShiftPressed "report")
+            , Main.HeldShiftMsg (HeldShift.ShiftReleased "report")
             , Main.DetailToggled "c1" "Today" True
             , Main.CardFocused "c1"
             , Main.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1"))

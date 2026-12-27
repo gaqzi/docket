@@ -10,6 +10,7 @@ import ConnectionRecord
 import Expect
 import FeedTab
 import Fixtures
+import HeldShift
 import LastMessages
 import LostThread
 import Main
@@ -96,8 +97,8 @@ suite =
                 , ( Main.ReporterMsg Reporter.ReportOpened, "ReportOpened" )
                 , ( Main.ReporterMsg Reporter.ReportClosed, "ReportClosed" )
                 , ( Main.ReporterMsg (Reporter.ReportTyped "small"), "ReportTyped" )
-                , ( Main.ShiftPressed "c1", "ShiftPressed" )
-                , ( Main.ShiftReleased "report", "ShiftReleased" )
+                , ( Main.HeldShiftMsg (HeldShift.ShiftPressed "c1"), "ShiftPressed" )
+                , ( Main.HeldShiftMsg (HeldShift.ShiftReleased "report"), "ShiftReleased" )
                 , ( Main.ReporterMsg (Reporter.ReportFilesPicked []), "ReportFilesPicked" )
                 , ( Main.ReporterMsg Reporter.ReportSubmitted, "ReportSubmitted" )
                 , ( Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), "ReportScrolled" )

@@ -21,6 +21,7 @@ import FeedTab
 import File
 import Flags exposing (Flags, startsFromStorage)
 import Guide
+import HeldShift
 import Html exposing (Html, div, text)
 import Html.Events
 import Html.Lazy
@@ -106,8 +107,7 @@ type alias Model =
     , pageCommit : String -- of the docket that served this page, sent with its reports
     , newerPage : Bool -- the latest reply that named the page served named another than pageBuild
     , touch : Bool -- this page's device is a phone, not saved
-    , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
-    , shiftPressed : Set String -- and of those it was pressed in since their text changed
+    , heldShift : HeldShift.State
     , start : StartForm.State
     , removing : Removing.State -- the open question about removing a session
     , lost : LostThread.State
@@ -173,8 +173,7 @@ type Msg
     | FieldFocused String
     | FieldBlurred String
     | ReporterMsg Reporter.Msg
-    | ShiftPressed String
-    | ShiftReleased String
+    | HeldShiftMsg HeldShift.Msg
     | ReportLoaded (Result String Report)
     | PanelsMsg Panels.Msg
     | EarlierPressed String String -- the follow-up's card id and the earlier card's
@@ -730,8 +729,7 @@ init flags =
             , pageCommit = flags.pageCommit
             , newerPage = False
             , touch = flags.touch
-            , shiftHeld = Set.empty
-            , shiftPressed = Set.empty
+            , heldShift = HeldShift.initial
             , start = StartForm.init (storedAtStart flags)
             , removing = Removing.initial
             , lost = LostThread.initial
@@ -1085,9 +1083,13 @@ updateUnwrapped msg model =
                         Nothing ->
                             stepped
 
+        unmarked : Model
+        unmarked =
+            { next | heldShift = HeldShift.unmarkChangedBoxes (boxText acted) (boxText next) acted.heldShift next.heldShift }
+
         marked : Model
         marked =
-            foldGoneFirstPrompts (dropGoneQuestion (settleWorkTab (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))))
+            foldGoneFirstPrompts (dropGoneQuestion (settleWorkTab (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards unmarked)))))))
 
         timed : Cmd Msg
         timed =
@@ -1213,7 +1215,7 @@ its name, with what this page gives renaming.
 -}
 namingOn : Model -> { session : String, project : String } -> String -> Rename.Naming Msg
 namingOn model =
-    Rename.namingOf RenameMsg (renameContext model) (shiftKey model Rename.renameBoxKey) model.renameBox
+    Rename.namingOf RenameMsg (renameContext model) (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift Rename.renameBoxKey) model.renameBox
 
 
 {-| Hands renaming its message.
@@ -1295,6 +1297,17 @@ lostThreadStep lostThreadMsg model =
     ( { model | lost = lost }, List.map (Effect.map LostThreadMsg) effects )
 
 
+{-| Hands held Shift its message.
+-}
+heldShiftStep : HeldShift.Msg -> Model -> ( Model, List (Effect Msg) )
+heldShiftStep heldShiftMsg model =
+    let
+        ( heldShift, effects ) =
+            HeldShift.update heldShiftMsg model.heldShift
+    in
+    ( { model | heldShift = heldShift }, List.map (Effect.map HeldShiftMsg) effects )
+
+
 {-| Folds the first prompt of a session the page draws no stack for.
 -}
 foldGoneFirstPrompts : Model -> Model
@@ -1310,23 +1323,10 @@ queueWrites before after =
     SavedQueue.writes before.sync after.sync ++ Priorities.writes before.priorities after.priorities
 
 
-{-| Drops the Shift pressed in a box whose text the message changed, however it
-did. A mark the message brought, as a restored page's, stays.
--}
-unmarkChangedBoxes : Model -> Model -> Model
-unmarkChangedBoxes before after =
-    { after
-        | shiftPressed =
-            Set.filter
-                (\box -> not (Set.member box before.shiftPressed) || boxText box before == boxText box after)
-                after.shiftPressed
-    }
-
-
 {-| The text of this box; nothing for one never typed in or closed.
 -}
-boxText : String -> Model -> Maybe String
-boxText box model =
+boxText : Model -> String -> Maybe String
+boxText model box =
     if box == Reporter.reportBoxKey then
         Maybe.map .text model.reporter.reporter
 
@@ -1691,11 +1691,8 @@ reportStep model msg =
         ReporterMsg reporterMsg ->
             Reporter.reportStep reporterMsg
 
-        ShiftPressed _ ->
-            ReportStep.Listed "ShiftPressed"
-
-        ShiftReleased _ ->
-            ReportStep.Listed "ShiftReleased"
+        HeldShiftMsg heldShiftMsg ->
+            HeldShift.reportStep heldShiftMsg
 
         ReportLoaded _ ->
             ReportStep.Listed "ReportLoaded"
@@ -2368,11 +2365,8 @@ step msg model =
             else
                 ( model, [] )
 
-        ShiftPressed box ->
-            ( { model | shiftHeld = Set.insert box model.shiftHeld, shiftPressed = Set.insert box model.shiftPressed }, [] )
-
-        ShiftReleased box ->
-            ( { model | shiftHeld = Set.remove box model.shiftHeld }, [] )
+        HeldShiftMsg heldShiftMsg ->
+            heldShiftStep heldShiftMsg model
 
         DetailToggled card title isOpen ->
             if isOpen then
@@ -3077,8 +3071,7 @@ encodeModelWithBoard board model =
             ++ encodePriorities model.priorities
             ++ encodeConnection model.connection
             ++ encodePush model.push
-            ++ encodeBoxes "shiftHeld" model.shiftHeld
-            ++ encodeBoxes "shiftPressed" model.shiftPressed
+            ++ HeldShift.encode model.heldShift
             ++ encodeScreen model.screen
             ++ BacklogTab.encode model.backlogTab
             ++ encodeBoardArrived model.board.seq model.boardArrived
@@ -3099,22 +3092,6 @@ encodeScrollAwaitsSend awaited =
     awaited
         |> Maybe.map (\session -> [ ( "scrollAwaitsSend", Encode.string session ) ])
         |> Maybe.withDefault []
-
-
-{-| A set of boxes; nothing when empty, as a page saved before them.
--}
-encodeBoxes : String -> Set String -> List ( String, Encode.Value )
-encodeBoxes key boxes =
-    if Set.isEmpty boxes then
-        []
-
-    else
-        [ ( key, Encode.set Encode.string boxes ) ]
-
-
-boxesDecoder : String -> Decoder (Set String)
-boxesDecoder key =
-    Decode.oneOf [ Decode.field key (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]
 
 
 {-| That an empty log's board has been read. A seq above 0 says by itself that a
@@ -3223,7 +3200,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open workTab optionDetails focused typing panels scrollPending keyList beadTitles savedLayout queue connection reporter openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier renameBox ->
+        (\page board typed open workTab optionDetails focused typing panels scrollPending keyList beadTitles savedLayout queue connection reporter openBriefings openWaiting pressed push heldShift screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier renameBox ->
             settleWorkTab <|
                 updateSlots <|
                     layoutDrawn <|
@@ -3269,8 +3246,7 @@ modelDecoder =
                                 , pageCommit = ""
                                 , newerPage = False
                                 , touch = False
-                                , shiftHeld = shiftHeld
-                                , shiftPressed = shiftPressed
+                                , heldShift = heldShift
                                 , start = start
                                 , removing = Removing.initial
                                 , lost = lost
@@ -3311,8 +3287,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "openWaiting" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> andMap Press.decoder
         |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
-        |> andMap (boxesDecoder "shiftHeld")
-        |> andMap (boxesDecoder "shiftPressed")
+        |> andMap HeldShift.decoder
         |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
         |> andMap BacklogTab.decoder
         |> andMap (Decode.oneOf [ Decode.field "boardArrived" Decode.bool, Decode.succeed False ])
@@ -3889,7 +3864,7 @@ viewScreen model =
                 , context = workContext model
                 , connection = model.connection
                 , boardArrived = model.boardArrived
-                , shift = shiftKey model
+                , shift = HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift
                 , links = sessionLinks model.board.prefixes
                 , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
                 , onBeadHover = beadHovered
@@ -4100,7 +4075,7 @@ viewReporter model =
     div []
         [ Reporter.viewUnsent ReporterMsg model.reporter
         , Maybe.map Piece.notice model.notice |> Maybe.withDefault (text "")
-        , Reporter.viewReportBox ReporterMsg (shiftKey model Reporter.reportBoxKey) model.reporter
+        , Reporter.viewReportBox ReporterMsg (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift Reporter.reportBoxKey) model.reporter
         , if model.keyList then
             viewKeyList model.screen
 
@@ -4355,7 +4330,7 @@ viewCard model session above position card =
 
         seat : Int
         seat =
-            seatOf position (shiftKey model card.id)
+            seatOf position (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift card.id)
     in
     case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
         ( Nothing, Just mark ) ->
@@ -4518,7 +4493,7 @@ cardConfig session seat card place inputs open earlier prefixes =
             fromInputs inputs
     in
     { position = position
-    , shift = Maybe.map (shiftKeyFor card.id) shift
+    , shift = Maybe.map (HeldShift.shiftKeyFor HeldShiftMsg card.id) shift
     , card = card
     , answer = answerOf card
     , place = place
@@ -4564,19 +4539,3 @@ withEarlierResult card result quotes =
 
         _ ->
             quotes
-
-
-{-| What this box is told of Shift; nothing on a computer.
--}
-shiftKey : Model -> String -> Maybe (Controls.ShiftKey Msg)
-shiftKey model box =
-    if model.touch then
-        Just (shiftKeyFor box { pressed = Set.member box model.shiftPressed, held = Set.member box model.shiftHeld })
-
-    else
-        Nothing
-
-
-shiftKeyFor : String -> { pressed : Bool, held : Bool } -> Controls.ShiftKey Msg
-shiftKeyFor box state =
-    { pressed = state.pressed, held = state.held, onPress = ShiftPressed box, onRelease = ShiftReleased box }

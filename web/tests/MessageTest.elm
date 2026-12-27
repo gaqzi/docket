@@ -12,6 +12,7 @@ import Api
 import Board
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptyUnit)
+import HeldShift
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -108,12 +109,12 @@ box =
                                 |> Expect.equal want
                 )
                 [ ( "submits though the keyboard turned Shift on by itself", [], Ok (Main.WorkTabMsg (WorkTab.MessageSubmitted "s1")) )
-                , ( "submits once the text changed after a press of Shift", [ Main.ShiftPressed "s1", Main.ShiftReleased "s1", typed "a" ], Ok (Main.WorkTabMsg (WorkTab.MessageSubmitted "s1")) )
+                , ( "submits once the text changed after a press of Shift", [ Main.HeldShiftMsg (HeldShift.ShiftPressed "s1"), Main.HeldShiftMsg (HeldShift.ShiftReleased "s1"), typed "a" ], Ok (Main.WorkTabMsg (WorkTab.MessageSubmitted "s1")) )
                 ]
             )
         , test "Enter on a phone after a press of Shift does not submit" <|
             \_ ->
-                apply [ press, Main.ShiftPressed "s1", Main.ShiftReleased "s1" ] (loadedOn phone running1)
+                apply [ press, Main.HeldShiftMsg (HeldShift.ShiftPressed "s1"), Main.HeldShiftMsg (HeldShift.ShiftReleased "s1") ] (loadedOn phone running1)
                     |> TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" True)
                     |> Expect.err
         , test "a second press for a session with an open box opens no second box" <|

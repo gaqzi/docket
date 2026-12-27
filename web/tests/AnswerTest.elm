@@ -6,6 +6,7 @@ import CardView
 import Dict
 import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail)
+import HeldShift
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -321,8 +322,8 @@ suite =
                         |> apply
                             [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] }
                             , Main.CardFocused "c1"
-                            , Main.ShiftPressed "c1"
-                            , Main.ShiftReleased "c1"
+                            , Main.HeldShiftMsg (HeldShift.ShiftPressed "c1")
+                            , Main.HeldShiftMsg (HeldShift.ShiftReleased "c1")
                             , Main.ChipPressed "c1"
                             ]
                         |> (\m -> ( Dict.get "c1" m.typed, shiftOf m ))
@@ -332,8 +333,8 @@ suite =
                     twoCardsOn TestPage.phone
                         |> apply
                             [ Main.TypedChanged "c1" "Both"
-                            , Main.ShiftPressed "c1"
-                            , Main.ShiftReleased "c1"
+                            , Main.HeldShiftMsg (HeldShift.ShiftPressed "c1")
+                            , Main.HeldShiftMsg (HeldShift.ShiftReleased "c1")
                             , Main.TypedUsed "c1"
                             ]
                         |> shiftOf
@@ -341,7 +342,7 @@ suite =
             , test "a saved page brings back which boxes hold Shift and which had it pressed" <|
                 \_ ->
                     twoCardsOn TestPage.phone
-                        |> apply [ Main.ShiftPressed "c1", Main.ShiftPressed "report", Main.ShiftReleased "report" ]
+                        |> apply [ Main.HeldShiftMsg (HeldShift.ShiftPressed "c1"), Main.HeldShiftMsg (HeldShift.ShiftPressed "report"), Main.HeldShiftMsg (HeldShift.ShiftReleased "report") ]
                         |> Main.encodeModel
                         |> Decode.decodeValue Main.modelDecoder
                         |> Result.map shiftOf
@@ -410,7 +411,7 @@ twoCardsOn =
 
 shiftOf : Main.Model -> ( List String, List String )
 shiftOf m =
-    ( Set.toList m.shiftHeld, Set.toList m.shiftPressed )
+    ( Set.toList m.heldShift.shiftHeld, Set.toList m.heldShift.shiftPressed )
 
 
 gestured : List Gesture -> Main.Model -> Outcome

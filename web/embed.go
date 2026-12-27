@@ -26,6 +26,7 @@ var Style = joinStyle()
 //go:embed style/bar.css
 //go:embed style/card.css
 //go:embed style/stack.css
+//go:embed style/rename.css
 //go:embed style/last-messages.css
 //go:embed style/backlog-bar.css
 //go:embed style/start.css
@@ -44,7 +45,6 @@ var Style = joinStyle()
 //go:embed style/backlog.css
 //go:embed style/work-session.css
 //go:embed style/work-buttons.css
-//go:embed style/rename.css
 //go:embed style/last-messages-send.css
 //go:embed style/work-unit.css
 //go:embed style/work-phone.css
@@ -63,6 +63,7 @@ var StyleNames = []string{
 	"bar.css",
 	"card.css",
 	"stack.css",
+	"rename.css",
 	"last-messages.css",
 	"backlog-bar.css",
 	"start.css",
@@ -81,7 +82,6 @@ var StyleNames = []string{
 	"backlog.css",
 	"work-session.css",
 	"work-buttons.css",
-	"rename.css",
 	"last-messages-send.css",
 	"work-unit.css",
 	"work-phone.css",

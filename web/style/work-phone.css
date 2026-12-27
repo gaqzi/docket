@@ -10,10 +10,8 @@
   }
 
   [data-part="message-button"],
-  [data-part="rename-button"],
   [data-part="message"] button,
   [data-part="message-box"] button,
-  [data-part="rename-box"] button,
   [data-piece="work-session"] [data-part="about"] button {
     min-height: 32px;
   }

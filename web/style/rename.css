@@ -54,3 +54,37 @@
 .session-line [data-part="rename-refused"] {
   flex-basis: 100%;
 }
+
+/* The rename buttons look as a Backlog line's. */
+[data-part="rename-button"],
+[data-part="rename-box"] button {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-width: 2em;
+  padding: 0 0.4em;
+}
+
+/* The button moves to the next line whole, and with its border is no taller
+   than a line of text, except on a phone. Its focus ring is drawn inside it, as
+   the line clips what reaches outside. */
+[data-piece="work-session"] .session-line [data-part="rename-button"] {
+  flex: none;
+  line-height: calc(1.45em - 2px);
+  white-space: nowrap;
+}
+
+.session-line [data-part="rename-button"]:focus-visible,
+.session-line [data-part="rename-box"] :focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 600px) {
+  [data-part="rename-button"],
+  [data-part="rename-box"] button {
+    min-height: 32px;
+  }
+}

@@ -1,10 +1,8 @@
 /* The buttons of a session's line, Remove, messages and box look as a Backlog
    line's. */
 [data-part="message-button"],
-[data-part="rename-button"],
 [data-part="message"] button,
 [data-part="message-box"] button,
-[data-part="rename-box"] button,
 [data-piece="work-session"] [data-part="about"] button {
   background: none;
   border: 1px solid var(--rule);
@@ -19,15 +17,12 @@
 /* The button moves to the next line whole, and with its border is no taller
    than a line of text, except on a phone. Its focus ring is drawn inside it, as
    the line clips what reaches outside. */
-[data-piece="work-session"] .session-line [data-part="message-button"],
-[data-piece="work-session"] .session-line [data-part="rename-button"] {
+[data-piece="work-session"] .session-line [data-part="message-button"] {
   flex: none;
   line-height: calc(1.45em - 2px);
   white-space: nowrap;
 }
 
-[data-part="message-button"]:focus-visible,
-.session-line [data-part="rename-button"]:focus-visible,
-.session-line [data-part="rename-box"] :focus-visible {
+[data-part="message-button"]:focus-visible {
   outline-offset: -2px;
 }

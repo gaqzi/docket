@@ -4,7 +4,7 @@ import Api
 import Backlog
 import BacklogTab
 import BeadTitles
-import Board exposing (Board, Card, Session, Status(..))
+import Board exposing (Board, Session)
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
@@ -13,7 +13,7 @@ import Change
 import Connection
 import ConnectionRecord
 import Dict exposing (Dict)
-import DrawnBoard exposing (calledNow, drawnBoard, drawnCard, markCards, shownOn, workLineId)
+import DrawnBoard exposing (drawnBoard, markCards, shownOn, workLineId)
 import Effect exposing (Effect(..), moveTo)
 import FeedTab
 import File
@@ -39,22 +39,18 @@ import Process
 import Refusals
 import Removing
 import Rename
-import Repeats
 import ReportStep
 import Reporter
 import RichView
 import Saved exposing (andMap)
 import SavedQueue
 import Scroll exposing (Motion(..))
-import Set
-import ShownThreads exposing (Entry(..), groupKeyOf, hasStack, shownLanes, shownSources, startHere)
-import Slots exposing (inSlots, orEmptyNodes)
+import ShownThreads exposing (hasStack, shownSources)
 import StackView
 import Start
 import StartForm
 import Sync
 import Task
-import ThreadCard
 import ThreadKeys
 import Threads
 import Time
@@ -833,14 +829,6 @@ workLineName model session =
 renameContext : Model -> Rename.Context
 renameContext model =
     { board = model.board, sync = model.sync, workLabel = workLineName model }
-
-
-{-| What the session's stack, or with a project its Work line there, shows of
-its name, with what this page gives renaming.
--}
-namingOn : Model -> { session : String, project : String } -> String -> Rename.Naming Msg
-namingOn model =
-    Rename.namingOf RenameMsg (renameContext model) (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift Rename.renameBoxKey) model.renameBox
 
 
 {-| Hands renaming its message.
@@ -2611,16 +2599,26 @@ viewScreen model =
             ]
 
         _ ->
-            viewBoard model
-
-
-viewBoard : Model -> List (Html Msg)
-viewBoard model =
-    if model.restoring == Nothing then
-        [ StackView.lanes (orEmptyNodes (inSlots model.threads.slots (List.map (\( project, entries ) -> ( project, viewProject model ( project, entries ) )) (shownLanes (shownThreads model))))) ]
-
-    else
-        []
+            StackView.viewBoard
+                { restoring = model.restoring /= Nothing
+                , beadTitles = model.beadTitles.beadTitles
+                , press = model.pressed
+                , heldShift = model.heldShift
+                , touch = model.touch
+                , rename = model.renameBox
+                , renameContext = renameContext model
+                , removing = model.removing
+                , lastMessages = model.openMessages
+                , onThreads = ThreadsMsg
+                , onPress = PressMsg
+                , onHeldShift = HeldShiftMsg
+                , onRename = RenameMsg
+                , onRemoving = RemovingMsg
+                , onLastMessages = LastMessagesMsg
+                , links = sessionLinks model.board.prefixes
+                }
+                (threadsContext model)
+                model.threads
 
 
 {-| The scheduler's switch, as the owner's newest press the board does not show
@@ -2715,104 +2713,3 @@ viewReporter model =
             { board = model.board, connection = model.connection, backlog = model.backlogTab.backlog }
             model.reporter
         ]
-
-
-{-| What a card and the mark of its session are given of the page.
--}
-cardViewConfig : Model -> ThreadCard.ViewConfig {} Msg
-cardViewConfig model =
-    { press = model.pressed
-    , heldShift = model.heldShift
-    , touch = model.touch
-    , onThreads = ThreadsMsg
-    , onPress = PressMsg
-    , onHeldShift = HeldShiftMsg
-    , links = sessionLinks model.board.prefixes
-    }
-
-
-viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg
-viewProject model ( project, entries ) slots =
-    StackView.board
-        { project = ThreadCard.fromHome model.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry model)) entries)) }
-
-
-viewEntry : Model -> Entry -> List Slots.Slot -> Html Msg
-viewEntry model entry slots =
-    case entry of
-        Stacked session sources ->
-            viewSession model session sources slots
-
-        Gone removal ->
-            Removing.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
-
-
-viewSession : Model -> Session -> List ( Card, List Card ) -> List Slots.Slot -> Html Msg
-viewSession model session sources slots =
-    let
-        shown : List Card
-        shown =
-            List.concatMap Tuple.second sources
-
-        positions : Dict String Int
-        positions =
-            shown
-                |> List.indexedMap (\index c -> ( c.id, index + 1 ))
-                |> Dict.fromList
-
-        viewGroup : ( Card, List Card ) -> List Slots.Slot -> StackView.Source Msg
-        viewGroup ( first, members ) cardSlots =
-            let
-                above : Repeats.Above
-                above =
-                    Repeats.above { project = session.project, prefixes = model.board.prefixes }
-                        first.source
-                        (Maybe.withDefault "" (Dict.get first.source model.beadTitles.beadTitles))
-                        first.briefingDoc
-            in
-            { name = first.source
-            , title = Dict.get first.source model.beadTitles.beadTitles
-            , briefing = first.briefingDoc
-            , open = Set.member ( session.session, first.source ) model.threads.openBriefings
-            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> ThreadCard.viewCard (cardViewConfig model) (threadsContext model) model.threads session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
-            }
-    in
-    (session.firstPrompt
-        |> Maybe.map
-            (\prompt ->
-                StackView.startedStack
-                    (LastMessages.firstPromptOf LastMessagesMsg model.openMessages session.session prompt)
-                    session.scheduledFor
-                    session.landing
-                    session.landNote
-            )
-        |> Maybe.withDefault StackView.removableStack
-    )
-        (namingOn model { session = session.session, project = "" } (calledNow model session))
-        (ThreadCard.markOf (cardViewConfig model) (threadsContext model) model.threads session)
-        (Removing.removeOf RemovingMsg model.removing session)
-        { session = session.session
-        , activity =
-            if List.any (\c -> model.threads.typing == Just c.id) shown then
-                StackView.ActiveTyping
-
-            else if List.any (\c -> model.threads.focused == Just c.id) shown then
-                StackView.Active
-
-            else if model.threads.focused == Nothing && List.any (\c -> startHere (shownThreads model) == Just c.id) shown then
-                StackView.StartingHere
-
-            else
-                StackView.Inactive
-        , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf (shownThreads model) first, viewGroup group )) sources)
-        , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)
-        , total = List.length shown
-        , sending = Maybe.map List.length (Sync.sending session.session model.sync)
-        , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals model.sync)
-        , onSend = ThreadsMsg (Threads.SendPressed session.session)
-        , links = sessionLinks model.board.prefixes session
-        , onToggleBriefing = \source isOpen -> ThreadsMsg (Threads.BriefingToggled session.session source isOpen)
-        , waiting = session.waiting
-        , waitingOpen = Set.member session.session model.threads.openWaiting
-        , onToggleWaiting = \isOpen -> ThreadsMsg (Threads.WaitingToggled session.session isOpen)
-        }

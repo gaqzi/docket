@@ -1,13 +1,17 @@
-module StackView exposing (Activity(..), FirstPrompt, Source, StackConfig, board, lanes, removableStack, send, stack, startedStack)
+module StackView exposing (Activity(..), FirstPrompt, Source, StackConfig, ViewConfig, board, lanes, send, stack, startedStack, viewBoard)
 
 {-| How a session's stack is drawn: its heading, what it says of its session,
 each source with its line and briefing, its send button, and the boards and
-lanes the stacks stand in. A stack is given its cards drawn. Every function here
-is pure.
+lanes the stacks stand in. A stack is given its cards drawn, by viewBoard with
+ThreadCard.elm. Every function here is pure.
 -}
 
-import Board
+import Board exposing (Card, Session, Status(..))
+import Change
 import Controls exposing (keycapIf, openAttributes, toggledOpen)
+import Dict exposing (Dict)
+import DrawnBoard exposing (calledNow, drawnCard)
+import HeldShift
 import Html exposing (Attribute, Html, button, details, div, h2, h3, span, summary, text)
 import Html.Attributes exposing (attribute, class, disabled, id)
 import Html.Events exposing (on, onClick)
@@ -15,13 +19,40 @@ import Html.Keyed as Keyed
 import Html.Lazy
 import Json.Decode as Decode
 import Keys
-import LastMessages exposing (messageEvents)
-import Removing exposing (Remove, viewRemove)
-import Rename exposing (Naming, nameParts, renameButton, unnamed)
+import LastMessages exposing (firstPromptOf, messageEvents)
+import Press
+import Refusals
+import Removing exposing (Remove, removeOf, removedLine, viewRemove)
+import Rename exposing (Naming, nameParts, namingOf, renameBoxKey, renameButton, unnamed)
 import Repeats
 import RichText exposing (Inline)
 import RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, viewBlocks, viewInlines)
-import ThreadCard exposing (Mark(..))
+import Set
+import ShownThreads exposing (Entry(..), groupKeyOf, shownLanes, startHere)
+import Slots exposing (inSlots, orEmptyNodes)
+import Sync
+import ThreadCard exposing (Mark(..), fromHome, markOf, viewCard)
+import Threads
+
+
+{-| What the threads' stacks are drawn from beside the threads' context and
+state: whether a report is being opened, the beads' titles, what ThreadCard.elm
+is given, and what Rename, Removing and LastMessages draw their parts of a
+stack from, with a maker for each of their messages.
+-}
+type alias ViewConfig msg =
+    ThreadCard.ViewConfig
+        { restoring : Bool
+        , beadTitles : Dict String String
+        , rename : Rename.State
+        , renameContext : Rename.Context
+        , onRename : Rename.Msg -> msg
+        , removing : Removing.State
+        , onRemoving : Removing.Msg -> msg
+        , lastMessages : LastMessages.State
+        , onLastMessages : LastMessages.Msg -> msg
+        }
+        msg
 
 
 {-| Whether a stack is the one the owner is working in.
@@ -541,3 +572,105 @@ board config =
 lanes : List ( String, Html msg ) -> Html msg
 lanes boards =
     Keyed.node "div" [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
+
+
+{-| The lanes of the threads; nothing while a report is being opened.
+-}
+viewBoard : ViewConfig msg -> Threads.Context -> Threads.State -> List (Html msg)
+viewBoard config context state =
+    if not config.restoring then
+        [ lanes (orEmptyNodes (inSlots state.slots (List.map (\( project, entries ) -> ( project, viewProject config context state ( project, entries ) )) (shownLanes (Threads.shown context state config.press))))) ]
+
+    else
+        []
+
+
+viewProject : ViewConfig msg -> Threads.Context -> Threads.State -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html msg
+viewProject config context state ( project, entries ) slots =
+    board
+        { project = fromHome context.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry config context state)) entries)) }
+
+
+viewEntry : ViewConfig msg -> Threads.Context -> Threads.State -> Entry -> List Slots.Slot -> Html msg
+viewEntry config context state entry slots =
+    case entry of
+        Stacked session sources ->
+            viewSession config context state session sources slots
+
+        Gone removal ->
+            removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
+
+
+viewSession : ViewConfig msg -> Threads.Context -> Threads.State -> Session -> List ( Card, List Card ) -> List Slots.Slot -> Html msg
+viewSession config context state session sources slots =
+    let
+        page : Threads.Shown Press.State
+        page =
+            Threads.shown context state config.press
+
+        shown : List Card
+        shown =
+            List.concatMap Tuple.second sources
+
+        positions : Dict String Int
+        positions =
+            shown
+                |> List.indexedMap (\index c -> ( c.id, index + 1 ))
+                |> Dict.fromList
+
+        viewGroup : ( Card, List Card ) -> List Slots.Slot -> Source msg
+        viewGroup ( first, members ) cardSlots =
+            let
+                above : Repeats.Above
+                above =
+                    Repeats.above { project = session.project, prefixes = context.board.prefixes }
+                        first.source
+                        (Maybe.withDefault "" (Dict.get first.source config.beadTitles))
+                        first.briefingDoc
+            in
+            { name = first.source
+            , title = Dict.get first.source config.beadTitles
+            , briefing = first.briefingDoc
+            , open = Set.member ( session.session, first.source ) state.openBriefings
+            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            }
+    in
+    (session.firstPrompt
+        |> Maybe.map
+            (\prompt ->
+                startedStack
+                    (firstPromptOf config.onLastMessages config.lastMessages session.session prompt)
+                    session.scheduledFor
+                    session.landing
+                    session.landNote
+            )
+        |> Maybe.withDefault removableStack
+    )
+        (namingOf config.onRename config.renameContext (HeldShift.shiftKey config.onHeldShift config.touch config.heldShift renameBoxKey) config.rename { session = session.session, project = "" } (calledNow context session))
+        (markOf config context state session)
+        (removeOf config.onRemoving config.removing session)
+        { session = session.session
+        , activity =
+            if List.any (\c -> state.typing == Just c.id) shown then
+                ActiveTyping
+
+            else if List.any (\c -> state.focused == Just c.id) shown then
+                Active
+
+            else if state.focused == Nothing && List.any (\c -> startHere page == Just c.id) shown then
+                StartingHere
+
+            else
+                Inactive
+        , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf page first, viewGroup group )) sources)
+        , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
+        , total = List.length shown
+        , sending = Maybe.map List.length (Sync.sending session.session context.sync)
+        , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals context.sync)
+        , onSend = config.onThreads (Threads.SendPressed session.session)
+        , links = config.links session
+        , onToggleBriefing = \source isOpen -> config.onThreads (Threads.BriefingToggled session.session source isOpen)
+        , waiting = session.waiting
+        , waitingOpen = Set.member session.session state.openWaiting
+        , onToggleWaiting = \isOpen -> config.onThreads (Threads.WaitingToggled session.session isOpen)
+        }

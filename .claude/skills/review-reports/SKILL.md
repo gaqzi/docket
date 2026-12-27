@@ -80,9 +80,9 @@ Each ask:
     (`bd list --type epic --status open,in_progress,blocked,deferred`).
     With one, name its id and title. With several, name the one whose
     title fits the group best, and list the others by id and title as
-    candidates, so the owner can object. With none, say so: file no
-    story until the owner names an epic. Never pick one silently: the
-    briefing states the pick.
+    candidates, so the owner can object. With none that fits, say so and
+    file the story on its own. Never pick silently: the briefing states
+    the pick.
 
   - "Areas": the `area:<area>` labels the story would carry. Choose from
     the areas in `.beads/workflow-project-areas.json`: `session-mod` for
@@ -90,11 +90,11 @@ Each ask:
     page. Name both when the story touches both.
 
 - options, the recommended one first, the rest in this order, so the
-  tool takes the first as the suggestion: Build it, Approve, Change it,
-  Comment on an existing bead, Already fixed on main, Drop. Offer
-  Comment on an existing bead only when the check found a bead, and
-  Already fixed on main only when it found a commit; the skill could not
-  act on them otherwise.
+  tool takes the first as the suggestion: Define it, Change it, Comment
+  on an existing bead, Already fixed on main, Drop. Offer Comment on an
+  existing bead only when the check found a bead, and Already fixed on
+  main only when it found a commit; the skill could not act on them
+  otherwise.
 
 - recommendation and why, as the tool requires.
 
@@ -103,18 +103,19 @@ answers; they arrive later as one message naming each card.
 
 ## 5. Act on each answer
 
-- **Build it**: define the story fully with
-  `bjornstack:story-definition`, file it, then dispatch it with
-  `bjornstack:dispatch`.
+- **Define it**: define the story fully with
+  `bjornstack:story-definition` and file it, without the label
+  `ready:dispatch`. Then post a second ask (source `review-reports`)
+  with the defined story's title as the question, the whole bead in the
+  details (description, acceptance and calls taken), and the options
+  Schedule, Change it, Drop.
 
-- **Approve**: define the story fully and file it. Then post a second
-  ask (source `review-reports`) with the defined story's title as the
-  question, its acceptance and its calls in the details, and the options
-  Build it, Change it, Leave it ready. Build it dispatches the story,
-  Leave it ready leaves it ready to pick up. Change it updates the filed
-  bead (its description, acceptance and design) from the owner's words
-  and asks again; it files no new bead and does not touch the reports
-  again.
+  - Schedule labels the bead `ready:dispatch`. Docket's scheduler starts
+    it; build nothing in this session.
+  - Change it updates the filed bead (its description, acceptance and
+    design) from the owner's words and asks again; it files no new bead
+    and does not touch the reports again.
+  - Drop closes the bead with the owner's why.
 
 - **Change it**: redraft the story from the owner's words and ask again.
   The group stays open.
@@ -132,10 +133,13 @@ answers; they arrive later as one message naming each card.
 
 - Take every reversible detail of the story yourself and record each in
   the bead's `--design`. Ask the owner, through the docket, only what
-  `bjornstack:story-definition` calls an open decision.
+  `bjornstack:story-definition` calls an open decision, before the ask
+  that offers Schedule.
 
-- File it under the open epic the ask's details named, labelled with the
-  areas it named (`area:<area>`). It carries no triage label: an
+- File it under the open epic the ask's details named, or on its own
+  when they named none, labelled with the areas they named
+  (`area:<area>`). The scheduler starts only a bead with no epic; a
+  story under one waits for its epic. It carries no triage label: an
   approved group becomes a fully defined story, never a triage bead.
 
 ## 6. Mark the reports done
@@ -154,7 +158,7 @@ written as `'\''`. The owner's why is data and never part of the command
 text: a why such as "dup of `script/test`" must reach the script as
 text, not run. The outcome is:
 
-- Build it, Approve and Comment on an existing bead: the bead id.
+- Define it and Comment on an existing bead: the bead id.
 
 - Already fixed on main: `dropped: fixed on main in <commit>`.
 

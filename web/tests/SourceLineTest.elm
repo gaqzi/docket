@@ -14,6 +14,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -145,8 +146,8 @@ toggling =
         , test "modelDecoder reads back the open briefing encodeModel wrote" <|
             \_ ->
                 modelAfter [ loaded [ invoiceFlow ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> sourceOf "invoice-flow" >> isOpen)
                     |> Result.withDefault (Expect.fail "the encoded model did not decode")
         ]
@@ -180,18 +181,18 @@ askingTitles =
         , test "a page restored from a report asks for a title whose reply the report does not hold" <|
             \_ ->
                 let
-                    restoring : Main.Model
+                    restoring : Page.Model
                     restoring =
                         Main.init { flags | page = "page-1", report = Just "r1" } |> Tuple.first
 
-                    saved : Maybe Main.Model
+                    saved : Maybe Page.Model
                     saved =
                         modelAfter [ loaded [ invoiceFlow ] ]
-                            |> Main.encodeModel
-                            |> Decode.decodeValue Main.modelDecoder
+                            |> Page.encodeModel
+                            |> Decode.decodeValue Page.modelDecoder
                             |> Result.toMaybe
 
-                    restored : Main.Model
+                    restored : Page.Model
                     restored =
                         update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = saved })) restoring
                 in
@@ -323,7 +324,7 @@ sends msgs =
         |> List.reverse
 
 
-modelAfter : List Main.Msg -> Main.Model
+modelAfter : List Main.Msg -> Page.Model
 modelAfter msgs =
     apply msgs TestPage.fresh
 

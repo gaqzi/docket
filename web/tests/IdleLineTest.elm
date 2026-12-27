@@ -7,6 +7,7 @@ import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleAt, idleBoard, idleFlagged, idleInTwo, idleRunning, idleStart, idleWith, idleWorkLine, nothingAbout, statusReads, unitEnterEvent, workTabReads)
 import Main
+import Page
 import Panels
 import RichText
 import Test exposing (Test, describe, test)
@@ -109,7 +110,7 @@ idleLine =
                     linked =
                         { idleFlagged | lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Fixed dk-9 in /w/shop/web/cart.go:12" ] ] }
 
-                    response : Main.Model -> Query.Single Main.Msg
+                    response : Page.Model -> Query.Single Main.Msg
                     response =
                         idleAbout >> Query.find [ dataPart "last-response" ]
                 in

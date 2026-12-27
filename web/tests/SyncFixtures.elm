@@ -9,6 +9,7 @@ import Fixtures exposing (emptyBoard)
 import Http
 import Json.Encode as Encode
 import Main
+import Page
 import Removing
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
@@ -19,7 +20,7 @@ import Threads
 
 {-| A page loaded anew that found this in storage.
 -}
-reloaded : Maybe String -> Main.Model
+reloaded : Maybe String -> Page.Model
 reloaded unsent =
     Main.init { flags | page = "page-2", unsent = unsent }
         |> Tuple.first
@@ -70,7 +71,7 @@ ready label =
     { state = "with answers", label = label, enabled = True }
 
 
-sendShows : SendButton -> Main.Model -> Expect.Expectation
+sendShows : SendButton -> Page.Model -> Expect.Expectation
 sendShows want =
     viewing >> Query.find [ dataPiece "send" ] >> isSendButton want
 
@@ -86,7 +87,7 @@ isSendButton want =
 
 {-| The refusal lines of every send button, in page order.
 -}
-sendRefusals : List String -> Main.Model -> Expect.Expectation
+sendRefusals : List String -> Page.Model -> Expect.Expectation
 sendRefusals want model =
     let
         lines : Query.Multiple Main.Msg
@@ -101,7 +102,7 @@ sendRefusals want model =
             )
 
 
-unsentText : String -> Maybe String -> Main.Model -> Expect.Expectation
+unsentText : String -> Maybe String -> Page.Model -> Expect.Expectation
 unsentText cardId want model =
     let
         found : Query.Multiple Main.Msg
@@ -130,7 +131,7 @@ type Controls
 {-| Of a card's two options, Later button, answer field and Use button, all are
 disabled or none is.
 -}
-controls : Controls -> String -> Main.Model -> Expect.Expectation
+controls : Controls -> String -> Page.Model -> Expect.Expectation
 controls want cardId =
     let
         disabled : Int
@@ -153,7 +154,7 @@ controls want cardId =
             ]
 
 
-headerCount : String -> Main.Model -> Expect.Expectation
+headerCount : String -> Page.Model -> Expect.Expectation
 headerCount want =
     viewing >> Query.find [ dataPart "count" ] >> TestQuery.countReads want
 
@@ -170,7 +171,7 @@ sendRequest n =
 
 {-| c1 and c2 answered as docket has them, c3 open.
 -}
-twoAnswered : Main.Model
+twoAnswered : Page.Model
 twoAnswered =
     loadedWith Nothing [ answered "c1" "8080", answered "c2" "9090", open "c3" ]
 
@@ -220,19 +221,19 @@ boardOf seq undo cards =
     { emptyBoard | seq = seq, undo = undo, sessions = [ Fixtures.session cards ] }
 
 
-loadedWith : Maybe String -> List Board.Card -> Main.Model
+loadedWith : Maybe String -> List Board.Card -> Page.Model
 loadedWith undo cards =
     apply [ TestPage.boardLoaded (boardOf 1 undo cards) ] TestPage.fresh
 
 
-start : Main.Model
+start : Page.Model
 start =
     loadedWith Nothing [ open "c1", open "c2", open "c3" ]
 
 
 {-| s1 with c1, c2 and c3 open, and s2, whose tab can be closed.
 -}
-withClosable : Main.Model
+withClosable : Page.Model
 withClosable =
     apply
         [ TestPage.boardLoaded
@@ -249,19 +250,19 @@ close =
 {-| A page that restored a report of another page, saved while its pick on c1
 waited to be sent again.
 -}
-restored : Main.Model
+restored : Page.Model
 restored =
     savedModel [ pick "c1", TestPage.replyFailed "page-0:1" ] start
 
 
 {-| A page that restored the model another page saved after these messages.
 -}
-savedModel : List Main.Msg -> Main.Model -> Main.Model
+savedModel : List Main.Msg -> Page.Model -> Page.Model
 savedModel msgs base =
     restoring { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply msgs { base | page = "page-0" }) }
 
 
-restoring : Main.Report -> Main.Model
+restoring : Page.Report -> Page.Model
 restoring report =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
@@ -318,14 +319,14 @@ nextBoard =
 
 {-| The requests each message sets off, in turn.
 -}
-requestsAlong : List Main.Msg -> Main.Model -> List (List Api.Request)
+requestsAlong : List Main.Msg -> Page.Model -> List (List Api.Request)
 requestsAlong msgs model =
     List.foldl (\msg ( m, soFar ) -> ( apply [ msg ] m, Main.requestsFor m msg :: soFar )) ( model, [] ) msgs
         |> Tuple.second
         |> List.reverse
 
 
-cardShows : String -> String -> Int -> Main.Model -> Expect.Expectation
+cardShows : String -> String -> Int -> Page.Model -> Expect.Expectation
 cardShows cardId state unsent =
     viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
@@ -336,7 +337,7 @@ cardShows cardId state unsent =
             ]
 
 
-pickedOption : String -> String -> Main.Model -> Expect.Expectation
+pickedOption : String -> String -> Page.Model -> Expect.Expectation
 pickedOption cardId label =
     viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
@@ -344,7 +345,7 @@ pickedOption cardId label =
         >> Query.has [ Selector.text label ]
 
 
-syncLine : Maybe String -> Main.Model -> Expect.Expectation
+syncLine : Maybe String -> Page.Model -> Expect.Expectation
 syncLine want model =
     case want of
         Just line ->

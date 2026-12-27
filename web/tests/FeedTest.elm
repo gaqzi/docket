@@ -13,6 +13,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Panels
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
 import SavedQueue
@@ -340,7 +341,7 @@ sending =
         [ test "posts the entry's read with the page's headers and no body" <|
             \_ ->
                 let
-                    before : Main.Model
+                    before : Page.Model
                     before =
                         apply [ loaded [ first, second ], toFeed ] TestPage.fresh
                 in
@@ -434,7 +435,7 @@ refusals =
 undoing : Test
 undoing =
     let
-        picked : Main.Model
+        picked : Page.Model
         picked =
             apply [ loaded [ first, second ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
     in
@@ -473,7 +474,7 @@ reports : Test
 reports =
     test "a report filed on the Feed tab restores there, a marked entry still away" <|
         \_ ->
-            case Decode.decodeValue Main.reportDecoder (TestPage.filedPage { x = 0, y = 0 } pressed) of
+            case Decode.decodeValue Page.reportDecoder (TestPage.filedPage { x = 0, y = 0 } pressed) of
                 Ok report ->
                     Main.init { flags | page = "page-2", report = Just "r1" }
                         |> Tuple.first
@@ -608,7 +609,7 @@ toFeed =
 
 {-| The feed with two entries, the first just marked read.
 -}
-pressed : Main.Model
+pressed : Page.Model
 pressed =
     apply [ loaded [ first, second ], toFeed ] TestPage.fresh
         |> press "Landed the first"
@@ -616,10 +617,10 @@ pressed =
 
 {-| The page loaded anew at /feed, finding what the writes of that press left.
 -}
-reloaded : Main.Model
+reloaded : Page.Model
 reloaded =
     let
-        before : Main.Model
+        before : Page.Model
         before =
             apply [ loaded [ first, second ], toFeed ] TestPage.fresh
 
@@ -633,7 +634,7 @@ reloaded =
 
 {-| The message the drawn "Mark read" of that title sends, with the model after it.
 -}
-pressMsg : String -> Main.Model -> Result String ( Main.Msg, Main.Model )
+pressMsg : String -> Page.Model -> Result String ( Main.Msg, Page.Model )
 pressMsg title model =
     viewing model
         |> Query.findAll [ tag "button", ariaLabel ("Mark read " ++ title) ]
@@ -645,7 +646,7 @@ pressMsg title model =
 
 {-| The model after that press; unchanged when the page draws no such button.
 -}
-press : String -> Main.Model -> Main.Model
+press : String -> Page.Model -> Page.Model
 press title model =
     pressMsg title model
         |> Result.map Tuple.second

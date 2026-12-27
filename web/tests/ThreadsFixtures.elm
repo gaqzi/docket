@@ -4,6 +4,7 @@ import Board exposing (Status(..))
 import Fixtures exposing (card, emptyBoard, emptySession, emptyUnit)
 import Json.Decode as Decode
 import Main
+import Page
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector, exactText)
 import TestPage exposing (apply, flags, update, viewing)
@@ -11,24 +12,24 @@ import TestQuery exposing (dataPiece)
 import Threads
 
 
-onWork : Main.Model
+onWork : Page.Model
 onWork =
     Main.init { flags | view = "work" } |> Tuple.first
 
 
-withBoard : Main.Model
+withBoard : Page.Model
 withBoard =
     update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ card ] ] }) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
 {-| The model after a changes reply at seq 4 holding these sessions.
 -}
-changed : List Board.Session -> Main.Model -> Main.Model
+changed : List Board.Session -> Page.Model -> Page.Model
 changed sessions m =
     update (TestPage.boardChanged { emptyBoard | seq = 4, prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
 
 
-typed : String -> String -> Main.Model
+typed : String -> String -> Page.Model
 typed cardId text =
     update (Main.ThreadsMsg (Threads.TypedChanged cardId text)) withBoard
 
@@ -114,10 +115,10 @@ sessionIn id project cards =
 
 {-| The page decoded from what this one saves.
 -}
-decodedFrom : Main.Model -> Main.Model
+decodedFrom : Page.Model -> Page.Model
 decodedFrom m =
-    Main.encodeModel m
-        |> Decode.decodeValue Main.modelDecoder
+    Page.encodeModel m
+        |> Decode.decodeValue Page.modelDecoder
         |> Result.withDefault TestPage.fresh
 
 
@@ -151,26 +152,26 @@ cardNamed cardId =
     { card | id = cardId }
 
 
-appliedTo : List Main.Msg -> Main.Model
+appliedTo : List Main.Msg -> Page.Model
 appliedTo msgs =
     apply msgs withBoard
 
 
-focusOf : Main.Model -> Maybe String
+focusOf : Page.Model -> Maybe String
 focusOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
         |> Result.withDefault (Just "undecodable")
 
 
-typingOf : Main.Model -> Maybe String
+typingOf : Page.Model -> Maybe String
 typingOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "typing" (Decode.nullable Decode.string))
         |> Result.withDefault (Just "undecodable")
 
 
-shownThen : List Board.Session -> List Board.Session -> Main.Model
+shownThen : List Board.Session -> List Board.Session -> Page.Model
 shownThen first later =
     List.foldl
         (\( seq, sessions ) m ->
@@ -180,7 +181,7 @@ shownThen first later =
         [ ( 1, first ), ( 2, later ) ]
 
 
-startBoardOf : List Board.Session -> Main.Model
+startBoardOf : List Board.Session -> Page.Model
 startBoardOf sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
@@ -191,12 +192,12 @@ viewAfter msgs =
         |> viewing
 
 
-loaded : List Board.Session -> Main.Model -> Main.Model
+loaded : List Board.Session -> Page.Model -> Page.Model
 loaded sessions m =
     update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = sessions }) m
 
 
-keyListOf : Main.Model -> Result Decode.Error Bool
+keyListOf : Page.Model -> Result Decode.Error Bool
 keyListOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "keyList" Decode.bool)

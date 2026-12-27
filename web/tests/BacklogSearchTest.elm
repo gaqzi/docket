@@ -7,6 +7,7 @@ import Expect
 import Html.Attributes
 import Json.Decode as Decode
 import Main
+import Page
 import Panels
 import Set
 import Test exposing (Test, describe, test)
@@ -186,7 +187,7 @@ searching =
         , test "a tick on a bead the search hides is still counted, and is there once the field is emptied" <|
             \_ ->
                 let
-                    searched : Main.Model
+                    searched : Page.Model
                     searched =
                         searchable
                             |> update (Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-3" }))
@@ -334,7 +335,7 @@ searchState =
             \_ ->
                 loaded
                     |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui"))
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal [ "BacklogLoaded", "BacklogLabelsTyped" ]
         , test "the snapshot holds the field's text only while there is some" <|
             \_ ->
@@ -357,9 +358,9 @@ searchState =
             \_ ->
                 searchable
                     |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> without [ "backlogLabels" ]
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map
                         (viewing
                             >> Expect.all
@@ -429,7 +430,7 @@ searchProjects =
     [ searchAlpha, searchBeta ]
 
 
-searchable : Main.Model
+searchable : Page.Model
 searchable =
     listingProjects searchProjects
 
@@ -506,6 +507,6 @@ projectsRead projects page =
         ()
 
 
-snapshotLabels : Main.Model -> Result Decode.Error (Maybe String)
+snapshotLabels : Page.Model -> Result Decode.Error (Maybe String)
 snapshotLabels =
-    Main.encodeModel >> Decode.decodeValue (Decode.maybe (Decode.field "backlogLabels" Decode.string))
+    Page.encodeModel >> Decode.decodeValue (Decode.maybe (Decode.field "backlogLabels" Decode.string))

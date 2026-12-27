@@ -13,6 +13,7 @@ import Expect
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Main
+import Page
 import Reporter
 import SavedQueue
 import Sync
@@ -57,7 +58,7 @@ suite =
                     |> Expect.equal (Ok [])
         , test "a report that holds it opens with the names of its steps in order" <|
             \_ ->
-                Decode.decodeString Main.reportDecoder report
+                Decode.decodeString Page.reportDecoder report
                     |> Result.map .messages
                     |> Result.mapError Decode.errorToString
                     |> Expect.equal (Ok [ "Tick", "BeadOpened", "TypedChanged", "ReportScrolled" ])
@@ -92,7 +93,7 @@ suite =
 type alias PageRow =
     { name : String
     , stored : Result String Json
-    , opened : Result String Main.Model
+    , opened : Result String Page.Model
     }
 
 
@@ -102,7 +103,7 @@ pageRow row =
         \_ ->
             Result.map2 lostFields
                 row.stored
-                (row.opened |> Result.andThen (Main.encodeModel >> written))
+                (row.opened |> Result.andThen (Page.encodeModel >> written))
                 |> Expect.equal (Ok [])
 
 
@@ -110,15 +111,15 @@ pageRow row =
 -- Reading the texts
 
 
-savedModel : String -> Result String Main.Model
+savedModel : String -> Result String Page.Model
 savedModel text =
-    Decode.decodeString Main.modelDecoder text
+    Decode.decodeString Page.modelDecoder text
         |> Result.mapError Decode.errorToString
 
 
-reportedModel : String -> Result String Main.Model
+reportedModel : String -> Result String Page.Model
 reportedModel text =
-    Decode.decodeString Main.reportDecoder text
+    Decode.decodeString Page.reportDecoder text
         |> Result.mapError Decode.errorToString
         |> Result.andThen (.model >> Result.fromMaybe "the report holds no model")
 
@@ -126,7 +127,7 @@ reportedModel text =
 {-| The model, by reference, that filing a report of this page stores, its board
 being one docket served with the ETag of the saved text.
 -}
-filedByReference : Main.Model -> Result String Json
+filedByReference : Page.Model -> Result String Json
 filedByReference page =
     let
         box : Maybe Reporter.Reporter

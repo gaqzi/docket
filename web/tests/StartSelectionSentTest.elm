@@ -9,6 +9,7 @@ import Expect exposing (Expectation)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import StartFixtures exposing (backlogOf, bothProjects, box, boxIs, buttonReads, choices, editableWith, emptied, failed, filled, flagsHolding, form, frozenHolding, landed, listed, listedProject, movedOn, postOf, posted, prompt, promptWithBoth, refusal, refused, reload, reloaded, restoredFrom, secondRefusal, secondRefused, selected, selectionHolding, starts, storageAfter, storageAtLoad, tick, tickAlpha, ticksToStart, valued, writesOf)
 import StartForm
 import Test exposing (Test, describe, test)
@@ -216,7 +217,7 @@ selectionStored =
                                     , posted page "alpha" promptWithBoth
                                     , \m -> starts m Main.Started |> Expect.equal []
                                     , ticksToStart >> Tuple.second >> Expect.equal []
-                                    , \_ -> Main.unsentWritesAtStart (flagsHolding page held) |> Expect.equal []
+                                    , \_ -> Page.unsentWritesAtStart (flagsHolding page held) |> Expect.equal []
                                     ]
                 )
                 [ ( "one reload", "page-2", refusedStorage )
@@ -290,12 +291,12 @@ selectionStored =
 -- SELECTIONS
 
 
-submitted : Main.Model
+submitted : Page.Model
 submitted =
     apply [ Main.StartFormMsg StartForm.StartSubmitted ] selected
 
 
-refusedSelection : Main.Model
+refusedSelection : Page.Model
 refusedSelection =
     apply [ refused ] submitted
 
@@ -306,7 +307,7 @@ another tab submitted.
 plainThenSelection : List Encode.Value
 plainThenSelection =
     let
-        tab : Main.Model
+        tab : Page.Model
         tab =
             Main.init { flags | page = "page-3", view = "backlog" }
                 |> Tuple.first
@@ -332,7 +333,7 @@ refusedStorage =
 
 {-| The page reloaded on the refused selection form, with al-3 ticked anew.
 -}
-refusedReloaded : Main.Model
+refusedReloaded : Page.Model
 refusedReloaded =
     reload "page-2" refusedStorage
         |> apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-3" ]
@@ -341,7 +342,7 @@ refusedReloaded =
 {-| Both starts of plainThenSelection refused, the selection's first: its form is
 shown and the plain start is held.
 -}
-selectionOverHeld : Main.Model
+selectionOverHeld : Page.Model
 selectionOverHeld =
     reload "page-2" (List.reverse plainThenSelection)
         |> apply [ secondRefused, refused, listed ]
@@ -354,7 +355,7 @@ selectionOverHeldStorage =
 
 {-| The refused selection form of selectionOverHeld, as this page submits it.
 -}
-selectionGivenBack : String -> Main.Model -> Expectation
+selectionGivenBack : String -> Page.Model -> Expectation
 selectionGivenBack page =
     Expect.all
         [ selectionHolding "alpha" prompt
@@ -376,7 +377,7 @@ addedStart =
 
 {-| The filled-in selection form, nothing on it to be changed or sent.
 -}
-frozenSelection : Main.Model -> Expectation
+frozenSelection : Page.Model -> Expectation
 frozenSelection =
     Expect.all
         [ selectionHolding "alpha" prompt
@@ -393,7 +394,7 @@ frozenSelection =
 
 {-| The filled-in selection form under docket's refusal, open to changes.
 -}
-refusedHolding : Main.Model -> Expectation
+refusedHolding : Page.Model -> Expectation
 refusedHolding =
     Expect.all
         [ selectionHolding "alpha" prompt

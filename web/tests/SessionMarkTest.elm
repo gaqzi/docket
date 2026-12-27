@@ -10,6 +10,7 @@ import Board exposing (Status(..))
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptySession)
 import Main
+import Page
 import Removing
 import Scroll
 import Test exposing (Test, describe, test)
@@ -164,7 +165,7 @@ following =
         , test "leaves the owner in the field of c1 and posts nothing" <|
             \_ ->
                 let
-                    typing : Main.Model
+                    typing : Page.Model
                     typing =
                         apply [ Main.ThreadsMsg (Threads.FieldFocused "c1") ] replacedOnC1
                 in
@@ -216,7 +217,7 @@ inPlace =
                 test name <|
                     \_ ->
                         let
-                            typing : Main.Model
+                            typing : Page.Model
                             typing =
                                 apply [ Main.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
                         in
@@ -237,7 +238,7 @@ inPlace =
 {-| The parts of s1's stack as the session has them: the mark's place is ahead
 of the source, empty when there is no mark.
 -}
-stackParts : Board.Session -> Main.Model -> Expectation
+stackParts : Board.Session -> Page.Model -> Expectation
 stackParts session =
     let
         started : List Child
@@ -331,7 +332,7 @@ sent cardId =
     { base | status = Sent }
 
 
-replacedOnC1 : Main.Model
+replacedOnC1 : Page.Model
 replacedOnC1 =
     loaded [ replacedBy "s2" (other "s1" [ card "c1" ]), other "s2" [ card "c2" ] ]
 
@@ -341,12 +342,12 @@ boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Main.Model
+loaded : List Board.Session -> Page.Model
 loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
-stackOf : String -> Main.Model -> Query.Single Main.Msg
+stackOf : String -> Page.Model -> Query.Single Main.Msg
 stackOf session =
     viewing
         >> Query.find

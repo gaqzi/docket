@@ -8,6 +8,7 @@ import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
 import Json.Decode as Decode
 import Main
+import Page
 import Panels
 import RichText
 import RichView
@@ -133,7 +134,7 @@ lateAnswers =
         , test "is kept, so the next hover shows it and asks nothing" <|
             \_ ->
                 let
-                    after : Main.Model
+                    after : Page.Model
                     after =
                         hovered
                             |> update (Main.BeadTitlesMsg BeadTitles.BeadHoverEnded)
@@ -177,7 +178,7 @@ failing =
         , test "is asked again on the next hover" <|
             \_ ->
                 let
-                    after : Main.Model
+                    after : Page.Model
                     after =
                         hovered
                             |> update (Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Err "too many beads are being read, try again")))
@@ -257,7 +258,7 @@ untouched =
         , test "it adds the title and the hovered link to the model's encoding" <|
             \_ ->
                 titled
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue
                         (Decode.map2 Tuple.pair
                             (Decode.at [ "beadTitles", "sh-12" ] Decode.string)
@@ -274,9 +275,9 @@ untouched =
         ]
 
 
-encodedPairs : Main.Model -> Result Decode.Error (List ( String, Decode.Value ))
+encodedPairs : Page.Model -> Result Decode.Error (List ( String, Decode.Value ))
 encodedPairs model =
-    Decode.decodeValue (Decode.keyValuePairs Decode.value) (Main.encodeModel model)
+    Decode.decodeValue (Decode.keyValuePairs Decode.value) (Page.encodeModel model)
 
 
 anchor : RichView.Anchor
@@ -284,12 +285,12 @@ anchor =
     { left = 110, bottom = 236 }
 
 
-hovered : Main.Model
+hovered : Page.Model
 hovered =
     update (Main.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" anchor)) withBoard
 
 
-titled : Main.Model
+titled : Page.Model
 titled =
     update (Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok shopBead))) hovered
 
@@ -314,7 +315,7 @@ linking =
     }
 
 
-withBoard : Main.Model
+withBoard : Page.Model
 withBoard =
     update (TestPage.boardLoaded linking) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
@@ -332,9 +333,9 @@ shopBead =
     }
 
 
-focusOf : Main.Model -> Maybe String
+focusOf : Page.Model -> Maybe String
 focusOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
         |> Result.withDefault (Just "undecodable")
 

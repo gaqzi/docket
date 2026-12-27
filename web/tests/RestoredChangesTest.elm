@@ -12,6 +12,7 @@ import Expect exposing (Expectation)
 import FeedTab
 import Fixtures
 import Main
+import Page
 import Removing
 import Rename
 import SyncFixtures exposing (answer, answered, loadedWith, open, ready, savedModel, send, sendRequest, sendShows, twoAnswered, unsentText, withClosable)
@@ -184,10 +185,10 @@ pressesThatDropWithSomethingToSend =
 cards c1 and c2, was not yet taken; the box of c1 holds the text and the owner
 is on c1. The press is read from the drawn page.
 -}
-pressed : (Main.Model -> Result String Main.Msg) -> String -> (Main.Msg -> Main.Model -> Expectation) -> Expectation
+pressed : (Page.Model -> Result String Main.Msg) -> String -> (Main.Msg -> Page.Model -> Expectation) -> Expectation
 pressed press text want =
     let
-        page : Main.Model
+        page : Page.Model
         page =
             savedModel [ send ] twoAnswered
                 |> apply [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" text) ]
@@ -200,7 +201,7 @@ pressed press text want =
             Expect.fail error
 
 
-pressUse : Main.Model -> Result String Main.Msg
+pressUse : Page.Model -> Result String Main.Msg
 pressUse =
     viewing
         >> Query.find [ Selector.id "card-c1" ]
@@ -209,7 +210,7 @@ pressUse =
         >> Event.toResult
 
 
-pressEnter : Main.Model -> Result String Main.Msg
+pressEnter : Page.Model -> Result String Main.Msg
 pressEnter =
     viewing
         >> Query.find [ Selector.id "card-c1" ]
@@ -221,14 +222,14 @@ pressEnter =
 {-| A page opened from a report of this page, saved while its pick on c3 waited
 to be sent again.
 -}
-savedPickOn : Main.Model -> Main.Model
+savedPickOn : Page.Model -> Page.Model
 savedPickOn =
     savedModel [ Main.ThreadsMsg (Threads.AnswerPressed "c3" "8080"), TestPage.replyFailed "page-0:1" ]
 
 
 {-| How many changes are not yet taken.
 -}
-waiting : Int -> Main.Model -> Expectation
+waiting : Int -> Page.Model -> Expectation
 waiting want model =
     SyncLine.progress model.sync
         |> .count
@@ -250,7 +251,7 @@ changeAsked action =
 
 {-| The Work tab, where s1 takes messages.
 -}
-onWork : Main.Model
+onWork : Page.Model
 onWork =
     let
         running : Board.Running

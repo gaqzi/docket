@@ -7,6 +7,7 @@ import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Encode as Encode
 import Main
+import Page
 import RichText
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
@@ -67,36 +68,36 @@ idleBoard seq running sessions units =
     TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
-idleWith : List Board.Running -> List Board.Session -> Main.Model
+idleWith : List Board.Running -> List Board.Session -> Page.Model
 idleWith running sessions =
     apply [ idleBoard 1 running sessions [], Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ] onWork
 
 
-idleStart : Main.Model
+idleStart : Page.Model
 idleStart =
     idleWith [ idleRunning ] [ idleFlagged ]
 
 
 {-| s1 with a unit, and so a line, in each of two projects.
 -}
-idleInTwo : Main.Model
+idleInTwo : Page.Model
 idleInTwo =
     apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] ] onWork
 
 
-idleWorkLine : Main.Model -> Query.Single Main.Msg
+idleWorkLine : Page.Model -> Query.Single Main.Msg
 idleWorkLine =
     viewing >> Query.find [ dataPiece "work-session" ]
 
 
-idleAbout : Main.Model -> Query.Single Main.Msg
+idleAbout : Page.Model -> Query.Single Main.Msg
 idleAbout =
     idleWorkLine >> Query.find [ dataPart "about" ]
 
 
 {-| There are this many lines' about slots, and each passes.
 -}
-eachAbout : Int -> (Query.Single Main.Msg -> Expect.Expectation) -> Main.Model -> Expect.Expectation
+eachAbout : Int -> (Query.Single Main.Msg -> Expect.Expectation) -> Page.Model -> Expect.Expectation
 eachAbout count want =
     viewing
         >> Query.findAll [ dataPart "about" ]
@@ -106,12 +107,12 @@ eachAbout count want =
             )
 
 
-nothingAbout : Main.Model -> Expect.Expectation
+nothingAbout : Page.Model -> Expect.Expectation
 nothingAbout =
     idleAbout >> childrenAre (List.repeat 6 Empty)
 
 
-statusReads : String -> Bool -> Main.Model -> Expect.Expectation
+statusReads : String -> Bool -> Page.Model -> Expect.Expectation
 statusReads words marked =
     idleWorkLine
         >> Query.find [ dataPart "status" ]
@@ -127,7 +128,7 @@ markedAs marked =
         Query.hasNot [ attribute (Html.Attributes.attribute "data-marked" "true") ]
 
 
-headersMarked : List String -> Main.Model -> Expect.Expectation
+headersMarked : List String -> Page.Model -> Expect.Expectation
 headersMarked want =
     viewing
         >> Query.findAll [ dataPart "header" ]
@@ -139,7 +140,7 @@ headersMarked want =
             )
 
 
-workTabReads : String -> Main.Model -> Expect.Expectation
+workTabReads : String -> Page.Model -> Expect.Expectation
 workTabReads words =
     viewing
         >> Query.find [ dataPiece "tabs" ]

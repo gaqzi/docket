@@ -17,6 +17,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -170,7 +171,7 @@ sending =
                     threads =
                         Fixtures.session [ Fixtures.card, secondCard ]
 
-                    onSecond : Main.Model
+                    onSecond : Page.Model
                     onSecond =
                         loaded (boardOf 1 [ fonts ] [ { threads | session = "s1" } ] [])
                             |> apply [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
@@ -366,15 +367,15 @@ lostReply =
         [ test "stands once, as docket's, is gone once claimed, and is still sent again" <|
             \_ ->
                 let
-                    lost : Main.Model
+                    lost : Page.Model
                     lost =
                         apply [ press, typed "go", submit, TestPage.replyFailed "page-1:1" ] start
 
-                    held : Main.Model
+                    held : Page.Model
                     held =
                         apply [ TestPage.boardLoaded (withMessageSent "page-1:1" 2 [ fonts ] "go") ] lost
 
-                    claimed : Main.Model
+                    claimed : Page.Model
                     claimed =
                         apply [ TestPage.boardLoaded (boardOf 3 [ fonts ] [] []) ] held
                 in
@@ -447,8 +448,8 @@ keeping =
                     test name <|
                         \_ ->
                             saved
-                                |> Main.encodeModel
-                                |> Decode.decodeValue Main.modelDecoder
+                                |> Page.encodeModel
+                                |> Decode.decodeValue Page.modelDecoder
                                 |> Result.map want
                                 |> Result.withDefault (Expect.fail "the saved model does not decode")
                 )
@@ -460,12 +461,12 @@ keeping =
         , test "a saved model with no box and no message holds neither field and decodes" <|
             \_ ->
                 start
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Expect.all
                         [ Decode.decodeValue (Decode.keyValuePairs Decode.value)
                             >> Result.map (List.map Tuple.first >> List.filter (\name -> name == "messageBoxes" || name == "places"))
                             >> Expect.equal (Ok [])
-                        , Decode.decodeValue Main.modelDecoder
+                        , Decode.decodeValue Page.modelDecoder
                             >> Result.map (buttonsAre [ "Message Fix fonts" ])
                             >> Result.withDefault (Expect.fail "the saved model does not decode")
                         ]
@@ -662,9 +663,9 @@ secondCard =
     { base | id = "c2" }
 
 
-focusAndTyping : Main.Model -> Result Decode.Error ( Maybe String, Maybe String )
+focusAndTyping : Page.Model -> Result Decode.Error ( Maybe String, Maybe String )
 focusAndTyping model =
-    Main.encodeModel model
+    Page.encodeModel model
         |> Decode.decodeValue
             (Decode.map2 Tuple.pair
                 (Decode.field "focused" (Decode.nullable Decode.string))
@@ -672,40 +673,40 @@ focusAndTyping model =
             )
 
 
-onWork : Bool -> Main.Model
+onWork : Bool -> Page.Model
 onWork touch =
     Main.init { flags | page = "page-1", view = "work", touch = touch }
         |> Tuple.first
 
 
-phone : Main.Model
+phone : Page.Model
 phone =
     onWork True
 
 
-loadedOn : Main.Model -> Board.Board -> Main.Model
+loadedOn : Page.Model -> Board.Board -> Page.Model
 loadedOn model shown =
     apply [ TestPage.boardLoaded shown ] model
 
 
-loaded : Board.Board -> Main.Model
+loaded : Board.Board -> Page.Model
 loaded =
     loadedOn (onWork False)
 
 
-start : Main.Model
+start : Page.Model
 start =
     loaded running1
 
 
 {-| s1's line kept for the message it did not pick up.
 -}
-ended : Main.Model
+ended : Page.Model
 ended =
     apply [ TestPage.boardLoaded (withMessage 2 [] "Skip the docs") ] (loaded (withMessage 1 [ fonts ] "Skip the docs"))
 
 
-both : Main.Model
+both : Page.Model
 both =
     apply
         [ press
@@ -736,14 +737,14 @@ refused n why =
     TestPage.replyRefused (changeId n) why
 
 
-withMsg : Main.Msg -> (Main.Msg -> Main.Model -> Expectation) -> Main.Model -> Expectation
+withMsg : Main.Msg -> (Main.Msg -> Page.Model -> Expectation) -> Page.Model -> Expectation
 withMsg msg want model =
     want msg model
 
 
 {-| A page loaded anew, finding what these messages left in storage.
 -}
-reloaded : List Main.Msg -> Main.Model
+reloaded : List Main.Msg -> Page.Model
 reloaded msgs =
     let
         held : List Encode.Value
@@ -760,7 +761,7 @@ reloaded msgs =
 
 {-| A page that restored the report this page filed.
 -}
-restored : Main.Model -> Main.Model
+restored : Page.Model -> Page.Model
 restored saved =
     Main.init { flags | report = Just "r1", view = "work" }
         |> Tuple.first
@@ -800,39 +801,39 @@ dismissRequest n session =
 -- THE VIEW
 
 
-counted : List Selector -> Int -> Main.Model -> Expectation
+counted : List Selector -> Int -> Page.Model -> Expectation
 counted selectors want =
     viewing >> Query.findAll selectors >> Query.count (Expect.equal want)
 
 
-boxes : Int -> Main.Model -> Expectation
+boxes : Int -> Page.Model -> Expectation
 boxes =
     counted [ Selector.tag "textarea" ]
 
 
-messages : Int -> Main.Model -> Expectation
+messages : Int -> Page.Model -> Expectation
 messages =
     counted [ dataPart "message" ]
 
 
-lines : Int -> Main.Model -> Expectation
+lines : Int -> Page.Model -> Expectation
 lines =
     counted [ dataPiece "work-session" ]
 
 
-noAgents : Int -> Main.Model -> Expectation
+noAgents : Int -> Page.Model -> Expectation
 noAgents =
     counted [ Selector.exactText "No agents at work" ]
 
 
-boxHolds : String -> String -> Main.Model -> Expectation
+boxHolds : String -> String -> Page.Model -> Expectation
 boxHolds key text =
     viewing >> Query.find [ Selector.id ("message-box-" ++ key) ] >> Query.has [ Selector.attribute (Html.Attributes.value text) ]
 
 
 {-| The buttons on the page have these accessible names, in order.
 -}
-buttonsAre : List String -> Main.Model -> Expectation
+buttonsAre : List String -> Page.Model -> Expectation
 buttonsAre names =
     viewing
         >> Query.findAll [ dataPart "message-button" ]
@@ -844,7 +845,7 @@ buttonsAre names =
 
 {-| The only line stands under this project with this label.
 -}
-lineIn : String -> String -> Main.Model -> Expectation
+lineIn : String -> String -> Page.Model -> Expectation
 lineIn project label =
     Expect.all
         [ lines 1
@@ -853,19 +854,19 @@ lineIn project label =
         ]
 
 
-labelsAre : List String -> Main.Model -> Expectation
+labelsAre : List String -> Page.Model -> Expectation
 labelsAre =
     textsAre [ dataPiece "work-session" ] "label"
 
 
-projectsAre : List String -> Main.Model -> Expectation
+projectsAre : List String -> Page.Model -> Expectation
 projectsAre =
     textsAre [ dataPiece "work-project" ] "name"
 
 
 {-| The pieces, in the page's order, hold these texts in the part.
 -}
-textsAre : List Selector -> String -> List String -> Main.Model -> Expectation
+textsAre : List Selector -> String -> List String -> Page.Model -> Expectation
 textsAre piece part texts =
     viewing
         >> Query.findAll piece
@@ -877,7 +878,7 @@ textsAre piece part texts =
             )
 
 
-placedAt : String -> List Selector -> Main.Model -> Expectation
+placedAt : String -> List Selector -> Page.Model -> Expectation
 placedAt order holding =
     counted (Selector.style "order" order :: holding) 1
 
@@ -909,7 +910,7 @@ refusedState why =
     { part = "refused", words = "Not sent: " ++ why, dismiss = 1 }
 
 
-messageReads : Int -> String -> State -> Main.Model -> Expectation
+messageReads : Int -> String -> State -> Page.Model -> Expectation
 messageReads index text state =
     viewing
         >> Query.findAll [ dataPart "message" ]

@@ -16,6 +16,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Press
 import Refusals
 import Removals
@@ -45,24 +46,24 @@ flags =
     { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = connection }
 
 
-fresh : Main.Model
+fresh : Page.Model
 fresh =
     Main.init flags |> Tuple.first
 
 
 {-| The page as fresh, open on a phone.
 -}
-phone : Main.Model
+phone : Page.Model
 phone =
     Main.init { flags | touch = True } |> Tuple.first
 
 
-update : Main.Msg -> Main.Model -> Main.Model
+update : Main.Msg -> Page.Model -> Page.Model
 update msg model =
     Main.update msg model |> Tuple.first
 
 
-apply : List Main.Msg -> Main.Model -> Main.Model
+apply : List Main.Msg -> Page.Model -> Page.Model
 apply msgs model =
     List.foldl update model msgs
 
@@ -76,26 +77,26 @@ stepName msg =
 
 {-| Whether the page listens for clicks outside the bead.
 -}
-outsideClicksHeard : Main.Model -> Bool
+outsideClicksHeard : Page.Model -> Bool
 outsideClicksHeard model =
     Main.beadClicksHeard model
 
 
 {-| Where the owner's attention is on the card, as the page draws it.
 -}
-placeOf : Main.Model -> Board.Card -> CardView.Place
+placeOf : Page.Model -> Board.Card -> CardView.Place
 placeOf model card =
     ShownThreads.placeOf (Main.shownThreads model) card
 
 
 {-| Which mouse events the page listens for.
 -}
-pressesHeard : Main.Model -> { start : Bool, release : Bool }
+pressesHeard : Page.Model -> { start : Bool, release : Bool }
 pressesHeard model =
     Press.pressesHeard (Main.pressContext model) model.pressed
 
 
-viewing : Main.Model -> Query.Single Main.Msg
+viewing : Page.Model -> Query.Single Main.Msg
 viewing model =
     Main.view model |> Query.fromHtml
 
@@ -153,7 +154,7 @@ replyFailed changeId =
 
 {-| Whether the message has this page read the clock for its reply.
 -}
-asksReplyTime : Main.Model -> Main.Msg -> Bool
+asksReplyTime : Page.Model -> Main.Msg -> Bool
 asksReplyTime model msg =
     Main.effectsOf model msg
         |> List.any
@@ -169,7 +170,7 @@ asksReplyTime model msg =
 
 {-| The card the message has the page scroll to and how.
 -}
-cardToScroll : Main.Msg -> Main.Model -> Maybe ( String, Scroll.Motion )
+cardToScroll : Main.Msg -> Page.Model -> Maybe ( String, Scroll.Motion )
 cardToScroll msg before =
     scrollsOf msg before
         |> List.filterMap
@@ -187,7 +188,7 @@ cardToScroll msg before =
 {-| The element ids of the sections of a card that the message opened and has the
 page scroll to.
 -}
-openedSections : Main.Msg -> Main.Model -> List String
+openedSections : Main.Msg -> Page.Model -> List String
 openedSections msg before =
     scrollsOf msg before
         |> List.concatMap
@@ -221,7 +222,7 @@ stackToScroll msg =
 
 {-| Where the message has the page scroll to and how, in order.
 -}
-scrollsOf : Main.Msg -> Main.Model -> List ( Scroll.Target, Scroll.Motion )
+scrollsOf : Main.Msg -> Page.Model -> List ( Scroll.Target, Scroll.Motion )
 scrollsOf msg before =
     Main.effectsOf before msg
         |> List.filterMap
@@ -287,7 +288,7 @@ removals board queue =
 {-| The message the drawn page's box sends for an event, an error when it sends
 none.
 -}
-onBox : String -> ( String, Encode.Value ) -> Main.Model -> Result String Main.Msg
+onBox : String -> ( String, Encode.Value ) -> Page.Model -> Result String Main.Msg
 onBox box event model =
     viewing model
         |> Query.find [ id box ]
@@ -309,7 +310,7 @@ keyUp key =
 when none is stored. The report box is given a text so that there is a report to
 file; the page does not carry the box.
 -}
-filedPage : Main.Scroll -> Main.Model -> Encode.Value
+filedPage : Page.Scroll -> Page.Model -> Encode.Value
 filedPage scroll model =
     let
         box : Maybe Reporter.Reporter
@@ -330,7 +331,7 @@ filedPage scroll model =
 
 {-| The operations on the stored reports the message makes, in order.
 -}
-reportStoreFor : Main.Model -> Main.Msg -> List Encode.Value
+reportStoreFor : Page.Model -> Main.Msg -> List Encode.Value
 reportStoreFor model msg =
     Main.effectsOf model msg
         |> List.concatMap
@@ -346,7 +347,7 @@ reportStoreFor model msg =
 
 {-| The upload the message makes, if any.
 -}
-reportUploadFor : Main.Model -> Main.Msg -> Maybe Api.Upload
+reportUploadFor : Page.Model -> Main.Msg -> Maybe Api.Upload
 reportUploadFor model msg =
     Main.effectsOf model msg
         |> List.filterMap
@@ -370,7 +371,7 @@ reportStoredMsg =
 
 {-| What a message has the page ask the shell of web push, if anything.
 -}
-pushFor : Main.Model -> Main.Msg -> Maybe Encode.Value
+pushFor : Page.Model -> Main.Msg -> Maybe Encode.Value
 pushFor model msg =
     Main.effectsOf model msg
         |> List.filterMap

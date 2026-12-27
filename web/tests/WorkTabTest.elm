@@ -11,6 +11,7 @@ import IdleFixtures exposing (unitEnterEvent)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Panels
 import Removing
 import Scroll
@@ -215,15 +216,15 @@ suite =
                     toggled =
                         Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9")
 
-                    detailsCount : Main.Model -> Expect.Expectation
+                    detailsCount : Page.Model -> Expect.Expectation
                     detailsCount m =
                         viewing m |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 0)
 
-                    openCount : Main.Model -> Expect.Expectation
+                    openCount : Page.Model -> Expect.Expectation
                     openCount m =
                         viewing m |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 1)
 
-                    withUnit : Main.Model
+                    withUnit : Page.Model
                     withUnit =
                         update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                 in
@@ -268,17 +269,17 @@ suite =
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                     |> update (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"))
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1))
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a saved model without openUnits decodes with every unit closed" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
                     |> Result.map (Dict.remove "openUnits" >> Encode.dict identity identity)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map (viewing >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 0))
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "each session's line on the Work tab has an id of its project and the session's current id" <|
@@ -317,15 +318,15 @@ suite =
                     toggled =
                         Main.WorkTabMsg (WorkTab.ProjectToggled "docket")
 
-                    unfolded : Main.Model -> Expect.Expectation
+                    unfolded : Page.Model -> Expect.Expectation
                     unfolded m =
                         viewing m |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 1)
 
-                    folded : Main.Model -> Expect.Expectation
+                    folded : Page.Model -> Expect.Expectation
                     folded m =
                         viewing m |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 0)
 
-                    withUnit : Main.Model
+                    withUnit : Page.Model
                     withUnit =
                         update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                 in
@@ -391,16 +392,16 @@ suite =
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                     |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "folded" ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "the snapshot lists the folded projects only when something is folded" <|
             \_ ->
                 let
-                    foldedKey : Main.Model -> Result Decode.Error (Maybe (List String))
+                    foldedKey : Page.Model -> Result Decode.Error (Maybe (List String))
                     foldedKey m =
-                        Main.encodeModel m |> Decode.decodeValue (Decode.maybe (Decode.field "foldedProjects" (Decode.list Decode.string)))
+                        Page.encodeModel m |> Decode.decodeValue (Decode.maybe (Decode.field "foldedProjects" (Decode.list Decode.string)))
                 in
                 Expect.all
                     [ \m -> foldedKey m |> Expect.equal (Ok Nothing)
@@ -412,10 +413,10 @@ suite =
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
                     |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
                     |> Result.map (Dict.remove "foldedProjects" >> Encode.dict identity identity)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map (viewing >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "unfolded" ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a unit shows in the Work section with its id, project, standing, title and step" <|

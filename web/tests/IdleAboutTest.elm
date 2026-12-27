@@ -14,6 +14,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Removing
 import RichText exposing (Block(..), Inline(..))
 import Test exposing (Test, describe, test)
@@ -252,13 +253,13 @@ opening =
         , test "asks docket for nothing when opened, and the press is recorded as it was" <|
             \_ ->
                 let
-                    model : Main.Model
+                    model : Page.Model
                     model =
                         onWork [ ( idle, long ) ]
                 in
                 case toggle True "Fix fonts" "last-prompt" model of
                     Ok msg ->
-                        ( Main.requestsFor model msg, Main.messages (apply [ msg ] model) |> List.reverse |> List.head )
+                        ( Main.requestsFor model msg, Page.messages (apply [ msg ] model) |> List.reverse |> List.head )
                             |> Expect.equal ( [], Just "LastMessageToggled" )
 
                     Err why ->
@@ -315,7 +316,7 @@ removing =
         [ test "asks by name and posts the remove by id" <|
             \_ ->
                 let
-                    asked : Main.Model
+                    asked : Page.Model
                     asked =
                         apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
                 in
@@ -339,7 +340,7 @@ removing =
                     test label <|
                         \_ ->
                             let
-                                asked : Main.Model
+                                asked : Page.Model
                                 asked =
                                     apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
                             in
@@ -375,7 +376,7 @@ refusal =
 
 {-| A page loaded anew, finding what the message left in storage.
 -}
-reloaded : Main.Msg -> Main.Model -> Main.Model
+reloaded : Main.Msg -> Page.Model -> Page.Model
 reloaded msg model =
     let
         held : List Encode.Value
@@ -389,7 +390,7 @@ reloaded msg model =
 {-| A page that restored the report filed from this one; the fresh page, which
 has no line, when the saved page does not decode.
 -}
-restored : Main.Model -> Main.Model
+restored : Page.Model -> Page.Model
 restored filed =
     Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
@@ -473,9 +474,9 @@ saved =
         ]
 
 
-reread : Main.Model -> Result Decode.Error Main.Model
+reread : Page.Model -> Result Decode.Error Page.Model
 reread =
-    Main.encodeModel >> Decode.decodeValue Main.modelDecoder
+    Page.encodeModel >> Decode.decodeValue Page.modelDecoder
 
 
 
@@ -615,7 +616,7 @@ sessionJson ( session, about ) =
 {-| The page at UTC, its board of these sessions replied at 19:44 on 25
 December.
 -}
-loaded : List ( Board.Session, About ) -> Main.Model
+loaded : List ( Board.Session, About ) -> Page.Model
 loaded sessions =
     apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)) ] TestPage.fresh
 
@@ -625,24 +626,24 @@ changed sessions =
     TestPage.boardChanged (boardOf 2 sessions)
 
 
-stack : String -> Main.Model -> Query.Single Main.Msg
+stack : String -> Page.Model -> Query.Single Main.Msg
 stack session =
     viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
-onWork : List ( Board.Session, About ) -> Main.Model
+onWork : List ( Board.Session, About ) -> Page.Model
 onWork sessions =
     apply [ Main.TabOpened "work" ] (loaded sessions)
 
 
 {-| The Work line that calls its session that.
 -}
-line : String -> Main.Model -> Query.Single Main.Msg
+line : String -> Page.Model -> Query.Single Main.Msg
 line name =
     viewing >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "work-session"), Selector.containing [ dataPart "label", Selector.exactText name ] ]
 
 
-yes : String -> Main.Model -> Result String Main.Msg
+yes : String -> Page.Model -> Result String Main.Msg
 yes session =
     stack session
         >> Query.find [ Selector.tag "button", Selector.containing [ Selector.exactText "Yes" ] ]
@@ -652,10 +653,10 @@ yes session =
 
 {-| The page after the owner removed the session, the remove not yet taken.
 -}
-remove : String -> Main.Model -> Main.Model
+remove : String -> Page.Model -> Page.Model
 remove session model =
     let
-        asked : Main.Model
+        asked : Page.Model
         asked =
             apply [ Main.RemovingMsg (Removing.RemovePressed session) ] model
     in
@@ -666,7 +667,7 @@ remove session model =
 
 {-| What the drawn message sends when its fold is opened or closed.
 -}
-toggle : Bool -> String -> String -> Main.Model -> Result String Main.Msg
+toggle : Bool -> String -> String -> Page.Model -> Result String Main.Msg
 toggle open name part =
     line name
         >> Query.find [ dataPart part ]
@@ -678,7 +679,7 @@ toggle open name part =
 {-| The page after that fold was opened or closed, unchanged when it sends
 nothing.
 -}
-press : Bool -> String -> String -> Main.Model -> Main.Model
+press : Bool -> String -> String -> Page.Model -> Page.Model
 press open name part model =
     toggle open name part model
         |> Result.map (\msg -> apply [ msg ] model)

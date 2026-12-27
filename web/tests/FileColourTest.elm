@@ -11,6 +11,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Panels
 import RichText
 import Test exposing (Test, describe, test)
@@ -191,13 +192,13 @@ reports =
     describe "a coloured file in a report"
         [ test "the model is encoded as with the file plain" <|
             \_ ->
-                Main.encodeModel (loaded (FileColoured source sourceTokens))
+                Page.encodeModel (loaded (FileColoured source sourceTokens))
                     |> Encode.encode 0
-                    |> Expect.equal (Encode.encode 0 (Main.encodeModel (loaded (FileShown source))))
+                    |> Expect.equal (Encode.encode 0 (Page.encodeModel (loaded (FileShown source))))
         , test "a model decoded from the report shows the file plain with the same text" <|
             \_ ->
-                Main.encodeModel (loaded (FileColoured source sourceTokens))
-                    |> Decode.decodeValue Main.modelDecoder
+                Page.encodeModel (loaded (FileColoured source sourceTokens))
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map
                         (viewing
                             >> Query.find [ dataPart "text" ]
@@ -218,13 +219,13 @@ reports =
                 let
                     onBacklog : FileContent -> Encode.Value
                     onBacklog content =
-                        Main.encodeModel (loaded content |> update (Main.TabOpened "backlog"))
+                        Page.encodeModel (loaded content |> update (Main.TabOpened "backlog"))
                 in
                 onBacklog (FileColoured source sourceTokens)
                     |> Expect.all
                         [ Encode.encode 0
                             >> Expect.equal (Encode.encode 0 (onBacklog (FileShown source)))
-                        , Decode.decodeValue Main.modelDecoder
+                        , Decode.decodeValue Page.modelDecoder
                             >> Result.map (viewing >> Query.has [ dataPart "text" ])
                             >> Result.withDefault (Expect.fail "the model did not decode")
                         ]
@@ -313,7 +314,7 @@ arrival content =
     Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok content))
 
 
-loaded : FileContent -> Main.Model
+loaded : FileContent -> Page.Model
 loaded content =
     TestPage.fresh
         |> update (TestPage.boardLoaded board)

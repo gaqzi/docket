@@ -17,6 +17,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -269,8 +270,8 @@ suite =
                     test name <|
                         \_ ->
                             saved
-                                |> Main.encodeModel
-                                |> Decode.decodeValue Main.modelDecoder
+                                |> Page.encodeModel
+                                |> Decode.decodeValue Page.modelDecoder
                                 |> Result.map (apply after >> syncLine want)
                                 |> Result.withDefault (Expect.fail "the saved model does not decode")
                 )
@@ -281,7 +282,7 @@ suite =
             )
         , test "a model saved before the page counted failed polls decodes and shows no sentence" <|
             \_ ->
-                Decode.decodeString Main.modelDecoder savedBefore
+                Decode.decodeString Page.modelDecoder savedBefore
                     |> Result.map (syncLine Nothing)
                     |> Result.withDefault (Expect.fail "the saved model does not decode")
         ]
@@ -343,7 +344,7 @@ replyBody whole board =
 
 {-| A page at offset 0 whose last reply, a board holding c1, came at 15:34.
 -}
-loaded : Main.Model
+loaded : Page.Model
 loaded =
     TestPage.fresh
         |> apply
@@ -355,7 +356,7 @@ loaded =
 
 {-| A page restoring a report that it has not loaded yet.
 -}
-restoring : Main.Model
+restoring : Page.Model
 restoring =
     Main.init { flags | report = Just "r1" }
         |> Tuple.first
@@ -375,7 +376,7 @@ changeFailed =
 
 {-| A page that loaded with a pick in storage and has had no reply yet.
 -}
-storedPick : Main.Model
+storedPick : Page.Model
 storedPick =
     Main.init { flags | unsent = Just """[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}]""" }
         |> Tuple.first
@@ -406,7 +407,7 @@ pick =
     Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
 
 
-syncLine : Maybe String -> Main.Model -> Expect.Expectation
+syncLine : Maybe String -> Page.Model -> Expect.Expectation
 syncLine want model =
     case want of
         Just line ->
@@ -421,7 +422,7 @@ syncLine want model =
 {-| The line reads the sentences, then on a row of its own the Reload button and
 what a press of it loses.
 -}
-reloadLine : String -> Main.Model -> Expect.Expectation
+reloadLine : String -> Page.Model -> Expect.Expectation
 reloadLine sentences =
     viewing
         >> Query.find [ syncPiece ]
@@ -437,7 +438,7 @@ reloadLine sentences =
 
 {-| The line reads the sentences and holds nothing else.
 -}
-plainLine : String -> Main.Model -> Expect.Expectation
+plainLine : String -> Page.Model -> Expect.Expectation
 plainLine sentences =
     viewing
         >> Query.find [ syncPiece ]

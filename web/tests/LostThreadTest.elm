@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import LostThread
 import Main
+import Page
 import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -110,8 +111,8 @@ suite =
                         |> Expect.equal False
             , test "a report's page keeps it" <|
                 \_ ->
-                    Main.encodeModel lostModel
-                        |> Decode.decodeValue Main.modelDecoder
+                    Page.encodeModel lostModel
+                        |> Decode.decodeValue Page.modelDecoder
                         |> Result.map .lost
                         |> Expect.equal (Ok (Just { card = "c1", question = "Which host?", typed = "the old host", sent = False, escapable = False }))
             ]
@@ -185,7 +186,7 @@ removedBoard =
     { board | sessions = List.map (\s -> { s | removed = True }) board.sessions }
 
 
-typingIn : String -> Main.Model
+typingIn : String -> Page.Model
 typingIn words =
     TestPage.fresh
         |> update (TestPage.boardLoaded (boardAt 1 [ c1, c2 ]))
@@ -193,24 +194,24 @@ typingIn words =
         |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" words))
 
 
-lostModel : Main.Model
+lostModel : Page.Model
 lostModel =
     typingIn "the old host" |> update withdrawn
 
 
-settled : Main.Model -> Main.Model
+settled : Page.Model -> Page.Model
 settled =
     update (Main.LostThreadMsg (LostThread.LostThreadEscapable "c1"))
 
 
 {-| The messages the page's two key listeners send for the key.
 -}
-pressed : Main.Model -> String -> List Main.Msg
+pressed : Page.Model -> String -> List Main.Msg
 pressed model key =
     keyed (keyFields key) model
 
 
-keyed : List ( String, Encode.Value ) -> Main.Model -> List Main.Msg
+keyed : List ( String, Encode.Value ) -> Page.Model -> List Main.Msg
 keyed fields model =
     [ Main.keyDecoder model, Main.cardKeyDecoder model ]
         |> List.filterMap (\decoder -> Decode.decodeValue decoder (Encode.object fields) |> Result.toMaybe)
@@ -223,14 +224,14 @@ keyFields key =
     ]
 
 
-dialog : Main.Model -> Query.Single Main.Msg
+dialog : Page.Model -> Query.Single Main.Msg
 dialog model =
     Html.div [] (Main.document model).body
         |> Query.fromHtml
         |> Query.find [ attribute (Html.Attributes.attribute "role" "alertdialog") ]
 
 
-isInert : Main.Model -> Bool
+isInert : Page.Model -> Bool
 isInert model =
     viewing model
         |> Query.has [ attribute (Html.Attributes.attribute "inert" "") ]

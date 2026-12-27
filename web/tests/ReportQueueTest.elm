@@ -12,6 +12,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Main
 import Outbox
+import Page
 import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -68,7 +69,7 @@ filing =
             \_ ->
                 apply (boxWith "slow on bus" []) TestPage.fresh
                     |> putField (Decode.field "page" Decode.string)
-                    |> Result.andThen (Decode.decodeString Main.reportDecoder >> Result.mapError Decode.errorToString)
+                    |> Result.andThen (Decode.decodeString Page.reportDecoder >> Result.mapError Decode.errorToString)
                     |> Result.map .scroll
                     |> Expect.equal (Ok scroll)
         , test "a later report's snapshot holds neither the snapshot nor the files of an earlier one" <|
@@ -88,7 +89,7 @@ filing =
         , test "the model holds no file" <|
             \_ ->
                 apply (fileWith "slow on bus" [ "shot.png" ]) TestPage.fresh
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "shot.png" >> Expect.equal True
@@ -711,8 +712,8 @@ theList =
         , test "is kept in the page's saved model, refusals included" <|
             \_ ->
                 apply (refused ++ fileWith "two" []) TestPage.fresh
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (entriesShow [ ( "too big", "Not filed: no" ), ( "two", "Sending…" ) ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
         ]
@@ -769,10 +770,10 @@ thePageCommit =
         , test "is the open page's when a report is filed while looking at a restored one" <|
             \_ ->
                 let
-                    report : Result String Main.Report
+                    report : Result String Page.Report
                     report =
                         TestPage.filedPage scroll TestPage.fresh
-                            |> Decode.decodeValue Main.reportDecoder
+                            |> Decode.decodeValue Page.reportDecoder
                             |> Result.mapError Decode.errorToString
                 in
                 Main.init { flags | page = "page-2", pageCommit = "def456", report = Just "r1" }
@@ -782,7 +783,7 @@ thePageCommit =
                     |> Expect.equal (Ok [ "def456", "def456" ])
         , test "is not part of the model a report carries" <|
             \_ ->
-                Main.encodeModel (Main.init { flags | pageCommit = "abc123" } |> Tuple.first)
+                Page.encodeModel (Main.init { flags | pageCommit = "abc123" } |> Tuple.first)
                     |> Encode.encode 0
                     |> String.contains "abc123"
                     |> Expect.equal False
@@ -791,7 +792,7 @@ thePageCommit =
 
 {-| A page served at commit def456, with nothing filed on it.
 -}
-servedLater : Main.Model
+servedLater : Page.Model
 servedLater =
     Main.init { flags | page = "page-2", pageCommit = "def456" }
         |> Tuple.first
@@ -799,7 +800,7 @@ servedLater =
 
 {-| The whole and the by-reference page that filing what the box holds would store.
 -}
-storedPages : Main.Model -> Result String ( String, String )
+storedPages : Page.Model -> Result String ( String, String )
 storedPages =
     putField (Decode.map2 Tuple.pair (Decode.field "page" Decode.string) (Decode.field "refPage" Decode.string))
 
@@ -812,7 +813,7 @@ commitOf page =
 
 {-| The commit in each of the two stored pages.
 -}
-commitsStored : Main.Model -> Result String (List String)
+commitsStored : Page.Model -> Result String (List String)
 commitsStored model =
     storedPages model
         |> Result.andThen
@@ -842,7 +843,7 @@ opDecoder =
         ]
 
 
-ops : Main.Model -> Main.Msg -> List Op
+ops : Page.Model -> Main.Msg -> List Op
 ops m msg =
     TestPage.reportStoreFor m msg
         |> List.map (\value -> Decode.decodeValue opDecoder value |> Result.withDefault Unknown)
@@ -850,7 +851,7 @@ ops m msg =
 
 {-| The store operations each message causes, applying them one after another.
 -}
-opsAlong : List Main.Msg -> Main.Model -> List (List Op)
+opsAlong : List Main.Msg -> Page.Model -> List (List Op)
 opsAlong msgs m =
     List.foldl (\msg ( model, soFar ) -> ( apply [ msg ] model, ops model msg :: soFar )) ( m, [] ) msgs
         |> Tuple.second
@@ -859,7 +860,7 @@ opsAlong msgs m =
 
 {-| A field of the record that filing what the box holds would store.
 -}
-putField : Decoder a -> Main.Model -> Result String a
+putField : Decoder a -> Page.Model -> Result String a
 putField field m =
     case TestPage.reportStoreFor m (Main.ReporterMsg (Reporter.ReportScrolled scroll)) of
         put :: _ ->
@@ -870,7 +871,7 @@ putField field m =
             Err "nothing was stored"
 
 
-entriesShow : List ( String, String ) -> Main.Model -> Expectation
+entriesShow : List ( String, String ) -> Page.Model -> Expectation
 entriesShow expected m =
     viewing m
         |> Query.findAll [ dataPart "report" ]
@@ -983,17 +984,17 @@ listedWithOwn =
 {-| Another page, "page-2", restored from a report taken while one report was
 refused and another out.
 -}
-restored : Main.Model
+restored : Page.Model
 restored =
     let
-        live : Main.Model
+        live : Page.Model
         live =
             apply (refused ++ fileWith "two" []) TestPage.fresh
 
-        report : Result String Main.Report
+        report : Result String Page.Report
         report =
             TestPage.filedPage scroll live
-                |> Decode.decodeValue Main.reportDecoder
+                |> Decode.decodeValue Page.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
     Main.init { flags | page = "page-2", report = Just "r1" }
@@ -1001,7 +1002,7 @@ restored =
         |> apply [ Main.ReportLoaded report ]
 
 
-scroll : Main.Scroll
+scroll : Page.Scroll
 scroll =
     { x = 1.5, y = 20 }
 

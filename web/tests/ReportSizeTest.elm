@@ -13,6 +13,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Layout
 import Main
+import Page
 import Panels
 import Reporter
 import RichText
@@ -39,14 +40,14 @@ suite =
                         ]
         , test "encoding the model and decoding it again gives back every field encodeModel writes" <|
             \_ ->
-                Main.encodeModel everyField
-                    |> Decode.decodeValue Main.modelDecoder
-                    |> Result.map (Main.encodeModel >> Encode.encode 0)
-                    |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel everyField)))
+                Page.encodeModel everyField
+                    |> Decode.decodeValue Page.modelDecoder
+                    |> Result.map (Page.encodeModel >> Encode.encode 0)
+                    |> Expect.equal (Ok (Encode.encode 0 (Page.encodeModel everyField)))
         , test "encoding the model and decoding it again gives back its bead titles and the hovered link" <|
             \_ ->
-                Main.encodeModel everyField
-                    |> Decode.decodeValue Main.modelDecoder
+                Page.encodeModel everyField
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (\m -> ( m.beadTitles.beadTitles, m.beadTitles.beadHover ))
                     |> Expect.equal (Ok ( everyField.beadTitles.beadTitles, everyField.beadTitles.beadHover ))
         , test "a report restored from its model shows the bead title that was on screen when it was filed" <|
@@ -57,8 +58,8 @@ suite =
                     |> Query.has [ exactText "Ship the cart" ]
         , test "a model written before bead titles were carried decodes with none" <|
             \_ ->
-                Main.encodeModel TestPage.fresh
-                    |> Decode.decodeValue Main.modelDecoder
+                Page.encodeModel TestPage.fresh
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (\m -> ( m.beadTitles.beadTitles, m.beadTitles.beadHover ))
                     |> Expect.equal (Ok ( Dict.empty, Nothing ))
         , test "a report restored from its stored page keeps each card's kind" <|
@@ -73,11 +74,11 @@ suite =
                         TestPage.filedPage { x = 0, y = 0 }
                             (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | kind = "security" } ])) ])
                 in
-                Decode.decodeValue Main.reportDecoder filed
+                Decode.decodeValue Page.reportDecoder filed
                     |> Result.map
                         (\report ->
                             let
-                                opened : Main.Model
+                                opened : Page.Model
                                 opened =
                                     Main.init { flags | page = "page-2", report = Just "r1" }
                                         |> Tuple.first
@@ -92,7 +93,7 @@ suite =
                 TestPage.filedPage { x = 3, y = 120 } everyField
                     |> Expect.all
                         [ Decode.decodeValue (Decode.field "restoreFrom" Decode.string) >> Expect.equal (Ok "model")
-                        , Decode.decodeValue (Decode.field "model" Decode.value) >> Result.map (Encode.encode 0) >> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel everyField)))
+                        , Decode.decodeValue (Decode.field "model" Decode.value) >> Result.map (Encode.encode 0) >> Expect.equal (Ok (Encode.encode 0 (Page.encodeModel everyField)))
                         , Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.keyValuePairs Decode.string)))
                             >> Expect.equal (Ok [ [ ( "type", "BeadOpened" ) ], [ ( "type", "BacklogProjectToggled" ) ] ])
                         , Decode.decodeValue (Decode.field "scroll" Decode.value)
@@ -101,46 +102,46 @@ suite =
                         ]
         , test "a report marked restoreFrom model decodes with its model" <|
             \_ ->
-                reportJson [ ( "restoreFrom", Encode.string "model" ), ( "model", Main.encodeModel everyField ) ]
-                    |> Decode.decodeValue Main.reportDecoder
-                    |> Result.map (\r -> ( Maybe.map (Main.encodeModel >> Encode.encode 0) r.model, r.messages ))
-                    |> Expect.equal (Ok ( Just (Encode.encode 0 (Main.encodeModel everyField)), [ "TypedChanged" ] ))
+                reportJson [ ( "restoreFrom", Encode.string "model" ), ( "model", Page.encodeModel everyField ) ]
+                    |> Decode.decodeValue Page.reportDecoder
+                    |> Result.map (\r -> ( Maybe.map (Page.encodeModel >> Encode.encode 0) r.model, r.messages ))
+                    |> Expect.equal (Ok ( Just (Encode.encode 0 (Page.encodeModel everyField)), [ "TypedChanged" ] ))
         , test "a report without the marker decodes with no model and its messages, even when its model holds only the page" <|
             \_ ->
                 reportJson [ ( "model", Encode.object [ ( "page", Encode.string "p1" ) ] ) ]
-                    |> Decode.decodeValue Main.reportDecoder
-                    |> Result.map (\r -> ( Maybe.map Main.encodeModel r.model, r.messages ))
+                    |> Decode.decodeValue Page.reportDecoder
+                    |> Result.map (\r -> ( Maybe.map Page.encodeModel r.model, r.messages ))
                     |> Expect.equal (Ok ( Nothing, [ "TypedChanged" ] ))
         , test "a report marked restoreFrom model with a model that does not decode fails" <|
             \_ ->
                 reportJson [ ( "restoreFrom", Encode.string "model" ), ( "model", Encode.object [ ( "page", Encode.int 3 ) ] ) ]
-                    |> Decode.decodeValue Main.reportDecoder
+                    |> Decode.decodeValue Page.reportDecoder
                     |> Result.map (always ())
                     |> expectErr
         , test "a report whose restoreFrom marker is an unknown string fails, naming the value it got" <|
             \_ ->
                 reportJson [ ( "restoreFrom", Encode.string "snapshot" ) ]
-                    |> Decode.decodeValue Main.reportDecoder
+                    |> Decode.decodeValue Page.reportDecoder
                     |> Result.map (always ())
                     |> Result.mapError Decode.errorToString
                     |> expectErrContaining "snapshot"
         , test "a report whose restoreFrom marker is not a string fails" <|
             \_ ->
                 reportJson [ ( "restoreFrom", Encode.int 7 ) ]
-                    |> Decode.decodeValue Main.reportDecoder
+                    |> Decode.decodeValue Page.reportDecoder
                     |> Result.map (always ())
                     |> expectErr
         , test "a report whose restoreFrom marker is an unknown string fails at the field, without the rest of the report in the message" <|
             \_ ->
-                reportJson [ ( "restoreFrom", Encode.string "x" ), ( "model", Main.encodeModel secretModel ) ]
-                    |> Decode.decodeValue Main.reportDecoder
+                reportJson [ ( "restoreFrom", Encode.string "x" ), ( "model", Page.encodeModel secretModel ) ]
+                    |> Decode.decodeValue Page.reportDecoder
                     |> Result.map (always ())
                     |> Result.mapError Decode.errorToString
                     |> expectErrAtRestoreFrom
         , test "a report whose restoreFrom marker is not a string fails at the field, without the rest of the report in the message" <|
             \_ ->
-                reportJson [ ( "restoreFrom", Encode.int 7 ), ( "model", Main.encodeModel secretModel ) ]
-                    |> Decode.decodeValue Main.reportDecoder
+                reportJson [ ( "restoreFrom", Encode.int 7 ), ( "model", Page.encodeModel secretModel ) ]
+                    |> Decode.decodeValue Page.reportDecoder
                     |> Result.map (always ())
                     |> Result.mapError Decode.errorToString
                     |> expectErrAtRestoreFrom
@@ -151,7 +152,7 @@ suite =
                     |> expectMessage [ "Report r1 is not valid", "model" ] [ "SECRET-FILE" ]
         , test "reportResult for a report whose restoreFrom marker is unknown names restoreFrom and leaves the model out" <|
             \_ ->
-                reportBody [ ( "restoreFrom", Encode.string "x" ), ( "model", Main.encodeModel secretModel ) ]
+                reportBody [ ( "restoreFrom", Encode.string "x" ), ( "model", Page.encodeModel secretModel ) ]
                     |> reportResultError
                     |> expectMessage [ "Report r1 is not valid", "restoreFrom" ] [ "SECRET-TYPED-TEXT" ]
         , test "reportResult for a marked report whose model is not an object leaves its value out" <|
@@ -173,12 +174,12 @@ reportBody extra =
     Encode.encode 0 (reportJson extra)
 
 
-reportResultError : String -> Result String Main.Report
+reportResultError : String -> Result String Page.Report
 reportResultError body =
-    Main.reportResult "r1" (Http.GoodStatus_ { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty } body)
+    Page.reportResult "r1" (Http.GoodStatus_ { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty } body)
 
 
-expectMessage : List String -> List String -> Result String Main.Report -> Expect.Expectation
+expectMessage : List String -> List String -> Result String Page.Report -> Expect.Expectation
 expectMessage present absent result =
     case result of
         Err message ->
@@ -192,7 +193,7 @@ expectMessage present absent result =
             Expect.fail "expected the report to be rejected, but it decoded"
 
 
-secretModel : Main.Model
+secretModel : Page.Model
 secretModel =
     { everyField | threads = (\threads -> { threads | typed = Dict.fromList [ ( "c1", "SECRET-TYPED-TEXT" ) ] }) everyField.threads }
 
@@ -252,7 +253,7 @@ modelWithBrokenCard =
                   )
                 ]
     in
-    Main.encodeModel TestPage.fresh
+    Page.encodeModel TestPage.fresh
         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
         |> Result.withDefault []
         |> List.map
@@ -278,18 +279,18 @@ reportJson extra =
 
 {-| A model with every field encodeModel writes set to a value other than its default.
 -}
-everyField : Main.Model
+everyField : Page.Model
 everyField =
     let
-        base : Main.Model
+        base : Page.Model
         base =
             TestPage.fresh
 
-        withBead : Main.Model
+        withBead : Page.Model
         withBead =
             update (Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")) base
 
-        withBacklogFold : Main.Model
+        withBacklogFold : Page.Model
         withBacklogFold =
             update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
 
@@ -331,7 +332,7 @@ everyField =
 
 {-| A board whose card links sh-12, with the pointer on that link and its title read.
 -}
-titledOnScreen : Main.Model
+titledOnScreen : Page.Model
 titledOnScreen =
     let
         card : Board.Card
@@ -448,7 +449,7 @@ restoredReferenceForm =
 
 type alias RestoredRow =
     { name : String
-    , report : Result String Main.Report
+    , report : Result String Page.Report
     , reply : Main.Msg
     , modelForm : Json -> Json
     }
@@ -459,12 +460,12 @@ restoredRow row =
     test row.name <|
         \_ ->
             let
-                restored : Main.Model
+                restored : Page.Model
                 restored =
                     Main.init { flags | page = "page-2", report = Just "r1" }
                         |> Tuple.first
 
-                filing : Main.Model
+                filing : Page.Model
                 filing =
                     apply [ Main.ReportLoaded row.report, row.reply, Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c1") ] restored
             in
@@ -475,10 +476,10 @@ restoredRow row =
 
 {-| A report that carries its model, taken on a board served without an ETag.
 -}
-modelReport : Result String Main.Report
+modelReport : Result String Page.Report
 modelReport =
     TestPage.filedPage { x = 0, y = 0 } (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard) ])
-        |> Decode.decodeValue Main.reportDecoder
+        |> Decode.decodeValue Page.reportDecoder
         |> Result.mapError Decode.errorToString
 
 
@@ -544,12 +545,12 @@ changedBoard =
     boardOf 2 [ cardOf "c2" Sent "db1" ]
 
 
-freshAfter : List Main.Msg -> Main.Model
+freshAfter : List Main.Msg -> Page.Model
 freshAfter msgs =
     apply msgs TestPage.fresh
 
 
-taggedReport : Main.Model
+taggedReport : Page.Model
 taggedReport =
     freshAfter
         [ TestPage.boardLoadedWith (Just firstTag) (Ok loadedBoard)
@@ -568,7 +569,7 @@ longText =
 {-| A board of 24 sessions and 537 cards, loaded twice, and a report text typed
 one key at a time.
 -}
-fullBoardReport : Main.Model
+fullBoardReport : Page.Model
 fullBoardReport =
     let
         text : String
@@ -617,7 +618,7 @@ fullBoardReport =
 
 {-| A field of the record that filing what the box holds would store.
 -}
-storedField : String -> Main.Model -> Result String String
+storedField : String -> Page.Model -> Result String String
 storedField field model =
     case TestPage.reportStoreFor model (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 })) of
         put :: _ ->
@@ -628,17 +629,17 @@ storedField field model =
             Err "nothing was stored"
 
 
-referencePage : Main.Model -> Result String String
+referencePage : Page.Model -> Result String String
 referencePage =
     storedField "refPage"
 
 
-wholePage : Main.Model -> Result String Json
+wholePage : Page.Model -> Result String Json
 wholePage =
     storedField "page" >> Result.andThen parsed
 
 
-forms : Main.Model -> Result String { reference : Json, whole : Json }
+forms : Page.Model -> Result String { reference : Json, whole : Json }
 forms model =
     Result.map2 (\reference_ whole -> { reference = reference_, whole = whole })
         (referencePage model |> Result.andThen parsed)

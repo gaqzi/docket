@@ -9,6 +9,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Panels
 import Reporter
 import RichText
@@ -1061,7 +1062,7 @@ suite =
                     test name <|
                         \_ ->
                             let
-                                after : Main.Model
+                                after : Page.Model
                                 after =
                                     apply [ msg ] before
                             in
@@ -1355,7 +1356,7 @@ suite =
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
                     update (Main.ThreadsMsg (Threads.CardMoved "c2")) (typingIn "c1")
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Decode.decodeValue
                             (Decode.map2 Tuple.pair
                                 (Decode.field "focused" (Decode.nullable Decode.string))
@@ -1418,7 +1419,7 @@ suite =
                             cafe =
                                 { emptySession | session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ] }
 
-                            arrived : Main.Model
+                            arrived : Page.Model
                             arrived =
                                 arrivedAfter [ shop ] [ cafe, shop ]
                         in
@@ -1439,7 +1440,7 @@ suite =
                             laterBuild =
                                 { card | id = "c3", source = "build" }
 
-                            arrived : Main.Model
+                            arrived : Page.Model
                             arrived =
                                 arrivedAfter
                                     [ { emptySession | project = "/work/shop", cards = [ build, deploy ] } ]
@@ -1452,7 +1453,7 @@ suite =
         ]
 
 
-sharedProject : Main.Model
+sharedProject : Page.Model
 sharedProject =
     withSessions
         [ { emptySession | project = "/work/shop", cards = [ open "c1" ] }
@@ -1461,12 +1462,12 @@ sharedProject =
         ]
 
 
-keyListOpen : Main.Model -> Main.Model
+keyListOpen : Page.Model -> Page.Model
 keyListOpen model =
     update (Main.KeyListMsg KeyList.KeyListToggled) model
 
 
-answeredWithNine : Main.Model
+answeredWithNine : Page.Model
 answeredWithNine =
     focusedIn (withCards [ { card | options = nineOptions, status = Answered, answer = "o1" } ]) "c1"
 
@@ -1480,17 +1481,17 @@ noMods =
     { ctrl = False, alt = False, meta = False, shift = False }
 
 
-press : Main.Model -> String -> Result Decode.Error Main.Msg
+press : Page.Model -> String -> Result Decode.Error Main.Msg
 press model k =
     decode model (keyEvent k "BODY" False noMods)
 
 
-pressShifted : Main.Model -> String -> Result Decode.Error Main.Msg
+pressShifted : Page.Model -> String -> Result Decode.Error Main.Msg
 pressShifted model k =
     decode model (keyEvent k "BODY" False { noMods | shift = True })
 
 
-decode : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg
+decode : Page.Model -> Encode.Value -> Result Decode.Error Main.Msg
 decode model event =
     Decode.decodeValue (Main.cardKeyDecoder model) event
 
@@ -1530,12 +1531,12 @@ keyEvent k tagName editable mods =
         ]
 
 
-openAndScrolls : ( Main.Model, Cmd Main.Msg ) -> ( Set.Set ( String, String ), Bool )
+openAndScrolls : ( Page.Model, Cmd Main.Msg ) -> ( Set.Set ( String, String ), Bool )
 openAndScrolls ( model, cmd ) =
     ( model.threads.open, cmd /= Cmd.none )
 
 
-optionDetailsAndScrolls : ( Main.Model, Cmd Main.Msg ) -> ( Dict.Dict String String, Bool )
+optionDetailsAndScrolls : ( Page.Model, Cmd Main.Msg ) -> ( Dict.Dict String String, Bool )
 optionDetailsAndScrolls ( model, cmd ) =
     ( model.threads.optionDetails, cmd /= Cmd.none )
 
@@ -1545,42 +1546,42 @@ ledger =
     "Ledger\nor Journal"
 
 
-ledgerAnswered : Main.Model
+ledgerAnswered : Page.Model
 ledgerAnswered =
     withCards [ { card | id = "c1", status = Answered, answer = ledger }, open "c2" ]
 
 
-neitherInBox : Main.Model
+neitherInBox : Page.Model
 neitherInBox =
     apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "Neither"), Main.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
 
 
-emptiedBox : Main.Model
+emptiedBox : Page.Model
 emptiedBox =
     apply [ Main.ThreadsMsg (Threads.TypeKeyed "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" ""), Main.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
 
 
-ledgerLocked : Main.Model
+ledgerLocked : Page.Model
 ledgerLocked =
     apply [ Main.ThreadsMsg (Threads.SendPressed "s1"), Main.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
 
 
-focusedOn : String -> Main.Model
+focusedOn : String -> Page.Model
 focusedOn cardId =
     update (Main.ThreadsMsg (Threads.CardFocused cardId)) boarded
 
 
-typingIn : String -> Main.Model
+typingIn : String -> Page.Model
 typingIn cardId =
     update (Main.ThreadsMsg (Threads.FieldFocused cardId)) boarded
 
 
-typingWithBeadAndReport : String -> Main.Model
+typingWithBeadAndReport : String -> Page.Model
 typingWithBeadAndReport cardId =
     apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.ReporterMsg Reporter.ReportOpened ] (typingIn cardId)
 
 
-boarded : Main.Model
+boarded : Page.Model
 boarded =
     withSessions
         [ { emptySession | session = "s1", cards = [ open "c1", later "c2", sent "c3", answered "c4" ] }
@@ -1588,7 +1589,7 @@ boarded =
         ]
 
 
-stacked : Main.Model
+stacked : Page.Model
 stacked =
     withSessions
         [ { emptySession | cards = [ sent "c1", later "c2" ] }
@@ -1602,7 +1603,7 @@ stacked =
         ]
 
 
-twoSources : Main.Model
+twoSources : Page.Model
 twoSources =
     withCards [ open "c1", open "c2", { card | id = "c3", source = "story-2" } ]
 
@@ -1612,7 +1613,7 @@ shifted =
     { noMods | shift = True }
 
 
-answeredInTwoSessions : Main.Model
+answeredInTwoSessions : Page.Model
 answeredInTwoSessions =
     withSessions
         [ { emptySession | session = "s1", cards = [ open "c1", answered "c2" ] }
@@ -1620,31 +1621,31 @@ answeredInTwoSessions =
         ]
 
 
-answeredTwoSources : Main.Model
+answeredTwoSources : Page.Model
 answeredTwoSources =
     withCards [ answered "c1", { card | id = "c2", source = "story-2" } ]
 
 
-focusedIn : Main.Model -> String -> Main.Model
+focusedIn : Page.Model -> String -> Page.Model
 focusedIn model cardId =
     update (Main.ThreadsMsg (Threads.CardFocused cardId)) model
 
 
-threeOpen : Main.Model
+threeOpen : Page.Model
 threeOpen =
     withCards [ open "c1", open "c2", open "c3" ]
 
 
-typedOnThreeOpen : String -> String -> Main.Model
+typedOnThreeOpen : String -> String -> Page.Model
 typedOnThreeOpen cardId text =
     update (Main.ThreadsMsg (Threads.FieldFocused cardId)) threeOpen
         |> update (Main.ThreadsMsg (Threads.TypedChanged cardId text))
 
 
-clicked : Main.Model -> Main.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
+clicked : Page.Model -> Main.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
 clicked before msg =
     let
-        after : Main.Model
+        after : Page.Model
         after =
             update msg before
     in
@@ -1655,10 +1656,10 @@ clicked before msg =
     }
 
 
-movedBy : Main.Model -> Main.Msg -> { focused : Maybe String, scrollPending : Bool, typing : Maybe String, typed : Dict.Dict String String }
+movedBy : Page.Model -> Main.Msg -> { focused : Maybe String, scrollPending : Bool, typing : Maybe String, typed : Dict.Dict String String }
 movedBy before msg =
     let
-        after : Main.Model
+        after : Page.Model
         after =
             update msg before
     in
@@ -1671,7 +1672,7 @@ movedBy before msg =
 
 {-| The page with a board whose last change was on this card.
 -}
-undoable : String -> Main.Model -> Main.Model
+undoable : String -> Page.Model -> Page.Model
 undoable cardId model =
     let
         board : Board.Board
@@ -1681,17 +1682,17 @@ undoable cardId model =
     { model | board = { board | undo = Just cardId } }
 
 
-withCards : List Board.Card -> Main.Model
+withCards : List Board.Card -> Page.Model
 withCards cards =
     withSessions [ { emptySession | session = "s1", cards = cards } ]
 
 
-withSessions : List Board.Session -> Main.Model
+withSessions : List Board.Session -> Page.Model
 withSessions sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
 
-arrivedAfter : List Board.Session -> List Board.Session -> Main.Model
+arrivedAfter : List Board.Session -> List Board.Session -> Page.Model
 arrivedAfter first later_ =
     update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = later_ }) (withSessions first)
 
@@ -1726,15 +1727,15 @@ withOptions options cardId =
     { card | id = cardId, options = options }
 
 
-focusedCard : Main.Model -> Result Decode.Error (Maybe String)
+focusedCard : Page.Model -> Result Decode.Error (Maybe String)
 focusedCard model =
-    Main.encodeModel model
+    Page.encodeModel model
         |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
 
 
-focusAndTyping : Main.Model -> Result Decode.Error ( Maybe String, Maybe String )
+focusAndTyping : Page.Model -> Result Decode.Error ( Maybe String, Maybe String )
 focusAndTyping model =
-    Main.encodeModel model
+    Page.encodeModel model
         |> Decode.decodeValue
             (Decode.map2 Tuple.pair
                 (Decode.field "focused" (Decode.nullable Decode.string))
@@ -1742,17 +1743,17 @@ focusAndTyping model =
             )
 
 
-typedIn : String -> String -> Main.Model
+typedIn : String -> String -> Page.Model
 typedIn cardId text =
     update (Main.ThreadsMsg (Threads.TypedChanged cardId text)) (typingIn cardId)
 
 
-typedOf : String -> Main.Model -> String
+typedOf : String -> Page.Model -> String
 typedOf cardId model =
     Dict.get cardId model.threads.typed |> Maybe.withDefault ""
 
 
-withBoardOf : Main.Model -> Main.Model -> Main.Model
+withBoardOf : Page.Model -> Page.Model -> Page.Model
 withBoardOf source model =
     { model | board = source.board, threads = (\threads -> { threads | layout = source.threads.layout }) model.threads }
 
@@ -1762,7 +1763,7 @@ twoDetails cardId =
     { card | id = cardId, details = [ { emptyDetail | title = "Today" }, { emptyDetail | title = "Later", body = "We will use 8080.", bodyDoc = RichText.fromText "We will use 8080." } ] }
 
 
-sameTitled : Main.Model
+sameTitled : Page.Model
 sameTitled =
     withCards [ { card | details = (oneDetail card).details ++ (oneDetail card).details } ]
 
@@ -1779,7 +1780,7 @@ oneDetail c =
     { c | details = [ { emptyDetail | title = "Today" } ] }
 
 
-detailed : Main.Model
+detailed : Page.Model
 detailed =
     withSessions
         [ { emptySession
@@ -1788,12 +1789,12 @@ detailed =
         ]
 
 
-detailedTwoSources : Main.Model
+detailedTwoSources : Page.Model
 detailedTwoSources =
     withCards [ open "c1", open "c2", oneDetail { card | id = "c3", source = "story-2" } ]
 
 
-opened : List ( String, String ) -> Main.Model -> Main.Model
+opened : List ( String, String ) -> Page.Model -> Page.Model
 opened pairs model =
     { model | threads = (\threads -> { threads | open = Set.union (Set.fromList pairs) threads.open }) model.threads }
 
@@ -1811,7 +1812,7 @@ optionDetailedCard cardId =
     }
 
 
-optionDetailed : Main.Model
+optionDetailed : Page.Model
 optionDetailed =
     withSessions
         [ { emptySession
@@ -1832,12 +1833,12 @@ optionDetailed =
         ]
 
 
-optionDetailedTwoSources : Main.Model
+optionDetailedTwoSources : Page.Model
 optionDetailedTwoSources =
     withCards [ open "c1", open "c2", asOptionDetailed { card | id = "c3", source = "story-2" } ]
 
 
-optionShown : String -> String -> Main.Model -> Main.Model
+optionShown : String -> String -> Page.Model -> Page.Model
 optionShown cardId option model =
     { model | threads = (\threads -> { threads | optionDetails = Dict.insert cardId option threads.optionDetails }) model.threads }
 

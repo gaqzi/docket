@@ -13,6 +13,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import StartForm
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, checked, containing, disabled, exactText, id, tag, text)
@@ -26,21 +27,21 @@ import TestQuery exposing (dataPart, dataPiece)
 
 {-| The backlog page over the board, listing alpha and beta.
 -}
-selectable : Main.Model
+selectable : Page.Model
 selectable =
     apply [ Main.TabOpened "backlog", bothProjects ] start
 
 
 {-| al-2 and then al-1 ticked.
 -}
-ticked : Main.Model
+ticked : Page.Model
 ticked =
     apply [ tickAlpha "al-2", tickAlpha "al-1" ] selectable
 
 
 {-| The form opened from the two ticks and filled in.
 -}
-selected : Main.Model
+selected : Page.Model
 selected =
     apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt) ] ticked
 
@@ -98,7 +99,7 @@ postOf page change project firstPrompt =
 
 {-| A submit posts this, as the page's next start.
 -}
-posted : String -> String -> String -> Main.Model -> Expectation
+posted : String -> String -> String -> Page.Model -> Expectation
 posted page project firstPrompt model =
     starts model (Main.StartFormMsg StartForm.StartSubmitted)
         |> List.map (\post -> ( List.map Tuple.second (List.filter (Tuple.first >> (==) "Docket-Page") post.headers), post.body ))
@@ -110,7 +111,7 @@ section name =
     Query.find [ dataPiece "backlog-project", containing [ dataPart "name", containing [ exactText name ] ] ]
 
 
-box : String -> String -> Main.Model -> Query.Single Main.Msg
+box : String -> String -> Page.Model -> Query.Single Main.Msg
 box project beadId =
     viewing
         >> section project
@@ -139,7 +140,7 @@ has wanted selector =
         Query.hasNot [ selector ]
 
 
-buttonReads : String -> Bool -> Main.Model -> Expectation
+buttonReads : String -> Bool -> Page.Model -> Expectation
 buttonReads label isDisabled =
     viewing
         >> Query.find [ id "start-selected" ]
@@ -151,7 +152,7 @@ buttonReads label isDisabled =
 
 {-| The form naming this project, with no picker, holding this text.
 -}
-selectionHolding : String -> String -> Main.Model -> Expectation
+selectionHolding : String -> String -> Page.Model -> Expectation
 selectionHolding project firstPrompt =
     form
         >> Expect.all
@@ -167,14 +168,14 @@ selectionHolding project firstPrompt =
 
 {-| A page showing one stack with one open card.
 -}
-start : Main.Model
+start : Page.Model
 start =
     apply [ TestPage.boardLoaded Fixtures.board ] TestPage.fresh
 
 
 {-| The form open and filled in.
 -}
-filled : Main.Model
+filled : Page.Model
 filled =
     apply
         [ Main.StartFormMsg StartForm.StartOpened
@@ -199,7 +200,7 @@ storedStart =
 
 {-| The page reloaded while its start was not confirmed.
 -}
-reloaded : Main.Model
+reloaded : Page.Model
 reloaded =
     Main.init { flags | page = "page-2", unsent = storedStart }
         |> Tuple.first
@@ -207,7 +208,7 @@ reloaded =
 
 {-| The page loaded with this in storage.
 -}
-reload : String -> List Encode.Value -> Main.Model
+reload : String -> List Encode.Value -> Page.Model
 reload page held =
     Main.init (flagsHolding page held)
         |> Tuple.first
@@ -229,12 +230,12 @@ asStored held =
 -}
 storageAtLoad : String -> List Encode.Value -> List Encode.Value
 storageAtLoad page held =
-    List.foldl TestPage.storageWrite held (Main.unsentWritesAtStart (flagsHolding page held))
+    List.foldl TestPage.storageWrite held (Page.unsentWritesAtStart (flagsHolding page held))
 
 
 {-| What storage holds after the page takes these messages.
 -}
-storageAfter : List Main.Msg -> Main.Model -> List Encode.Value -> List Encode.Value
+storageAfter : List Main.Msg -> Page.Model -> List Encode.Value -> List Encode.Value
 storageAfter msgs model stored =
     msgs
         |> List.foldl
@@ -245,7 +246,7 @@ storageAfter msgs model stored =
         |> Tuple.second
 
 
-restoredFrom : Main.Model -> Main.Model
+restoredFrom : Page.Model -> Page.Model
 restoredFrom live =
     Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
@@ -254,10 +255,10 @@ restoredFrom live =
 
 {-| The report filed from this page, as read back.
 -}
-reportOf : Main.Model -> Result String Main.Report
+reportOf : Page.Model -> Result String Page.Report
 reportOf model =
     TestPage.filedPage { x = 0, y = 0 } model
-        |> Decode.decodeValue Main.reportDecoder
+        |> Decode.decodeValue Page.reportDecoder
         |> Result.mapError Decode.errorToString
 
 
@@ -346,7 +347,7 @@ startPost page change firstPrompt =
 
 {-| The starts among the requests the message sets off.
 -}
-starts : Main.Model -> Main.Msg -> List Post
+starts : Page.Model -> Main.Msg -> List Post
 starts model msg =
     Main.requestsFor model msg
         |> List.filter (\r -> r.url == "/api/sessions/start")
@@ -363,12 +364,12 @@ starts model msg =
 {-| How many ticks it takes until one sends the start, and what it sends; gives
 up after 20 with nothing.
 -}
-ticksToStart : Main.Model -> ( Int, List Post )
+ticksToStart : Page.Model -> ( Int, List Post )
 ticksToStart model =
     tickFrom 1 model
 
 
-tickFrom : Int -> Main.Model -> ( Int, List Post )
+tickFrom : Int -> Page.Model -> ( Int, List Post )
 tickFrom n model =
     let
         sent : List Post
@@ -385,7 +386,7 @@ tickFrom n model =
 {-| The writes to the page's storage that a message causes, as "add <id>" or
 "remove <id>".
 -}
-writesOf : Main.Msg -> Main.Model -> List String
+writesOf : Main.Msg -> Page.Model -> List String
 writesOf msg model =
     Main.unsentWritesFor model msg
         |> List.map named
@@ -408,7 +409,7 @@ named value =
 -- THE VIEW
 
 
-form : Main.Model -> Query.Single Main.Msg
+form : Page.Model -> Query.Single Main.Msg
 form =
     viewing >> Query.find [ id "start-box" ]
 
@@ -438,7 +439,7 @@ buttonUnmarked =
 
 {-| The form holding the filled-in start, frozen, with no refusal.
 -}
-frozen : Main.Model -> Expectation
+frozen : Page.Model -> Expectation
 frozen =
     Expect.all
         [ frozenHolding "docket" "auto" prompt
@@ -449,7 +450,7 @@ frozen =
 {-| The form offering the two listed projects and holding this start, nothing on
 it to be changed or sent, marked as not sent yet.
 -}
-frozenHolding : String -> String -> String -> Main.Model -> Expectation
+frozenHolding : String -> String -> String -> Page.Model -> Expectation
 frozenHolding project mode firstPrompt =
     form
         >> Expect.all
@@ -473,14 +474,14 @@ frozenHolding project mode firstPrompt =
 
 {-| The form holding the filled-in start and this refusal, open to changes.
 -}
-editableWith : String -> Main.Model -> Expectation
+editableWith : String -> Page.Model -> Expectation
 editableWith why =
     editableHolding "docket" "auto" prompt why
 
 
 {-| The form holding this start under this refusal, open to changes.
 -}
-editableHolding : String -> String -> String -> String -> Main.Model -> Expectation
+editableHolding : String -> String -> String -> String -> Page.Model -> Expectation
 editableHolding project mode firstPrompt why =
     form
         >> Expect.all

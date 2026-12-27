@@ -12,6 +12,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import RichText
 import Set
 import ShownThreads
@@ -140,7 +141,7 @@ suite =
                     answeredBoard =
                         { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
 
-                    withAnswer : Main.Model
+                    withAnswer : Page.Model
                     withAnswer =
                         update (TestPage.boardLoaded answeredBoard) (Main.init { flags | page = "page-1" } |> Tuple.first)
                 in
@@ -185,16 +186,16 @@ suite =
         , test "DetailsKeyed, opening and closing the details, leaves the shown option details alone" <|
             \_ ->
                 let
-                    shown : Main.Model
+                    shown : Page.Model
                     shown =
                         withDetail
                             |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
 
-                    opened : Main.Model
+                    opened : Page.Model
                     opened =
                         update (Main.ThreadsMsg (Threads.DetailsKeyed "c1")) shown
 
-                    closed : Main.Model
+                    closed : Page.Model
                     closed =
                         update (Main.ThreadsMsg (Threads.DetailsKeyed "c1")) opened
                 in
@@ -345,19 +346,19 @@ suite =
                 \_ ->
                     twoCardsOn TestPage.phone
                         |> apply [ Main.HeldShiftMsg (HeldShift.ShiftPressed "c1"), Main.HeldShiftMsg (HeldShift.ShiftPressed "report"), Main.HeldShiftMsg (HeldShift.ShiftReleased "report") ]
-                        |> Main.encodeModel
-                        |> Decode.decodeValue Main.modelDecoder
+                        |> Page.encodeModel
+                        |> Decode.decodeValue Page.modelDecoder
                         |> Result.map shiftOf
                         |> Expect.equal (Ok ( [ "c1" ], [ "c1", "report" ] ))
             , test "a phone's page with no Shift to remember writes only the keys a page wrote before Shift was remembered" <|
                 \_ ->
-                    Main.encodeModel TestPage.phone
+                    Page.encodeModel TestPage.phone
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map (List.map Tuple.first >> List.sort)
                         |> Expect.equal (Ok [ "bead", "board", "file", "focused", "keyList", "open", "optionDetails", "page", "reportList", "scrollPending", "typed", "typing" ])
             , test "a page saved before Shift was remembered decodes with none, and not as a phone's" <|
                 \_ ->
-                    Decode.decodeString Main.modelDecoder pageSavedBeforeShift
+                    Decode.decodeString Page.modelDecoder pageSavedBeforeShift
                         |> Result.map (\m -> ( m.touch, shiftOf m ))
                         |> Expect.equal (Ok ( False, ( [], [] ) ))
             , describe "restoring a filed report keeps this page's device"
@@ -406,17 +407,17 @@ holds text_ =
     { sent = [], c1 = Just text_, focused = Just "c1" }
 
 
-twoCardsOn : Main.Model -> Main.Model
+twoCardsOn : Page.Model -> Page.Model
 twoCardsOn =
     apply [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] } ]
 
 
-shiftOf : Main.Model -> ( List String, List String )
+shiftOf : Page.Model -> ( List String, List String )
 shiftOf m =
     ( Set.toList m.heldShift.shiftHeld, Set.toList m.heldShift.shiftPressed )
 
 
-gestured : List Gesture -> Main.Model -> Outcome
+gestured : List Gesture -> Page.Model -> Outcome
 gestured gestures start =
     let
         ( end, sent ) =
@@ -425,7 +426,7 @@ gestured gestures start =
     { sent = sent, c1 = Dict.get "c1" end.threads.typed, focused = end.threads.focused }
 
 
-gesturedModel : List Gesture -> Main.Model -> Main.Model
+gesturedModel : List Gesture -> Page.Model -> Page.Model
 gesturedModel gestures start =
     List.foldl gesture ( start, [] ) gestures |> Tuple.first
 
@@ -434,7 +435,7 @@ gesturedModel gestures start =
 and the requests made so far. An Enter the box sends nothing for is the
 browser's: it adds a new line to the text.
 -}
-gesture : Gesture -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
+gesture : Gesture -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
 gesture done soFar =
     case done of
         Focuses id_ ->
@@ -465,14 +466,14 @@ gesture done soFar =
 
 {-| The event on a card's box, which changes nothing when the box sends no message.
 -}
-fire : String -> ( String, Encode.Value ) -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
+fire : String -> ( String, Encode.Value ) -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
 fire id_ event soFar =
     TestPage.onBox ("answer-" ++ id_) event (Tuple.first soFar)
         |> Result.map (\msg -> sending msg soFar)
         |> Result.withDefault soFar
 
 
-sending : Main.Msg -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
+sending : Main.Msg -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
 sending msg ( m, sent ) =
     ( update msg m, sent ++ Main.requestsFor m msg )
 
@@ -487,11 +488,11 @@ cardWithDetail =
     { card | details = [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." } ] }
 
 
-withDetail : Main.Model
+withDetail : Page.Model
 withDetail =
     update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] }) TestPage.fresh
 
 
-detailsOf : Main.Model -> Query.Single Main.Msg
+detailsOf : Page.Model -> Query.Single Main.Msg
 detailsOf m =
     viewing m |> Query.find [ tag "details" ]

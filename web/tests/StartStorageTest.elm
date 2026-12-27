@@ -9,6 +9,7 @@ import Expect exposing (Expectation)
 import Http
 import Json.Encode as Encode
 import Main
+import Page
 import StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, frozen, frozenHolding, landed, listed, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, ticksToStart, unreachable, valued, writesOf)
 import StartForm
 import Test exposing (Test, describe, test)
@@ -307,7 +308,7 @@ heldRefusals =
                 (\( name, given, written ) ->
                     test name <|
                         \_ ->
-                            Main.unsentWritesAtStart given
+                            Page.unsentWritesAtStart given
                                 |> List.map named
                                 |> Expect.equal written
                 )
@@ -448,7 +449,7 @@ heldLines =
 
 {-| The open form shows these lines of held starts and no others.
 -}
-heldReads : List String -> Main.Model -> Expectation
+heldReads : List String -> Page.Model -> Expectation
 heldReads lines =
     form
         >> Expect.all
@@ -466,7 +467,7 @@ heldReads lines =
 {-| The page reloaded with the filled start in storage and, after it, one that
 another tab submitted.
 -}
-twoReloaded : Main.Model
+twoReloaded : Page.Model
 twoReloaded =
     reload "page-2" twoStored
 
@@ -492,7 +493,7 @@ threeStored =
 submittedInTab : String -> String -> String -> String -> List Encode.Value
 submittedInTab page project mode firstPrompt =
     let
-        tab : Main.Model
+        tab : Page.Model
         tab =
             Main.init { flags | page = page }
                 |> Tuple.first
@@ -517,7 +518,7 @@ twoHeld =
 
 {-| Both stored starts refused: the first given back, the second held.
 -}
-bothRefused : Main.Model
+bothRefused : Page.Model
 bothRefused =
     apply [ refused, listed, secondRefused ] twoReloaded
 
@@ -531,7 +532,7 @@ heldStorage =
 
 {-| The page reloaded with a refused start held and none waiting.
 -}
-heldOnly : Main.Model
+heldOnly : Page.Model
 heldOnly =
     reload "page-4" heldStorage
 
@@ -591,7 +592,7 @@ resubmitRefused =
 
 {-| The form naming the project docket as the chosen one, not to be changed.
 -}
-showsWaitingProject : Main.Model -> Expectation
+showsWaitingProject : Page.Model -> Expectation
 showsWaitingProject =
     form
         >> Expect.all
@@ -600,7 +601,7 @@ showsWaitingProject =
             ]
 
 
-offersBothProjects : Main.Model -> Expectation
+offersBothProjects : Page.Model -> Expectation
 offersBothProjects =
     form
         >> choices "start-project"
@@ -613,6 +614,6 @@ offersBothProjects =
 
 {-| The form holding the other tab's start and its refusal, open to changes.
 -}
-secondGivenBack : Main.Model -> Expectation
+secondGivenBack : Page.Model -> Expectation
 secondGivenBack =
     editableHolding "shop" "bypassPermissions" secondPrompt secondRefusal

@@ -8,6 +8,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -221,22 +222,22 @@ suite =
         , test "a model kept in a report comes back with the order it was drawn in, not today's" <|
             \_ ->
                 let
-                    kept : Main.Model
+                    kept : Page.Model
                     kept =
                         shownThen
                             [ sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
                             [ sessionIn "s2" "/work/till" [ { card | id = "c1" } ], sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
                 in
-                Decode.decodeValue Main.modelDecoder (Main.encodeModel kept)
+                Decode.decodeValue Page.modelDecoder (Page.encodeModel kept)
                     |> Result.map (\restored -> List.map Tuple.first restored.threads.layout)
                     |> Expect.equal (Ok [ "/work/shop", "/work/till" ])
         , test "a page saved without a layout decodes with its cards shown" <|
             \_ ->
                 startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c3" ] ]
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( name, _ ) -> name /= "layout") >> Encode.object)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.withDefault TestPage.fresh
                     |> viewing
                     |> cardsDrawn [ "c1", "c3" ]
@@ -312,16 +313,16 @@ suite =
             , test "the empty slots left while c3 was focused are gone after a board update with no card focused" <|
                 \_ ->
                     let
-                        left : Main.Model
+                        left : Page.Model
                         left =
                             focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c2", cardNamed "c3" ] ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
 
-                        unfocused : Main.Model
+                        unfocused : Page.Model
                         unfocused =
                             left |> apply [ Main.ThreadsMsg (Threads.CardFocused "gone"), Main.NoOp ]
 
-                        updated : Main.Model
+                        updated : Page.Model
                         updated =
                             unfocused
                                 |> apply [ boardAt 3 [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ] ]
@@ -346,13 +347,13 @@ suite =
                         parkedC4 =
                             { card | id = "c4", status = Later }
 
-                        landed : Main.Model
+                        landed : Page.Model
                         landed =
                             focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", answeredC3, parkedC4 ] ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ answeredC3, parkedC4 ] ]
                                 |> apply [ Main.ThreadsMsg (Threads.SendPressed "s3"), TestPage.replyLanded "page-1:1" 3 ]
 
-                        updated : Main.Model
+                        updated : Page.Model
                         updated =
                             landed
                                 |> apply
@@ -725,15 +726,15 @@ suite =
             , test "text typed in a field and left answers nothing, and shows no Answered label and no typed chip" <|
                 \_ ->
                     let
-                        focused : Main.Model
+                        focused : Page.Model
                         focused =
                             appliedTo [ TestPage.boardLoaded { emptyBoard | seq = 2, sessions = [ session threeCards ] }, Main.ThreadsMsg (Threads.FieldFocused "c3") ]
 
-                        written : Main.Model
+                        written : Page.Model
                         written =
                             update (Main.ThreadsMsg (Threads.TypedChanged "c3" "retry twice")) focused
 
-                        left : Main.Model
+                        left : Page.Model
                         left =
                             update (Main.ThreadsMsg (Threads.FieldBlurred "c3")) written
                     in
@@ -774,7 +775,7 @@ page order, and the card the first j goes to.
 type alias OrderRow =
     { name : String
     , before : List Board.Session
-    , steps : Main.Model -> Main.Model
+    , steps : Page.Model -> Page.Model
     , want : List String
     , startsAt : String
     }
@@ -797,7 +798,7 @@ orderRow row =
 {-| What j gives: with a focused card that is not shown, the first open card in
 the order the keyboard goes.
 -}
-pressedJ : Main.Model -> Result Decode.Error Main.Msg
+pressedJ : Page.Model -> Result Decode.Error Main.Msg
 pressedJ m =
     Decode.decodeValue (Main.cardKeyDecoder m)
         (Encode.object
@@ -820,7 +821,7 @@ cardsDrawn ids =
             )
 
 
-focusedOnC3 : List Board.Session -> Main.Model
+focusedOnC3 : List Board.Session -> Page.Model
 focusedOnC3 sessions =
     startBoardOf sessions
         |> apply [ Main.ThreadsMsg (Threads.CardFocused "c3") ]
@@ -839,6 +840,6 @@ positionOf cardId position view =
         |> Query.has [ exactText position ]
 
 
-typingInC1 : Main.Model
+typingInC1 : Page.Model
 typingInC1 =
     apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "80") ] withBoard

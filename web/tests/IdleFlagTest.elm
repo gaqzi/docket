@@ -16,6 +16,7 @@ import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
@@ -152,7 +153,7 @@ stuck =
         , test "gives way to idle since after a changes reply without the flag" <|
             \_ ->
                 let
-                    flaggedPage : Main.Model
+                    flaggedPage : Page.Model
                     flaggedPage =
                         loadedBoard (runsBoard 1 [ stuckRun "al-e" ] [] [ scheduled ])
                 in
@@ -257,7 +258,7 @@ runsBoard seq runs running sessions =
 
 {-| The Work tab as loaded, showing this board.
 -}
-loadedBoard : Board.Board -> Main.Model
+loadedBoard : Board.Board -> Page.Model
 loadedBoard shown =
     apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded shown, Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Main.TabOpened "work" ] TestPage.fresh
 
@@ -319,11 +320,11 @@ boardOf seq sessions =
 {-| The Work tab of the page in a zone at UTC, showing these sessions, last
 replied to at 19:44 on 25 December.
 -}
-loaded : List Board.Session -> Main.Model
+loaded : List Board.Session -> Page.Model
 loaded sessions =
     apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Main.TabOpened "work" ] TestPage.fresh
 
 
-statusReads : String -> Main.Model -> Expectation
+statusReads : String -> Page.Model -> Expectation
 statusReads words =
     viewing >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "status" ] >> Query.has [ Selector.exactText words ]

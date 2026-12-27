@@ -6,6 +6,7 @@ import BacklogTab
 import Expect
 import Html.Attributes
 import Main
+import Page
 import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -416,7 +417,7 @@ offline =
     epic "al-e.2" "Offline" 2 |> under "al-e"
 
 
-pressRow : String -> Main.Model -> Main.Model
+pressRow : String -> Page.Model -> Page.Model
 pressRow beadId model =
     viewing model
         |> Query.find [ dataPart "bead", containing [ exactText beadId ] ]

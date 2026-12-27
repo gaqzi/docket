@@ -11,6 +11,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -160,14 +161,14 @@ saved =
         [ test "encodeModel writes the open sessions as a list of names, each once" <|
             \_ ->
                 modelAfter [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True), Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.field "openWaiting" (Decode.list Decode.string))
                     |> Expect.equal (Ok [ "s1" ])
         , test "modelDecoder reads back the open message encodeModel wrote" <|
             \_ ->
                 modelAfter [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> flagOf "s1" >> isOpen)
                     |> Result.withDefault (Expect.fail "the encoded model did not decode")
         , test "with none open the field is left out, as in an older report, and that model reads folded" <|
@@ -175,10 +176,10 @@ saved =
                 let
                     written : Encode.Value
                     written =
-                        Main.encodeModel (modelAfter [ loaded [ waiting "s1" ] ])
+                        Page.encodeModel (modelAfter [ loaded [ waiting "s1" ] ])
                 in
                 ( Decode.decodeValue (Decode.field "openWaiting" Decode.value) written |> Result.toMaybe
-                , Decode.decodeValue Main.modelDecoder written
+                , Decode.decodeValue Page.modelDecoder written
                 )
                     |> Expect.all
                         [ Tuple.first >> Expect.equal Nothing
@@ -195,12 +196,12 @@ saved =
 
 {-| The page as fresh, open on the Work tab.
 -}
-onWork : Main.Model
+onWork : Page.Model
 onWork =
     Main.init { flags | view = "work" } |> Tuple.first
 
 
-modelAfter : List Main.Msg -> Main.Model
+modelAfter : List Main.Msg -> Page.Model
 modelAfter msgs =
     apply msgs TestPage.fresh
 

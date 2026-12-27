@@ -19,6 +19,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Removing
 import Rename
 import Test exposing (Test, describe, test)
@@ -322,7 +323,7 @@ shownName =
         , test "of two quick renames the last shows throughout and is sent after the first" <|
             \_ ->
                 let
-                    twice : Main.Model
+                    twice : Page.Model
                     twice =
                         apply [ pressStack, typed "Scheduler", submit ] renamed
                 in
@@ -570,8 +571,8 @@ keeping =
                     test name <|
                         \_ ->
                             saved
-                                |> Main.encodeModel
-                                |> Decode.decodeValue Main.modelDecoder
+                                |> Page.encodeModel
+                                |> Decode.decodeValue Page.modelDecoder
                                 |> Result.map want
                                 |> Result.withDefault (Expect.fail "the saved model does not decode")
                 )
@@ -583,12 +584,12 @@ keeping =
         , test "a saved model with no box and no rename holds nothing of renaming, as one saved before, and decodes" <|
             \_ ->
                 loaded threads
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Expect.all
                         [ Decode.decodeValue (Decode.keyValuePairs Decode.value)
                             >> Result.map (List.map Tuple.first >> List.filter (String.toLower >> String.contains "rename"))
                             >> Expect.equal (Ok [])
-                        , Decode.decodeValue Main.modelDecoder
+                        , Decode.decodeValue Page.modelDecoder
                             >> Result.map (stackName "Fix fonts")
                             >> Result.withDefault (Expect.fail "the saved model does not decode")
                         ]
@@ -673,44 +674,44 @@ threads =
 -- THE PAGE
 
 
-onPage : String -> Bool -> Main.Model
+onPage : String -> Bool -> Page.Model
 onPage screen touch =
     Main.init { flags | page = "page-1", view = screen, touch = touch }
         |> Tuple.first
 
 
-onThreads : Bool -> Main.Model
+onThreads : Bool -> Page.Model
 onThreads =
     onPage "board"
 
 
-onWork : Bool -> Main.Model
+onWork : Bool -> Page.Model
 onWork =
     onPage "work"
 
 
-loadedOn : Main.Model -> Board.Board -> Main.Model
+loadedOn : Page.Model -> Board.Board -> Page.Model
 loadedOn model shown =
     apply [ TestPage.boardLoaded shown ] model
 
 
 {-| The Threads tab of a computer showing this board.
 -}
-loaded : Board.Board -> Main.Model
+loaded : Board.Board -> Page.Model
 loaded =
     loadedOn (onThreads False)
 
 
 {-| The Work tab with s1's line and no thread.
 -}
-onLine : Main.Model
+onLine : Page.Model
 onLine =
     loadedOn (onWork False) (boardOf 1 [ fonts ] [] [])
 
 
 {-| The Threads tab after s1 was renamed to "Beads order" on its stack.
 -}
-renamed : Main.Model
+renamed : Page.Model
 renamed =
     apply [ pressStack, typed "Beads order", submit ] (loaded threads)
 
@@ -747,7 +748,7 @@ refused n why =
 
 {-| A Threads page loaded anew, finding what these messages left in storage.
 -}
-reloaded : List Main.Msg -> Main.Model
+reloaded : List Main.Msg -> Page.Model
 reloaded msgs =
     let
         held : List Encode.Value
@@ -785,39 +786,39 @@ renameRequest n session name =
 -- THE VIEW
 
 
-stack : Main.Model -> Query.Single Main.Msg
+stack : Page.Model -> Query.Single Main.Msg
 stack =
     viewing >> Query.find [ Selector.id "stack-s1" ]
 
 
 {-| The first Work line.
 -}
-line : Main.Model -> Query.Single Main.Msg
+line : Page.Model -> Query.Single Main.Msg
 line =
     viewing >> Query.findAll [ dataPiece "work-session" ] >> Query.index 0
 
 
-stackName : String -> Main.Model -> Expectation
+stackName : String -> Page.Model -> Expectation
 stackName name =
     stack >> Query.find [ dataPart "session" ] >> Query.has [ Selector.exactText name ]
 
 
-lineName : String -> Main.Model -> Expectation
+lineName : String -> Page.Model -> Expectation
 lineName name =
     line >> Query.find [ dataPart "label" ] >> Query.has [ Selector.exactText name ]
 
 
-counted : List Selector -> Int -> Main.Model -> Expectation
+counted : List Selector -> Int -> Page.Model -> Expectation
 counted selectors want =
     viewing >> Query.findAll selectors >> Query.count (Expect.equal want)
 
 
-boxes : Int -> Main.Model -> Expectation
+boxes : Int -> Page.Model -> Expectation
 boxes =
     counted [ dataPart "rename-box" ]
 
 
-boxHolds : String -> Main.Model -> Expectation
+boxHolds : String -> Page.Model -> Expectation
 boxHolds text =
     viewing
         >> Query.find [ dataPart "rename-box" ]
@@ -827,7 +828,7 @@ boxHolds text =
 
 {-| How many times the open box says that the name is too long.
 -}
-tooLong : Int -> Main.Model -> Expectation
+tooLong : Int -> Page.Model -> Expectation
 tooLong times =
     viewing
         >> Query.find [ dataPart "rename-box" ]

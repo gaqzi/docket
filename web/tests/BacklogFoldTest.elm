@@ -6,6 +6,7 @@ import Expect
 import Html.Attributes
 import Json.Decode as Decode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -148,7 +149,7 @@ folding =
         , test "a fold sends nothing and changes no priority, with a bead's choices open" <|
             \_ ->
                 let
-                    choosing : Main.Model
+                    choosing : Page.Model
                     choosing =
                         update (Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" })) foldable
                 in
@@ -167,7 +168,7 @@ folding =
         , test "ticks outlast a fold and a read of the backlog made while folded" <|
             \_ ->
                 let
-                    folded : Main.Model
+                    folded : Page.Model
                     folded =
                         foldable
                             |> update (Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
@@ -186,7 +187,7 @@ folding =
         , test "the folds are not shared with the Work tab's" <|
             \_ ->
                 let
-                    foldedOnWork : Main.Model
+                    foldedOnWork : Page.Model
                     foldedOnWork =
                         update (Main.WorkTabMsg (WorkTab.ProjectToggled "alpha")) foldable
                 in
@@ -216,19 +217,19 @@ folding =
             \_ ->
                 foldable
                     |> update toggleAlpha
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> without [ "foldedBacklogProjects" ]
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 3))
                     |> Result.withDefault (Expect.fail "the snapshot did not decode")
         ]
 
 
-foldable : Main.Model
+foldable : Page.Model
 foldable =
     listingProjects [ alphaProject, betaProject ]
 
 
-foldedKey : String -> Main.Model -> Result Decode.Error (Maybe (List String))
+foldedKey : String -> Page.Model -> Result Decode.Error (Maybe (List String))
 foldedKey field =
-    Main.encodeModel >> Decode.decodeValue (Decode.maybe (Decode.field field (Decode.list Decode.string)))
+    Page.encodeModel >> Decode.decodeValue (Decode.maybe (Decode.field field (Decode.list Decode.string)))

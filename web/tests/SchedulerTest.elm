@@ -13,6 +13,7 @@ import Fixtures exposing (emptyBacklog, emptyProject)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import SavedQueue
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -86,15 +87,15 @@ suite =
                     test row.name <|
                         \_ ->
                             let
-                                before : Main.Model
+                                before : Page.Model
                                 before =
                                     apply [ board 1 (not row.on), Main.TabOpened "backlog" ] TestPage.fresh
 
-                                pressed : Main.Model
+                                pressed : Page.Model
                                 pressed =
                                     apply [ Main.SchedulerPressed row.on ] before
 
-                                taken : Main.Model
+                                taken : Page.Model
                                 taken =
                                     apply [ landed 1 2 ] pressed
                             in
@@ -121,7 +122,7 @@ suite =
         , test "of two presses the newer is shown, marked until both are taken, and is sent after the first" <|
             \_ ->
                 let
-                    twice : Main.Model
+                    twice : Page.Model
                     twice =
                         apply [ board 1 False, Main.TabOpened "backlog", Main.SchedulerPressed True, Main.SchedulerPressed False ] TestPage.fresh
                 in
@@ -235,7 +236,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            case Decode.decodeValue Main.modelDecoder (Main.encodeModel (apply (Main.TabOpened "backlog" :: row.msgs) TestPage.fresh)) of
+                            case Decode.decodeValue Page.modelDecoder (Page.encodeModel (apply (Main.TabOpened "backlog" :: row.msgs) TestPage.fresh)) of
                                 Ok decoded ->
                                     switchShows row.want decoded
 
@@ -310,7 +311,7 @@ schedulerRequest page n on =
 
 {-| The page reloaded after the message, finding what its writes added.
 -}
-reloadAfter : Main.Msg -> Main.Model -> Main.Model
+reloadAfter : Main.Msg -> Page.Model -> Page.Model
 reloadAfter msg model =
     let
         added : List Encode.Value
@@ -324,7 +325,7 @@ reloadAfter msg model =
 
 {-| A page that restored a report of the saved page.
 -}
-restored : Main.Model -> Main.Model
+restored : Page.Model -> Page.Model
 restored saved =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
@@ -334,7 +335,7 @@ restored saved =
 {-| The switch says whether the scheduler is on over one button for the other
 state, with the mark of a press not yet sent and docket's refusal as wanted.
 -}
-switchShows : { on : Bool, unsent : Bool, refused : Maybe String } -> Main.Model -> Expectation
+switchShows : { on : Bool, unsent : Bool, refused : Maybe String } -> Page.Model -> Expectation
 switchShows want =
     let
         ( says, press ) =
@@ -373,7 +374,7 @@ partReads name want =
             Query.findAll [ dataPart name ] >> Query.count (Expect.equal 0)
 
 
-syncLine : Maybe String -> Main.Model -> Expectation
+syncLine : Maybe String -> Page.Model -> Expectation
 syncLine want model =
     case want of
         Just line ->

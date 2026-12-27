@@ -9,6 +9,7 @@ import Fixtures exposing (card, emptyBoard)
 import Html.Attributes
 import Http
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, id, tag, text)
@@ -27,8 +28,8 @@ suite =
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | seq = 1 }) withBoard
-                    |> Main.encodeModel
-                    |> Expect.equal (Main.encodeModel withBoard)
+                    |> Page.encodeModel
+                    |> Expect.equal (Page.encodeModel withBoard)
         , test "a board with the same seq but different units replaces the units" <|
             \_ ->
                 withBoard
@@ -103,7 +104,7 @@ suite =
             , test "a failed board request leaves the board and its tag as they were" <|
                 \_ ->
                     let
-                        failed : Main.Model
+                        failed : Page.Model
                         failed =
                             update (TestPage.boardLoadedWith Nothing (Err Http.NetworkError)) withTaggedBoard
                     in
@@ -115,12 +116,12 @@ suite =
             , test "BoardUnchanged changes nothing, makes no request and keeps the tag" <|
                 \_ ->
                     let
-                        unchanged : Main.Model
+                        unchanged : Page.Model
                         unchanged =
                             update (Main.BoardReadsMsg BoardReads.BoardUnchanged) withTaggedBoard
                     in
                     Expect.all
-                        [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
+                        [ \m -> Page.encodeModel m |> Expect.equal (Page.encodeModel withTaggedBoard)
                         , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.BoardUnchanged) |> Expect.equal []
                         , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
@@ -173,7 +174,7 @@ suite =
                         \_ ->
                             update (TestPage.boardChangedWith (Just "\"t0\"") { emptyBoard | seq = 0, prefixes = [ "bl" ], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
                                 |> Expect.all
-                                    [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
+                                    [ \m -> Page.encodeModel m |> Expect.equal (Page.encodeModel withTaggedBoard)
                                     , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                                     ]
                    ]
@@ -205,14 +206,14 @@ suite =
 
 {-| The requests set off when the page's first change, a Later on c1, lands.
 -}
-requestsOnLanded : Main.Model -> List Api.Request
+requestsOnLanded : Page.Model -> List Api.Request
 requestsOnLanded before =
     Main.requestsFor
         (update (Main.ThreadsMsg (Threads.LaterPressed "c1")) before)
         (TestPage.replyLanded "page-1:1" 5)
 
 
-withTaggedBoard : Main.Model
+withTaggedBoard : Page.Model
 withTaggedBoard =
     update (TestPage.boardLoadedWith (Just "\"t1\"") (Ok { emptyBoard | seq = 1, sessions = [ session [ card ] ] })) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
@@ -230,17 +231,17 @@ twoSessionsBoard =
     }
 
 
-twoSessions : Main.Model
+twoSessions : Page.Model
 twoSessions =
     update (TestPage.boardLoaded twoSessionsBoard) TestPage.fresh
 
 
-typingOnTwo : Main.Model
+typingOnTwo : Page.Model
 typingOnTwo =
     apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "half an answer") ] twoSessions
 
 
-focusAndTyped : Main.Model -> ( Maybe String, Maybe String, Dict.Dict String String )
+focusAndTyped : Page.Model -> ( Maybe String, Maybe String, Dict.Dict String String )
 focusAndTyped m =
     ( m.threads.focused, m.threads.typing, m.threads.typed )
 

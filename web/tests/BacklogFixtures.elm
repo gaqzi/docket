@@ -9,25 +9,26 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, tag)
 import TestPage exposing (flags, update)
 import TestQuery exposing (dataPart, dataPiece)
 
 
-opened : String -> Maybe String -> Main.Model
+opened : String -> Maybe String -> Page.Model
 opened view unsent =
     Main.init { flags | view = view, unsent = unsent } |> Tuple.first
 
 
-loaded : Main.Model
+loaded : Page.Model
 loaded =
     update backlogArrives (opened "backlog" Nothing)
 
 
 {-| The backlog page after a read listing these beads in the project alpha.
 -}
-listing : List Backlog.Item -> Main.Model
+listing : List Backlog.Item -> Page.Model
 listing beads =
     update
         (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/alpha", name = "alpha", beads = beads } ] })))
@@ -61,7 +62,7 @@ backlogOf projects =
     Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
-listingProjects : List Backlog.Project -> Main.Model
+listingProjects : List Backlog.Project -> Page.Model
 listingProjects projects =
     update (backlogOf projects) (opened "backlog" Nothing)
 
@@ -329,12 +330,12 @@ lineReads line =
                 ]
 
 
-pressJ : Main.Model -> Main.Model
+pressJ : Page.Model -> Page.Model
 pressJ =
     pressKey "j"
 
 
-pressKey : String -> Main.Model -> Main.Model
+pressKey : String -> Page.Model -> Page.Model
 pressKey key model =
     Decode.decodeValue (Main.cardKeyDecoder model) (keydown key)
         |> Result.map (\msg -> update msg model)
@@ -343,20 +344,20 @@ pressKey key model =
 
 {-| A page loading the report r1.
 -}
-restoring : Main.Model
+restoring : Page.Model
 restoring =
     Main.init { flags | page = "page-2", report = Just "r1" } |> Tuple.first
 
 
 {-| The arrival of a report filed from this page.
 -}
-reportArrives : Main.Model -> Main.Msg
+reportArrives : Page.Model -> Main.Msg
 reportArrives filed =
     Main.ReportLoaded
         (Ok
             { messages = []
             , scroll = { x = 0, y = 0 }
-            , model = Decode.decodeValue Main.modelDecoder (Main.encodeModel filed) |> Result.toMaybe
+            , model = Decode.decodeValue Page.modelDecoder (Page.encodeModel filed) |> Result.toMaybe
             }
         )
 
@@ -400,7 +401,7 @@ busyBoard =
     }
 
 
-requested : Main.Msg -> Main.Model -> List ( String, String )
+requested : Main.Msg -> Page.Model -> List ( String, String )
 requested msg m =
     Main.requestsFor m msg |> List.map (\r -> ( r.method, r.url ))
 

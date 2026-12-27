@@ -9,6 +9,7 @@ import Fixtures exposing (emptyBacklog, emptyItem, emptyProject)
 import Html.Attributes
 import Json.Decode as Decode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, id)
@@ -169,7 +170,7 @@ failures =
         , test "a list failing after it listed a bead shows the sentence in its place, until a read lists it again" <|
             \_ ->
                 let
-                    failed : Main.Model
+                    failed : Page.Model
                     failed =
                         opened "backlog" Nothing
                             |> update (backlogRead (twoProjects listedAlpha emptyBeta))
@@ -199,7 +200,7 @@ recording =
             (\_ ->
                 opened "backlog" Nothing
                     |> update noProjects
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal [ "BacklogLoaded" ]
             )
             :: List.map
@@ -208,7 +209,7 @@ recording =
                         \_ ->
                             loaded
                                 |> update row.msg
-                                |> Main.messages
+                                |> Page.messages
                                 |> Expect.equal row.want
                 )
                 [ { name = "a read that changes a bead is recorded after the first read"
@@ -273,9 +274,9 @@ snapshots =
             \_ ->
                 opened "board" Nothing
                     |> update (TestPage.boardLoaded busyBoard)
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> without [ "screen", "backlog" ]
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map
                         (viewing
                             >> Expect.all

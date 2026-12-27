@@ -9,6 +9,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Panels
 import Reporter
 import RichText
@@ -470,9 +471,9 @@ persistence =
                         ]
         , test "a panel encoded with no line key decodes with no line marked" <|
             \_ ->
-                Main.encodeModel (openedAt (Just 3) |> update (Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok (FileContent.FileShown cartText)))))
+                Page.encodeModel (openedAt (Just 3) |> update (Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok (FileContent.FileShown cartText)))))
                     |> withoutLineKey
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map (viewing >> Query.findAll [ marked ] >> Query.count (Expect.equal 0))
                     |> Result.withDefault (Expect.fail "a panel without a line key did not decode")
         , test "an opening at a line and its arrival mark the line" <|
@@ -485,7 +486,7 @@ persistence =
                     |> Query.count (Expect.equal 1)
         , test "a model saved before images existed, whose shown panel keeps its text as text, still restores" <|
             \_ ->
-                Main.encodeModel opened
+                Page.encodeModel opened
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map
                         (List.map
@@ -498,7 +499,7 @@ persistence =
                             )
                             >> Encode.object
                         )
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map (viewing >> Query.find [ dataPiece "file-panel" ])
                     |> Result.map
                         (Expect.all
@@ -511,15 +512,15 @@ persistence =
             \_ -> roundTripView withBoard |> Query.hasNot [ dataPiece "file-panel" ]
         , test "a model whose JSON has no file key decodes with no file panel" <|
             \_ ->
-                Main.encodeModel withBoard
+                Page.encodeModel withBoard
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> key /= "file") >> Encode.object)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map (viewing >> Query.hasNot [ dataPiece "file-panel" ])
                     |> Result.withDefault (Expect.fail "a model without a file key did not decode")
         , test "a model with no panel encodes the file as null" <|
             \_ ->
-                Main.encodeModel withBoard
+                Page.encodeModel withBoard
                     |> Decode.decodeValue (Decode.field "file" (Decode.null "closed"))
                     |> Expect.equal (Ok "closed")
         , test "the opening and the arrival show the open panel" <|
@@ -545,7 +546,7 @@ persistence =
                 opened
                     |> update (Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok (FileContent.FileShown "x"))))
                     |> update Main.EscapePressed
-                    |> Main.messages
+                    |> Page.messages
                     |> List.drop 1
                     |> Expect.equal [ "FileOpened", "FileLoaded", "EscapePressed" ]
         ]
@@ -564,7 +565,7 @@ reportPage =
                             |> closeThen (viewedImage "web/b.png" "BBBB")
                             |> TestPage.filedPage { x = 0, y = 0 }
                 in
-                ( Encode.encode 0 page, Decode.decodeValue Main.reportDecoder page )
+                ( Encode.encode 0 page, Decode.decodeValue Page.reportDecoder page )
                     |> Expect.all
                         [ Tuple.first >> String.contains "BBBB" >> Expect.equal True
                         , Tuple.first >> String.contains "AAAA" >> Expect.equal False
@@ -600,24 +601,24 @@ reportPage =
         ]
 
 
-pageText : Main.Model -> String
+pageText : Page.Model -> String
 pageText =
     TestPage.filedPage { x = 0, y = 0 } >> Encode.encode 0
 
 
-viewedImage : String -> String -> Main.Model -> Main.Model
+viewedImage : String -> String -> Page.Model -> Page.Model
 viewedImage path data m =
     m
         |> update (Main.PanelsMsg (Panels.FileOpened "s1" path Nothing))
         |> update (Main.PanelsMsg (Panels.FileLoaded "s1" path (Ok (FileContent.FileImage "image/png" data))))
 
 
-viewedClosed : String -> Main.Model -> Main.Model
+viewedClosed : String -> Page.Model -> Page.Model
 viewedClosed data m =
     viewedImage "web/a.png" data m |> update (Main.PanelsMsg Panels.FileClosed)
 
 
-closeThen : (Main.Model -> Main.Model) -> Main.Model -> Main.Model
+closeThen : (Page.Model -> Page.Model) -> Page.Model -> Page.Model
 closeThen next m =
     update (Main.PanelsMsg Panels.FileClosed) m |> next
 
@@ -662,12 +663,12 @@ absoluteBoard =
     }
 
 
-withBoard : Main.Model
+withBoard : Page.Model
 withBoard =
     update (TestPage.boardLoaded linking) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
-opened : Main.Model
+opened : Page.Model
 opened =
     openedAt Nothing
 
@@ -677,7 +678,7 @@ panelAt line =
     Just { session = "s1", path = "web/cart.go", content = FileContent.FileLoading, line = line }
 
 
-openedAt : Maybe Int -> Main.Model
+openedAt : Maybe Int -> Page.Model
 openedAt line =
     update (Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" line)) withBoard
 
@@ -713,16 +714,16 @@ lineNo n =
     attribute (Html.Attributes.attribute "data-line" (String.fromInt n))
 
 
-roundTripView : Main.Model -> Query.Single Main.Msg
+roundTripView : Page.Model -> Query.Single Main.Msg
 roundTripView m =
-    Decode.decodeValue Main.modelDecoder (Main.encodeModel m)
+    Decode.decodeValue Page.modelDecoder (Page.encodeModel m)
         |> Result.withDefault TestPage.fresh
         |> viewing
 
 
-focusOf : Main.Model -> Maybe String
+focusOf : Page.Model -> Maybe String
 focusOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
         |> Result.withDefault (Just "undecodable")
 

@@ -6,6 +6,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Panels
 import Reporter
 import RichText
@@ -207,23 +208,23 @@ suite =
             , test "encodeModel and modelDecoder bring back an open list" <|
                 \_ ->
                     appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ]
-                        |> Main.encodeModel
-                        |> Decode.decodeValue Main.modelDecoder
+                        |> Page.encodeModel
+                        |> Decode.decodeValue Page.modelDecoder
                         |> Result.map keyListOf
                         |> Expect.equal (Ok (Ok True))
             , test "a page saved without keyList decodes to a closed list" <|
                 \_ ->
-                    Main.encodeModel (appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ])
+                    Page.encodeModel (appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ])
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map (List.filter (\( name, _ ) -> name /= "keyList") >> Encode.object)
                         |> Result.withDefault Encode.null
-                        |> Decode.decodeValue Main.modelDecoder
+                        |> Decode.decodeValue Page.modelDecoder
                         |> Result.map keyListOf
                         |> Expect.equal (Ok (Ok False))
             , test "update records KeyListToggled and KeyListClosed in order" <|
                 \_ ->
                     apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListClosed ] TestPage.fresh
-                        |> Main.messages
+                        |> Page.messages
                         |> Expect.equal [ "KeyListToggled", "KeyListClosed" ]
             , describe "one Escape closes one thing: the key list, then the bead, then the report box"
                 (List.map
@@ -322,7 +323,7 @@ beadOpened =
 
 {-| What Escape can close, with the report box's text while it is open.
 -}
-openThingsOf : Main.Model -> { keyList : Bool, bead : Bool, report : Maybe String, file : Bool }
+openThingsOf : Page.Model -> { keyList : Bool, bead : Bool, report : Maybe String, file : Bool }
 openThingsOf m =
     { keyList = m.keyList
     , bead = m.panels.bead /= Nothing

@@ -16,6 +16,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Panels
 import Reporter
 import Set
@@ -70,7 +71,7 @@ choices =
                     test setting.name <|
                         \_ ->
                             let
-                                opened : Main.Model
+                                opened : Page.Model
                                 opened =
                                     three |> focus "al-2" |> key "p"
                             in
@@ -119,11 +120,11 @@ choices =
                     test other.name <|
                         \_ ->
                             let
-                                before : Main.Model
+                                before : Page.Model
                                 before =
                                     three |> focus "al-2"
 
-                                opened : Main.Model
+                                opened : Page.Model
                                 opened =
                                     before |> key "p"
                             in
@@ -154,11 +155,11 @@ choices =
                     around =
                         [ Main.KeyListMsg KeyList.KeyListToggled, Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Main.ReporterMsg Reporter.ReportOpened ]
 
-                    opened : Main.Model
+                    opened : Page.Model
                     opened =
                         three |> focus "al-2" |> key "p" |> apply around
 
-                    escaped : Main.Model
+                    escaped : Page.Model
                     escaped =
                         opened |> keyed (keydown "Escape" "TEXTAREA" False)
                 in
@@ -172,7 +173,7 @@ choices =
         , test "Esc outside a field closes the choices and leaves the bead open" <|
             \_ ->
                 let
-                    before : Main.Model
+                    before : Page.Model
                     before =
                         three |> focus "al-2" |> apply [ Main.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha") ]
                 in
@@ -189,7 +190,7 @@ choices =
                     test modifier.name <|
                         \_ ->
                             let
-                                opened : Main.Model
+                                opened : Page.Model
                                 opened =
                                     three |> focus "al-2" |> key "p"
                             in
@@ -302,7 +303,7 @@ focusing =
         , test "a bead two projects list under one id is told apart by its project" <|
             \_ ->
                 let
-                    opened : Main.Model
+                    opened : Page.Model
                     opened =
                         twins |> press (inProject "beta" >> row "al-1") |> key "p"
                 in
@@ -319,7 +320,7 @@ focusing =
         , test "p and a digit set a focused epic's priority, and its group takes its place once confirmed" <|
             \_ ->
                 let
-                    onEpic : Main.Model
+                    onEpic : Page.Model
                     onEpic =
                         backlogPage [ ( "alpha", [ epic "al-d" 1, epic "al-e" 2 ] ) ] |> keys [ "j", "j", "p" ]
 
@@ -346,7 +347,7 @@ startForm =
                     test attempt.name <|
                         \_ ->
                             let
-                                inForm : Main.Model
+                                inForm : Page.Model
                                 inForm =
                                     attempt.page |> apply attempt.form
                             in
@@ -374,11 +375,11 @@ startForm =
                     test attempt.name <|
                         \_ ->
                             let
-                                opened : Main.Model
+                                opened : Page.Model
                                 opened =
                                     three |> apply attempt.before |> openOn "al-2" |> apply attempt.after
 
-                                escape : Main.Model -> Main.Model
+                                escape : Page.Model -> Page.Model
                                 escape =
                                     keyed (attempt.typedIn "Escape")
                             in
@@ -489,11 +490,11 @@ confirming =
                     ( first, one ) =
                         choose "al-3" "0" three
 
-                    second : Main.Model
+                    second : Page.Model
                     second =
                         first |> openOn "al-3"
 
-                    confirmed : Main.Model
+                    confirmed : Page.Model
                     confirmed =
                         second |> press (choice "3") |> apply [ landed one 5 ]
 
@@ -590,11 +591,11 @@ retrying =
                     ( second, _ ) =
                         choose "al-2" "1" first
 
-                    once : Main.Model
+                    once : Page.Model
                     once =
                         second |> apply [ replied one (status 503 "docket does not know the beads of al yet") ]
 
-                    again : Main.Model
+                    again : Page.Model
                     again =
                         once |> apply [ Main.RetryTicked, TestPage.replyFailed one ]
 
@@ -677,7 +678,7 @@ apart =
         [ test "a thread's change is sent at once while a priority change waits" <|
             \_ ->
                 let
-                    waiting : Main.Model
+                    waiting : Page.Model
                     waiting =
                         threaded |> choose "al-3" "0" |> failing 1
                 in
@@ -740,7 +741,7 @@ apart =
         , test "u with only a priority change waiting sends nothing and keeps it" <|
             \_ ->
                 let
-                    waiting : Main.Model
+                    waiting : Page.Model
                     waiting =
                         threaded |> choose "al-3" "0" |> failing 1
                 in
@@ -772,7 +773,7 @@ keeping =
                     ( chosen, change ) =
                         choose "al-3" "0" three
 
-                    later : Main.Model
+                    later : Page.Model
                     later =
                         chosen |> apply [ landed change 5, read 6 [ ( "alpha", threeBeads ) ] ]
                 in
@@ -801,7 +802,7 @@ keeping =
         , test "the owner's change on a restored page drops the saved one and sends only the new" <|
             \_ ->
                 let
-                    opened : Main.Model
+                    opened : Page.Model
                     opened =
                         restoredWaiting |> openOn "al-2"
                 in
@@ -895,7 +896,7 @@ ready listed_ =
 
 {-| The backlog page after a read at seq 1 of these projects.
 -}
-backlogPage : List ( String, List Listed ) -> Main.Model
+backlogPage : List ( String, List Listed ) -> Page.Model
 backlogPage projects =
     Main.init { flags | page = "page-1", view = "backlog" }
         |> Tuple.first
@@ -907,14 +908,14 @@ threeBeads =
     [ bead "al-1" 1, bead "al-2" 2, bead "al-3" 3 ]
 
 
-three : Main.Model
+three : Page.Model
 three =
     backlogPage [ ( "alpha", threeBeads ) ]
 
 
 {-| The three beads, on a page whose board has two open threads.
 -}
-threaded : Main.Model
+threaded : Page.Model
 threaded =
     let
         card : Board.Card
@@ -930,7 +931,7 @@ threaded =
 
 {-| al-3's change to 0 failed twice, was sent again and was confirmed.
 -}
-landedAfterTwoFailures : Main.Model
+landedAfterTwoFailures : Page.Model
 landedAfterTwoFailures =
     let
         ( chosen, change ) =
@@ -941,7 +942,7 @@ landedAfterTwoFailures =
         |> apply [ landed change 5 ]
 
 
-grouped : Main.Model
+grouped : Page.Model
 grouped =
     let
         child : Listed
@@ -954,12 +955,12 @@ grouped =
         ]
 
 
-twins : Main.Model
+twins : Page.Model
 twins =
     backlogPage [ ( "alpha", [ bead "al-1" 2 ] ), ( "beta", [ bead "al-1" 2 ] ) ]
 
 
-refusedOnThird : Main.Model
+refusedOnThird : Page.Model
 refusedOnThird =
     let
         ( chosen, change ) =
@@ -971,7 +972,7 @@ refusedOnThird =
 {-| al-3's change to 0 confirmed, al-2's refused, al-1 focused with its choices
 open.
 -}
-busy : Main.Model
+busy : Page.Model
 busy =
     let
         ( first, one ) =
@@ -986,7 +987,7 @@ busy =
         |> key "p"
 
 
-showsBusy : Main.Model -> Expect.Expectation
+showsBusy : Page.Model -> Expect.Expectation
 showsBusy =
     Expect.all
         [ listed [ "al-3", "al-1", "al-2" ]
@@ -998,20 +999,20 @@ showsBusy =
         ]
 
 
-restoredWaiting : Main.Model
+restoredWaiting : Page.Model
 restoredWaiting =
     restoring (saving (three |> choose "al-3" "0" |> failing 1))
 
 
-saving : Main.Model -> Main.Report
+saving : Page.Model -> Page.Report
 saving filed =
     { messages = []
     , scroll = { x = 0, y = 0 }
-    , model = Decode.decodeValue Main.modelDecoder (Main.encodeModel filed) |> Result.toMaybe
+    , model = Decode.decodeValue Page.modelDecoder (Page.encodeModel filed) |> Result.toMaybe
     }
 
 
-restoring : Main.Report -> Main.Model
+restoring : Page.Report -> Page.Model
 restoring report =
     Main.init { flags | report = Just "r1", view = "backlog" }
         |> Tuple.first
@@ -1105,7 +1106,7 @@ changeId request =
 
 {-| The changes a message sends, leaving out any read it sets off.
 -}
-changesSent : Main.Model -> Main.Msg -> List Api.Request
+changesSent : Page.Model -> Main.Msg -> List Api.Request
 changesSent model msg =
     Main.requestsFor model msg |> List.filter (\request -> changeId request /= "")
 
@@ -1162,13 +1163,13 @@ chord heldFlags pressedKey tagName repeat =
 
 {-| The messages a keydown gives the page, from both of its key listeners.
 -}
-heard : Encode.Value -> Main.Model -> List Main.Msg
+heard : Encode.Value -> Page.Model -> List Main.Msg
 heard event model =
     List.filterMap (\decoder -> Decode.decodeValue (decoder model) event |> Result.toMaybe)
         [ Main.keyDecoder, Main.cardKeyDecoder ]
 
 
-keyed : Encode.Value -> Main.Model -> Main.Model
+keyed : Encode.Value -> Page.Model -> Page.Model
 keyed event model =
     apply (heard event model) model
 
@@ -1185,29 +1186,29 @@ shiftDown =
     chord [ "shiftKey" ] "Shift" "BODY" False
 
 
-typed : List Encode.Value -> Main.Model -> Main.Model
+typed : List Encode.Value -> Page.Model -> Page.Model
 typed events model =
     List.foldl keyed model events
 
 
-key : String -> Main.Model -> Main.Model
+key : String -> Page.Model -> Page.Model
 key pressedKey =
     keyed (plain pressedKey)
 
 
-keys : List String -> Main.Model -> Main.Model
+keys : List String -> Page.Model -> Page.Model
 keys pressedKeys model =
     List.foldl key model pressedKeys
 
 
-sentBy : String -> Main.Model -> List Api.Request
+sentBy : String -> Page.Model -> List Api.Request
 sentBy pressedKey =
     sentThrough [ plain pressedKey ]
 
 
 {-| The changes these keydowns send, one after the other.
 -}
-sentThrough : List Encode.Value -> Main.Model -> List Api.Request
+sentThrough : List Encode.Value -> Page.Model -> List Api.Request
 sentThrough events model =
     List.foldl
         (\event ( page_, sent ) ->
@@ -1220,12 +1221,12 @@ sentThrough events model =
 
 {-| The page after the key, and the id of the change it sent.
 -}
-sending : String -> Main.Model -> ( Main.Model, String )
+sending : String -> Page.Model -> ( Page.Model, String )
 sending pressedKey model =
     ( key pressedKey model, sentBy pressedKey model |> List.map changeId |> String.concat )
 
 
-pressed : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Main.Model -> Maybe Main.Msg
+pressed : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Page.Model -> Maybe Main.Msg
 pressed target model =
     viewing model
         |> target
@@ -1234,24 +1235,24 @@ pressed target model =
         |> Result.toMaybe
 
 
-press : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Main.Model -> Main.Model
+press : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Page.Model -> Page.Model
 press target model =
     apply (pressed target model |> Maybe.map List.singleton |> Maybe.withDefault []) model
 
 
-requestsOfPress : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Main.Model -> List Api.Request
+requestsOfPress : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Page.Model -> List Api.Request
 requestsOfPress target model =
     pressed target model
         |> Maybe.map (changesSent model)
         |> Maybe.withDefault []
 
 
-focus : String -> Main.Model -> Main.Model
+focus : String -> Page.Model -> Page.Model
 focus beadId =
     press (row beadId)
 
 
-openOn : String -> Main.Model -> Main.Model
+openOn : String -> Page.Model -> Page.Model
 openOn beadId =
     press (priorityButton (row beadId))
 
@@ -1259,17 +1260,17 @@ openOn beadId =
 {-| Sets a bead's priority by tap; the page and the id of the change it sent,
 "" when it sent none.
 -}
-choose : String -> String -> Main.Model -> ( Main.Model, String )
+choose : String -> String -> Page.Model -> ( Page.Model, String )
 choose beadId digit model =
     let
-        opened : Main.Model
+        opened : Page.Model
         opened =
             openOn beadId model
     in
     ( press (choice digit) opened, requestsOfPress (choice digit) opened |> List.map changeId |> String.concat )
 
 
-pickThread : String -> Main.Model -> ( Main.Model, String )
+pickThread : String -> Page.Model -> ( Page.Model, String )
 pickThread card model =
     let
         msg : Main.Msg
@@ -1281,10 +1282,10 @@ pickThread card model =
 
 {-| The page after the change's first n attempts failed.
 -}
-failing : Int -> ( Main.Model, String ) -> Main.Model
+failing : Int -> ( Page.Model, String ) -> Page.Model
 failing n ( model, change ) =
     let
-        failed : Main.Model
+        failed : Page.Model
         failed =
             apply [ TestPage.replyFailed change ] model
     in
@@ -1295,10 +1296,10 @@ failing n ( model, change ) =
         failing (n - 1) ( untilSent change 20 failed, change )
 
 
-untilSent : String -> Int -> Main.Model -> Main.Model
+untilSent : String -> Int -> Page.Model -> Page.Model
 untilSent change ticks model =
     let
-        next : Main.Model
+        next : Page.Model
         next =
             apply [ Main.RetryTicked ] model
     in
@@ -1315,9 +1316,9 @@ untilSent change ticks model =
 
 {-| The page's encoded state, which holds no history.
 -}
-saved : Main.Model -> String
+saved : Page.Model -> String
 saved model =
-    Encode.encode 0 (Main.encodeModel model)
+    Encode.encode 0 (Page.encodeModel model)
 
 
 row : String -> Query.Single msg -> Query.Single msg
@@ -1345,14 +1346,14 @@ choice digit =
     Query.find [ dataPart "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]
 
 
-openChoices : Int -> Main.Model -> Expect.Expectation
+openChoices : Int -> Page.Model -> Expect.Expectation
 openChoices count =
     viewing >> Query.findAll [ dataPart "choices" ] >> Query.count (Expect.equal count)
 
 
 {-| The entry holds the five choices in order, the current one only marked so.
 -}
-choicesIn : (Query.Single Main.Msg -> Query.Single Main.Msg) -> String -> Main.Model -> Expect.Expectation
+choicesIn : (Query.Single Main.Msg -> Query.Single Main.Msg) -> String -> Page.Model -> Expect.Expectation
 choicesIn entry current =
     viewing
         >> entry
@@ -1401,19 +1402,19 @@ priorityReads priority unsent entry =
         entry
 
 
-rowShows : String -> String -> Bool -> Main.Model -> Expect.Expectation
+rowShows : String -> String -> Bool -> Page.Model -> Expect.Expectation
 rowShows beadId priority unsent =
     viewing >> row beadId >> priorityReads priority unsent
 
 
 {-| The beads drawn, top to bottom.
 -}
-listed : List String -> Main.Model -> Expect.Expectation
+listed : List String -> Page.Model -> Expect.Expectation
 listed ids =
     viewing >> Query.findAll [ dataPart "bead" ] >> reads ids
 
 
-headings : List String -> Main.Model -> Expect.Expectation
+headings : List String -> Page.Model -> Expect.Expectation
 headings ids =
     viewing >> Query.findAll [ dataPart "heading" ] >> reads ids
 
@@ -1428,7 +1429,7 @@ reads ids =
 
 {-| This bead or heading alone is focused, of the given number drawn.
 -}
-focusedIs : String -> Int -> Main.Model -> Expect.Expectation
+focusedIs : String -> Int -> Page.Model -> Expect.Expectation
 focusedIs beadId drawn =
     viewing
         >> Expect.all
@@ -1437,7 +1438,7 @@ focusedIs beadId drawn =
             ]
 
 
-syncLine : Maybe String -> Main.Model -> Expect.Expectation
+syncLine : Maybe String -> Page.Model -> Expect.Expectation
 syncLine want =
     let
         line : Selector

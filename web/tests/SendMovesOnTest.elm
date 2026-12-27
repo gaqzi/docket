@@ -11,6 +11,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, id)
@@ -193,7 +194,7 @@ sends =
 
 {-| The active card and the session of its stack; Nothing for no active card.
 -}
-activeIs : Maybe ( String, String ) -> Main.Model -> Expectation
+activeIs : Maybe ( String, String ) -> Page.Model -> Expectation
 activeIs want =
     case want of
         Just ( card, session ) ->
@@ -208,12 +209,12 @@ activeIs want =
                 ]
 
 
-typingIs : String -> String -> Main.Model -> Expectation
+typingIs : String -> String -> Page.Model -> Expectation
 typingIs card session =
     activeAs "typing" (Just card) card session
 
 
-activeAs : String -> Maybe String -> String -> String -> Main.Model -> Expectation
+activeAs : String -> Maybe String -> String -> String -> Page.Model -> Expectation
 activeAs how typing card session =
     Expect.all
         [ focusAndTyping >> Expect.equal (Ok ( Just card, typing ))
@@ -223,9 +224,9 @@ activeAs how typing card session =
         ]
 
 
-focusAndTyping : Main.Model -> Result Decode.Error ( Maybe String, Maybe String )
+focusAndTyping : Page.Model -> Result Decode.Error ( Maybe String, Maybe String )
 focusAndTyping model =
-    Main.encodeModel model
+    Page.encodeModel model
         |> Decode.decodeValue
             (Decode.map2 Tuple.pair
                 (Decode.field "focused" (Decode.nullable Decode.string))
@@ -243,7 +244,7 @@ startHereTag =
     [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "Start here" ]
 
 
-pressA : Main.Model -> Result Decode.Error Main.Msg
+pressA : Page.Model -> Result Decode.Error Main.Msg
 pressA model =
     Decode.decodeValue (Main.cardKeyDecoder model)
         (Encode.object
@@ -263,7 +264,7 @@ pressA model =
 
 {-| s1 answered, s2 open, with the owner on c2.
 -}
-finishedFirst : Main.Model
+finishedFirst : Page.Model
 finishedFirst =
     twoStacks ( [ answered "c1", answered "c2" ], [ open "c3", open "c4" ] )
         |> apply [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
@@ -271,7 +272,7 @@ finishedFirst =
 
 {-| Both stacks sent by click from c2, then c5 posted by s2.
 -}
-arrivedAfterBothSent : Main.Model
+arrivedAfterBothSent : Page.Model
 arrivedAfterBothSent =
     twoStacks ( [ answered "c1", answered "c2" ], [ answered "c3", answered "c4" ] )
         |> apply
@@ -285,12 +286,12 @@ arrivedAfterBothSent =
             ]
 
 
-twoStacks : ( List Board.Card, List Board.Card ) -> Main.Model
+twoStacks : ( List Board.Card, List Board.Card ) -> Page.Model
 twoStacks ( first, second ) =
     loaded 1 [ stack "s1" first, stack "s2" second ]
 
 
-loaded : Int -> List Board.Session -> Main.Model
+loaded : Int -> List Board.Session -> Page.Model
 loaded seq sessions =
     apply [ TestPage.boardLoaded (boardOf seq sessions) ] TestPage.fresh
 

@@ -11,6 +11,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Panels
 import Removing
 import Reporter
@@ -145,15 +146,15 @@ escape =
                     test name <|
                         \_ ->
                             let
-                                before : Main.Model
+                                before : Page.Model
                                 before =
                                     apply msgs (opened [] [])
 
-                                once : Main.Model
+                                once : Page.Model
                                 once =
                                     update Main.EscapePressed before
 
-                                twice : Main.Model
+                                twice : Page.Model
                                 twice =
                                     update Main.EscapePressed once
                             in
@@ -428,7 +429,7 @@ following =
                 fresh
                     |> update (backlogArrives [ renameBead ])
                     |> update (backlogArrives [ startedBead ])
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal [ "BacklogLoaded", "BacklogLoaded" ]
         ]
 
@@ -439,8 +440,8 @@ saved =
         [ test "filed with the list open shows it open, with its lines" <|
             \_ ->
                 opened [ missed, built ] [ renameBead ]
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map
                         (viewing
                             >> Expect.all
@@ -452,12 +453,12 @@ saved =
         , test "a saved page holds each report's time in milliseconds, left out when unknown" <|
             \_ ->
                 opened [ missed, """{"id":"r1","bead":"dk-abc1"}""" ] []
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.at [ "board", "reports" ] (Decode.list (Decode.maybe (Decode.field "at" Decode.int))))
                     |> Expect.equal (Ok [ Just 1798291620000, Nothing ])
         , test "saved before the list existed opens with it closed and no report" <|
             \_ ->
-                Decode.decodeString Main.modelDecoder
+                Decode.decodeString Page.modelDecoder
                     """{"page":"page-1","board":{"seq":1,"sessions":[]},"backlog":{"seq":0,"workspace":"","projects":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
                     |> Result.map
                         (\model ->
@@ -544,19 +545,19 @@ backlogArrives reportBeads =
 
 {-| A page in UTC whose latest reply arrived today.
 -}
-atToday : Main.Model
+atToday : Page.Model
 atToday =
     update (Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix today))) fresh
 
 
-listPage : List String -> List String -> Main.Model
+listPage : List String -> List String -> Page.Model
 listPage reports reportBeads =
     atToday
         |> update (boardArrives reports)
         |> update (backlogArrives reportBeads)
 
 
-opened : List String -> List String -> Main.Model
+opened : List String -> List String -> Page.Model
 opened reports reportBeads =
     update (Main.ReporterMsg Reporter.ReportListToggled) (listPage reports reportBeads)
 

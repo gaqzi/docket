@@ -9,6 +9,7 @@ import IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleBoard, id
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Removing
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -73,7 +74,7 @@ idleRemove =
                     test row.name <|
                         \_ ->
                             let
-                                asked : Main.Model
+                                asked : Page.Model
                                 asked =
                                     idleWith [ { idleRunning | session = "s-1a2b3c4d5e", name = row.running } ]
                                         [ { idleFlagged | session = "s-1a2b3c4d5e", name = Nothing } ]
@@ -95,11 +96,11 @@ idleRemove =
         , test "a press on either line of a session in two projects puts the question under both, each answering it" <|
             \_ ->
                 let
-                    asked : Main.Model
+                    asked : Page.Model
                     asked =
                         apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] idleInTwo
 
-                    yes : Int -> Main.Model -> Expect.Expectation
+                    yes : Int -> Page.Model -> Expect.Expectation
                     yes index =
                         viewing
                             >> Query.findAll [ dataPart "about" ]
@@ -146,7 +147,7 @@ idleRemoved =
         , test "the line of a session no process holds goes with Removed" <|
             \_ ->
                 let
-                    removed : Main.Model
+                    removed : Page.Model
                     removed =
                         idleWith [] [ idleFlagged ]
                             |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
@@ -223,7 +224,7 @@ idleRemoved =
                 refused =
                     TestPage.replyRefused "page-1:1" "disk full"
 
-                removedOnStack : Main.Model
+                removedOnStack : Page.Model
                 removedOnStack =
                     apply
                         [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
@@ -235,7 +236,7 @@ idleRemoved =
                         ]
                         TestPage.fresh
 
-                markedAndCounted : Main.Model -> Expect.Expectation
+                markedAndCounted : Page.Model -> Expect.Expectation
                 markedAndCounted =
                     Expect.all
                         [ statusReads "idle since 10:42" True
@@ -360,7 +361,7 @@ idleRemoved =
         , test "an open message box stays open with its text, and keeps the line when no process holds the session" <|
             \_ ->
                 let
-                    removed : Main.Model
+                    removed : Page.Model
                     removed =
                         idleStart
                             |> apply
@@ -370,7 +371,7 @@ idleRemoved =
                                 , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 ]
 
-                    boxHeld : Main.Model -> Expect.Expectation
+                    boxHeld : Page.Model -> Expect.Expectation
                     boxHeld =
                         viewing >> Query.find [ id "message-box-s1" ] >> Query.has [ attribute (Html.Attributes.value "go on") ]
                 in
@@ -435,11 +436,11 @@ refusedThenCleared =
             , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2" } ] []
             ]
 
-        fromWork : Main.Model
+        fromWork : Page.Model
         fromWork =
             apply goesOn idleYes
 
-        fromStack : Main.Model
+        fromStack : Page.Model
         fromStack =
             apply
                 [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
@@ -651,7 +652,7 @@ idleQuestion =
                     test row.name <|
                         \_ ->
                             let
-                                restored : Main.Model
+                                restored : Page.Model
                                 restored =
                                     idleWith [ idleRunning ] [ idleRestartFailed ]
                                         |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
@@ -680,7 +681,7 @@ idleQuestion =
                     busy =
                         idleBoard 2 [ { idleRunning | status = "busy" } ] [ busyWithThread ] []
 
-                    restored : Main.Model
+                    restored : Page.Model
                     restored =
                         apply [ busy, Main.RemovingMsg (Removing.RemovePressed "s1") ] TestPage.fresh
                             |> decodedWithHowAsked []
@@ -735,18 +736,18 @@ idleQuestion =
 {-| The page decoded from what this one saves, with these fields in the place of
 how its question about removing was asked.
 -}
-decodedWithHowAsked : List ( String, Encode.Value ) -> Main.Model -> Main.Model
+decodedWithHowAsked : List ( String, Encode.Value ) -> Page.Model -> Page.Model
 decodedWithHowAsked saved m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
         |> Result.map (List.filter (\( name, _ ) -> name /= "removingAsked") >> (\kept -> Encode.object (kept ++ saved)))
-        |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+        |> Result.andThen (Decode.decodeValue Page.modelDecoder)
         |> Result.withDefault TestPage.fresh
 
 
 {-| The work line or stack of the one session asks about removing it.
 -}
-askedOn : String -> Main.Model -> Expect.Expectation
+askedOn : String -> Page.Model -> Expect.Expectation
 askedOn piece =
     viewing
         >> Query.find [ dataPiece piece ]
@@ -789,12 +790,12 @@ landedClosable =
     { landingAsked | landing = False, landNote = Just "landed", closable = True }
 
 
-idleAsked : Main.Model
+idleAsked : Page.Model
 idleAsked =
     apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] idleStart
 
 
-idleYes : Main.Model
+idleYes : Page.Model
 idleYes =
     apply [ Main.RemovingMsg (Removing.RemoveConfirmed "s1") ] idleAsked
 

@@ -7,6 +7,7 @@ import Expect
 import Fixtures exposing (card)
 import Html.Attributes
 import Main
+import Page
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -138,7 +139,7 @@ followerCard cardId =
 
 {-| A page with two open follow-ups, c2 and c3, of the sent card c1.
 -}
-followed : Main.Model
+followed : Page.Model
 followed =
     update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
@@ -163,14 +164,14 @@ refusedC2 =
     Main.ThreadsMsg (Threads.EarlierLoaded "c2" (Err "Cannot reach the server"))
 
 
-quoteOf : String -> Main.Model -> Query.Single Main.Msg
+quoteOf : String -> Page.Model -> Query.Single Main.Msg
 quoteOf cardId m =
     viewing m
         |> Query.find [ id ("card-" ++ cardId) ]
         |> Query.find [ dataPart "follows" ]
 
 
-shownQuoteOfC2 : Main.Model -> Expect.Expectation
+shownQuoteOfC2 : Page.Model -> Expect.Expectation
 shownQuoteOfC2 =
     Expect.all
         [ quoteOf "c2"
@@ -182,7 +183,7 @@ shownQuoteOfC2 =
         ]
 
 
-shortQuoteOfC2 : Main.Model -> Expect.Expectation
+shortQuoteOfC2 : Page.Model -> Expect.Expectation
 shortQuoteOfC2 =
     quoteOf "c2"
         >> Expect.all

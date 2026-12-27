@@ -6,6 +6,7 @@ import Fixtures exposing (card, emptyBoard)
 import Html.Attributes
 import Main
 import Outbox
+import Page
 import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -171,7 +172,7 @@ suite =
         ]
 
 
-summaryLoaded : List Board.Session -> Main.Model
+summaryLoaded : List Board.Session -> Page.Model
 summaryLoaded sessions =
     update (TestPage.boardLoaded { emptyBoard | prefixes = [ "shop" ], sessions = sessions }) TestPage.fresh
 
@@ -214,7 +215,7 @@ ormTyped =
     { card | id = "c4", source = "Draft: Why I stopped using an ORM", status = Answered, answer = "Five years of hand-written SQL" }
 
 
-reporterView : (Main.Model -> Main.Model) -> Query.Single Main.Msg
+reporterView : (Page.Model -> Page.Model) -> Query.Single Main.Msg
 reporterView change =
     update (Main.ReporterMsg Reporter.ReportOpened) TestPage.fresh
         |> change

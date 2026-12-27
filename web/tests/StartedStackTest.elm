@@ -6,7 +6,7 @@ module StartedStackTest exposing (suite)
 import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
-import Main
+import Page
 import RichText
 import StartFixtures exposing (prompt, start)
 import Test exposing (Test, describe, test)
@@ -105,7 +105,7 @@ boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Main.Model
+loaded : List Board.Session -> Page.Model
 loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 

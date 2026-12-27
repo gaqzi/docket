@@ -19,6 +19,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Reporter
 import RichText
 import Test exposing (Test, describe, test)
@@ -61,8 +62,8 @@ switching =
                         \_ ->
                             row.from
                                 |> apply row.msgs
-                                |> Main.encodeModel
-                                |> Expect.equal (Main.encodeModel row.want)
+                                |> Page.encodeModel
+                                |> Expect.equal (Page.encodeModel row.want)
                 )
                 [ { name = "going to the backlog from a field ends the typing and keeps the focus and the typed answer"
                   , from = typingOnThreads
@@ -112,7 +113,7 @@ switching =
             \_ ->
                 opened "board"
                     |> apply [ toBacklog ]
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal [ "TabOpened" ]
         , test "a glide measured on the threads is not sent once the backlog shows" <|
             \_ ->
@@ -378,8 +379,8 @@ backlogName =
                         \_ ->
                             opened "board"
                                 |> apply row.msgs
-                                |> Main.encodeModel
-                                |> Decode.decodeValue Main.modelDecoder
+                                |> Page.encodeModel
+                                |> Decode.decodeValue Page.modelDecoder
                                 |> Result.map (viewing >> backlogTabReads row.want)
                                 |> Result.withDefault (Expect.fail "the snapshot did not decode")
                 )
@@ -525,11 +526,11 @@ keysOn { tab, to, list } =
                     test row.name <|
                         \_ ->
                             let
-                                threads : Main.Model
+                                threads : Page.Model
                                 threads =
                                     twoStacks |> apply [ Main.ThreadsMsg (Threads.CardFocused row.focused) ]
 
-                                decoded : Main.Model -> Result Decode.Error Main.Msg
+                                decoded : Page.Model -> Result Decode.Error Main.Msg
                                 decoded model =
                                     Decode.decodeValue (Main.cardKeyDecoder model) (keydown row.key row.shift)
                             in
@@ -603,7 +604,7 @@ reports =
                                     opened row.view
                                         |> TestPage.filedPage { x = 0, y = 0 }
                             in
-                            case Decode.decodeValue Main.reportDecoder filed of
+                            case Decode.decodeValue Page.reportDecoder filed of
                                 Ok report ->
                                     Main.init { flags | page = "page-2", report = Just "r1" }
                                         |> Tuple.first
@@ -634,7 +635,7 @@ waitingSessions =
         [ test "its flag is not drawn on the backlog, and a message opened on the threads stays open there after a board that still has it waiting" <|
             \_ ->
                 let
-                    away : Main.Model
+                    away : Page.Model
                     away =
                         messageOpened
                             |> apply [ toBacklog, boardAfter 1 waitingBoard ]
@@ -667,7 +668,7 @@ waitingSessions =
                             |> apply [ toBacklog ]
                             |> TestPage.filedPage { x = 0, y = 0 }
                 in
-                case Decode.decodeValue Main.reportDecoder filed of
+                case Decode.decodeValue Page.reportDecoder filed of
                     Ok report ->
                         Main.init { flags | page = "page-2", report = Just "r1" }
                             |> Tuple.first
@@ -703,7 +704,7 @@ namesRoom =
 
 {-| The threads, with the waiting session's message opened by the owner.
 -}
-messageOpened : Main.Model
+messageOpened : Page.Model
 messageOpened =
     opened "board"
         |> apply [ boardAfter 0 waitingBoard, Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
@@ -768,24 +769,24 @@ toBacklog =
     Main.TabOpened "backlog"
 
 
-opened : String -> Main.Model
+opened : String -> Page.Model
 opened view =
     Main.init { flags | page = "page-1", view = view } |> Tuple.first
 
 
-onBacklog : Main.Model
+onBacklog : Page.Model
 onBacklog =
     opened "backlog" |> apply [ backlogArrives ]
 
 
-choosingOnBacklog : Main.Model
+choosingOnBacklog : Page.Model
 choosingOnBacklog =
     onBacklog |> apply [ Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ]
 
 
 {-| The backlog with the pointer on al-1's id and its title read.
 -}
-titleShownOnBacklog : Main.Model
+titleShownOnBacklog : Page.Model
 titleShownOnBacklog =
     onBacklog
         |> apply
@@ -794,7 +795,7 @@ titleShownOnBacklog =
             ]
 
 
-typingOnThreads : Main.Model
+typingOnThreads : Page.Model
 typingOnThreads =
     opened "board"
         |> apply
@@ -807,7 +808,7 @@ typingOnThreads =
 
 {-| Two threads in a session each; c1 has a detail for its first option.
 -}
-twoStacks : Main.Model
+twoStacks : Page.Model
 twoStacks =
     let
         card : Board.Card

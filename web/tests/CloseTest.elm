@@ -15,6 +15,7 @@ import Html.Attributes
 import Http
 import Json.Encode as Encode
 import Main
+import Page
 import Removing
 import RichText
 import Test exposing (Test, describe, test)
@@ -112,11 +113,11 @@ pressing =
         , test "on a page restored from a report drops the unsent close and posts its own" <|
             \_ ->
                 let
-                    both : Main.Model
+                    both : Page.Model
                     both =
                         loadedOnWork [ closableSession, Fixtures.closable "s3" [] ]
 
-                    restored : Main.Model
+                    restored : Page.Model
                     restored =
                         Main.init { flags | page = "page-1", report = Just "r1" }
                             |> Tuple.first
@@ -145,7 +146,7 @@ inPlace =
                 test name <|
                     \_ ->
                         let
-                            typing : Main.Model
+                            typing : Page.Model
                             typing =
                                 apply [ Main.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
                         in
@@ -164,7 +165,7 @@ inPlace =
 {-| s2's stack with c4, its heading lines inside the one "started" part, showing
 this many land labels.
 -}
-startedStackParts : Int -> Main.Model -> Expectation
+startedStackParts : Int -> Page.Model -> Expectation
 startedStackParts shown =
     stackOf "s2"
         >> Expect.all
@@ -253,12 +254,12 @@ refusals =
         , test "stands on the Work line beside the stack's send refusal, and the next press drops only its own" <|
             \_ ->
                 let
-                    both : Main.Model
+                    both : Page.Model
                     both =
                         apply [ Main.ThreadsMsg (Threads.SendPressed "s2"), refused 1 "nothing to send", press, refused 2 rexFailure ]
                             (loaded [ Fixtures.closable "s2" [ answered "c4" ] ])
 
-                    onItsLine : Main.Model -> Main.Model
+                    onItsLine : Page.Model -> Page.Model
                     onItsLine =
                         apply [ Main.TabOpened "work" ]
                 in
@@ -368,31 +369,31 @@ boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Main.Model
+loaded : List Board.Session -> Page.Model
 loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
-start : Main.Model
+start : Page.Model
 start =
     loaded [ closableSession ]
 
 
-loadedOnWork : List Board.Session -> Main.Model
+loadedOnWork : List Board.Session -> Page.Model
 loadedOnWork sessions =
     apply [ Main.TabOpened "work" ] (loaded sessions)
 
 
 {-| `start` on its Work tab.
 -}
-startOnWork : Main.Model
+startOnWork : Page.Model
 startOnWork =
     loadedOnWork [ closableSession ]
 
 
 {-| A page loaded anew, finding what these messages on `start` left in storage.
 -}
-reloaded : List Main.Msg -> Main.Model
+reloaded : List Main.Msg -> Page.Model
 reloaded msgs =
     let
         stored : List Encode.Value
@@ -737,7 +738,7 @@ workUnsentWindow =
         closedUnheard =
             TestPage.boardLoaded (workBoard 2 [] [] [ { landedFonts | closable = False, landNote = Nothing } ])
 
-        pressed : Main.Model
+        pressed : Page.Model
         pressed =
             onWork [] [ landedFonts ]
                 |> apply [ Main.RemovingMsg (Removing.ClosePressed "s1") ]
@@ -890,7 +891,7 @@ workBoard seq running units sessions =
     { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
-onWork : List Board.Running -> List Board.Session -> Main.Model
+onWork : List Board.Running -> List Board.Session -> Page.Model
 onWork running sessions =
     apply
         [ TestPage.boardLoaded (workBoard 1 running [] sessions)
@@ -900,24 +901,24 @@ onWork running sessions =
         TestPage.fresh
 
 
-workLine : Main.Model -> Query.Single Main.Msg
+workLine : Page.Model -> Query.Single Main.Msg
 workLine =
     viewing >> Query.find [ dataPiece "work-session" ]
 
 
-workAbout : Main.Model -> Query.Single Main.Msg
+workAbout : Page.Model -> Query.Single Main.Msg
 workAbout =
     workLine >> Query.find [ dataPart "about" ]
 
 
-lineReads : String -> String -> Main.Model -> Expectation
+lineReads : String -> String -> Page.Model -> Expectation
 lineReads part words =
     workLine >> Query.find [ dataPart part ] >> Query.has [ Selector.exactText words ]
 
 
 {-| The buttons under the line, in order.
 -}
-underButtons : List String -> Main.Model -> Expectation
+underButtons : List String -> Page.Model -> Expectation
 underButtons want =
     workAbout
         >> Query.findAll [ Selector.tag "button" ]
@@ -931,14 +932,14 @@ underButtons want =
 -- THE VIEW
 
 
-stackOf : String -> Main.Model -> Query.Single Main.Msg
+stackOf : String -> Page.Model -> Query.Single Main.Msg
 stackOf session =
     viewing >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
 
 
 {-| The Work line of the session with that id, which names it when it has no name.
 -}
-lineOf : String -> Main.Model -> Query.Single Main.Msg
+lineOf : String -> Page.Model -> Query.Single Main.Msg
 lineOf session =
     viewing >> Query.find [ dataPiece "work-session", Selector.containing [ dataPart "label", Selector.exactText session ] ]
 
@@ -948,24 +949,24 @@ closeButton =
     [ Selector.tag "button", Selector.containing [ Selector.exactText "Close tab" ] ]
 
 
-buttons : String -> Int -> Main.Model -> Expectation
+buttons : String -> Int -> Page.Model -> Expectation
 buttons session want =
     lineOf session >> Query.findAll closeButton >> Query.count (Expect.equal want)
 
 
-unmarked : String -> Main.Model -> Expectation
+unmarked : String -> Page.Model -> Expectation
 unmarked session =
     lineOf session >> Query.hasNot [ dataPart "unsent" ]
 
 
-unrefused : String -> Main.Model -> Expectation
+unrefused : String -> Page.Model -> Expectation
 unrefused session =
     lineOf session >> Expect.all [ Query.has [ Selector.exactText session ], Query.hasNot [ dataPart "refused" ] ]
 
 
 {-| s2 with its close not yet confirmed: no button, and the line marked.
 -}
-closing : Main.Model -> Expectation
+closing : Page.Model -> Expectation
 closing =
     Expect.all
         [ buttons "s2" 0
@@ -976,7 +977,7 @@ closing =
 {-| s2 after its close was refused for rex: the reason, still landed, the button
 back and no mark.
 -}
-refusedOnLine : Main.Model -> Expectation
+refusedOnLine : Page.Model -> Expectation
 refusedOnLine =
     Expect.all
         [ lineOf "s2" >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText ("Not applied: " ++ rexFailure) ]
@@ -986,14 +987,14 @@ refusedOnLine =
         ]
 
 
-refusalLine : String -> Int -> Main.Model -> Expectation
+refusalLine : String -> Int -> Page.Model -> Expectation
 refusalLine line want =
     stackOf "s2"
         >> Query.findAll [ dataPart "refused", Selector.containing [ Selector.exactText line ] ]
         >> Query.count (Expect.equal want)
 
 
-lineRefusal : String -> Int -> Main.Model -> Expectation
+lineRefusal : String -> Int -> Page.Model -> Expectation
 lineRefusal line want =
     lineOf "s2"
         >> Query.findAll [ dataPart "refused", Selector.containing [ Selector.exactText line ] ]

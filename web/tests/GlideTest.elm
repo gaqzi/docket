@@ -5,6 +5,7 @@ import Expect
 import Fixtures
 import Json.Decode as Decode
 import Main
+import Page
 import Panels
 import Scroll exposing (Motion(..))
 import Test exposing (Test, describe, test)
@@ -207,12 +208,12 @@ suite =
         , test "the measured glide changes nothing in the model and is not kept in the history" <|
             \_ ->
                 let
-                    after : Main.Model
+                    after : Page.Model
                     after =
                         apply [ Main.ThreadsMsg (Threads.GlideMeasured "c2" (Just 412)) ] answeredC1
                 in
-                ( Main.encodeModel after, Main.messages after )
-                    |> Expect.equal ( Main.encodeModel answeredC1, Main.messages answeredC1 )
+                ( Page.encodeModel after, Page.messages after )
+                    |> Expect.equal ( Page.encodeModel answeredC1, Page.messages answeredC1 )
         , test "a glide measured for the focused card is sent to the browser" <|
             \_ ->
                 Main.update (Main.ThreadsMsg (Threads.GlideMeasured "c2" (Just 412))) answeredC1
@@ -228,7 +229,7 @@ suite =
 
 type alias ScrollRow =
     { name : String
-    , before : Main.Model
+    , before : Page.Model
     , msg : Main.Msg
     , want : Maybe ( String, Motion )
     }
@@ -272,22 +273,22 @@ answered id =
     { base | status = Answered, answer = "8080" }
 
 
-shown : List Board.Card -> Main.Model
+shown : List Board.Card -> Page.Model
 shown cards =
     apply [ TestPage.boardLoaded (boardOf 1 cards), Main.ThreadsMsg (Threads.CardFocused "c1") ] TestPage.fresh
 
 
-focusedOnC1 : Main.Model
+focusedOnC1 : Page.Model
 focusedOnC1 =
     shown [ card "c1", card "c2", card "c3" ]
 
 
-typedOnC1 : String -> Main.Model
+typedOnC1 : String -> Page.Model
 typedOnC1 text =
     apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" text) ] focusedOnC1
 
 
-detailOnC1 : Main.Model
+detailOnC1 : Page.Model
 detailOnC1 =
     let
         base : Board.Card
@@ -297,14 +298,14 @@ detailOnC1 =
     shown [ { base | id = "c1" } ]
 
 
-openedOnC1 : Main.Model
+openedOnC1 : Page.Model
 openedOnC1 =
     apply [ Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) ] detailOnC1
 
 
 {-| c1 has just been picked: focus is on c2 and a scroll waits for the board.
 -}
-answeredC1 : Main.Model
+answeredC1 : Page.Model
 answeredC1 =
     apply [ Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ] focusedOnC1
 
@@ -331,22 +332,22 @@ twoStacks seq first =
     { base | seq = seq, sessions = [ Fixtures.session first, { second | session = "s2" } ] }
 
 
-onStacks : List Board.Card -> String -> Main.Model
+onStacks : List Board.Card -> String -> Page.Model
 onStacks first focus =
     apply [ TestPage.boardLoaded (twoStacks 1 first), Main.ThreadsMsg (Threads.CardFocused focus) ] TestPage.fresh
 
 
-onFinishedStack : Main.Model
+onFinishedStack : Page.Model
 onFinishedStack =
     onStacks [ answered "c1" ] "c1"
 
 
-onOtherStack : Main.Model
+onOtherStack : Page.Model
 onOtherStack =
     onStacks [ answered "c1" ] "c4"
 
 
-onOpenCardOfStackToSend : Main.Model
+onOpenCardOfStackToSend : Page.Model
 onOpenCardOfStackToSend =
     onStacks [ answered "c1", card "c3" ] "c3"
 
@@ -375,12 +376,12 @@ refusedSend =
     TestPage.replyRefused "page-1:1" "nothing to send"
 
 
-savedAndRead : Main.Model -> Main.Model
+savedAndRead : Page.Model -> Page.Model
 savedAndRead model =
-    Decode.decodeValue Main.modelDecoder (Main.encodeModel model)
+    Decode.decodeValue Page.modelDecoder (Page.encodeModel model)
         |> Result.withDefault TestPage.fresh
 
 
-lockedC1 : Main.Model
+lockedC1 : Page.Model
 lockedC1 =
     apply [ Main.ThreadsMsg (Threads.SendPressed "s1") ] (shown [ answered "c1", card "c2" ])

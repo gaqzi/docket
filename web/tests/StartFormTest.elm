@@ -14,6 +14,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Panels
 import Reporter
 import StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
@@ -218,7 +219,7 @@ theForm =
         , test "the open form keeps what was chosen and typed through a switch to the Backlog tab and back" <|
             \_ ->
                 let
-                    holdsIt : Main.Model -> Expectation
+                    holdsIt : Page.Model -> Expectation
                     holdsIt =
                         form
                             >> Expect.all
@@ -476,7 +477,7 @@ pickLanded =
 
 {-| The waits and sends that follow each of this many failed attempts.
 -}
-retriesAlong : Int -> Main.Model -> List ( Int, List Post )
+retriesAlong : Int -> Page.Model -> List ( Int, List Post )
 retriesAlong attempts model =
     List.range 1 attempts
         |> List.foldl (\_ -> retryOnce) ( model, [] )
@@ -487,10 +488,10 @@ retriesAlong attempts model =
 {-| Fails the attempt on its way and ticks up to the next send: the page that
 sent it, and this wait and send ahead of the earlier ones.
 -}
-retryOnce : ( Main.Model, List ( Int, List Post ) ) -> ( Main.Model, List ( Int, List Post ) )
+retryOnce : ( Page.Model, List ( Int, List Post ) ) -> ( Page.Model, List ( Int, List Post ) )
 retryOnce ( model, earlier ) =
     let
-        down : Main.Model
+        down : Page.Model
         down =
             apply [ failed ] model
 

@@ -11,6 +11,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Outbox
+import Page
 import RecordShape exposing (Entry(..), Load, aLoad, aRun, at, loadShape, loadsShape, noTests, outcome)
 import Reporter
 import Test exposing (Test, describe, test)
@@ -255,8 +256,8 @@ keptOut =
                     test name <|
                         \_ ->
                             apply [ msg ] failingPage
-                                |> Main.messages
-                                |> Expect.equal (Main.messages failingPage)
+                                |> Page.messages
+                                |> Expect.equal (Page.messages failingPage)
                 )
                 [ ( "a page event the shell saw", happened ConnectionRecord.Hidden 20000 )
                 , ( "a test's finding", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered) )
@@ -266,7 +267,7 @@ keptOut =
             \_ ->
                 pageHolding "page-1" [ aLoad "kept-page" ]
                     |> apply [ firstFailure, happened ConnectionRecord.Hidden 20000 ]
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Encode.encode 0
                     |> (\text -> ( String.contains "kept-page" text, String.contains "\"entries\"" text ))
                     |> Expect.equal ( False, False )
@@ -296,7 +297,7 @@ reports =
                     |> Result.map
                         (\( page, refPage ) ->
                             let
-                                later : Main.Model
+                                later : Page.Model
                                 later =
                                     pageHolding "page-2" [ { startedLoad | entries = [ RecordShape.Reload (at 5000) ] } ]
                                         |> apply [ listed "stuck again" ]
@@ -341,11 +342,11 @@ pagesWithNone =
                     , test "writes nothing and makes no test as checks fail and it is hidden" <|
                         \_ ->
                             let
-                                page : Main.Model
+                                page : Page.Model
                                 page =
                                     Main.init start |> Tuple.first |> apply opened
 
-                                failing : Main.Model
+                                failing : Page.Model
                                 failing =
                                     apply [ firstFailure ] page
                             in
@@ -386,7 +387,7 @@ flagsKeeping report view kept =
 
 {-| A board's page with this id, started when these loads were kept.
 -}
-pageHolding : String -> List Load -> Main.Model
+pageHolding : String -> List Load -> Page.Model
 pageHolding page kept =
     let
         start : Flags.Flags
@@ -408,10 +409,10 @@ keptText =
 
 {-| The record of a report that r1's page filed, as a restoring page reads it.
 -}
-filedReport : Result String Main.Report
+filedReport : Result String Page.Report
 filedReport =
     TestPage.filedPage { x = 0, y = 0 } (pageHolding "r1-page" [ aLoad "r1-kept" ])
-        |> Decode.decodeValue Main.reportDecoder
+        |> Decode.decodeValue Page.reportDecoder
         |> Result.mapError Decode.errorToString
 
 
@@ -447,7 +448,7 @@ secondFailure =
 
 {-| A page whose open run has two failed checks, and so one test.
 -}
-failingPage : Main.Model
+failingPage : Page.Model
 failingPage =
     apply [ firstFailure, secondFailure ] TestPage.fresh
 
@@ -460,7 +461,7 @@ testedRun =
         |> Maybe.withDefault -1
 
 
-writtenFor : Main.Msg -> Main.Model -> Maybe (Result String RecordShape.Shape)
+writtenFor : Main.Msg -> Page.Model -> Maybe (Result String RecordShape.Shape)
 writtenFor msg model =
     Main.connectionRecordWriteFor model msg |> Maybe.map RecordShape.shape
 
@@ -468,19 +469,19 @@ writtenFor msg model =
 {-| What the model encodes, the view's state among it, and the history. The
 record is in neither.
 -}
-pageAndHistory : Main.Model -> ( String, List String )
+pageAndHistory : Page.Model -> ( String, List String )
 pageAndHistory model =
-    ( Encode.encode 0 (Main.encodeModel model), Main.messages model )
+    ( Encode.encode 0 (Page.encodeModel model), Page.messages model )
 
 
-filing : String -> Main.Model -> Main.Model
+filing : String -> Page.Model -> Page.Model
 filing text =
     apply [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped text) ]
 
 
 {-| The whole and the by-reference page that filing what the box holds would store.
 -}
-storedPages : Main.Model -> Result String ( String, String )
+storedPages : Page.Model -> Result String ( String, String )
 storedPages model =
     TestPage.reportStoreFor model (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
         |> List.head
@@ -499,7 +500,7 @@ recordOf page =
         |> Result.mapError (\_ -> "the page holds no connection")
 
 
-records : Main.Model -> Result String (List (Result String RecordShape.Shape))
+records : Page.Model -> Result String (List (Result String RecordShape.Shape))
 records model =
     storedPages model
         |> Result.andThen (\( page, refPage ) -> Result.map2 (\whole reference -> [ whole, reference ]) (recordOf page) (recordOf refPage))

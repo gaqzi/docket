@@ -6,6 +6,7 @@ import Expect
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import SavedQueue
 import SyncFixtures exposing (Controls(..), answered, cardShows, changes, close, controls, failed, landed, open, pick, pickedOption, refused, reloaded, requestsAlong, restored, send, sendRefusals, sendShows, sending, sentCard, start, stored, storedChange, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable, withdrawnCard)
 import Test exposing (Test, describe, test)
@@ -284,12 +285,12 @@ storageSuite =
 
 {-| The page reloaded after these messages, finding what their writes left.
 -}
-reloadAfter : List Main.Msg -> Main.Model -> Main.Model
+reloadAfter : List Main.Msg -> Page.Model -> Page.Model
 reloadAfter msgs model =
     reloaded (stored (storageAfter msgs model []))
 
 
-storageAfter : List Main.Msg -> Main.Model -> List Encode.Value -> List Encode.Value
+storageAfter : List Main.Msg -> Page.Model -> List Encode.Value -> List Encode.Value
 storageAfter msgs model held =
     case msgs of
         [] ->
@@ -297,7 +298,7 @@ storageAfter msgs model held =
 
         msg :: rest ->
             let
-                next : Main.Model
+                next : Page.Model
                 next =
                     apply [ msg ] model
             in
@@ -307,7 +308,7 @@ storageAfter msgs model held =
 {-| The writes a message sets off, as "add <id>", "replace <id>" or
 "remove <id>", sorted.
 -}
-writesOf : Main.Msg -> Main.Model -> List String
+writesOf : Main.Msg -> Page.Model -> List String
 writesOf msg model =
     let
         named : Decode.Decoder String

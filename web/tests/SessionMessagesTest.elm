@@ -8,6 +8,7 @@ import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Removals
 import SavedQueue
 import SessionMessages
@@ -46,7 +47,7 @@ messageSuite =
                     test title <|
                         \_ ->
                             let
-                                base : Main.Model
+                                base : Page.Model
                                 base =
                                     TestPage.fresh
                             in

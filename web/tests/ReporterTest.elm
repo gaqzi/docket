@@ -15,6 +15,7 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Outbox
+import Page
 import Panels
 import RecordShape
 import Rename
@@ -129,7 +130,7 @@ suite =
                     in
                     Expect.all
                         [ \_ -> Expect.equal Cmd.none cmd
-                        , \_ -> Main.encodeModel closed |> Expect.equal (Main.encodeModel fresh)
+                        , \_ -> Page.encodeModel closed |> Expect.equal (Page.encodeModel fresh)
                         , \_ -> viewing closed |> Query.hasNot [ id "report-box" ]
                         , \_ -> update (Main.ReporterMsg Reporter.ReportOpened) closed |> viewing |> Query.find [ id "report-text" ] |> Query.has [ attribute (Html.Attributes.value "") ]
                         ]
@@ -171,14 +172,14 @@ suite =
             [ test "blank text and no file does nothing: no request, no command, the box stays" <|
                 \_ ->
                     let
-                        blank : Main.Model
+                        blank : Page.Model
                         blank =
                             update (Main.ReporterMsg Reporter.ReportOpened) fresh |> update (Main.ReporterMsg (Reporter.ReportTyped "   "))
                     in
                     Expect.all
                         [ \m -> Main.requestsFor m (Main.ReporterMsg Reporter.ReportSubmitted) |> Expect.equal []
                         , \m -> Main.update (Main.ReporterMsg Reporter.ReportSubmitted) m |> Tuple.second |> Expect.equal Cmd.none
-                        , \m -> update (Main.ReporterMsg Reporter.ReportSubmitted) m |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
+                        , \m -> update (Main.ReporterMsg Reporter.ReportSubmitted) m |> Page.encodeModel |> Expect.equal (Page.encodeModel m)
                         , \m ->
                             update (Main.ReporterMsg Reporter.ReportSubmitted) m
                                 |> viewing
@@ -349,7 +350,7 @@ suite =
             [ test "a saved page that left the field opens with the card focused and not typing" <|
                 \_ ->
                     let
-                        live : Main.Model
+                        live : Page.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
@@ -363,7 +364,7 @@ suite =
             , test "a report filed with the report box open and typed in opens with the box closed, the detail open and the text typed" <|
                 \_ ->
                     let
-                        live : Main.Model
+                        live : Page.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.ReporterMsg Reporter.ReportOpened)
@@ -379,7 +380,7 @@ suite =
             , test "a report from before this change opens from its saved state, its messages not run again" <|
                 \_ ->
                     let
-                        saved : Main.Model
+                        saved : Page.Model
                         saved =
                             update (Main.ThreadsMsg (Threads.TypedChanged "c1" "Ledger")) withTypedAndDetail
 
@@ -388,13 +389,13 @@ suite =
                             Encode.encode 0
                                 (Encode.object
                                     [ ( "restoreFrom", Encode.string "model" )
-                                    , ( "model", Main.encodeModel saved )
+                                    , ( "model", Page.encodeModel saved )
                                     , ( "messages", Encode.list identity [ oldTyped "stale" ] )
                                     , ( "scroll", Encode.object [ ( "x", Encode.float 0 ), ( "y", Encode.float 0 ) ] )
                                     ]
                                 )
                     in
-                    update (Main.ReportLoaded (Main.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
+                    update (Main.ReportLoaded (Page.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
                         |> viewing
                         |> Expect.all
                             [ Query.hasNot [ id "report-notice" ]
@@ -415,8 +416,8 @@ suite =
                                     ]
                                 )
                     in
-                    update (Main.ReportLoaded (Main.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
-                        |> Main.encodeModel
+                    update (Main.ReportLoaded (Page.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
+                        |> Page.encodeModel
                         |> Decode.decodeValue (fieldsNamed (List.map Tuple.first savedBacklogTab))
                         |> Expect.equal (Ok (List.map (Tuple.mapSecond (Encode.encode 0)) savedBacklogTab))
             , test "a saved focused bead and open choices are read as the focus and the open choices, not exchanged" <|
@@ -459,7 +460,7 @@ suite =
         , describe "encodeModel"
             [ test "holds the page id, the board, the typed texts and the open details" <|
                 \_ ->
-                    Main.encodeModel withTypedAndDetail
+                    Page.encodeModel withTypedAndDetail
                         |> Encode.encode 0
                         |> Expect.all
                             [ String.contains "page-1" >> Expect.equal True
@@ -473,7 +474,7 @@ suite =
                         |> update (TestPage.boardLoaded { emptyBoard | seq = 1 })
                         |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
                         |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Encode.encode 0
                         |> RecordShape.textShape
                         |> Expect.equal
@@ -483,46 +484,46 @@ suite =
             , test "holds no bead panel until one is opened" <|
                 \_ ->
                     fresh
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Decode.decodeValue (Decode.field "bead" (Decode.null "closed"))
                         |> Expect.equal (Ok "closed")
             , test "holds each card's shown option details as card id to option text" <|
                 \_ ->
                     withTypedAndDetail
                         |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Encode.encode 0
                         |> String.contains "\"optionDetails\":{\"c1\":\"9090\"}"
                         |> Expect.equal True
             , test "modelDecoder reads back the shown option details" <|
                 \_ ->
                     let
-                        live : Main.Model
+                        live : Page.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                     in
-                    Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
-                        |> Result.map (Main.encodeModel >> Encode.encode 0)
-                        |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel live)))
+                    Decode.decodeValue Page.modelDecoder (Page.encodeModel live)
+                        |> Result.map (Page.encodeModel >> Encode.encode 0)
+                        |> Expect.equal (Ok (Encode.encode 0 (Page.encodeModel live)))
             , test "the decoded model shows the option details box" <|
                 \_ ->
                     withTypedAndDetail
                         |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
-                        |> Main.encodeModel
-                        |> Decode.decodeValue Main.modelDecoder
+                        |> Page.encodeModel
+                        |> Decode.decodeValue Page.modelDecoder
                         |> Result.map (viewing >> Query.has [ id "option-details-c1" ])
                         |> Result.withDefault (Expect.fail "the model did not decode")
             , test "modelDecoder reads back what encodeModel wrote" <|
                 \_ ->
-                    Decode.decodeValue Main.modelDecoder (Main.encodeModel withTypedAndDetail)
-                        |> Result.map (Main.encodeModel >> Encode.encode 0)
-                        |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel withTypedAndDetail)))
+                    Decode.decodeValue Page.modelDecoder (Page.encodeModel withTypedAndDetail)
+                        |> Result.map (Page.encodeModel >> Encode.encode 0)
+                        |> Expect.equal (Ok (Encode.encode 0 (Page.encodeModel withTypedAndDetail)))
             , test "holds the focused and typing card ids" <|
                 \_ ->
                     withTypedAndDetail
                         |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Encode.encode 0
                         |> Expect.all
                             [ String.contains "\"focused\":\"c1\"" >> Expect.equal True
@@ -531,32 +532,32 @@ suite =
             , test "modelDecoder reads back the focused and typing card ids" <|
                 \_ ->
                     let
-                        live : Main.Model
+                        live : Page.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
                     in
-                    Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
-                        |> Result.map (Main.encodeModel >> Encode.encode 0)
-                        |> Expect.equal (Ok (Encode.encode 0 (Main.encodeModel live)))
+                    Decode.decodeValue Page.modelDecoder (Page.encodeModel live)
+                        |> Result.map (Page.encodeModel >> Encode.encode 0)
+                        |> Expect.equal (Ok (Encode.encode 0 (Page.encodeModel live)))
             , test "leaves out the reporter's state" <|
                 \_ ->
                     update (Main.ReporterMsg Reporter.ReportOpened) withTypedAndDetail
                         |> update (Main.ReporterMsg (Reporter.ReportTyped "too small"))
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal (Encode.encode 0 (Main.encodeModel withTypedAndDetail))
+                        |> Expect.equal (Encode.encode 0 (Page.encodeModel withTypedAndDetail))
             , test "leaves out the message history" <|
                 \_ ->
                     update (Main.BoardReadsMsg BoardReads.Tick) withTypedAndDetail
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal (Encode.encode 0 (Main.encodeModel withTypedAndDetail))
+                        |> Expect.equal (Encode.encode 0 (Page.encodeModel withTypedAndDetail))
             ]
         , describe "reportDecoder"
             [ test "reads each message's type, old and new alike, and the scroll, and ignores the other fields" <|
                 \_ ->
-                    Decode.decodeString Main.reportDecoder
+                    Decode.decodeString Page.reportDecoder
                         """{"id":"r1","text":"t","build":"b","attachments":[],"model":{},"messages":[{"type":"TypedChanged","card":"c1","text":"Ledger"},{"type":"FileClosed"}],"scroll":{"x":1.5,"y":20}}"""
                         |> Result.map (\r -> ( r.messages, r.scroll ))
                         |> Expect.equal (Ok ( [ "TypedChanged", "FileClosed" ], { x = 1.5, y = 20 } ))
@@ -564,11 +565,11 @@ suite =
         , describe "reportResult"
             [ test "a 404 for r9 is No report r9" <|
                 \_ ->
-                    Main.reportResult "r9" (Http.BadStatus_ metadata404 """{"error":"No report r9"}""")
+                    Page.reportResult "r9" (Http.BadStatus_ metadata404 """{"error":"No report r9"}""")
                         |> Expect.equal (Err "No report r9")
             , test "a good reply decodes the report's messages and scroll" <|
                 \_ ->
-                    Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}""")
+                    Page.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}""")
                         |> Expect.equal (Ok { messages = [ "Started" ], scroll = { x = 1.5, y = 20 }, model = Nothing })
             ]
         , describe "boardResponse"
@@ -641,7 +642,7 @@ suite =
             , test "a report that could not be loaded goes on to the board and polls" <|
                 \_ ->
                     let
-                        failed : Main.Model
+                        failed : Page.Model
                         failed =
                             update (Main.ReportLoaded (Err "No report r1")) restoring
                     in
@@ -655,7 +656,7 @@ suite =
             [ test "a project folded while every card was sent is still folded when a report with a later card restores" <|
                 \_ ->
                     let
-                        live : Main.Model
+                        live : Page.Model
                         live =
                             fresh
                                 |> update (Main.TabOpened "work")
@@ -663,10 +664,10 @@ suite =
                                 |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "shop"))
                                 |> update (TestPage.boardLoaded (shopBoard 2 [ sentCard, openCard ]))
 
-                        loaded : Result String Main.Report
+                        loaded : Result String Page.Report
                         loaded =
                             TestPage.filedPage { x = 0, y = 0 } live
-                                |> Decode.decodeValue Main.reportDecoder
+                                |> Decode.decodeValue Page.reportDecoder
                                 |> Result.mapError Decode.errorToString
                     in
                     update (Main.ReportLoaded loaded) restoring
@@ -683,7 +684,7 @@ suite =
 {-| The event on the report box, which changes nothing when the box sends no
 message.
 -}
-onReportBox : ( String, Encode.Value ) -> Main.Model -> Main.Model
+onReportBox : ( String, Encode.Value ) -> Page.Model -> Page.Model
 onReportBox event m =
     TestPage.onBox "report-text" event m
         |> Result.map (\msg -> update msg m)
@@ -694,10 +695,10 @@ onReportBox event m =
 and the box's text. An Enter the box sends nothing for is the browser's: it adds
 a new line to the text.
 -}
-enterInReportBox : Bool -> Main.Model -> { filed : Maybe String, box : Maybe String }
+enterInReportBox : Bool -> Page.Model -> { filed : Maybe String, box : Maybe String }
 enterInReportBox shift m =
     let
-        boxOf : Main.Model -> Maybe String
+        boxOf : Page.Model -> Maybe String
         boxOf =
             .reporter >> .reporter >> Maybe.map .text
     in
@@ -728,7 +729,7 @@ historyRow row =
     test row.name <|
         \_ ->
             apply row.sent fresh
-                |> Main.messages
+                |> Page.messages
                 |> Expect.equal row.kept
 
 
@@ -863,7 +864,7 @@ failedLoad =
 
 {-| The names in the page a report filed from this one holds.
 -}
-listed : Main.Model -> Result Decode.Error (List String)
+listed : Page.Model -> Result Decode.Error (List String)
 listed =
     TestPage.filedPage { x = 0, y = 0 }
         >> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
@@ -871,19 +872,19 @@ listed =
 
 {-| The report filed from this page, as read back.
 -}
-reportOf : Main.Model -> Result String Main.Report
+reportOf : Page.Model -> Result String Page.Report
 reportOf model =
     TestPage.filedPage { x = 0, y = 0 } model
-        |> Decode.decodeValue Main.reportDecoder
+        |> Decode.decodeValue Page.reportDecoder
         |> Result.mapError Decode.errorToString
 
 
 {-| A report's page as docket kept it before pages saved their state: a board
 drawing c1 and the typing on it.
 -}
-tooOld : Result String Main.Report
+tooOld : Result String Page.Report
 tooOld =
-    Main.reportResult "r1"
+    Page.reportResult "r1"
         (Http.GoodStatus_ metadata200
             (Encode.encode 0
                 (Encode.object
@@ -911,7 +912,7 @@ oldTyped text =
 -}
 savedWith : List ( String, Encode.Value ) -> Encode.Value
 savedWith fields =
-    Main.encodeModel fresh
+    Page.encodeModel fresh
         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
         |> Result.withDefault []
         |> (\own -> Encode.object (own ++ fields))
@@ -977,12 +978,12 @@ savedBacklogTab =
     ]
 
 
-restoring : Main.Model
+restoring : Page.Model
 restoring =
     Main.init { flags | page = "page-1", report = Just "r1" } |> Tuple.first
 
 
-withTypedAndDetail : Main.Model
+withTypedAndDetail : Page.Model
 withTypedAndDetail =
     fresh
         |> update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] })
@@ -1123,7 +1124,7 @@ changes =
     }
 
 
-keyIn : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg
+keyIn : Page.Model -> Encode.Value -> Result Decode.Error Main.Msg
 keyIn m json =
     Decode.decodeValue (Main.keyDecoder m) json
 
@@ -1164,18 +1165,18 @@ keyJsonCode k code tagName editable mods =
         ]
 
 
-focusedBoard : Main.Model
+focusedBoard : Page.Model
 focusedBoard =
     fresh
         |> update (TestPage.boardLoaded Fixtures.board)
         |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
 
 
-typingBoard : Main.Model
+typingBoard : Page.Model
 typingBoard =
     focusedBoard |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
 
 
-typingWithReporter : Main.Model
+typingWithReporter : Page.Model
 typingWithReporter =
     typingBoard |> update (Main.ReporterMsg Reporter.ReportOpened)

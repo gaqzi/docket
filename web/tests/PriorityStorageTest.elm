@@ -15,6 +15,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -33,7 +34,7 @@ suite =
                     ( kept, sent ) =
                         session |> choose "al-1" "0"
 
-                    again : Main.Model
+                    again : Page.Model
                     again =
                         reloaded kept
                 in
@@ -59,7 +60,7 @@ suite =
                     ( two, _ ) =
                         one |> choose "al-2" "1"
 
-                    again : Main.Model
+                    again : Page.Model
                     again =
                         reloaded two
 
@@ -111,7 +112,7 @@ suite =
                             |> doing (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
                             |> choose "al-1" "0"
 
-                    again : Main.Model
+                    again : Page.Model
                     again =
                         reloaded kept
                 in
@@ -126,7 +127,7 @@ suite =
                     ( kept, _ ) =
                         session |> choose "al-1" "0"
 
-                    restoring : Main.Model
+                    restoring : Page.Model
                     restoring =
                         Main.init { flags | page = "page-2", report = Just "r1", view = "backlog", unsent = stored kept } |> Tuple.first
 
@@ -136,7 +137,7 @@ suite =
                             (Ok
                                 { messages = []
                                 , scroll = { x = 0, y = 0 }
-                                , model = Decode.decodeValue Main.modelDecoder (Main.encodeModel (Tuple.first kept)) |> Result.toMaybe
+                                , model = Decode.decodeValue Page.modelDecoder (Page.encodeModel (Tuple.first kept)) |> Result.toMaybe
                                 }
                             )
                 in
@@ -148,7 +149,7 @@ suite =
 {-| A page and what its storage holds.
 -}
 type alias Session =
-    ( Main.Model, List Encode.Value )
+    ( Page.Model, List Encode.Value )
 
 
 session : Session
@@ -206,7 +207,7 @@ stored ( _, held ) =
     Just (Encode.encode 0 (Encode.list identity held))
 
 
-reloaded : Session -> Main.Model
+reloaded : Session -> Page.Model
 reloaded kept =
     Main.init { flags | page = "page-2", view = "backlog", unsent = stored kept } |> Tuple.first
 
@@ -278,7 +279,7 @@ changeId request =
     Dict.get "Docket-Change" (Dict.fromList request.headers) |> Maybe.withDefault ""
 
 
-changesSent : Main.Model -> Main.Msg -> List Api.Request
+changesSent : Page.Model -> Main.Msg -> List Api.Request
 changesSent model msg =
     Main.requestsFor model msg |> List.filter (\request -> changeId request /= "")
 
@@ -288,7 +289,7 @@ row beadId =
     Query.find [ dataPart "bead", containing [ exactText beadId ] ]
 
 
-rowShows : String -> String -> Bool -> Main.Model -> Expect.Expectation
+rowShows : String -> String -> Bool -> Page.Model -> Expect.Expectation
 rowShows beadId priority unsent =
     let
         marks : Int

@@ -11,6 +11,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import StartFixtures exposing (backlogOf, bead, bothProjects, box, boxIs, buttonReads, choices, filled, form, has, landed, listed, listedProject, movedOn, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, secondRefused, section, selectable, selected, selectionHolding, start, starts, storageAtLoad, tick, tickAlpha, ticked, valued, writesOf)
 import StartForm
 import Test exposing (Test, describe, test)
@@ -462,14 +463,14 @@ idShapes =
 -- SELECTIONS
 
 
-withEpic : Main.Model
+withEpic : Page.Model
 withEpic =
     apply [ Main.TabOpened "backlog", backlogOf [ projectOf "alpha" [ epicBead "al-e", underEpic "al-e" "al-e.1" ] ] ] start
 
 
 {-| beta lists a bead under an id alpha has too.
 -}
-twinIds : Main.Model
+twinIds : Page.Model
 twinIds =
     apply [ Main.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", "al-2" ], listedProject "beta" [ "al-1", "be-2" ] ] ] start
 
@@ -528,7 +529,7 @@ underEpic parent beadId =
 
 {-| The plain form: the project picker, no beads, this text and mode.
 -}
-offersPicker : String -> String -> Main.Model -> Expectation
+offersPicker : String -> String -> Page.Model -> Expectation
 offersPicker firstPrompt mode =
     form
         >> Expect.all
@@ -602,19 +603,19 @@ plainStored =
 {-| The page restored from this one's report, with this id wherever the report
 has al-3.
 -}
-restoredWithId : String -> Main.Model -> Main.Model
+restoredWithId : String -> Page.Model -> Page.Model
 restoredWithId beadId live =
     let
         quoted : String -> String
         quoted =
             Encode.string >> Encode.encode 0
 
-        report : Result String Main.Report
+        report : Result String Page.Report
         report =
             TestPage.filedPage { x = 0, y = 0 } live
                 |> Encode.encode 0
                 |> String.replace (quoted "al-3") (quoted beadId)
-                |> Decode.decodeString Main.reportDecoder
+                |> Decode.decodeString Page.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
     Main.init { flags | page = "page-2", report = Just "r1" }

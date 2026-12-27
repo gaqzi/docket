@@ -18,6 +18,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Page
 import Panels
 import Reporter
 import StartForm
@@ -129,7 +130,7 @@ answering =
                         (withMsg (Click "s1" "No")
                             (\msg asked ->
                                 let
-                                    after : Main.Model
+                                    after : Page.Model
                                     after =
                                         apply [ msg ] asked
                                 in
@@ -140,9 +141,9 @@ answering =
                                     , \_ -> stacks "s1" 1 after
                                     , \_ -> removedLines 0 after
                                     , \_ ->
-                                        Main.encodeModel after
+                                        Page.encodeModel after
                                             |> Encode.encode 0
-                                            |> Expect.equal (Encode.encode 0 (Main.encodeModel start))
+                                            |> Expect.equal (Encode.encode 0 (Page.encodeModel start))
                                     ]
                                     ()
                             )
@@ -222,7 +223,7 @@ escaping =
                                 |> steps [ Click "s1" "Remove", Say open ]
                                     (\m ->
                                         let
-                                            once : Main.Model
+                                            once : Page.Model
                                             once =
                                                 apply [ Main.EscapePressed ] m
                                         in
@@ -942,8 +943,8 @@ codecs =
                             start
                                 |> steps saved
                                     (\m ->
-                                        Main.encodeModel m
-                                            |> Decode.decodeValue Main.modelDecoder
+                                        Page.encodeModel m
+                                            |> Decode.decodeValue Page.modelDecoder
                                             |> Result.map want
                                             |> Result.withDefault (Expect.fail "the saved model does not decode")
                                     )
@@ -1023,7 +1024,7 @@ remove session =
     [ Click session "Remove", Click session "Yes" ]
 
 
-msgOf : Step -> Main.Model -> Result String Main.Msg
+msgOf : Step -> Page.Model -> Result String Main.Msg
 msgOf step model =
     case step of
         Say msg ->
@@ -1037,7 +1038,7 @@ msgOf step model =
                 |> Event.toResult
 
 
-withMsg : Step -> (Main.Msg -> Main.Model -> Expectation) -> Main.Model -> Expectation
+withMsg : Step -> (Main.Msg -> Page.Model -> Expectation) -> Page.Model -> Expectation
 withMsg step want model =
     case msgOf step model of
         Ok msg ->
@@ -1050,10 +1051,10 @@ withMsg step want model =
 {-| Takes the steps in turn: the page they leave and what they left in storage,
 or why a button was not there.
 -}
-run : List Step -> Main.Model -> Result String ( Main.Model, List Encode.Value )
+run : List Step -> Page.Model -> Result String ( Page.Model, List Encode.Value )
 run list model =
     let
-        take : Step -> ( Main.Model, List Encode.Value ) -> Result String ( Main.Model, List Encode.Value )
+        take : Step -> ( Page.Model, List Encode.Value ) -> Result String ( Page.Model, List Encode.Value )
         take step ( m, held ) =
             msgOf step m
                 |> Result.map (\msg -> ( apply [ msg ] m, List.foldl TestPage.storageWrite held (Main.unsentWritesFor m msg) ))
@@ -1063,7 +1064,7 @@ run list model =
 
 {-| Checks the page the steps leave; fails at a button that is not there.
 -}
-steps : List Step -> (Main.Model -> Expectation) -> Main.Model -> Expectation
+steps : List Step -> (Page.Model -> Expectation) -> Page.Model -> Expectation
 steps list want model =
     case run list model of
         Ok ( after, _ ) ->
@@ -1075,19 +1076,19 @@ steps list want model =
 
 {-| A page loaded anew, finding what these steps left in storage.
 -}
-reloaded : List Step -> (Main.Model -> Expectation) -> Main.Model -> Expectation
+reloaded : List Step -> (Page.Model -> Expectation) -> Page.Model -> Expectation
 reloaded =
     reloadedThrough (Encode.encode 0)
 
 
 {-| As reloaded, the storage as a page from before names wrote it.
 -}
-reloadedOlder : List Step -> (Main.Model -> Expectation) -> Expectation
+reloadedOlder : List Step -> (Page.Model -> Expectation) -> Expectation
 reloadedOlder list want =
     reloadedThrough beforeNames list want start
 
 
-reloadedThrough : (Encode.Value -> String) -> List Step -> (Main.Model -> Expectation) -> Main.Model -> Expectation
+reloadedThrough : (Encode.Value -> String) -> List Step -> (Page.Model -> Expectation) -> Page.Model -> Expectation
 reloadedThrough written list want model =
     case run list model of
         Ok ( _, held ) ->
@@ -1101,18 +1102,18 @@ reloadedThrough written list want model =
 
 {-| A page that restored the report another page filed after these steps.
 -}
-restored : List Step -> (Main.Model -> Expectation) -> Expectation
+restored : List Step -> (Page.Model -> Expectation) -> Expectation
 restored list want =
     steps list (restoring want) { start | page = "page-0" }
 
 
 {-| As restored, the report as a page from before names saved it.
 -}
-restoredOlder : List Step -> (Main.Model -> Expectation) -> Expectation
+restoredOlder : List Step -> (Page.Model -> Expectation) -> Expectation
 restoredOlder list want =
     steps list
         (\saved ->
-            case Decode.decodeString Main.modelDecoder (beforeNames (Main.encodeModel saved)) of
+            case Decode.decodeString Page.modelDecoder (beforeNames (Page.encodeModel saved)) of
                 Ok older ->
                     restoring want older
 
@@ -1122,7 +1123,7 @@ restoredOlder list want =
         { start | page = "page-0" }
 
 
-restoring : (Main.Model -> Expectation) -> Main.Model -> Expectation
+restoring : (Page.Model -> Expectation) -> Page.Model -> Expectation
 restoring want saved =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
@@ -1244,24 +1245,24 @@ redrawn =
     TestPage.boardLoaded { board | home = "/home/ba" }
 
 
-loadedWith : Maybe String -> List Board.Session -> Main.Model
+loadedWith : Maybe String -> List Board.Session -> Page.Model
 loadedWith undo sessions =
     apply [ TestPage.boardLoaded (boardOf 1 undo sessions) ] TestPage.fresh
 
 
-loaded : List Board.Session -> Main.Model
+loaded : List Board.Session -> Page.Model
 loaded =
     loadedWith Nothing
 
 
-start : Main.Model
+start : Page.Model
 start =
     loaded [ s1, s2 ]
 
 
 {-| The start page, with a unit under s1 that is blocked on the owner.
 -}
-unitUnderS1 : Main.Model
+unitUnderS1 : Page.Model
 unitUnderS1 =
     let
         board : Board.Board
@@ -1280,7 +1281,7 @@ unitUnderS1 =
     apply [ TestPage.boardLoaded { board | units = [ blocked ] } ] TestPage.fresh
 
 
-tabReads : String -> Main.Model -> Expectation
+tabReads : String -> Page.Model -> Expectation
 tabReads name =
     viewing >> Query.find [ dataPiece "tabs" ] >> Query.has [ Selector.exactText name ]
 
@@ -1334,17 +1335,17 @@ unknown n =
     replied n 404 "unknown session s1"
 
 
-key : String -> Main.Model -> Result Decode.Error Main.Msg
+key : String -> Page.Model -> Result Decode.Error Main.Msg
 key =
     pressed False
 
 
-shifted : String -> Main.Model -> Result Decode.Error Main.Msg
+shifted : String -> Page.Model -> Result Decode.Error Main.Msg
 shifted =
     pressed True
 
 
-pressed : Bool -> String -> Main.Model -> Result Decode.Error Main.Msg
+pressed : Bool -> String -> Page.Model -> Result Decode.Error Main.Msg
 pressed shift name model =
     Decode.decodeValue (Main.cardKeyDecoder model)
         (Encode.object
@@ -1363,21 +1364,21 @@ pressed shift name model =
 -- THE VIEW
 
 
-stacks : String -> Int -> Main.Model -> Expectation
+stacks : String -> Int -> Page.Model -> Expectation
 stacks session want =
     viewing
         >> Query.findAll [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
         >> Query.count (Expect.equal want)
 
 
-questions : Int -> Main.Model -> Expectation
+questions : Int -> Page.Model -> Expectation
 questions want =
     viewing >> Query.findAll [ dataPart "remove-question" ] >> Query.count (Expect.equal want)
 
 
 {-| The session's stack asks about removing it, with Yes and No.
 -}
-questionIn : String -> Main.Model -> Expectation
+questionIn : String -> Page.Model -> Expectation
 questionIn session =
     viewing
         >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
@@ -1389,19 +1390,19 @@ questionIn session =
             ]
 
 
-removedLines : Int -> Main.Model -> Expectation
+removedLines : Int -> Page.Model -> Expectation
 removedLines want =
     viewing >> Query.findAll [ dataPart "removed" ] >> Query.count (Expect.equal want)
 
 
-lineOf : String -> Main.Model -> Query.Single Main.Msg
+lineOf : String -> Page.Model -> Query.Single Main.Msg
 lineOf session =
     viewing >> Query.find [ dataPart "removed", Selector.containing [ Selector.exactText ("Removed " ++ session) ] ]
 
 
 {-| The line in the stack's place, its remove not yet taken.
 -}
-pendingLine : String -> Main.Model -> Expectation
+pendingLine : String -> Page.Model -> Expectation
 pendingLine session =
     Expect.all
         [ stacks session 0
@@ -1410,7 +1411,7 @@ pendingLine session =
         ]
 
 
-takenLine : String -> Main.Model -> Expectation
+takenLine : String -> Page.Model -> Expectation
 takenLine session =
     Expect.all
         [ stacks session 0
@@ -1422,7 +1423,7 @@ takenLine session =
 
 {-| The line in the stack's place, its remove refused as unknown.
 -}
-refusedLine : String -> Main.Model -> Expectation
+refusedLine : String -> Page.Model -> Expectation
 refusedLine session =
     Expect.all
         [ lineOf session >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText ("Not sent: unknown session " ++ session) ]
@@ -1432,7 +1433,7 @@ refusedLine session =
 
 {-| s1's stack is back with these cards and none of those, and no line.
 -}
-backWith : List String -> List String -> Main.Model -> Expectation
+backWith : List String -> List String -> Page.Model -> Expectation
 backWith shown gone model =
     Expect.all
         (stacks "s1" 1
@@ -1443,12 +1444,12 @@ backWith shown gone model =
         model
 
 
-lanes : Int -> Main.Model -> Expectation
+lanes : Int -> Page.Model -> Expectation
 lanes want =
     viewing >> Query.findAll [ dataPiece "board" ] >> Query.count (Expect.equal want)
 
 
-laneNamed : Int -> String -> Main.Model -> Expectation
+laneNamed : Int -> String -> Page.Model -> Expectation
 laneNamed index project =
     viewing
         >> Query.findAll [ dataPiece "board" ]
@@ -1464,7 +1465,7 @@ type Entry
 
 {-| What the lane holds, top to bottom.
 -}
-laneReads : Int -> List Entry -> Main.Model -> Expectation
+laneReads : Int -> List Entry -> Page.Model -> Expectation
 laneReads index entries =
     let
         entry : Int -> Entry -> Query.Single Main.Msg -> Expectation

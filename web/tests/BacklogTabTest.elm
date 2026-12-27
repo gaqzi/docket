@@ -6,6 +6,7 @@ import Effect
 import Expect
 import Fixtures exposing (emptyBacklog)
 import Main
+import Page
 import Priorities
 import Test exposing (Test, describe, test)
 import TestPage exposing (flags, update)
@@ -27,7 +28,7 @@ suite =
                 \_ ->
                     loaded
                         |> update (Main.BacklogTabMsg BacklogTab.BacklogTick)
-                        |> Main.messages
+                        |> Page.messages
                         |> Expect.equal [ "BacklogLoaded" ]
             ]
         ]
@@ -51,7 +52,7 @@ tick given =
 
 {-| The backlog page after its first read, which lists no project.
 -}
-loaded : Main.Model
+loaded : Page.Model
 loaded =
     Main.init { flags | view = "backlog" }
         |> Tuple.first

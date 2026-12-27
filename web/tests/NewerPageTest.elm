@@ -9,6 +9,7 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -111,21 +112,21 @@ suite =
         , test "a reply naming a page draws its board and is recorded as the reply alone" <|
             \_ ->
                 offering
-                    |> (\model -> ( model.board, Main.messages model ))
+                    |> (\model -> ( model.board, Page.messages model ))
                     |> Expect.equal ( Fixtures.board, [ "BoardLoaded" ] )
         , test "an unchanged board naming a page is not recorded" <|
             \_ ->
                 apply [ Main.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) ] TestPage.fresh
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal []
         , test "pressing reload is not recorded" <|
             \_ ->
                 apply [ Main.ReloadPressed ] TestPage.fresh
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal []
         , test "a report's saved model brings no reload bar to the page restoring it" <|
             \_ ->
-                case Decode.decodeValue Main.modelDecoder (Main.encodeModel offering) of
+                case Decode.decodeValue Page.modelDecoder (Page.encodeModel offering) of
                     Ok saved ->
                         Main.init { flags | page = "page-2", pageBuild = "build-1", report = Just "r1" }
                             |> Tuple.first
@@ -154,7 +155,7 @@ loadedRead =
 
 {-| A page that has heard of a newer one.
 -}
-offering : Main.Model
+offering : Page.Model
 offering =
     apply [ Main.BoardReadsMsg (BoardReads.PageServed "build-2" loadedRead) ] TestPage.fresh
 

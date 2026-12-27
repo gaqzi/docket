@@ -7,6 +7,7 @@ import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
 import Json.Decode as Decode
 import Main
+import Page
 import Panels
 import RichText
 import Test exposing (Test, describe, test)
@@ -183,7 +184,7 @@ arriving =
         , test "a page saved with an open bead that has no labels still shows the bead, without labels" <|
             \_ ->
                 """{"page":"page-0","board":{"seq":1,"sessions":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":{"id":"sh-12","state":"shown","bead":{"id":"sh-12","title":"Ship the cart","status":"open"}}}"""
-                    |> Decode.decodeString Main.modelDecoder
+                    |> Decode.decodeString Page.modelDecoder
                     |> Result.map
                         (viewing
                             >> Query.find [ dataPiece "bead-panel" ]
@@ -207,7 +208,7 @@ arriving =
         , test "an error for a bead the panel does not wait for leaves the panel unchanged" <|
             \_ ->
                 let
-                    shown : Main.Model
+                    shown : Page.Model
                     shown =
                         update (Main.PanelsMsg (Panels.BeadOpened "sh-99" "/work/shop")) withBoard
                             |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
@@ -315,8 +316,8 @@ escape =
         , test "with nothing open it changes nothing" <|
             \_ ->
                 update Main.EscapePressed withBoard
-                    |> Main.encodeModel
-                    |> Expect.equal (Main.encodeModel withBoard)
+                    |> Page.encodeModel
+                    |> Expect.equal (Page.encodeModel withBoard)
         , test "it sets off no request" <|
             \_ -> Main.requestsFor opened Main.EscapePressed |> Expect.equal []
         ]
@@ -391,7 +392,7 @@ persistence =
                 opened
                     |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
                     |> update Main.EscapePressed
-                    |> Main.messages
+                    |> Page.messages
                     |> List.drop 1
                     |> Expect.equal [ "BeadOpened", "BeadLoaded", "EscapePressed" ]
         ]
@@ -421,12 +422,12 @@ linking =
     }
 
 
-withBoard : Main.Model
+withBoard : Page.Model
 withBoard =
     update (TestPage.boardLoaded linking) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
-opened : Main.Model
+opened : Page.Model
 opened =
     update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop")) withBoard
 
@@ -444,16 +445,16 @@ shopBead =
     }
 
 
-roundTripView : Main.Model -> Query.Single Main.Msg
+roundTripView : Page.Model -> Query.Single Main.Msg
 roundTripView m =
-    Decode.decodeValue Main.modelDecoder (Main.encodeModel m)
+    Decode.decodeValue Page.modelDecoder (Page.encodeModel m)
         |> Result.withDefault TestPage.fresh
         |> viewing
 
 
-focusOf : Main.Model -> Maybe String
+focusOf : Page.Model -> Maybe String
 focusOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
         |> Result.withDefault (Just "undecodable")
 

@@ -12,6 +12,7 @@ import Fixtures
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import SavedQueue
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -174,10 +175,10 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Main.encodeModel row.page
+                            Page.encodeModel row.page
                                 |> Expect.all
                                     [ keysIn >> Expect.equal []
-                                    , Decode.decodeValue Main.modelDecoder
+                                    , Decode.decodeValue Page.modelDecoder
                                         >> (\result ->
                                                 case result of
                                                     Ok decoded ->
@@ -199,7 +200,7 @@ suite =
         , test "the history a report lists holds no keys of a subscription made or ended" <|
             \_ ->
                 apply [ turnedOn, turnedOff ] TestPage.fresh
-                    |> Main.messages
+                    |> Page.messages
                     |> Expect.equal [ "PushTurnedOn", "PushTurnedOff" ]
         ]
 
@@ -226,7 +227,7 @@ boardOf seq devices =
     { base | seq = seq, notifications = Maybe.map (\held -> { key = "public-key", devices = held }) devices }
 
 
-noNotifyOnThePage : Main.Model -> Expectation
+noNotifyOnThePage : Page.Model -> Expectation
 noNotifyOnThePage =
     viewing >> Query.findAll [ dataPart "notify" ] >> Query.count (Expect.equal 0)
 
@@ -311,7 +312,7 @@ notifyRequest page n on =
 
 {-| The page reloaded after the message, finding what its writes added.
 -}
-reloadAfter : Main.Msg -> Main.Model -> Main.Model
+reloadAfter : Main.Msg -> Page.Model -> Page.Model
 reloadAfter msg model =
     let
         added : List Encode.Value
@@ -325,7 +326,7 @@ reloadAfter msg model =
 
 {-| A page that restored a report of the saved page.
 -}
-restored : Main.Model -> Main.Model
+restored : Page.Model -> Page.Model
 restored saved =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
@@ -339,7 +340,7 @@ keysIn value =
     List.filter (\key -> String.contains key (Encode.encode 0 value)) [ device.p256dh, device.auth ]
 
 
-heading : Main.Model -> Query.Single Main.Msg
+heading : Page.Model -> Query.Single Main.Msg
 heading =
     viewing >> Query.find [ dataPiece "masthead" ]
 
@@ -347,7 +348,7 @@ heading =
 {-| The heading holds one button with this label, which has no key, and a click
 on it is the press.
 -}
-button : String -> Main.Model -> Expectation
+button : String -> Page.Model -> Expectation
 button label =
     heading
         >> Expect.all
@@ -357,7 +358,7 @@ button label =
             ]
 
 
-noButton : Main.Model -> Expectation
+noButton : Page.Model -> Expectation
 noButton =
     heading
         >> Expect.all
@@ -366,7 +367,7 @@ noButton =
             ]
 
 
-blocked : Main.Model -> Expectation
+blocked : Page.Model -> Expectation
 blocked =
     heading
         >> Expect.all
@@ -375,12 +376,12 @@ blocked =
             ]
 
 
-notBlocked : Main.Model -> Expectation
+notBlocked : Page.Model -> Expectation
 notBlocked =
     heading >> Query.hasNot [ Selector.text "Notifications are blocked" ]
 
 
-refusalByButton : Maybe String -> Main.Model -> Expectation
+refusalByButton : Maybe String -> Page.Model -> Expectation
 refusalByButton want model =
     case want of
         Just why ->
@@ -394,7 +395,7 @@ refusalByButton want model =
                 |> Query.count (Expect.equal 0)
 
 
-syncLine : Maybe String -> Main.Model -> Expectation
+syncLine : Maybe String -> Page.Model -> Expectation
 syncLine want model =
     case want of
         Just line ->

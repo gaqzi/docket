@@ -15,6 +15,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -74,7 +75,7 @@ hover =
     test "an id without its title still leads to it: pointing at the second dk-1 shows the title" <|
         \_ ->
             let
-                opened : Main.Model
+                opened : Page.Model
                 opened =
                     cardsPage [ card "c1" |> asks "Is dk-1 (Fix the fonts) done, and dk-1 (Fix the fonts) tested?" ]
 
@@ -466,7 +467,7 @@ partReads :
     { name : String
     , cards : List Board.Card
     , open : List Main.Msg
-    , find : Main.Model -> Query.Single Main.Msg
+    , find : Page.Model -> Query.Single Main.Msg
     , want : String
     }
     -> Test
@@ -594,7 +595,7 @@ headingCountsUnder row =
                 |> reads "Land dk-1?"
 
 
-builtFromDk1 : Main.Model
+builtFromDk1 : Page.Model
 builtFromDk1 =
     cardsPage
         [ card "c1"
@@ -903,7 +904,7 @@ placesRead :
     { name : String
     , cards : List Board.Card
     , open : List Main.Msg
-    , want : List ( Main.Model -> Query.Single Main.Msg, String )
+    , want : List ( Page.Model -> Query.Single Main.Msg, String )
     }
     -> Test
 placesRead row =
@@ -916,19 +917,19 @@ placesRead row =
 
 {-| The heading of the box with an option's details, the box opened.
 -}
-boxHeading : String -> Main.Model -> Query.Single Main.Msg
+boxHeading : String -> Page.Model -> Query.Single Main.Msg
 boxHeading optionName =
     apply [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" optionName) ] >> optionBox "c1" >> Query.find [ tag "h3" ]
 
 
-earlierOption : Int -> Main.Model -> Query.Single Main.Msg
+earlierOption : Int -> Page.Model -> Query.Single Main.Msg
 earlierOption index =
     viewing >> Query.findAll [ dataPart "follows-option" ] >> Query.index index
 
 
 {-| The title of an opened earlier card's detail that is under no option.
 -}
-earlierDetail : Int -> Main.Model -> Query.Single Main.Msg
+earlierDetail : Int -> Page.Model -> Query.Single Main.Msg
 earlierDetail index =
     viewing >> Query.findAll [ dataPart "follows-detail" ] >> Query.index index >> Query.find [ class "detail-title" ]
 
@@ -1101,7 +1102,7 @@ markedUp =
         ]
 
 
-underTitle : RichText.Doc -> Main.Model
+underTitle : RichText.Doc -> Page.Model
 underTitle body =
     cardsPage [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> detailed [ detail "Today" body ] ]
 
@@ -1157,7 +1158,7 @@ sentWhole =
         [ test "a picked option is sent whole and reads short with its marks" <|
             \_ ->
                 let
-                    opening : Main.Model
+                    opening : Page.Model
                     opening =
                         cardsPage
                             [ card "c1"
@@ -1309,7 +1310,7 @@ savedReport : Test
 savedReport =
     test "a page saved before this story still opens, and follows the rule" <|
         \_ ->
-            case Decode.decodeString Main.modelDecoder pageSavedBefore of
+            case Decode.decodeString Page.modelDecoder pageSavedBefore of
                 Ok saved ->
                     saved
                         |> question "c1"
@@ -1328,7 +1329,7 @@ pageSavedBefore =
 -- The page
 
 
-cardsPage : List Board.Card -> Main.Model
+cardsPage : List Board.Card -> Page.Model
 cardsPage cards =
     let
         board : Board.Board
@@ -1500,47 +1501,47 @@ bullets items =
 -- Parts of the page
 
 
-partOfCard : String -> String -> Main.Model -> Query.Single Main.Msg
+partOfCard : String -> String -> Page.Model -> Query.Single Main.Msg
 partOfCard cardId name =
     viewing >> Query.find [ id ("card-" ++ cardId) ] >> Query.find [ dataPart name ]
 
 
-question : String -> Main.Model -> Query.Single Main.Msg
+question : String -> Page.Model -> Query.Single Main.Msg
 question cardId =
     partOfCard cardId "question"
 
 
-sourceName : Main.Model -> Query.Single Main.Msg
+sourceName : Page.Model -> Query.Single Main.Msg
 sourceName =
     viewing >> Query.find [ dataPart "source-name" ]
 
 
-firstLine : Main.Model -> Query.Single Main.Msg
+firstLine : Page.Model -> Query.Single Main.Msg
 firstLine =
     viewing >> Query.find [ dataPart "first-line" ]
 
 
-rest : Main.Model -> Query.Single Main.Msg
+rest : Page.Model -> Query.Single Main.Msg
 rest =
     viewing >> Query.find [ dataPart "briefing" ] >> Query.find [ dataPart "rest" ]
 
 
-option : String -> Int -> Main.Model -> Query.Single Main.Msg
+option : String -> Int -> Page.Model -> Query.Single Main.Msg
 option cardId index =
     viewing >> Query.find [ id ("option-" ++ cardId ++ "-" ++ String.fromInt index) ]
 
 
-optionBox : String -> Main.Model -> Query.Single Main.Msg
+optionBox : String -> Page.Model -> Query.Single Main.Msg
 optionBox cardId =
     viewing >> Query.find [ id ("option-details-" ++ cardId) ]
 
 
-detailTitle : String -> Int -> Main.Model -> Query.Single Main.Msg
+detailTitle : String -> Int -> Page.Model -> Query.Single Main.Msg
 detailTitle cardId index =
     viewing >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ tag "summary" ]
 
 
-detailBody : String -> Int -> Main.Model -> Query.Single Main.Msg
+detailBody : String -> Int -> Page.Model -> Query.Single Main.Msg
 detailBody cardId index =
     viewing >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ dataPart "rich-text" ]
 

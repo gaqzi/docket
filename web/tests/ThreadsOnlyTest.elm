@@ -14,6 +14,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Layout
 import Main
+import Page
 import Removing
 import RichText
 import Test exposing (Test, describe, test)
@@ -71,7 +72,7 @@ coming =
     test "a session docket started gets its stack with its first thread, headed started by docket over its first prompt" <|
         \_ ->
             let
-                before : Main.Model
+                before : Page.Model
                 before =
                     loaded [] [ started ]
             in
@@ -94,7 +95,7 @@ going =
     test "a session docket started loses its stack once docket takes the Send of its last thread" <|
         \_ ->
             let
-                before : Main.Model
+                before : Page.Model
                 before =
                     loaded [] [ { started | cards = [ card Answered "c2" ] } ]
             in
@@ -141,7 +142,7 @@ removing =
         , test "without threads posts a remove that names no card" <|
             \_ ->
                 let
-                    asked : Main.Model
+                    asked : Page.Model
                     asked =
                         loaded [ fontsRunning ] [ idle ]
                             |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1") ]
@@ -238,17 +239,17 @@ saved =
                     , ( "/w/docket", [ ( "s2", [ ( threadSource, [ "c9" ] ) ] ) ] )
                     ]
 
-                page : Result Decode.Error Main.Model
+                page : Result Decode.Error Page.Model
                 page =
                     loaded [] [ started, { idle | session = "s3" }, threaded ]
-                        |> Main.encodeModel
+                        |> Page.encodeModel
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map
                             (List.filter (\( name, _ ) -> name /= "layout")
                                 >> (::) ( "layout", Layout.encode old )
                                 >> Encode.object
                             )
-                        |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                        |> Result.andThen (Decode.decodeValue Page.modelDecoder)
             in
             case page of
                 Ok model ->
@@ -343,7 +344,7 @@ boardOf seq running sessions =
 -- THE PAGE
 
 
-loaded : List Board.Running -> List Board.Session -> Main.Model
+loaded : List Board.Running -> List Board.Session -> Page.Model
 loaded running sessions =
     apply
         [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
@@ -356,7 +357,7 @@ loaded running sessions =
 {-| The page after the owner pressed "Remove" on the stack of s1, whose only
 thread c1 was then withdrawn.
 -}
-askedThenWithdrawn : Main.Model
+askedThenWithdrawn : Page.Model
 askedThenWithdrawn =
     loaded [ fontsRunning ] [ { quiet | cards = [ card Open "c1" ] } ]
         |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Withdrawn "c1" ] } ]) ]
@@ -365,7 +366,7 @@ askedThenWithdrawn =
 {-| Checks the page once the owner pressed "Send 1 answer" on its stack and
 docket took it as seq 2.
 -}
-afterSend : (Main.Model -> Expectation) -> Main.Model -> Expectation
+afterSend : (Page.Model -> Expectation) -> Page.Model -> Expectation
 afterSend check model =
     model
         |> viewing
@@ -379,12 +380,12 @@ afterSend check model =
 
 {-| The page on its Work tab after the owner removed s1 there.
 -}
-removedOnWork : Board.Session -> Main.Model
+removedOnWork : Board.Session -> Page.Model
 removedOnWork session =
     loaded [ fontsRunning ] [ session ]
         |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
 
 
-summaryReads : String -> Main.Model -> Expectation
+summaryReads : String -> Page.Model -> Expectation
 summaryReads words =
     viewing >> Query.find [ dataPiece "masthead" ] >> Query.find [ dataPart "summary" ] >> Query.has [ Selector.exactText words ]

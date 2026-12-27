@@ -16,6 +16,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Press
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -156,7 +157,7 @@ heldCards =
         , test "both ends of a press are listed in a report" <|
             \_ ->
                 modelAfter [ Main.PressMsg Press.PressStarted, Main.PressMsg Press.PressEnded ]
-                    |> Main.messages
+                    |> Page.messages
                     |> List.reverse
                     |> List.take 2
                     |> Expect.equal [ "PressEnded", "PressStarted" ]
@@ -279,7 +280,7 @@ snapshots =
         [ test "brings back how the press found the cards, a typed answer included" <|
             \_ ->
                 let
-                    model : Main.Model
+                    model : Page.Model
                     model =
                         modelAfter
                             [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe")
@@ -290,24 +291,24 @@ snapshots =
                             ]
                 in
                 model
-                    |> Main.encodeModel
-                    |> Decode.decodeValue Main.modelDecoder
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (\m -> ( m.pressed /= Nothing, m.pressed == model.pressed ))
                     |> Expect.equal (Ok ( True, True ))
         , test "has no pressed key outside a press" <|
             \_ ->
                 modelAfter []
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.map Tuple.first >> List.filter (\key -> key == "pressed"))
                     |> Expect.equal (Ok [])
         , test "saved before presses were recorded reads none" <|
             \_ ->
                 modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.PressMsg Press.PressStarted ]
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> key /= "pressed") >> Encode.object)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map .pressed
                     |> Expect.equal (Ok Nothing)
         ]
@@ -504,12 +505,12 @@ changed cards =
 
 {-| The open c1, c2 and c3, and the parked c5 and c6, after the messages.
 -}
-modelAfter : List Main.Msg -> Main.Model
+modelAfter : List Main.Msg -> Page.Model
 modelAfter msgs =
     apply (loaded 1 [ open "c1", open "c2", open "c3", parked "c5", parked "c6" ] :: msgs) TestPage.fresh
 
 
-cardIn : String -> Main.Model -> Query.Single Main.Msg
+cardIn : String -> Page.Model -> Query.Single Main.Msg
 cardIn card model =
     viewing model
         |> Query.find [ id ("card-" ++ card) ]

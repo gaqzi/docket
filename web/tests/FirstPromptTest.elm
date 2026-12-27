@@ -13,6 +13,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import LastMessages
 import Main
+import Page
 import Removing
 import RichText
 import Test exposing (Test, describe, test)
@@ -266,7 +267,7 @@ forgotten =
             ++ [ test "after the owner's Send took its last thread, before the next board" <|
                     \_ ->
                         let
-                            opened_ : Main.Model
+                            opened_ : Page.Model
                             opened_ =
                                 loaded [ withCards [ card Answered "c1" ] (prompted twoParagraphs) ]
                                     |> press True "s1"
@@ -291,7 +292,7 @@ forgotten =
                , test "after the owner's Remove, which docket refused" <|
                     \_ ->
                         let
-                            asked : Main.Model
+                            asked : Page.Model
                             asked =
                                 loaded [ prompted twoParagraphs ]
                                     |> press True "s1"
@@ -342,7 +343,7 @@ others =
         , test "leaves the last messages on the Work tab folded" <|
             \_ ->
                 let
-                    model : Main.Model
+                    model : Page.Model
                     model =
                         loaded [ idleWithMessages ]
                             |> press True "s1"
@@ -392,7 +393,7 @@ reloading =
     test "an opened first prompt is folded again after a reload" <|
         \_ ->
             let
-                model : Main.Model
+                model : Page.Model
                 model =
                     loaded [ prompted twoParagraphs ]
             in
@@ -425,18 +426,18 @@ reported =
         , test "saved with no open message, as before this story, it opens with the prompt folded" <|
             \_ ->
                 loaded [ prompted twoParagraphs ]
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( name, _ ) -> name /= "openMessages") >> Encode.object)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map (firstPrompt "s1" >> isClosed)
                     |> Result.withDefault (Expect.fail "the saved page did not decode")
         ]
 
 
-reread : Main.Model -> Result Decode.Error Main.Model
+reread : Page.Model -> Result Decode.Error Page.Model
 reread =
-    Main.encodeModel >> Decode.decodeValue Main.modelDecoder
+    Page.encodeModel >> Decode.decodeValue Page.modelDecoder
 
 
 
@@ -535,7 +536,7 @@ changed seq sessions =
 -- THE PAGE
 
 
-loaded : List Board.Session -> Main.Model
+loaded : List Board.Session -> Page.Model
 loaded sessions =
     apply
         [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
@@ -545,31 +546,31 @@ loaded sessions =
         TestPage.fresh
 
 
-stack : String -> Main.Model -> Query.Single Main.Msg
+stack : String -> Page.Model -> Query.Single Main.Msg
 stack session =
     viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
 {-| What s1's stack says of its start.
 -}
-startedPart : Main.Model -> Query.Single Main.Msg
+startedPart : Page.Model -> Query.Single Main.Msg
 startedPart =
     stack "s1" >> Query.find [ dataPart "started" ]
 
 
-firstPrompt : String -> Main.Model -> Query.Single Main.Msg
+firstPrompt : String -> Page.Model -> Query.Single Main.Msg
 firstPrompt session =
     stack session >> Query.find [ dataPart "first-prompt" ]
 
 
-summary : Main.Model -> Query.Single Main.Msg
+summary : Page.Model -> Query.Single Main.Msg
 summary =
     firstPrompt "s1" >> Query.find [ Selector.tag "summary" ]
 
 
 {-| What the first prompt's fold sends when it is opened or closed.
 -}
-toggle : Bool -> String -> Main.Model -> Result String Main.Msg
+toggle : Bool -> String -> Page.Model -> Result String Main.Msg
 toggle open session =
     firstPrompt session
         >> Query.find [ Selector.tag "details" ]
@@ -580,7 +581,7 @@ toggle open session =
 {-| The page after that fold was opened or closed, unchanged when it sends
 nothing.
 -}
-press : Bool -> String -> Main.Model -> Main.Model
+press : Bool -> String -> Page.Model -> Page.Model
 press open session model =
     toggle open session model
         |> Result.map (\msg -> apply [ msg ] model)

@@ -12,6 +12,7 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Main
+import Page
 import Sync
 import SyncFixtures exposing (answer, answered, boardOf, cardShows, changes, close, failed, headerCount, landed, loadedWith, nextBoard, open, pick, pickedOption, ready, refused, reloaded, requestsAlong, restored, savedModel, send, sendRefusals, sendRequest, sendShows, sending, start, status, stored, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable)
 import SyncLine
@@ -337,7 +338,7 @@ suite =
                 (\{ name, saved } ->
                     test name <|
                         \_ ->
-                            Decode.decodeValue Main.modelDecoder (Main.encodeModel saved)
+                            Decode.decodeValue Page.modelDecoder (Page.encodeModel saved)
                                 |> Result.map .sync
                                 |> Expect.equal (Ok saved.sync)
                 )
@@ -368,7 +369,7 @@ suite =
         , test "a model saved before the queue still decodes" <|
             \_ ->
                 """{"page":"page-0","board":{"seq":1,"sessions":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null}"""
-                    |> Decode.decodeString Main.modelDecoder
+                    |> Decode.decodeString Page.modelDecoder
                     |> Result.map .page
                     |> Expect.equal (Ok "page-0")
         , describe "a restored report's queue"
@@ -426,7 +427,7 @@ suite =
         ]
 
 
-firstChangeRow : { name : String, page : Main.Model, msg : Main.Msg, want : List Api.Request, line : Maybe String } -> Test
+firstChangeRow : { name : String, page : Page.Model, msg : Main.Msg, want : List Api.Request, line : Maybe String } -> Test
 firstChangeRow row =
     test row.name <|
         \_ ->
@@ -481,7 +482,7 @@ follower followed value =
 
 {-| c2 quotes the question and this answer; "" for the question alone.
 -}
-quoteReads : String -> Main.Model -> Expect.Expectation
+quoteReads : String -> Page.Model -> Expect.Expectation
 quoteReads value =
     viewing
         >> Query.find [ Selector.id "card-c2" ]
@@ -497,7 +498,7 @@ quoteReads value =
 
 {-| c3 was picked in another tab, and is the card the board would undo.
 -}
-elsewhere : Main.Model
+elsewhere : Page.Model
 elsewhere =
     loadedWith (Just "c3") [ open "c1", open "c2", answered "c3" "9090" ]
 
@@ -505,12 +506,12 @@ elsewhere =
 {-| How many ticks it takes until one sends something, and what it sends; gives
 up after 20.
 -}
-ticksToSend : Main.Model -> ( Int, List Api.Request )
+ticksToSend : Page.Model -> ( Int, List Api.Request )
 ticksToSend model =
     tickFrom 1 model
 
 
-tickFrom : Int -> Main.Model -> ( Int, List Api.Request )
+tickFrom : Int -> Page.Model -> ( Int, List Api.Request )
 tickFrom n model =
     let
         requests : List Api.Request
@@ -526,17 +527,17 @@ tickFrom n model =
 
 {-| The page after its wait ended and the change was sent again.
 -}
-untilSent : Main.Model -> Main.Model
+untilSent : Page.Model -> Page.Model
 untilSent model =
     apply (List.repeat (Tuple.first (ticksToSend model)) Main.RetryTicked) model
 
 
 {-| The page after the first change's attempts 1 to n failed this way.
 -}
-failedAttempts : Int -> Change.Reply -> Main.Model -> Main.Model
+failedAttempts : Int -> Change.Reply -> Page.Model -> Page.Model
 failedAttempts n reply model =
     let
-        after : Main.Model
+        after : Page.Model
         after =
             apply [ TestPage.changeReplied "page-1:1" reply ] model
     in

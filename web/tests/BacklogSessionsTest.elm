@@ -9,6 +9,7 @@ import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -55,11 +56,11 @@ sessionNames =
         , test "the name appears, changes and goes as later boards say" <|
             \_ ->
                 let
-                    reads : Int -> List Board.Running -> Main.Model -> Main.Model
+                    reads : Int -> List Board.Running -> Page.Model -> Page.Model
                     reads seq running =
                         update (boardRead seq running [ cartUnit "al-1" ])
 
-                    line : List Follower -> Main.Model -> Expect.Expectation
+                    line : List Follower -> Page.Model -> Expect.Expectation
                     line want =
                         viewing >> Query.find [ dataPart "bead" ] >> followsTitle want
                 in

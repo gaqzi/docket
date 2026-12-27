@@ -6,6 +6,7 @@ import Dict
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Main
+import Page
 import SyncFixtures exposing (Controls(..), SendButton, answer, answered, cardShows, changes, controls, failed, headerCount, isSendButton, landed, loadedWith, nextBoard, open, pick, pickedOption, ready, refused, requestsAlong, savedModel, send, sendRefusals, sendRequest, sendShows, sending, sentCard, start, syncLine, twoAnswered, unsentText, withdrawnCard)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -398,7 +399,7 @@ nothingAnswered =
     { state = "nothing answered", label = "Send 0 answers", enabled = False }
 
 
-stackSendShows : String -> SendButton -> Main.Model -> Expect.Expectation
+stackSendShows : String -> SendButton -> Page.Model -> Expect.Expectation
 stackSendShows session want =
     viewing
         >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
@@ -408,7 +409,7 @@ stackSendShows session want =
 
 {-| Of c1 and c2, the page draws all but these.
 -}
-cardsGone : List String -> Main.Model -> Expect.Expectation
+cardsGone : List String -> Page.Model -> Expect.Expectation
 cardsGone gone =
     viewing
         >> Expect.all (List.map (drawnUnless gone) [ "c1", "c2" ])
@@ -430,7 +431,7 @@ drawnUnless gone cardId =
 
 {-| Two stacks, s1 and s2, each with one answered card.
 -}
-twoStacks : Main.Model
+twoStacks : Page.Model
 twoStacks =
     apply
         [ TestPage.boardLoaded

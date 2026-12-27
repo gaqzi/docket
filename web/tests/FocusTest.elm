@@ -8,6 +8,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -252,23 +253,23 @@ suite =
                         nextBoard seq =
                             TestPage.boardLoaded { emptyBoard | seq = seq, sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] }
 
-                        moved : Main.Model
+                        moved : Page.Model
                         moved =
                             appliedTo [ Main.ThreadsMsg (Threads.CardMoved "c1") ]
 
-                        unasked : Main.Model
+                        unasked : Page.Model
                         unasked =
                             update (nextBoard 2) moved
 
-                        answered : Main.Model
+                        answered : Page.Model
                         answered =
                             appliedTo [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ]
 
-                        answersOwn : Main.Model
+                        answersOwn : Page.Model
                         answersOwn =
                             update (nextBoard 2) answered
 
-                        later : Main.Model
+                        later : Page.Model
                         later =
                             update (nextBoard 3) answersOwn
                     in
@@ -313,12 +314,12 @@ stackOfSession name view =
         |> Query.first
 
 
-startBoard : List Board.Card -> Main.Model
+startBoard : List Board.Card -> Page.Model
 startBoard cards =
     startBoardOf [ sessionIn "s1" "/work/shop" cards ]
 
 
-placesOf : List String -> Main.Model -> List CardView.Place
+placesOf : List String -> Page.Model -> List CardView.Place
 placesOf ids m =
     m.board.sessions
         |> List.concatMap .cards
@@ -326,7 +327,7 @@ placesOf ids m =
         |> List.map (TestPage.placeOf m)
 
 
-scrollPendingOf : Main.Model -> Result Decode.Error Bool
+scrollPendingOf : Page.Model -> Result Decode.Error Bool
 scrollPendingOf m =
-    Main.encodeModel m
+    Page.encodeModel m
         |> Decode.decodeValue (Decode.field "scrollPending" Decode.bool)

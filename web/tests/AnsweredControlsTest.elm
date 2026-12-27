@@ -17,6 +17,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Page
 import Panels
 import Press
 import RichText
@@ -384,10 +385,10 @@ snapshots =
         , test "saved without the keys of a press or an answer under way still decodes, with neither" <|
             \_ ->
                 modelAfter [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), Main.PressMsg Press.PressStarted ]
-                    |> Main.encodeModel
+                    |> Page.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> List.member key savedBefore) >> Encode.object)
-                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
                     |> Result.map TestPage.pressesHeard
                     |> Expect.equal (Ok { start = False, release = False })
         ]
@@ -401,10 +402,10 @@ savedBefore =
     [ "page", "board", "typed", "open", "optionDetails", "focused", "typing", "bead", "file", "scrollPending", "keyList", "openUnits", "openBriefings", "foldedProjects", "layout", "beadTitles", "beadHover" ]
 
 
-roundTrip : Main.Model -> Result Decode.Error Main.Model
+roundTrip : Page.Model -> Result Decode.Error Page.Model
 roundTrip model =
-    Main.encodeModel model
-        |> Decode.decodeValue Main.modelDecoder
+    Page.encodeModel model
+        |> Decode.decodeValue Page.modelDecoder
 
 
 {-| c1 is focused when the mouse goes down, and the press focuses c3.
@@ -671,12 +672,12 @@ undoable cards =
 {-| The mockup board: c1 picked, c2 and c3 open, c4 typed, c5 parked; then the
 messages.
 -}
-modelAfter : List Main.Msg -> Main.Model
+modelAfter : List Main.Msg -> Page.Model
 modelAfter msgs =
     apply (loaded 1 [ answered "c1" "Round each line", open "c2", open "c3" ] :: msgs) TestPage.fresh
 
 
-cardIn : String -> Main.Model -> Query.Single Main.Msg
+cardIn : String -> Page.Model -> Query.Single Main.Msg
 cardIn card model =
     viewing model
         |> Query.find [ id ("card-" ++ card) ]

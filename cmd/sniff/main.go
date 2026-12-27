@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -125,23 +126,40 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 	return writeResults(stdout, asked.mode, files, commits, named)
 }
 
-// writeResults writes the parts the mode asks for: with none, the tree, a blank
-// line and the first hotspots.
+// writeResults writes the parts the mode asks for: with none, the tree and the
+// first hotspots.
 func writeResults(w io.Writer, mode string, files []file, commits [][]string, named string) error {
+	writeTreePart := func(w io.Writer) error {
+		return writeTree(w, tree(files, commits, named))
+	}
+	writeHotPart := func(limit int) func(io.Writer) error {
+		return func(w io.Writer) error {
+			spots := hotspots(files, commits, named)
+			return writeHot(w, spots[:min(len(spots), limit)])
+		}
+	}
 	switch mode {
 	case "tree":
-		return writeTree(w, tree(files, commits, named))
+		return writeParts(w, writeTreePart)
 	case "hot":
-		return writeHot(w, hotspots(files, commits, named))
+		return writeParts(w, writeHotPart(math.MaxInt))
 	}
-	if err := writeTree(w, tree(files, commits, named)); err != nil {
-		return err
+	return writeParts(w, writeTreePart, writeHotPart(plainHotspots))
+}
+
+// writeParts writes the parts in turn, with a blank line between two.
+func writeParts(w io.Writer, parts ...func(io.Writer) error) error {
+	for i, writePart := range parts {
+		if i > 0 {
+			if _, err := io.WriteString(w, "\n"); err != nil {
+				return fmt.Errorf("write the line between two parts: %w", err)
+			}
+		}
+		if err := writePart(w); err != nil {
+			return err
+		}
 	}
-	if _, err := io.WriteString(w, "\n"); err != nil {
-		return fmt.Errorf("write the line after the tree: %w", err)
-	}
-	spots := hotspots(files, commits, named)
-	return writeHot(w, spots[:min(len(spots), plainHotspots)])
+	return nil
 }
 
 // parseArgs reads the command line. An argument starting with "-", other than

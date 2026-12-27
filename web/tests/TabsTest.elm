@@ -7,6 +7,7 @@ the Work tab's count, and which one a report restores.
 import Api
 import Backlog
 import BacklogTab
+import BeadTitles
 import Board exposing (Status(..))
 import Dict
 import Expect exposing (Expectation)
@@ -78,7 +79,7 @@ switching =
                 , { name = "a tab press takes away the bead title box that shows"
                   , from = titleShownOnBacklog
                   , msgs = [ toThreads ]
-                  , want = { titleShownOnBacklog | screen = "board", beadHover = Nothing }
+                  , want = { titleShownOnBacklog | screen = "board", beadTitles = (\titles -> { titles | beadHover = Nothing }) titleShownOnBacklog.beadTitles }
                   }
                 , { name = "opening the threads while they show changes nothing, and typing goes on"
                   , from = typingOnThreads
@@ -784,8 +785,8 @@ titleShownOnBacklog : Main.Model
 titleShownOnBacklog =
     onBacklog
         |> apply
-            [ Main.BeadHovered "al-1" "/w/alpha" { left = 110, bottom = 236 }
-            , Main.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] })
+            [ Main.BeadTitlesMsg (BeadTitles.BeadHovered "al-1" "/w/alpha" { left = 110, bottom = 236 })
+            , Main.BeadTitlesMsg (BeadTitles.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }))
             ]
 
 

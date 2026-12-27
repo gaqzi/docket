@@ -6,6 +6,7 @@ line, with the rest folded; and when the page asks for the titles.
 
 import Api
 import Bead exposing (Bead)
+import BeadTitles
 import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
@@ -60,7 +61,7 @@ scenarios =
                     |> reads "Draft: Why I stopped using an ORM" (Just "Blocks the outline.")
         , test "a bead whose title cannot be fetched shows its id alone" <|
             \_ ->
-                viewingAfter [ loaded [ invoiceFlow ], Main.BeadTitled "shop-42" (Err "shop-42 was not found") ]
+                viewingAfter [ loaded [ invoiceFlow ], Main.BeadTitlesMsg (BeadTitles.BeadTitled "shop-42" (Err "shop-42 was not found")) ]
                     |> sourceOf "invoice-flow"
                     |> reads "shop-42" (Just "Blocks the invoice endpoint and its tests.")
         , test "a bead whose title is on its way shows its id alone" <|
@@ -232,7 +233,7 @@ askingTitles =
             \_ ->
                 asked
                     [ loaded [ stackOf "a" "shop-1" "x", stackOf "b" "shop-2" "x" ]
-                    , Main.BeadTitled "shop-1" (Err "too many beads are being read, try again")
+                    , Main.BeadTitlesMsg (BeadTitles.BeadTitled "shop-1" (Err "too many beads are being read, try again"))
                     , titled "shop-2" "Two"
                     , changed [ stackOf "c" "shop-1" "x" ]
                     ]
@@ -265,7 +266,7 @@ hovering =
                     |> Expect.equal [ [ titleRequest "shop-42" ], [] ]
         , test "a hover after the title failed asks again" <|
             \_ ->
-                asked [ loaded [ invoiceFlow ], Main.BeadTitled "shop-42" (Err "nope"), hover "shop-42" ]
+                asked [ loaded [ invoiceFlow ], Main.BeadTitlesMsg (BeadTitles.BeadTitled "shop-42" (Err "nope")), hover "shop-42" ]
                     |> Expect.equal [ [ titleRequest "shop-42" ], [], [ titleRequest "shop-42" ] ]
         , test "another bead's hover reply does not ask the next title while one is on its way" <|
             \_ ->
@@ -343,12 +344,12 @@ changed sessions =
 
 titled : String -> String -> Main.Msg
 titled id title =
-    Main.BeadTitled id (Ok (bead id title))
+    Main.BeadTitlesMsg (BeadTitles.BeadTitled id (Ok (bead id title)))
 
 
 hover : String -> Main.Msg
 hover id =
-    Main.BeadHovered id shop { left = 0, bottom = 0 }
+    Main.BeadTitlesMsg (BeadTitles.BeadHovered id shop { left = 0, bottom = 0 })
 
 
 bead : String -> String -> Bead

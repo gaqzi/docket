@@ -1,5 +1,6 @@
 module WorkTabTest exposing (suite)
 
+import BeadTitles
 import Board exposing (Status(..))
 import Dict
 import Expect
@@ -200,12 +201,12 @@ suite =
             \_ ->
                 workBeadLink
                     |> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
-                    |> Event.expect (Main.BeadHovered "dk-9" "docket" { left = 10, bottom = 36 })
+                    |> Event.expect (Main.BeadTitlesMsg (BeadTitles.BeadHovered "dk-9" "docket" { left = 10, bottom = 36 }))
         , test "moving off a unit's id sends BeadHoverEnded" <|
             \_ ->
                 workBeadLink
                     |> Event.simulate (Event.custom "mouseleave" (Encode.object []))
-                    |> Event.expect Main.BeadHoverEnded
+                    |> Event.expect (Main.BeadTitlesMsg BeadTitles.BeadHoverEnded)
         , test "a unit's details are hidden until its line is toggled, and hidden again by a second toggle" <|
             \_ ->
                 let

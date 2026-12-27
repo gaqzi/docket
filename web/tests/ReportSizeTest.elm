@@ -2,6 +2,7 @@ module ReportSizeTest exposing (suite)
 
 import BacklogTab
 import Bead exposing (Bead)
+import BeadTitles
 import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
@@ -45,8 +46,8 @@ suite =
             \_ ->
                 Main.encodeModel everyField
                     |> Decode.decodeValue Main.modelDecoder
-                    |> Result.map (\m -> ( m.beadTitles, m.beadHover ))
-                    |> Expect.equal (Ok ( everyField.beadTitles, everyField.beadHover ))
+                    |> Result.map (\m -> ( m.beadTitles.beadTitles, m.beadTitles.beadHover ))
+                    |> Expect.equal (Ok ( everyField.beadTitles.beadTitles, everyField.beadTitles.beadHover ))
         , test "a report restored from its model shows the bead title that was on screen when it was filed" <|
             \_ ->
                 update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just titledOnScreen })) TestPage.fresh
@@ -57,7 +58,7 @@ suite =
             \_ ->
                 Main.encodeModel TestPage.fresh
                     |> Decode.decodeValue Main.modelDecoder
-                    |> Result.map (\m -> ( m.beadTitles, m.beadHover ))
+                    |> Result.map (\m -> ( m.beadTitles.beadTitles, m.beadTitles.beadHover ))
                     |> Expect.equal (Ok ( Dict.empty, Nothing ))
         , test "a report restored from its stored page keeps each card's kind" <|
             \_ ->
@@ -298,6 +299,10 @@ everyField =
         held : Reporter.State
         held =
             withBacklogFold.reporter
+
+        titles : BeadTitles.State
+        titles =
+            withBacklogFold.beadTitles
     in
     { withBacklogFold
         | page = "page-9"
@@ -312,8 +317,7 @@ everyField =
         , scrollPending = True
         , keyList = True
         , reporter = { held | reportList = True }
-        , beadTitles = Dict.fromList [ ( "sh-12", "Ship the cart" ) ]
-        , beadHover = Just { id = "sh-12", anchor = { left = 110, bottom = 236 }, error = Just "sh-12 was not found" }
+        , beadTitles = { titles | beadTitles = Dict.fromList [ ( "sh-12", "Ship the cart" ) ], beadHover = Just { id = "sh-12", anchor = { left = 110, bottom = 236 }, error = Just "sh-12 was not found" } }
     }
 
 
@@ -339,8 +343,8 @@ titledOnScreen =
     in
     TestPage.fresh
         |> (\m -> update (TestPage.boardLoaded linking) m)
-        |> (\m -> update (Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }) m)
-        |> (\m -> update (Main.BeadTitled "sh-12" (Ok bead)) m)
+        |> (\m -> update (Main.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 })) m)
+        |> (\m -> update (Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok bead))) m)
 
 
 boardWith : List Status -> Board.Board

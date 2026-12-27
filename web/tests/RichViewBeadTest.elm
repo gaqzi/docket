@@ -1,6 +1,7 @@
 module RichViewBeadTest exposing (suite)
 
 import Bead exposing (Bead)
+import BeadTitles exposing (BeadTitle(..))
 import Board
 import CardView
 import Expect
@@ -9,7 +10,6 @@ import Html
 import Html.Attributes
 import Json.Encode as Encode
 import Panels exposing (BeadContent(..))
-import Piece exposing (BeadTitle(..))
 import RichText
 import RichView
 import StackView
@@ -376,7 +376,7 @@ titleSuite =
 
 titleBox : Maybe RichView.Anchor -> BeadTitle -> Query.Single Msg
 titleBox anchor content =
-    Piece.beadTitle { anchor = anchor, content = content }
+    BeadTitles.beadTitle { anchor = anchor, content = content }
         |> Query.fromHtml
 
 

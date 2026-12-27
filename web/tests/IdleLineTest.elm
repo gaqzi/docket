@@ -1,5 +1,6 @@
 module IdleLineTest exposing (suite)
 
+import BeadTitles
 import Board
 import Expect
 import Fixtures exposing (emptyBoard)
@@ -121,7 +122,7 @@ idleLine =
                         , response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
-                            >> Event.expect (Main.BeadHovered "dk-9" "/w/shop" { left = 10, bottom = 36 })
+                            >> Event.expect (Main.BeadTitlesMsg (BeadTitles.BeadHovered "dk-9" "/w/shop" { left = 10, bottom = 36 }))
                         , response
                             >> Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click

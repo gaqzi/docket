@@ -4,6 +4,7 @@ module StepNameTest exposing (suite)
 -}
 
 import BacklogTab
+import BeadTitles
 import Browser.Events
 import ConnectionRecord
 import Expect
@@ -108,9 +109,9 @@ suite =
                 , ( Main.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "no")), "BeadLoaded" )
                 , ( Main.EarlierPressed "c2" "c1", "EarlierPressed" )
                 , ( Main.EarlierLoaded "c2" (Err "no"), "EarlierLoaded" )
-                , ( Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }, "BeadHovered" )
-                , ( Main.BeadHoverEnded, "BeadHoverEnded" )
-                , ( Main.BeadTitled "sh-99" (Err "no"), "BeadTitled" )
+                , ( Main.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }), "BeadHovered" )
+                , ( Main.BeadTitlesMsg BeadTitles.BeadHoverEnded, "BeadHoverEnded" )
+                , ( Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-99" (Err "no")), "BeadTitled" )
                 , ( Main.PanelsMsg Panels.BeadClosed, "BeadClosed" )
                 , ( Main.KeyListToggled, "KeyListToggled" )
                 , ( Main.KeyListClosed, "KeyListClosed" )

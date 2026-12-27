@@ -1,9 +1,9 @@
-module Main exposing (BeadHover, Held, LostThread, Model, Msg(..), Note, Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, stackToScroll, step, storageMsg, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Held, LostThread, Model, Msg(..), Note, Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, stackToScroll, step, storageMsg, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog
 import BacklogTab
-import Bead exposing (Bead)
+import BeadTitles
 import Board exposing (Board, Card, Session, Status(..))
 import Browser
 import Browser.Dom as Dom
@@ -31,7 +31,6 @@ import Json.Encode as Encode
 import Keys
 import LastMessages
 import Layout exposing (Layout)
-import Linkify
 import Marks
 import Outbox
 import Panels
@@ -90,14 +89,10 @@ type alias Model =
     , notice : Maybe String
     , reporter : Reporter.State
     , panels : Panels.State
-    , beadTitles : Dict String String
-    , beadsInFlight : Set String
-    , beadsTried : Set String
-    , titleAwaited : Maybe String
+    , beadTitles : BeadTitles.State
     , openBriefings : Set ( String, String )
     , openWaiting : Set String
     , openMessages : LastMessages.State -- a session and the part of its open message
-    , beadHover : Maybe BeadHover
     , scrollPending : Bool
     , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
     , keyList : Bool
@@ -146,15 +141,6 @@ type alias Note =
     { unsent : Bool
     , sending : Bool
     , refused : Maybe String
-    }
-
-
-{-| The bead link the pointer is on: its id, where it sits, and why no title came.
--}
-type alias BeadHover =
-    { id : String
-    , anchor : RichView.Anchor
-    , error : Maybe String
     }
 
 
@@ -220,9 +206,7 @@ type Msg
     | PanelsMsg Panels.Msg
     | EarlierPressed String String -- the follow-up's card id and the earlier card's
     | EarlierLoaded String (Result String Card) -- by the follow-up's card id
-    | BeadHovered String String RichView.Anchor
-    | BeadHoverEnded
-    | BeadTitled String (Result String Bead)
+    | BeadTitlesMsg BeadTitles.Msg
     | KeyListToggled
     | KeyListClosed
     | EscapePressed
@@ -886,14 +870,10 @@ init flags =
             , notice = Nothing
             , reporter = Reporter.initial
             , panels = Panels.initial
-            , beadTitles = Dict.empty
-            , beadsInFlight = Set.empty
-            , beadsTried = Set.empty
-            , titleAwaited = Nothing
+            , beadTitles = BeadTitles.initial
             , openBriefings = Set.empty
             , openWaiting = Set.empty
             , openMessages = LastMessages.initial
-            , beadHover = Nothing
             , scrollPending = False
             , scrollAwaitsSend = Nothing
             , keyList = False
@@ -1874,14 +1854,8 @@ reportStep model msg =
         EarlierLoaded _ _ ->
             ReportStep.Listed "EarlierLoaded"
 
-        BeadHovered _ _ _ ->
-            ReportStep.Listed "BeadHovered"
-
-        BeadHoverEnded ->
-            ReportStep.Listed "BeadHoverEnded"
-
-        BeadTitled _ _ ->
-            ReportStep.Listed "BeadTitled"
+        BeadTitlesMsg beadTitlesMsg ->
+            BeadTitles.reportStep beadTitlesMsg
 
         KeyListToggled ->
             ReportStep.Listed "KeyListToggled"
@@ -1989,7 +1963,7 @@ openTab { screen, fromTop } model =
                 model
 
             else
-                { model | screen = screen, typing = Nothing, pressed = Nothing, beadHover = Nothing, backlogTab = BacklogTab.closeChoices model.backlogTab }
+                { model | screen = screen, typing = Nothing, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogTab = BacklogTab.closeChoices model.backlogTab }
     in
     ( shown
     , Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop })
@@ -2000,51 +1974,6 @@ openTab { screen, fromTop } model =
                 []
            )
     )
-
-
-{-| Notes the title request the page is about to make, when there is one.
--}
-markTitleAsked : Model -> Model
-markTitleAsked model =
-    case titleToAsk model of
-        Just ( id, _ ) ->
-            { model
-                | titleAwaited = Just id
-                , beadsInFlight = Set.insert id model.beadsInFlight
-                , beadsTried = Set.insert id model.beadsTried
-            }
-
-        Nothing ->
-            model
-
-
-{-| The bead id and project of the first source in page order whose title the
-page has not asked for; none while a source's title is on its way.
-
-Titles are asked one at a time because the server refuses more than four bead
-requests at once. A title that failed is not asked for again when the board
-changes.
-
--}
-titleToAsk : Model -> Maybe ( String, String )
-titleToAsk model =
-    if model.titleAwaited /= Nothing then
-        Nothing
-
-    else
-        shownSources model
-            |> List.filter (\( source, _ ) -> isBeadId model.board.prefixes source && isUntried model source)
-            |> List.head
-
-
-isBeadId : List String -> String -> Bool
-isBeadId prefixes source =
-    Linkify.split "" prefixes source == [ Linkify.BeadId source ]
-
-
-isUntried : Model -> String -> Bool
-isUntried model id =
-    not (Set.member id model.beadsTried || Dict.member id model.beadTitles)
 
 
 answerFieldId : String -> String
@@ -2695,39 +2624,8 @@ step msg model =
         EarlierLoaded card result ->
             ( { model | earlier = withEarlierResult card result model.earlier }, [] )
 
-        BeadHovered id project anchor ->
-            let
-                asking : Bool
-                asking =
-                    not (Dict.member id model.beadTitles || Set.member id model.beadsInFlight)
-            in
-            ( { model
-                | beadHover = Just { id = id, anchor = anchor, error = Nothing }
-                , beadsInFlight =
-                    if asking then
-                        Set.insert id model.beadsInFlight
-
-                    else
-                        model.beadsInFlight
-                , beadsTried =
-                    if asking then
-                        Set.insert id model.beadsTried
-
-                    else
-                        model.beadsTried
-              }
-            , if asking then
-                [ Ask (Api.beadRequest model.page id project) (Api.beadResult >> BeadTitled id) ]
-
-              else
-                []
-            )
-
-        BeadHoverEnded ->
-            ( { model | beadHover = Nothing }, [] )
-
-        BeadTitled _ _ ->
-            takeReplyAndAsk msg model
+        BeadTitlesMsg beadTitlesMsg ->
+            beadTitlesStep (BeadTitles.update (titlesContext model) beadTitlesMsg) model
 
         NotifyPressed ->
             ( model, pushFor model msg |> Maybe.map (Ports.push >> Do >> List.singleton) |> Maybe.withDefault [] )
@@ -2889,7 +2787,7 @@ takeBoardAndAsk msg model =
     ( taken, effects ++ [ Do (Ports.screenRead "board") ] )
 
 
-{-| Takes in a board or title reply, and asks for the next source's title.
+{-| Takes in a board reply, and asks for the next source's title.
 -}
 takeReplyAndAsk : Msg -> Model -> ( Model, List (Effect Msg) )
 takeReplyAndAsk msg model =
@@ -2898,13 +2796,8 @@ takeReplyAndAsk msg model =
         taken =
             takeReply msg model
 
-        -- The answer is for the bead asked about next, not for one the message
-        -- names.
-        asks : List (Effect Msg)
-        asks =
-            titleToAsk taken
-                |> Maybe.map (\( id, project ) -> [ Ask (Api.beadRequest taken.page id project) (Api.beadResult >> BeadTitled id) ])
-                |> Maybe.withDefault []
+        ( asked, asks ) =
+            beadTitlesStep (BeadTitles.askNext (titlesContext taken)) taken
 
         waits : List (Effect Msg)
         waits =
@@ -2915,11 +2808,37 @@ takeReplyAndAsk msg model =
                 _ ->
                     []
     in
-    ( markTitleAsked taken, asks ++ waits )
+    ( asked, asks ++ waits )
 
 
-{-| What a board or title reply changes. It makes no request: the title to ask
-for is read from its result.
+{-| Hands the bead titles one of their steps.
+-}
+beadTitlesStep : (BeadTitles.State -> ( BeadTitles.State, List (Effect BeadTitles.Msg) )) -> Model -> ( Model, List (Effect Msg) )
+beadTitlesStep change model =
+    let
+        ( titles, effects ) =
+            change model.beadTitles
+    in
+    ( { model | beadTitles = titles }, List.map (Effect.map BeadTitlesMsg) effects )
+
+
+titlesContext : Model -> BeadTitles.Context
+titlesContext model =
+    { page = model.page, prefixes = model.board.prefixes, sources = shownSources model }
+
+
+beadHovered : String -> String -> RichView.Anchor -> Msg
+beadHovered id project anchor =
+    BeadTitlesMsg (BeadTitles.BeadHovered id project anchor)
+
+
+beadHoverEnded : Msg
+beadHoverEnded =
+    BeadTitlesMsg BeadTitles.BeadHoverEnded
+
+
+{-| What a board reply changes. It makes no request: the title to ask for is
+read from its result.
 -}
 takeReply : Msg -> Model -> Model
 takeReply msg model =
@@ -2966,26 +2885,8 @@ takeReply msg model =
             else
                 showBoard tag (Board.merge changes model.board) (dropRemovedFocus changes replied)
 
-        BeadTitled id result ->
-            keepBeadTitle id result (endTitleRequest id model)
-
         _ ->
             model
-
-
-{-| Notes that the bead's title request has had its reply.
--}
-endTitleRequest : String -> Model -> Model
-endTitleRequest id model =
-    { model
-        | beadsInFlight = Set.remove id model.beadsInFlight
-        , titleAwaited =
-            if model.titleAwaited == Just id then
-                Nothing
-
-            else
-                model.titleAwaited
-    }
 
 
 {-| Hands the reporter its message.
@@ -3214,9 +3115,7 @@ restoreReport saved names model =
         , connectionRecord = model.connectionRecord
         , boardTag = model.boardTag
         , boardRestored = True
-        , beadsInFlight = model.beadsInFlight
-        , beadsTried = model.beadsTried
-        , titleAwaited = model.titleAwaited
+        , beadTitles = BeadTitles.restored model.beadTitles saved.beadTitles
         , notice = model.notice
         , history = List.take ReportStep.historyLimit (List.reverse names)
         , restoring = Nothing
@@ -3337,8 +3236,7 @@ encodeModelWithBoard board model =
             ++ encodeOpenWaiting model.openWaiting
             ++ LastMessages.encodeOpenMessages model.openMessages
             ++ encodeLayout model.layout
-            ++ encodeBeadTitles model.beadTitles
-            ++ encodeBeadHover model.beadHover
+            ++ BeadTitles.encode model.beadTitles
             ++ encodeSync model.sync
             ++ encodePriorities model.priorities
             ++ encodeConnection model.connection
@@ -3554,36 +3452,6 @@ heldDecoder =
         )
 
 
-{-| The titles of beads asked for; nothing when none is, as a page saved before them.
--}
-encodeBeadTitles : Dict String String -> List ( String, Encode.Value )
-encodeBeadTitles titles =
-    if Dict.isEmpty titles then
-        []
-
-    else
-        [ ( "beadTitles", Encode.dict identity Encode.string titles ) ]
-
-
-{-| The hovered bead link; nothing when none is, as a page saved before it.
--}
-encodeBeadHover : Maybe BeadHover -> List ( String, Encode.Value )
-encodeBeadHover maybeHover =
-    case maybeHover of
-        Nothing ->
-            []
-
-        Just hover ->
-            [ ( "beadHover"
-              , Encode.object
-                    [ ( "id", Encode.string hover.id )
-                    , ( "anchor", Encode.object [ ( "left", Encode.float hover.anchor.left ), ( "bottom", Encode.float hover.anchor.bottom ) ] )
-                    , ( "error", encodeMaybe hover.error )
-                    ]
-              )
-            ]
-
-
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
 and no bead requests in flight; a page saved before bead titles reads none, and
 one saved before the backlog is the board's.
@@ -3591,7 +3459,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open workTab optionDetails focused typing panels scrollPending keyList beadTitles beadHover savedLayout queue connection reporter openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier renameBox ->
+        (\page board typed open workTab optionDetails focused typing panels scrollPending keyList beadTitles savedLayout queue connection reporter openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier renameBox ->
             settleWorkTab <|
                 updateSlots <|
                     layoutDrawn <|
@@ -3622,13 +3490,9 @@ modelDecoder =
                                 , reporter = reporter
                                 , panels = panels
                                 , beadTitles = beadTitles
-                                , beadsInFlight = Set.empty
-                                , beadsTried = Set.empty
-                                , titleAwaited = Nothing
                                 , openBriefings = openBriefings
                                 , openWaiting = openWaiting
                                 , openMessages = openMessages
-                                , beadHover = beadHover
                                 , scrollPending = scrollPending
                                 , scrollAwaitsSend = scrollAwaitsSend
                                 , keyList = keyList
@@ -3665,8 +3529,7 @@ modelDecoder =
         |> andMap Panels.decoder
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
-        |> andMap (Decode.oneOf [ Decode.field "beadTitles" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
-        |> andMap (Decode.oneOf [ Decode.field "beadHover" (Decode.nullable beadHoverDecoder), Decode.succeed Nothing ])
+        |> andMap BeadTitles.decoder
         -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
         |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
@@ -3734,14 +3597,6 @@ earlierDecoder =
         , Decode.map CardView.EarlierShown (Decode.field "card" Board.cardDecoder)
         , Decode.map CardView.EarlierRefused (Decode.field "error" Decode.string)
         ]
-
-
-beadHoverDecoder : Decoder BeadHover
-beadHoverDecoder =
-    Decode.map3 BeadHover
-        (Decode.field "id" Decode.string)
-        (Decode.field "anchor" (Decode.map2 RichView.Anchor (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
-        (Decode.field "error" (Decode.nullable Decode.string))
 
 
 andMap : Decoder a -> Decoder (a -> b) -> Decoder b
@@ -4228,7 +4083,7 @@ viewApp model =
     div (choiceKeyGuard model ++ inertBehind model.lost)
         (viewReporter model
             :: Panels.viewBeadPanel PanelsMsg model.panels.bead
-            :: viewBeadTitle model
+            :: BeadTitles.viewBeadTitle model.beadTitles
             :: Panels.viewFilePanel PanelsMsg model.panels.file
             :: viewSync model
             :: viewBar model
@@ -4283,8 +4138,8 @@ viewScreen model =
                 , priorities = model.priorities
                 , scheduler = viewScheduler model
                 , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
-                , onBeadHover = BeadHovered
-                , onBeadLeave = BeadHoverEnded
+                , onBeadHover = beadHovered
+                , onBeadLeave = beadHoverEnded
                 , sessionOf = sessionOf model
                 }
                 model.backlogTab
@@ -4298,8 +4153,8 @@ viewScreen model =
                 , shift = shiftKey model
                 , links = sessionLinks model.board.prefixes
                 , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
-                , onBeadHover = BeadHovered
-                , onBeadLeave = BeadHoverEnded
+                , onBeadHover = beadHovered
+                , onBeadLeave = beadHoverEnded
                 , rename = model.renameBox
                 , renameContext = renameContext model
                 , onRename = RenameMsg
@@ -4316,8 +4171,8 @@ viewScreen model =
             [ FeedTab.viewFeed
                 { toMsg = FeedTabMsg
                 , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
-                , onBeadHover = BeadHovered
-                , onBeadLeave = BeadHoverEnded
+                , onBeadHover = beadHovered
+                , onBeadLeave = beadHoverEnded
                 , onFile = NoOp
                 , arrived = model.boardArrived
                 , board = model.board
@@ -4491,8 +4346,8 @@ sessionLinks : List String -> Session -> RichView.Links Msg
 sessionLinks prefixes session =
     { prefixes = prefixes
     , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
-    , onBeadHover = \id anchor -> BeadHovered id session.project anchor
-    , onBeadLeave = BeadHoverEnded
+    , onBeadHover = \id anchor -> beadHovered id session.project anchor
+    , onBeadLeave = beadHoverEnded
     , project = session.project
     , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
     , linkFiles = True
@@ -4521,8 +4376,8 @@ viewReporter model =
         , Reporter.viewReportList
             { toMsg = ReporterMsg
             , onBead = \id -> PanelsMsg (Panels.BeadOpened id "")
-            , onBeadHover = \id anchor -> BeadHovered id "" anchor
-            , onBeadLeave = BeadHoverEnded
+            , onBeadHover = \id anchor -> beadHovered id "" anchor
+            , onBeadLeave = beadHoverEnded
             , onFile = \_ _ -> NoOp
             }
             { board = model.board, connection = model.connection, backlog = model.backlogTab.backlog }
@@ -4539,49 +4394,6 @@ viewKeyList screen =
 
     else
         Piece.keyList { onClose = KeyListClosed }
-
-
-viewBeadTitle : Model -> Html Msg
-viewBeadTitle model =
-    case model.beadHover of
-        Just hover ->
-            case ( hover.error, Dict.get hover.id model.beadTitles ) of
-                ( Just error, _ ) ->
-                    Piece.beadTitle { anchor = Just hover.anchor, content = Piece.TitleFailed error }
-
-                ( Nothing, Just title ) ->
-                    Piece.beadTitle { anchor = Just hover.anchor, content = Piece.TitleShown title }
-
-                ( Nothing, Nothing ) ->
-                    text ""
-
-        Nothing ->
-            text ""
-
-
-{-| Keeps the title of a bead read, or notes why the pointed-at link has none.
--}
-keepBeadTitle : String -> Result String Bead -> Model -> Model
-keepBeadTitle id result model =
-    case result of
-        Ok bead ->
-            if bead.id == id then
-                { model | beadTitles = Dict.insert id bead.title model.beadTitles }
-
-            else
-                model
-
-        Err error ->
-            { model | beadHover = Maybe.map (failHover id error) model.beadHover }
-
-
-failHover : String -> String -> BeadHover -> BeadHover
-failHover id error hover =
-    if hover.id == id then
-        { hover | error = Just error }
-
-    else
-        hover
 
 
 {-| Clears focus, typing and typed text when the focused card is now withdrawn,
@@ -4704,11 +4516,11 @@ viewSession model session sources slots =
                 above =
                     Repeats.above { project = session.project, prefixes = model.board.prefixes }
                         first.source
-                        (Maybe.withDefault "" (Dict.get first.source model.beadTitles))
+                        (Maybe.withDefault "" (Dict.get first.source model.beadTitles.beadTitles))
                         first.briefingDoc
             in
             { name = first.source
-            , title = Dict.get first.source model.beadTitles
+            , title = Dict.get first.source model.beadTitles.beadTitles
             , briefing = first.briefingDoc
             , open = Set.member ( session.session, first.source ) model.openBriefings
             , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))

@@ -2,6 +2,7 @@ module Guide exposing (view)
 
 import BacklogTab
 import Bead exposing (Bead)
+import BeadTitles
 import Board
 import CardView exposing (Answer(..), Place(..))
 import Connection
@@ -96,8 +97,8 @@ view noop =
         , div [ class "samples" ]
             [ captioned "bead shown" (flowing (Panels.beadPanel { id = "sh-12", content = Panels.BeadShown sampleBead, onClose = noop }))
             , captioned "bead error" (flowing (Panels.beadPanel { id = "sh-99", content = Panels.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
-            , captioned "bead title" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleShown sampleBead.title }))
-            , captioned "bead title error" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleFailed "sh-99 was not found in /work/shop" }))
+            , captioned "bead title" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleShown sampleBead.title }))
+            , captioned "bead title error" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleFailed "sh-99 was not found in /work/shop" }))
             , captioned "file shown" (flowing (Panels.filePanel { path = "notes.txt", content = FileContent.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
             , captioned "file error" (flowing (Panels.filePanel { path = "web/gone.go", content = FileContent.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
             , captioned "scheduler off" (flowing (BacklogTab.schedulerSwitch { on = False, unsent = False, refused = Nothing, onPress = \_ -> noop }))

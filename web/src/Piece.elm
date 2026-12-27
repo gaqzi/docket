@@ -1,68 +1,11 @@
-module Piece exposing (BeadTitle(..), Notifying(..), bar, beadTitle, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, syncLine, tabs, threadlessKeyList)
+module Piece exposing (Notifying(..), bar, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, syncLine, tabs, threadlessKeyList)
 
 import Controls exposing (keycap, keycapOf, plainClick)
-import Html exposing (Attribute, Html, a, br, button, div, h1, h3, nav, p, span, text)
-import Html.Attributes exposing (attribute, class, href, id, style, tabindex)
+import Html exposing (Html, a, br, button, div, h1, h3, nav, p, span, text)
+import Html.Attributes exposing (attribute, class, href, id, tabindex)
 import Html.Events exposing (onClick, preventDefaultOn)
 import Keys
 import Reporter
-import RichView exposing (Anchor)
-
-
-{-| What the title box holds: the title read, or why there is none.
--}
-type BeadTitle
-    = TitleShown String
-    | TitleFailed String
-
-
-{-| The box that shows a bead's title while the pointer is on its link. With an
-anchor it is placed under the link; with none it is drawn where it is put.
--}
-beadTitle : { anchor : Maybe Anchor, content : BeadTitle } -> Html msg
-beadTitle config =
-    let
-        ( state, words ) =
-            case config.content of
-                TitleShown title ->
-                    ( "title", title )
-
-                TitleFailed error ->
-                    ( "error", error )
-
-        box : List (Attribute a) -> Html a
-        box extra =
-            div
-                ([ class "bead-title-box"
-                 , attribute "data-piece" "bead-title"
-                 , attribute "data-state" state
-                 ]
-                    ++ extra
-                )
-                [ text words ]
-    in
-    case config.anchor of
-        Nothing ->
-            box []
-
-        Just anchor ->
-            div
-                [ class "bead-title-place"
-                , style "position" "absolute"
-                , style "top" (String.fromFloat anchor.bottom ++ "px")
-                , style "left" "0"
-                , style "right" "0"
-                , style "display" "flex"
-                , style "pointer-events" "none"
-                ]
-                [ div
-                    [ style "flex-basis" (String.fromFloat anchor.left ++ "px")
-                    , style "flex-shrink" "1"
-                    , style "flex-grow" "0"
-                    ]
-                    []
-                , box [ style "flex-shrink" "0" ]
-                ]
 
 
 {-| The page's heading, over a line that counts the stacks and their open,

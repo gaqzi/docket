@@ -7,6 +7,7 @@ out.
 
 import Api
 import Bead exposing (Bead)
+import BeadTitles
 import Board exposing (Status(..))
 import Expect
 import Fixtures exposing (emptyDetail)
@@ -483,7 +484,7 @@ heading =
         [ test "a title docket cannot read leaves the heading out of what stands above" <|
             \_ ->
                 builtFromDk1
-                    |> apply [ Main.BeadTitled "dk-1" (Err "dk-1 was not found") ]
+                    |> apply [ Main.BeadTitlesMsg (BeadTitles.BeadTitled "dk-1" (Err "dk-1 was not found")) ]
                     |> Expect.all
                         [ sourceName >> reads "dk-1"
                         , firstLine >> reads "dk-1 (Fix the fonts) is built."
@@ -1340,7 +1341,7 @@ cardsPage cards =
 
 titled : String -> String -> Main.Msg
 titled beadId title =
-    Main.BeadTitled beadId (Ok (bead beadId title))
+    Main.BeadTitlesMsg (BeadTitles.BeadTitled beadId (Ok (bead beadId title)))
 
 
 bead : String -> String -> Bead

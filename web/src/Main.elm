@@ -1,4 +1,4 @@
-module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, fileLineScroll, init, keyDecoder, main, messages, modelDecoder, openedSections, outsideClicksHeard, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -14,6 +14,7 @@ import Connection
 import ConnectionRecord
 import Controls
 import Dict exposing (Dict)
+import DrawnBoard exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, workLineId)
 import Effect exposing (Effect(..))
 import File
 import FileContent exposing (FileContent)
@@ -38,9 +39,11 @@ import Refusals
 import Repeats
 import ReportStep
 import RichView
-import Saved
+import Saved exposing (encodeMaybe)
+import Scroll exposing (Motion(..), jumpTo, scrollIntoViewIn, scrollToCard)
 import Set exposing (Set)
-import Slots
+import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
+import Slots exposing (inSlots, orEmptyNodes)
 import Start
 import Sync
 import Task
@@ -138,14 +141,6 @@ type alias LostThread =
     , sent : Bool -- sent from another page, not withdrawn
     , escapable : Bool -- open long enough that Esc is meant for the dialog
     }
-
-
-{-| What a lane holds at a session's place: its stack, or the line of its
-removal.
--}
-type Entry
-    = Stacked Session (List ( Card, List Card ))
-    | Gone Sync.Removal
 
 
 {-| How a press found a card drawn: its shape and its marks.
@@ -896,15 +891,6 @@ optionsOf model id =
         |> Maybe.withDefault []
 
 
-{-| The card with the id, when it is shown.
--}
-shownCard : Model -> String -> Maybe Board.Card
-shownCard model id =
-    shownCardsInOrder model
-        |> List.filter (\c -> c.id == id)
-        |> List.head
-
-
 cardMove : Model -> Int -> Decoder Msg
 cardMove model offset =
     Keys.keyedOutsideFields
@@ -917,15 +903,6 @@ cardMove model offset =
                     Nothing ->
                         Decode.fail "no card to move to"
             )
-
-
-{-| The shown card ids of each stack, in page order.
--}
-stacks : Model -> List (List String)
-stacks model =
-    shownProjects model
-        |> List.concatMap Tuple.second
-        |> List.map (Tuple.second >> List.concatMap (Tuple.second >> List.map .id))
 
 
 {-| The first card of the stack `offset` places from the focused card's stack;
@@ -980,23 +957,6 @@ orElse fallback first =
 
         Nothing ->
             fallback
-
-
-{-| The card `offset` places from the focused one in its stack, clamped to the
-stack's ends; the Start here card when nothing is focused.
--}
-cardAfter : Model -> Int -> Maybe String
-cardAfter model offset =
-    case model.focused of
-        Nothing ->
-            startHere model
-
-        Just focused ->
-            stacks model
-                |> List.filter (List.member focused)
-                |> List.head
-                |> Maybe.map (Keys.neighbour focused offset)
-                |> Maybe.withDefault (startHere model)
 
 
 {-| Succeeds only when the key event's target is not the start form itself,
@@ -1373,13 +1333,13 @@ updateUnwrapped msg model =
         cmd =
             case cardToScroll msg acted next of
                 Just ( card, motion ) ->
-                    Cmd.batch [ stepped, stopBefore msg, scrollToCard motion card (openedSections msg acted next) ]
+                    Cmd.batch [ stepped, stopBefore msg, Cmd.map glideMeasured (scrollToCard motion card (openedSections msg acted next)) ]
 
                 Nothing ->
                     case stackToScroll msg of
                         -- A stack or a session's line is only ever jumped to: the owner asked.
                         Just ( stackId, _ ) ->
-                            Cmd.batch [ stepped, stopBefore msg, jumpTo stackId ]
+                            Cmd.batch [ stepped, stopBefore msg, Cmd.map (\() -> NoOp) (jumpTo stackId) ]
 
                         Nothing ->
                             stepped
@@ -1604,13 +1564,6 @@ renamable model session =
         && List.all (\r -> r.refused /= Nothing) (WorkTree.removalsOf model.board.running (Sync.removals model.board model.sync) session)
 
 
-{-| What the session's stack calls it, with the owner's new name for it.
--}
-calledNow : Model -> Session -> String
-calledNow model session =
-    Maybe.withDefault (headingOf session) (Dict.get session.session (Sync.newNames model.sync))
-
-
 {-| The name the page shows for the session on its stack, or with a project on
 its Work line.
 -}
@@ -1808,12 +1761,16 @@ reportTextId =
     "report-text"
 
 
-{-| How the page gets to a card: a glide when docket moves the owner, a jump
-when the owner moves.
+{-| What a card's scroll gave back, as a message: a glide's measured offset.
 -}
-type Motion
-    = Glide
-    | Jump
+glideMeasured : Maybe { card : String, offset : Maybe Float } -> Msg
+glideMeasured glide =
+    case glide of
+        Just { card, offset } ->
+            GlideMeasured card offset
+
+        Nothing ->
+            NoOp
 
 
 {-| The card the message has the page scroll to and how, told from the models
@@ -2510,80 +2467,6 @@ discardRestoredChanges msg model =
             model
 
 
-{-| Draws up the marks of the model's queue over its board. A mark that did not
-change stays the very same value, so that typing does not redraw its card.
--}
-markCards : Model -> Model
-markCards model =
-    let
-        keepHeld : String -> Sync.Mark -> Sync.Mark
-        keepHeld id mark =
-            case Dict.get id model.marks of
-                Just held ->
-                    if held == mark then
-                        held
-
-                    else
-                        mark
-
-                Nothing ->
-                    mark
-    in
-    { model | marks = Dict.map keepHeld (Sync.marks (cardsOf model.board) model.sync) }
-
-
-{-| The card as the page draws it, with the owner's changes laid over it.
--}
-drawnCard : Model -> Card -> Card
-drawnCard model card =
-    Dict.get card.id model.marks
-        |> Maybe.map .card
-        |> Maybe.withDefault card
-
-
-{-| The board as the page draws it, without the sessions shown as removed. One
-whose removal was made under a former id stays, but does not count as idle
-while that removal is pending or taken.
--}
-drawnBoard : Model -> Board
-drawnBoard model =
-    let
-        board : Board
-        board =
-            Sync.withNewNames model.sync model.board
-
-        removals : List Sync.Removal
-        removals =
-            Sync.removals model.board model.sync
-
-        unflagRemoved : Session -> Session
-        unflagRemoved session =
-            if List.any (\r -> r.refused == Nothing) (WorkTree.removalsOf board.running removals session.session) then
-                { session | idleSince = Nothing }
-
-            else
-                session
-    in
-    { board
-        | sessions =
-            board.sessions
-                |> List.filter (\s -> removalOf model s.session == Nothing)
-                |> List.map (drawnSession model >> unflagRemoved)
-    }
-
-
-{-| The session with its cards as the page draws them. Its tab stays closable
-while a close of it is not yet taken, also when docket has closed it and the
-reply was lost, so that the Work line stays to say the close is not sent.
--}
-drawnSession : Model -> Session -> Session
-drawnSession model session =
-    { session
-        | cards = List.map (drawnCard model) session.cards
-        , closable = session.closable || Sync.closeUnsent session.session model.sync
-    }
-
-
 {-| Shows a tab's screen, which ends any typing; opening the screen already
 shown changes nothing in the model. The shell hears of both, as a report's
 address is not its screen's. With fromTop the screen is shown from its top and
@@ -2798,13 +2681,6 @@ unlessLocked card act model =
         act model
 
 
-isLocked : Model -> String -> Bool
-isLocked model card =
-    Dict.get card model.marks
-        |> Maybe.map .locked
-        |> Maybe.withDefault False
-
-
 {-| Fills the card's box and puts the cursor in it.
 -}
 typeIn : String -> Model -> ( Model, List (Effect Msg) )
@@ -2877,259 +2753,6 @@ stopBefore msg =
         Ports.glide Nothing
 
 
-{-| Scrolls the page for a move to a card: to what the message opened on it, when
-it opened any section, and otherwise to the card.
--}
-scrollToCard : Motion -> String -> List String -> Cmd Msg
-scrollToCard motion card opened =
-    if List.isEmpty opened then
-        scrollIntoView motion card
-
-    else
-        jumpToOpened card opened
-
-
-{-| Scrolls the page so the card is in view between the bar and the sync line,
-and not at all if it already is. A glide's offset comes back as GlideMeasured, since a task
-cannot call a port.
--}
-scrollIntoView : Motion -> String -> Cmd Msg
-scrollIntoView motion card =
-    let
-        id : String
-        id =
-            cardElementId card
-    in
-    case motion of
-        Jump ->
-            jumpTo id
-
-        Glide ->
-            offsetShowing id
-                |> Task.attempt (Result.map (Tuple.second >> GlideMeasured card) >> Result.withDefault NoOp)
-
-
-{-| Scrolls straight to where the element is in view between the bar and the
-sync line, and not at all if it already is.
--}
-jumpTo : String -> Cmd Msg
-jumpTo id =
-    jumpBy (offsetShowing id)
-
-
-{-| Scrolls straight to where the card, or its opened sections when the card is
-too tall for that, are in view between the bar and the sync line. The elements
-are measured once the page has drawn the sections open.
--}
-jumpToOpened : String -> List String -> Cmd Msg
-jumpToOpened card sections =
-    jumpBy
-        (Task.map3
-            (\space foundCard foundSections ->
-                ( space.x
-                , openedScrollTarget space.viewport
-                    (liftedBy space.top foundCard.element)
-                    (List.map (.element >> liftedBy space.top) foundSections)
-                )
-            )
-            readingSpace
-            (Dom.getElement (cardElementId card))
-            (Task.sequence (List.map Dom.getElement sections))
-        )
-
-
-{-| Scrolls straight to the measured offset, and not at all when there is none.
--}
-jumpBy : Task.Task Dom.Error ( Float, Maybe Float ) -> Cmd Msg
-jumpBy measured =
-    measured
-        |> Task.andThen
-            (\( x, offset ) ->
-                case offset of
-                    Just y ->
-                        Dom.setViewport x y
-
-                    Nothing ->
-                        Task.succeed ()
-            )
-        |> Task.attempt (\_ -> NoOp)
-
-
-{-| The page's horizontal offset, and the vertical one that brings the element
-into view between what stays at the top and the sync line, none when it already
-is.
--}
-offsetShowing : String -> Task.Task Dom.Error ( Float, Maybe Float )
-offsetShowing id =
-    Task.map2
-        (\space found -> ( space.x, scrollTarget space.viewport (liftedBy space.top found.element) ))
-        readingSpace
-        (Dom.getElement id)
-
-
-{-| The page's horizontal offset, the part of the window between what stays at
-its top and the room kept at its bottom, and the height of what stays at the
-top, by which a measured element is lifted to be compared with that part.
--}
-readingSpace : Task.Task Dom.Error { x : Float, viewport : { y : Float, height : Float }, top : { height : Float } }
-readingSpace =
-    Task.map3
-        (\{ viewport } top room ->
-            { x = viewport.x
-            , viewport = clearOfFixed top room { y = viewport.y, height = viewport.height }
-            , top = top
-            }
-        )
-        Dom.getViewport
-        fixedAtTop
-        roomKept
-
-
-{-| The height of what stays at the top of the window: the bar's, and under it
-the selection button's while beads are ticked.
--}
-fixedAtTop : Task.Task Dom.Error { height : Float }
-fixedAtTop =
-    Task.map2 (\bar selection -> { height = bar.element.height + selection })
-        (Dom.getElement "bar")
-        -- "selection-bar" is the id BacklogTab.selectionButton gives the button's line.
-        (Dom.getElement "selection-bar"
-            |> Task.map (\selection -> selection.element.height)
-            -- The only error is that no bead is ticked or the backlog is not shown.
-            |> Task.onError (\_ -> Task.succeed 0)
-        )
-
-
-{-| The viewport less the room that is kept for what stays at the top and, at its
-bottom, the given room for the sync line and the reload bar.
--}
-clearOfFixed : { b | height : Float } -> Float -> { a | height : Float } -> { a | height : Float }
-clearOfFixed top room viewport =
-    { viewport | height = viewport.height - top.height - room }
-
-
-{-| The element moved up by the height of what stays at the top, so that a scroll
-which brings it to the window's top brings the element itself to the bottom of
-what stays there.
--}
-liftedBy : { b | height : Float } -> { a | y : Float } -> { a | y : Float }
-liftedBy top element =
-    { element | y = element.y - top.height }
-
-
-{-| The room the page keeps at the bottom of the window as it is drawn now: the
-sync line's, and under it the reload bar's height while that shows.
--}
-roomKept : Task.Task x Float
-roomKept =
-    -- "reload-bar" is the id Piece.reloadBar gives the reload bar.
-    Dom.getElement "reload-bar"
-        |> Task.map (\bar -> syncRoom + bar.element.height)
-        -- The only error is that no reload bar is drawn.
-        |> Task.onError (\_ -> Task.succeed syncRoom)
-
-
-{-| The room kept for the sync line at the bottom of the window, in pixels. It
-must match the 142px in --sync-room in web/style.css, without the reload
-bar's height.
--}
-syncRoom : Float
-syncRoom =
-    142
-
-
-{-| Scrolls a scrollable element so a child of it is in view, and not at all if
-it already is. The page's own scroll is left alone.
--}
-scrollIntoViewIn : String -> String -> Cmd Msg
-scrollIntoViewIn containerId id =
-    Task.map3 (\container box found -> ( container, box, found ))
-        (Dom.getViewportOf containerId)
-        (Dom.getElement containerId)
-        (Dom.getElement id)
-        |> Task.andThen
-            (\( container, box, found ) ->
-                let
-                    inContent : { y : Float, height : Float }
-                    inContent =
-                        { y = inContentY { containerY = box.element.y, border = panelBorder, elementY = found.element.y, scrolled = container.viewport.y }
-                        , height = found.element.height
-                        }
-                in
-                case scrollTarget container.viewport inContent of
-                    Just y ->
-                        Dom.setViewportOf containerId container.viewport.x y
-
-                    Nothing ->
-                        Task.succeed ()
-            )
-        |> Task.attempt (\_ -> NoOp)
-
-
-{-| The width of the scrolled panel's top border, in pixels. It must match the
-top border of .file-panel in web/style.css.
--}
-panelBorder : Float
-panelBorder =
-    1
-
-
-{-| Where an element sits within the scrolled content of its container: its
-page position less the container's top and border, plus what is scrolled away.
--}
-inContentY : { containerY : Float, border : Float, elementY : Float, scrolled : Float } -> Float
-inContentY { containerY, border, elementY, scrolled } =
-    elementY - containerY - border + scrolled
-
-
-{-| The scroll offset that brings the element into the viewport, or Nothing
-when it is already inside. An element taller than the viewport is aligned to
-its top. The offset is rounded up to a whole pixel, which is all a browser
-scrolls by, so the element's bottom edge is not left a fraction out of view.
--}
-scrollTarget : { a | y : Float, height : Float } -> { b | y : Float, height : Float } -> Maybe Float
-scrollTarget viewport element =
-    if element.y < viewport.y || element.height > viewport.height then
-        if element.y == viewport.y then
-            Nothing
-
-        else
-            Just (max 0 element.y)
-
-    else if element.y + element.height > viewport.y + viewport.height then
-        Just (max 0 (toFloat (ceiling (element.y + element.height - viewport.height))))
-
-    else
-        Nothing
-
-
-{-| The scroll offset for a card with sections just opened, or Nothing when
-what is to be shown is already inside the viewport: scrollTarget's for the card
-when it fits the viewport, and otherwise for the block from the first opened
-section's top to the last one's bottom. The sections are given in the page's
-order.
--}
-openedScrollTarget : { a | y : Float, height : Float } -> { b | y : Float, height : Float } -> List { b | y : Float, height : Float } -> Maybe Float
-openedScrollTarget viewport card sections =
-    if card.height <= viewport.height then
-        scrollTarget viewport card
-
-    else
-        Maybe.map2
-            (\first last -> scrollTarget viewport { y = first.y, height = last.y + last.height - first.y })
-            (List.head sections)
-            (List.head (List.reverse sections))
-            |> Maybe.andThen identity
-
-
-{-| The id of a card's element on the page.
--}
-cardElementId : String -> String
-cardElementId card =
-    -- "card-" is the prefix Piece.card gives a card's id.
-    "card-" ++ card
-
-
 {-| Puts the board on the page, which ends the wait of a scroll pending on it,
 unless the scroll waits for a send whose cards are still on the page. The marks
 are brought up to the board before it is laid out, so that a card they no longer
@@ -3176,36 +2799,6 @@ isSendOnPage model session =
     in
     cardsOf model.board
         |> List.any (\card -> List.member card.id sending && not (Board.isGone (drawnCard model card)))
-
-
-{-| The project and session of each stack the queue shows as removed.
--}
-removedStacks : Model -> List ( String, String )
-removedStacks model =
-    List.map (\removal -> ( removal.project, removal.session )) (stackRemovals model)
-
-
-{-| The removals that have a line on the Threads tab: not one made on the Work
-tab of a session without threads, as that had no stack.
--}
-stackRemovals : Model -> List Sync.Removal
-stackRemovals model =
-    let
-        hasThreads : String -> Bool
-        hasThreads session =
-            List.any (\s -> s.session == session && Board.hasThreads (drawnSession model s)) model.board.sessions
-    in
-    Sync.removals model.board model.sync
-        |> List.filter (\removal -> not removal.onWork || hasThreads removal.session)
-
-
-{-| The removal the page shows in the session's place, if it shows one.
--}
-removalOf : Model -> String -> Maybe Sync.Removal
-removalOf model session =
-    Sync.removals model.board model.sync
-        |> List.filter (\removal -> removal.session == session)
-        |> List.head
 
 
 {-| How the question about removing the session is asked now, on this drawn
@@ -3985,7 +3578,7 @@ backlogStep msg tabMsg model =
             ( { next | start = opened }, reads ++ projects ++ [ focusStartForm opened ] )
 
         BacklogTab.ScrollTo row ->
-            ( next, reads ++ [ Run (jumpTo row) ] )
+            ( next, reads ++ [ Do (jumpTo row) ] )
 
 
 tabContext : Model -> BacklogTab.Context
@@ -4807,17 +4400,6 @@ undoOf model =
     Sync.undo model.page model.board.undo (shownOn model) model.sync
 
 
-{-| What the card shows of its state; open when the board does not hold it.
--}
-shownOn : Model -> String -> Change.Shown
-shownOn model id =
-    cardsOf model.board
-        |> List.filter (\c -> c.id == id)
-        |> List.head
-        |> Maybe.map (drawnCard model >> (\c -> { status = c.status, answer = c.answer }))
-        |> Maybe.withDefault { status = Open, answer = "" }
-
-
 queuedBy : Model -> Msg -> Sync.Queue
 queuedBy model msg =
     changeOf model msg
@@ -4853,7 +4435,7 @@ scrollToFileLine : String -> String -> Result String FileContent -> Maybe FilePa
 scrollToFileLine session path result panel =
     case fileLineScroll session path result panel of
         Just ( containerId, id ) ->
-            [ Run (scrollIntoViewIn containerId id) ]
+            [ Do (scrollIntoViewIn containerId id) ]
 
         Nothing ->
             []
@@ -5620,11 +5202,6 @@ filePanelDecoder =
         (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
 
 
-encodeMaybe : Maybe String -> Encode.Value
-encodeMaybe =
-    Maybe.map Encode.string >> Maybe.withDefault Encode.null
-
-
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
 and no bead requests in flight; a page saved before bead titles reads none, and
 one saved before the backlog is the board's.
@@ -5980,11 +5557,6 @@ changeRequests model msg =
         |> Maybe.andThen Tuple.second
         |> Maybe.map (Api.changeRequest model.page >> List.singleton)
         |> Maybe.withDefault []
-
-
-typedIn : Model -> String -> String
-typedIn model card =
-    Maybe.withDefault "" (Dict.get card model.typed)
 
 
 changeAsks : Model -> Msg -> List (Effect Msg)
@@ -6414,13 +5986,6 @@ sessionOf : Model -> String -> String -> Maybe { label : String, onPress : Msg }
 sessionOf model projectName bead =
     WorkTree.sessionOn (drawnBoard model) projectName bead
         |> Maybe.map (\on -> { label = on.label, onPress = WorkSessionPressed projectName on.session })
-
-
-{-| The element id of a session's line under a project on the Work tab.
--}
-workLineId : String -> String -> String
-workLineId projectName session =
-    "work-line/" ++ projectName ++ "/" ++ session
 
 
 {-| The unsent changes of both queues and the connection's sentence in one line;
@@ -7153,134 +6718,6 @@ lostThread sent model =
             model.lost
 
 
-cardsOf : Board -> List Card
-cardsOf board =
-    List.concatMap .cards board.sessions
-
-
-{-| The lanes the page draws, in the layout's order: each project with what
-stands at its sessions' places.
--}
-shownLanes : Model -> List ( String, List ( String, Entry ) )
-shownLanes model =
-    let
-        removals : List Sync.Removal
-        removals =
-            stackRemovals model
-
-        entry : String -> ( String, List ( String, List String ) ) -> Maybe ( String, Entry )
-        entry project (( id, _ ) as stack) =
-            case List.filter (\r -> r.session == id) removals of
-                removal :: _ ->
-                    if removal.project == project then
-                        Just ( id, Gone removal )
-
-                    else
-                        Nothing
-
-                [] ->
-                    shownStack model project stack
-                        |> Maybe.map (\( s, shown ) -> ( id, Stacked s shown ))
-    in
-    model.layout
-        |> List.map (\( project, lane ) -> ( project, List.filterMap (entry project) lane ))
-        |> List.filter (not << List.isEmpty << Tuple.second)
-
-
-{-| The projects with a stack the page draws: each with its sessions and their
-source groups, a group led by its first card.
--}
-shownProjects : Model -> List ( String, List ( Session, List ( Card, List Card ) ) )
-shownProjects model =
-    let
-        stacked : ( String, Entry ) -> Maybe ( Session, List ( Card, List Card ) )
-        stacked ( _, entry ) =
-            case entry of
-                Stacked s shown ->
-                    Just ( s, shown )
-
-                Gone _ ->
-                    Nothing
-    in
-    shownLanes model
-        |> List.map (\( project, entries ) -> ( project, List.filterMap stacked entries ))
-        |> List.filter (not << List.isEmpty << Tuple.second)
-
-
-{-| A stack with the cards the page draws; Nothing when the board no longer holds
-its session.
--}
-shownStack : Model -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
-shownStack model project ( id, groups ) =
-    model.board.sessions
-        |> List.filter (\s -> s.session == id && s.project == project)
-        |> List.head
-        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
-
-
-shownGroup : Session -> ( String, List String ) -> Maybe ( Card, List Card )
-shownGroup session ( _, ids ) =
-    case
-        ids
-            |> List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards))
-    of
-        first :: rest ->
-            Just ( first, first :: rest )
-
-        [] ->
-            Nothing
-
-
-{-| Each source the page draws, with its project, in page order.
--}
-shownSources : Model -> List ( String, String )
-shownSources model =
-    shownProjects model
-        |> List.concatMap Tuple.second
-        |> List.concatMap (\( session, groups ) -> List.map (\( first, _ ) -> ( first.source, session.project )) groups)
-
-
-{-| The cards the page draws, in page order.
--}
-shownCardsInOrder : Model -> List Card
-shownCardsInOrder model =
-    shownProjects model
-        |> List.concatMap Tuple.second
-        |> List.concatMap (Tuple.second >> List.concatMap Tuple.second)
-
-
-{-| The key of the source group that the card leads.
--}
-groupKeyOf : Model -> Card -> String
-groupKeyOf model first =
-    Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
-
-
-{-| Each slot under its key, with what is drawn for its name inside its own
-slots; Nothing for an empty slot.
--}
-inSlots : List Slots.Slot -> List ( String, List Slots.Slot -> a ) -> List ( String, Maybe a )
-inSlots slots drawn =
-    let
-        drawnAt : { key : String, name : String, live : Bool, inside : List Slots.Slot } -> Maybe a
-        drawnAt slot =
-            if slot.live then
-                drawn
-                    |> List.filter (\( name, _ ) -> name == slot.name)
-                    |> List.head
-                    |> Maybe.map (\( _, draw ) -> draw slot.inside)
-
-            else
-                Nothing
-    in
-    List.map (\(Slots.Slot slot) -> ( slot.key, drawnAt slot )) slots
-
-
-orEmptyNodes : List ( String, Maybe (Html Msg) ) -> List ( String, Html Msg )
-orEmptyNodes =
-    List.map (Tuple.mapSecond (Maybe.withDefault (text "")))
-
-
 viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg
 viewProject model ( project, entries ) slots =
     Piece.board
@@ -7421,13 +6858,6 @@ viewSession model session sources slots =
         }
 
 
-{-| What the session's stack calls it: its name, else its id.
--}
-headingOf : Session -> String
-headingOf session =
-    Maybe.withDefault session.session session.name
-
-
 {-| The heading of the session with that id; the id itself when the board does
 not hold it or the page shows it removed.
 -}
@@ -7487,13 +6917,6 @@ markOf model session =
 
             else
                 Nothing
-
-
-hasStack : Model -> String -> Bool
-hasStack model id =
-    shownProjects model
-        |> List.concatMap Tuple.second
-        |> List.any (\( session, _ ) -> session.session == id)
 
 
 removeOf : Model -> Session -> Piece.Remove Msg
@@ -7755,73 +7178,3 @@ shiftKey model box =
 shiftKeyFor : String -> { pressed : Bool, held : Bool } -> Controls.ShiftKey Msg
 shiftKeyFor box state =
     { pressed = state.pressed, held = state.held, onPress = ShiftPressed box, onRelease = ShiftReleased box }
-
-
-{-| Where the owner's attention is on a card, held to the shape the card had when
-a press not yet released began, where that differs.
--}
-placeOf : Model -> Card -> Piece.Place
-placeOf model card =
-    let
-        live : Piece.Place
-        live =
-            livePlaceOf model card
-    in
-    case Maybe.map .drawn (Maybe.andThen (Dict.get card.id) model.pressed) of
-        Just drawn ->
-            if drawn == Piece.drawnAs (answerOf (drawnCard model card)) live then
-                live
-
-            else
-                Piece.Held drawn live
-
-        Nothing ->
-            live
-
-
-{-| Where the owner's attention is on a card: typing in it, on it, the card to
-start with, or elsewhere.
--}
-livePlaceOf : Model -> Card -> Piece.Place
-livePlaceOf model card =
-    if model.typing == Just card.id then
-        Piece.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
-
-    else if model.focused == Just card.id then
-        Piece.Focused
-
-    else if model.focused == Nothing && startHere model == Just card.id then
-        Piece.StartHere
-
-    else
-        Piece.NoPlace
-
-
-{-| The card to start with: the first open card in the order the page draws them.
--}
-startHere : Model -> Maybe String
-startHere model =
-    shownCardsInOrder model
-        |> List.filter (\c -> (drawnCard model c).status == Open)
-        |> List.head
-        |> Maybe.map .id
-
-
-{-| How a card is answered: an answer equal to one of its options is picked,
-any other answer is typed.
--}
-answerOf : Card -> Piece.Answer
-answerOf card =
-    case card.status of
-        Later ->
-            Piece.Parked
-
-        Answered ->
-            if List.member card.answer card.options then
-                Piece.Picked card.answer
-
-            else
-                Piece.Typed card.answer
-
-        _ ->
-            Piece.Open

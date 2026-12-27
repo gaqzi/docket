@@ -12,6 +12,7 @@ import Main
 import Piece
 import RichText
 import Set
+import ShownThreads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -28,7 +29,7 @@ suite =
             (List.map
                 (\( name, c, want ) ->
                     test name <|
-                        \_ -> Main.answerOf c |> Expect.equal want
+                        \_ -> ShownThreads.answerOf c |> Expect.equal want
                 )
                 [ ( "an open card is open", card, Piece.Open )
                 , ( "a later card is parked", { card | status = Later }, Piece.Parked )

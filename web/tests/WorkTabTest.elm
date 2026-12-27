@@ -9,6 +9,7 @@ import IdleFixtures exposing (unitEnterEvent)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Scroll
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -296,7 +297,7 @@ suite =
         , test "a press on a bead's session jumps to that session's line under its project" <|
             \_ ->
                 Main.stackToScroll (Main.WorkSessionPressed "alpha" "S1")
-                    |> Expect.equal (Just ( "work-line/alpha/S1", Main.Jump ))
+                    |> Expect.equal (Just ( "work-line/alpha/S1", Scroll.Jump ))
         , test "clicking a project's header sends ProjectToggled with its name" <|
             \_ ->
                 closedWorkOf unit

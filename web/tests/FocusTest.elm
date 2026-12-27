@@ -8,6 +8,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece
+import ShownThreads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -59,7 +60,7 @@ suite =
                     (\{ name, msgs, cardId, want } ->
                         test name <|
                             \_ ->
-                                Main.placeOf (appliedTo msgs) (cardNamed cardId)
+                                ShownThreads.placeOf (appliedTo msgs) (cardNamed cardId)
                                     |> Expect.equal want
                     )
                     [ { name = "the focused card is focused", msgs = [ Main.CardFocused "c1" ], cardId = "c1", want = Piece.Focused }
@@ -322,7 +323,7 @@ placesOf ids m =
     m.board.sessions
         |> List.concatMap .cards
         |> List.filter (\c -> List.member c.id ids)
-        |> List.map (Main.placeOf m)
+        |> List.map (ShownThreads.placeOf m)
 
 
 scrollPendingOf : Main.Model -> Result Decode.Error Bool

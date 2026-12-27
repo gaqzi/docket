@@ -10,6 +10,7 @@ import Board exposing (Status(..))
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptySession)
 import Main
+import Scroll
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -157,7 +158,7 @@ following =
         , test "jumps to the successor's stack" <|
             \_ ->
                 Main.stackToScroll (Main.SuccessorPressed "s2")
-                    |> Expect.equal (Just ( "stack-s2", Main.Jump ))
+                    |> Expect.equal (Just ( "stack-s2", Scroll.Jump ))
         , test "leaves the owner in the field of c1 and posts nothing" <|
             \_ ->
                 let

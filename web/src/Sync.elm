@@ -1,4 +1,4 @@
-module Sync exposing (Mark, MessageState(..), Queue, Removal, SessionMessage, add, boardShown, closeAsked, closeUnsent, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, newNames, notifying, placeRefusals, progress, refusals, removals, renameUnsent, reply, restored, retryWait, sending, sentence, switching, tick, toSend, undo, unreadEntries, unsettled, withNewNames, writes)
+module Sync exposing (Mark, MessageState(..), Queue, Removal, SessionMessage, add, boardShown, closeAsked, closeUnsent, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, notifying, placeRefusals, progress, refusals, removals, renameUnsent, reply, restored, retryWait, sending, sentence, switching, tick, toSend, undo, unreadEntries, unsettled, unshown, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -346,48 +346,6 @@ closeAsked session queue =
 closeUnsent : String -> Queue -> Bool
 closeUnsent session queue =
     List.any (\c -> c.action == Close session) (pending queue)
-
-
-{-| By session, the last name the owner gave it that the board does not show
-yet.
--}
-newNames : Queue -> Dict String String
-newNames queue =
-    unshown queue
-        |> List.filterMap
-            (\c ->
-                case c.action of
-                    Rename renamed ->
-                        Just ( renamed.session, renamed.name )
-
-                    _ ->
-                        Nothing
-            )
-        |> Dict.fromList
-
-
-{-| The board with its sessions called what newNames gives them.
--}
-withNewNames : Queue -> Board -> Board
-withNewNames queue board =
-    let
-        names : Dict String String
-        names =
-            newNames queue
-
-        nameOf : String -> String -> String
-        nameOf session before =
-            Maybe.withDefault before (Dict.get session names)
-    in
-    if Dict.isEmpty names then
-        board
-
-    else
-        { board
-            | running = List.map (\r -> { r | name = nameOf r.session r.name }) board.running
-            , sessions = List.map (\s -> { s | name = Maybe.map Just (Dict.get s.session names) |> Maybe.withDefault s.name }) board.sessions
-            , units = List.map (\u -> { u | sessionName = nameOf (Board.lineId board.running u.session) u.sessionName }) board.units
-        }
 
 
 {-| Whether a Rename of the session is one docket has not taken.

@@ -1,4 +1,4 @@
-module Slots exposing (Seen(..), Slot(..), forget, update)
+module Slots exposing (Seen(..), Slot(..), forget, inSlots, orEmptyNodes, update)
 
 {-| The slots the page has drawn things in, in drawing order: lanes, their
 stacks, their source groups and their cards. The slot of a thing that left
@@ -12,6 +12,8 @@ A new name goes last here and in `Layout`, so `Layout` must not give a new group
 a key that it had in use, as its slot would be taken over where it stands.
 
 -}
+
+import Html exposing (Html, text)
 
 
 {-| A thing the page shows now, by its name, with what it shows inside it.
@@ -100,3 +102,28 @@ liveName (Slot slot) =
 
     else
         Nothing
+
+
+{-| Each slot under its key, with what is drawn for its name inside its own
+slots; Nothing for an empty slot.
+-}
+inSlots : List Slot -> List ( String, List Slot -> a ) -> List ( String, Maybe a )
+inSlots slots drawn =
+    let
+        drawnAt : { key : String, name : String, live : Bool, inside : List Slot } -> Maybe a
+        drawnAt slot =
+            if slot.live then
+                drawn
+                    |> List.filter (\( name, _ ) -> name == slot.name)
+                    |> List.head
+                    |> Maybe.map (\( _, draw ) -> draw slot.inside)
+
+            else
+                Nothing
+    in
+    List.map (\(Slot slot) -> ( slot.key, drawnAt slot )) slots
+
+
+orEmptyNodes : List ( String, Maybe (Html msg) ) -> List ( String, Html msg )
+orEmptyNodes =
+    List.map (Tuple.mapSecond (Maybe.withDefault (text "")))

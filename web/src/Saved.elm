@@ -1,4 +1,4 @@
-module Saved exposing (encodeFoldedProjects, foldedProjectsDecoder)
+module Saved exposing (encodeFoldedProjects, encodeMaybe, foldedProjectsDecoder)
 
 {-| How the page's saved state holds what more than one of its parts keeps.
 -}
@@ -25,3 +25,8 @@ encodeFoldedProjects field folded =
 foldedProjectsDecoder : String -> Decoder (Set String)
 foldedProjectsDecoder field =
     Decode.oneOf [ Decode.field field (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]
+
+
+encodeMaybe : Maybe String -> Encode.Value
+encodeMaybe =
+    Maybe.map Encode.string >> Maybe.withDefault Encode.null

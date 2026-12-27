@@ -9,6 +9,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText
+import Scroll
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -68,31 +69,31 @@ suite =
         , describe "scrollTarget"
             [ test "an element below the viewport aligns its bottom edge" <|
                 \_ ->
-                    Main.scrollTarget { y = 0, height = 100 } { y = 150, height = 50 }
+                    Scroll.scrollTarget { y = 0, height = 100 } { y = 150, height = 50 }
                         |> Expect.equal (Just 100)
             , test "an element above the viewport aligns its top edge" <|
                 \_ ->
-                    Main.scrollTarget { y = 200, height = 100 } { y = 50, height = 50 }
+                    Scroll.scrollTarget { y = 200, height = 100 } { y = 50, height = 50 }
                         |> Expect.equal (Just 50)
             , test "an element above the viewport never scrolls past the top" <|
                 \_ ->
-                    Main.scrollTarget { y = 200, height = 100 } { y = -20, height = 50 }
+                    Scroll.scrollTarget { y = 200, height = 100 } { y = -20, height = 50 }
                         |> Expect.equal (Just 0)
             , test "an element taller than the viewport, not at its top, aligns its top edge" <|
                 \_ ->
-                    Main.scrollTarget { y = 0, height = 100 } { y = 150, height = 300 }
+                    Scroll.scrollTarget { y = 0, height = 100 } { y = 150, height = 300 }
                         |> Expect.equal (Just 150)
             , test "an element taller than the viewport, already at its top, does not scroll" <|
                 \_ ->
-                    Main.scrollTarget { y = 150, height = 100 } { y = 150, height = 300 }
+                    Scroll.scrollTarget { y = 150, height = 100 } { y = 150, height = 300 }
                         |> Expect.equal Nothing
             , test "an element whose bottom overflows by a fraction scrolls up to the next whole pixel" <|
                 \_ ->
-                    Main.scrollTarget { y = 0, height = 100 } { y = 60.25, height = 50 }
+                    Scroll.scrollTarget { y = 0, height = 100 } { y = 60.25, height = 50 }
                         |> Expect.equal (Just 11)
             , test "an element inside the viewport does not scroll" <|
                 \_ ->
-                    Main.scrollTarget { y = 100, height = 100 } { y = 120, height = 50 }
+                    Scroll.scrollTarget { y = 100, height = 100 } { y = 120, height = 50 }
                         |> Expect.equal Nothing
             ]
         , describe "with nothing focused either key gives the Start here card"
@@ -803,7 +804,7 @@ suite =
                 (\c ->
                     test c.name <|
                         \_ ->
-                            Main.openedScrollTarget { y = 1000, height = 600 } (spanning c.card) (List.map spanning c.sections)
+                            Scroll.openedScrollTarget { y = 1000, height = 600 } (spanning c.card) (List.map spanning c.sections)
                                 |> Expect.equal c.want
                 )
                 [ { name = "the card fits and its end is out of view, so its end is brought in"

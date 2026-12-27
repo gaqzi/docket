@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText
+import Scroll
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -303,11 +304,11 @@ arriving =
         , describe "inContentY"
             [ test "it subtracts the container's top and border and adds what is scrolled" <|
                 \_ ->
-                    Main.inContentY { containerY = 72, border = 1, elementY = 300, scrolled = 40 }
+                    Scroll.inContentY { containerY = 72, border = 1, elementY = 300, scrolled = 40 }
                         |> Expect.within (Expect.Absolute 0.001) 267
             , test "with no border it is the plain offset" <|
                 \_ ->
-                    Main.inContentY { containerY = 72, border = 0, elementY = 300, scrolled = 40 }
+                    Scroll.inContentY { containerY = 72, border = 0, elementY = 300, scrolled = 40 }
                         |> Expect.within (Expect.Absolute 0.001) 268
             ]
         , test "the arrival of a file asked with no line scrolls nowhere" <|

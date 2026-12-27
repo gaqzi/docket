@@ -4,7 +4,8 @@ import Board exposing (Status(..))
 import Expect
 import Fixtures
 import Json.Decode as Decode
-import Main exposing (Motion(..))
+import Main
+import Scroll exposing (Motion(..))
 import Test exposing (Test, describe, test)
 import TestPage exposing (apply)
 

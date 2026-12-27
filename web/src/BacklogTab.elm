@@ -732,7 +732,7 @@ selectionButton config =
                 ( "Start work on selected", [] )
 
             else
-                -- Main scrolls beads clear of the line by this id.
+                -- Scroll.elm scrolls beads clear of the line by this id.
                 ( "Start work on selected (" ++ String.fromInt config.count ++ ")", [ id "selection-bar" ] )
     in
     div (class "selection-bar" :: kept)

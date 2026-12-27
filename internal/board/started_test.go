@@ -31,14 +31,20 @@ func TestState_the_next_ids_go_on_from_those_of_a_started_line(t *testing.T) {
 		{"what is added after it counts on",
 			[]log.Line{startedAt41(lastIDs), posted(42, "s1", "story-1", `[`+ask("c13", "Which port?")+`]`), answered(43, "c13", "8080"), sent(44, "s1", "b6"), reportFiled(45, "r4")},
 			[]string{"c14", "c15", "b7", "r5"}},
+		{"a batch was sent and claimed",
+			[]log.Line{posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), answered(2, "c1", "8080"), sent(3, "s1", "b1"), claimed(4, "s1", "b1")},
+			[]string{"c2", "c3", "b2", "r1"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, c.lines...)
 
 			got := append(s.NextCardIDs(2), s.NextBatchID(), s.NextReportID())
+			restarted := begun(t, texts(t, s), c.lines)
+			again := append(restarted.NextCardIDs(2), restarted.NextBatchID(), restarted.NextReportID())
 
 			require.Equal(t, c.want, got, "expected the next two card ids, the batch id and the report id")
+			require.Equal(t, c.want, again, "expected the same ids after a restart")
 		})
 	}
 }

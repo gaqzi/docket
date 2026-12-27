@@ -72,6 +72,11 @@ func cardJSON(id, source, question, status, answer string) string {
 		`"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],"status":"` + status + `","answer":"` + answer + `"}`
 }
 
+// ofKind is the card of cardJSON with the kind.
+func ofKind(kind, card string) string {
+	return strings.Replace(card, `"kind":""`, `"kind":"`+kind+`"`, 1)
+}
+
 func sessionJSON(seq int, cards ...string) string {
 	return `{"seq":` + strconv.Itoa(seq) + `,"sessions":[{"session":"s1","project":"/work/shop","cards":[` + strings.Join(cards, ",") + `]}]}`
 }
@@ -110,12 +115,29 @@ func TestState_ChangedSince_shows_a_card_in_full_and_follows_its_status(t *testi
 			sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "later", ""))},
 		{"a sent card is sent and keeps its answer", []log.Line{post, answered(2, "c1", "8080"), sent(3, "s1", "b1")},
 			sessionJSON(3, cardJSON("c1", "story-1", "Which port?", "sent", "8080"))},
+		{"each card of a call of the kind format shows its kind as written", []log.Line{line(1, "s1", "asks.posted",
+			`{"format":"kind","kind":"Spike","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+ask("c1", "Which port?")+`,`+ask("c2", "Which host?")+`]}`)},
+			sessionJSON(1, ofKind("Spike", cardJSON("c1", "story-1", "Which port?", "open", "")), ofKind("Spike", cardJSON("c2", "story-1", "Which host?", "open", "")))},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			requireView(t, c.want, apply(t, c.lines...), c.name)
 		})
 	}
+}
+
+func TestState_Apply_of_a_log_of_asks_from_before_and_after_kinds_gives_a_kind_to_the_newer_card_only(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "q1")+`,`+ask("c2", "q2")+`]`),
+		askPosted(2, "c3", `"format":"kind","kind":"bug"`, ""),
+	)
+
+	cards := s.ChangedSince(0).Sessions[0].Cards
+
+	require.Len(t, cards, 3, "expected the three cards")
+	require.Equal(t, [][2]string{{"c1", ""}, {"c2", ""}, {"c3", "bug"}},
+		[][2]string{{cards[0].ID, cards[0].Kind}, {cards[1].ID, cards[1].Kind}, {cards[2].ID, cards[2].Kind}},
+		"expected no kind on the older cards and bug on the new one")
 }
 
 func TestState_ChangedSince_shows_a_detail_s_option_and_omits_it_from_a_detail_without_one(t *testing.T) {
@@ -128,7 +150,12 @@ func TestState_ChangedSince_shows_a_detail_s_option_and_omits_it_from_a_detail_w
 		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
 		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],"status":"open","answer":""}]}]}`
 
-	requireView(t, want, apply(t, posted(1, "s1", "story-1", asks)), "a detail's option shown only on the detail that has one")
+	lines := []log.Line{posted(1, "s1", "story-1", asks)}
+
+	s := apply(t, lines...)
+
+	requireView(t, want, s, "a detail's option shown only on the detail that has one")
+	requireView(t, want, begun(t, texts(t, s), lines), "the same after a restart")
 }
 
 func TestState_Apply_reads_the_blocks_of_a_log_line_written_before_the_rename_as_briefing(t *testing.T) {
@@ -284,18 +311,39 @@ func TestState_NextBatch_is_per_session_and_a_claimed_batch_is_gone(t *testing.T
 		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
 		posted(2, "s2", "story-9", `[`+ask("c2", "Which host?")+`]`),
 		answered(3, "c1", "8080"),
-		answered(4, "c2", "local"),
+		answered(4, "c2", "9090"),
 		sent(5, "s1", "b1"),
 		sent(6, "s2", "b2"),
-		claimed(7, "s2", "b2"),
 	)
 
-	_, s2ok := s.NextBatch("s2")
+	s2, s2ok := s.NextBatch("s2")
+	require.NoError(t, s.Apply(claimed(7, "s2", "b2")), "expected the claim of b2 to apply")
+	_, s2again := s.NextBatch("s2")
 	s1, s1ok := s.NextBatch("s1")
 
-	require.False(t, s2ok, "expected no batch for s2 once b2 is claimed")
+	require.True(t, s2ok, "expected a batch for s2 before its claim")
+	require.Equal(t, board.Batch{ID: "b2", Text: "c2: b\n"}, s2, "expected s2 to be given its own answer only")
+	require.False(t, s2again, "expected no batch for s2 once b2 is claimed")
 	require.True(t, s1ok, "expected s1 still to hold b1")
-	require.Equal(t, "b1", s1.ID, "expected s1 still to hold b1")
+	require.Equal(t, board.Batch{ID: "b1", Text: "c1: a\n"}, s1, "expected s1 still to hold its own answer only")
+}
+
+func TestState_Apply_a_send_leaves_another_session_s_answered_card_answered_and_gives_it_no_batch(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
+		posted(2, "s3", "story-4", `[`+ask("c2", "Which host?")+`]`),
+		answered(3, "c1", "8080"),
+		answered(4, "c2", "9090"),
+		sent(5, "s1", "b1"),
+	)
+
+	_, ok := s.NextBatch("s3")
+
+	require.False(t, ok, "expected no batch for s3, which was never sent")
+	want := `{"seq":5,"sessions":[` +
+		`{"session":"s1","project":"/work/shop","cards":[` + cardJSON("c1", "story-1", "Which port?", "sent", "8080") + `]},` +
+		`{"session":"s3","project":"/work/shop","cards":[` + cardJSON("c2", "story-4", "Which host?", "answered", "9090") + `]}]}`
+	requireView(t, want, s, "s1's card sent and s3's card still answered")
 }
 
 func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
@@ -308,33 +356,84 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		line(5, "s1", board.ActionLandTyped, `{}`),
 		posted(6, "s1", "story-1", `[`+ask("c2", "Which host?")+`]`),
 	}
-	cases := []struct {
-		name  string
-		prior []log.Line
-		line  log.Line
-	}{
-		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`)},
-		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", board.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`)},
-		{"data of the wrong shape", nil, line(4, "s1", "card.answered", `[1]`)},
-		{"answer for an unknown card", nil, answered(4, "c9", "8080")},
-		{"later for an unknown card", nil, later(4, "c9")},
-		{"later with data of the wrong shape", nil, line(4, "s1", "card.later", `[1]`)},
-		{"later for a card already sent", sentCard, later(4, "c1")},
-		{"answer for a card already sent", sentCard, answered(4, "c1", "9090")},
-		{"batch for an unknown session", nil, sent(4, "s9", "b1")},
-		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2")},
-		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", board.ActionHandOffComplete, `{"handoff":"carry on"}`)},
+	const follows = `,"follows":"c1"`
+	// lacking is a line that lacks what its format says.
+	lacking := func(name, fields, extra, format, missing string) refusedLine {
+		return refusedLine{name, nil, askPosted(2, "c4", fields, extra), board.Invalid,
+			`data of asks.posted has the format "` + format + `" and no ` + missing}
+	}
+	cases := []refusedLine{
+		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`), board.Invalid, `unknown action "card.exploded"`},
+		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", board.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`),
+			board.Invalid, `data of report.reviewed has an unknown format "later"`},
+		{"data of the wrong shape", nil, line(4, "s1", "card.answered", `[1]`),
+			board.Invalid, wrongShape(t, "card.answered")},
+		{"answer for an unknown card", nil, answered(4, "c9", "8080"), board.NotFound, "unknown thread c9"},
+		{"later for an unknown card", nil, later(4, "c9"), board.NotFound, "unknown thread c9"},
+		{"later with data of the wrong shape", nil, line(4, "s1", "card.later", `[1]`),
+			board.Invalid, wrongShape(t, "card.later")},
+		{"later for a card already sent", sentCard, later(4, "c1"), board.Conflict, "thread c1 already sent"},
+		{"answer for a card already sent", sentCard, answered(4, "c1", "9090"), board.Conflict, "thread c1 already sent"},
+		{"batch for an unknown session", nil, sent(4, "s9", "b1"), board.NotFound, "unknown session s9"},
+		{"a send with nothing ever answered", nil, sent(4, "s1", "b1"), board.Conflict, "nothing to send"},
+		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2"), board.Conflict, "nothing to send"},
+		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", board.ActionHandOffComplete, `{"handoff":"carry on"}`),
+			board.Conflict, "session s1 posted thread c2 since its land"},
+		{"asks of a format of a later docket", nil, askPosted(2, "c3", `"format":"kind-v9","kind":"bug"`, ""),
+			board.Invalid, `unknown asks.posted format "kind-v9"`},
+		{"asks of a null format", nil, askPosted(2, "c3", `"format":null,"kind":"bug"`, ""),
+			board.Invalid, "unknown asks.posted format null"},
+		{"asks of the format of a page's change", nil, askPosted(2, "c3", `"format":"change","kind":"bug"`, ""),
+			board.Invalid, `unknown asks.posted format "change"`},
+		lacking("the kind format with no kind", `"format":"kind"`, "", "kind", "kind"),
+		lacking("the kind-change format with no kind", `"format":"kind-change","change":"k1"`, "", "kind-change", "kind"),
+		lacking("the kind-change format with no change", `"format":"kind-change","kind":"bug"`, "", "kind-change", "change"),
+		lacking("the kind-follows format with no kind", `"format":"kind-follows"`, follows, "kind-follows", "kind"),
+		lacking("the kind-change-follows format with no kind", `"format":"kind-change-follows","change":"k1"`, follows, "kind-change-follows", "kind"),
+		lacking("the kind-change-follows format with no change", `"format":"kind-change-follows","kind":"bug"`, follows, "kind-change-follows", "change"),
+		lacking("the kind-follows format with no ask that follows", `"format":"kind-follows","kind":"bug"`, "", "kind-follows", "follows"),
+		lacking("the kind-change-follows format with no ask that follows", `"format":"kind-change-follows","kind":"bug","change":"k1"`, "", "kind-change-follows", "follows"),
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, append([]log.Line{post}, c.prior...)...)
+			before := s.ChangedSince(0)
 
-			err := s.Apply(c.line)
+			checked := s.Check(c.line)
+			applied := s.Apply(c.line)
 
-			require.Error(t, err, "expected Apply to refuse %s", c.name)
-			require.NotEmpty(t, strings.TrimSpace(err.Error()), "expected Apply to refuse %s with a text", c.name)
+			want := &board.RefusalError{Kind: c.kind, Text: c.text}
+			require.Equal(t, want, checked, "expected Check's refusal of %s", c.name)
+			require.Equal(t, want, applied, "expected Apply's refusal of %s", c.name)
+			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 		})
 	}
+}
+
+// wrongShape is the refusal text for data of the action that is `[1]`, with the
+// error in the words of the toolchain's JSON package.
+func wrongShape(t *testing.T, action string) string {
+	t.Helper()
+	var keys map[string]json.RawMessage
+	err := json.Unmarshal([]byte(`[1]`), &keys)
+	require.Error(t, err, "expected a list not to decode into an object")
+	return "data of " + action + " is not valid: " + err.Error()
+}
+
+// refusedLine is a line the board refuses after the prior ones.
+type refusedLine struct {
+	name  string
+	prior []log.Line
+	line  log.Line
+	kind  board.Kind
+	text  string
+}
+
+// askPosted is an asks.posted line of one card: fields are the members of its
+// data that say its format and kind, extra more members of its ask.
+func askPosted(seq int, card, fields, extra string) log.Line {
+	return line(seq, "s1", board.ActionPosted, `{`+fields+`,"project":"/work/shop","source":"story-1","briefing":"b","asks":[`+
+		`{"id":"`+card+`","question":"q","options":["8080","9090"],"recommendation":"r","why":"w","details":[]`+extra+`}]}`)
 }
 
 func reportFiled(seq int, id string) log.Line {
@@ -473,6 +572,10 @@ func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_
 			sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"a bead's priority set after a pick leaves the pick to be undone", []log.Line{two, answered(2, "c1", "8080"), prioritized(3), undone(4, "c1")},
 			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"an undo under another page id than the pick reopens the card", []log.Line{two,
+			line(2, "picking-page", board.ActionAnswered, `{"card":"c1","answer":"8080"}`),
+			line(3, "reloaded-page", board.ActionUndone, `{"card":"c1"}`),
+		}, sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"undoing a typed answer reopens the card", []log.Line{two, answered(2, "c1", "Ledger"), undone(3, "c1")},
 			sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"across two sources of one session the latest change is undone", []log.Line{
@@ -537,18 +640,69 @@ func TestState_Apply_a_refused_undo_leaves_the_last_pick_undoable(t *testing.T) 
 	requireView(t, sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 undone and c1 still answered")
 }
 
+func TestState_LastChange_names_the_card_an_undo_would_take_back(t *testing.T) {
+	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
+	cases := []struct {
+		name  string
+		lines []log.Line
+		card  string
+		ok    bool
+	}{
+		{"a card set aside", []log.Line{two, later(2, "c1")}, "c1", true},
+		{"the newest pick, made under another page", []log.Line{two, answered(2, "c1", "8080"),
+			line(3, "p2", board.ActionAnswered, `{"card":"c2","answer":"8080"}`)}, "c2", true},
+		{"a pick taken back", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")}, "", false},
+		{"a pick that was sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1")}, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, c.lines...)
+
+			card, ok := s.LastChange()
+
+			require.Equal(t, []any{c.card, c.ok}, []any{card, ok}, "expected the card an undo would take back")
+		})
+	}
+}
+
+func TestState_Apply_an_undo_after_a_restart_takes_back_the_last_pick_of_a_card_answered_twice(t *testing.T) {
+	lines := []log.Line{
+		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
+		answered(2, "c1", "8080"),
+		answered(3, "c1", "9090"),
+	}
+	s := begun(t, texts(t, apply(t, lines...)), lines)
+	before, beforeOK := s.LastChange()
+
+	require.NoError(t, s.Apply(undone(4, "c1")), "expected the undo to apply after the restart")
+
+	left, leftOK := s.LastChange()
+	require.Equal(t, []any{"c1", true}, []any{before, beforeOK}, "expected an undo after the restart to name c1")
+	requireView(t, sessionJSON(4, cardJSON("c1", "story-1", "Which port?", "answered", "8080")), s, "c1 back to its first answer")
+	require.Equal(t, []any{"c1", true}, []any{left, leftOK}, "expected the first pick of c1 still to be undone")
+}
+
 func TestState_Apply_a_send_drops_only_the_undo_entries_of_the_cards_it_sent(t *testing.T) {
 	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
 	s := apply(t, two, answered(2, "c1", "8080"), later(3, "c2"), sent(4, "s1", "b1"))
 
+	before, beforeOK := s.LastChange()
+
 	require.NoError(t, s.Apply(undone(5, "c2")), "expected undoing the park of c2 to apply after the send")
+	left, leftOK := s.LastChange()
+	require.Equal(t, []any{"c2", true}, []any{before, beforeOK}, "expected an undo after the send to name c2")
+	require.Equal(t, []any{"", false}, []any{left, leftOK}, "expected nothing left to undo")
 	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still sent")
 
-	err := s.Apply(undone(6, "c1"))
+	view := s.ChangedSince(0)
 
-	var got *board.RefusalError
-	require.ErrorAs(t, err, &got, "expected a RefusalError for undoing the sent c1")
-	require.Equal(t, board.Conflict, got.Kind, "expected the refusal kind of undoing the sent card")
+	checked := s.Check(undone(6, "c1"))
+	applied := s.Apply(undone(6, "c1"))
+
+	wantRefusal := &board.RefusalError{Kind: board.Conflict, Text: "nothing to undo"}
+	require.Equal(t, wantRefusal, checked, "expected Check's refusal of undoing the sent c1")
+	require.Equal(t, wantRefusal, applied, "expected Apply's refusal of undoing the sent c1")
+	require.Equal(t, view, s.ChangedSince(0), "expected the board unchanged by the refusal")
 }
 
 func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing.T) {
@@ -560,16 +714,26 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 		sent(5, "s1", "b1"),
 	)
 
+	before, beforeOK := s.LastChange()
+
 	require.NoError(t, s.Apply(undone(6, "c2")), "expected undoing the pick of c2 in s2 to apply after s1 was sent")
+	left, leftOK := s.LastChange()
+	require.Equal(t, []any{"c2", true}, []any{before, beforeOK}, "expected an undo after the send to name c2")
+	require.Equal(t, []any{"", false}, []any{left, leftOK}, "expected nothing left to undo")
 
 	want := `{"seq":6,"sessions":[` +
 		`{"session":"s1","project":"/work/shop","cards":[` + cardJSON("c1", "story-1", "Q1", "sent", "8080") + `]},` +
 		`{"session":"s2","project":"/work/shop","cards":[` + cardJSON("c2", "story-2", "Q2", "open", "") + `]}]}`
 	requireView(t, want, s, "c2 back to open in s2 and c1 still sent in s1")
-	err := s.Apply(undone(7, "c1"))
-	var got *board.RefusalError
-	require.ErrorAs(t, err, &got, "expected a RefusalError for undoing the sent c1")
-	require.Equal(t, board.Conflict, got.Kind, "expected the refusal kind of undoing the sent card")
+	view := s.ChangedSince(0)
+
+	checked := s.Check(undone(7, "c1"))
+	applied := s.Apply(undone(7, "c1"))
+
+	wantRefusal := &board.RefusalError{Kind: board.Conflict, Text: "nothing to undo"}
+	require.Equal(t, wantRefusal, checked, "expected Check's refusal of undoing the sent c1")
+	require.Equal(t, wantRefusal, applied, "expected Apply's refusal of undoing the sent c1")
+	require.Equal(t, view, s.ChangedSince(0), "expected the board unchanged by the refusal")
 }
 
 func withdrawn(seq int, session, cards string) log.Line {

@@ -30,3 +30,8 @@ commit changes. Run the full `script/test` once before the work lands on
 main. When the work changes Go code, also run
 `nix develop --command go tool bs-guards-go ci ./...` once then, after
 `script/test` and never beside it.
+
+## LANDING
+
+After landing on main, always run `git push` and `bd dolt push`, without
+asking.

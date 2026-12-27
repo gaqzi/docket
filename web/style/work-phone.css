@@ -1,10 +1,6 @@
 /* 600px is a phone. The answer field is reordered first because park comes
    before it in the DOM, so wrapping alone would leave park above it. */
 @media (max-width: 600px) {
-  [data-piece="backlog-project"] [data-below] {
-    padding-left: 16px;
-  }
-
   .report-box,
   .start-box,
   .unsent-reports,

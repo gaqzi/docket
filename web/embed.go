@@ -30,7 +30,7 @@ var Style = joinStyle()
 //go:embed style/remove.css
 //go:embed style/last-messages.css
 //go:embed style/work.css
-//go:embed style/backlog-bar.css
+//go:embed style/backlog.css
 //go:embed style/start.css
 //go:embed style/report.css
 //go:embed style/guide-bar.css
@@ -42,7 +42,6 @@ var Style = joinStyle()
 //go:embed style/bead-title.css
 //go:embed style/keys-guide.css
 //go:embed style/panels-file.css
-//go:embed style/backlog.css
 //go:embed style/work-phone.css
 //go:embed style/feed.css
 //go:embed style/code.css
@@ -62,7 +61,7 @@ var StyleNames = []string{
 	"remove.css",
 	"last-messages.css",
 	"work.css",
-	"backlog-bar.css",
+	"backlog.css",
 	"start.css",
 	"report.css",
 	"guide-bar.css",
@@ -74,7 +73,6 @@ var StyleNames = []string{
 	"bead-title.css",
 	"keys-guide.css",
 	"panels-file.css",
-	"backlog.css",
 	"work-phone.css",
 	"feed.css",
 	"code.css",

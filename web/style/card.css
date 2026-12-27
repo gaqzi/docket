@@ -161,10 +161,7 @@
 
 .card button,
 .card input,
-.card textarea,
-.report-box [data-part="file"],
-.report-box [data-part="cancel"],
-.unsent-reports button {
+.card textarea {
   font: inherit;
   font-size: 14px;
   color: inherit;

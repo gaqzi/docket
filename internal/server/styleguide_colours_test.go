@@ -16,7 +16,8 @@ type cssUse struct{ selector, property string }
 
 // allowedTransparent is every deliberate transparent in the stylesheet, one entry a use; a new one is a choice made here.
 var allowedTransparent = []cssUse{
-	{`.card button, .card input, .card textarea, .report-box [data-part="file"], .report-box [data-part="cancel"], .unsent-reports button`, "background"},
+	{`.card button, .card input, .card textarea`, "background"},
+	{`.report-box [data-part="file"], .report-box [data-part="cancel"], .unsent-reports button`, "background"},
 	{`.send button[disabled]`, "background"},
 	{`.spinner`, "border-right-color"},
 	{`[data-piece="tabs"] a`, "border-bottom"},

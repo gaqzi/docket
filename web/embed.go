@@ -32,14 +32,11 @@ var Style = joinStyle()
 //go:embed style/work.css
 //go:embed style/backlog.css
 //go:embed style/panels.css
+//go:embed style/report.css
 //go:embed style/start.css
 //go:embed style/keys.css
-//go:embed style/report.css
-//go:embed style/guide-bar.css
-//go:embed style/report-list.css
 //go:embed style/lost-thread.css
 //go:embed style/bead-title.css
-//go:embed style/work-phone.css
 //go:embed style/feed.css
 //go:embed style/code.css
 var styleFiles embed.FS
@@ -60,14 +57,11 @@ var StyleNames = []string{
 	"work.css",
 	"backlog.css",
 	"panels.css",
+	"report.css",
 	"start.css",
 	"keys.css",
-	"report.css",
-	"guide-bar.css",
-	"report-list.css",
 	"lost-thread.css",
 	"bead-title.css",
-	"work-phone.css",
 	"feed.css",
 	"code.css",
 }

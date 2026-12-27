@@ -131,6 +131,13 @@ func (b *prefixBook) lookUp(ctx context.Context, project, failureSuffix string) 
 	}
 	// Released once the result is recorded.
 	defer func() { <-b.lookups }()
+	// Joined once the turn is got: a lookup whose turn Close freed starts no bd.
+	ctx, done, ok := b.work.join(ctx)
+	if !ok {
+		b.endLookup(project)
+		return
+	}
+	defer done()
 	run, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 	args := []string{"config", "get", "issue_prefix"}

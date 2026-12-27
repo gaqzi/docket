@@ -1246,7 +1246,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False }
+            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [] }
             , backlog = Nothing
             , layout = Layout.empty
             , slots = []
@@ -4025,7 +4025,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && not (tagsDiffer model.boardTag tag) then
                 noteHeldRefusals { held | boardTag = tag }
 
             else
@@ -8016,6 +8016,28 @@ workLinks model session =
     }
 
 
+{-| Since when the session's run has been flagged idle after its nudge; Nothing
+for a session that is not idle or has no such run.
+-}
+stuckSince : List Board.Run -> Session -> Maybe Time.Posix
+stuckSince runs session =
+    if session.idleSince == Nothing then
+        Nothing
+
+    else
+        runs
+            |> List.filter (\run -> Just run.epic == session.scheduledFor)
+            |> List.filterMap .stuckAt
+            |> List.head
+
+
+{-| What the Work line says of a run stuck since that instant.
+-}
+stuckWords : Connection.State -> Time.Posix -> String
+stuckWords connection at =
+    "stuck: idle since " ++ Connection.timeSince connection at ++ " after a nudge"
+
+
 viewWorkSession : Model -> Board -> String -> WorkTree.SessionNode -> Html Msg
 viewWorkSession model board projectName node =
     let
@@ -8034,10 +8056,29 @@ viewWorkSession model board projectName node =
             node.idle
                 |> Maybe.andThen .idleSince
                 |> Maybe.map (\since -> "idle since " ++ Connection.timeSince model.connection since)
+
+        stuckStatus : Maybe String
+        stuckStatus =
+            held
+                |> Maybe.andThen (stuckSince board.schedulerRuns)
+                |> Maybe.map (stuckWords model.connection)
+
+        -- The flag stands in the place of "idle since", or after the status of
+        -- a line that does not say it.
+        ( status, draw ) =
+            case ( idleStatus, stuckStatus ) of
+                ( Just _, Just stuck ) ->
+                    ( stuck, Piece.identifiedWorkSession )
+
+                ( Nothing, Just stuck ) ->
+                    ( node.status, \elementId -> Piece.flaggedWorkSession elementId stuck )
+
+                _ ->
+                    ( Maybe.withDefault node.status idleStatus, Piece.identifiedWorkSession )
     in
-    Piece.identifiedWorkSession (workLineId projectName node.id)
+    draw (workLineId projectName node.id)
         { label = node.label
-        , status = Maybe.withDefault node.status idleStatus
+        , status = status
         , marked = node.idle /= Nothing || node.inTerminal
         , about = viewAbout model board node held
         , note = Maybe.andThen Board.landingNote held

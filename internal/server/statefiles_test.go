@@ -1001,7 +1001,7 @@ func TestServer_starts_silently_on_a_first_log_file_from_before_the_scheduler(t 
 	shown := e.visible()["scheduler"]
 
 	require.Empty(t, stderr, "expected nothing told")
-	require.Equal(t, map[string]any{"on": false}, shown, "expected the scheduler off")
+	require.Equal(t, map[string]any{"on": false, "runs": []any{}}, shown, "expected the scheduler off")
 }
 
 // A docket from before the scheduler wrote no scheduler.json, neither in
@@ -1042,7 +1042,7 @@ func TestServer_takes_a_copy_without_scheduler_json_as_whole_and_starts_a_new_lo
 			shown := got.visible()["scheduler"]
 			got.startNewFile()
 
-			require.Equal(t, map[string]any{"on": tt.on}, shown, "expected the scheduler as the log says")
+			require.Equal(t, map[string]any{"on": tt.on, "runs": []any{}}, shown, "expected the scheduler as the log says")
 			require.Contains(t, projectionOf(t, folder)["scheduler"], `"On":`+strconv.FormatBool(tt.on), "expected scheduler.json written")
 			require.Empty(t, stderr.String(), "expected nothing told")
 		})

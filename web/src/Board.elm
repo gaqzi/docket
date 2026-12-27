@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -16,6 +16,16 @@ type alias Board =
     , undo : Maybe String -- the card of the change an undo would take back
     , notifications : Maybe Notifications
     , schedulerOn : Bool
+    , schedulerRuns : List Run
+    }
+
+
+{-| A run of the scheduler: its bead and, when the run is flagged idle after its
+nudge, since when.
+-}
+type alias Run =
+    { epic : String
+    , stuckAt : Maybe Time.Posix
     }
 
 
@@ -303,7 +313,7 @@ type Status
 
 
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
-undo, notifications, scheduler switch, units and running sessions replace the
+undo, notifications, scheduler switch and runs, units and running sessions replace the
 board's. Its cards replace those with the same id where they stand; new cards go after their session's, and new sessions after the rest. A
 session in the reply also replaces the session's project and what is said of it,
 such as what it waits for. A session the
@@ -421,6 +431,140 @@ decoder =
                 , Decode.succeed False -- a board saved before the scheduler existed
                 ]
             )
+        |> Decode.map2 (|>) schedulerRunsDecoder
+
+
+{-| [] when the field is absent. Runs that are present but unreadable fail.
+-}
+schedulerRunsDecoder : Decoder (List Run)
+schedulerRunsDecoder =
+    Decode.maybe (Decode.at [ "scheduler", "runs" ] Decode.value)
+        |> Decode.andThen
+            (\present ->
+                case present of
+                    Nothing ->
+                        Decode.succeed []
+
+                    Just _ ->
+                        Decode.at [ "scheduler", "runs" ] (Decode.list runDecoder)
+            )
+
+
+runDecoder : Decoder Run
+runDecoder =
+    Decode.map2 Run
+        (Decode.field "epic" Decode.string)
+        stuckAtDecoder
+
+
+{-| The time of the run's flag when it is that of a run idle after its nudge.
+Nothing for no flag or a flag of another kind; a flag that is present but
+unreadable fails.
+-}
+stuckAtDecoder : Decoder (Maybe Time.Posix)
+stuckAtDecoder =
+    Decode.maybe (Decode.field "flag" Decode.value)
+        |> Decode.andThen
+            (\present ->
+                case present of
+                    Nothing ->
+                        Decode.succeed Nothing
+
+                    Just _ ->
+                        Decode.field "flag" flagDecoder
+            )
+
+
+flagDecoder : Decoder (Maybe Time.Posix)
+flagDecoder =
+    Decode.field "kind" Decode.string
+        |> Decode.andThen
+            (\kind ->
+                if kind == idleAfterNudge then
+                    Decode.map Just (Decode.field "at" flagTimeDecoder)
+
+                else
+                    Decode.succeed Nothing
+            )
+
+
+{-| The kind of the flag of a run that stays idle after its nudge.
+-}
+idleAfterNudge : String
+idleAfterNudge =
+    "idle after nudge"
+
+
+{-| When a run's flag says it was raised: docket's RFC 3339 text in UTC, or the
+epoch milliseconds that encodeRun writes. Any other text fails.
+-}
+flagTimeDecoder : Decoder Time.Posix
+flagTimeDecoder =
+    Decode.oneOf
+        [ Decode.map Time.millisToPosix Decode.int
+        , Decode.string
+            |> Decode.andThen
+                (\text ->
+                    case instant text of
+                        Just at ->
+                            Decode.succeed at
+
+                        Nothing ->
+                            Decode.fail ("not a time in UTC: " ++ text)
+                )
+        ]
+
+
+{-| The instant of an RFC 3339 text in UTC, exactly "YYYY-MM-DDTHH:MM:SSZ";
+Nothing for any other text.
+-}
+instant : String -> Maybe Time.Posix
+instant text =
+    let
+        number : Int -> Int -> Maybe Int
+        number from to =
+            String.toInt (String.slice from to text)
+
+        digitAsZero : Char -> Char
+        digitAsZero char =
+            if Char.isDigit char then
+                '0'
+
+            else
+                char
+    in
+    if String.map digitAsZero text /= "0000-00-00T00:00:00Z" then
+        Nothing
+
+    else
+        Maybe.map3
+            (\day hour ( minute, second ) ->
+                Time.millisToPosix ((((day * 24 + hour) * 60 + minute) * 60 + second) * 1000)
+            )
+            (Maybe.map3 daysSince1970 (number 0 4) (number 5 7) (number 8 10))
+            (number 11 13)
+            (Maybe.map2 Tuple.pair (number 14 16) (number 17 19))
+
+
+{-| The days from 1 January 1970 to that date of the Gregorian calendar, counted
+in years that start in March, so that a leap day ends its year.
+-}
+daysSince1970 : Int -> Int -> Int -> Int
+daysSince1970 year month day =
+    let
+        marchYear : Int
+        marchYear =
+            if month <= 2 then
+                year - 1
+
+            else
+                year
+
+        dayOfYear : Int
+        dayOfYear =
+            (153 * modBy 12 (month + 9) + 2) // 5 + day - 1
+    in
+    365 * marchYear + marchYear // 4 - marchYear // 100 + marchYear // 400 + dayOfYear - 719468
 
 
 notificationsDecoder : Decoder Notifications
@@ -731,11 +875,31 @@ encodeWith cardEncoder board =
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
             ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])
-            ++ (if board.schedulerOn then
-                    [ ( "scheduler", Encode.object [ ( "on", Encode.bool True ) ] ) ]
+            ++ (if board.schedulerOn || not (List.isEmpty board.schedulerRuns) then
+                    [ ( "scheduler"
+                      , Encode.object
+                            [ ( "on", Encode.bool board.schedulerOn )
+                            , ( "runs", Encode.list encodeRun board.schedulerRuns )
+                            ]
+                      )
+                    ]
 
                 else
                     []
+               )
+        )
+
+
+encodeRun : Run -> Encode.Value
+encodeRun run =
+    Encode.object
+        (( "epic", Encode.string run.epic )
+            :: (case run.stuckAt of
+                    Just at ->
+                        [ ( "flag", Encode.object [ ( "kind", Encode.string idleAfterNudge ), ( "at", Encode.int (Time.posixToMillis at) ) ] ) ]
+
+                    Nothing ->
+                        []
                )
         )
 

@@ -262,6 +262,15 @@ type server struct {
 	passes <-chan time.Time
 	// kick asks for a pass at once; it holds one, so that asking never waits.
 	kick chan struct{}
+	// idleFlags holds, by bead, since when each run flagged as idle after its
+	// nudge has stood so; guarded by mu.
+	idleFlags map[string]time.Time
+	// heldNudges holds, by token, the block a nudge was pasted into and not
+	// submitted in, which covers a scheduler.pasted line that could not be
+	// logged, and unloggedNudges each token typed into whose scheduler.nudged
+	// line could not be. Only the scheduler's loop touches them.
+	heldNudges     map[string]string
+	unloggedNudges map[string]bool
 	// goos is the operating system, which sets the mode of a scheduled session.
 	goos string
 	// maxRuns is how many runs the scheduler has unfinished at once.
@@ -388,6 +397,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		goos:         cmp.Or(set.goos, runtime.GOOS),
 		maxRuns:      cmp.Or(set.maxRuns, board.MaxRuns(runtime.NumCPU())),
 	}
+	s.heldNudges, s.unloggedNudges = map[string]string{}, map[string]bool{}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.unitsScanned.Store(set.sessionsDir == "")
@@ -615,6 +625,8 @@ func servePNG(image []byte) http.HandlerFunc {
 // schedulerReply is what GET /api/board says of the scheduler.
 type schedulerReply struct {
 	On bool `json:"on"`
+	// Runs is never nil in a board reply.
+	Runs []board.Run `json:"runs"`
 }
 
 // boardReply is the body of GET /api/board.
@@ -757,6 +769,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.LastChange()
 	body.Scheduler.On = s.board.SchedulerOn()
+	body.Scheduler.Runs = s.shownRuns()
 	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
@@ -1055,11 +1068,23 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, v)
 		return
 	}
+	var reports []string
+	// Deferred before mu is taken, so that a slow stderr cannot hold the lock.
+	defer func() {
+		for _, report := range reports {
+			errout.Printf(s.stderr, "%s", report)
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A resend returns here, so the owner is not notified again.
 	if s.answerResent(w, id) {
 		return
+	}
+	// A run's unit can be done before the next look; its status is logged first,
+	// so that the card counts as posted since.
+	if s.sessionsDir != "" && s.board.UnderWay(req.Session) {
+		reports = s.rescanUnits()
 	}
 	asks, err := s.numberedAsks(req.Session, req.Asks)
 	if err != nil {

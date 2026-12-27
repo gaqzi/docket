@@ -943,6 +943,7 @@ threaded =
             , units = []
             , notifications = Nothing
             , schedulerOn = False
+            , schedulerRuns = []
             , undo = Nothing
             , sessions = [ Fixtures.session [ { card | id = "c1" }, { card | id = "c2" } ] ]
             }

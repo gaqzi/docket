@@ -449,7 +449,7 @@ runningBoard running units sessions =
 
 boardOf : List Board.Unit -> List Board.Session -> Board.Board
 boardOf units sessions =
-    { notifications = Nothing, schedulerOn = False, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = units, sessions = sessions }
+    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = units, sessions = sessions }
 
 
 sessionWith : String -> List Board.Card -> Board.Session

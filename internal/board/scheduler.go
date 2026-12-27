@@ -20,6 +20,11 @@ const (
 	// ActionSchedulerLeft is docket having found that a run is long over, which
 	// takes it out of the state files.
 	ActionSchedulerLeft = "scheduler.left"
+	// ActionSchedulerPasted is docket having pasted the nudge of a run and not
+	// submitted it: it held Enter back, or rex refused it.
+	ActionSchedulerPasted = "scheduler.pasted"
+	// ActionSchedulerNudged is docket having nudged an idle run.
+	ActionSchedulerNudged = "scheduler.nudged"
 )
 
 const (
@@ -62,6 +67,41 @@ type SchedulerLeft struct {
 	Epic string `json:"epic"`
 }
 
+// SchedulerPasted is the data of a scheduler.pasted line: the bead of the run,
+// the block the text was pasted into and the text.
+type SchedulerPasted struct {
+	Epic  string `json:"epic"`
+	Block string `json:"block"`
+	Text  string `json:"text"`
+}
+
+// SchedulerNudged is the data of a scheduler.nudged line: the bead of the run
+// and the token of its last tab.
+type SchedulerNudged struct {
+	Epic  string `json:"epic"`
+	Token string `json:"token"`
+}
+
+// Run is a run of the scheduler as the board shows it. Token is that of its last
+// tab, and StartedAt is in UTC, to the second.
+type Run struct {
+	Epic      string    `json:"epic"`
+	Title     string    `json:"title"`
+	Project   string    `json:"project"`
+	Token     string    `json:"token"`
+	StartedAt time.Time `json:"startedAt"`
+	Standing  string    `json:"standing"`
+	Flag      *RunFlag  `json:"flag,omitempty"`
+}
+
+// RunFlag is what the owner's attention is called to on a run: its kind, since
+// when it stands and, for an ended run, why.
+type RunFlag struct {
+	Kind string    `json:"kind"`
+	At   time.Time `json:"at"`
+	Why  string    `json:"why,omitempty"`
+}
+
 // scheduler is what the scheduler has to remember.
 type scheduler struct {
 	// On is what the last scheduler.switched line says.
@@ -84,11 +124,10 @@ type run struct {
 	// Finished says that a status line after the start gave the run's unit the
 	// standing done or landed.
 	Finished bool
-	// The file has its whole shape, so that later stories add only the lines
-	// that set these: CardSinceDone says that a card was posted since the unit
-	// was done, Pasted and Block hold the text pasted with its Enter held back
-	// and the block it is in, and Nudged and Resumed say when docket last did
-	// so.
+	// CardSinceDone says that a card was posted since the unit was done, Pasted
+	// and Block hold the text pasted and not submitted and the block it is in,
+	// Nudged says when docket nudged the run and Resumed when it resumed it,
+	// which no line sets yet, and Ended and Why say when and why the run ended.
 	CardSinceDone bool
 	Pasted, Block string
 	Nudged        time.Time
@@ -170,11 +209,58 @@ func (s *State) UnfinishedRuns() []UnfinishedRun {
 	var runs []UnfinishedRun
 	for _, r := range s.scheduler.Runs {
 		if r.unfinished() {
-			runs = append(runs, UnfinishedRun{Epic: r.Epic, Window: r.Tabs[len(r.Tabs)-1].Window,
+			runs = append(runs, UnfinishedRun{Epic: r.Epic, Window: r.lastTab().Window,
 				Failed: r.Status.State == "failed", Why: r.Status.Why})
 		}
 	}
 	return runs
+}
+
+// Runs returns each run the scheduler holds, in the order they started, never
+// nil. Only an ended run has a Flag.
+func (s *State) Runs() []Run {
+	runs := []Run{}
+	for _, r := range s.scheduler.Runs {
+		runs = append(runs, r.shown())
+	}
+	return runs
+}
+
+// shown is the run as the board shows it.
+func (r run) shown() Run {
+	shown := Run{Epic: r.Epic, Title: r.Title, Project: r.Project, Token: r.lastTab().Token,
+		StartedAt: toSecond(r.StartedAt), Standing: r.standing()}
+	if !r.Ended.IsZero() {
+		shown.Flag = &RunFlag{Kind: "ended", At: toSecond(r.Ended), Why: r.Why}
+	}
+	return shown
+}
+
+// standing is where the run stands, as the board says it.
+func (r run) standing() string {
+	switch {
+	case !r.Ended.IsZero():
+		return "ended"
+	case r.Status.Standing == "":
+		return "starting"
+	case r.Status.Standing == "done":
+		return "ready to land"
+	case r.Status.Standing == "blocked", r.Status.Standing == "landed":
+		return r.Status.Standing
+	}
+	return "working"
+}
+
+// lastTab is the run's first tab, or that of its last successor.
+func (r run) lastTab() runTab { return r.Tabs[len(r.Tabs)-1] }
+
+// toSecond is the instant in UTC, to the second.
+func toSecond(at time.Time) time.Time { return at.UTC().Truncate(time.Second) }
+
+// UnderWay reports whether the session is of a run that has neither ended nor
+// landed.
+func (s *State) UnderWay(session string) bool {
+	return s.scheduler.isUnderWay(session)
 }
 
 // runOfTab returns the run one of whose tabs has the token, nil when there is
@@ -270,7 +356,11 @@ func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
 	if i < 0 || s.runOfTab(d.Token) != nil {
 		return nil, nil
 	}
-	return func() { s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.Token, d.Window}) }, nil
+	return func() {
+		s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.Token, d.Window})
+		// A text pasted into the tab before is not to be submitted in this one.
+		s.Runs[i].Pasted, s.Runs[i].Block = "", ""
+	}, nil
 }
 
 // planStatus takes a status line, which can finish the run of its unit.
@@ -292,6 +382,53 @@ func (s *scheduler) planStatus(l log.Line) (func(), error) {
 	return func() {
 		s.Runs[i].Status = status
 		s.Runs[i].Finished = s.Runs[i].Finished || status.Standing == "done" || status.Standing == "landed"
+		if status.Standing == "done" {
+			s.Runs[i].CardSinceDone = false
+		}
+	}, nil
+}
+
+// planPosted takes an asks.posted line, which under the session of a run whose
+// unit is done shows that the run has reached the docket since.
+func (s *scheduler) planPosted(l log.Line) (func(), error) {
+	i := slices.IndexFunc(s.Runs, func(r run) bool {
+		return r.Status.Standing == "done" && !r.CardSinceDone && slices.Contains(r.Sessions, l.Session)
+	})
+	if i < 0 {
+		return nil, nil
+	}
+	return func() { s.Runs[i].CardSinceDone = true }, nil
+}
+
+// planPasted takes a scheduler.pasted line.
+func (s *scheduler) planPasted(l log.Line) (func(), error) {
+	var d SchedulerPasted
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	if d.Epic == "" || d.Block == "" || d.Text == "" {
+		return nil, refuse(Invalid, "data of %s needs an epic, a block and a text", l.Action)
+	}
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
+	if i < 0 {
+		return nil, nil
+	}
+	return func() { s.Runs[i].Pasted, s.Runs[i].Block = d.Text, d.Block }, nil
+}
+
+// planNudged takes a scheduler.nudged line.
+func (s *scheduler) planNudged(l log.Line) (func(), error) {
+	var d SchedulerNudged
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
+	if i < 0 {
+		return nil, nil
+	}
+	return func() {
+		s.Runs[i].Nudged = l.At
+		s.Runs[i].Pasted, s.Runs[i].Block = "", ""
 	}, nil
 }
 

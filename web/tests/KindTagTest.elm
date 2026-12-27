@@ -41,6 +41,7 @@ suite =
                                 (Ok
                                     { notifications = Nothing
                                     , schedulerOn = False
+                                    , schedulerRuns = []
                                     , undo = Nothing
                                     , seq = 1
                                     , home = ""

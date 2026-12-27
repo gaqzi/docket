@@ -752,6 +752,8 @@ func everyRow() []row {
 		{"p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`},
 		{"p1", "scheduler.switched", `{"on":true}`},
 		{"scheduler", "scheduler.started", `{"epic":"al-9","title":"A story","project":"/work/shop","token":"dk-30","window":"window:w1","session":"s13"}`},
+		{"scheduler", "scheduler.pasted", `{"epic":"al-9","block":"block:b1","text":"continue"}`},
+		{"scheduler", "scheduler.nudged", `{"epic":"al-9","token":"dk-30"}`},
 		{"scheduler", "scheduler.ended", `{"epic":"al-9","why":"tab gone"}`},
 	})
 }

@@ -71,6 +71,8 @@ func (s *State) subscribe() []*subscriber {
 			ActionStarted: s.scheduler.planSuccessor, ActionLinked: s.scheduler.planLinked,
 			ActionSchedulerSwitched: s.scheduler.planSwitched, ActionSchedulerStarted: s.scheduler.planStarted,
 			ActionSchedulerEnded: s.scheduler.planEnded, ActionSchedulerLeft: s.scheduler.planLeft,
+			ActionSchedulerPasted: s.scheduler.planPasted, ActionSchedulerNudged: s.scheduler.planNudged,
+			ActionPosted: s.scheduler.planPosted,
 		}},
 	}
 }

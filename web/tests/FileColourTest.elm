@@ -333,6 +333,7 @@ board : Board.Board
 board =
     { notifications = Nothing
     , schedulerOn = False
+    , schedulerRuns = []
     , undo = Nothing
     , seq = 1
     , home = ""

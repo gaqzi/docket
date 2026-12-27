@@ -61,29 +61,35 @@ func (s *server) schedule(ctx context.Context) {
 		passes = ticker.C
 	}
 	for {
+		var now time.Time
 		select {
 		case <-ctx.Done():
 			return
-		case <-passes:
+		case now = <-passes:
 		case <-s.kick:
+			now = s.clock.Now()
 		}
-		s.pass(ctx)
+		s.pass(ctx, now)
 	}
 }
 
-// pass logs what the units now show and ends the runs that failed or lost their
-// tab. Then, with the scheduler on, it logs the runs whose tabs are open with
+// pass logs what the units now show, flags the runs that stayed idle after their
+// nudge, ends the runs that failed or lost their tab and nudges the idle ones,
+// all as of now. Then, with the scheduler on, it logs the runs whose tabs are open with
 // their start not fully logged, and starts ready beads in the free slots. It
-// does no more than the first of these when it cannot check the tabs of the
+// does no more than the first two of these when it cannot check the tabs of the
 // runs.
-func (s *server) pass(ctx context.Context) {
+func (s *server) pass(ctx context.Context, now time.Time) {
 	s.observeUnits(ctx)
+	// Before rex is asked anything, so that its failures do not stop the flags.
+	s.raiseIdleFlags(now)
 	if err := s.endRuns(ctx); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, errStopping) {
 			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", escapeControl(rexText(err)))
 		}
 		return
 	}
+	s.nudgeIdleRuns(ctx, now)
 	if !s.schedulerOn() {
 		return
 	}

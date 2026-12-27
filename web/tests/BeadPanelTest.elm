@@ -396,6 +396,7 @@ linking : Board.Board
 linking =
     { notifications = Nothing
     , schedulerOn = False
+    , schedulerRuns = []
     , undo = Nothing
     , seq = 1
     , home = ""

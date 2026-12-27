@@ -106,6 +106,16 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 	started := runStarted(1, "dk-2", "dk-30", "s9")
 	ended := aRun(1, "dk-2", "dk-30", "s9")
 	ended.Ended, ended.Why = minute(2), "failed: suite fails on main"
+	held := aRun(1, "dk-2", "dk-30", "s9")
+	held.Pasted, held.Block = "continue", "block:b1"
+	nudgedRun := aRun(1, "dk-2", "dk-30", "s9")
+	nudgedRun.Nudged = minute(3)
+	replaced := aRun(1, "dk-2", "dk-30", "s9")
+	replaced.Tabs = append(replaced.Tabs, runTab{"dk-31", "window:w1"})
+	cardSince := aRun(1, "dk-2", "dk-30", "s9")
+	cardSince.Status, cardSince.Finished, cardSince.CardSinceDone = runStatus{Standing: "done"}, true, true
+	noCardSince := aRun(1, "dk-2", "dk-30", "s9")
+	noCardSince.Status, noCardSince.Finished = runStatus{Standing: "done"}, true
 	tests := []struct {
 		name  string
 		lines []log.Line
@@ -134,6 +144,18 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 			inFile(3, false, []string{"dk-2", "dk-8"}, aRun(2, "dk-8", "dk-31", "s1"))},
 		{"a new log file", []log.Line{started, line(2, "", log.ActionOpened, `{}`)},
 			inFile(2, false, dk2, aRun(1, "dk-2", "dk-30", "s9"))},
+		{"a paste with its Enter held back", []log.Line{started, pasted(2, "dk-2")},
+			inFile(2, false, dk2, held)},
+		{"nudged, when, and the paste taken out", []log.Line{started, pasted(2, "dk-2"), nudged(3, "dk-2", "dk-30")},
+			inFile(3, false, dk2, nudgedRun)},
+		{"a successor's start takes the paste out", []log.Line{started, pasted(2, "dk-2"), opened(3, "s9", "dk-31")},
+			inFile(3, false, dk2, replaced)},
+		{"a card its session posted since its unit was done", []log.Line{started, status(2, "dk-2", "done"), asked(3, "s9", "c1")},
+			inFile(3, false, dk2, cardSince)},
+		{"no card since: one before done, and another session's after", []log.Line{started, asked(2, "s9", "c1"), status(3, "dk-2", "done"), asked(4, "s1", "c2")},
+			inFile(3, false, dk2, noCardSince)},
+		{"the card forgotten by the next line that says done", []log.Line{started, status(2, "dk-2", "done"), asked(3, "s9", "c1"), status(4, "dk-2", "working"), status(5, "dk-2", "done")},
+			inFile(5, false, dk2, noCardSince)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

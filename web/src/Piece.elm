@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -3723,7 +3723,7 @@ whatever comes and goes, so that the box keeps the cursor.
 -}
 workSession : WorkSessionConfig msg -> Html msg
 workSession =
-    workSessionWith []
+    workSessionWith [] Nothing
 
 
 type alias WorkSessionConfig msg =
@@ -3745,11 +3745,19 @@ type alias WorkSessionConfig msg =
 -}
 identifiedWorkSession : String -> WorkSessionConfig msg -> Html msg
 identifiedWorkSession elementId =
-    workSessionWith [ id elementId ]
+    workSessionWith [ id elementId ] Nothing
 
 
-workSessionWith : List (Attribute msg) -> WorkSessionConfig msg -> Html msg
-workSessionWith attributes config =
+{-| identifiedWorkSession with a flag, marked as a status, right after the
+status.
+-}
+flaggedWorkSession : String -> String -> WorkSessionConfig msg -> Html msg
+flaggedWorkSession elementId flag =
+    workSessionWith [ id elementId ] (Just flag)
+
+
+workSessionWith : List (Attribute msg) -> Maybe String -> WorkSessionConfig msg -> Html msg
+workSessionWith attributes flag config =
     div (class "work-session" :: attribute "data-piece" "work-session" :: attributes)
         (div [ class "session-line" ]
             (unitPart "label" config.label
@@ -3758,6 +3766,13 @@ workSessionWith attributes config =
 
                     else
                         [ sessionStatus config.marked config.status ]
+                   )
+                ++ (case flag of
+                        Just words ->
+                            [ sessionStatus True words ]
+
+                        Nothing ->
+                            []
                    )
                 ++ (if config.withoutDocket then
                         [ unitPart "no-docket" "without docket" ]

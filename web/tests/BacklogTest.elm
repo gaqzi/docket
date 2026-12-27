@@ -117,7 +117,7 @@ sessionPresses =
 
 boardRead : Int -> List Board.Running -> List Board.Unit -> Main.Msg
 boardRead seq running units =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, schedulerOn = False, undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = [] })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = [] })
 
 
 cartDispatch : Board.Running

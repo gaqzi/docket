@@ -122,12 +122,12 @@ stackIn project =
 
 loaded : String -> List Board.Session -> Main.Msg
 loaded home sessions =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, schedulerOn = False, undo = Nothing, seq = 1, home = home, running = [], prefixes = [], units = [], sessions = sessions })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 1, home = home, running = [], prefixes = [], units = [], sessions = sessions })
 
 
 changed : String -> Main.Msg
 changed home =
-    Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, undo = Nothing, seq = 2, home = home, running = [], prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 2, home = home, running = [], prefixes = [], units = [], sessions = [] }
 
 
 after : List Main.Msg -> Query.Single Main.Msg

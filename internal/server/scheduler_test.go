@@ -261,11 +261,18 @@ func (e *schedEnv) switchOn() {
 	})
 }
 
-// pass hands the loop one pass, which it takes once the one before is done.
+// pass hands the loop one pass of this instant.
 func (e *schedEnv) pass() {
 	e.t.Helper()
+	e.passAt(time.Now())
+}
+
+// passAt hands the loop one pass of the instant, which it takes once the one
+// before is done.
+func (e *schedEnv) passAt(at time.Time) {
+	e.t.Helper()
 	select {
-	case e.passes <- time.Now():
+	case e.passes <- at:
 	case <-time.After(passLimit):
 		require.FailNow(e.t, "expected the server's loop to take the pass")
 	}
@@ -378,6 +385,14 @@ func (e *schedEnv) onBoard(name string) any {
 	return decodeMap(e.t, got.body)[name]
 }
 
+// schedulerShown is what GET /api/board says of the scheduler.
+func (e *schedEnv) schedulerShown() map[string]any {
+	e.t.Helper()
+	shown, ok := e.onBoard("scheduler").(map[string]any)
+	require.True(e.t, ok, "expected the board to hold the scheduler")
+	return shown
+}
+
 // switchedLines is the log's scheduler.switched lines.
 func (e *schedEnv) switchedLines() []loggedLine {
 	e.t.Helper()
@@ -433,7 +448,7 @@ func TestScheduler_that_was_never_switched_on_asks_rex_and_bd_nothing_at_a_pass(
 	require.NoError(t, err, "expected the stand-in's log to be read")
 	require.Zero(t, lists, "expected no beads read")
 	require.Empty(t, e.rexCalls(), "expected rex asked nothing")
-	require.Equal(t, map[string]any{"on": false}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
+	require.Equal(t, map[string]any{"on": false, "runs": []any{}}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
 }
 
 func TestScheduler_switched_off_again_starts_nothing(t *testing.T) {
@@ -452,7 +467,7 @@ func TestScheduler_switched_off_again_starts_nothing(t *testing.T) {
 		{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}},
 		{"p1", "scheduler.switched", map[string]any{"on": false, "change": "p1:s2", "format": "change"}},
 	}, e.switchedLines(), "expected one line for each press")
-	require.Equal(t, map[string]any{"on": false}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
+	require.Equal(t, map[string]any{"on": false, "runs": []any{}}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
 }
 
 // startedPhone is a scheduler that has started al-e, with al-f ready behind it.
@@ -956,7 +971,7 @@ func TestScheduler_keeps_an_unfinished_run_and_its_switch_over_a_new_file_and_a_
 	e.settle()
 
 	require.Equal(t, []opening{dispatched(e.alpha, "al-e")}, e.openings(), "expected no further tab")
-	require.Equal(t, map[string]any{"on": true}, e.onBoard("scheduler"), "expected the scheduler still on")
+	require.Equal(t, true, e.schedulerShown()["on"], "expected the scheduler still on")
 }
 
 func TestScheduler_switched_on_starts_an_epic_after_a_new_file_and_a_restart(t *testing.T) {
@@ -1032,7 +1047,7 @@ func TestScheduler_switch_sent_twice_with_one_change_id_is_logged_once(t *testin
 
 	require.Equal(t, []reply{{200, "{}\n"}, {200, "{}\n"}}, []reply{first, second}, "expected both answered as done")
 	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}}}, e.switchedLines(), "expected one line")
-	require.Equal(t, map[string]any{"on": true}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
+	require.Equal(t, map[string]any{"on": true, "runs": []any{}}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
 }
 
 func TestScheduler_ends_the_bd_run_of_a_pass_and_its_child_at_a_stop(t *testing.T) {

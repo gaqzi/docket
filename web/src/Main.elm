@@ -1,7 +1,6 @@
 module Main exposing (backlogInterval, beadClicksHeard, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, init, keyDecoder, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update, view)
 
 import Api
-import Backlog
 import BacklogTab
 import BeadTitles
 import Board exposing (Board, Session)
@@ -37,13 +36,13 @@ import Ports
 import Press
 import Priorities
 import Process
+import QueuedChanges
 import Refusals
 import Removing
 import Rename
 import ReportStep
 import Reporter
 import RichView
-import SavedQueue
 import Scroll exposing (Motion(..))
 import ShownThreads exposing (hasStack)
 import StackView
@@ -239,7 +238,7 @@ init flags =
     else
         -- A message kept in storage has its line before the first board.
         ( Page.settleWorkTab model
-        , storingFirst (Page.unsentWritesAtStart flags)
+        , QueuedChanges.storingFirst (Page.unsentWritesAtStart flags)
             (Cmd.batch
                 [ storeReports (Reporter.reportStoreAtStart flags)
                 , commandsOf model (startEffects model)
@@ -312,7 +311,7 @@ update msg model =
         (List.filterMap identity
             [ Maybe.map (ConnectionRecord.storingConnection Nothing) (ConnectionRecord.changedLoad model.connectionRecord next.connectionRecord) ]
         )
-        (storingFirst writes cmd)
+        (QueuedChanges.storingFirst writes cmd)
     )
 
 
@@ -350,10 +349,10 @@ updatePage msg model =
         -- The report's start state replaces the page's, which says nothing
         -- about what this browser has yet to send.
         ReportLoaded _ ->
-            writing queueWrites (updateAndSettle msg model)
+            writing QueuedChanges.queueWrites (updateAndSettle msg model)
 
         _ ->
-            writing unsentWrites (updateAndSettle msg model)
+            writing QueuedChanges.unsentWrites (updateAndSettle msg model)
 
 
 {-| What handling a message gave: the page it acted on, the page after it, and
@@ -596,14 +595,6 @@ foldGoneFirstPrompts model =
     { model | openMessages = LastMessages.forgetFirstPrompts (hasStack (shownThreads model)) model.openMessages }
 
 
-{-| The writes that take storage from one model's two queues of changes to the
-other's.
--}
-queueWrites : Model -> Model -> List Encode.Value
-queueWrites before after =
-    SavedQueue.writes before.sync after.sync ++ Priorities.writes before.priorities after.priorities
-
-
 {-| The text of this box; nothing for one never typed in or closed.
 -}
 boxText : Model -> String -> Maybe String
@@ -644,11 +635,6 @@ unsentWritesFor model msg =
             updatePage msg model
     in
     writes
-
-
-unsentWrites : Model -> Model -> List Encode.Value
-unsentWrites before after =
-    queueWrites before after ++ Start.writes before.start.form after.start.form
 
 
 {-| How a report lists the message, given the page before it. Polling and
@@ -745,18 +731,6 @@ reportStep model msg =
             ReportStep.Listed "NoOp"
 
 
-{-| The command with the writes to storage ahead of it; with none, the command
-itself.
--}
-storingFirst : List Encode.Value -> Cmd Msg -> Cmd Msg
-storingFirst writes cmd =
-    if List.isEmpty writes then
-        cmd
-
-    else
-        Cmd.batch (List.map Ports.storeUnsent writes ++ [ cmd ])
-
-
 {-| Shows a tab's screen, which ends any typing; opening the screen already
 shown changes nothing in the model. The shell hears of both, as a report's
 address is not its screen's. With fromTop the screen is shown from its top and
@@ -802,27 +776,12 @@ showBoard tag board model =
 
         shown : Model
         shown =
-            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
+            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.layoutDrawn (markCards (QueuedChanges.noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
 
         ( threads, scrolls ) =
             Threads.endScrollWait (threadsContext shown) shown.threads
     in
     ( { shown | threads = threads }, scrolls )
-
-
-{-| Places held refusals on the page's board; notes why the rest did not apply.
--}
-noteHeldRefusals : Model -> Model
-noteHeldRefusals model =
-    let
-        ( queue, gone ) =
-            Sync.placeRefusals model.board model.sync
-
-        add : String -> Maybe String -> Maybe String
-        add why notice =
-            Just (Maybe.withDefault "" (Maybe.map (\said -> said ++ " · ") notice) ++ "Not applied: " ++ why)
-    in
-    { model | sync = queue, notice = List.foldl add model.notice gone }
 
 
 step : Msg -> Model -> ( Model, List (Effect Msg) )
@@ -859,23 +818,7 @@ step msg model =
             pressStep pressMsg model
 
         ChangeReplied id reply ->
-            case Start.reply id reply model.start.form of
-                Just form ->
-                    ( { model
-                        | start = withForm form model.start
-                        , backlogTab = BacklogTab.untickStarted (Start.confirmed id reply model.start.form) model.backlogTab
-                      }
-                    , asksFor SendStart (Start.toSend form)
-                        ++ (if StartForm.needsProjects reply form then
-                                [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
-
-                            else
-                                []
-                           )
-                    )
-
-                Nothing ->
-                    takeChangeReply id reply model
+            QueuedChanges.takeReply id reply model
 
         StartFormMsg formMsg ->
             let
@@ -885,25 +828,7 @@ step msg model =
             ( { model | start = start }, List.map (Effect.map StartFormMsg) effects )
 
         RetryTicked ->
-            let
-                ( reporter, reportEffects ) =
-                    Reporter.secondGone model.reporter
-
-                ( sync, change ) =
-                    Sync.tick model.sync
-
-                ( priorities, priority ) =
-                    Priorities.tick model.priorities
-
-                ( form, pending ) =
-                    Start.tick model.start.form
-            in
-            ( { model | reporter = reporter, sync = sync, priorities = priorities, start = withForm form model.start }
-            , asksFor (changeAsk model.page) change
-                ++ asksFor (priorityAsk model.page) priority
-                ++ asksFor SendStart pending
-                ++ List.map (Effect.map ReporterMsg) reportEffects
-            )
+            QueuedChanges.secondGone model
 
         RemovingMsg removingMsg ->
             removingStep removingMsg model
@@ -1022,57 +947,6 @@ followTicks model =
         { model | backlogTab = followed, start = withForm (Start.follow (BacklogTab.selectionOf followed) model.start.form) model.start }
 
 
-{-| The queue with the owner's choice of a priority for the bead, and the change
-to send now; unchanged when the backlog does not list the bead or it shows that
-priority.
--}
-choosePriority : Model -> Backlog.Ref -> Int -> ( Priorities.Queue, Maybe Priorities.Change )
-choosePriority model bead priority =
-    let
-        shown : Maybe Int
-        shown =
-            BacklogTab.priorityOf model.priorities model.backlogTab bead
-    in
-    if shown == Nothing || shown == Just priority then
-        ( model.priorities, Nothing )
-
-    else
-        Priorities.choose model.page bead priority model.priorities
-
-
-{-| Takes docket's answer to a change of the queue.
--}
-takeChangeReply : String -> Change.Reply -> Model -> ( Model, List (Effect Msg) )
-takeChangeReply id reply model =
-    case Sync.reply id reply model.board model.sync of
-        Just ( queue, replied, next ) ->
-            let
-                answered : Model
-                answered =
-                    { model | sync = queue, threads = Threads.keepRefusedTyping reply replied model.threads }
-            in
-            -- Before the first board nothing says what is on it.
-            ( if model.board.seq > 0 then
-                noteHeldRefusals answered
-
-              else
-                answered
-            , if reply == Change.Failed then
-                []
-
-              else
-                asksFor (changeAsk model.page) next ++ [ CheckBoard ]
-            )
-
-        Nothing ->
-            let
-                ( priorities, next ) =
-                    Priorities.reply id reply (Maybe.withDefault 0 (Maybe.map .seq model.backlogTab.backlog)) model.priorities
-                        |> Maybe.withDefault ( model.priorities, Nothing )
-            in
-            ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
-
-
 {-| Hands the board reads their message, and acts on what came.
 -}
 boardReadsStep : BoardReads.Msg -> Model -> ( Model, List (Effect Msg) )
@@ -1100,7 +974,7 @@ takeReplyAndAsk came model =
             askAfterReply model ( model, [] )
 
         BoardReads.SameBoard ->
-            askAfterReply model ( noteHeldRefusals { model | sync = Sync.dropLanded model.sync }, [] )
+            askAfterReply model ( QueuedChanges.noteHeldRefusals { model | sync = Sync.dropLanded model.sync }, [] )
 
         BoardReads.Whole { board, tag, otherLog } ->
             let
@@ -1273,9 +1147,7 @@ startEffects model =
             [ Ask (Api.reportFetchRequest model.page id) (Page.reportResult id >> ReportLoaded) ]
 
         Nothing ->
-            asksFor (changeAsk model.page) (Sync.toSend model.sync)
-                ++ asksFor (priorityAsk model.page) (Priorities.toSend model.priorities)
-                ++ asksFor (StartForm.startAsk attempt model.page) (Start.toSend model.start.form)
+            QueuedChanges.toSend model
                 ++ (if model.start.form.shown && Start.unlisted model.start.form then
                         [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
 
@@ -1283,30 +1155,6 @@ startEffects model =
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-
-{-| The effect that sends what is next; none when nothing is.
--}
-asksFor : (a -> Effect Msg) -> Maybe a -> List (Effect Msg)
-asksFor ask next =
-    next |> Maybe.map (ask >> List.singleton) |> Maybe.withDefault []
-
-
-{-| One attempt at what goes under this id, whose reply is told by it.
--}
-attempt : String -> Api.Request -> Effect Msg
-attempt id request =
-    Ask request (Api.changeResult >> ChangeReplied id)
-
-
-changeAsk : String -> Change.Change -> Effect Msg
-changeAsk page change =
-    attempt change.id (Api.changeRequest page change)
-
-
-priorityAsk : String -> Priorities.Change -> Effect Msg
-priorityAsk page change =
-    attempt change.id (Api.priorityRequest page change.id { project = change.project, id = change.bead } change.priority)
 
 
 {-| Does to the page what handling a message asks for, in order, and gives the
@@ -1325,7 +1173,7 @@ carry : Effect Msg -> Model -> ( Model, List (Effect Msg) )
 carry effect model =
     case effect of
         Made draft ->
-            withQueue model (Sync.add model.page model.board.running draft model.sync)
+            QueuedChanges.withQueue model (Sync.add model.page model.board.running draft model.sync)
 
         Acted ->
             ( model, [] )
@@ -1339,7 +1187,7 @@ carry effect model =
         TakeBack ->
             case Sync.undo model.page model.board.undo (shownOn model) model.sync of
                 Just ( _, taken ) ->
-                    withQueue model taken
+                    QueuedChanges.withQueue model taken
 
                 Nothing ->
                     ( model, [] )
@@ -1353,9 +1201,9 @@ carry effect model =
         SetPriority bead priority ->
             let
                 ( priorities, next ) =
-                    choosePriority { model | priorities = Priorities.discardRestored model.priorities } bead priority
+                    QueuedChanges.choosePriority { model | priorities = Priorities.discardRestored model.priorities } bead priority
             in
-            ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
+            ( { model | priorities = priorities }, QueuedChanges.asksFor (QueuedChanges.priorityAsk model.page) next )
 
         StartOn selection ->
             let
@@ -1376,7 +1224,7 @@ carry effect model =
             ( { model | start = withForm opened model.start }, projects ++ [ StartForm.focusStartForm opened ] )
 
         SendStart pending ->
-            ( model, [ StartForm.startAsk attempt model.page pending ] )
+            ( model, [ StartForm.startAsk QueuedChanges.attempt model.page pending ] )
 
         BacklogTaken seq ->
             ( { model | priorities = Priorities.read seq model.priorities }, [ Do (Ports.screenRead "backlog") ] )
@@ -1410,13 +1258,6 @@ carry effect model =
 
         Run _ ->
             ( model, [ effect ] )
-
-
-{-| The page with this queue, and what sends the change that is next.
--}
-withQueue : Model -> ( Sync.Queue, Maybe Change.Change ) -> ( Model, List (Effect Msg) )
-withQueue model ( sync, next ) =
-    ( { model | sync = sync }, asksFor (changeAsk model.page) next )
 
 
 {-| The commands of the effects that carryOut left. The model is the one the

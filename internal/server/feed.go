@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 
-	"docket/internal/board"
 	"docket/internal/logline"
 )
 
@@ -65,7 +64,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	posted := board.FeedPosted{Mark: logline.MarkOf(id), ID: s.board.NextFeedID(), Project: req.Project,
+	posted := logline.FeedPosted{Mark: logline.MarkOf(id), ID: s.board.NextFeedID(), Project: req.Project,
 		Name: s.board.Name(req.Session), Title: req.Title, Text: req.Text}
 	line, err := s.record(req.Session, logline.ActionFeedPosted, posted)
 	if err != nil {
@@ -86,5 +85,5 @@ func (s *server) postFeedRead(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionFeedRead, board.FeedRead{Mark: mark, ID: r.PathValue("id")})
+	s.applyChange(w, page, logline.ActionFeedRead, logline.FeedRead{Mark: mark, ID: r.PathValue("id")})
 }

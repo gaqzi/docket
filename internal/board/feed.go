@@ -15,26 +15,6 @@ import (
 // FeedFile is the name of the state file of the owner's feed.
 const FeedFile = "feed"
 
-// FeedPosted is the data of a feed.posted line: the entry's id, the folder of
-// the session's project, the name it then had, "" for none, and the entry's
-// title and markdown text.
-type FeedPosted struct {
-	logline.Mark
-
-	ID      string `json:"id"`
-	Project string `json:"project"`
-	Name    string `json:"name"`
-	Title   string `json:"title"`
-	Text    string `json:"text"`
-}
-
-// FeedRead is the data of a feed.read line.
-type FeedRead struct {
-	logline.Mark
-
-	ID string `json:"id"`
-}
-
 // FeedEntry is an unread entry of the feed as the page shows it. AtMillis is the time
 // it was posted, in unix ms, and ProjectName the name of the project's folder,
 // that of its repository for a worktree under .claude/worktrees.
@@ -74,7 +54,7 @@ type entryDoc struct {
 }
 
 func (f *feed) planPosted(l log.Line) (func(), error) {
-	var d FeedPosted
+	var d logline.FeedPosted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -91,7 +71,7 @@ func (f *feed) planPosted(l log.Line) (func(), error) {
 }
 
 func (f *feed) planRead(l log.Line) (func(), error) {
-	var d FeedRead
+	var d logline.FeedRead
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -109,7 +89,7 @@ func (f *feed) index(id string) int {
 
 // planFeedPosted takes a feed.posted line for the project's folder.
 func (s *sessions) planFeedPosted(l log.Line) (func(), error) {
-	var d FeedPosted
+	var d logline.FeedPosted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 // The line on stderr for a folder the server cannot read. Which failures to list
-// a folder are handed back is a rule of internal/work; these tests hold that
-// each read the server makes writes the line, once in each run.
+// a folder are handed back is a rule of internal/work and, for the sessions
+// folder, of internal/sessionfile; these tests hold that each read the server
+// makes writes the line, once in each run.
 
 package server_test
 

@@ -1,7 +1,7 @@
 // GET /api/board lists the running sessions, and a claim says whether one runs
 // with docket. Which session files give a line, and what the line holds, are
-// rules of internal/work; here are the JSON names, what a claim holds, the 30 s
-// after which an unclaimed session is off, and the board's tag.
+// rules of internal/sessionfile; here are the JSON names, what a claim holds,
+// the 30 s after which an unclaimed session is off, and the board's tag.
 
 package server_test
 

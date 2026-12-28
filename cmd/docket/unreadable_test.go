@@ -1,7 +1,7 @@
 // The black-box test of the folders docket cannot read: one is named on stderr
 // while the board lists what could be read. Which folders are named, how often
-// and by which reads are tests of internal/work and internal/server, so this
-// file stays small.
+// and by which reads are tests of internal/work, internal/sessionfile and
+// internal/server, so this file stays small.
 
 package main_test
 

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"docket/internal/smallfile"
 	"docket/internal/work/internal/procstat"
 )
 
@@ -23,7 +24,7 @@ func HeldSessions(sessionsDir string) (map[string]bool, bool, []*fs.PathError) {
 	held := map[string]bool{}
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
-		return held, false, unlisted(err)
+		return held, false, smallfile.Unlisted(err)
 	}
 	told := true
 	for _, e := range entries {
@@ -50,7 +51,7 @@ func idsHeldBy(sessionsDir, name string) ([]string, bool) {
 	if !pidRuns(pid) {
 		return nil, true
 	}
-	data, err := readSmallFile(filepath.Join(sessionsDir, name+".json"))
+	data, err := smallfile.Read(filepath.Join(sessionsDir, name+".json"))
 	if err != nil {
 		return nil, false
 	}
@@ -74,6 +75,6 @@ func idsHeldBy(sessionsDir, name string) ([]string, bool) {
 // isPidReused reports whether the process now running as pid started at another
 // time than procStart. It is false when either start time is unknown.
 func isPidReused(pid int, procStart string) bool {
-	stat, err := readSmallFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	stat, err := smallfile.Read(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	return procstat.OtherStart(procStart, stat, err)
 }

@@ -31,9 +31,10 @@ put the packages to use, and no package uses a command.
 | `rex`       | Runs rex and says what came of it.                                                                                                                                                                                                   | Why it is run: `server`.                                                                                                                                                                             | process                                                                             |
 | `richtext`  | Turns text into a tree of blocks and coloured tokens that a page can draw without parsing anything itself.                                                                                                                           | Which text is shown: the thing it is part of. Drawing it: the page, in `web/`.                                                                                                                       | nothing                                                                             |
 | `server`    | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd and git, sends notifications, follows landings and starts the scheduler's runs.        | Any rule about a thing: the package of that thing. On its way out: such rules, to the things; the reading and refusing of requests, to `request`; and how bd and git are run, to a package for each. | board, clock, errout, log, metrics, process, push, review, rex, richtext, work, web |
+| `smallfile` | Reads a file that another program owns, without getting stuck on it.                                                                                                                                                                 | What it says: the package that asked.                                                                                                                                                                | nothing                                                                             |
 | `statefile` | Keeps the state files of a log, as they are now and as they stood when each log file kept was started.                                                                                                                               | What is in them: the thing it is about, today in `board`. The package itself goes, to `log/projection`.                                                                                              | nothing                                                                             |
 | `testsetup` | Holds what the tests of more than one package share.                                                                                                                                                                                 | What the tests of one package need: beside those tests. Anything that docket itself runs.                                                                                                            | nothing                                                                             |
-| `work`      | What sessions have written down about their pieces of work, read from their work-status records, and what Claude Code's session files say of who runs.                                                                               | Which runs a unit ends: `board`, later `backlog/scheduler`. On its way out: all that is read from session files, to `sessionfile`; and reading a file without getting stuck on it, to `smallfile`.   | nothing                                                                             |
+| `work`      | What sessions have written down about their pieces of work, read from their work-status records, and what Claude Code's session files say of who runs.                                                                               | Which runs a unit ends: `board`, later `backlog/scheduler`. On its way out: all that is read from session files, to `sessionfile`.                                                                   | smallfile                                                                           |
 
 ## Where board and server are going
 
@@ -84,13 +85,12 @@ above, under `## Packages`.
 
 ### The edges
 
-| Package       | In one sentence                                                                                | What does not belong and where it goes | Its code today                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------- |
-| `request`     | Who may call, how a request is read, how a no is said, and "nothing new since you last asked". | What is asked for: the thing.          | `server`: guards.go, server.go                                            |
-| `bd`          | Runs bd and says what came of it.                                                              | Why it is run: `server`.               | `server`: `runBd` in beads.go                                             |
-| `git`         | Runs git and says what came of it.                                                             | Why it is run: `server`.               | `server`: `runGit` in files.go                                            |
-| `sessionfile` | What Claude Code's own files say about its sessions.                                           | What docket makes of it: `session`.    | `work`: held.go, names.go, running.go, scan.go, internal/procstat         |
-| `smallfile`   | Reads a file that another program owns, without getting stuck on it.                           | What it says: the package that asked.  | `work`: `readSmallFile` in scan.go. `server`: `readHandOff` in handoff.go |
+| Package       | In one sentence                                                                                | What does not belong and where it goes | Its code today                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------- |
+| `request`     | Who may call, how a request is read, how a no is said, and "nothing new since you last asked". | What is asked for: the thing.          | `server`: guards.go, server.go                                    |
+| `bd`          | Runs bd and says what came of it.                                                              | Why it is run: `server`.               | `server`: `runBd` in beads.go                                     |
+| `git`         | Runs git and says what came of it.                                                             | Why it is run: `server`.               | `server`: `runGit` in files.go                                    |
+| `sessionfile` | What Claude Code's own files say about its sessions.                                           | What docket makes of it: `session`.    | `work`: held.go, names.go, running.go, scan.go, internal/procstat |
 
 ### Those that are there and change
 
@@ -105,6 +105,9 @@ above, under `## Packages`.
   only joins what the things say. It takes a request to the thing it is
   about and its line to the log, and then does what is to be done
   outside.
+- `readHandOff` in `server`, in handoff.go, still reads the hand-off
+  file itself, not through `smallfile`, and differs from it: it stops at
+  1 MiB, not 64 KiB, and follows symlinks.
 - `board`, `statefile` and `review` go, once their parts have moved.
 - `richtext`, `clock`, `errout`, `cmdline`, `listen`, `metrics`, `push`
   and `testsetup` stay as they are.

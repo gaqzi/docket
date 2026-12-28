@@ -6,8 +6,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"docket/internal/smallfile"
 	"docket/internal/work/internal/record"
 )
 
@@ -134,7 +133,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 		stats.Dirs += dirs
 		unreadable = append(unreadable, unlistedDirs...)
 		for _, path := range paths {
-			text, err := readSmallFile(path)
+			text, err := smallfile.Read(path)
 			if err != nil {
 				continue
 			}
@@ -167,24 +166,13 @@ func readSessionFiles(sessionsDir string) ([][]byte, []*fs.PathError) {
 		if filepath.Ext(file) != ".json" {
 			continue
 		}
-		data, err := readSmallFile(file)
+		data, err := smallfile.Read(file)
 		if err != nil {
 			continue
 		}
 		files = append(files, data)
 	}
-	return files, unlisted(err)
-}
-
-// unlisted returns what to hand back for the error of an os.ReadDir: nothing
-// for nil or for a path that does not exist or is not a directory, else the
-// error with the path.
-func unlisted(err error) []*fs.PathError {
-	failure, ok := errors.AsType[*fs.PathError](err)
-	if !ok || errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return nil
-	}
-	return []*fs.PathError{failure}
+	return files, smallfile.Unlisted(err)
 }
 
 // UnitsOf keeps one record for each pair of project path and unit name: the
@@ -229,45 +217,6 @@ func Shown(units []Unit) []Unit {
 
 var errNoCwd = errors.New("session file has no cwd")
 
-// maxFileBytes caps what a scan reads from one record or session file.
-const maxFileBytes = 64 * 1024
-
-// readSmallFile reads path only if it is a regular file, not a symlink, FIFO
-// or device, of at most maxFileBytes; otherwise it returns an error. An Lstat
-// first skips anything not regular, so a device is never opened. The open then
-// refuses a symlink, does not block and takes no controlling terminal, and the
-// open handle is checked again, so a file swapped for a FIFO after the Lstat
-// cannot stall the read.
-func readSmallFile(path string) ([]byte, error) {
-	linfo, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !linfo.Mode().IsRegular() {
-		return nil, fmt.Errorf("read %s: not a regular file (mode %v)", path, linfo.Mode())
-	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("read %s: not a regular file (mode %v)", path, info.Mode())
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	if len(data) > maxFileBytes {
-		return nil, fmt.Errorf("read %s: over %d bytes", path, maxFileBytes)
-	}
-	return data, nil
-}
-
 func cwdOf(data []byte) (string, error) {
 	var s struct {
 		Cwd string `json:"cwd"`
@@ -307,7 +256,7 @@ func recordPaths(cwd string) ([]string, int, []*fs.PathError) {
 			if err == nil {
 				listed++
 			}
-			unreadable = append(unreadable, unlisted(err)...)
+			unreadable = append(unreadable, smallfile.Unlisted(err)...)
 			for _, e := range entries {
 				if strings.HasPrefix(e.Name(), ".") {
 					continue
@@ -327,7 +276,7 @@ func dirNames(dir string) ([]string, []*fs.PathError) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	return names, unlisted(err)
+	return names, smallfile.Unlisted(err)
 }
 
 // HasRecord reports whether a record file for unit exists under project, by
@@ -407,7 +356,7 @@ func stopped(sessionsDir string, r record.Record) bool {
 	if err != nil || pid <= 0 || !pidRuns(pid) {
 		return true
 	}
-	data, err := readSmallFile(filepath.Join(sessionsDir, r.SessionPID+".json"))
+	data, err := smallfile.Read(filepath.Join(sessionsDir, r.SessionPID+".json"))
 	if err != nil {
 		return true
 	}
@@ -464,13 +413,13 @@ func SessionRunsIn(sessionsDir, id, project string) (bool, []*fs.PathError) {
 		return false, nil
 	}
 	entries, err := os.ReadDir(sessionsDir)
-	unreadable := unlisted(err)
+	unreadable := smallfile.Unlisted(err)
 	for _, e := range entries {
 		path := filepath.Join(sessionsDir, e.Name())
 		if filepath.Ext(path) != ".json" {
 			continue
 		}
-		data, err := readSmallFile(path)
+		data, err := smallfile.Read(path)
 		if err != nil || !holdsSession(data, id) {
 			continue
 		}

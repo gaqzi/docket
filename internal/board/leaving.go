@@ -44,6 +44,6 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
 	lines = append(lines, s.scheduler.longOver(o.Now, onPage)...)
-	lines = append(lines, s.units.leaving(o.Found)...)
+	lines = append(lines, s.Work.Over(o.Found)...)
 	return append(lines, s.newFolders(o.Projects)...)
 }

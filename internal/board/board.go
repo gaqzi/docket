@@ -17,6 +17,7 @@ import (
 	"docket/internal/report"
 	"docket/internal/richtext"
 	"docket/internal/thread"
+	"docket/internal/work"
 )
 
 // SessionView is one session's cards. FirstPrompt is empty unless docket
@@ -188,6 +189,8 @@ type State struct {
 	Report *report.Reports
 	// Feed is what you are told that needs no answer.
 	Feed *feed.Feed
+	// Work is what docket last wrote down of each unit of work.
+	Work *work.Units
 	// Notification is whom docket may tell, and the key that signs what they get.
 	Notification *notification.Devices
 
@@ -223,7 +226,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Notification: notification.New()}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
 	// All that a session and its landing may ask each other in a plan.
 	s.landings.onBoard, s.landings.started = s.sessions.onBoard, s.sessions.started
 	s.landingTabs = s.tabs

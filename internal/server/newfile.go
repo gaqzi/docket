@@ -70,7 +70,7 @@ func (s *server) takeOutWhatIsOver(last log.Line, now time.Time) error {
 			delete(s.landings, over.Session)
 		}
 	}
-	s.logged = statusesOf(s.board)
+	s.logged = s.board.Work.Standings()
 	return nil
 }
 

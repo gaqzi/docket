@@ -2,7 +2,6 @@ package server
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 
 	"docket/internal/board"
@@ -36,7 +35,7 @@ func (s *server) replayLog() error {
 	case log.ActionOpened:
 		s.startSeq = uint64(first.Seq)
 	}
-	s.logged = statusesOf(s.board)
+	s.logged = s.board.Work.Standings()
 	for unit := range s.logged {
 		has, unreadable := work.HasRecord(unit[0], unit[1])
 		s.reportUnreadable(unreadable)
@@ -45,19 +44,6 @@ func (s *server) replayLog() error {
 		}
 	}
 	return nil
-}
-
-// statusesOf returns the last standing logged for each unit.
-func statusesOf(state *board.State) map[[2]string]work.Standing {
-	logged := map[[2]string]work.Standing{}
-	for _, data := range state.Statuses() {
-		var st work.Standing
-		// A status whose fields are not text is no standing: its unit is logged anew.
-		if json.Unmarshal(data, &st) == nil {
-			logged[[2]string{st.Project, st.Unit}] = st
-		}
-	}
-	return logged
 }
 
 // randomLineID returns 8 random hex digits, in the form of a board.State

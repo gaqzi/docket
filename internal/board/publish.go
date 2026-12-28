@@ -46,9 +46,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
 			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,
 		}},
-		{Name: "units", Format: 2, Holds: &s.units, Takes: map[string]projection.Plan{
-			log.ActionOpened: projection.Nothing, logline.ActionStatus: s.units.planStatus, logline.ActionUnitLeft: s.units.planLeft,
-		}},
+		s.Work.Projection(),
 		s.Notification.Projection(),
 		s.Change.Projection(),
 		// Its first format is 2, as projection.Set.Load does not use one of format 1 as it stands.

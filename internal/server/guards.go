@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"docket/internal/request"
 )
 
 // maxBodyBytes caps the JSON body of a request that carries one, and a hand-off
@@ -34,18 +36,18 @@ func guardHosts(addresses, httpsHosts []string, next http.Handler) http.Handler 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forbidFraming(w.Header())
 		if !allowed[strings.ToLower(r.Host)] {
-			writeError(w, http.StatusForbidden, "host "+r.Host+" is not an address of this docket")
+			request.Refuse(w, http.StatusForbidden, "host "+r.Host+" is not an address of this docket")
 			return
 		}
 		if origin := r.Header.Get("Origin"); r.Method == http.MethodPost && origin != "" {
 			u, err := url.Parse(origin)
 			if err != nil || !allowed[strings.ToLower(u.Host)] {
-				writeError(w, http.StatusForbidden, "origin "+origin+" is not an address of this docket")
+				request.Refuse(w, http.StatusForbidden, "origin "+origin+" is not an address of this docket")
 				return
 			}
 		}
 		if strings.HasPrefix(r.URL.Path, "/debug/pprof/") && fromAnotherSite(r, allowed) {
-			writeError(w, http.StatusForbidden, "profiles are not served to another site")
+			request.Refuse(w, http.StatusForbidden, "profiles are not served to another site")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -93,10 +95,10 @@ func limitProfileSeconds(next http.HandlerFunc) http.HandlerFunc {
 			n, err := strconv.ParseFloat(v, 64)
 			switch {
 			case err != nil || math.IsInf(n, 0) || math.IsNaN(n):
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("seconds is %s; it must be a number of at most %d.", v, maxProfileSeconds))
+				request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("seconds is %s; it must be a number of at most %d.", v, maxProfileSeconds))
 				return
 			case n > maxProfileSeconds:
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("seconds is %s; the limit is %d.", v, maxProfileSeconds))
+				request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("seconds is %s; the limit is %d.", v, maxProfileSeconds))
 				return
 			}
 		}
@@ -128,10 +130,10 @@ func isJSON(r *http.Request) bool {
 // over the cap, else 400.
 func writeBodyError(w http.ResponseWriter, err error) {
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("body is over %d bytes", maxBodyBytes))
+		request.Refuse(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("body is over %d bytes", maxBodyBytes))
 		return
 	}
-	writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	request.Refuse(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 }
 
 // oneLineViolation returns the text of the rule value breaks as the named

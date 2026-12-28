@@ -17,6 +17,7 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/errout"
+	"docket/internal/request"
 )
 
 // maxBdRuns limits the bd processes the server runs at once, for prefix
@@ -308,7 +309,7 @@ type bead struct {
 func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 	id, asked := r.PathValue("id"), r.URL.Query().Get("project")
 	notFound := func() {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("%s was not found in %s", id, asked))
+		request.Refuse(w, http.StatusNotFound, fmt.Sprintf("%s was not found in %s", id, asked))
 	}
 	byProject := s.prefixes.byProject()
 	prefix, ok := prefixOfID(id, sortedPrefixes(byProject))
@@ -321,13 +322,13 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 	case s.shows <- struct{}{}:
 		defer func() { <-s.shows }()
 	default:
-		writeError(w, http.StatusServiceUnavailable, "too many beads are being read, try again")
+		request.Refuse(w, http.StatusServiceUnavailable, "too many beads are being read, try again")
 		return
 	}
 	args := []string{"show", "--json", "--", id}
 	out, err := s.runShowBd(r.Context(), project, args...)
 	if errors.Is(err, errStopping) {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if failed, ok := errors.AsType[*bd.Error](err); ok {
@@ -335,12 +336,12 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 			notFound()
 			return
 		}
-		writeError(w, http.StatusBadGateway, bdReason(s.stderr, failed, project, args))
+		request.Refuse(w, http.StatusBadGateway, bdReason(s.stderr, failed, project, args))
 		return
 	}
 	var beads []bead
 	if err := json.Unmarshal(out, &beads); err != nil {
-		writeError(w, http.StatusBadGateway, bd.NotAList)
+		request.Refuse(w, http.StatusBadGateway, bd.NotAList)
 		return
 	}
 	if len(beads) == 0 {
@@ -350,5 +351,5 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 	shown := beads[0]
 	// bd prints no labels for a bead without any; the page reads an empty list.
 	shown.Labels = append([]string{}, shown.Labels...)
-	writeJSON(w, http.StatusOK, shown)
+	request.Answer(w, http.StatusOK, shown)
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"docket/internal/logline"
+	"docket/internal/request"
 	"docket/internal/rex"
 )
 
@@ -12,12 +13,12 @@ import (
 // time limit on rex counts from when this one's turn comes.
 func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.closeMu.Lock()
@@ -30,28 +31,28 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.refuseStep(); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	window, err := s.closableWindow(session)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if err := s.rex.CloseWindow(ctx, window); err != nil {
-		writeError(w, http.StatusConflict, rex.Text(err))
+		request.Refuse(w, http.StatusConflict, rex.Text(err))
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Replay takes any session.closed line, so the board is asked first.
 	if err := s.board.CheckClosing(session); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	line, err := s.recordStep(page, logline.ActionClosed, logline.Closed{Mark: mark, Session: session, Window: window})
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	s.writeChangeReply(w, line)

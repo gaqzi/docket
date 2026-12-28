@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/request"
 )
 
 // cardReply is a card as GET /api/cards/{id} answers it: its Status and Answer
@@ -33,25 +34,25 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 	given := s.board.Given(id)
 	s.mu.Unlock()
 	if held {
-		writeJSON(w, http.StatusOK, cardReply{Card: card})
+		request.Answer(w, http.StatusOK, cardReply{Card: card})
 		return
 	}
 	if !given {
-		writeError(w, http.StatusNotFound, "unknown thread "+id)
+		request.Refuse(w, http.StatusNotFound, "unknown thread "+id)
 		return
 	}
 	card, found, err := s.closedCard(id)
 	if err != nil {
-		// Not writeFailure: a line the board refuses is the file's fault, not the
+		// Not failures.Write: a line the board refuses is the file's fault, not the
 		// request's.
-		writeError(w, http.StatusInternalServerError, err.Error())
+		request.Refuse(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if !found {
-		writeError(w, http.StatusNotFound, "thread "+id+" is no longer in docket's log files")
+		request.Refuse(w, http.StatusNotFound, "thread "+id+" is no longer in docket's log files")
 		return
 	}
-	writeJSON(w, http.StatusOK, cardReply{Card: card})
+	request.Answer(w, http.StatusOK, cardReply{Card: card})
 }
 
 // closedCard reads the closed files, newest first, until one holds the card. A

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"docket/internal/logline"
+	"docket/internal/request"
 )
 
 // postRemove removes the session, as the owner asks: the cards the body names,
@@ -17,12 +18,12 @@ import (
 // as it is.
 func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	page, mark, ok := s.pageChange(w, r)
@@ -51,12 +52,12 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	// Replay takes a removal of an unknown session, so it is refused here.
 	if !s.board.Removable(session) {
-		writeError(w, http.StatusNotFound, "unknown session "+session)
+		request.Refuse(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}
 	line, err := s.record(page, logline.ActionRemoved, logline.Removed{Mark: mark, Session: session, Cards: req.Cards})
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	// The land the removal ended no longer keeps the session from landing.
@@ -68,7 +69,7 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 // has no line of its own.
 func writeDone(w http.ResponseWriter, seq int) {
 	w.Header().Set("Docket-Seq", strconv.Itoa(seq))
-	writeJSON(w, http.StatusOK, map[string]string{})
+	request.Answer(w, http.StatusOK, map[string]string{})
 }
 
 // landStoppedSince is board.State.LandStoppedSince, by which a step under way,

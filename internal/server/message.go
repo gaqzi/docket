@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"docket/internal/logline"
+	"docket/internal/request"
 )
 
 // maxMessageBytes is the longest text of a message.
@@ -15,12 +16,12 @@ const maxMessageBytes = 20000
 // give out, when the board takes one for it now.
 func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	page, mark, ok := s.pageChange(w, r)
@@ -35,7 +36,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v := messageViolation(req.Text); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
@@ -45,7 +46,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Replay takes a message to any session, so it is refused here.
 	if err := s.board.CheckMessage(session); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	s.applyChange(w, page, logline.ActionMessaged, logline.Messaged{Mark: mark, Session: session, Batch: s.board.NextBatchID(), Text: req.Text})

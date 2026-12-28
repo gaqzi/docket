@@ -8,6 +8,7 @@ import (
 
 	"docket/internal/errout"
 	"docket/internal/logline"
+	"docket/internal/request"
 	"docket/internal/rex"
 )
 
@@ -82,12 +83,12 @@ func (s *server) holdBack(session string) error {
 // rex failure are answered 409.
 func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	ctx, cancel := s.rex.Limited(r.Context(), "a land")
@@ -107,16 +108,16 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 		s.writeLandFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{})
+	request.Answer(w, http.StatusOK, map[string]string{})
 }
 
 func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
-	if public, ok := errors.AsType[*publicError](err); ok {
-		errout.Printf(s.stderr, "%s: %s\n", public.text, rex.Text(public.cause))
-		writeError(w, http.StatusConflict, public.text)
+	if public, ok := errors.AsType[*request.PublicError](err); ok {
+		errout.Printf(s.stderr, "%s: %s\n", public.Text, rex.Text(public.Cause))
+		request.Refuse(w, http.StatusConflict, public.Text)
 		return
 	}
-	s.writeFailure(w, err)
+	s.failures.Write(w, err)
 }
 
 // beginLand returns the window of the session and the seq the land begins at,
@@ -151,7 +152,7 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 	}
 	block, err := s.rex.FocusedBlock(ctx, window)
 	if err != nil {
-		return false, &publicError{text: tabGoneText, cause: err}
+		return false, &request.PublicError{Text: tabGoneText, Cause: err}
 	}
 	if err := s.recordLandRequest(session, since); err != nil {
 		return false, err
@@ -164,7 +165,7 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 		if logErr := s.recordSessionStep(session, logline.ActionLandFailed, struct{}{}); logErr != nil {
 			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", logline.ActionLandFailed, session, logErr))
 		}
-		return false, &publicError{text: cannotTypeText, cause: err}
+		return false, &request.PublicError{Text: cannotTypeText, Cause: err}
 	}
 	return true, s.recordSessionStep(session, logline.ActionLandTyped, struct{}{})
 }
@@ -177,14 +178,14 @@ func (s *server) recordLandRequest(session string, since int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.board.LandStoppedSince(session, since) {
-		return &publicError{text: cannotTypeText, cause: errStopped}
+		return &request.PublicError{Text: cannotTypeText, Cause: errStopped}
 	}
 	// This land's own mark is not another land under way.
 	if _, err := s.board.LandWindow(session, false); err != nil {
 		return err
 	}
 	if s.board.IsWaiting(session) {
-		return &publicError{text: cannotTypeText, cause: errWaiting}
+		return &request.PublicError{Text: cannotTypeText, Cause: errWaiting}
 	}
 	_, err := s.record(session, logline.ActionLandRequested, struct{}{})
 	return err

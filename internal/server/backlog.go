@@ -15,6 +15,7 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/errout"
+	"docket/internal/request"
 )
 
 // readyLabel marks a bead that dispatch can take once bd ready lists it too.
@@ -98,7 +99,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	nameStarts(sections, s.workspace, s.startableNames())
 	index := newBeadIndex(sections, lookups, scanned)
 	reportBeads := s.readReportBeads(r.Context(), index, distinctBeads(s.beaded.get()))
-	writeJSON(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
+	request.Answer(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
 	s.closeReports(r.Context(), closedBeads(reportBeads))
 	if !index.looking {
 		s.recoverReportsOnce(r.Context(), index)

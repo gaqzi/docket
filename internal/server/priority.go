@@ -15,6 +15,7 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/logline"
+	"docket/internal/request"
 )
 
 // highestPriority and lowestPriority bound the priorities bd knows.
@@ -91,7 +92,7 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	state := s.prefixes.retryFailedState(r.Context(), known)
 	project, refused := priorityProject(id, r.URL.Query().Get("project"), state, unitsScanned)
 	if refused != nil {
-		writeError(w, refused.status, refused.reason)
+		request.Refuse(w, refused.status, refused.reason)
 		return
 	}
 	args := []string{"update", "--priority", strconv.Itoa(priority), "--", id}
@@ -192,7 +193,7 @@ func readPriority(w http.ResponseWriter, r *http.Request) (int, bool) {
 	}
 	priority, err := strconv.Atoi(string(req.Priority))
 	if err != nil || priority < highestPriority || priority > lowestPriority {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("priority must be %d to %d", highestPriority, lowestPriority))
+		request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("priority must be %d to %d", highestPriority, lowestPriority))
 		return 0, false
 	}
 	return priority, true
@@ -213,20 +214,20 @@ func unknownPrefix(id string) string {
 // refused or ended gets no answer.
 func (s *server) writePriorityFailure(w http.ResponseWriter, id, project string, args []string, err error) {
 	if errors.Is(err, errStopping) {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if stoppedFromOutside(err) {
-		writeError(w, http.StatusServiceUnavailable, fmt.Sprintf("bd was stopped before it set %s's priority", id))
+		request.Refuse(w, http.StatusServiceUnavailable, fmt.Sprintf("bd was stopped before it set %s's priority", id))
 		return
 	}
 	failed, ok := errors.AsType[*bd.Error](err)
 	if !ok {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		request.Refuse(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	reason := bdReason(s.stderr, failed, project, args)
-	writeError(w, http.StatusBadRequest, fmt.Sprintf("bd could not set %s's priority: %s", id, reason))
+	request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("bd could not set %s's priority: %s", id, reason))
 }
 
 // stoppedFromOutside reports whether err holds a run of bd that was asked to

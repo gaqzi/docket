@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"docket/internal/logline"
+	"docket/internal/request"
 )
 
 // maxEntryTitleBytes is the longest title of an entry of the feed.
@@ -43,7 +44,7 @@ func (r entryRequest) firstViolation() string {
 // board knows the session.
 func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	id, ok := changeID(w, r)
@@ -56,7 +57,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v := req.firstViolation(); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
@@ -68,7 +69,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 		Name: s.board.Name(req.Session), Title: req.Title, Text: req.Text}
 	line, err := s.record(req.Session, logline.ActionFeedPosted, posted)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	s.writeChangeReply(w, line)

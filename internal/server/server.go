@@ -38,6 +38,7 @@ import (
 	"docket/internal/logline"
 	"docket/internal/metrics"
 	"docket/internal/push"
+	"docket/internal/request"
 	"docket/internal/rex"
 	"docket/internal/richtext"
 	"docket/internal/server/internal/pageshell"
@@ -158,6 +159,8 @@ type server struct {
 	// stderr is where requests and the landing watcher write; stopping silences
 	// it.
 	stderr io.Writer
+	// failures answers a request that failed, with nothing for errStopping.
+	failures request.Failures
 	// backgroundStderr is where the other background work writes, stopping or
 	// not.
 	backgroundStderr io.Writer
@@ -421,6 +424,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	s.heldNudges, s.unloggedNudges = map[string]string{}, map[string]bool{}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
+	s.failures = request.Failures{Stderr: s.stderr, Stopping: errStopping}
 	s.unitsScanned.Store(set.sessionsDir == "")
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true
@@ -685,7 +689,7 @@ type boardReply struct {
 func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	since, err := sinceSeq(r.URL.Query())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		request.Refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	match := r.Header.Values("If-None-Match")
@@ -696,7 +700,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 		errout.Printf(s.stderr, "%s", report)
 	}
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	etag, err := boardTag(lineID, body)
@@ -1146,7 +1150,7 @@ func hasDetailForUnlistedOption(details []logline.Detail, options []string) bool
 
 func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	id, ok := changeID(w, r)
@@ -1159,7 +1163,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v := req.firstViolation(); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	var reports []string
@@ -1182,13 +1186,13 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	}
 	asks, err := s.numberedAsks(req.Session, req.Asks)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	posted := logline.Posted{Mark: logline.PostedMarkOf(id, asks), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, logline.ActionPosted, posted)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	// Before the answer, so that the session's next read lists its project.
@@ -1278,7 +1282,7 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 	}
 	last, ok := s.board.LastChange()
 	if !ok {
-		writeError(w, http.StatusConflict, "nothing to undo")
+		request.Refuse(w, http.StatusConflict, "nothing to undo")
 		return
 	}
 	// The board refuses a named card that is not the last change.
@@ -1300,7 +1304,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	id, ok := changeID(w, r)
@@ -1340,7 +1344,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	s.docket.claimed[session] = said.docket
 	if err := s.settleRename(session, said.renamed); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if batch, ok := s.board.NextBatch(session); ok {
@@ -1348,11 +1352,11 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rename, waits := s.board.WaitingRename(session); waits && said.renames {
-		writeJSON(w, http.StatusOK, renameReply(rename))
+		request.Answer(w, http.StatusOK, renameReply(rename))
 		return
 	}
 	if !s.board.Knows(session) {
-		writeError(w, http.StatusNotFound, "unknown session "+session)
+		request.Refuse(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1362,10 +1366,10 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 // caller holds s.mu.
 func (s *server) giveBatch(w http.ResponseWriter, session string, batch board.Batch) {
 	if _, err := s.record(session, logline.ActionClaimed, logline.ClaimedOf(batch.ID, batch.Kind)); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, claimReply(batch))
+	request.Answer(w, http.StatusOK, claimReply(batch))
 }
 
 // claimReply is the reply that gives out the batch: its kind only for one that
@@ -1418,7 +1422,7 @@ func (s *server) answerResent(w http.ResponseWriter, id string) bool {
 func (s *server) applyChange(w http.ResponseWriter, sender, action string, data any) {
 	line, err := s.record(sender, action, data)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	s.writeChangeReply(w, line)
@@ -1427,12 +1431,12 @@ func (s *server) applyChange(w http.ResponseWriter, sender, action string, data 
 func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 	reply, err := changeReply(line, s.url)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	// The page keeps the change on its card until its board reaches this seq.
 	w.Header().Set("Docket-Seq", strconv.Itoa(line.Seq))
-	writeJSON(w, http.StatusOK, reply)
+	request.Answer(w, http.StatusOK, reply)
 }
 
 // changeReply is the reply to the change the line logged, the same when it is
@@ -1526,7 +1530,7 @@ func (e *logWriteError) Unwrap() error { return e.err }
 func pageID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	page := r.Header.Get("Docket-Page")
 	if page == "" {
-		writeError(w, http.StatusBadRequest, "missing Docket-Page header")
+		request.Refuse(w, http.StatusBadRequest, "missing Docket-Page header")
 		return "", false
 	}
 	return page, true
@@ -1540,58 +1544,8 @@ func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", true
 	}
 	if len(values) > 1 || !changePattern.MatchString(values[0]) {
-		writeError(w, http.StatusBadRequest, "Docket-Change is not valid")
+		request.Refuse(w, http.StatusBadRequest, "Docket-Change is not valid")
 		return "", false
 	}
 	return values[0], true
-}
-
-// writeFailure answers a request that failed with err. errStopping, for a line,
-// a rex step or a bd run refused because the server is stopping and for a bd run
-// that Close ended, gets no answer, as the stop is about to cut the connection.
-func (s *server) writeFailure(w http.ResponseWriter, err error) {
-	if errors.Is(err, errStopping) {
-		// A writer that cannot be cut is answered as for any failure.
-		if cutByDeadline(w) {
-			return
-		}
-	}
-	if refusal, ok := errors.AsType[*log.RefusalError](err); ok {
-		status := map[log.RefusalKind]int{log.Invalid: http.StatusBadRequest, log.NotFound: http.StatusNotFound, log.Conflict: http.StatusConflict}[refusal.Kind]
-		writeError(w, status, refusal.Text)
-		return
-	}
-	if public, ok := errors.AsType[*publicError](err); ok {
-		errout.Printf(s.stderr, "%s: %v\n", public.text, public.cause)
-		writeError(w, http.StatusInternalServerError, public.text)
-		return
-	}
-	writeError(w, http.StatusInternalServerError, err.Error())
-}
-
-// cutByDeadline gives the request's connection a write deadline long past, which
-// lets nothing out and closes it. It reports false for a writer that takes no
-// deadline, which the caller has still to answer.
-func cutByDeadline(w http.ResponseWriter) bool {
-	return http.NewResponseController(w).SetWriteDeadline(time.Unix(1, 0)) == nil
-}
-
-// publicError is a failure whose text is safe to answer with; cause holds the
-// detail that is only written to stderr.
-type publicError struct {
-	text  string
-	cause error
-}
-
-func (e *publicError) Error() string { return e.text }
-func (e *publicError) Unwrap() error { return e.cause }
-
-func writeError(w http.ResponseWriter, status int, text string) {
-	writeJSON(w, status, map[string]string{"error": text})
-}
-
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }

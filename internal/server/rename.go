@@ -9,6 +9,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/logline"
+	"docket/internal/request"
 )
 
 // maxNameRunes is the longest name the page gives a session.
@@ -18,12 +19,12 @@ const maxNameRunes = 100
 // when the board takes a message for it now.
 func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	page, mark, ok := s.pageChange(w, r)
@@ -39,7 +40,7 @@ func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(req.Name)
 	if v := nameViolation(name); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
@@ -49,7 +50,7 @@ func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 	}
 	// Replay takes a rename of any session, so it is refused here.
 	if err := s.board.CheckMessage(session); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	s.applyChange(w, page, logline.ActionRenamed, logline.Renamed{Mark: mark, Session: session, Name: name})

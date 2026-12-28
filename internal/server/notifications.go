@@ -22,6 +22,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/push"
+	"docket/internal/request"
 )
 
 // sendTimeout limits each message to a push service.
@@ -138,12 +139,12 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v := req.firstViolation(); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	host, named := s.hostName(r)
 	if req.On && !named {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("notifications can be turned on only at a -host name or, with -tailnet, docket's own .ts.net name, not %q", host))
+		request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("notifications can be turned on only at a -host name or, with -tailnet, docket's own .ts.net name, not %q", host))
 		return
 	}
 	s.mu.Lock()

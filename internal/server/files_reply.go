@@ -98,7 +98,7 @@ func encodeBody(reply textReply, compress bool) (encodedReply, error) {
 	return encodedReply{body: packed.Bytes(), gzipped: true}, nil
 }
 
-// encodeJSON encodes body as writeJSON does.
+// encodeJSON encodes body as request.Answer does.
 func encodeJSON(body any) ([]byte, error) {
 	var out bytes.Buffer
 	if err := json.NewEncoder(&out).Encode(body); err != nil {
@@ -129,7 +129,7 @@ func acceptsGzip(header []string) bool {
 }
 
 // writeTextReply writes an encoded text reply. A failed write is the reader's
-// loss alone, as in writeJSON.
+// loss alone, as in request.Answer.
 func writeTextReply(w http.ResponseWriter, status int, reply encodedReply) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Vary", "Accept-Encoding")

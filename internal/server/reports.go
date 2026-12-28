@@ -20,6 +20,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/request"
 	"docket/internal/server/internal/attachment"
 )
 
@@ -116,7 +117,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	}
 	up, err := s.readUpload(r)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	defer func() { _ = os.RemoveAll(up.staging) }() //nolint:errcheck // a no-op once renamed, and a folder left behind harms no report (agreed cleanup-failure-dropped)
@@ -128,11 +129,11 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, err := resolvePage(s.board, up.page)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if err := storePage(up.staging, stored); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	filed := logline.Filed{
@@ -142,7 +143,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	// Once stopping, the line would be refused, so no folder is moved or placed:
 	// docket may exit before the placed one is removed.
 	if s.stopping.Load() {
-		s.writeFailure(w, errStopping)
+		s.failures.Write(w, errStopping)
 		return
 	}
 	// The folder is placed before the report is recorded, so that a failure to
@@ -152,11 +153,11 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	// record, and would block every later report under this id. Nothing is
 	// deleted: it is renamed aside, to a name outside the r<N> pattern.
 	if err := s.moveAsideOrphan(folder, filed.ID); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if err := os.Rename(up.staging, folder); err != nil {
-		s.writeFailure(w, &publicError{text: "cannot place the folder of report " + filed.ID, cause: err})
+		s.failures.Write(w, &request.PublicError{Text: "cannot place the folder of report " + filed.ID, Cause: err})
 		return
 	}
 	line, err := s.record(page, logline.ActionReportFiled, filed)
@@ -164,7 +165,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		if removeErr := os.RemoveAll(folder); removeErr != nil {
 			errout.Printf(s.stderr, "%v\n", removeErr)
 		}
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	// The report is filed, so a failure here is reported on stderr and not
@@ -176,17 +177,17 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 }
 
 // moveAsideOrphan renames folder to "<folder>.orphan-<unix seconds>" when it
-// exists, and writes both paths to stderr. It returns a publicError when the
+// exists, and writes both paths to stderr. It returns a request.PublicError when the
 // folder cannot be checked or renamed.
 func (s *server) moveAsideOrphan(folder, id string) error {
 	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
-		return &publicError{text: "cannot check the folder of report " + id, cause: err}
+		return &request.PublicError{Text: "cannot check the folder of report " + id, Cause: err}
 	}
 	aside := fmt.Sprintf("%s.orphan-%d", folder, s.clock.Now().Unix())
 	if err := os.Rename(folder, aside); err != nil {
-		return &publicError{text: "cannot move aside the existing folder of report " + id, cause: err}
+		return &request.PublicError{Text: "cannot move aside the existing folder of report " + id, Cause: err}
 	}
 	errout.Printf(s.stderr, "report folder %s already existed; moved to %s\n", folder, aside)
 	return nil
@@ -196,10 +197,10 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 func storePage(folder string, page pageParts) error {
 	pageJSON, err := json.Marshal(page)
 	if err != nil {
-		return &publicError{text: "cannot encode the page of the report", cause: err}
+		return &request.PublicError{Text: "cannot encode the page of the report", Cause: err}
 	}
 	if err := os.WriteFile(filepath.Join(folder, pageName), pageJSON, 0o600); err != nil {
-		return &publicError{text: "cannot store the page of the report", cause: err}
+		return &request.PublicError{Text: "cannot store the page of the report", Cause: err}
 	}
 	return nil
 }
@@ -212,11 +213,11 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 		return upload{}, refused("invalid form: %v", err)
 	}
 	if err := os.MkdirAll(s.reportsDir, 0o700); err != nil {
-		return upload{}, &publicError{text: "cannot create the reports folder", cause: err}
+		return upload{}, &request.PublicError{Text: "cannot create the reports folder", Cause: err}
 	}
 	staging, err := os.MkdirTemp(s.reportsDir, ".staging-")
 	if err != nil {
-		return upload{}, &publicError{text: "cannot create a staging folder", cause: err}
+		return upload{}, &request.PublicError{Text: "cannot create a staging folder", Cause: err}
 	}
 	up.staging = staging
 	defer func() {
@@ -317,7 +318,7 @@ func storeAttachment(dest string, r io.Reader, room int) (int, error) {
 		return 0, refused("attachments over 32 MiB")
 	}
 	if lost, ok := errors.AsType[*attachment.StoreError](err); ok {
-		return 0, &publicError{text: lost.Error(), cause: lost.Err}
+		return 0, &request.PublicError{Text: lost.Error(), Cause: lost.Err}
 	}
 	return n, err
 }
@@ -328,21 +329,21 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 	data, ok := s.board.Report(id)
 	s.mu.Unlock()
 	if !ok {
-		writeError(w, http.StatusNotFound, "No report "+id)
+		request.Refuse(w, http.StatusNotFound, "No report "+id)
 		return
 	}
 	var line map[string]json.RawMessage
 	var d logline.Filed
 	if err := json.Unmarshal(data, &line); err != nil {
-		s.writeFailure(w, &publicError{text: "cannot read report " + id, cause: err})
+		s.failures.Write(w, &request.PublicError{Text: "cannot read report " + id, Cause: err})
 		return
 	}
 	if err := json.Unmarshal(data, &d); err != nil {
-		s.writeFailure(w, &publicError{text: "cannot read report " + id, cause: err})
+		s.failures.Write(w, &request.PublicError{Text: "cannot read report " + id, Cause: err})
 		return
 	}
 	if d.Page != logline.PageFolder {
-		writeJSON(w, http.StatusOK, data)
+		request.Answer(w, http.StatusOK, data)
 		return
 	}
 	raw, err := os.ReadFile(filepath.Join(s.reportsDir, id, pageName))
@@ -350,9 +351,9 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		var page map[string]json.RawMessage
 		if err = json.Unmarshal(raw, &page); err == nil {
 			maps.Copy(line, page)
-			writeJSON(w, http.StatusOK, line)
+			request.Answer(w, http.StatusOK, line)
 			return
 		}
 	}
-	s.writeFailure(w, &publicError{text: "cannot read the page of report " + id, cause: err})
+	s.failures.Write(w, &request.PublicError{Text: "cannot read the page of report " + id, Cause: err})
 }

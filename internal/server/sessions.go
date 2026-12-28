@@ -19,6 +19,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/request"
 	"docket/internal/rex"
 )
 
@@ -69,10 +70,10 @@ func shownFolder(dir, home string) string {
 func (s *server) getProjects(w http.ResponseWriter, _ *http.Request) {
 	projects, err := listProjects(s.workspace)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		request.Refuse(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]string{"projects": projects})
+	request.Answer(w, http.StatusOK, map[string][]string{"projects": projects})
 }
 
 type startRequest struct {
@@ -132,7 +133,7 @@ func (s *server) setReadDeadline(connection *http.ResponseController, deadline t
 // earlier try of it left, if there is one.
 func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	ctx, cancel := s.rex.Limited(r.Context(), "a start")
@@ -147,7 +148,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.refuseStep(); err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	if bodyErr != nil {
@@ -156,11 +157,11 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	projects, err := listProjects(s.workspace)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		request.Refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if v := req.firstViolation(projects, shownFolder(s.workspace, s.home)); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	token, earlier := newToken(), ""
@@ -172,7 +173,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	defer s.markOpening(token)()
 	started, err := s.openSessionTab(ctx, logline.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, rex.Text(err))
+		request.Refuse(w, http.StatusBadRequest, rex.Text(err))
 		return
 	}
 	started.Mark = mark
@@ -180,7 +181,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	line, err := s.recordStep(page, logline.ActionStarted, started)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		request.Refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	s.writeChangeReply(w, line)
@@ -234,8 +235,8 @@ func dropUnanswered(w http.ResponseWriter) {
 		_ = connection.Close()
 		return
 	}
-	if !cutByDeadline(w) {
-		writeError(w, http.StatusInternalServerError, "docket cannot drop this request")
+	if !request.CutByDeadline(w) {
+		request.Refuse(w, http.StatusInternalServerError, "docket cannot drop this request")
 	}
 }
 
@@ -311,7 +312,7 @@ func newToken() string {
 // report is still answered 200.
 func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	var req logline.Linked
@@ -321,7 +322,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	arrived := s.seqNow()
@@ -335,11 +336,11 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	if !s.board.EndedSince(session, arrived) && !linked {
 		if _, err := s.record(session, logline.ActionLinked, req); err != nil {
 			s.rememberIfTabUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
-			s.writeFailure(w, err)
+			s.failures.Write(w, err)
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]string{})
+	request.Answer(w, http.StatusOK, map[string]string{})
 }
 
 // earlyReport is a session that reported in from a tab before the log had it,
@@ -401,19 +402,19 @@ func (s *server) endSession(session string) (log.Line, error) {
 // reads no body.
 func (s *server) postEnded(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	session := r.PathValue("session")
 	if v := sessionViolation(session); v != "" {
-		writeError(w, http.StatusBadRequest, v)
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	line, err := s.endSession(session)
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
 	s.writeChangeReply(w, line)

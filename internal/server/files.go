@@ -14,6 +14,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/process"
+	"docket/internal/request"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/sessionfile"
 )
@@ -58,7 +59,7 @@ type fileOpened struct {
 
 func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	if page := r.Header.Get("Docket-Page"); page != "" && !sessionPattern.MatchString(page) {
-		writeError(w, http.StatusBadRequest, "Docket-Page is not a page id")
+		request.Refuse(w, http.StatusBadRequest, "Docket-Page is not a page id")
 		return
 	}
 	page, ok := pageID(w, r)
@@ -67,14 +68,14 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	}
 	session, path := r.URL.Query().Get("session"), r.URL.Query().Get("path")
 	if refusal := projectfile.CheckPath(path); refusal != nil {
-		writeError(w, refusal.Status, refusal.Text)
+		request.Refuse(w, refusal.Status, refusal.Text)
 		return
 	}
 	s.mu.Lock()
 	project, known := s.board.Project(session)
 	s.mu.Unlock()
 	if !known {
-		writeError(w, http.StatusNotFound, session+" is not a session on the docket")
+		request.Refuse(w, http.StatusNotFound, session+" is not a session on the docket")
 		return
 	}
 	var plan projectfile.Plan
@@ -100,19 +101,19 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	_, err := s.record(page, logline.ActionFileOpened, fileOpened{Session: session, Project: project, Path: path, Status: answer.status, GitError: answer.gitError})
 	s.mu.Unlock()
 	if _, ok := errors.AsType[*logWriteError](err); ok {
-		err = &publicError{text: "cannot write the log", cause: err}
+		err = &request.PublicError{Text: "cannot write the log", Cause: err}
 	}
 	if err != nil {
-		s.writeFailure(w, err)
+		s.failures.Write(w, err)
 		return
 	}
-	send := func() { writeJSON(w, answer.status, answer.body) }
+	send := func() { request.Answer(w, answer.status, answer.body) }
 	// A text reply is encoded before the deadline is set, which is for the write
 	// alone.
 	if reply, ok := answer.body.(textReply); ok {
 		encoded, err := encodeTextReply(reply, acceptsGzip(r.Header.Values("Accept-Encoding")))
 		if err != nil {
-			s.writeFailure(w, err)
+			s.failures.Write(w, err)
 			return
 		}
 		send = func() { writeTextReply(w, answer.status, encoded) }

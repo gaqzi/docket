@@ -68,7 +68,7 @@ func bdReason(stderr io.Writer, failed *bd.Error, project string, args []string)
 	if line := failed.Line(); line != "" {
 		return line
 	}
-	errout.Printf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), escapeControl(project), escapeControl(failed.Cause.Error()))
+	errout.Printf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), errout.OneLine(project), errout.OneLine(failed.Cause.Error()))
 	reason := "bd could not be started"
 	if exited, ok := errors.AsType[*exec.ExitError](failed.Cause); ok {
 		reason = exited.Error()

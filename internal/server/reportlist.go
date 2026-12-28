@@ -165,7 +165,7 @@ func (s *server) showReportBead(ctx context.Context, project, id string) reportB
 func (s *server) reportUnreadBead(project, id string, err error) {
 	reason := unreadReason(err)
 	if s.unreadBeads.add(id, reason) {
-		errout.Printf(s.backgroundStderr, "cannot read report bead %s in %s: %s\n", escapeControl(id), escapeControl(project), escapeControl(reason))
+		errout.Printf(s.backgroundStderr, "cannot read report bead %s in %s: %s\n", errout.OneLine(id), errout.OneLine(project), errout.OneLine(reason))
 	}
 }
 

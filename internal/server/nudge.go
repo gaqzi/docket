@@ -107,7 +107,7 @@ func (s *server) nudge(ctx context.Context, now time.Time, r board.IdleRun) {
 	case err == nil:
 		s.recordNudge(r)
 	case !errors.Is(err, errWaiting) && !errors.Is(err, errNotDue):
-		errout.Printf(s.stderr, "scheduler cannot type into %s: %s\n", escapeControl(r.Token), escapeControl(rex.Text(err)))
+		errout.Printf(s.stderr, "scheduler cannot type into %s: %s\n", errout.OneLine(r.Token), errout.OneLine(rex.Text(err)))
 	}
 }
 
@@ -178,7 +178,7 @@ func (s *server) recordPastedNudge(r board.IdleRun, block string) {
 		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: nudgeText})
 	if err != nil {
 		errout.Printf(s.stderr, "scheduler cannot log the text pasted into block %s for %s: %v\n",
-			escapeControl(block), escapeControl(r.Epic), err)
+			errout.OneLine(block), errout.OneLine(r.Epic), err)
 	}
 }
 
@@ -190,6 +190,6 @@ func (s *server) recordNudge(r board.IdleRun) {
 		logline.SchedulerNudged{Epic: r.Epic, Token: r.Token})
 	if err != nil {
 		s.unloggedNudges[r.Token] = true
-		errout.Printf(s.stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", escapeControl(r.Epic), err)
+		errout.Printf(s.stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", errout.OneLine(r.Epic), err)
 	}
 }

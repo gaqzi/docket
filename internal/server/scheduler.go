@@ -89,7 +89,7 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 	s.raiseIdleFlags(now)
 	if err := s.endRuns(ctx); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, errStopping) {
-			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", escapeControl(rex.Text(err)))
+			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", errout.OneLine(rex.Text(err)))
 		}
 		return
 	}
@@ -158,12 +158,12 @@ func (s *server) reportOpenedRunsFailure(err error, beads []projectBead) {
 			return
 		}
 	}
-	errout.Printf(s.stderr, "scheduler cannot log the runs of open tabs: %s\n", escapeControl(rex.Text(err)))
+	errout.Printf(s.stderr, "scheduler cannot log the runs of open tabs: %s\n", errout.OneLine(rex.Text(err)))
 }
 
 // reportStartFailure writes to stderr why the run of the bead cannot start.
 func (s *server) reportStartFailure(b projectBead, err error) {
-	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", escapeControl(b.bead.ID), escapeControl(rex.Text(err)))
+	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", errout.OneLine(b.bead.ID), errout.OneLine(rex.Text(err)))
 }
 
 // tabListError is a failure to list the tabs rex has open.
@@ -285,13 +285,13 @@ func (s *server) readProjectBeads(ctx context.Context) []projectBead {
 		beads, reason := s.listMarkedBeads(ctx, dir, lookupFailures[dir])
 		if reason != "" {
 			if ctx.Err() == nil {
-				errout.Printf(s.stderr, "scheduler cannot read the beads of %s: %s\n", escapeControl(dir), escapeControl(reason))
+				errout.Printf(s.stderr, "scheduler cannot read the beads of %s: %s\n", errout.OneLine(dir), errout.OneLine(reason))
 			}
 			continue
 		}
 		own, others := splitByPrefix(beads, prefixes[dir])
 		for _, b := range others {
-			errout.Printf(s.stderr, "scheduler skips a bead of %s: its id %q is not of the project's prefix\n", escapeControl(dir), b.ID)
+			errout.Printf(s.stderr, "scheduler skips a bead of %s: its id %q is not of the project's prefix\n", errout.OneLine(dir), b.ID)
 		}
 		for _, b := range own {
 			all = append(all, projectBead{project: dir, bead: b})

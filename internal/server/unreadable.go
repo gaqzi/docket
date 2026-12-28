@@ -20,7 +20,7 @@ func (u *unreadableFolders) lines(failures []*fs.PathError) []string {
 	var lines []string
 	for _, f := range failures {
 		if _, named := u.named.LoadOrStore(f.Path, true); !named {
-			lines = append(lines, fmt.Sprintf("cannot read folder %s: %v\n", escapeControl(f.Path), f.Err))
+			lines = append(lines, fmt.Sprintf("cannot read folder %s: %v\n", errout.OneLine(f.Path), f.Err))
 		}
 	}
 	return lines

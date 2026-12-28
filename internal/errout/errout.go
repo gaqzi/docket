@@ -1,4 +1,5 @@
-// Package errout writes the lines docket puts on its stderr.
+// Package errout writes the lines docket puts on its stderr, and keeps a text
+// on one of them.
 package errout
 
 import (

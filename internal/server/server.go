@@ -921,7 +921,7 @@ func incompleteProgressLine(path string, missing []string) string {
 		quoted[i] = strconv.Quote(key)
 	}
 	return fmt.Sprintf("work-status record %s has an incomplete progress group, missing %s\n",
-		escapeControl(path), strings.Join(quoted, ", "))
+		errout.OneLine(path), strings.Join(quoted, ", "))
 }
 
 // newLineReports returns one stderr line, saying complaint, for each record
@@ -937,7 +937,7 @@ func (s *server) newLineReports(linesOf func(work.Located) []work.Line, complain
 			}
 			s.reported[key] = true
 			reports = append(reports, fmt.Sprintf("work-status record %s line %d %s: %q\n",
-				escapeControl(l.Path), line.Number, complaint, line.Text))
+				errout.OneLine(l.Path), line.Number, complaint, line.Text))
 		}
 	}
 	return reports
@@ -954,21 +954,6 @@ func lineKey(path string, line work.Line) [sha256.Size]byte {
 // has a line number, so it matches no line's key.
 func missingKey(path string, missing []string) [sha256.Size]byte {
 	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00missing\x00%s", len(path), path, strings.Join(missing, ","))))
-}
-
-// escapeControl writes each control character or line separator of s as a Go escape, so a path
-// stays on one line; every other character is unchanged.
-func escapeControl(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if request.IsLineBreakOrControl(r) {
-			q := strconv.QuoteRune(r)
-			b.WriteString(q[1 : len(q)-1])
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }
 
 // rememberedProjects lists the project paths with a logged standing, sorted
@@ -992,7 +977,7 @@ func (s *server) logStatuses() {
 			continue
 		}
 		if _, err := s.record(u.Session, logline.ActionStatus, standing); err != nil {
-			errout.Printf(s.stderr, "cannot log status of unit %s in %s: %v\n", escapeControl(u.Unit), escapeControl(u.ProjectPath), err)
+			errout.Printf(s.stderr, "cannot log status of unit %s in %s: %v\n", errout.OneLine(u.Unit), errout.OneLine(u.ProjectPath), err)
 			continue
 		}
 		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing

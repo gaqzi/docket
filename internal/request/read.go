@@ -10,7 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
+
+	"docket/internal/errout"
 )
 
 // MaxBody caps the JSON body of a request that carries one, and a hand-off
@@ -78,17 +79,11 @@ func OneLineViolation(field, value string, limit int) string {
 		return v
 	}
 	for _, c := range value {
-		if IsLineBreakOrControl(c) {
+		if errout.BreaksLine(c) {
 			return fmt.Sprintf("%s must not contain control characters such as line breaks or tabs.", field)
 		}
 	}
 	return ""
-}
-
-// IsLineBreakOrControl reports whether c is a control character or a Unicode
-// line or paragraph separator, either of which can break a one-line value.
-func IsLineBreakOrControl(c rune) bool {
-	return unicode.IsControl(c) || unicode.In(c, unicode.Zl, unicode.Zp)
 }
 
 // LengthViolation returns the text of the rule value breaks as the named

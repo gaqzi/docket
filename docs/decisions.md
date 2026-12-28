@@ -538,7 +538,7 @@ By 2026-12-27 web/src/Main.elm was over 8,000 lines and nearly every page story 
 
 \## Decision
 
-Each part of the docket page (a tab, a box, a panel) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another part it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main holds the parts, carries out their effects and keeps the rules between them. A new thing on the page is written in its part's module; a new part gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
+Each part of the docket page (a tab, a box, a panel) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another part it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main is the coordinator: it starts the page and hands each message to the part it belongs to. It holds no rule of its own. Every part has the same shape, written in Effect.elm: it is given its message, its state and what it may read of the page, and gives back its new state and what it wants done. A rule that spans parts has its own module. A new thing on the page is written in its part's module; a new part gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
 
 \## Rationale
 
@@ -552,6 +552,7 @@ The owner: "the goal is to move code so those things that change together stay t
 #### How it was decided
 
 Decided by the owner on 2026-12-27: 'File it' (docket card c1457). The text comes from the design of dk-wkkh.
+Changed by the owner on 2026-12-28 (docket card c1465, 'Coordinator only'): the sentence on what Main does. Before: 'Main holds the parts, carries out their effects and keeps the rules between them.' Main.elm meets the new text once dk-kk09 has landed.
 
 ## To decide
 

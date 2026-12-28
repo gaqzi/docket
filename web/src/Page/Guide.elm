@@ -28,6 +28,7 @@ import State.Snapshot.FileContent as FileContent
 import Threads.CardView as CardView exposing (Answer(..), Place(..))
 import Threads.LostThread as LostThread
 import Threads.StackView as StackView exposing (Activity(..))
+import Threads.ThreadCard exposing (SessionOver(..))
 import Time
 import Work.WorkSection as WorkSection
 
@@ -127,11 +128,7 @@ view noop =
             , captioned "bead, every text" (flowing (Modals.beadPanel { id = "sh-12", content = Modals.BeadShown sampleFullBead, onClose = noop }))
             ]
         , h3 [] [ text "Started stack" ]
-        , div [ class "samples" ]
-            [ captioned "started, short prompt" (sampleStartedStack noop "Fix the fonts" False)
-            , captioned "started, folded prompt" (sampleStartedStack noop "Fix the fonts\n\nStart with the headings" False)
-            , captioned "started, open prompt" (sampleStartedStack noop "Fix the fonts\n\nStart with the headings" True)
-            ]
+        , div [ class "samples" ] (startedSamples noop)
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
         , h3 [] [ text "Feed" ]
@@ -422,15 +419,64 @@ sampleStack noop activity waiting =
     StackView.stack (sampleStackConfig noop activity waiting)
 
 
-sampleStartedStack : msg -> String -> Bool -> Html msg
-sampleStartedStack noop prompt open =
-    StackView.startedStack { text = prompt, open = open, onToggle = \_ -> noop }
-        Nothing
-        False
+startedSamples : msg -> List (Html msg)
+startedSamples noop =
+    let
+        base : Started msg
+        base =
+            { prompt = "Fix the fonts"
+            , promptOpen = False
+            , scheduledFor = Nothing
+            , landing = False
+            , over = Nothing
+            , asking = False
+            }
+
+        long : Started msg
+        long =
+            { base | prompt = "Fix the fonts\n\nStart with the headings" }
+
+        replaced : Maybe msg -> Started msg
+        replaced follow =
+            { base | over = Just (ReplacedBy { successor = "session-b", follow = follow }) }
+
+        sample : String -> Started msg -> Html msg
+        sample caption started =
+            captioned caption (sampleStartedStack noop started)
+    in
+    [ sample "started, short prompt" base
+    , sample "started, folded prompt" long
+    , sample "started, open prompt" { long | promptOpen = True }
+    , sample "started by the scheduler" { base | scheduledFor = Just "dk-12" }
+    , sample "started, landing" { base | landing = True }
+    , sample "ended" { base | over = Just Ended }
+    , sample "replaced" (replaced (Just noop))
+    , sample "replaced, nowhere to go" (replaced Nothing)
+    , sample "remove asked" { base | asking = True }
+    ]
+
+
+{-| What one started stack sample differs from another in.
+-}
+type alias Started msg =
+    { prompt : String
+    , promptOpen : Bool
+    , scheduledFor : Maybe String
+    , landing : Bool
+    , over : Maybe (SessionOver msg)
+    , asking : Bool
+    }
+
+
+sampleStartedStack : msg -> Started msg -> Html msg
+sampleStartedStack noop started =
+    StackView.startedStack { text = started.prompt, open = started.promptOpen, onToggle = \_ -> noop }
+        started.scheduledFor
+        started.landing
         Nothing
         { name = "session-a", onRename = Nothing, box = Nothing, unsent = False, refused = Nothing }
-        Nothing
-        { asking = False, onRemove = noop, onYes = noop, onNo = noop }
+        started.over
+        { asking = started.asking, onRemove = noop, onYes = noop, onNo = noop }
         (sampleStackConfig noop Inactive Nothing)
 
 

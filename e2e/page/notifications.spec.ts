@@ -1,32 +1,24 @@
-// Browser tests of notifications: turning them on, turning them off, a message
-// shown and a notification pressed. They alone prove that the button reaches the
-// browser's permission and push subscription and reaches docket, that
-// "Notifying this device" holds across a docket restart and a
-// reload, and that the service worker docket serves shows a message and answers
-// a press by bringing docket forward, or opening it, that an open page on its
-// Backlog tab then shows Threads, keeping a typed answer, for an ask, and that
-// for a waiting session an open page shows Work and a closed one opens there.
-//
-// The browser's push subscription is stood in for in the page, so no push
-// service is reached; a press is raised inside the worker, with the browser's
-// focusing and opening of windows recorded there. The page is opened at
-// docket.localhost, given with -host: the browser resolves it to this machine
-// and takes it as a secure context. Notifications need the full Chromium, not
-// the headless shell, which refuses the permission.
-//
-// Their cases are tested in web/tests (the button's states, where web push is
-// missing, a refusal, changes not yet sent) and internal/server's go tests (the
-// devices in the log, the message sent, a push service that fails or hangs, the
-// names a device may be turned on at).
+// That you turn notifications on and off, that a notification reaches you, and
+// that a press on it brings you to what it is about.
+// The cases: the Elm and Go tests of connection and page.
 
 import { test, expect, BrowserContext, CDPSession, Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { restartServer, Server, startServer } from "../helpers/docket";
+import { currentSection, sectionLink } from "../helpers/screen";
+import { session } from "../helpers/session";
+import { keptChanges } from "../state/you";
+import { thread } from "../threads/you";
+import { masthead, notifyButton, notifyingButton } from "./you";
 
+// Notifications need the full Chromium, not the headless shell, which refuses
+// the permission.
 test.use({ channel: "chromium" });
 
+// The page is opened at docket.localhost, given to docket with -host: the browser
+// resolves it to this machine and takes it as a secure context.
 const host = "docket.localhost";
 
 let server: Server;
@@ -53,6 +45,8 @@ test.afterEach(() => {
 // Where the stand-in keeps the browser's subscription, so a reload finds it.
 const kept = "test.push-subscription";
 
+// The browser's push subscription is stood in for in the page, so that no push
+// service is reached.
 // Runs in the page before its scripts. The keys are the receiver's of the
 // example in RFC 8291, appendix A.
 function standInForPush() {
@@ -101,16 +95,11 @@ function standInForPush() {
   };
 }
 
-const heading = (page: Page) => page.locator('[data-piece="masthead"]');
-const off = (page: Page) => heading(page).getByRole("button", { name: "Notify me", exact: true });
-const on = (page: Page) =>
-  heading(page).getByRole("button", { name: "Notifying this device", exact: true });
-
 const subscriptionIn = (page: Page) => page.evaluate((key) => localStorage.getItem(key), kept);
 
 // Presses the button and waits until docket has confirmed the change and the
 // page no longer keeps it.
-async function pressAndConfirm(page: Page, button: ReturnType<typeof off>) {
+async function pressAndConfirm(page: Page, button: ReturnType<typeof notifyButton>) {
   const answered = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/notifications" &&
@@ -120,7 +109,7 @@ async function pressAndConfirm(page: Page, button: ReturnType<typeof off>) {
   await button.click();
   expect((await answered).status(), "POST /api/notifications should succeed").toBe(200);
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("docket.unsent") ?? "[]")), {
+    .poll(() => keptChanges(page), {
       message: "the change should leave the unsent ones",
     })
     .toEqual([]);
@@ -128,8 +117,8 @@ async function pressAndConfirm(page: Page, button: ReturnType<typeof off>) {
 
 async function turnOn(page: Page) {
   await page.goto(`${origin}/`);
-  await pressAndConfirm(page, off(page));
-  await expect(on(page)).toBeVisible();
+  await pressAndConfirm(page, notifyButton(page));
+  await expect(notifyingButton(page)).toBeVisible();
 }
 
 // A push service's part: hands a message to the page's service worker, through
@@ -206,10 +195,12 @@ async function press(context: BrowserContext, title: string) {
   }, title);
 }
 
-test("notifications are turned on and stay on", async ({ page, browser }) => {
-  await test.step("pressing Notify me turns them on, also after a restart and a reload", async () => {
+test("you turn notifications on, and they stay on", async ({ page, browser }) => {
+  // The button reaches the browser's permission and push subscription, and
+  // reaches docket.
+  await test.step("you press Notify me, and notifications stay on after a restart and a reload", async () => {
     await turnOn(page);
-    await expect(off(page)).toHaveCount(0);
+    await expect(notifyButton(page)).toHaveCount(0);
 
     server.stop();
     await expect
@@ -225,10 +216,10 @@ test("notifications are turned on and stay on", async ({ page, browser }) => {
     server = await restartServer(server.url, flags, logPath());
     await page.reload();
 
-    await expect(on(page)).toBeVisible();
+    await expect(notifyingButton(page)).toBeVisible();
   });
 
-  await test.step("a subscription docket has forgotten gives way to a new address", async () => {
+  await test.step("you press Notify me after docket forgot your subscription, and it gets a new address", async () => {
     // The browser holds an address docket does not list.
     const forgotten = "https://push.invalid/device/forgotten";
     await page.evaluate(
@@ -244,12 +235,12 @@ test("notifications are turned on and stay on", async ({ page, browser }) => {
         new URL(request.url()).pathname === "/api/notifications" && request.method() === "POST",
     );
 
-    await pressAndConfirm(page, off(page));
+    await pressAndConfirm(page, notifyButton(page));
 
     expect((await posted).postDataJSON().subscription.endpoint).not.toBe(forgotten);
   });
 
-  await test.step("a refused permission is said in place of the button", async () => {
+  await test.step("you refuse the permission, and are told in place of the button", async () => {
     const context = await browser.newContext();
     await context.addInitScript(standInForPush);
     await context.addInitScript(() => {
@@ -260,78 +251,63 @@ test("notifications are turned on and stay on", async ({ page, browser }) => {
     const refusing = await context.newPage();
     await refusing.goto(`${origin}/`);
 
-    await off(refusing).click();
+    await notifyButton(refusing).click();
 
-    await expect(heading(refusing)).toContainText(
+    await expect(masthead(refusing)).toContainText(
       "Notifications are blocked for docket in this browser",
     );
-    await expect(off(refusing)).toHaveCount(0);
+    await expect(notifyButton(refusing)).toHaveCount(0);
     await context.close();
   });
 });
 
-test("pressing Notifying this device turns notifications off", async ({ page }) => {
+test("you turn notifications off", async ({ page }) => {
   await turnOn(page);
   const subscription = await subscriptionIn(page);
 
-  await pressAndConfirm(page, on(page));
+  await pressAndConfirm(page, notifyingButton(page));
 
-  await expect(off(page)).toBeVisible();
+  await expect(notifyButton(page)).toBeVisible();
   expect(await subscriptionIn(page), "the browser's subscription should be ended").toBeNull();
   // With the ended subscription put back, only docket's forgetting it keeps the
   // button off.
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [kept, subscription!]);
   await page.reload();
-  await expect(off(page)).toBeVisible();
+  await expect(notifyButton(page)).toBeVisible();
 });
 
-test("a message that reaches the phone is shown", async ({ page, context }) => {
+test("a notification that reaches the phone is shown", async ({ page, context }) => {
   const deliver = await pusherTo(context, page);
   await turnOn(page);
 
+  // The service worker docket serves shows it.
   await deliver({ title: "1 thread from dk-1", body: "Which port?" });
 
   await expect.poll(() => shown(page)).toEqual([{ title: "1 thread from dk-1", body: "Which port?" }]);
 });
 
-test("a pressed notification leads to docket", async ({ page, context }) => {
+test("you press a notification, and come to what it is about", async ({ page, context }) => {
   const deliver = await pusherTo(context, page);
   await turnOn(page);
-  const tabs = page.locator('[data-piece="tabs"]');
   // An ask's message names no screen.
   const arrive = async (title: string, screen?: string) => {
     await deliver({ title, body: "Which port?", screen });
     await expect.poll(async () => (await shown(page)).map((n) => n.title)).toContain(title);
   };
 
-  await test.step("docket is brought forward when it is open", async () => {
+  // The service worker docket serves answers a press by bringing docket forward,
+  // or by opening it.
+  await test.step("you press it with docket open, and docket comes forward", async () => {
     await arrive("1 thread from dk-1");
 
     expect(await press(context, "1 thread from dk-1")).toEqual([["focus", `${origin}/`]]);
   });
 
-  await test.step("a window on Backlog is brought forward showing Threads", async () => {
-    const posted = await page.request.post(`${server.url}/api/asks`, {
-      data: {
-        session: "s1",
-        project: "/work/shop",
-        source: "story-1",
-        kind: "story",
-        briefing: "the next step",
-        asks: [
-          {
-            question: "Which port?",
-            options: ["8080", "9090"],
-            recommendation: "8080",
-            why: "It is the simplest.",
-          },
-        ],
-      },
-    });
-    expect(posted.status(), "POST /api/asks should succeed").toBe(200);
-    const field = page.locator("#card-c1").getByRole("textbox");
+  await test.step("you press it while on Backlog, and come to Threads with your typed answer still there", async () => {
+    await session(server.url, "s1", "/work/shop").asks([{ question: "Which port?" }]);
+    const field = thread(page, "Which port?").getByRole("textbox");
     await field.fill("4747");
-    await tabs.getByRole("link", { name: /^Backlog( \(\d+ ready\))?$/ }).click();
+    await sectionLink(page, "Backlog").click();
     await expect(page).toHaveURL(`${origin}/backlog`);
     await arrive("1 thread from dk-3");
 
@@ -339,21 +315,21 @@ test("a pressed notification leads to docket", async ({ page, context }) => {
 
     expect(asked.map(([what]) => what)).toEqual(["focus"]);
     await expect(page).toHaveURL(`${origin}/`);
-    await expect(tabs.locator('a[aria-current="page"]')).toHaveText(/^Threads/);
+    await expect(currentSection(page)).toHaveText(/^Threads/);
     await expect(field).toHaveValue("4747");
   });
 
-  await test.step("a waiting session's notification brings docket forward showing Work", async () => {
+  await test.step("you press a waiting session's notification, and come to Work", async () => {
     await arrive("Fix fonts is waiting for you", "work");
 
     const asked = await press(context, "Fix fonts is waiting for you");
 
     expect(asked.map(([what]) => what)).toEqual(["focus"]);
     await expect(page).toHaveURL(`${origin}/work`);
-    await expect(tabs.locator('a[aria-current="page"]')).toHaveText(/^Work/);
+    await expect(currentSection(page)).toHaveText(/^Work/);
   });
 
-  await test.step("docket not open is opened at /, or at /work for a waiting session", async () => {
+  await test.step("you press one with docket closed, and it opens at /, or at /work for a waiting session", async () => {
     await arrive("1 thread from dk-2");
     await arrive("Fix tabs is waiting for you", "work");
     // One that an older worker showed has no data.

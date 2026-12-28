@@ -1,5 +1,6 @@
-// What you see and do with the bar, the sections, the key list and the keys
-// hint. This is the one place that knows their markup.
+// What you see and do with the bar, the sections, the key list, the keys hint,
+// the notifications button and the page's top. This is the one place that knows
+// the markup of the bar, the sections, the key list and the keys hint.
 
 import type { Locator, Page } from "@playwright/test";
 import { entries } from "../feed/you";
@@ -173,3 +174,11 @@ export async function pressOnceScrolledUp(page: Page, px: number, link: Locator,
       return { leftAt, short };
     });
 }
+
+// What is at the page's top, where the line counting the stacks and the
+// notifications button are and where it says why there is no button, and that
+// button while notifications are off for this device and while they are on.
+export const masthead = (page: Page) => page.locator('[data-piece="masthead"]');
+export const notifyButton = (page: Page) => masthead(page).getByRole("button", { name: "Notify me", exact: true });
+export const notifyingButton = (page: Page) =>
+  masthead(page).getByRole("button", { name: "Notifying this device", exact: true });

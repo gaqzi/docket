@@ -1,11 +1,14 @@
 // Package projection is what makes something a projection of the log: the kinds
 // of line it asks for, what a line changes in it, and what its state file holds.
 // A Set tells each projection the lines it asked for. The package knows no kind
-// of line and nothing that asks for one. A Set also makes and reads the text of
-// its projections' state files, and a Saver writes those a line has changed. A
+// of line but the two a log file can start with, log.opened and log.started, and
+// nothing that asks for one. A Set also makes and reads the text of its
+// projections' state files, and a Saver writes those a line has changed. A
 // Folder keeps the state files of a log: in the folder projection beside it, one
 // JSON file for each kind of thing still open, and beside each log file kept, in
-// a folder of their own, the same files as they stood when it was started.
+// a folder of their own, the same files as they stood when it was started. Start
+// tells the lines again when docket starts: those after the state files, or all
+// of them from the newest log file it can trust.
 package projection
 
 import (

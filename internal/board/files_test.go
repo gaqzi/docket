@@ -81,7 +81,7 @@ func actionsOf(lines []log.Line) []string {
 func texts(t *testing.T, s *board.State) map[string][]byte {
 	t.Helper()
 	got := map[string][]byte{}
-	for _, file := range s.StateFiles() {
+	for _, file := range s.Set().Files() {
 		text, err := file.Text()
 		require.NoError(t, err, "expected %s to encode", file.Name)
 		got[file.Name] = text
@@ -768,7 +768,7 @@ func fieldOf(field reflect.StructField, path string, seen []reflect.Type, fields
 // stateFields is the fields of what each state file holds, one a line, sorted.
 func stateFields(s *board.State) []string {
 	var fields []string
-	for _, file := range s.StateFiles() {
+	for _, file := range s.Set().Files() {
 		// The projection is reached by its type, which the board does not export.
 		fieldsOf(reflect.ValueOf(file).FieldByName("holds").Elem().Type(), file.Name, nil, &fields)
 	}

@@ -92,3 +92,15 @@ func (s *Set) plan(l log.Line) ([]func(), error) {
 func (s *Set) Seq() int {
 	return s.seq
 }
+
+// added returns the names of the state files that a docket from before them left
+// out beside the others.
+func (s *Set) added() []string {
+	var names []string
+	for _, t := range s.told {
+		if t.Added && t.Name != "" {
+			names = append(names, t.Name)
+		}
+	}
+	return names
+}

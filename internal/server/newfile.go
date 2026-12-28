@@ -14,6 +14,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/review"
 	"docket/internal/sessionfile"
@@ -32,7 +33,7 @@ const maxReviewedBytes = 1 << 20
 // One that cannot be written is told of on stderr and tried again after the next
 // line; a start takes the lines it misses from the log. The caller holds s.mu.
 func (s *server) saveState() {
-	if err := s.saver.Save(s.board.ProjectionSet()); err != nil {
+	if err := s.saver.Save(s.board.Set()); err != nil {
 		errout.Printf(s.stderr, "docket could not write its state files: %v\n", err)
 	}
 }
@@ -74,7 +75,7 @@ func (s *server) startNewFile(now time.Time) error {
 	}
 	// Every one, as somebody may have deleted or changed what was written.
 	s.saver.Forget()
-	if err := s.saver.Save(s.board.ProjectionSet()); err != nil {
+	if err := s.saver.Save(s.board.Set()); err != nil {
 		return err
 	}
 	next, err := s.log.Next(now, closed)
@@ -123,7 +124,7 @@ func (s *server) tryRestart(opened log.Line) (*board.State, error) {
 	if restarted == nil {
 		return nil, fmt.Errorf("the state files, read back, are not whole: %s", strings.Join(damaged, ", "))
 	}
-	replayed, err := s.rebuild()
+	replayed, err := projection.Rebuild(s.log, s.stateFiles, board.New)
 	if err != nil {
 		return nil, err
 	}

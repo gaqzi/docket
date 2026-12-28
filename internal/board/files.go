@@ -7,17 +7,9 @@ import (
 	"docket/internal/log/projection"
 )
 
-// StateFiles returns each state file as the last line left it. Its text is to be
-// taken before the next line.
-func (s *State) StateFiles() []projection.File { return s.told.Files() }
-
-// ProjectionSet returns the Set of the state's projections, for what saves their
+// Set returns the Set of the state's projections, for what reads and saves their
 // state files. A line is applied by State.Apply alone.
-func (s *State) ProjectionSet() *projection.Set { return s.told }
-
-// AddedFiles are the state files the first docket did not write. A docket from
-// before one of them leaves it out beside the others.
-var AddedFiles = []string{SchedulerFile, FeedFile}
+func (s *State) Set() *projection.Set { return s.told }
 
 // Load returns the state the texts of the state files hold, to which the lines
 // after them are to be applied. It returns nil when one of them cannot be used.

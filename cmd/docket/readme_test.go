@@ -172,7 +172,7 @@ func reportAfterStateFiles(t *testing.T) map[string]string {
 	earlier := board.New()
 	require.NoError(t, earlier.Apply(log.Line{Seq: 40, Session: "docket", Action: logline.ActionKeys, Data: json.RawMessage(keysLine()[2])}), "setup: apply the key")
 	files := map[string]string{"log.jsonl": logText(41, [3]string{"", "log.opened", "{}"}, others(1)[0], filedLine("r1", "The list jumps"), filedLine("r2", "Filed later"))}
-	for _, file := range earlier.StateFiles() {
+	for _, file := range earlier.Set().Files() {
 		text, err := file.Text()
 		require.NoError(t, err, "setup: encode %s", file.Name)
 		files["log.from-41/"+file.Name+".json"] = string(text)

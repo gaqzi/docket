@@ -1,5 +1,5 @@
 // Black-box budget: the story's black-box tests run in the browser
-// (e2e/notifications.spec.ts). These are the server's rules, with a local HTTPS
+// (e2e/page/notifications.spec.ts). These are the server's rules, with a local HTTPS
 // server standing in for the push service. The button's states are in
 // web/tests, the encryption's exact bytes in internal/push, and what
 // script/reports shows of the keys in cmd/reports.

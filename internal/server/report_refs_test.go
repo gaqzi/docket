@@ -1,5 +1,5 @@
 // The server's half of a report sent by reference. Black-box budget: none here;
-// the upload step of e2e/reporter.spec.ts runs this boundary end to end. What
+// the upload step of e2e/reports/filing.spec.ts runs this boundary end to end. What
 // is stored for each card, when the upload is refused and what a resent report
 // gets are one rule each. That the page sends references, and resends whole
 // after a 409, is tested on the page.

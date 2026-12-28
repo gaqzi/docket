@@ -3,7 +3,7 @@ module Threads.AnsweredControlsTest exposing (suite)
 {-| An answered card shows its answer without the controls to change it, and
 shows them again while the owner is on it. A press holds a card as it was drawn,
 with or without them, until the mouse is released or a card key is used. That a
-real browser delivers the click a change of height would swallow is in e2e/focus.spec.ts.
+real browser delivers the click a change of height would swallow is in e2e/threads/focus.spec.ts.
 
 The mockup board's stack count is read here too, beside its board.
 

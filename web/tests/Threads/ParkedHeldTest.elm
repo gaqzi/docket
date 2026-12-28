@@ -5,7 +5,7 @@ the mouse is released, so that the fold does not move what is being clicked. A
 card just parked folds at once, as the page shows the park without waiting for
 the server, and keeps its "Not sent yet" line through a press it lands in. When
 the page listens for the press and its end, and which events count, are here
-too; that the listeners are wired is steps in e2e/focus.spec.ts. A parked card
+too; that the listeners are wired is steps in e2e/threads/focus.spec.ts. A parked card
 the owner answers shows its answer at once, so it never folds.
 -}
 

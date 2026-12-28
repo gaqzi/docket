@@ -1,6 +1,6 @@
 // The reports not closed, on GET /api/board and GET /api/backlog. The black-box
 // case of this story, the list opened from the page, is in
-// e2e/reports-list.spec.ts, and how a report's line reads is in
+// e2e/reports/list.spec.ts, and how a report's line reads is in
 // internal/board. Here each rule of the server is one test: what each content
 // of the file "reviewed" does, and how much of it is read; a bd show answer
 // that is not of the bead asked for; what stderr says of a bead bd could not

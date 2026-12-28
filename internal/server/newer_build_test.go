@@ -4,7 +4,7 @@
 // the service worker tells that what it downloaded is all of one build. That
 // other content gives another id is in internal/pageshell/pageshell_test.go; a
 // restart with another stylesheet, and the offer to reload, are in
-// e2e/newer-version.spec.ts.
+// e2e/page/newer-version.spec.ts.
 
 package server_test
 

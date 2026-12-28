@@ -1,5 +1,5 @@
 /* Containment keeps a card's layout from reaching the others; without it the
-   typing step in e2e/answer-textarea.spec.ts stays over its 2x limit. It also
+   typing step in e2e/threads/answer-field.spec.ts stays over its 2x limit. It also
    lets the next card paint over this card's outline, which is why the focused
    and typing cards below are raised with position and z-index. */
 .card {

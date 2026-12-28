@@ -5,7 +5,7 @@
 // session, resends, finding the tab an earlier try left, a start with no change
 // id, refusals, the time limit and the page's, the log write, linking a session,
 // the board and replaying the log, and two are of a start whose body stalls.
-// e2e/start-session.spec.ts starts the server
+// e2e/sessions/start.spec.ts starts the server
 // with the -rex and -workspace flags and checks their effect; only their default
 // values are untested outside the help text, in cmd/docket/main_test.go.
 //

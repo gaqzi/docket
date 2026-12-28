@@ -1,7 +1,7 @@
 // What GET /api/backlog says about starting a session: the -workspace folder
 // and, on each project a session can be started in, the name POST
 // /api/sessions/start takes for it. The black-box test of a start from the
-// backlog is e2e/start-on-beads.spec.ts, so these are only the rules of the
+// backlog is e2e/backlog/start-on-beads.spec.ts, so these are only the rules of the
 // reply.
 
 package server_test

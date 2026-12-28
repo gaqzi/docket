@@ -39,7 +39,7 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionSchedulerSwitched, board.SchedulerSwitched{Mark: mark, On: req.On})
+	s.applyChange(w, page, logline.ActionSchedulerSwitched, logline.SchedulerSwitched{Mark: mark, On: req.On})
 	if s.board.SchedulerOn() {
 		s.askForPass()
 	}
@@ -241,7 +241,7 @@ func (s *server) logEndedRuns(windows []rex.Window) error {
 		if !ended {
 			continue
 		}
-		if _, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerEnded, board.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
+		if _, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerEnded, logline.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
 			return fmt.Errorf("log the end of the run of %s: %w", r.Epic, err)
 		}
 	}
@@ -502,7 +502,7 @@ func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
 // session that has reported in from it by now. The caller holds s.mu, and is
 // between rex.Limited and the call of its func.
 func (s *server) recordRun(started logline.Started, b projectBead) error {
-	_, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerStarted, board.SchedulerStarted{
+	_, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerStarted, logline.SchedulerStarted{
 		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,
 		Session: s.board.LinkedFrom(started.Token)})
 	return err

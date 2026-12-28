@@ -17,52 +17,6 @@ const (
 	runKept = 7 * 24 * time.Hour
 )
 
-// SchedulerSwitched is the data of a scheduler.switched line.
-type SchedulerSwitched struct {
-	logline.Mark
-
-	On bool `json:"on"`
-}
-
-// SchedulerStarted is the data of a scheduler.started line: the bead and its
-// title, the directory of its project, the token and window of the run's tab
-// and the session that has reported in from it, "" when none has.
-type SchedulerStarted struct {
-	Epic    string `json:"epic"`
-	Title   string `json:"title"`
-	Project string `json:"project"`
-	Token   string `json:"token"`
-	Window  string `json:"window"`
-	Session string `json:"session,omitempty"`
-}
-
-// SchedulerEnded is the data of a scheduler.ended line: the bead of the run and
-// why it ended.
-type SchedulerEnded struct {
-	Epic string `json:"epic"`
-	Why  string `json:"why"`
-}
-
-// SchedulerLeft is the data of a scheduler.left line.
-type SchedulerLeft struct {
-	Epic string `json:"epic"`
-}
-
-// SchedulerPasted is the data of a scheduler.pasted line: the bead of the run,
-// the block the text was pasted into and the text.
-type SchedulerPasted struct {
-	Epic  string `json:"epic"`
-	Block string `json:"block"`
-	Text  string `json:"text"`
-}
-
-// SchedulerNudged is the data of a scheduler.nudged line: the bead of the run
-// and the token of its last tab.
-type SchedulerNudged struct {
-	Epic  string `json:"epic"`
-	Token string `json:"token"`
-}
-
 // Run is a run of the scheduler as the board shows it. Token is that of its last
 // tab, and StartedAt is in UTC, to the second.
 type Run struct {
@@ -284,7 +238,7 @@ func (s *scheduler) longOver(now time.Time, onPage func(session string) bool) []
 
 // planSwitched takes a scheduler.switched line.
 func (s *scheduler) planSwitched(l log.Line) (func(), error) {
-	var d SchedulerSwitched
+	var d logline.SchedulerSwitched
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -293,7 +247,7 @@ func (s *scheduler) planSwitched(l log.Line) (func(), error) {
 
 // planStarted takes a scheduler.started line.
 func (s *scheduler) planStarted(l log.Line) (func(), error) {
-	var d SchedulerStarted
+	var d logline.SchedulerStarted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -383,7 +337,7 @@ func (s *scheduler) planPosted(l log.Line) (func(), error) {
 
 // planPasted takes a scheduler.pasted line.
 func (s *scheduler) planPasted(l log.Line) (func(), error) {
-	var d SchedulerPasted
+	var d logline.SchedulerPasted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -399,7 +353,7 @@ func (s *scheduler) planPasted(l log.Line) (func(), error) {
 
 // planNudged takes a scheduler.nudged line.
 func (s *scheduler) planNudged(l log.Line) (func(), error) {
-	var d SchedulerNudged
+	var d logline.SchedulerNudged
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -415,7 +369,7 @@ func (s *scheduler) planNudged(l log.Line) (func(), error) {
 
 // planEnded takes a scheduler.ended line.
 func (s *scheduler) planEnded(l log.Line) (func(), error) {
-	var d SchedulerEnded
+	var d logline.SchedulerEnded
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -428,7 +382,7 @@ func (s *scheduler) planEnded(l log.Line) (func(), error) {
 
 // planLeft takes a scheduler.left line.
 func (s *scheduler) planLeft(l log.Line) (func(), error) {
-	var d SchedulerLeft
+	var d logline.SchedulerLeft
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

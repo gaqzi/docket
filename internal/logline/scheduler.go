@@ -19,3 +19,49 @@ const (
 	// ActionSchedulerNudged is docket having nudged an idle run.
 	ActionSchedulerNudged = "scheduler.nudged"
 )
+
+// SchedulerSwitched is the data of a scheduler.switched line.
+type SchedulerSwitched struct {
+	Mark
+
+	On bool `json:"on"`
+}
+
+// SchedulerStarted is the data of a scheduler.started line: the bead and its
+// title, the directory of its project, the token and window of the run's tab
+// and the session that has reported in from it, "" when none has.
+type SchedulerStarted struct {
+	Epic    string `json:"epic"`
+	Title   string `json:"title"`
+	Project string `json:"project"`
+	Token   string `json:"token"`
+	Window  string `json:"window"`
+	Session string `json:"session,omitempty"`
+}
+
+// SchedulerEnded is the data of a scheduler.ended line: the bead of the run and
+// why it ended.
+type SchedulerEnded struct {
+	Epic string `json:"epic"`
+	Why  string `json:"why"`
+}
+
+// SchedulerLeft is the data of a scheduler.left line.
+type SchedulerLeft struct {
+	Epic string `json:"epic"`
+}
+
+// SchedulerPasted is the data of a scheduler.pasted line: the bead of the run,
+// the block the text was pasted into and the text.
+type SchedulerPasted struct {
+	Epic  string `json:"epic"`
+	Block string `json:"block"`
+	Text  string `json:"text"`
+}
+
+// SchedulerNudged is the data of a scheduler.nudged line: the bead of the run
+// and the token of its last tab.
+type SchedulerNudged struct {
+	Epic  string `json:"epic"`
+	Token string `json:"token"`
+}

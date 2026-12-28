@@ -584,7 +584,7 @@ func (s *State) planCardsRemoved(l log.Line) (func(), error) {
 // planRunMarked takes a scheduler.started line, which changes what is shown of
 // the session it names.
 func (s *State) planRunMarked(l log.Line) (func(), error) {
-	var d SchedulerStarted
+	var d logline.SchedulerStarted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

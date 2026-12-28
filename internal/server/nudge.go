@@ -175,7 +175,7 @@ func (s *server) nudgeStillDue(now time.Time, r board.IdleRun) error {
 func (s *server) recordPastedNudge(r board.IdleRun, block string) {
 	s.heldNudges[r.Token] = block
 	err := s.recordSessionStep(board.SchedulerSession, logline.ActionSchedulerPasted,
-		board.SchedulerPasted{Epic: r.Epic, Block: block, Text: nudgeText})
+		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: nudgeText})
 	if err != nil {
 		errout.Printf(s.stderr, "scheduler cannot log the text pasted into block %s for %s: %v\n",
 			escapeControl(block), escapeControl(r.Epic), err)
@@ -187,7 +187,7 @@ func (s *server) recordPastedNudge(r board.IdleRun, block string) {
 func (s *server) recordNudge(r board.IdleRun) {
 	delete(s.heldNudges, r.Token)
 	err := s.recordSessionStep(board.SchedulerSession, logline.ActionSchedulerNudged,
-		board.SchedulerNudged{Epic: r.Epic, Token: r.Token})
+		logline.SchedulerNudged{Epic: r.Epic, Token: r.Token})
 	if err != nil {
 		s.unloggedNudges[r.Token] = true
 		errout.Printf(s.stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", escapeControl(r.Epic), err)

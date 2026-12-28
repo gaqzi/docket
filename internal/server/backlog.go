@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 
 	"docket/internal/bd"
@@ -101,7 +100,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	nameStarts(sections, s.workspace, s.startableNames())
 	index := newBeadIndex(sections, lookups, scanned)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
-	request.Answer(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
+	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
 	s.closeReports(r.Context(), closedBeads(reportBeads))
 	if !index.looking {
 		s.recoverReportsOnce(r.Context(), index)
@@ -125,7 +124,7 @@ func (s *server) backlogProjects(ctx context.Context) (shown []string, failures 
 // A workspace that cannot be listed has none, and is written to stderr: the
 // beads are still worth showing.
 func (s *server) startableNames() []string {
-	names, err := listProjects(s.workspace)
+	names, err := project.Startable(s.workspace)
 	if err != nil {
 		errout.Printf(s.stderr, "%v\n", err)
 	}
@@ -136,26 +135,10 @@ func (s *server) startableNames() []string {
 // of the names in workspace.
 func nameStarts(sections []backlogProject, workspace string, names []string) {
 	for i, section := range sections {
-		if isStartable(section.Project, workspace, names) {
+		if project.CanStart(section.Project, workspace, names) {
 			sections[i].StartAs = section.Name
 		}
 	}
-}
-
-// isStartable reports whether project is the directory of one of the names in
-// workspace.
-func isStartable(project, workspace string, names []string) bool {
-	name := filepath.Base(project)
-	return slices.Contains(names, name) && project == filepath.Join(workspace, name)
-}
-
-// shownWorkspace is shownFolder of the workspace without its trailing slash, and
-// "" for no workspace.
-func shownWorkspace(workspace, home string) string {
-	if workspace == "" {
-		return ""
-	}
-	return strings.TrimSuffix(shownFolder(workspace, home), "/")
 }
 
 // shownProjects returns the distinct projects that have a prefix or a failed

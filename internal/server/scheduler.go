@@ -278,23 +278,23 @@ func (s *server) readProjectBeads(ctx context.Context) []projectBead {
 	prefixes := s.prefixes.ByProject()
 	names := s.startableNames()
 	var all []projectBead
-	for _, project := range shown {
-		if !isStartable(project, s.workspace, names) {
+	for _, dir := range shown {
+		if !project.CanStart(dir, s.workspace, names) {
 			continue
 		}
-		beads, reason := s.listMarkedBeads(ctx, project, lookupFailures[project])
+		beads, reason := s.listMarkedBeads(ctx, dir, lookupFailures[dir])
 		if reason != "" {
 			if ctx.Err() == nil {
-				errout.Printf(s.stderr, "scheduler cannot read the beads of %s: %s\n", escapeControl(project), escapeControl(reason))
+				errout.Printf(s.stderr, "scheduler cannot read the beads of %s: %s\n", escapeControl(dir), escapeControl(reason))
 			}
 			continue
 		}
-		own, others := splitByPrefix(beads, prefixes[project])
+		own, others := splitByPrefix(beads, prefixes[dir])
 		for _, b := range others {
-			errout.Printf(s.stderr, "scheduler skips a bead of %s: its id %q is not of the project's prefix\n", escapeControl(project), b.ID)
+			errout.Printf(s.stderr, "scheduler skips a bead of %s: its id %q is not of the project's prefix\n", escapeControl(dir), b.ID)
 		}
 		for _, b := range own {
-			all = append(all, projectBead{project: project, bead: b})
+			all = append(all, projectBead{project: dir, bead: b})
 		}
 	}
 	slices.SortFunc(all, func(a, b projectBead) int {

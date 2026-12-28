@@ -18,8 +18,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/pprof"
-	"os"
-	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -868,32 +866,14 @@ func (s *server) fromBeforeStart(since uint64, match []string) bool {
 	return s.startSeq > 0 && !taggedAt(match, s.board.LineID(int(since)))
 }
 
-// knownProjects lists, of the sessions' project paths and those of the scanned
-// units, those worth a bd lookup: absolute, clean paths of existing
-// directories, and for units only trusted ones. The caller holds s.mu.
+// knownProjects is project.Known of the sessions' project paths, those of the
+// scanned units and the trusted ones. The caller holds s.mu.
 func (s *server) knownProjects(sessionProjects []string) []string {
-	var projects []string
-	for _, project := range sessionProjects {
-		if isProjectDir(project) {
-			projects = append(projects, project)
-		}
-	}
+	var ofUnits []string
 	for _, u := range s.units {
-		if s.trusted[u.ProjectPath] && isProjectDir(u.ProjectPath) {
-			projects = append(projects, u.ProjectPath)
-		}
+		ofUnits = append(ofUnits, u.ProjectPath)
 	}
-	return projects
-}
-
-// isProjectDir reports whether path is absolute, clean and an existing
-// directory.
-func isProjectDir(path string) bool {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return false
-	}
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	return project.Known(sessionProjects, ofUnits, s.trusted)
 }
 
 // reportColonless returns one stderr line for each record line with no colon
@@ -1019,14 +999,13 @@ func (s *server) logStatuses() {
 	}
 }
 
-// trustProjects remembers the project of each scanned unit whose record lies
-// under it. The caller holds s.mu.
+// trustProjects remembers the project of each scanned unit whose record makes
+// it one to trust, as project.Trusts says. The caller holds s.mu.
 func (s *server) trustProjects() {
 	for _, l := range s.located {
-		project := l.Unit.ProjectPath
-		if rel, err := filepath.Rel(project, l.Path); err == nil && filepath.IsAbs(project) &&
-			rel != ".." && !strings.HasPrefix(rel, "../") {
-			s.trusted[project] = true
+		dir := l.Unit.ProjectPath
+		if project.Trusts(dir, l.Path) {
+			s.trusted[dir] = true
 		}
 	}
 }

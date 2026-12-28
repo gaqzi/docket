@@ -14,6 +14,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/process"
+	"docket/internal/project"
 	"docket/internal/request"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/sessionfile"
@@ -128,16 +129,16 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 
 // planRead plans the path and checks the project, the checks that come before
 // a read slot is taken. It reports true with the refusal when one fails.
-func planRead(project, asked string) (projectfile.Plan, fileAnswer, bool) {
-	if filepath.Clean(project) == "/" {
+func planRead(dir, asked string) (projectfile.Plan, fileAnswer, bool) {
+	if filepath.Clean(dir) == "/" {
 		return projectfile.Plan{}, deny(http.StatusForbidden, "/ is not a project docket reads files from"), true
 	}
-	plan, refusal := projectfile.PlanPath(project, asked)
+	plan, refusal := projectfile.PlanPath(dir, asked)
 	if refusal != nil {
 		return projectfile.Plan{}, deny(refusal.Status, "%s", refusal.Text), true
 	}
-	if !isProjectDir(project) {
-		return projectfile.Plan{}, deny(http.StatusForbidden, "%s is not a directory", project), true
+	if !project.IsFolder(dir) {
+		return projectfile.Plan{}, deny(http.StatusForbidden, "%s is not a directory", dir), true
 	}
 	return plan, fileAnswer{}, false
 }

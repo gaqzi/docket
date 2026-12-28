@@ -116,10 +116,12 @@ above, under `## Packages`.
   `report`, as it is looked for among the reports. What each kind
   answers stays in `server`, beside its handler, and so does
   `answerResent`, in server.go, which asks `change` and `board`.
-- `project` keeps each folder's bead prefix and which project a bead's
-  id belongs to. It takes in the rest from `server`: which folders are
-  known, trusted and can be started in, in sessions.go, backlog.go and
-  `knownProjects` and `trustProjects` in server.go.
+- `project` keeps the rules about folders and prefixes. The folders stay
+  where they are kept: those of sessions and units in `board`, the
+  trusted ones in `server` (`trusted` in server.go). `server` also keeps
+  `splitByPrefix` in scheduler.go, `beadIndex` in reportlist.go,
+  `absoluteFolder` in sessions.go, which the log's folder uses too, and
+  `askPrefix` in beads.go, which runs bd for a lookup.
 - `report` holds the reports, what the list shows of them, what one may
   hold, what a review may say and what is made of the older ones.
   Reading an upload and storing it and the saved page, with the checks
@@ -160,7 +162,8 @@ under `## Packages` when it is made.
 - `work` may also use `sessionfile` and `smallfile`: it reads files, as
   it always has.
 - `project` hears no line: it learns a folder's prefix from a function
-  it is handed.
+  it is handed, and looks at the disk itself to see which folders are
+  there.
 - `change` and `notification` may use `log`, `logline` and
   `log/projection`, and no thing. What `projectfile` may use is settled
   when the package is made.
@@ -174,11 +177,11 @@ under `## Packages` when it is made.
 
 What changes a thing reaches it as a line. What it must look at to
 decide is handed to it. There is no third way, with two exceptions. What
-`project` holds changes with what the function it is handed answers, as
-said above. And the parts of one state file (`File` in `log/projection`)
-may ask each other while a line is being looked at, before anything
-changes, and never in a change. They have always come equally far, so
-each replay gives the same answer.
+`project` holds changes with what the function it is handed answers, and
+it looks at the disk itself, as said above. And the parts of one state
+file (`File` in `log/projection`) may ask each other while a line is
+being looked at, before anything changes, and never in a change. They
+have always come equally far, so each replay gives the same answer.
 
 ## Words
 
@@ -199,7 +202,7 @@ in the code" says where another word, or none, stands for it now.
 | prefix       | What the ids of a project's beads start with.                                                 | `project`           | the same                                                                  |
 | slot         | A place for one run.                                                                          | `backlog/scheduler` | the same; `MaxRuns` is how many there are                                 |
 | tab          | A session's place in Rex.                                                                     | `session`           | tab, and window as Rex calls it; a block is one part of a split tab       |
-| project      | A folder of code that docket knows; the package owns the rules about it.                      | `project`           | `project`, but for the rules that are still in `server`                   |
+| project      | A folder of code that docket knows; the package owns the rules about it.                      | `project`           | the same                                                                  |
 | change       | Something the owner does on the page or a session sends, with an id so that it is taken once. | `change`            | the same; a pick or a park that can be undone is an `undoStep` in `board` |
 
 These name a rule. A rule belongs with the thing it is about.
@@ -221,7 +224,7 @@ These name a rule. A rule belongs with the thing it is about.
 | next         | The bead that is started when a slot is free.                                                                                                                                                                                                                                                                    | `backlog/scheduler`     | `nextCandidate`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | taken        | Someone works on this bead already: it has a unit that has not landed.                                                                                                                                                                                                                                           | `backlog`               | `isWorkedOn`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | settled      | A thread is answered and sent, or withdrawn.                                                                                                                                                                                                                                                                     | `thread`                | the same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| known        | Docket has met this folder as a project and reads its beads.                                                                                                                                                                                                                                                     | `project`               | `Projects`, `knownProjects`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| known        | Docket has met this folder as a project and reads its beads.                                                                                                                                                                                                                                                     | `project`               | `Projects`, `Known` and `knownProjects`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | trusted      | A work record in the folder names it as its project, so docket looks there also when no session runs in it.                                                                                                                                                                                                      | `project`               | the same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | changes      | What is new on the page since it last asked. Each thing says what of its own changed, and `server` joins the parts; `request` only answers that nothing is new.                                                                                                                                                  | `server`                | `ChangedSince` in `board`, for the sessions and their threads; `boardBody` in `server` adds the rest whole                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | over         | Nothing is left to do with it, for docket or the owner, so it may leave the state files.                                                                                                                                                                                                                         | each thing, for its own | left, gone, over and ended; an ended session can still have open threads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/project"
 	"docket/internal/request"
 	"docket/internal/rex"
 )
@@ -36,40 +36,8 @@ func absoluteFolder(name, dir string) (string, error) {
 	return abs, nil
 }
 
-// listProjects returns the names of the directories directly in workspace that
-// are not hidden, sorted; never nil. A blank workspace has none.
-func listProjects(workspace string) ([]string, error) {
-	projects := []string{}
-	if workspace == "" {
-		return projects, nil
-	}
-	entries, err := os.ReadDir(workspace)
-	if err != nil {
-		return nil, fmt.Errorf("cannot list the projects in %s: %w", workspace, err)
-	}
-	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			projects = append(projects, e.Name())
-		}
-	}
-	return projects, nil
-}
-
-// shownFolder is dir with a trailing slash, and with "~" for the home folder
-// when dir is it or under it.
-func shownFolder(dir, home string) string {
-	shown := dir + "/"
-	if home == "" {
-		return shown
-	}
-	if rest, ok := strings.CutPrefix(shown, filepath.Clean(home)+"/"); ok {
-		return "~/" + rest
-	}
-	return shown
-}
-
 func (s *server) getProjects(w http.ResponseWriter, _ *http.Request) {
-	projects, err := listProjects(s.workspace)
+	projects, err := project.Startable(s.workspace)
 	if err != nil {
 		request.Refuse(w, http.StatusInternalServerError, err.Error())
 		return
@@ -156,12 +124,12 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		request.RefuseBody(w, bodyErr)
 		return
 	}
-	projects, err := listProjects(s.workspace)
+	projects, err := project.Startable(s.workspace)
 	if err != nil {
 		request.Refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if v := req.firstViolation(projects, shownFolder(s.workspace, s.home)); v != "" {
+	if v := req.firstViolation(projects, project.Shown(s.workspace, s.home)); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}

@@ -306,8 +306,8 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	linked := s.board.IsLinked(session, req.Tab)
-	if !s.board.EndedSince(session, arrived) && !linked {
+	linked := s.board.Session.IsLinked(session, req.Tab)
+	if !s.board.Session.EndedSince(session, arrived) && !linked {
 		if _, err := s.record(session, logline.ActionLinked, req); err != nil {
 			s.rememberIfTabUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
 			s.failures.Write(w, err)
@@ -338,7 +338,7 @@ func (s *server) rememberIfTabUnknown(err error, token string, report earlyRepor
 // caller holds s.mu, and is between rex.Limited and the call of its func.
 func (s *server) linkEarlyReport(token string) error {
 	report, found := s.earlyReports[token]
-	if !found || s.board.EndedSince(report.session, report.arrived) {
+	if !found || s.board.Session.EndedSince(report.session, report.arrived) {
 		return nil
 	}
 	_, err := s.recordStep(report.session, logline.ActionLinked, logline.Linked{Tab: token})

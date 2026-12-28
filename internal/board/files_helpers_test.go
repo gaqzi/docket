@@ -53,9 +53,9 @@ type shown struct {
 func shownOf(s *board.State, sessions []string) map[string]shown {
 	of := map[string]shown{}
 	for _, id := range sessions {
-		h := shown{name: s.Name(id), namedAt: s.NamedAt(id), newAsk: s.NewAsk(id), off: s.OffSinceLand(id), stateOff: s.StateOff(id)}
-		h.removedSeq, _ = s.RemovedAt(id)
-		h.state, h.hasState = s.SessionState(id)
+		h := shown{name: s.Session.Name(id), namedAt: s.Session.NamedAt(id), newAsk: s.NewAsk(id), off: s.Session.OffSinceLand(id), stateOff: s.Session.StateOff(id)}
+		h.removedSeq, _ = s.Session.RemovedAt(id)
+		h.state, h.hasState = s.Session.SessionState(id)
 		for _, stack := range s.Shown().Sessions {
 			if stack.Session == id {
 				h.stack = stack

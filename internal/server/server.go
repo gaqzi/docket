@@ -442,7 +442,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	keeper := s.newKeeper(set.zone)
 	s.door = log.NewDoor(sessionLog, keeper)
 	s.lastSeq.Store(int64(s.board.Seq()))
-	s.known.set(s.knownProjects(s.board.Projects()))
+	s.known.set(s.knownProjects(s.board.Session.Projects()))
 	s.beaded.set(s.board.Report.InBeads())
 	if len(s.hosts) > 0 {
 		signer, err := s.signingKey()
@@ -821,7 +821,7 @@ func (s *server) rescanUnits() (reports []string) {
 // refreshProjects takes in the projects docket now knows and starts the prefix
 // lookups of the new ones, which outlive ctx. The caller holds s.mu.
 func (s *server) refreshProjects(ctx context.Context) {
-	known := s.knownProjects(s.board.Projects())
+	known := s.knownProjects(s.board.Session.Projects())
 	s.known.set(known)
 	s.prefixes.Observe(ctx, known)
 	s.unitsScanned.Store(true)
@@ -1032,7 +1032,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Before the answer, so that the session's next read lists its project.
-	s.known.set(s.knownProjects(s.board.Projects()))
+	s.known.set(s.knownProjects(s.board.Session.Projects()))
 	s.writeChangeReply(w, line)
 	message, err := notification.ForAsks(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {
@@ -1186,11 +1186,11 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 		s.giveBatch(w, session, batch)
 		return
 	}
-	if rename, waits := s.board.WaitingRename(session); waits && said.renames {
+	if rename, waits := s.board.Session.WaitingRename(session); waits && said.renames {
 		request.Answer(w, http.StatusOK, renameReply(rename))
 		return
 	}
-	if !s.board.Knows(session) {
+	if !s.board.Session.Knows(session) {
 		request.Refuse(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}

@@ -1,4 +1,4 @@
-package board
+package session
 
 import (
 	"time"
@@ -17,7 +17,9 @@ type Waiting struct {
 	MessageDoc []richtext.Block `json:"messageDoc,omitempty"`
 }
 
-type heldState struct {
+// HeldState is what a session last said it is doing, and what has happened to
+// it since.
+type HeldState struct {
 	State logline.SessionState
 	// Changed is the seq of the line that last changed the state.
 	Changed int
@@ -38,7 +40,7 @@ type messageDoc struct {
 
 // SessionState returns the state the session's last session.state line left,
 // and whether there is one.
-func (s *sessions) SessionState(id string) (logline.SessionState, bool) {
+func (s *Sessions) SessionState(id string) (logline.SessionState, bool) {
 	held, ok := s.States[id]
 	if !ok {
 		return logline.SessionState{}, false
@@ -47,27 +49,27 @@ func (s *sessions) SessionState(id string) (logline.SessionState, bool) {
 }
 
 // IsWaiting reports whether the session last said it is waiting.
-func (s *sessions) IsWaiting(id string) bool {
+func (s *Sessions) IsWaiting(id string) bool {
 	state, ok := s.SessionState(id)
 	return ok && state.Status == logline.StatusWaiting
 }
 
 // StateOff reports whether docket was turned off in the session since its last
 // session.state line.
-func (s *sessions) StateOff(id string) bool {
+func (s *Sessions) StateOff(id string) bool {
 	held, ok := s.States[id]
 	return ok && held.Off
 }
 
 // OffSinceLand reports whether docket was turned off in the session since it
 // last asked to land.
-func (s *sessions) OffSinceLand(id string) bool {
+func (s *Sessions) OffSinceLand(id string) bool {
 	return s.Off[id]
 }
 
 // planDocketOff takes a session.docket-off line. It keeps what the
 // session last said it is doing, marked as from before docket was turned off.
-func (s *sessions) planDocketOff(l log.Line) (func(), error) {
+func (s *Sessions) planDocketOff(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -86,13 +88,13 @@ func (s *sessions) planDocketOff(l log.Line) (func(), error) {
 // it is doing as from before the claim and, when the line is that of a message,
 // keeps its seq on the session. Whether it is one is read from the line alone.
 // It returns no change when the session has neither to mark.
-func (s *sessions) planClaimed(l log.Line) (func(), error) {
+func (s *Sessions) planClaimed(l log.Line) (func(), error) {
 	var d logline.Claimed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	held, said := s.States[l.Session]
-	sess := s.session(l.Session)
+	sess := s.Find(l.Session)
 	marksSession := sess != nil && d.Kind == logline.MessageKind
 	if !said && !marksSession {
 		return nil, nil
@@ -108,7 +110,7 @@ func (s *sessions) planClaimed(l log.Line) (func(), error) {
 }
 
 // planSessionState takes a session.state line.
-func (s *sessions) planSessionState(l log.Line) (func(), error) {
+func (s *Sessions) planSessionState(l log.Line) (func(), error) {
 	var d logline.SessionStateLine
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -133,7 +135,7 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 		if d.SameMessage {
 			state.LastMessage = held.LastMessage
 		}
-		next := &heldState{State: state, Changed: l.Seq, IdleSince: idleRunStart(s.States[l.Session], state.Status, l.At)}
+		next := &HeldState{State: state, Changed: l.Seq, IdleSince: idleRunStart(s.States[l.Session], state.Status, l.At)}
 		s.noteStated(l.Session, state.Project)
 		s.changeState(l.Session, l.Seq, func() { s.States[l.Session] = next })
 	}, nil
@@ -141,33 +143,33 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 
 // idleRunStart returns the idleSince of a state of the status, said at the
 // time, that follows previous, nil for a session that holds no state.
-func idleRunStart(previous *heldState, status string, at time.Time) int64 {
+func idleRunStart(previous *HeldState, status string, at time.Time) int64 {
 	if status != logline.StatusIdle {
 		return 0
 	}
-	if since := previous.idleFlag(); since != 0 {
+	if since := previous.IdleFlag(); since != 0 {
 		return since
 	}
 	return at.UnixMilli()
 }
 
-// idleFlag returns since when a session with nothing else to show for itself is
+// IdleFlag returns since when a session with nothing else to show for itself is
 // flagged as idle, 0 when its state flags nothing. The state may be nil.
-func (h *heldState) idleFlag() int64 {
+func (h *HeldState) IdleFlag() int64 {
 	if h == nil || h.Off {
 		return 0
 	}
 	return h.IdleSince
 }
 
-// stateChangedAfter reports whether a line after seq left the session's state.
-func (s *sessions) stateChangedAfter(id string, seq int) bool {
+// StateChangedAfter reports whether a line after seq left the session's state.
+func (s *Sessions) StateChangedAfter(id string, seq int) bool {
 	held, ok := s.States[id]
 	return ok && held.Changed > seq
 }
 
-// waiting returns the session's flag, nil when it is not waiting.
-func (s *State) waiting(id string) *Waiting {
+// Waiting returns the session's flag, nil when it is not waiting.
+func (s *Sessions) Waiting(id string) *Waiting {
 	held, ok := s.States[id]
 	if !ok || held.State.Status != logline.StatusWaiting {
 		return nil
@@ -176,13 +178,13 @@ func (s *State) waiting(id string) *Waiting {
 	if w.Message == "" {
 		return w
 	}
-	w.MessageDoc = s.renderedMessage(id)
+	w.MessageDoc = s.RenderedMessage(id)
 	return w
 }
 
-// renderedMessage is the last message of the session, which holds a state,
+// RenderedMessage is the last message of the session, which holds a state,
 // parsed as markdown.
-func (s *State) renderedMessage(id string) []richtext.Block {
+func (s *Sessions) RenderedMessage(id string) []richtext.Block {
 	message := s.States[id].State.LastMessage
 	if rendered := s.messageDocs[id]; rendered.message != message {
 		s.messageDocs[id] = messageDoc{message, richtext.Markdown(message)}

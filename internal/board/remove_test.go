@@ -67,7 +67,7 @@ func TestState_RemovedAt_and_Marked_remember_a_removal_after_a_restart(t *testin
 	lines := numbered(asked(0, "s1", "c1"), changed(removed(0, "s1"), "p1:2"), asked(0, "s2", "c2"))
 
 	back := restarted(t, lines...)
-	at, isRemoved := back.RemovedAt("s1")
+	at, isRemoved := back.Session.RemovedAt("s1")
 	marked, sameChange := back.Marked("p1:2")
 	_, anotherChange := back.Marked("p2:1")
 
@@ -81,10 +81,10 @@ func TestState_RemovedAt_and_Marked_remember_a_removal_after_a_restart(t *testin
 func TestState_Apply_a_session_that_came_back_can_be_removed_again(t *testing.T) {
 	s := apply(t, numbered(asked(0, "s1", "c1"), changed(removed(0, "s1"), "p1:2"), asked(0, "s1", "c2"))...)
 	first, resent := s.Marked("p1:2")
-	_, stillRemoved := s.RemovedAt("s1")
+	_, stillRemoved := s.Session.RemovedAt("s1")
 
 	applyNext(t, s, changed(removed(0, "s1"), "p1:3"))
-	at, isRemoved := s.RemovedAt("s1")
+	at, isRemoved := s.Session.RemovedAt("s1")
 
 	require.True(t, resent, "expected a resend of the first removal to be known, and so to remove nothing")
 	require.Equal(t, 2, first.Seq, "expected the resend answered with the first removal's line")
@@ -139,7 +139,7 @@ func TestState_Apply_a_second_removal_naming_the_card_left_hides_the_session(t *
 	s := apply(t, numbered(asked(0, "s1", "c1", "c2"), removedCards(0, "s1", `["c1"]`))...)
 
 	applyNext(t, s, removedCards(0, "s1", `["c2"]`))
-	at, isRemoved := s.RemovedAt("s1")
+	at, isRemoved := s.Session.RemovedAt("s1")
 
 	require.True(t, isRemoved, "expected s1 removed")
 	require.Equal(t, 3, at, "expected s1 removed by the second removal's line")

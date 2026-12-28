@@ -14,6 +14,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/richtext"
+	"docket/internal/session"
 	"docket/internal/thread"
 )
 
@@ -335,7 +336,7 @@ func TestState_a_removed_session_stays_absent_while_idle_and_is_back_once_it_ask
 			removable := s.Removable("s1")
 			applyNext(t, s, lines[1])
 			shown, changes := s.Shown().Sessions, s.ChangedSince(1).Sessions
-			removedAt, isRemoved := s.RemovedAt("s1")
+			removedAt, isRemoved := s.Session.RemovedAt("s1")
 			applyNext(t, s, lines[2])
 			idleShown, idleChanges := s.Shown().Sessions, s.ChangedSince(2).Sessions
 			back := restarted(t, lines...)
@@ -369,7 +370,7 @@ func TestState_Shown_flags_a_new_stack_as_waiting_only_for_a_state_still_held(t 
 		name string
 		// between follows the waiting state of s1, before its first ask.
 		between []log.Line
-		want    *board.Waiting
+		want    *session.Waiting
 	}{
 		{"it waited before its first ask", nil, promptedFlag()},
 		{"a removal forgets the flag", []log.Line{removed(0, "s1")}, nil},

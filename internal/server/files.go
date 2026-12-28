@@ -74,7 +74,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	project, known := s.board.Project(session)
+	project, known := s.board.Session.Project(session)
 	s.mu.Unlock()
 	if !known {
 		request.Refuse(w, http.StatusNotFound, session+" is not a session on the docket")

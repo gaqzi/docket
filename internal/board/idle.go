@@ -59,7 +59,7 @@ func (s *State) IdleRuns(unit func(project, epic string) LiveUnit) []IdleRun {
 			continue
 		}
 		tab := r.lastTab()
-		session := s.LinkedFrom(tab.Token)
+		session := s.Session.LinkedFrom(tab.Token)
 		since := s.idleWithNothingDue(session)
 		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Epic)) {
 			continue
@@ -75,11 +75,11 @@ func (s *State) IdleRuns(unit func(project, epic string) LiveUnit) []IdleRun {
 // the board, removed or ended, and for one with an answer or a message not
 // picked up, or picked up with nothing said since.
 func (s *State) idleWithNothingDue(id string) time.Time {
-	sess := s.session(id)
-	if sess == nil || sess.Removed > 0 || s.EndedSince(id, sess.Linked) {
+	sess := s.Session.Find(id)
+	if sess == nil || sess.Removed > 0 || s.Session.EndedSince(id, sess.Linked) {
 		return time.Time{}
 	}
-	if _, waits := s.Prompts.NextBatch(id); waits || s.States[id] != nil && s.States[id].Claimed {
+	if _, waits := s.Prompts.NextBatch(id); waits || s.Session.States[id] != nil && s.Session.States[id].Claimed {
 		return time.Time{}
 	}
 	since := s.idleSince(sess, s.view(sess, []thread.Card{}))

@@ -37,7 +37,7 @@ func (a *answers) planRemoved(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		if !a.hasMessage(d.Session) {
+		if !a.HasMessage(d.Session) {
 			return
 		}
 		a.Waiting = slices.DeleteFunc(a.Waiting, func(b batch) bool { return b.isMessageTo(d.Session) })
@@ -63,7 +63,8 @@ func (a *answers) Messages(session string) []Message {
 	return messages
 }
 
-func (a *answers) hasMessage(session string) bool { return len(a.Messages(session)) > 0 }
+// HasMessage reports whether a message of the session is not claimed.
+func (a *answers) HasMessage(session string) bool { return len(a.Messages(session)) > 0 }
 
 func (b batch) isMessageTo(session string) bool {
 	return b.Kind == logline.MessageKind && b.Session == session

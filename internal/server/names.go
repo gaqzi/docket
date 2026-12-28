@@ -9,7 +9,7 @@ import (
 // logNames logs the new name of each session the board knows. The caller holds
 // s.mu.
 func (s *server) logNames(names sessionfile.Names) {
-	for _, session := range s.board.KnownSessions() {
+	for _, session := range s.board.Session.KnownSessions() {
 		s.logName(session, names[session])
 	}
 }
@@ -22,11 +22,11 @@ func (s *server) logNames(names sessionfile.Names) {
 // holds s.mu.
 func (s *server) logName(session string, found sessionfile.Name) {
 	name := found.Text
-	_, renaming := s.board.WaitingRename(session)
-	if renaming || name == "" || name == s.board.Name(session) {
+	_, renaming := s.board.Session.WaitingRename(session)
+	if renaming || name == "" || name == s.board.Session.Name(session) {
 		return
 	}
-	if !found.FormerUntil.IsZero() && !found.FormerUntil.After(s.board.NamedAt(session)) {
+	if !found.FormerUntil.IsZero() && !found.FormerUntil.After(s.board.Session.NamedAt(session)) {
 		return
 	}
 	if _, err := s.record(session, logline.ActionSessionNamed, logline.Named{Name: name}); err != nil {

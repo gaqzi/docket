@@ -192,7 +192,8 @@ func zeroFields(of reflect.Value) []string {
 // landings and their threads.
 func zeroKept(s *board.State) []string {
 	kept := reflect.ValueOf(s).Elem().FieldByName("projections")
-	sessions, landings := kept.FieldByName("sessions"), kept.FieldByName("landings")
+	sessions := reflect.ValueOf(s).Elem().FieldByName("Session").Elem().FieldByName("Kept")
+	landings := kept.FieldByName("landings")
 	zero := append(zeroFields(sessions), zeroFields(landings)...)
 	list := sessions.FieldByName("Board")
 	for i := range list.Len() {
@@ -473,8 +474,8 @@ func TestState_Apply_two_new_log_files_keep_a_tab_that_only_a_landing_names(t *t
 			s := apply(t, numbered(append(lines, opened(0, "p1", "dk-3"), newFile, newFile)...)...)
 
 			landings := s.Landings()
-			_, named := s.StartedTab("dk-2")
-			_, unnamed := s.StartedTab("dk-3")
+			_, named := s.Session.StartedTab("dk-2")
+			_, unnamed := s.Session.StartedTab("dk-3")
 
 			require.Len(t, landings, 1, "expected the landing of s1")
 			require.Equal(t, c.want, keptTabs{landings[0].Opening, landings[0].Next, named, unnamed},

@@ -51,7 +51,7 @@ type runningLine struct {
 // for.
 func markTakingMessages(lines []runningLine, state *board.State) {
 	for i := range lines {
-		lines[i].TakesMessages = state.CheckMessage(lines[i].Session) == nil
+		lines[i].TakesMessages = state.Session.CheckMessage(lines[i].Session) == nil
 	}
 }
 
@@ -59,7 +59,7 @@ func markTakingMessages(lines []runningLine, state *board.State) {
 // the scan the lines come from may be from before the session ran the rename.
 func markChosenNames(lines []runningLine, state *board.State) {
 	for i := range lines {
-		if name := state.ChosenName(lines[i].Session); name != "" {
+		if name := state.Session.ChosenName(lines[i].Session); name != "" {
 			lines[i].Name = name
 		}
 	}

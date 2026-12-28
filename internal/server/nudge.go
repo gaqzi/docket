@@ -144,11 +144,11 @@ func (s *server) typeNudge(ctx context.Context, now time.Time, r board.IdleRun) 
 func (s *server) holdNudge(r board.IdleRun) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.StateOff(r.Session) || s.board.IsWaiting(r.Session) {
+	if s.board.Session.StateOff(r.Session) || s.board.Session.IsWaiting(r.Session) {
 		return errWaiting
 	}
 	typedLand := slices.ContainsFunc(s.board.Landings(), func(l board.Landing) bool { return l.Session == r.Session })
-	if s.landings[r.Session] || typedLand || !s.board.IsLinked(r.Session, r.Token) {
+	if s.landings[r.Session] || typedLand || !s.board.Session.IsLinked(r.Session, r.Token) {
 		return errNotDue
 	}
 	return nil

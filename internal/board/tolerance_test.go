@@ -37,7 +37,7 @@ func TestState_Apply_a_removal_or_a_close_of_an_unknown_session_only_forgets_wha
 
 			require.NoError(t, err, "expected Apply to take the line")
 			require.Equal(t, want, shownOf(s, []string{"s1"})["s1"], "expected only what the session said to be forgotten")
-			require.False(t, s.EndedSince("s1", 0), "expected no end of the session")
+			require.False(t, s.Session.EndedSince("s1", 0), "expected no end of the session")
 			require.Equal(t, c.changed, s.ChangedSince(8).Sessions, "expected the page to be told of a removal alone")
 		})
 	}
@@ -49,10 +49,10 @@ func TestState_Apply_a_removal_of_a_session_it_knows_nothing_of_keeps_it_removed
 	s := apply(t, removed(1, "s1"))
 
 	require.NoError(t, s.Apply(said(2, "s1", `{"status":"idle","project":"/work/shop"}`)), "expected the state to apply")
-	removedAt, isRemoved := s.RemovedAt("s1")
+	removedAt, isRemoved := s.Session.RemovedAt("s1")
 	idle := s.Shown().Sessions
 	require.NoError(t, s.Apply(asked(3, "s1", "c1")), "expected the ask to apply")
-	_, stillRemoved := s.RemovedAt("s1")
+	_, stillRemoved := s.Session.RemovedAt("s1")
 	back := s.Shown().Sessions
 
 	require.True(t, isRemoved, "expected s1 to stay removed")
@@ -71,7 +71,7 @@ func TestState_Apply_a_close_of_a_session_not_on_the_board_shows_it_ended_once_i
 
 	want := []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, IdleSince: minute(2).UnixMilli(), Ended: true}}
 	require.Equal(t, want, s.Shown().Sessions, "expected s1 flagged and ended")
-	require.False(t, s.EndedSince("s1", 0), "expected no end of the session")
+	require.False(t, s.Session.EndedSince("s1", 0), "expected no end of the session")
 }
 
 // A new file may name a close without the start of the tab or the land.

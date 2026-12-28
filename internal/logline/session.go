@@ -35,7 +35,7 @@ const (
 const ActionSessionState = "session.state"
 
 // ActionDocketOff is the action of the line that says docket was turned off in a
-// session. board.State.OffSinceLand holds from it until the session's next
+// session. session.Sessions.OffSinceLand holds from it until the session's next
 // land.requested line.
 const ActionDocketOff = "session.docket-off"
 

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"docket/internal/board"
 	"docket/internal/logline"
 	"docket/internal/request"
+	"docket/internal/session"
 )
 
 // maxNameRunes is the longest name the page gives a session.
@@ -49,7 +49,7 @@ func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Replay takes a rename of any session, so it is refused here.
-	if err := s.board.CheckMessage(session); err != nil {
+	if err := s.board.Session.CheckMessage(session); err != nil {
 		s.failures.Write(w, err)
 		return
 	}
@@ -73,7 +73,7 @@ func nameViolation(name string) string {
 // settleRename logs that the session has run the rename of the change id, when
 // that is the one it has still to run. The caller holds s.mu.
 func (s *server) settleRename(session, change string) error {
-	if waiting, ok := s.board.WaitingRename(session); !ok || waiting.Change != change {
+	if waiting, ok := s.board.Session.WaitingRename(session); !ok || waiting.Change != change {
 		return nil
 	}
 	if _, err := s.record(session, logline.ActionRenameSettled, logline.RenameSettled{Change: change}); err != nil {
@@ -83,6 +83,6 @@ func (s *server) settleRename(session, change string) error {
 }
 
 // renameReply is the reply to a claim that gives out the rename.
-func renameReply(rename board.Rename) map[string]string {
+func renameReply(rename session.Rename) map[string]string {
 	return map[string]string{"kind": "rename", "change": rename.Change, "name": rename.Name}
 }

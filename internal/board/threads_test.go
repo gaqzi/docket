@@ -24,7 +24,7 @@ type presence struct {
 }
 
 func presenceOf(s *board.State) presence {
-	seq, removed := s.RemovedAt("s1")
+	seq, removed := s.Session.RemovedAt("s1")
 	return presence{stacks(s.Shown()), seq, removed}
 }
 

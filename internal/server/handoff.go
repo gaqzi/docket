@@ -473,7 +473,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 func (s *server) successorName(session, token string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if name := s.board.Name(session); name != token {
+	if name := s.board.Session.Name(session); name != token {
 		return name
 	}
 	return ""

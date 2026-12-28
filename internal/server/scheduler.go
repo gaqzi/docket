@@ -419,7 +419,7 @@ func (s *server) logRunsOfLoggedTabs(beads []projectBead) (unlogged []projectBea
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, b := range beads {
-		started, logged := s.board.StartedTab(runToken(b.project, b.bead.ID))
+		started, logged := s.board.Session.StartedTab(runToken(b.project, b.bead.ID))
 		if !logged {
 			unlogged = append(unlogged, b)
 			continue
@@ -507,7 +507,7 @@ func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
 func (s *server) recordRun(started logline.Started, b projectBead) error {
 	_, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerStarted, logline.SchedulerStarted{
 		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,
-		Session: s.board.LinkedFrom(started.Token)})
+		Session: s.board.Session.LinkedFrom(started.Token)})
 	return err
 }
 

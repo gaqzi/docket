@@ -17,7 +17,7 @@ type Closing struct {
 // DueClosings returns, in board order, each tab docket is now to close.
 func (s *State) DueClosings() []Closing {
 	var closings []Closing
-	for _, sess := range s.Board {
+	for _, sess := range s.Session.Board {
 		if closing, due := s.DueClosing(sess.ID); due {
 			closings = append(closings, closing)
 		}
@@ -33,7 +33,7 @@ func (s *State) DueClosing(id string) (Closing, bool) {
 	if !pending {
 		return Closing{}, false
 	}
-	held := s.States[id]
+	held := s.Session.States[id]
 	if _, waits := s.Prompts.NextBatch(id); waits || held.Off || held.Claimed || held.State.Status != logline.StatusIdle {
 		return Closing{}, false
 	}
@@ -56,18 +56,18 @@ func (s *State) pendingClose(id string) (window string, pending bool) {
 	if !landing.Land.landed() {
 		return "", false
 	}
-	held, said := s.States[id]
+	held, said := s.Session.States[id]
 	if !said || !docketsOwn(id, held.State.LastPrompt) {
 		return "", false
 	}
-	left := s.session(id).Removed > 0 || landing.Land.CloseFailed || landing.Land.Written || landing.Land.Left || s.OffSinceLand(id) || s.ClaimedMessageSinceLand(id) ||
-		s.EndedSince(id, landing.Land.Typed) || landing.LastStopped > landing.Land.Typed || landing.FirstAsk != ""
+	left := s.Session.Find(id).Removed > 0 || landing.Land.CloseFailed || landing.Land.Written || landing.Land.Left || s.Session.OffSinceLand(id) || s.ClaimedMessageSinceLand(id) ||
+		s.Session.EndedSince(id, landing.Land.Typed) || landing.LastStopped > landing.Land.Typed || landing.FirstAsk != ""
 	return window, !left
 }
 
-// planSessionState takes a session.state line, for a message the owner wrote since
+// planWritten takes a session.state line, for a message the owner wrote since
 // the land.
-func (ls *landings) planSessionState(l log.Line) (func(), error) {
+func (ls *landings) planWritten(l log.Line) (func(), error) {
 	var d logline.SessionStateLine
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err

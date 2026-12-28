@@ -65,7 +65,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	posted := logline.FeedPosted{Mark: logline.MarkOf(id), ID: s.board.Feed.NextID(), Project: req.Project,
-		Name: s.board.Name(req.Session), Title: req.Title, Text: req.Text}
+		Name: s.board.Session.Name(req.Session), Title: req.Title, Text: req.Text}
 	line, err := s.record(req.Session, logline.ActionFeedPosted, posted)
 	if err != nil {
 		s.failures.Write(w, err)

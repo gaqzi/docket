@@ -1,6 +1,3 @@
-// Package session is one Claude Code session, from its start until nothing of it
-// is left: the prompts that wait for it. Its landing is not of it, nor is what it
-// asks the owner.
 package session
 
 import (

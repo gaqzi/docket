@@ -33,14 +33,14 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	held, ok := s.board.SessionState(session)
-	if ok && sameButProject(held, state) && !s.board.StateOff(session) {
+	held, ok := s.board.Session.SessionState(session)
+	if ok && sameButProject(held, state) && !s.board.Session.StateOff(session) {
 		s.logFileName(session)
 		request.Answer(w, http.StatusOK, map[string]string{})
 		return
 	}
 	// Read before the line, which changes what the board holds.
-	begins := beginsWait(state, s.board.IsWaiting(session), s.board.StateOff(session))
+	begins := beginsWait(state, s.board.Session.IsWaiting(session), s.board.Session.StateOff(session))
 	line, err := s.record(session, logline.ActionSessionState, stateLine(held, state))
 	if err != nil {
 		s.failures.Write(w, err)
@@ -63,7 +63,7 @@ func beginsWait(state logline.SessionState, waiting, off bool) bool {
 // notifyWaiting tells the devices that the session waits for waitingFor. The
 // caller holds s.mu.
 func (s *server) notifyWaiting(ctx context.Context, session, waitingFor string) {
-	message, err := notification.ForWaiting(session, s.board.Name(session), waitingFor)
+	message, err := notification.ForWaiting(session, s.board.Session.Name(session), waitingFor)
 	if err != nil {
 		errout.Printf(s.stderr, "cannot notify of the waiting session %s: %v\n", session, err)
 		return

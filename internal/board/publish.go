@@ -11,8 +11,8 @@ import (
 // thing it belongs to.
 func (s *State) subscribe() []projection.Projection {
 	sessionsFile := &projection.File{Name: "sessions", Format: 4, Empty: emptySessionsFile,
-		Join: func() any { return joinSessions(&s.sessions, &s.landings, s.Thread) },
-		Deal: func(read any) { dealSessions(read, &s.sessions, &s.landings, s.Thread) }}
+		Join: func() any { return joinSessions(s.Session, &s.landings, s.Thread) },
+		Deal: func(read any) { dealSessions(read, s.Session, &s.landings, s.Thread) }}
 	ofLogFile, keptThreads := s.Thread.Projections(sessionsFile)
 	return []projection.Projection{
 		ofLogFile,
@@ -23,21 +23,11 @@ func (s *State) subscribe() []projection.Projection {
 		}},
 		s.Report.Projection(),
 		s.Prompts.Projection(),
+		s.Session.Projection(sessionsFile),
 		{In: sessionsFile, Takes: map[string]projection.Plan{
-			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
-			logline.ActionClaimed: s.planClaimed,
-			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn,
-			logline.ActionRemoved: s.sessions.planRemoved, logline.ActionSessionLeft: s.planSessionLeft,
-			logline.ActionSessionState: s.sessions.planSessionState, logline.ActionDocketOff: s.planDocketOff, logline.ActionSessionNamed: s.planNamed,
-			logline.ActionRenamed: s.planRenamed, logline.ActionRenameSettled: s.planRenameSettled,
-			logline.ActionProjectKnown: s.planProjectKnown, logline.ActionFeedPosted: s.planFeedPosted,
-			logline.ActionStarted: s.sessions.planStarted, logline.ActionLinked: s.planLinked, logline.ActionClosed: s.sessions.planClosed, logline.ActionEnded: s.sessions.planEnded,
-			logline.ActionLandRequested: s.planLandRequested, logline.ActionReplaced: s.planReplaced,
-		}},
-		{In: sessionsFile, Takes: map[string]projection.Plan{
-			logline.ActionPosted: s.landings.planPosted, logline.ActionSessionState: s.landings.planSessionState,
-			logline.ActionStarted: s.landings.planStarted, logline.ActionClosed: s.landings.planClosed, logline.ActionEnded: s.landings.planEnded,
-			logline.ActionRemoved: s.landings.planRemoved, logline.ActionSessionLeft: s.planLeft,
+			logline.ActionPosted: s.planPosted, logline.ActionSessionState: s.planWritten,
+			logline.ActionStarted: s.planStarted, logline.ActionClosed: s.planClosed, logline.ActionEnded: s.planEnded,
+			logline.ActionRemoved: s.planRemoved, logline.ActionSessionLeft: s.planLeft,
 			logline.ActionLandRequested: s.planLand, logline.ActionLandTyped: s.planLand, logline.ActionLandFailed: s.planLand, logline.ActionLandCalledOff: s.planLand,
 			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
 			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,

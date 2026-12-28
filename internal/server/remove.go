@@ -43,7 +43,7 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	if seq, removed := s.board.RemovedAt(session); removed {
+	if seq, removed := s.board.Session.RemovedAt(session); removed {
 		s.unlogged.Done(mark.Change, seq)
 		writeDone(w, seq)
 		return

@@ -70,10 +70,10 @@ func (s *server) typeUnlessHeld(ctx context.Context, block, line string, mayType
 func (s *server) holdBack(session string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.OffSinceLand(session) {
+	if s.board.Session.OffSinceLand(session) {
 		return errDocketOff
 	}
-	if s.board.IsWaiting(session) {
+	if s.board.Session.IsWaiting(session) {
 		return errWaiting
 	}
 	return nil
@@ -184,7 +184,7 @@ func (s *server) recordLandRequest(session string, since int) error {
 	if _, err := s.board.LandWindow(session, false); err != nil {
 		return err
 	}
-	if s.board.IsWaiting(session) {
+	if s.board.Session.IsWaiting(session) {
 		return &request.PublicError{Text: cannotTypeText, Cause: errWaiting}
 	}
 	_, err := s.record(session, logline.ActionLandRequested, struct{}{})

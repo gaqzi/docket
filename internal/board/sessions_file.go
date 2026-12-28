@@ -1,6 +1,9 @@
 package board
 
-import "docket/internal/thread"
+import (
+	"docket/internal/session"
+	"docket/internal/thread"
+)
 
 // sessionsFile is what sessions.json holds: what the sessions, their landings and
 // what is kept of their threads hold, joined. Its fields and those of keptSession
@@ -9,12 +12,12 @@ import "docket/internal/thread"
 type sessionsFile struct {
 	LastCard    int
 	Board       []*keptSession
-	States      map[string]*heldState
-	Names       map[string]sessionName
-	Stated      []*statedSession
+	States      map[string]*session.HeldState
+	Names       map[string]session.GivenName
+	Stated      []*session.StatedSession
 	Off         map[string]bool
 	EndedAt     map[string]int
-	Tabs        map[string]tab
+	Tabs        map[string]session.Tab
 	Folders     []string
 	LeftRemoved map[string]bool
 }
@@ -39,14 +42,14 @@ type keptSession struct {
 
 // emptySessionsFile returns what the file holds before any line.
 func emptySessionsFile() any {
-	s, ls := newSessions(), newLandings()
-	return joinSessions(&s, &ls, thread.New(s.onBoard))
+	s, ls := session.New(nil, nil), newLandings()
+	return joinSessions(s, &ls, thread.New(s.Knows))
 }
 
 // joinSessions returns what the file is to hold of the three. A list that is nil
 // stays nil, as the file tells one from an empty one, and a nil session is
 // carried as a null entry.
-func joinSessions(s *sessions, ls *landings, threads *thread.Threads) *sessionsFile {
+func joinSessions(s *session.Sessions, ls *landings, threads *thread.Threads) *sessionsFile {
 	last, threadsOf := threads.Part()
 	f := &sessionsFile{LastCard: last, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
 		EndedAt: s.EndedAt, Tabs: s.Tabs, Folders: s.Folders, LeftRemoved: s.LeftRemoved}
@@ -71,7 +74,7 @@ func joinSessions(s *sessions, ls *landings, threads *thread.Threads) *sessionsF
 // session counts its open threads. A null entry of the Board is carried as a nil
 // session, and of an id that stands twice the first entry's landing and threads are
 // kept.
-func dealSessions(read any, s *sessions, ls *landings, threads *thread.Threads) {
+func dealSessions(read any, s *session.Sessions, ls *landings, threads *thread.Threads) {
 	f, ok := read.(*sessionsFile)
 	if !ok {
 		panic("invariant: sessions.json is read into a sessionsFile")
@@ -80,7 +83,7 @@ func dealSessions(read any, s *sessions, ls *landings, threads *thread.Threads) 
 	s.EndedAt, s.Tabs, s.Folders, s.LeftRemoved = f.EndedAt, f.Tabs, f.Folders, f.LeftRemoved
 	s.Board = nil
 	if f.Board != nil {
-		s.Board = make([]*Session, 0, len(f.Board))
+		s.Board = make([]*session.Session, 0, len(f.Board))
 	}
 	ls.bySession = make(map[string]*landing, len(f.Board))
 	threadsOf := make(map[string][]thread.Kept, len(f.Board))
@@ -89,7 +92,7 @@ func dealSessions(read any, s *sessions, ls *landings, threads *thread.Threads) 
 			s.Board = append(s.Board, nil)
 			continue
 		}
-		s.Board = append(s.Board, &Session{ID: held.ID, Project: held.Project, Asked: len(held.Threads) > 0, Open: openOf(held.Threads),
+		s.Board = append(s.Board, &session.Session{ID: held.ID, Project: held.Project, Asked: len(held.Threads) > 0, Open: openOf(held.Threads),
 			Tab: held.Tab, FirstPrompt: held.FirstPrompt, Linked: held.Linked, Ended: held.Ended, ReplacedTab: held.ReplacedTab,
 			Changed: held.Changed, Removed: held.Removed, MessageClaimed: held.MessageClaimed})
 		if ls.bySession[held.ID] == nil {

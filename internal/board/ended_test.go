@@ -11,6 +11,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/session"
 	"docket/internal/thread"
 )
 
@@ -19,7 +20,7 @@ import (
 type stack struct {
 	session string
 	removed bool
-	waiting *board.Waiting
+	waiting *session.Waiting
 	cards   []string
 }
 
@@ -36,7 +37,7 @@ func stacks(v board.View) []stack {
 }
 
 // promptedFlag is the flag of a session in waitingState.
-func promptedFlag() *board.Waiting { return &board.Waiting{WaitingFor: "permission prompt"} }
+func promptedFlag() *session.Waiting { return &session.Waiting{WaitingFor: "permission prompt"} }
 
 // restartedUpToOpening is a landing whose hand-off is complete and whose
 // successor's tab is open under dk-2.

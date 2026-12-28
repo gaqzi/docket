@@ -1,4 +1,4 @@
-package board
+package session
 
 import (
 	"docket/internal/log"
@@ -12,7 +12,7 @@ type Rename struct {
 
 // WaitingRename returns the last rename of the session, and whether the session
 // has still to run it.
-func (s *sessions) WaitingRename(id string) (Rename, bool) {
+func (s *Sessions) WaitingRename(id string) (Rename, bool) {
 	name := s.Names[id]
 	if !name.Unsettled {
 		return Rename{}, false
@@ -22,7 +22,7 @@ func (s *sessions) WaitingRename(id string) (Rename, bool) {
 
 // ChosenName returns the name the owner gave the session on the page, "" when it
 // has none or the session files have named it since.
-func (s *sessions) ChosenName(id string) string {
+func (s *Sessions) ChosenName(id string) string {
 	if name := s.Names[id]; name.Change != "" {
 		return name.Name
 	}
@@ -30,7 +30,7 @@ func (s *sessions) ChosenName(id string) string {
 }
 
 // planRenamed takes a session.renamed line.
-func (s *sessions) planRenamed(l log.Line) (func(), error) {
+func (s *Sessions) planRenamed(l log.Line) (func(), error) {
 	var d logline.Renamed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -39,12 +39,12 @@ func (s *sessions) planRenamed(l log.Line) (func(), error) {
 		return nil, log.Refuse(log.Invalid, "data of %s needs a session, a name and a change", l.Action)
 	}
 	return func() {
-		s.Names[d.Session] = sessionName{Name: d.Name, Changed: l.Seq, At: l.At, Change: d.Change, Unsettled: true}
+		s.Names[d.Session] = GivenName{Name: d.Name, Changed: l.Seq, At: l.At, Change: d.Change, Unsettled: true}
 	}, nil
 }
 
 // planRenameSettled takes a session.rename-settled line.
-func (s *sessions) planRenameSettled(l log.Line) (func(), error) {
+func (s *Sessions) planRenameSettled(l log.Line) (func(), error) {
 	var d logline.RenameSettled
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err

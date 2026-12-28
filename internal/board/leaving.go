@@ -34,16 +34,23 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		_, pending := s.pendingClose(id)
 		return pending
 	}
-	lines := s.sessionsLeaving(o.Runs, o.Landing, s.scheduler.isUnderWay, waits, toClose)
+	// A landing keeps its session while docket is landing or restarting it, its
+	// restart failed and the owner has not removed it, or docket is still to
+	// close its tab.
+	keeps := func(id string, removed bool) bool {
+		land := s.landingOf(id)
+		return land.goesOn(o.Landing(id)) || toClose(id) || land.restartFailed() && !removed
+	}
+	lines := s.Session.Leaving(o.Runs, s.scheduler.isUnderWay, waits, keeps)
 	left := map[string]bool{}
 	for _, l := range lines {
 		left[l.Session] = true
 	}
 	onPage := func(id string) bool {
-		sess := s.session(id)
+		sess := s.Session.Find(id)
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
 	lines = append(lines, s.scheduler.longOver(o.Now, onPage)...)
 	lines = append(lines, s.Work.Over(o.Found)...)
-	return append(lines, s.newFolders(o.Projects)...)
+	return append(lines, s.Session.NewFolders(o.Projects)...)
 }

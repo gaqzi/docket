@@ -842,16 +842,3 @@ func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
 		})
 	}
 }
-
-// A successor's tab is opened before its session reports in.
-func TestState_a_tab_no_session_uses_goes_with_the_second_new_file(t *testing.T) {
-	t.Parallel()
-	s := apply(t, opened(1, "p1", "dk-1"), line(2, "", log.ActionOpened, `{}`))
-	afterOne := s.Check(linked(0, "s1", "dk-1"))
-	require.NoError(t, s.Apply(line(3, "", log.ActionOpened, `{}`)), "expected a second new file")
-
-	afterTwo := s.Check(linked(0, "s1", "dk-1"))
-
-	require.NoError(t, afterOne, "expected the tab known after one new file")
-	require.Error(t, afterTwo, "expected the tab gone after two")
-}

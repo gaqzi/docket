@@ -8,6 +8,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/session"
 
 	"github.com/stretchr/testify/require"
 )
@@ -47,49 +48,15 @@ func TestState_SessionState(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, back := apply(t, c.lines...), restarted(t, c.lines...)
 
-			got, ok := s.SessionState(c.id)
-			kept, keptOK := back.SessionState(c.id)
+			got, ok := s.Session.SessionState(c.id)
+			kept, keptOK := back.Session.SessionState(c.id)
 
 			require.Equal(t, c.want, got, "expected the state of "+c.id)
 			require.Equal(t, c.wantOK, ok, "expected whether a state of "+c.id+" is held")
-			require.Equal(t, c.wantOff, s.StateOff(c.id), "expected whether docket was turned off since")
+			require.Equal(t, c.wantOff, s.Session.StateOff(c.id), "expected whether docket was turned off since")
 			require.Equal(t, c.want, kept, "expected the state of "+c.id+" after a restart")
 			require.Equal(t, c.wantOK, keptOK, "expected whether a state of "+c.id+" is held after a restart")
-			require.Equal(t, c.wantOff, back.StateOff(c.id), "expected whether docket was turned off since, after a restart")
-		})
-	}
-}
-
-func requireRefusalsNaming(t *testing.T, session string, checked, applied error) {
-	t.Helper()
-	var gotChecked, gotApplied *log.RefusalError
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-	require.Contains(t, gotChecked.Text, session, "expected the refusal of Check to name the session")
-	require.Contains(t, gotApplied.Text, session, "expected the refusal of Apply to name the session")
-}
-
-func TestState_Check_and_Apply_refuse_a_sameMessage_line_of_a_session_that_holds_no_message(t *testing.T) {
-	cases := []struct {
-		name  string
-		lines []log.Line
-	}{
-		{"the session has no previous line", nil},
-		{"the session's previous line left no message", []log.Line{stateLine(1, "s1", `{"status":"busy","project":"/work/shop"}`)}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, c.lines...)
-			before, heldBefore := s.SessionState("s1")
-			marked := stateLine(2, "s1", `{"status":"waiting","waitingFor":"permission prompt","sameMessage":true,"project":"/work/shop"}`)
-
-			checked := s.Check(marked)
-			applied := s.Apply(marked)
-
-			requireRefusalsNaming(t, "s1", checked, applied)
-			after, heldAfter := s.SessionState("s1")
-			require.Equal(t, before, after, "expected the state of s1 unchanged")
-			require.Equal(t, heldBefore, heldAfter, "expected whether a state of s1 is held unchanged")
+			require.Equal(t, c.wantOff, back.Session.StateOff(c.id), "expected whether docket was turned off since, after a restart")
 		})
 	}
 }
@@ -100,21 +67,7 @@ func TestState_Apply_of_a_state_line_of_a_session_that_never_asked_creates_no_se
 	got := s.Shown()
 
 	require.Equal(t, board.View{Seq: 1, Sessions: []board.SessionView{}}, got, "expected a board with no session")
-	require.False(t, s.Knows("s1"), "expected s1 to stay unknown, having asked nothing")
-}
-
-func TestState_Check_and_Apply_refuse_a_state_line_with_no_status(t *testing.T) {
-	s := apply(t)
-	l := stateLine(1, "s1", `{"project":"/work/shop"}`)
-
-	checked := s.Check(l)
-	applied := s.Apply(l)
-
-	want := &log.RefusalError{Kind: log.Invalid, Text: `status "" is not busy, idle or waiting`}
-	require.Equal(t, want, checked, "expected Check to refuse the line")
-	require.Equal(t, want, applied, "expected Apply to refuse the line")
-	_, held := s.SessionState("s1")
-	require.False(t, held, "expected no state of s1 held")
+	require.False(t, s.Session.Knows("s1"), "expected s1 to stay unknown, having asked nothing")
 }
 
 func TestState_Shown_flags_a_stack_as_its_sessions_last_state_says(t *testing.T) {
@@ -123,12 +76,12 @@ func TestState_Shown_flags_a_stack_as_its_sessions_last_state_says(t *testing.T)
 	cases := []struct {
 		name  string
 		lines []log.Line
-		want  *board.Waiting
+		want  *session.Waiting
 		ended bool
 	}{
 		{"busy", []log.Line{ask, prompted, said(0, "s1", busyState)}, nil, false},
 		{"idle", []log.Line{ask, prompted, said(0, "s1", idleState)}, nil, false},
-		{"waiting for something else", []log.Line{ask, prompted, inputNeeded}, &board.Waiting{WaitingFor: "input needed"}, false},
+		{"waiting for something else", []log.Line{ask, prompted, inputNeeded}, &session.Waiting{WaitingFor: "input needed"}, false},
 		{"waiting, said after its end", []log.Line{ask, ended(0, "s1"), prompted}, promptedFlag(), true},
 	}
 	for _, c := range cases {

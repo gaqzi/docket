@@ -32,13 +32,13 @@ type messagedLine struct {
 }
 
 func messagedLineOf(s *board.State, session string) messagedLine {
-	got := messagedLine{name: s.Name(session)}
+	got := messagedLine{name: s.Session.Name(session)}
 	for _, view := range s.Shown().Sessions {
 		if view.Session == session {
 			got.project, got.messages = view.Project, view.Messages
 		}
 	}
-	if err := s.CheckMessage(session); err != nil {
+	if err := s.Session.CheckMessage(session); err != nil {
 		got.refusal = err.Error()
 	}
 	got.next, _ = s.Prompts.NextBatch(session)
@@ -218,7 +218,7 @@ func TestState_CheckMessage(t *testing.T) {
 			s := apply(t)
 			applyNext(t, s, c.lines...)
 
-			err := s.CheckMessage("s1")
+			err := s.Session.CheckMessage("s1")
 
 			require.Equal(t, c.want, refusalOf(t, err), "expected whether a message to s1 is taken")
 		})
@@ -300,21 +300,9 @@ func TestState_CheckMessage_after_a_session_left_and_runs_again(t *testing.T) {
 
 			require.Equal(t, []string{c.left}, leftData(file), "expected s1 to leave with the new log file")
 			require.Equal(t, c.leftAgain, leftAgain, "expected what a second leaving says of s1")
-			require.Equal(t, c.want, refusalOf(t, back.CheckMessage("s1")), "expected whether a message to s1 is taken")
+			require.Equal(t, c.want, refusalOf(t, back.Session.CheckMessage("s1")), "expected whether a message to s1 is taken")
 		})
 	}
-}
-
-func TestState_NextBatch_gives_a_resumed_session_the_message_from_before_its_end(t *testing.T) {
-	t.Parallel()
-	s := apply(t, said(1, "s1", busyState), messaged(2, "s1", "b1", "Continue"), ended(3, "s1"))
-	got, waits := s.Prompts.NextBatch("s1")
-
-	applyNext(t, s, claimedMessage(0, "s1", "b1"))
-
-	require.True(t, waits, "expected a batch for s1")
-	require.Equal(t, session.Batch{ID: "b1", Text: "Continue", Kind: "message"}, got, "expected the message")
-	require.Equal(t, overSession("has ended"), refusalOf(t, s.CheckMessage("s1")), "expected no new message taken")
 }
 
 // claimAll claims for the session, as docket does, until no batch waits, and
@@ -343,7 +331,7 @@ func TestState_NextBatch_gives_messages_and_answers_one_at_a_time_in_the_order_s
 		{ID: "b3", Text: "Second", Kind: "message"}}, batches, "expected each batch in the order sent")
 	require.Equal(t, []logline.Claimed{{Batch: "b1", Format: "kind", Kind: "message"}, {Batch: "b2"},
 		{Batch: "b3", Format: "kind", Kind: "message"}}, data, "expected the claim of a message to name its kind")
-	require.True(t, s.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
+	require.True(t, s.Session.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
 }
 
 func TestState_LastChange_never_takes_a_message_back(t *testing.T) {
@@ -494,8 +482,8 @@ func TestState_a_remove_drops_the_sessions_messages(t *testing.T) {
 			require.Equal(t, c.listed, messagesOf(s.Shown()), "expected the sessions listed, with no messages")
 			require.Equal(t, c.stacks, idleStacks(s.Shown()), "expected the threads left")
 			require.False(t, waits, "expected no message to claim")
-			require.Equal(t, c.knows, back.Knows("s1"), "expected whether the board holds s1")
-			require.Equal(t, c.want, refusalOf(t, back.CheckMessage("s1")), "expected whether a later message is taken")
+			require.Equal(t, c.knows, back.Session.Knows("s1"), "expected whether the board holds s1")
+			require.Equal(t, c.want, refusalOf(t, back.Session.CheckMessage("s1")), "expected whether a later message is taken")
 		})
 	}
 }
@@ -508,7 +496,7 @@ func TestState_NextBatch_gives_an_answer_already_sent_after_a_remove_that_drops_
 	batches, _ := claimAll(t, s, "s1")
 
 	require.Equal(t, []session.Batch{{ID: "b2", Text: "c1: a\n"}}, batches, "expected the answer and no message")
-	require.True(t, s.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
+	require.True(t, s.Session.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
 }
 
 func TestState_NextBatch_gives_the_message_once_on_a_start_over_older_lines_and_messaged_ones(t *testing.T) {
@@ -523,7 +511,7 @@ func TestState_NextBatch_gives_the_message_once_on_a_start_over_older_lines_and_
 
 	require.Equal(t, []session.Batch{{ID: "b3", Text: "Continue", Kind: "message"}}, first, "expected the one message not claimed")
 	require.Equal(t, []session.Batch{}, second, "expected nothing handed out again after a restart")
-	require.True(t, back.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
+	require.True(t, back.Session.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
 }
 
 // The send's line is in the closed file, so the state file alone holds the
@@ -536,7 +524,7 @@ func TestState_NextBatch_gives_an_answer_waiting_in_answers_of_format_2_before_a
 	files["answers"] = []byte(`{"format":2,"seq":` + strconv.Itoa(file[0].Seq) +
 		`,"state":{"Last":1,"Waiting":[{"ID":"b1","Session":"s1","Text":"c1: Port 8080\n"}]}}` + "\n")
 	s := begun(t, files, file)
-	refused := s.CheckMessage("s1")
+	refused := s.Session.CheckMessage("s1")
 	applyNext(t, s, messaged(0, "s1", s.Prompts.NextBatchID(), "Continue"))
 
 	batches, _ := claimAll(t, s, "s1")

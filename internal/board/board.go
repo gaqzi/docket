@@ -12,7 +12,6 @@ import (
 	"docket/internal/feed"
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logline"
 	"docket/internal/notification"
 	"docket/internal/report"
 	"docket/internal/richtext"
@@ -47,8 +46,8 @@ type SessionView struct {
 	Project string        `json:"project"`
 	Cards   []thread.Card `json:"cards"`
 	// Waiting is nil unless the session is waiting.
-	Waiting   *Waiting `json:"waiting,omitempty"`
-	IdleSince int64    `json:"idleSince,omitempty"`
+	Waiting   *session.Waiting `json:"waiting,omitempty"`
+	IdleSince int64            `json:"idleSince,omitempty"`
 	// LastPrompt and LastMessageDoc are the owner's last message and the
 	// session's last response, set only with IdleSince.
 	LastPrompt     string           `json:"lastPrompt,omitempty"`
@@ -74,79 +73,15 @@ type View struct {
 	Sessions []SessionView `json:"sessions"`
 }
 
-// Session is what docket keeps of a session on the board, but for its landing and
-// its threads. A field kept over a restart also goes into sessions_file.go.
-type Session struct {
-	ID      string
-	Project string
-	// Asked says that it has posted an ask, and Open holds the id of each thread
-	// of it neither sent nor withdrawn. Neither is written: a load takes both from
-	// the threads the file holds.
-	Asked bool
-	Open  map[string]bool
-	// Tab is the token of the tab docket started the session in, Linked the
-	// seq of the line that linked them; zero values for any other session.
-	Tab         string
-	FirstPrompt string
-	Linked      int
-	// Ended says that the session has ended or its tab is closed, until it posts
-	// an ask. ReplacedTab is the token of the successor's tab, "" for a session
-	// not replaced.
-	Ended       bool
-	ReplacedTab string
-	// Changed is the seq of the last line that changed what the board shows of
-	// the session besides its cards, its state and its landing.
-	Changed int
-	// Removed is the seq of the line that removed the session, 0 when it is on
-	// the board.
-	Removed int
-	// MessageClaimed is the seq of the last line by which the session picked up
-	// a message, 0 when it never has.
-	MessageClaimed int
-}
-
-// sessions is what docket keeps of each session. A field kept over a restart also
-// goes into sessions_file.go.
-type sessions struct {
-	Board []*Session
-	// States is what each session last said it is doing, whether or not it has
-	// asked anything.
-	States map[string]*heldState
-	Names  map[string]sessionName
-	// Stated holds each session that has said what it is doing, in the order of
-	// its first state line.
-	Stated []*statedSession
-	// Off holds each session docket was turned off in that has not asked to land
-	// since.
-	Off map[string]bool
-	// EndedAt holds the seq of each session's last session.ended line, also for a
-	// session not on the board.
-	EndedAt map[string]int
-	// Tabs holds each tab docket opened, by token.
-	Tabs map[string]tab
-	// Folders are the project folders docket knows.
-	Folders []string
-	// LeftRemoved holds each session that left while it was removed, until its
-	// next ask.
-	LeftRemoved map[string]bool
-	// landingTabs returns the tabs the landings name. Only a plan asks it.
-	landingTabs func() []string
-}
-
-// tab is a tab docket opened.
-type tab struct {
-	Started logline.Started
-	// Unused says that no session on the board had used it when the log file
-	// started.
-	Unused bool
-}
-
 // State is the board built from log lines, or from the state files and the lines
 // they do not cover. It is not safe for concurrent use.
 type State struct {
 	projections
 	marks
 
+	// Session is each session from its start until nothing of it is left, but
+	// for its landing.
+	Session *session.Sessions
 	// Thread is what sessions ask you, and what you answer.
 	Thread *thread.Threads
 	// Prompts are the prompts no session has picked up.
@@ -164,18 +99,15 @@ type State struct {
 
 	// told tells each line to the projections that asked for it; see subscribe.
 	told *projection.Set
-	// messageDocs holds the last message of each session a view has shown,
-	// rendered.
-	messageDocs map[string]messageDoc
 }
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), marks: newMarks(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	s := &State{projections: newProjections(), marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
 	// All that a session and its landing may ask each other in a plan.
-	s.landings.onBoard, s.landings.started = s.sessions.onBoard, s.sessions.started
-	s.landingTabs = s.tabs
-	s.Thread = thread.New(s.sessions.onBoard)
+	s.Session = session.New(s.tabs, thread.Names)
+	s.onBoard, s.started = s.Session.Knows, s.Session.Started
+	s.Thread = thread.New(s.Session.Knows)
 	s.Prompts = session.NewPrompts(thread.TextOf)
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
@@ -189,22 +121,6 @@ func (s *State) Marked(id string) (log.Line, bool) {
 		return l, true
 	}
 	return s.Report.FiledWith(id)
-}
-
-// Knows reports whether the board holds the session: it has posted an ask or
-// was linked to a tab docket started.
-func (s *State) Knows(id string) bool {
-	return s.session(id) != nil
-}
-
-// Project returns the project directory of the session, and whether the board
-// holds the session.
-func (s *State) Project(id string) (string, bool) {
-	sess := s.session(id)
-	if sess == nil {
-		return "", false
-	}
-	return sess.Project, true
 }
 
 // Seq returns the seq of the last line applied, 0 before any.
@@ -244,7 +160,7 @@ func lineID(l log.Line) string {
 // as idle or has a message not claimed. Its Cards and Sessions are never nil.
 func (s *State) Shown() View {
 	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
-	for _, sess := range s.Board {
+	for _, sess := range s.Session.Board {
 		if sess.Removed > 0 {
 			continue
 		}
@@ -267,37 +183,57 @@ func (s *State) Shown() View {
 // nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
-	for _, sess := range s.Board {
+	for _, sess := range s.Session.Board {
 		if sess.Removed > 0 {
 			if sess.Removed > seq {
-				v.Sessions = append(v.Sessions, SessionView{Session: sess.ID, Name: s.Name(sess.ID), Project: sess.Project, Cards: []thread.Card{}, Removed: true})
+				v.Sessions = append(v.Sessions, SessionView{Session: sess.ID, Name: s.Session.Name(sess.ID), Project: sess.Project, Cards: []thread.Card{}, Removed: true})
 			}
 			continue
 		}
-		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.runMarks[sess.ID] > seq {
+		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.runMarks[sess.ID] > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
-	v.Sessions = append(v.Sessions, s.statedViews(func(st *statedSession) (SessionView, bool) { return s.changedStated(st, seq) })...)
+	v.Sessions = append(v.Sessions, s.statedViews(func(st *session.StatedSession) (SessionView, bool) { return s.changedStated(st, seq) })...)
 	return v
 }
 
 // withMarks is the view of the session with what the state adds to it.
-func (s *State) withMarks(sess *Session, sv SessionView) SessionView {
-	sv.Waiting = s.waiting(sess.ID)
-	sv.ReplacedBy = s.replacedBy(sess)
+func (s *State) withMarks(sess *session.Session, sv SessionView) SessionView {
+	sv.Waiting = s.Session.Waiting(sess.ID)
+	sv.ReplacedBy = s.Session.ReplacedBy(sess)
 	sv.IdleSince = s.idleSince(sess, sv)
 	sv.ScheduledFor = s.scheduler.scheduledFor(sess.Tab)
 	return s.withAbout(sv)
 }
 
-// Projects returns the project folders docket knows, each once: those of each
-// session it ever had on the board, and those of a log.started or a
-// project.known line.
-func (s *State) Projects() []string { return append([]string{}, s.Folders...) }
+// withAbout is the view with the session's name, its messages not claimed and,
+// while it is flagged as idle, the last message and the last prompt of its
+// state.
+func (s *State) withAbout(sv SessionView) SessionView {
+	sv.Name = s.Session.Name(sv.Session)
+	sv.Messages = s.Prompts.Messages(sv.Session)
+	if sv.IdleSince == 0 {
+		return sv
+	}
+	held := s.Session.States[sv.Session]
+	sv.LastPrompt = held.State.LastPrompt
+	if held.State.LastMessage != "" {
+		sv.LastMessageDoc = s.Session.RenderedMessage(sv.Session)
+	}
+	return sv
+}
+
+// Removable reports whether a session.removed line of the session has something
+// to remove: the board holds the session, the state it last said it is in, or a
+// message not claimed.
+func (s *State) Removable(id string) bool {
+	_, stated := s.Session.States[id]
+	return stated || s.Session.Find(id) != nil || s.Prompts.HasMessage(id)
+}
 
 // view is the session with the cards.
-func (s *State) view(sess *Session, cards []thread.Card) SessionView {
+func (s *State) view(sess *session.Session, cards []thread.Card) SessionView {
 	land := s.landingOf(sess.ID).Land
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: cards, FirstPrompt: sess.FirstPrompt,
 		Landing: land.inProgress() && land.Note == "", LandNote: land.Note,

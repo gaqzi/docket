@@ -173,7 +173,7 @@ func (l landing) closeFailed() bool { return l.Land.CloseFailed && !l.Land.Close
 // has picked up a message since it last asked to land, also one picked up while
 // the land was typed.
 func (s *State) ClaimedMessageSinceLand(id string) bool {
-	sess := s.session(id)
+	sess := s.Session.Find(id)
 	return sess != nil && sess.MessageClaimed > s.landingOf(id).Land.Requested
 }
 
@@ -183,9 +183,9 @@ func (s *State) ClaimedMessageSinceLand(id string) bool {
 // not start or that has ended since it last reported in, one already landing or
 // under way, and one with cards neither sent nor withdrawn.
 func (s *State) LandWindow(id string, underWay bool) (string, error) {
-	sess := s.session(id)
+	sess := s.Session.Find(id)
 	// The tab of one that has ended may run another session by now.
-	if !s.sessions.started(id) || s.EndedSince(id, sess.Linked) {
+	if !s.Session.Started(id) || s.Session.EndedSince(id, sess.Linked) {
 		return "", refuseNotStarted()
 	}
 	if underWay || s.landingOf(id).Land.Typed > 0 {
@@ -194,7 +194,7 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	if names := s.Thread.OutstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
 	}
-	return s.Tabs[sess.Tab].Started.Window, nil
+	return s.Session.Tabs[sess.Tab].Started.Window, nil
 }
 
 // CloseWindow returns the window docket opened for the session, to close it. It
@@ -203,7 +203,7 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 // nothing to hand over nor been replaced, and one with cards neither sent nor
 // withdrawn.
 func (s *State) CloseWindow(id string) (string, error) {
-	sess, land := s.session(id), s.landingOf(id).Land
+	sess, land := s.Session.Find(id), s.landingOf(id).Land
 	switch {
 	case sess == nil || sess.Tab == "":
 		return "", log.Refuse(log.Conflict, "%s was not opened by docket", id)
@@ -215,7 +215,7 @@ func (s *State) CloseWindow(id string) (string, error) {
 	if names := s.Thread.OutstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, names)
 	}
-	return s.Tabs[sess.Tab].Started.Window, nil
+	return s.Session.Tabs[sess.Tab].Started.Window, nil
 }
 
 // inProgress reports whether docket has typed the land and still has something to
@@ -259,12 +259,12 @@ func (ls *landings) NewAsk(id string) string { return ls.landingOf(id).FirstAsk 
 // something to do about.
 func (s *State) Landings() []Landing {
 	var landings []Landing
-	for _, sess := range s.Board {
+	for _, sess := range s.Session.Board {
 		d := s.landingOf(sess.ID).Land
 		if !d.inProgress() {
 			continue
 		}
-		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Tabs[sess.Tab].Started,
+		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Session.Tabs[sess.Tab].Started,
 			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
 	}
 	return landings

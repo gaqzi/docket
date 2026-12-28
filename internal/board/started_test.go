@@ -49,16 +49,6 @@ func TestState_the_next_ids_go_on_from_those_of_a_started_line(t *testing.T) {
 	}
 }
 
-func TestState_Projects_lists_those_of_a_started_line_each_once_before_the_sessions(t *testing.T) {
-	s := apply(t,
-		line(41, "", log.ActionStarted, `{"closed":"log-2026-03-10.jsonl","seq":40,"apply":[],"repeats":[],"projects":["/work/docs","/work/blog","/work/docs"]}`),
-		posted(42, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`))
-
-	got := s.Projects()
-
-	require.Equal(t, []string{"/work/docs", "/work/blog", "/work/shop"}, got, "expected the listed folders, then the session's")
-}
-
 func TestState_Apply_refuses_a_started_line_with_an_id_that_is_not_one(t *testing.T) {
 	cases := []struct {
 		name string

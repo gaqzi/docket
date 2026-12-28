@@ -8,6 +8,7 @@ recursive update calls and Html.Lazy calls that cannot memoize.
 
 -}
 
+import AreasMayUse
 import ModulesSayWhatTheyAreFor
 import NoConfusingPrefixOperator
 import NoDebug.Log
@@ -63,5 +64,7 @@ config =
         |> Rule.ignoreErrorsForDirectories [ "tests/" ]
     , UseMemoizedLazyLambda.rule
     , ModulesSayWhatTheyAreFor.rule
+        |> Rule.ignoreErrorsForDirectories [ "tests/" ]
+    , AreasMayUse.rule
         |> Rule.ignoreErrorsForDirectories [ "tests/" ]
     ]

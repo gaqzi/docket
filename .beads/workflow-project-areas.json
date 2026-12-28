@@ -3,12 +3,86 @@
     "docket": {
       "loads": [],
       "rules": [],
-      "dirs": []
+      "dirs": ["script/", "test/", "cmd/reports/", "cmd/sniff/"]
+    },
+    "kit": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": [],
+      "dirs": ["web/src/Kit/", "web/tests/Kit/", "e2e/kit/", "web/style/Kit/"]
+    },
+    "state": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["kit"],
+      "within": { "Snapshot": [], "Changes": ["Snapshot"] },
+      "dirs": ["web/src/State/", "web/tests/State/", "e2e/state/"]
+    },
+    "connection": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["state", "kit"],
+      "dirs": ["web/src/Connection/", "web/tests/Connection/", "e2e/connection/"]
+    },
+    "sessions": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["connection", "state", "kit"],
+      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "e2e/sessions/", "web/style/Sessions/"]
+    },
+    "backlog": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["connection", "state", "kit"],
+      "dirs": ["web/src/Backlog/", "web/tests/Backlog/", "e2e/backlog/", "web/style/Backlog/"]
+    },
+    "feed": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["connection", "state", "kit"],
+      "dirs": ["web/src/Feed/", "web/tests/Feed/", "e2e/feed/", "web/style/Feed/"]
+    },
+    "reports": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["connection", "state", "kit"],
+      "dirs": ["web/src/Reports/", "web/tests/Reports/", "e2e/reports/", "web/style/Reports/"]
+    },
+    "threads": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["sessions", "connection", "state", "kit"],
+      "dirs": ["web/src/Threads/", "web/tests/Threads/", "e2e/threads/", "web/style/Threads/"]
+    },
+    "work": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["sessions", "connection", "state", "kit"],
+      "dirs": ["web/src/Work/", "web/tests/Work/", "e2e/work/", "web/style/Work/"]
+    },
+    "page": {
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["kit", "state", "connection", "sessions", "backlog", "feed", "reports", "threads", "work"],
+      "dirs": ["web/src/Page/", "web/tests/Page/", "e2e/page/", "web/style/Page/"]
+    },
+    "ui": {
+      "loads": ["docket"],
+      "rules": [],
+      "side": true,
+      "dirs": ["web/", "e2e/"]
+    },
+    "server": {
+      "loads": ["docket"],
+      "rules": [],
+      "side": true,
+      "dirs": ["internal/", "cmd/docket/"]
     },
     "session-mod": {
-      "loads": [],
+      "loads": ["docket"],
       "rules": [],
-      "dirs": []
+      "side": true,
+      "dirs": ["mod/"]
     }
   }
 }

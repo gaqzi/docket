@@ -247,7 +247,9 @@ the Elm page (`web/src` and `web/tests`, all of it, whenever an Elm file
 is among those `script/fmt` takes) with the rules in
 `web/review/src/ReviewConfig.elm`. It fixes what it can and fails on the
 rest; with `CI` set it only checks. No suppression file of recorded
-findings is kept: a finding is fixed, not recorded.
+findings is kept: a finding is fixed, not recorded. It also checks which
+folder of `web/src` may use which, by the list in
+`.beads/workflow-project-areas.json`.
 
 While developing, `script/test --target=<name>` runs one language's
 checks. Every target starts with the format step and the Elm compile,

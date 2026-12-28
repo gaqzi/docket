@@ -14,6 +14,7 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/logline"
+	"docket/internal/project"
 	"docket/internal/request"
 )
 
@@ -50,8 +51,8 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	// of the scan.
 	unitsScanned := s.unitsScanned.Load()
 	known := s.known.get()
-	s.prefixes.observe(r.Context(), known)
-	state := s.prefixes.retryFailedState(r.Context(), known)
+	s.prefixes.Observe(r.Context(), known)
+	state := s.prefixes.RetryFailed(r.Context(), known)
 	project, refused := priorityProject(id, r.URL.Query().Get("project"), state, unitsScanned)
 	if refused != nil {
 		request.Refuse(w, refused.status, refused.reason)
@@ -113,24 +114,24 @@ type refusal struct {
 // the page retries, while a lookup that could still supply it is running, or,
 // with no project named or one docket has not seen, the first units scan has
 // not ended, and a 400 otherwise.
-func priorityProject(id, asked string, state lookupState, unitsScanned bool) (string, *refusal) {
+func priorityProject(id, asked string, state project.Lookups, unitsScanned bool) (string, *refusal) {
 	notYet := &refusal{http.StatusServiceUnavailable, fmt.Sprintf("docket does not know the beads of %s yet", unknownPrefix(id))}
 	if asked == "" {
-		if prefix, ok := prefixOfID(id, sortedPrefixes(state.prefixes)); ok {
-			project, _ := projectForPrefix(prefix, "", state.prefixes)
-			return project, nil
+		if prefix, ok := prefixOfID(id, sortedPrefixes(state.Prefixes)); ok {
+			dir, _ := projectForPrefix(prefix, "", state.Prefixes)
+			return dir, nil
 		}
-		if len(state.running) > 0 || !unitsScanned {
+		if len(state.Running) > 0 || !unitsScanned {
 			return "", notYet
 		}
 		return "", &refusal{http.StatusBadRequest, "docket does not know the beads of " + unknownPrefix(id)}
 	}
-	if prefix, ok := state.prefixes[asked]; ok {
+	if prefix, ok := state.Prefixes[asked]; ok {
 		if _, fits := prefixOfID(id, []string{prefix}); fits {
 			return asked, nil
 		}
 	}
-	if state.running[asked] > 0 || (!state.seen[asked] && !unitsScanned) {
+	if state.Running[asked] > 0 || (!state.Seen[asked] && !unitsScanned) {
 		return "", notYet
 	}
 	return "", &refusal{http.StatusBadRequest, fmt.Sprintf("docket cannot confirm that %s is a bead of %s", id, asked)}

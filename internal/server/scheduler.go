@@ -274,7 +274,7 @@ type projectBead struct {
 // A project whose prefix is still being looked up gives none silently.
 func (s *server) readProjectBeads(ctx context.Context) []projectBead {
 	shown, lookupFailures, _ := s.backlogProjects(ctx)
-	prefixes := s.prefixes.byProject()
+	prefixes := s.prefixes.ByProject()
 	names := s.startableNames()
 	var all []projectBead
 	for _, project := range shown {

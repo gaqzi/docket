@@ -20,6 +20,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/project"
 	"docket/internal/report"
 )
 
@@ -78,14 +79,14 @@ type beadIndex struct {
 
 // newBeadIndex indexes the sections of a read by project. scanned says that the
 // projects of the first units scan were known to it.
-func newBeadIndex(sections []backlogProject, lookups lookupState, scanned bool) beadIndex {
+func newBeadIndex(sections []backlogProject, lookups project.Lookups, scanned bool) beadIndex {
 	index := beadIndex{
 		prefixes: map[string]string{},
 		listed:   map[string]map[string]listedBead{},
-		looking:  !scanned || len(lookups.running) > 0,
+		looking:  !scanned || len(lookups.Running) > 0,
 	}
 	for _, section := range sections {
-		if prefix := lookups.prefixes[section.Project]; prefix != "" {
+		if prefix := lookups.Prefixes[section.Project]; prefix != "" {
 			index.prefixes[section.Project] = prefix
 			index.listed[section.Project] = section.listed
 		}

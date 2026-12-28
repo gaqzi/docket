@@ -46,7 +46,7 @@
       "rules": [],
       "may_use": ["kit"],
       "within": { "Snapshot": [], "Changes": ["Snapshot"] },
-      "dirs": ["web/src/State/", "web/tests/State/", "e2e/state/", "internal/change/"]
+      "dirs": ["web/src/State/", "web/tests/State/", "e2e/state/", "internal/change/", "internal/project/"]
     },
     "connection": {
       "about": "How the page and docket reach each other, and how docket reaches your phone.",

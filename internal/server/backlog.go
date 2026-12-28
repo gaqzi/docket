@@ -15,6 +15,7 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/errout"
+	"docket/internal/project"
 	"docket/internal/report"
 	"docket/internal/request"
 )
@@ -110,14 +111,14 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 // backlogProjects returns the known projects the backlog shows, the reason of
 // each whose prefix lookup failed, and the lookups as they are. It waits for no
 // lookup, and starts those that are due, which outlive ctx.
-func (s *server) backlogProjects(ctx context.Context) (shown []string, failures map[string]string, lookups lookupState) {
+func (s *server) backlogProjects(ctx context.Context) (shown []string, failures map[string]string, lookups project.Lookups) {
 	known := s.known.get()
-	s.prefixes.observe(ctx, known)
+	s.prefixes.Observe(ctx, known)
 	// Failures first: a retry that succeeds in between leaves its project in
 	// both, and never in neither.
-	failures = s.prefixes.failures()
-	lookups = s.prefixes.retryFailedState(ctx, known)
-	return shownProjects(known, lookups.prefixes, failures), failures, lookups
+	failures = s.prefixes.Failures()
+	lookups = s.prefixes.RetryFailed(ctx, known)
+	return shownProjects(known, lookups.Prefixes, failures), failures, lookups
 }
 
 // startableNames returns the names of the projects a session can be started in.
@@ -278,7 +279,7 @@ func (s *server) runBacklogBd(ctx context.Context, project string, args ...strin
 // free, takes it and returns the function that gives it back. command and
 // project name the run in the error.
 func (s *server) claimBacklogRun(ctx context.Context, project, command string) (release func(), err error) {
-	wait, cancelWait := context.WithTimeout(ctx, s.prefixes.timeout)
+	wait, cancelWait := context.WithTimeout(ctx, s.bd.Limit)
 	defer cancelWait()
 	select {
 	case s.backlogRuns <- struct{}{}:
@@ -291,9 +292,9 @@ func (s *server) claimBacklogRun(ctx context.Context, project, command string) (
 // runClaimedBd runs bd in the project, limited by the bd timeout, for a caller
 // that has claimed one of s.backlogRuns.
 func (s *server) runClaimedBd(ctx context.Context, project string, args ...string) ([]byte, error) {
-	run, cancelRun := context.WithTimeout(ctx, s.prefixes.timeout)
+	run, cancelRun := context.WithTimeout(ctx, s.bd.Limit)
 	defer cancelRun()
-	out, err := bd.Run(run, s.prefixes.bd, project, args...)
+	out, err := bd.Run(run, s.bd.Path, project, args...)
 	if err != nil {
 		return nil, fmt.Errorf("running bd %s in %s: %w", args[0], project, err)
 	}

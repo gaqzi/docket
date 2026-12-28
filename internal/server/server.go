@@ -39,6 +39,7 @@ import (
 	"docket/internal/logline"
 	"docket/internal/metrics"
 	"docket/internal/notification"
+	"docket/internal/project"
 	"docket/internal/push"
 	"docket/internal/report"
 	"docket/internal/request"
@@ -182,7 +183,9 @@ type server struct {
 	// background owns the prefix lookups, the bd and rex runs of requests, the
 	// landing watcher and the sends to push devices.
 	background *background
-	prefixes   *prefixBook
+	prefixes   *project.Prefixes
+	// bd is the bd of requests, and the time limit of each run.
+	bd Bd
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
 	// backlogRuns limits the backlog's bd list, bd ready and bd update runs in
@@ -394,7 +397,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		backgroundStderr: set.stderr,
 		reported:         map[[sha256.Size]byte]bool{},
 		background:       owner,
-		prefixes:         newPrefixBook(bd, owner, set.stderr),
+		prefixes:         project.NewPrefixes(owner.start, askPrefix(bd, owner, set.stderr), maxBdRuns),
+		bd:               bd,
 		// One place for each bd show that may run at once, so that requests
 		// cannot pile up processes. With none free the request is answered 503.
 		shows: make(chan struct{}, maxBdRuns),
@@ -786,7 +790,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.Feed = s.board.Feed.Unread()
 	body.Reports = s.board.Report.Listed()
 	s.refreshProjects(ctx)
-	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
+	body.Prefixes = sortedPrefixes(s.prefixes.ByProject())
 	var err error
 	if named {
 		body.Notifications, err = s.notifications()
@@ -819,7 +823,7 @@ func (s *server) rescanUnits() (reports []string) {
 func (s *server) refreshProjects(ctx context.Context) {
 	known := s.knownProjects(s.board.Projects())
 	s.known.set(known)
-	s.prefixes.observe(ctx, known)
+	s.prefixes.Observe(ctx, known)
 	s.unitsScanned.Store(true)
 }
 

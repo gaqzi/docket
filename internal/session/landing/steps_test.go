@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,7 +21,7 @@ import (
 )
 
 // madeUp is Rex and docket's log around the Steps, for the session s1 of a tab
-// docket opened. It is the typist.
+// docket opened. It is the typist and the closer.
 type madeUp struct {
 	t     *testing.T
 	state *state
@@ -37,12 +39,21 @@ type madeUp struct {
 	memory *landing.Memory
 	// stopping is why docket begins no step any more, nil while it runs.
 	stopping error
+	// blocks is how many blocks the tab holds, and whileListing runs while they
+	// are listed.
+	blocks       int
+	whileListing func()
+	// closeErr fails each close of a window.
+	closeErr error
+	// stderr takes what the steps say on stderr.
+	stderr strings.Builder
 }
 
 func newMadeUp(t *testing.T) *madeUp {
 	t.Helper()
-	s := newStateAsking(func(string) string { return "" })
-	m := &madeUp{t: t, state: s, data: map[string]string{}, memory: &landing.Memory{}, whileLooking: func() {}, afterPaste: func() {}}
+	s := newStateWaiting(func(string) string { return "" }, func(string) bool { return false })
+	m := &madeUp{t: t, state: s, data: map[string]string{}, memory: &landing.Memory{}, whileLooking: func() {}, afterPaste: func() {},
+		blocks: 1, whileListing: func() {}}
 	for _, l := range numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")) {
 		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
@@ -51,7 +62,11 @@ func newMadeUp(t *testing.T) *madeUp {
 
 func (m *madeUp) steps() landing.Steps {
 	return landing.Steps{
-		Typist: m,
+		Typist:  m,
+		Closer:  m,
+		CloseMu: &sync.Mutex{},
+		Stderr:  &m.stderr,
+		RexText: func(err error) string { return "rex: " + err.Error() },
 		Look: func(f func(landing.Held) error) error {
 			return f(m.held())
 		},
@@ -152,6 +167,17 @@ func (m *madeUp) TypeUnlessHeld(_ context.Context, block, _ string, mayType func
 	}
 	m.did = append(m.did, "pressed Enter in "+block)
 	return true, nil
+}
+
+func (m *madeUp) BlockCount(_ context.Context, window string) (int, error) {
+	m.did = append(m.did, "listed the blocks of "+window)
+	m.whileListing()
+	return m.blocks, nil
+}
+
+func (m *madeUp) CloseWindow(_ context.Context, window string) error {
+	m.did = append(m.did, "asked to close "+window)
+	return m.closeErr
 }
 
 func TestSteps_Land_writes_the_request_before_anything_is_pasted(t *testing.T) {

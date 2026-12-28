@@ -13,7 +13,7 @@ import (
 )
 
 // Memory is what Steps remembers from one poll to the next of the requests for a
-// hand-off. Its zero value remembers none.
+// hand-off and of the steps it has taken. Its zero value remembers none.
 type Memory struct {
 	// tried holds each request rex was asked to type, so that none is typed
 	// twice when its line cannot be logged.
@@ -21,6 +21,24 @@ type Memory struct {
 	// heldEnter holds, by the request, the block it was pasted into with its
 	// Enter held back. It covers a handoff.pasted line that could not be logged.
 	heldEnter map[request]string
+	// taken holds each close and self-close of a land that rex was asked for, so
+	// that none is taken twice when its line cannot be logged.
+	taken map[landStep]bool
+}
+
+// landStep names a step rex takes for the land whose land.typed line is at
+// land.
+type landStep struct {
+	session string
+	land    int
+	step    string
+}
+
+func (m *Memory) markTaken(step landStep) {
+	if m.taken == nil {
+		m.taken = map[landStep]bool{}
+	}
+	m.taken[step] = true
 }
 
 // request names the request for the hand-off of the land whose land.typed line
@@ -62,7 +80,7 @@ func (s Steps) askAgain(ctx context.Context, l InProgress) error {
 	if errors.Is(err, session.ErrWaiting) {
 		return s.recordHeldPaste(l, r)
 	}
-	if s.LandStoppedSince(l.Session, l.Seq) {
+	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	s.Memory.markTried(r)

@@ -34,9 +34,15 @@ func newState() *state { return newStateAsking(nil) }
 // newStateAsking is newState with the names of a session's outstanding threads,
 // which MayLand asks for.
 func newStateAsking(outstandingNames func(session string) string) *state {
+	return newStateWaiting(outstandingNames, nil)
+}
+
+// newStateWaiting is newStateAsking with whether an answer or a message waits
+// for a session, which Due asks.
+func newStateWaiting(outstandingNames func(session string) string, promptWaits func(session string) bool) *state {
 	var landings *landing.Landings
 	sessions := session.New(func() []string { return landings.Tabs() }, nil)
-	landings = landing.New(sessions, outstandingNames, nil, nil)
+	landings = landing.New(sessions, outstandingNames, nil, promptWaits)
 	file := &projection.File{Name: "sessions", Format: 4}
 	fillIn := func(l log.Line) (log.Line, error) {
 		_, err := logline.ReadMark(l)

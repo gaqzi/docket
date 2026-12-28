@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"docket/internal/logline"
@@ -46,6 +47,15 @@ type Typist interface {
 	PressEnter(ctx context.Context, block string) error
 }
 
+// Closer is what a step closes a tab with; rex.Program is one.
+type Closer interface {
+	// BlockCount returns how many blocks the window holds, 0 for one Rex does
+	// not find.
+	BlockCount(ctx context.Context, window string) (int, error)
+	// CloseWindow closes the window. One Rex does not find is already closed.
+	CloseWindow(ctx context.Context, window string) error
+}
+
 // Held is what docket holds, for as long as one look lasts. Nothing of a Held is
 // kept after its look: a new log file gives docket a new State, so a kept pointer
 // would ask the old one.
@@ -64,10 +74,14 @@ type Look func(f func(Held) error) error
 
 // Steps takes the steps of a landing. It is made once, with each field set. No
 // step calls Rex in a look. What Memory holds is guarded by the poll's lock, which
-// the server holds round every call of Follow.
+// the server holds round every call of Follow and CloseLanded.
 type Steps struct {
 	Typist Typist
 	Look   Look
+	Closer Closer
+	// CloseMu lets one close of a tab run at a time, and is held by the owner's
+	// own close too. It is taken after the poll's lock and before the state's.
+	CloseMu sync.Locker
 	// LogDir is the folder of the log, which the hand-offs are beside.
 	LogDir string
 	// RefuseStep fails once docket is stopping, as no step with Rex begins then.
@@ -88,7 +102,8 @@ type Steps struct {
 	// Restart opens the successor's tab, unless it is open, and then replaces
 	// the session with it.
 	Restart func(ctx context.Context, l InProgress) error
-	// Memory is what was tried and pasted of each request for a hand-off.
+	// Memory is what was tried and pasted of each request for a hand-off, and the
+	// steps Rex was asked for.
 	Memory *Memory
 	// Limited gives the context of a step with Rex, named by use, its time
 	// limit. The returned func ends it.
@@ -146,9 +161,9 @@ func (s Steps) offLimits(id string) error {
 	return s.Look(func(held Held) error { return held.Sessions.OffLimitsInLanding(id) })
 }
 
-// LandStoppedSince is Landings.LandStoppedSince, by which a step under way,
+// landStoppedSince is Landings.LandStoppedSince, by which a step under way,
 // begun at seq, learns that it is to go no further. It takes a look.
-func (s Steps) LandStoppedSince(id string, seq int) bool {
+func (s Steps) landStoppedSince(id string, seq int) bool {
 	return s.checkStopped(id, seq) != nil
 }
 

@@ -286,7 +286,7 @@ type server struct {
 	// pollMu lets one poll run at a time and guards tried and what steps remembers; it is
 	// taken before startMu.
 	pollMu sync.Mutex
-	// tried holds each open, close and self-close of a land that rex was asked
+	// tried holds each open of a land that rex was asked
 	// for, so that none is taken twice when its line cannot be logged.
 	tried map[landStep]bool
 
@@ -425,6 +425,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.failures = request.Failures{Stderr: s.stderr, Stopping: errStopping}
 	s.steps = landing.Steps{Typist: s.rex, Look: s.look, LogDir: s.logDir, RefuseStep: s.refuseStep, RemoveHandOff: removeHandOff,
+		Closer: s.rex, CloseMu: &s.closeMu,
 		ReadHandOff: func(session string) (string, error) { return readHandOff(landing.HandOffPath(s.logDir, session)) },
 		Stderr:      s.stderr, Now: s.clock.Now, SinceStart: func() time.Duration { return s.clock.Since(s.started) },
 		MayHaveUnloggedTab: s.mayHaveUnloggedTab, Restart: s.restart, Memory: &landing.Memory{},

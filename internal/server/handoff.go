@@ -111,7 +111,7 @@ func (s *server) poll(ctx context.Context) {
 			errout.Printf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rex.Text(err))
 		}
 	}
-	s.closeLanded(ctx)
+	s.steps.CloseLanded(ctx)
 }
 
 // openLandings is landing.Landings.Open. It takes mu.
@@ -142,7 +142,7 @@ func (s *server) restart(ctx context.Context, l landing.InProgress) error {
 		}
 		l.Next = next
 	}
-	return s.replace(ctx, l)
+	return s.steps.Replace(ctx, l)
 }
 
 // openSuccessor has the tab of a new session that starts from the hand-off
@@ -254,89 +254,5 @@ func (s *server) failRestart(l landing.InProgress, cause error) error {
 		return nil
 	}
 	_, err := s.recordStep(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: rex.Text(cause)})
-	return err
-}
-
-// replace closes the session's old tab, once and unless it is closed or was
-// left to the owner, and records that the successor has replaced it. A card
-// posted while the successor opened or the tab's blocks were listed calls the
-// landing off instead, and a stopped landing keeps its tab.
-func (s *server) replace(ctx context.Context, l landing.InProgress) error {
-	if s.steps.LandStoppedSince(l.Session, l.Seq) {
-		return nil
-	}
-	step := landStep{session: l.Session, land: l.Seq, step: "close"}
-	settled := l.Closed || l.Left
-	if !settled {
-		if s.tried[step] {
-			return nil
-		}
-		if off, err := s.steps.CallOffIfAsked(l.Session); off || err != nil {
-			return err
-		}
-	}
-	// Taken on for a settled tab too, so that Close waits for the last line.
-	ctx, cancel := s.rex.Limited(ctx, "a close")
-	defer cancel()
-	if err := s.refuseStep(); err != nil {
-		return err
-	}
-	replaced := logline.Replaced{Tab: l.Next}
-	if !settled {
-		s.tried[step] = true
-		closeError, halted, err := s.closeReplaced(ctx, l)
-		if halted || err != nil {
-			return err
-		}
-		replaced.CloseError = closeError
-	}
-	return s.recordSessionStep(l.Session, logline.ActionReplaced, replaced)
-}
-
-// closeReplaced closes the old tab of a restart and records that, or records
-// that the tab is left to the owner, as it is split or its session picked up a
-// message since it asked to land. A tab rex does not find when it lists the
-// blocks is recorded as closed, with no close asked of rex. closeError says why
-// the tab is still open when rex could not list its blocks or close it. halted
-// says that the landing was stopped or called off while rex listed the blocks.
-func (s *server) closeReplaced(ctx context.Context, l landing.InProgress) (closeError string, halted bool, err error) {
-	blocks, listErr := s.rex.BlockCount(ctx, l.Started.Window)
-	if s.steps.LandStoppedSince(l.Session, l.Seq) {
-		return "", true, nil
-	}
-	if off, err := s.steps.CallOffIfAsked(l.Session); off || err != nil {
-		return "", true, err
-	}
-	if listErr != nil {
-		return rex.Text(listErr), false, nil
-	}
-	// Asked after the list, so that a message picked up while rex lists counts.
-	if blocks > 1 || blocks > 0 && s.claimedMessageSinceLand(l.Session) {
-		return "", false, s.recordSessionStep(l.Session, logline.ActionCloseLeft, struct{}{})
-	}
-	if blocks > 0 {
-		if err := s.rex.CloseWindow(ctx, l.Started.Window); err != nil {
-			return rex.Text(err), false, nil
-		}
-	}
-	return "", false, s.recordOwnClose(l.Session, l.Started.Window)
-}
-
-// claimedMessageSinceLand is landing.Landings.ClaimedMessageSinceLand. It takes mu.
-func (s *server) claimedMessageSinceLand(session string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.board.Landing.ClaimedMessageSinceLand(session)
-}
-
-// recordOwnClose records that docket closed the session's tab, which was the
-// window, unless landing.Landings.CheckClosing refuses it. It takes mu.
-func (s *server) recordOwnClose(session, window string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.board.Landing.CheckClosing(session); err != nil {
-		return err
-	}
-	_, err := s.recordStep(session, logline.ActionClosed, logline.Closed{Window: window})
 	return err
 }

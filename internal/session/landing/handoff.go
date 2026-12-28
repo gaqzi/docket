@@ -12,11 +12,11 @@ import (
 	"docket/internal/logline"
 )
 
-// ReminderGrace is how long after its start docket types no reminder, so that a
+// reminderGrace is how long after its start docket types no reminder, so that a
 // session that began to wait, or turned docket off, while docket was down can
 // say so. It must be longer than the interval the mod sends a state or off post
 // again at: POLL_MS in mod/hooks/register.tsx.
-const ReminderGrace = 10 * time.Second
+const reminderGrace = 10 * time.Second
 
 // ErrTooLarge is a hand-off file over the limit of its reader. Its text is the
 // error of the restart.failed line.
@@ -25,14 +25,14 @@ var ErrTooLarge = errors.New("the hand-off is larger than 1 MiB")
 // Follow takes the next steps of the landing. The caller holds the poll's lock.
 func (s Steps) Follow(ctx context.Context, l InProgress) error {
 	// Stopped since the poll listed it.
-	if s.LandStoppedSince(l.Session, l.Seq) {
+	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	// Once the tab is closed, a card no longer calls the landing off. A tab
 	// asked for before a docket restart is looked for first, so that an open
 	// one is logged; opening or closing then checks for the card.
 	if !l.Closed && !s.MayHaveUnloggedTab(l) {
-		if off, err := s.CallOffIfAsked(l.Session); off || err != nil {
+		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
 	}
@@ -59,13 +59,13 @@ func (s Steps) Follow(ctx context.Context, l InProgress) error {
 // reminderDue reports whether the landing is now to be asked for its missing
 // hand-off.
 func (s Steps) reminderDue(l InProgress) bool {
-	return l.ReminderDue(s.Now()) && s.SinceStart() >= ReminderGrace
+	return l.ReminderDue(s.Now()) && s.SinceStart() >= reminderGrace
 }
 
-// CallOffIfAsked calls the landing of the session off when it has posted a card
+// callOffIfAsked calls the landing of the session off when it has posted a card
 // since its land, after which it can land again. off says that it had, even if
 // the line could not be logged. It takes a look.
-func (s Steps) CallOffIfAsked(id string) (off bool, err error) {
+func (s Steps) callOffIfAsked(id string) (off bool, err error) {
 	err = s.Look(func(held Held) error {
 		off, err = held.CallOffIfAsked(id)
 		return err
@@ -73,7 +73,7 @@ func (s Steps) CallOffIfAsked(id string) (off bool, err error) {
 	return off, err
 }
 
-// CallOffIfAsked is Steps.CallOffIfAsked inside a look.
+// CallOffIfAsked is Steps.callOffIfAsked inside a look.
 func (h Held) CallOffIfAsked(id string) (off bool, err error) {
 	card := h.Landings.NewAsk(id)
 	if card == "" {

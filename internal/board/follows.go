@@ -1,13 +1,9 @@
 package board
 
-import "docket/internal/logline"
-
-// CardQuote is a logline.Quote as a card carries it: with the id of the card it quotes.
-type CardQuote struct {
-	logline.Quote
-
-	Card string `json:"card"`
-}
+import (
+	"docket/internal/logline"
+	"docket/internal/thread"
+)
 
 // FinalQuote is asked before a session's ask that follows the card is logged.
 // It returns the quote the line holds, nil for a card that is neither sent nor
@@ -51,19 +47,11 @@ func quoteOf(e *entry) *logline.Quote {
 	return q
 }
 
-// loggedQuote is the quote the ask's line holds, nil when it holds none.
-func loggedQuote(a logline.Ask) *CardQuote {
-	if a.Quoted == nil {
-		return nil
-	}
-	return &CardQuote{Card: a.Follows, Quote: *a.Quoted}
-}
-
 // quote is a copy of what the card quotes, nil when it follows none.
-func (e *entry) quote() *CardQuote {
+func (e *entry) quote() *thread.CardQuote {
 	switch {
 	case e.follows != nil:
-		return &CardQuote{Card: e.follows.card.ID, Quote: *quoteOf(e.follows)}
+		return &thread.CardQuote{Card: e.follows.card.ID, Quote: *quoteOf(e.follows)}
 	case e.card.Follows != nil:
 		q := *e.card.Follows
 		return &q

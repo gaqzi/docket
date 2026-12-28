@@ -11,6 +11,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/thread"
 )
 
 // stack is what the board says of one session: whether it is removed, what it
@@ -71,7 +72,7 @@ func TestState_Apply_takes_an_end_of_a_session_it_has_never_seen_and_adds_no_sta
 	applied := s.Apply(lines[4])
 	back := restarted(t, lines...)
 
-	want := []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []board.Card{}, FirstPrompt: "Build it", Landing: true}}
+	want := []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, FirstPrompt: "Build it", Landing: true}}
 	require.NoError(t, checked, "expected Check to take the end of s9")
 	require.NoError(t, applied, "expected Apply to take the end of s9")
 	require.Equal(t, want, s.Shown().Sessions, "expected no stack of s9")
@@ -121,7 +122,7 @@ func TestState_Shown_names_the_session_latest_linked_from_the_tab_of_a_replaced_
 }
 
 func TestState_ChangedSince_carries_a_session_whose_mark_changed_after_the_seq(t *testing.T) {
-	view := board.SessionView{Session: "s1", Project: "/work/shop", Cards: []board.Card{}, FirstPrompt: "Build it"}
+	view := board.SessionView{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, FirstPrompt: "Build it"}
 	over := view
 	over.Ended = true
 	replaced := view

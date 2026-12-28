@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board/internal/cardtext"
 	"docket/internal/richtext"
 	"docket/internal/testsetup"
+	"docket/internal/thread/internal/cardtext"
 )
 
 // recordingRenderer returns a Renderer and the texts it renders as markdown, in

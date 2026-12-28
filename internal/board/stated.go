@@ -1,5 +1,7 @@
 package board
 
+import "docket/internal/thread"
+
 // statedSession is what is kept of a session that has said what it is doing,
 // or that was removed or closed while the board did not hold it, for showing it
 // while the board does not.
@@ -100,7 +102,7 @@ func (s *State) statedViews(pick func(*statedSession) (SessionView, bool)) []Ses
 // flagged as idle or has a message not claimed.
 func (s *State) shownStated(st *statedSession) (SessionView, bool) {
 	since := s.States[st.ID].idleFlag()
-	sv := SessionView{Session: st.ID, Project: st.Project, Cards: []Card{}, IdleSince: since}
+	sv := SessionView{Session: st.ID, Project: st.Project, Cards: []thread.Card{}, IdleSince: since}
 	sv.Ended = since != 0 && s.showsEnded(st.ID)
 	return s.withAbout(sv), st.Removed == 0 && (since != 0 || s.answers.hasMessage(st.ID))
 }
@@ -112,7 +114,7 @@ func (s *State) changedStated(st *statedSession, seq int) (SessionView, bool) {
 	sv, shown := s.shownStated(st)
 	switch {
 	case st.Removed > 0:
-		sv = SessionView{Session: st.ID, Name: s.Name(st.ID), Project: st.Project, Cards: []Card{}, Removed: true}
+		sv = SessionView{Session: st.ID, Name: s.Name(st.ID), Project: st.Project, Cards: []thread.Card{}, Removed: true}
 		return sv, st.Removed > seq
 	case shown:
 		return sv, st.Unflagged > seq || s.stateChangedAfter(st.ID, seq) || s.nameChangedAfter(st.ID, seq) || s.answers.messagesChangedAfter(st.ID, seq)

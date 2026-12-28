@@ -162,7 +162,7 @@
       "loads": ["docket"],
       "rules": [],
       "may_use": ["sessions", "connection", "state", "kit"],
-      "dirs": ["web/src/Threads/", "web/tests/Threads/", "web/style/Threads/", "e2e/threads/"]
+      "dirs": ["web/src/Threads/", "web/tests/Threads/", "web/style/Threads/", "e2e/threads/", "internal/thread/"]
     },
     "work": {
       "about": "What every session is doing.",

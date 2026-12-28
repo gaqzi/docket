@@ -11,42 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"docket/internal/board/internal/cardtext"
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/richtext"
+	"docket/internal/thread"
 )
-
-// Card is one ask as the page shows it. Status is "open", "answered", "later",
-// "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
-// Kind is empty for a card from a line written before asks had a kind. Follows
-// is nil for a card that follows none.
-type Card struct {
-	ID             string           `json:"id"`
-	Source         string           `json:"source"`
-	Briefing       string           `json:"briefing"`
-	BriefingDoc    []richtext.Block `json:"briefingDoc"`
-	Kind           string           `json:"kind"`
-	Question       string           `json:"question"`
-	Options        []string         `json:"options"`
-	Recommendation string           `json:"recommendation"`
-	Why            string           `json:"why"`
-	WhyDoc         []richtext.Block `json:"whyDoc"`
-	Details        []CardDetail     `json:"details"`
-	Status         string           `json:"status"`
-	Answer         string           `json:"answer"`
-	Follows        *CardQuote       `json:"follows,omitempty"`
-}
-
-// CardDetail is a logline.Detail as the page shows it: its body also parsed as
-// markdown. The parsed body is kept in memory and never written to the log.
-type CardDetail struct {
-	Title   string           `json:"title"`
-	Body    string           `json:"body"`
-	BodyDoc []richtext.Block `json:"bodyDoc"`
-	Option  string           `json:"option,omitempty"`
-}
 
 // SessionView is one session's cards. FirstPrompt is empty unless docket
 // started the session; Landing says docket has typed "land the plane" into it,
@@ -70,9 +40,9 @@ type CardDetail struct {
 type SessionView struct {
 	Session string `json:"session"`
 	// Name is empty for a session never named.
-	Name    string `json:"name,omitempty"`
-	Project string `json:"project"`
-	Cards   []Card `json:"cards"`
+	Name    string        `json:"name,omitempty"`
+	Project string        `json:"project"`
+	Cards   []thread.Card `json:"cards"`
 	// Waiting is nil unless the session is waiting.
 	Waiting   *Waiting `json:"waiting,omitempty"`
 	IdleSince int64    `json:"idleSince,omitempty"`
@@ -110,7 +80,7 @@ type Batch struct {
 }
 
 type entry struct {
-	card Card
+	card thread.Card
 	// session is the id of the session that posted it.
 	session string
 	// changed is the seq of the last line that changed the card.
@@ -132,7 +102,7 @@ type session struct {
 	ID      string
 	Project string
 	// Threads are its cards, in the order they were posted.
-	Threads []thread
+	Threads []keptThread
 	// FirstAsk is the first card posted since the session last asked to land, or
 	// ever when it has not, "" for none.
 	FirstAsk string
@@ -194,9 +164,9 @@ type tab struct {
 	Unused bool
 }
 
-// thread is what is kept of a card until its session leaves: a later ask can
+// keptThread is what is kept of a card until its session leaves: a later ask can
 // follow it.
-type thread struct {
+type keptThread struct {
 	ID, Question string
 	// Settled is "sent" or "withdrawn", "" for a card that is neither.
 	Settled string
@@ -216,7 +186,7 @@ type State struct {
 	// texts renders the asks.posted lines planned and keeps the last one's
 	// trees, so that Apply of a line Check just planned does not render it
 	// again. Apply drops them.
-	texts *cardtext.Renderer
+	texts *thread.Renderer
 	// messageDocs holds the last message of each session a view has shown,
 	// rendered.
 	messageDocs map[string]messageDoc
@@ -245,7 +215,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: cardtext.New(richtext.Markdown), messageDocs: map[string]messageDoc{}, entryDocs: map[string]entryDoc{}}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, entryDocs: map[string]entryDoc{}}
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }
@@ -376,7 +346,7 @@ func (s *State) ChangedSince(seq int) View {
 	for _, sess := range s.Board {
 		if sess.Removed > 0 {
 			if sess.Removed > seq {
-				v.Sessions = append(v.Sessions, SessionView{Session: sess.ID, Name: s.Name(sess.ID), Project: sess.Project, Cards: []Card{}, Removed: true})
+				v.Sessions = append(v.Sessions, SessionView{Session: sess.ID, Name: s.Name(sess.ID), Project: sess.Project, Cards: []thread.Card{}, Removed: true})
 			}
 			continue
 		}
@@ -404,7 +374,7 @@ func (s *State) Projects() []string { return append([]string{}, s.Folders...) }
 
 // view is the session with copies of the cards that keep picks.
 func (s *State) view(sess *session, keep func(*entry) bool) SessionView {
-	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: []Card{}, FirstPrompt: sess.FirstPrompt,
+	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: []thread.Card{}, FirstPrompt: sess.FirstPrompt,
 		Landing: sess.Land.Typed > 0 && !sess.Land.Over && sess.Land.Note == "", LandNote: sess.Land.Note,
 		Closable: sess.Land.succeeded() && !sess.Land.Closed && len(s.outstanding(sess.ID)) == 0,
 		Ended:    sess.Ended && sess.ReplacedTab == ""}
@@ -426,20 +396,20 @@ func (s *State) view(sess *session, keep func(*entry) bool) SessionView {
 }
 
 // cardCopy is the card with its own lists of options and details.
-func (e *entry) cardCopy() Card {
+func (e *entry) cardCopy() thread.Card {
 	c := e.card
 	c.Options = slices.Clone(c.Options)
-	c.Details = append([]CardDetail{}, c.Details...)
+	c.Details = append([]thread.CardDetail{}, c.Details...)
 	c.Follows = e.quote()
 	return c
 }
 
 // Card returns a copy of the card with the id, whatever its status, and
 // whether the state holds it.
-func (s *State) Card(id string) (Card, bool) {
+func (s *State) Card(id string) (thread.Card, bool) {
 	e, ok := s.cards[id]
 	if !ok {
-		return Card{}, false
+		return thread.Card{}, false
 	}
 	return e.cardCopy(), true
 }
@@ -484,7 +454,7 @@ func (s *State) planPosted(l log.Line) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	docs := s.texts.Render(cardtext.Line{Session: l.Session, Action: l.Action, Data: string(l.Data)}, postedTexts(d))
+	docs := s.texts.Render(thread.Line{Session: l.Session, Action: l.Action, Data: string(l.Data)}, thread.PostedTexts(d))
 	return func() { s.post(l, d, docs, followed) }, nil
 }
 
@@ -614,7 +584,7 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 		case slices.Contains(cards, e):
 			return nil, log.Refuse(log.Invalid, "thread %s is named twice", id)
 		case !e.outstanding():
-			return nil, refuseSettled(thread{ID: id, Reply: sentAnswer(e.card), Settled: e.card.Status})
+			return nil, refuseSettled(keptThread{ID: id, Reply: sentAnswer(e.card), Settled: e.card.Status})
 		}
 		cards = append(cards, e)
 	}
@@ -622,7 +592,7 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 }
 
 // refuseSettled is the refusal to withdraw a card already sent or withdrawn.
-func refuseSettled(c thread) error {
+func refuseSettled(c keptThread) error {
 	if c.Settled == "withdrawn" {
 		return log.Refuse(log.Conflict, "thread %s was already withdrawn", c.ID)
 	}
@@ -657,50 +627,16 @@ func (s *State) unsentCard(id string) (*entry, error) {
 	return e, nil
 }
 
-// postedTexts returns the texts of the call that are shown as trees.
-func postedTexts(d logline.Posted) cardtext.Texts {
-	texts := cardtext.Texts{Briefing: postedBriefing(d)}
-	for _, a := range d.Asks {
-		at := cardtext.AskTexts{Why: a.Why}
-		for _, det := range a.Details {
-			at.Details = append(at.Details, det.Body)
-		}
-		texts.Asks = append(texts.Asks, at)
-	}
-	return texts
-}
-
-// postedBriefing returns the briefing of the call, from the older field when
-// the line was written before the rename.
-func postedBriefing(d logline.Posted) string {
-	if d.Briefing == "" {
-		return d.Blocks
-	}
-	return d.Briefing
-}
-
 // post adds the cards of the call, with the trees rendered and the cards they
 // follow found beforehand.
-func (s *State) post(l log.Line, d logline.Posted, docs cardtext.Docs, followed []*entry) {
+func (s *State) post(l log.Line, d logline.Posted, docs thread.Docs, followed []*entry) {
 	for i, a := range d.Asks {
-		card := postedCard(d, a, docs.Briefing, docs.Asks[i])
+		card := thread.PostedCard(d, a, docs.Briefing, docs.Asks[i])
 		card.Status = "open"
 		e := &entry{session: l.Session, changed: s.Seq(), follows: followed[i], card: card}
 		s.asked = append(s.asked, e)
 		s.cards[a.ID] = e
 	}
-}
-
-// postedCard is the card of an ask of the call, with its trees rendered and no
-// status or answer.
-func postedCard(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs cardtext.AskDocs) Card {
-	details := []CardDetail{}
-	for i, det := range a.Details {
-		details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})
-	}
-	return Card{ID: a.ID, Source: d.Source, Briefing: postedBriefing(d), BriefingDoc: briefing,
-		Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Why,
-		Details: details, Follows: loggedQuote(a)}
 }
 
 // change sets the card's status and answer, remembering what they were.
@@ -730,7 +666,7 @@ func (s *State) settle(cards []*entry, status string) {
 // sentAnswer is the card's answer as the session receives it: the letter of
 // the option the answer equals, a for the first; else the typed words, in
 // double quotes when they are one of the options' letters.
-func sentAnswer(c Card) string {
+func sentAnswer(c thread.Card) string {
 	if i := slices.Index(c.Options, c.Answer); i >= 0 {
 		return optionLetter(i)
 	}

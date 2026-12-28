@@ -11,15 +11,15 @@ import (
 	"path/filepath"
 	"slices"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/request"
+	"docket/internal/thread"
 )
 
 // cardReply is a card as GET /api/cards/{id} answers it: its Status and Answer
 // hide those of the card and are never set, so the reply has neither.
 type cardReply struct {
-	board.Card
+	thread.Card
 
 	Status string `json:"status,omitempty"`
 	Answer string `json:"answer,omitempty"`
@@ -57,10 +57,10 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 
 // closedCard reads the closed files, newest first, until one holds the card. A
 // file deleted since it was listed is passed over.
-func (s *server) closedCard(id string) (board.Card, bool, error) {
+func (s *server) closedCard(id string) (thread.Card, bool, error) {
 	paths, err := s.log.ClosedFiles()
 	if err != nil {
-		return board.Card{}, false, fmt.Errorf("cannot look for thread %s: %w", id, err)
+		return thread.Card{}, false, fmt.Errorf("cannot look for thread %s: %w", id, err)
 	}
 	for _, path := range slices.Backward(paths) {
 		card, found, err := cardInFile(path, id)
@@ -71,24 +71,24 @@ func (s *server) closedCard(id string) (board.Card, bool, error) {
 			return card, found, err
 		}
 	}
-	return board.Card{}, false, nil
+	return thread.Card{}, false, nil
 }
 
 // cardInFile returns the card with the id from the log file at path, and
 // whether the file holds it. An error names the file.
-func cardInFile(path, id string) (board.Card, bool, error) {
+func cardInFile(path, id string) (thread.Card, bool, error) {
 	name := filepath.Base(path)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return board.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
+		return thread.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
 	}
 	lines, err := decodeLines(raw)
 	if err != nil {
-		return board.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
+		return thread.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
 	}
-	card, found, err := board.CardFromLines(lines, id)
+	card, found, err := thread.FromLines(lines, id)
 	if err != nil {
-		return board.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
+		return thread.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
 	}
 	return card, found, nil
 }

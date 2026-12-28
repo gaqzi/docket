@@ -8,6 +8,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/thread"
 )
 
 // A new file may not hold what a removal or a close written after it needs.
@@ -22,7 +23,7 @@ func TestState_Apply_a_removal_or_a_close_of_an_unknown_session_only_forgets_wha
 		removedSeq int
 		changed    []board.SessionView
 	}{
-		{"a removal", removed(9, "s1"), 9, []board.SessionView{{Session: "s1", Cards: []board.Card{}, Removed: true}}},
+		{"a removal", removed(9, "s1"), 9, []board.SessionView{{Session: "s1", Cards: []thread.Card{}, Removed: true}}},
 		{"a close", closedByPage(9, "s1"), 0, []board.SessionView{}},
 	}
 	for _, c := range cases {
@@ -68,7 +69,7 @@ func TestState_Apply_a_close_of_a_session_not_on_the_board_shows_it_ended_once_i
 
 	s := apply(t, closedByPage(1, "s1"), idle)
 
-	want := []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []board.Card{}, IdleSince: minute(2).UnixMilli(), Ended: true}}
+	want := []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, IdleSince: minute(2).UnixMilli(), Ended: true}}
 	require.Equal(t, want, s.Shown().Sessions, "expected s1 flagged and ended")
 	require.False(t, s.EndedSince("s1", 0), "expected no end of the session")
 }

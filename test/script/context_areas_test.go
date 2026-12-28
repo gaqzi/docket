@@ -175,7 +175,7 @@ func TestContext_a_bead_about_threads_that_changes_the_page_is_told_of_both(t *t
 		"  - how a text or a key is drawn anywhere: kit",
 		"  - how an answer is kept until docket has it: state",
 		"",
-		"  Folders: web/src/Threads/, web/tests/Threads/, web/style/Threads/, e2e/threads/",
+		"  Folders: web/src/Threads/, web/tests/Threads/, web/style/Threads/, e2e/threads/, internal/thread/",
 		"",
 		"  Words it owns:",
 		"  - thread: a matter a session opens with you: its ask and your answer; what comes back about it is a new thread, which quotes this one",

@@ -14,13 +14,14 @@ import (
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/richtext"
+	"docket/internal/thread"
 )
 
 const waitingState = `{"status":"waiting","waitingFor":"permission prompt","project":"/work/shop"}`
 
 // stateOnly is the view of s1 while the board does not hold it, not flagged.
 func stateOnly() board.SessionView {
-	return board.SessionView{Session: "s1", Project: "/work/shop", Cards: []board.Card{}}
+	return board.SessionView{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}}
 }
 
 func flagged(view board.SessionView, minutes int) board.SessionView {

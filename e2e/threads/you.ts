@@ -48,3 +48,33 @@ export const parkedTag = (thread: Locator) => thread.locator('[data-part="tag"]'
 
 // A thread only while it, or something in it, has the browser's focus.
 export const withFocus = (thread: Locator) => thread.and(thread.page().locator(":focus-within"));
+
+// A thread only while you are on it, only while you are typing in it, and only
+// while you are neither. The last leaves out the thread marked "Start here".
+export const whileOn = (thread: Locator) => thread.and(thread.page().locator('[data-place="focused"]'));
+export const whileTypingIn = (thread: Locator) => thread.and(thread.page().locator('[data-place="typing"]'));
+export const whileElsewhere = (thread: Locator) => thread.and(thread.page().locator('[data-place="none"]'));
+
+// A thread only while its answer is an option you picked, and only while it is
+// one you typed.
+export const whilePickAnswered = (thread: Locator) =>
+  thread.and(thread.page().locator('[data-state="answered, picked"]'));
+export const whileTypeAnswered = (thread: Locator) =>
+  thread.and(thread.page().locator('[data-state="answered, typed"]'));
+
+// What says on a thread that what you did to it is not sent yet.
+export const notSentLine = (thread: Locator) => thread.locator('[data-part="unsent"]');
+
+export const typingTag = (thread: Locator) => thread.locator('[data-part="tag"]', { hasText: "Typing" });
+
+// The "Start here" mark, on one thread or on the whole page.
+export const startHereTag = (within: Page | Locator) =>
+  within.locator('[data-part="tag"]', { hasText: "Start here" });
+
+export const firstOption = (thread: Locator) => thread.locator(".options button").first();
+
+// What a stack says of its session: the session's name, its mark such as
+// "replaced by", and the word that the stack is the one you are on.
+export const sessionName = (stack: Locator) => stack.locator('[data-part="session"]');
+export const sessionMark = (stack: Locator) => stack.locator('[data-part="session-mark"]');
+export const activeLabel = (stack: Locator) => stack.locator('[data-part="active-label"]');

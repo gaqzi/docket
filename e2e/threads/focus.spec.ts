@@ -22,7 +22,7 @@
 // controls, what its clicks send and how a press holds it are tested in
 // web/tests/Threads/AnsweredControlsTest.elm. The light scheme's values and the
 // focused rules' variables are tested in internal/server/styleguide_test.go.
-// Typing in a card's field is a step in e2e/threads/keyboard.spec.ts. Drawing a
+// Typing in a card's field is a step in e2e/threads/move.spec.ts. Drawing a
 // report's saved focus is tested in web/tests/Reports/ReporterTest.elm, and
 // restoring a filed report's focus end to end in e2e/reports/filing.spec.ts.
 

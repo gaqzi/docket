@@ -4,7 +4,7 @@
 // web/tests/Page/KeyboardTest.elm; what an undo restores in
 // internal/board/board_test.go; nothing to undo, a sent card, a restart and
 // another page id (a reload) in internal/board/board_test.go and internal/server/asks_test.go. u typed in a
-// field is a step in e2e/threads/keyboard.spec.ts.
+// field is a step in e2e/threads/move.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";

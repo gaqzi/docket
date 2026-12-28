@@ -6,7 +6,7 @@
 // browser. --lane-min is read from the lanes, once, before the window is
 // resized. Which lane a stack is in, and l walking a lane's stacks before the
 // next lane, are elm-test rows (StackAndCardTest.elm, KeyboardTest.elm); l moving
-// the focus on a real page is e2e/threads/stack-keys.spec.ts.
+// the focus on a real page is e2e/threads/move.spec.ts.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";

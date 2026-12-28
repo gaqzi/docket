@@ -108,3 +108,9 @@ export async function outlineBelow(page: Page, card: string, rows: number) {
   }, shot.toString("base64"));
   return { seen, want };
 }
+
+// The links to the sections in the bar, the line at the page's top that sums up
+// the stacks, and the list of keys that ? opens.
+export const sectionLinks = (page: Page) => bar(page).locator('[data-piece="tabs"] a');
+export const stacksLine = (page: Page) => page.locator('[data-piece="masthead"] [data-part="summary"]');
+export const keyList = (page: Page) => page.locator('[data-piece="key-list"]');

@@ -13,7 +13,7 @@
 // web/tests/Threads/AnswerTest.elm and web/tests/Threads/StackAndCardTest.elm,
 // and the chip's view in web/tests/Threads/CardViewTest.elm.
 // Shift+Enter in the field is e2e/threads/answer-field.spec.ts; other keys typed in a
-// field are in e2e/threads/keyboard.spec.ts. The step on a second Use click alone proves
+// field are in e2e/threads/move.spec.ts. The step on a second Use click alone proves
 // that a Use click on a card already answered by typing leaves no browser focus
 // on it.
 

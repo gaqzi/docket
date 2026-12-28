@@ -8,7 +8,7 @@
 // are tested in web/tests (the elm tests); what a send takes and a claim carries
 // in internal/board/board_test.go, and no undo of a sent card in
 // internal/board/board_test.go. S typed in a field is a step in
-// e2e/threads/keyboard.spec.ts.
+// e2e/threads/move.spec.ts.
 
 import { test, expect, Page, APIRequestContext } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";

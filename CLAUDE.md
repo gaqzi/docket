@@ -23,6 +23,12 @@ Areas and their directories are in `.beads/workflow-project-areas.json`; every b
 After changing a decision, run `script/decisions` and include `docs/decisions.md` in that change.
 <!-- /workflow:project-setup -->
 
+## WHERE GO CODE GOES
+
+Before changing Go code under internal/, read `docs/packages.md`: what
+each package is for, what it may use, and what to do when something fits
+nowhere.
+
 ## CHECKS
 
 On each commit, run `script/test --target=<name>` for each language the

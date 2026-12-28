@@ -37,7 +37,7 @@ func (s *State) settled(session, id string) *thread {
 
 // planPosted takes an asks.posted line, which puts its session on the board.
 func (s *sessions) planPosted(l log.Line) (func(), error) {
-	d, err := readPosted(l)
+	d, err := logline.ReadPosted(l)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (s *sessions) planPosted(l log.Line) (func(), error) {
 }
 
 func (s *sessions) planSent(l log.Line) (func(), error) {
-	d, err := readSent(l)
+	d, err := logline.ReadSent(l)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (s *sessions) planSent(l log.Line) (func(), error) {
 }
 
 func (s *sessions) planWithdrawn(l log.Line) (func(), error) {
-	var d Withdrawn
+	var d logline.Withdrawn
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

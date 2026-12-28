@@ -39,18 +39,18 @@ func CardFromLines(lines []log.Line, id string) (Card, bool, error) {
 
 // findAsk returns the data of the asks.posted line that asked the card, the
 // index of its ask, and whether there is one.
-func findAsk(lines []log.Line, id string) (Posted, int, bool, error) {
+func findAsk(lines []log.Line, id string) (logline.Posted, int, bool, error) {
 	for _, l := range lines {
 		if l.Action != logline.ActionPosted {
 			continue
 		}
-		d, err := readPosted(l)
+		d, err := logline.ReadPosted(l)
 		if err != nil {
-			return Posted{}, 0, false, err
+			return logline.Posted{}, 0, false, err
 		}
-		if i := slices.IndexFunc(d.Asks, func(a Ask) bool { return a.ID == id }); i >= 0 {
+		if i := slices.IndexFunc(d.Asks, func(a logline.Ask) bool { return a.ID == id }); i >= 0 {
 			return d, i, true, nil
 		}
 	}
-	return Posted{}, 0, false, nil
+	return logline.Posted{}, 0, false, nil
 }

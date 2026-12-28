@@ -1058,12 +1058,12 @@ type askRequest struct {
 }
 
 type askEntry struct {
-	Question       string         `json:"question"`
-	Options        []string       `json:"options"`
-	Recommendation string         `json:"recommendation"`
-	Why            string         `json:"why"`
-	Details        []board.Detail `json:"details"`
-	Follows        string         `json:"follows"`
+	Question       string           `json:"question"`
+	Options        []string         `json:"options"`
+	Recommendation string           `json:"recommendation"`
+	Why            string           `json:"why"`
+	Details        []logline.Detail `json:"details"`
+	Follows        string           `json:"follows"`
 }
 
 // firstViolation returns the text of the first rule the call breaks, or "".
@@ -1134,7 +1134,7 @@ func (r askRequest) firstShapeViolation() string {
 
 // hasDetailForUnlistedOption reports whether a detail names an option that
 // equals none of options exactly.
-func hasDetailForUnlistedOption(details []board.Detail, options []string) bool {
+func hasDetailForUnlistedOption(details []logline.Detail, options []string) bool {
 	for _, d := range details {
 		if d.Option != "" && !slices.Contains(options, d.Option) {
 			return true
@@ -1184,7 +1184,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	posted := board.Posted{Mark: board.PostedMarkOf(id, asks), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
+	posted := logline.Posted{Mark: logline.PostedMarkOf(id, asks), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, logline.ActionPosted, posted)
 	if err != nil {
 		s.writeFailure(w, err)
@@ -1206,11 +1206,11 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 // under the next card ids, each follow-up with the quote its line holds. It
 // refuses one that follows a card the session cannot name. The caller holds
 // s.mu.
-func (s *server) numberedAsks(session string, entries []askEntry) ([]board.Ask, error) {
+func (s *server) numberedAsks(session string, entries []askEntry) ([]logline.Ask, error) {
 	ids := s.board.NextCardIDs(len(entries))
-	asks := make([]board.Ask, len(entries))
+	asks := make([]logline.Ask, len(entries))
 	for i, a := range entries {
-		asks[i] = board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
+		asks[i] = logline.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
 			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Follows: a.Follows}
 		if a.Follows == "" {
 			continue
@@ -1241,7 +1241,7 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionAnswered, board.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
+	s.applyChange(w, page, logline.ActionAnswered, logline.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
 }
 
 func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
@@ -1254,7 +1254,7 @@ func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionLater, board.Later{Mark: mark, Card: r.PathValue("id")})
+	s.applyChange(w, page, logline.ActionLater, logline.Later{Mark: mark, Card: r.PathValue("id")})
 }
 
 func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
@@ -1281,7 +1281,7 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The board refuses a named card that is not the last change.
-	s.applyChange(w, page, logline.ActionUndone, board.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
+	s.applyChange(w, page, logline.ActionUndone, logline.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
 }
 
 func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
@@ -1294,7 +1294,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionSent, board.Sent{Mark: board.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
+	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
 }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
@@ -1318,7 +1318,7 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, board.Withdrawn{Mark: logline.MarkOf(id), Cards: req.Cards})
+	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, logline.Withdrawn{Mark: logline.MarkOf(id), Cards: req.Cards})
 }
 
 // postClaim hands the session its next batch, of answers or a message, also

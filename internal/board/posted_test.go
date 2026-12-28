@@ -20,18 +20,18 @@ import (
 const promptly = 10 * time.Second
 
 // okAsk is an ask under the id with the why and the detail bodies.
-func okAsk(id, why string, bodies ...string) board.Ask {
-	a := board.Ask{ID: id, Question: "Q?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: why}
+func okAsk(id, why string, bodies ...string) logline.Ask {
+	a := logline.Ask{ID: id, Question: "Q?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: why}
 	for _, body := range bodies {
-		a.Details = append(a.Details, board.Detail{Title: "Deep", Body: body})
+		a.Details = append(a.Details, logline.Detail{Title: "Deep", Body: body})
 	}
 	return a
 }
 
 // postedCall is the asks.posted line of one call of the asks.
-func postedCall(t *testing.T, briefingText string, asks ...board.Ask) log.Line {
+func postedCall(t *testing.T, briefingText string, asks ...logline.Ask) log.Line {
 	t.Helper()
-	data, err := json.Marshal(board.Posted{Mark: board.PostedMarkOf("", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefingText, Asks: asks})
+	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefingText, Asks: asks})
 	require.NoError(t, err, "expected the data of the call to encode")
 	return line(1, "s1", logline.ActionPosted, string(data))
 }
@@ -175,8 +175,8 @@ func TestState_ChangedSince_of_a_table_of_many_columns_and_rows_is_small_and_fas
 }
 
 // numberedAsks is n asks, c1 on, each with the why.
-func numberedAsks(n int, why string) []board.Ask {
-	var asks []board.Ask
+func numberedAsks(n int, why string) []logline.Ask {
+	var asks []logline.Ask
 	for i := range n {
 		asks = append(asks, okAsk(fmt.Sprintf("c%d", i+1), why))
 	}

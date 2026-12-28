@@ -874,7 +874,7 @@ func TestState_a_follow_up_quotes_a_card_settled_in_an_earlier_file(t *testing.T
 	require.NoError(t, err, "expected the quote of c2")
 	_, others := s.FinalQuote("s2", "c1")
 
-	require.Equal(t, &board.Quote{Question: "Which port?", Answer: "8080"}, settled, "expected the answer in the option's words")
-	require.Equal(t, &board.Quote{Question: "Which port?"}, dropped, "expected no answer of a withdrawn card")
+	require.Equal(t, &logline.Quote{Question: "Which port?", Answer: "8080"}, settled, "expected the answer in the option's words")
+	require.Equal(t, &logline.Quote{Question: "Which port?"}, dropped, "expected no answer of a withdrawn card")
 	require.Error(t, others, "expected another session's card refused")
 }

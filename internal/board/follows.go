@@ -1,15 +1,10 @@
 package board
 
-// Quote is what a follow-up shows of the card it follows: its question, and its
-// answer in the option's words, "" unless that card is answered or sent.
-type Quote struct {
-	Question string `json:"question"`
-	Answer   string `json:"answer"`
-}
+import "docket/internal/logline"
 
-// CardQuote is a Quote as a card carries it: with the id of the card it quotes.
+// CardQuote is a logline.Quote as a card carries it: with the id of the card it quotes.
 type CardQuote struct {
-	Quote
+	logline.Quote
 
 	Card string `json:"card"`
 }
@@ -18,9 +13,9 @@ type CardQuote struct {
 // It returns the quote the line holds, nil for a card that is neither sent nor
 // withdrawn, whose quote changes with it. It returns a *log.RefusalError of
 // kind NotFound for an unknown card, and of kind Conflict for another session's.
-func (s *State) FinalQuote(session, card string) (*Quote, error) {
+func (s *State) FinalQuote(session, card string) (*logline.Quote, error) {
 	if c := s.settled(session, card); c != nil {
-		return &Quote{Question: c.Question, Answer: c.Answer}, nil
+		return &logline.Quote{Question: c.Question, Answer: c.Answer}, nil
 	}
 	e, err := s.ownCard(session, card)
 	if err != nil || e.outstanding() {
@@ -31,7 +26,7 @@ func (s *State) FinalQuote(session, card string) (*Quote, error) {
 
 // followedCards returns, for each ask, the card whose current state its card
 // quotes: nil when it follows none or its line holds the quote.
-func (s *State) followedCards(session string, asks []Ask) ([]*entry, error) {
+func (s *State) followedCards(session string, asks []logline.Ask) ([]*entry, error) {
 	followed := make([]*entry, len(asks))
 	for i, a := range asks {
 		if a.Follows == "" || a.Quoted != nil {
@@ -47,8 +42,8 @@ func (s *State) followedCards(session string, asks []Ask) ([]*entry, error) {
 }
 
 // quoteOf is the quote of the card as it now stands.
-func quoteOf(e *entry) *Quote {
-	q := &Quote{Question: e.card.Question}
+func quoteOf(e *entry) *logline.Quote {
+	q := &logline.Quote{Question: e.card.Question}
 	// A withdrawn card keeps the pick made before it was withdrawn.
 	if e.card.Status == "answered" || e.card.Status == "sent" {
 		q.Answer = e.card.Answer
@@ -57,7 +52,7 @@ func quoteOf(e *entry) *Quote {
 }
 
 // loggedQuote is the quote the ask's line holds, nil when it holds none.
-func loggedQuote(a Ask) *CardQuote {
+func loggedQuote(a logline.Ask) *CardQuote {
 	if a.Quoted == nil {
 		return nil
 	}

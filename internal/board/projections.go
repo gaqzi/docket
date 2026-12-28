@@ -289,7 +289,7 @@ func (a *answers) planLogStarted(l log.Line) (func(), error) {
 }
 
 func (a *answers) planSent(l log.Line) (func(), error) {
-	d, err := readSent(l)
+	d, err := logline.ReadSent(l)
 	if err != nil {
 		return nil, err
 	}

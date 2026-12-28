@@ -962,7 +962,7 @@ func TestState_Apply_refuses_to_withdraw_several_sent_cards_with_the_answer_of_t
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
 	want := map[string]any{"cards": []any{"c1", "c2"}}
 
-	raw, err := json.Marshal(board.Withdrawn{Cards: []string{"c1", "c2"}})
+	raw, err := json.Marshal(logline.Withdrawn{Cards: []string{"c1", "c2"}})
 	require.NoError(t, err, "expected the Withdrawn data to encode")
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(raw, &got), "expected the data of the line to decode")
@@ -1082,15 +1082,15 @@ func TestState_ChangedSince_renders_the_briefing_of_a_call_once_for_all_its_card
 // why and one detail body, all five texts distinct by tag.
 func postedLine(t *testing.T, seq int, tag string) log.Line {
 	t.Helper()
-	data, err := json.Marshal(board.Posted{
+	data, err := json.Marshal(logline.Posted{
 		Project:  "docket",
 		Source:   "epic",
 		Briefing: "briefing " + tag,
-		Asks: []board.Ask{
+		Asks: []logline.Ask{
 			{ID: "c" + tag + "1", Question: "q1", Options: []string{"a", "b"}, Why: "why one " + tag,
-				Details: []board.Detail{{Title: "t", Body: "body one " + tag}}},
+				Details: []logline.Detail{{Title: "t", Body: "body one " + tag}}},
 			{ID: "c" + tag + "2", Question: "q2", Options: []string{"a", "b"}, Why: "why two " + tag,
-				Details: []board.Detail{{Title: "t", Body: "body two " + tag}}},
+				Details: []logline.Detail{{Title: "t", Body: "body two " + tag}}},
 		},
 	})
 	require.NoError(t, err, "expected the posted data of line %s to encode", tag)

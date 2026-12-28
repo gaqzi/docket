@@ -163,15 +163,15 @@ func TestState_FinalQuote_quotes_only_a_card_that_is_sent_or_withdrawn(t *testin
 	cases := []struct {
 		name  string
 		lines []log.Line
-		want  *board.Quote
+		want  *logline.Quote
 	}{
 		{"an open card", []log.Line{post}, nil},
 		{"an answered card", []log.Line{post, picked}, nil},
 		{"a card set aside", []log.Line{post, later(2, "c1")}, nil},
-		{"a sent card", []log.Line{post, picked, sent(3, "s1", "b1")}, &board.Quote{Question: "Which port?", Answer: "8080"}},
-		{"a card withdrawn after a pick", []log.Line{post, picked, withdrawn(3, "s1", `["c1"]`)}, &board.Quote{Question: "Which port?", Answer: ""}},
+		{"a sent card", []log.Line{post, picked, sent(3, "s1", "b1")}, &logline.Quote{Question: "Which port?", Answer: "8080"}},
+		{"a card withdrawn after a pick", []log.Line{post, picked, withdrawn(3, "s1", `["c1"]`)}, &logline.Quote{Question: "Which port?", Answer: ""}},
 		{"a sent answer of two lines", []log.Line{post, answered(2, "c1", `on 8080\nand on 9090`), sent(3, "s1", "b1")},
-			&board.Quote{Question: "Which port?", Answer: "on 8080\nand on 9090"}},
+			&logline.Quote{Question: "Which port?", Answer: "on 8080\nand on 9090"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -189,28 +189,28 @@ func TestPostedMarkOf_gives_the_format_of_the_change_id_and_of_an_ask_that_follo
 	cases := []struct {
 		name string
 		id   string
-		asks []board.Ask
+		asks []logline.Ask
 		want logline.Mark
 	}{
-		{"no id and no follows", "", []board.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
-		{"no id and a follows", "", []board.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
-		{"an id and no follows", "k1", []board.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
+		{"no id and no follows", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
+		{"no id and a follows", "", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
+		{"an id and no follows", "k1", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, board.PostedMarkOf(c.id, c.asks), "expected the mark of the line")
+			require.Equal(t, c.want, logline.PostedMarkOf(c.id, c.asks), "expected the mark of the line")
 		})
 	}
 }
 
 func TestPostedMarkOf_a_call_with_a_change_id_and_one_follow_up_gives_a_line_that_quotes_on_that_card(t *testing.T) {
-	asks := []board.Ask{
+	asks := []logline.Ask{
 		{ID: "c2", Question: "Which disk?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: "It is free on every machine.",
-			Details: []board.Detail{{Title: "Today", Body: "We log everything at info."}}},
+			Details: []logline.Detail{{Title: "Today", Body: "We log everything at info."}}},
 		{ID: "c3", Question: "Which host?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: "It is free on every machine.",
-			Details: []board.Detail{{Title: "Today", Body: "We log everything at info."}}, Follows: "c1"},
+			Details: []logline.Detail{{Title: "Today", Body: "We log everything at info."}}, Follows: "c1"},
 	}
-	data, err := json.Marshal(board.Posted{Mark: board.PostedMarkOf("k1", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks})
+	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("k1", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks})
 	require.NoError(t, err, "expected the data of the line to encode")
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), answered(2, "c1", "8080"))
 

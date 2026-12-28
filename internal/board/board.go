@@ -17,17 +17,6 @@ import (
 	"docket/internal/richtext"
 )
 
-// The Mark.Format values of an asks.posted line: formatKind says the line
-// carries the kind of work its asks come from, formatKindChange that it carries
-// a change id too. The follows formats say the same, and that an ask of the line
-// follows an earlier card.
-const (
-	formatKind              = "kind"
-	formatKindChange        = "kind-change"
-	formatKindFollows       = "kind-follows"
-	formatKindChangeFollows = "kind-change-follows"
-)
-
 // The Mark.Format values of a report.filed line: formatPageCommit says the line
 // carries the commit of the page it was filed from, formatPageCommitChange that
 // it carries a change id too.
@@ -35,66 +24,6 @@ const (
 	formatPageCommit       = "page-commit"
 	formatPageCommitChange = "page-commit-change"
 )
-
-// Posted is the data of an asks.posted line. A line of the kind format has
-// Format set to formatKind and a Kind; one of the kind-change format has Format
-// set to formatKindChange, a Kind and a Change; one of the kind-follows or
-// kind-change-follows format has the same as these and an ask with Follows; a
-// line from before these formats has none of them.
-type Posted struct {
-	logline.Mark
-
-	Project  string `json:"project"`
-	Source   string `json:"source"`
-	Kind     string `json:"kind,omitempty"`
-	Briefing string `json:"briefing"`
-	// Blocks is the briefing as lines written before the rename carry it.
-	Blocks string `json:"blocks,omitempty"`
-	Asks   []Ask  `json:"asks"`
-}
-
-// Detail is a titled note under an ask.
-type Detail struct {
-	Title  string `json:"title"`
-	Body   string `json:"body"`
-	Option string `json:"option,omitempty"`
-}
-
-// Ask is one question with its options, recommendation and reasons, under the
-// card id it was given.
-type Ask struct {
-	ID             string   `json:"id"`
-	Question       string   `json:"question"`
-	Options        []string `json:"options"`
-	Recommendation string   `json:"recommendation"`
-	Why            string   `json:"why"`
-	Details        []Detail `json:"details"`
-	// Follows is the id of the session's earlier card this ask continues, ""
-	// for none. Quoted is set when that card was already sent or withdrawn.
-	Follows string `json:"follows,omitempty"`
-	Quoted  *Quote `json:"quoted,omitempty"`
-}
-
-// PostedMarkOf returns the Format and Change of the asks.posted line of the
-// asks for the change id. For "", asks sent with no id, the format is formatKind
-// and there is no Change; else it is formatKindChange. When one of the asks
-// follows a card, it is the follows format of either.
-func PostedMarkOf(id string, asks []Ask) logline.Mark {
-	follows := anyFollows(asks)
-	switch {
-	case id == "" && follows:
-		return logline.Mark{Format: formatKindFollows}
-	case id == "":
-		return logline.Mark{Format: formatKind}
-	case follows:
-		return logline.Mark{Change: id, Format: formatKindChangeFollows}
-	}
-	return logline.Mark{Change: id, Format: formatKindChange}
-}
-
-func anyFollows(asks []Ask) bool {
-	return slices.ContainsFunc(asks, func(a Ask) bool { return a.Follows != "" })
-}
 
 // FiledMarkOf returns the Format and Change of the report.filed line for the
 // change id. For "", a report sent with no id, that is formatPageCommit and no
@@ -104,35 +33,6 @@ func FiledMarkOf(id string) logline.Mark {
 		return logline.Mark{Format: formatPageCommit}
 	}
 	return logline.Mark{Change: id, Format: formatPageCommitChange}
-}
-
-// Answered is the data of a card.answered line.
-type Answered struct {
-	logline.Mark
-
-	Card   string `json:"card"`
-	Answer string `json:"answer"`
-}
-
-// Later is the data of a card.later line.
-type Later struct {
-	logline.Mark
-
-	Card string `json:"card"`
-}
-
-// Undone is the data of a card.undone line.
-type Undone struct {
-	logline.Mark
-
-	Card string `json:"card"`
-}
-
-// Withdrawn is the data of a cards.withdrawn line.
-type Withdrawn struct {
-	logline.Mark
-
-	Cards []string `json:"cards"`
 }
 
 // Prioritized is the data of a bead.prioritized line: the bead, the project bd
@@ -212,7 +112,7 @@ type Card struct {
 	Follows        *CardQuote       `json:"follows,omitempty"`
 }
 
-// CardDetail is a Detail as the page shows it: its body also parsed as
+// CardDetail is a logline.Detail as the page shows it: its body also parsed as
 // markdown. The parsed body is kept in memory and never written to the log.
 type CardDetail struct {
 	Title   string           `json:"title"`
@@ -652,9 +552,9 @@ func markOf(l log.Line) (logline.Mark, error) {
 	// These lines have formats of their own.
 	switch l.Action {
 	case logline.ActionPosted:
-		return readPostedMark(l)
+		return logline.ReadPostedMark(l)
 	case logline.ActionSent:
-		return readSentMark(l)
+		return logline.ReadSentMark(l)
 	case logline.ActionReportFiled:
 		return readFiledMark(l)
 	case logline.ActionSessionState:
@@ -697,7 +597,7 @@ func readClaimedMark(l log.Line) (logline.Mark, error) {
 
 // planPosted takes an asks.posted line for the cards.
 func (s *State) planPosted(l log.Line) (func(), error) {
-	d, err := readPosted(l)
+	d, err := logline.ReadPosted(l)
 	if err != nil {
 		return nil, err
 	}
@@ -710,7 +610,7 @@ func (s *State) planPosted(l log.Line) (func(), error) {
 }
 
 func (s *State) planAnswered(l log.Line) (func(), error) {
-	var d Answered
+	var d logline.Answered
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -725,7 +625,7 @@ func (s *State) planAnswered(l log.Line) (func(), error) {
 }
 
 func (s *State) planLater(l log.Line) (func(), error) {
-	var d Later
+	var d logline.Later
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -737,7 +637,7 @@ func (s *State) planLater(l log.Line) (func(), error) {
 }
 
 func (s *State) planUndone(l log.Line) (func(), error) {
-	var d Undone
+	var d logline.Undone
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -753,7 +653,7 @@ func (s *State) planUndone(l log.Line) (func(), error) {
 
 // planSent takes a session.sent line for the cards.
 func (s *State) planSent(l log.Line) (func(), error) {
-	d, err := readSent(l)
+	d, err := logline.ReadSent(l)
 	if err != nil {
 		return nil, err
 	}
@@ -768,7 +668,7 @@ func (s *State) planSent(l log.Line) (func(), error) {
 
 // planWithdrawn takes a cards.withdrawn line for the cards.
 func (s *State) planWithdrawn(l log.Line) (func(), error) {
-	var d Withdrawn
+	var d logline.Withdrawn
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -813,42 +713,6 @@ func (s *State) planOpened(l log.Line) (func(), error) {
 		return nil, log.Refuse(log.Conflict, "%s with a thread neither sent nor withdrawn", l.Action)
 	}
 	return func() { s.current = newCurrent() }, nil
-}
-
-// readPostedMark returns the Mark of an asks.posted line, refusing what
-// readPosted refuses.
-func readPostedMark(l log.Line) (logline.Mark, error) {
-	d, err := readPosted(l)
-	return d.Mark, err
-}
-
-// readPosted returns the data of an asks.posted line, refusing a format it does
-// not know, a line of a known format that has no kind, one of a kind-change
-// format that has no change and one of a follows format with no ask that
-// follows.
-func readPosted(l log.Line) (Posted, error) {
-	var keys map[string]json.RawMessage
-	if err := logline.Read(l, &keys); err != nil {
-		return Posted{}, err
-	}
-	known := []string{strconv.Quote(formatKind), strconv.Quote(formatKindChange), strconv.Quote(formatKindFollows), strconv.Quote(formatKindChangeFollows)}
-	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
-		return Posted{}, log.Refuse(log.Invalid, "unknown %s format %s", l.Action, format)
-	}
-	var d Posted
-	if err := logline.Read(l, &d); err != nil {
-		return Posted{}, err
-	}
-	if d.Format != "" && d.Kind == "" {
-		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
-	}
-	if (d.Format == formatKindChange || d.Format == formatKindChangeFollows) && d.Change == "" {
-		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
-	}
-	if (d.Format == formatKindFollows || d.Format == formatKindChangeFollows) && !anyFollows(d.Asks) {
-		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no follows", l.Action, d.Format)
-	}
-	return d, nil
 }
 
 // readFiledMark returns the Mark of a report.filed line, refusing a format it
@@ -940,7 +804,7 @@ func (s *State) unsentCard(id string) (*entry, error) {
 }
 
 // postedTexts returns the texts of the call that are shown as trees.
-func postedTexts(d Posted) cardtext.Texts {
+func postedTexts(d logline.Posted) cardtext.Texts {
 	texts := cardtext.Texts{Briefing: postedBriefing(d)}
 	for _, a := range d.Asks {
 		at := cardtext.AskTexts{Why: a.Why}
@@ -954,7 +818,7 @@ func postedTexts(d Posted) cardtext.Texts {
 
 // postedBriefing returns the briefing of the call, from the older field when
 // the line was written before the rename.
-func postedBriefing(d Posted) string {
+func postedBriefing(d logline.Posted) string {
 	if d.Briefing == "" {
 		return d.Blocks
 	}
@@ -963,7 +827,7 @@ func postedBriefing(d Posted) string {
 
 // post adds the cards of the call, with the trees rendered and the cards they
 // follow found beforehand.
-func (s *State) post(l log.Line, d Posted, docs cardtext.Docs, followed []*entry) {
+func (s *State) post(l log.Line, d logline.Posted, docs cardtext.Docs, followed []*entry) {
 	for i, a := range d.Asks {
 		card := postedCard(d, a, docs.Briefing, docs.Asks[i])
 		card.Status = "open"
@@ -975,7 +839,7 @@ func (s *State) post(l log.Line, d Posted, docs cardtext.Docs, followed []*entry
 
 // postedCard is the card of an ask of the call, with its trees rendered and no
 // status or answer.
-func postedCard(d Posted, a Ask, briefing []richtext.Block, docs cardtext.AskDocs) Card {
+func postedCard(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs cardtext.AskDocs) Card {
 	details := []CardDetail{}
 	for i, det := range a.Details {
 		details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})

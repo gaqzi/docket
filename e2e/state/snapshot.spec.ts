@@ -1,11 +1,11 @@
-// Browser test of the board's poll: the page asks the server for its board
-// unasked and draws what changed. One path through the real server, with the
-// page's clock held from before it loads: the page groups asks by project and
-// session, no poll comes at 1.4 s and one comes at 1.5 s, a new ask is drawn
-// under its session and counted in the tab's title without a reload, a later
-// ask still arrives after a poll answered 304, and a card being typed in that
-// is withdrawn leaves with its focus. It alone proves those through a real
-// browser and server.
+// Browser tests of the board's poll. The test of a new ask: the page asks the
+// server for its board unasked and draws what changed. One path through the
+// real server, with the page's clock held from before it loads: the page
+// groups asks by project and session, no poll comes at 1.4 s and one comes at
+// 1.5 s, a new ask is drawn under its session and counted in the tab's title
+// without a reload, a later ask still arrives after a poll answered 304, and
+// a card being typed in that is withdrawn leaves with its focus. It alone
+// proves those through a real browser and server.
 //
 // Ordering rules are web/tests/Threads/StackAndCardTest.elm and FocusTest.elm.
 // That a board with the same seq changes nothing is
@@ -18,18 +18,25 @@
 // changes reply. The request's If-None-Match is
 // web/tests/Connection/RequestsTest.elm; the server's 304 and the withdraw
 // route's rules are go tests (internal/server, internal/board).
+//
+// The test of a page out of step, on a docket and its restart, alone proves that
+// a page whose server lost the end of its log catches up. Which requests get the
+// whole board is internal/server/board_since_test.go.
 
-import { test, expect, Page } from "@playwright/test";
-import { Server, startServer } from "../helpers/docket";
+import { test, expect, APIRequestContext, Browser, Page } from "@playwright/test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildBoardF } from "../board-f";
+import { restartServer, Server, startServer } from "../helpers/docket";
+import { session } from "../helpers/session";
 
 let server: Server;
+// The servers the running test started.
+const servers: Server[] = [];
 
-test.beforeAll(async () => {
-  server = await startServer();
-});
-
-test.afterAll(() => {
-  server?.stop();
+test.afterEach(() => {
+  for (const s of servers.splice(0)) s.stop();
 });
 
 const clockStart = new Date("2030-01-01T00:00:00Z");
@@ -58,6 +65,8 @@ test("the page's poll shows a new ask under its session without a reload", async
   page,
   request,
 }) => {
+  server = await startServer();
+  servers.push(server);
   const post = async (
     session: string,
     project: string,
@@ -224,4 +233,64 @@ test("the page's poll shows a new ask under its session without a reload", async
     await page.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
     await drawn(page, () => expect(page.getByRole("alertdialog")).toHaveCount(0, notYet));
   });
+});
+
+async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestContext) {
+  const full = await startServer();
+  servers.push(full);
+  const shown = await buildBoardF(request, full.url, "/work/shop");
+  // The line the restarted server's log will not hold.
+  await session(full.url, "f13", "/work/shop").asks([{ question: "Which disk?", options: ["a", "b"] }]);
+
+  const context = await browser.newContext({ viewport: { width: 800, height: 300 } });
+  const page = await context.newPage();
+  await page.goto(`${full.url}/`);
+  await expect(page.getByText("Which disk?", { exact: true })).toBeVisible();
+  const answer = page.locator(`#card-${shown} textarea`);
+  await answer.click();
+  await page.keyboard.type("half an answer");
+  await expect(answer).toHaveValue("half an answer");
+
+  // No poll reaches a server until the new ask is posted, so the first one
+  // finds the restarted server back at the page's seq.
+  await page.route("**/api/board*", (route) => route.abort());
+  const cut = mkdtempSync(join(tmpdir(), "docket-cut-"));
+  try {
+    const lines = readFileSync(full.log, "utf8").split("\n").filter((l) => l !== "");
+    const log = join(cut, "log.jsonl");
+    writeFileSync(log, lines.slice(0, -1).join("\n") + "\n");
+    full.stop();
+    await expect
+      .poll(
+        () =>
+          fetch(`${full.url}/app.js`).then(
+            () => "up",
+            () => "down",
+          ),
+        { message: "the first server should free its port" },
+      )
+      .toBe("down");
+    servers.push(await restartServer(full.url, [], log));
+
+    await session(full.url, "f12", "/work/shop").asks([{ question: "Which host?", options: ["a", "b"] }]);
+    await page.unroute("**/api/board*");
+
+    const host = page.getByText("Which host?", { exact: true });
+    await expect(host, "Which host? should be shown within 3 seconds").toBeVisible({ timeout: 3000 });
+    await expect(page.getByText("Which disk?", { exact: true }), "the ask the log lost should be gone").toHaveCount(0);
+    await expect(host, "Which host? should be shown once").toHaveCount(1);
+    await expect(answer, "the typed text should be kept").toHaveValue("half an answer");
+  } finally {
+    rmSync(cut, { recursive: true, force: true });
+    await context.close();
+  }
+}
+
+// Alone proves that a page showing a full board, whose server comes back on the
+// same address with a log one line shorter and takes a new ask before the page
+// polls again (so the server is back at the page's seq), shows that ask once
+// within 3 seconds, drops what the log lost and keeps the typed text.
+test("a page out of step with the server catches up once", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  await outOfStepPageCatchesUp(browser, request);
 });

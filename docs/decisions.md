@@ -21,7 +21,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-usb4 | The front end is written in Elm | docket |
 | dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | docket |
 | dk-xsbp | Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it | docket |
-| dk-py1s | Each part of the page has a module that owns its state, messages, saving and drawing | docket |
+| dk-py1s | Each component of the page has a module that owns its state, messages, saving and drawing | docket |
 
 ## Accepted
 
@@ -528,7 +528,7 @@ Docket has one user, and every caller that reaches it is trusted. The time limit
 
 Decided by the owner: docket card c1359 (their words, quoted in Context), and on card c1374, to recording it: "yes, and importantly, the it took too long then serve it plaintext instead".
 
-### dk-py1s: Each part of the page has a module that owns its state, messages, saving and drawing
+### dk-py1s: Each component of the page has a module that owns its state, messages, saving and drawing
 
 Areas: docket
 
@@ -538,7 +538,7 @@ By 2026-12-27 web/src/Main.elm was over 8,000 lines and nearly every page story 
 
 \## Decision
 
-Each part of the docket page (a tab, a box, a panel) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another part it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main is the coordinator: it starts the page and hands each message to the part it belongs to. It holds no rule of its own. Every part has the same shape, written in Effect.elm: it is given its message, its state and what it may read of the page, and gives back its new state and what it wants done. A rule that spans parts has its own module. A new thing on the page is written in its part's module; a new part gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
+Each component of the docket page (a section, a box, a modal) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another component it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main is the coordinator: it starts the page and hands each message to the component it belongs to. It holds no rule of its own. Every component has the same shape, written in Effect.elm: it is given its message, its state and what it may read of the page, and gives back its new state and what it wants done. A rule that spans components has its own module. A new thing on the page is written in its component's module; a new component gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
 
 \## Rationale
 
@@ -553,6 +553,7 @@ The owner: "the goal is to move code so those things that change together stay t
 
 Decided by the owner on 2026-12-27: 'File it' (docket card c1457). The text comes from the design of dk-wkkh.
 Changed by the owner on 2026-12-28 (docket card c1465, 'Coordinator only'): the sentence on what Main does. Before: 'Main holds the parts, carries out their effects and keeps the rules between them.' Main.elm meets the new text once dk-kk09 has landed.
+Changed by the owner on 2026-12-28 (docket card c1480): the words component, section and modal, for part, tab and panel.
 
 ## To decide
 

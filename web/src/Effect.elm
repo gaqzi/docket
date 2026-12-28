@@ -1,7 +1,7 @@
 module Effect exposing (Effect(..), map, moveTo, requests)
 
-{-| What handling a message asks to be done, as a value, which Main.elm's
-carryOut does to the page and commandsOf turns into commands.
+{-| What handling a message asks to be done, as a value, which
+CarryOut.carryOut does to the page and commandsOf turns into commands.
 
 Every part of the page that has a module has an `update` of this shape:
 

@@ -9,19 +9,18 @@ import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Browser.Navigation
+import CarryOut
 import Change
 import Connection
 import ConnectionRecord
 import Dict
-import DrawnBoard exposing (drawnBoard, markCards, shownOn, workLineId)
+import DrawnBoard exposing (drawnBoard, markCards, workLineId)
 import Effect exposing (Effect(..), moveTo)
 import FeedTab
-import File
 import Flags exposing (Flags)
 import Guide
 import HeldShift
 import Html exposing (Html, div, text)
-import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
@@ -147,8 +146,8 @@ init flags =
         ( Page.settleWorkTab model
         , QueuedChanges.storingFirst (Page.unsentWritesAtStart flags)
             (Cmd.batch
-                [ storeReports (Reporter.reportStoreAtStart flags)
-                , commandsOf model (startEffects model)
+                [ CarryOut.storeReports (Reporter.reportStoreAtStart flags)
+                , CarryOut.commandsOf model (startEffects model)
                 , readClock
                 , ConnectionRecord.connectionRecordWriteAtStart flags |> Maybe.map (ConnectionRecord.storingConnection (ConnectionRecord.connectionRecordTidyAtStart flags)) |> Maybe.withDefault Cmd.none
                 ]
@@ -168,28 +167,8 @@ connectionRecordWriteFor model msg =
 connectionRecordTestFor : Model -> Msg -> Maybe Int
 connectionRecordTestFor model msg =
     effectsOf model msg
-        |> List.filterMap (testDueFor model.connectionRecord)
+        |> List.filterMap (CarryOut.testDueFor model.connectionRecord)
         |> List.head
-
-
-{-| The run a test is due for once the check the effect tells of is on this
-record.
--}
-testDueFor : Maybe ConnectionRecord.Record -> Effect Msg -> Maybe Int
-testDueFor held effect =
-    case effect of
-        CheckEnded times failure ->
-            Tuple.second (ConnectionRecord.checked times failure held)
-
-        _ ->
-            Nothing
-
-
-{-| Has the shell test the connection for the run a test is due for, if any.
--}
-askForTest : Maybe Int -> Cmd msg
-askForTest =
-    Maybe.map Ports.testConnection >> Maybe.withDefault Cmd.none
 
 
 {-| Asks for the page's zone, which the time of the last reply is shown in.
@@ -251,7 +230,7 @@ updatePage msg model =
                 ( record, testDue ) =
                     ConnectionRecord.update recordMsg model.connectionRecord
             in
-            ( { model | connectionRecord = record }, [], askForTest testDue )
+            ( { model | connectionRecord = record }, [], CarryOut.askForTest testDue )
 
         -- The report's start state replaces the page's, which says nothing
         -- about what this browser has yet to send.
@@ -292,30 +271,11 @@ handled msg model =
         asIs =
             from model
     in
-    if List.any isOwners asIs.effects && Sync.discardRestored model.sync /= model.sync then
+    if List.any CarryOut.isOwners asIs.effects && Sync.discardRestored model.sync /= model.sync then
         from (markCards { model | sync = Sync.discardRestored model.sync })
 
     else
         asIs
-
-
-{-| Whether the effect says that the owner acted on what the queue of changes
-holds, be it with nothing to send.
--}
-isOwners : Effect msg -> Bool
-isOwners effect =
-    case effect of
-        Made _ ->
-            True
-
-        Acted ->
-            True
-
-        TakeBack ->
-            True
-
-        _ ->
-            False
 
 
 {-| `update` for any message but the connection record's own: it carries out
@@ -328,11 +288,11 @@ updateAndSettle msg model =
             handled msg model
 
         ( carried, left ) =
-            carryOut changed effects
+            CarryOut.carryOut changed effects
 
         stepped : Cmd Msg
         stepped =
-            commandsOf acted left
+            CarryOut.commandsOf acted left
 
         next : Model
         next =
@@ -503,18 +463,6 @@ boxText model box =
 
             Nothing ->
                 Dict.get box model.threads.typed
-
-
-{-| What a card's scroll gave back, as a message: a glide's measured offset.
--}
-glideMeasured : Maybe { card : String, offset : Maybe Float } -> Msg
-glideMeasured glide =
-    case glide of
-        Just { card, offset } ->
-            ThreadsMsg (Threads.GlideMeasured card offset)
-
-        Nothing ->
-            NoOp
 
 
 {-| The writes to the storage of what is not yet sent that the message causes.
@@ -811,26 +759,6 @@ reporterStep reporterMsg model =
     ( { model | reporter = reporter }, List.map (Effect.map ReporterMsg) effects )
 
 
-storeReports : List Encode.Value -> Cmd msg
-storeReports operations =
-    if List.isEmpty operations then
-        Cmd.none
-
-    else
-        Ports.reportStore (Encode.list identity operations)
-
-
-sendReport : { id : String, request : Api.Upload, files : List Outbox.Attachment } -> (Outbox.Reply -> msg) -> Cmd msg
-sendReport upload reply =
-    case Decode.decodeValue (Decode.list File.decoder) (Encode.list .value upload.files) of
-        Ok files ->
-            Api.uploadReport upload.request files reply
-
-        Err _ ->
-            Task.succeed (reply (Outbox.Refused "The stored files cannot be read"))
-                |> Task.perform identity
-
-
 {-| What the shell reports of web push, as a message: NoOp for what the bar
 cannot read.
 -}
@@ -908,7 +836,7 @@ effectsOf model msg =
         { changed, effects } =
             handled msg model
     in
-    Tuple.second (carryOut changed effects)
+    Tuple.second (CarryOut.carryOut changed effects)
 
 
 {-| What the page asks for as it starts: the report it restores, or else what it
@@ -929,172 +857,6 @@ startEffects model =
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-
-{-| Does to the page what handling a message asks for, in order, and gives the
-effects that are left to become commands. A change is queued, and sent when it
-is next, the same way whatever its kind.
--}
-carryOut : Model -> List (Effect Msg) -> ( Model, List (Effect Msg) )
-carryOut model effects =
-    List.foldl
-        (\effect ( page, left ) -> Tuple.mapSecond (\more -> left ++ more) (carry effect page))
-        ( model, [] )
-        effects
-
-
-carry : Effect Msg -> Model -> ( Model, List (Effect Msg) )
-carry effect model =
-    case effect of
-        Made draft ->
-            QueuedChanges.withQueue model (Sync.add model.page model.board.running draft model.sync)
-
-        Acted ->
-            ( model, [] )
-
-        DropRefusedMessage change ->
-            ( { model | sync = Sync.dropRefusedMessage change model.sync }, [] )
-
-        LeaveSession session ->
-            ( { model | threads = Threads.leaveSession session model.board model.threads }, [] )
-
-        TakeBack ->
-            case Sync.undo model.page model.board.undo (shownOn model) model.sync of
-                Just ( _, taken ) ->
-                    QueuedChanges.withQueue model taken
-
-                Nothing ->
-                    ( model, [] )
-
-        EndPress ->
-            ( { model | pressed = Nothing }, [] )
-
-        ScrollTo _ _ ->
-            ( model, [ effect ] )
-
-        SetPriority bead priority ->
-            let
-                ( priorities, next ) =
-                    QueuedChanges.choosePriority { model | priorities = Priorities.discardRestored model.priorities } bead priority
-            in
-            ( { model | priorities = priorities }, QueuedChanges.asksFor (QueuedChanges.priorityAsk model.page) next )
-
-        StartOn selection ->
-            let
-                opened : Start.State
-                opened =
-                    Start.openOn selection model.start.form
-
-                -- A waiting plain start is shown as it is, with its project
-                -- choices.
-                projects : List (Effect Msg)
-                projects =
-                    if model.start.form.wait /= Nothing && model.start.form.beads == Nothing then
-                        [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
-
-                    else
-                        []
-            in
-            ( { model | start = withForm opened model.start }, projects ++ [ StartForm.focusStartForm opened ] )
-
-        SendStart pending ->
-            ( model, [ StartForm.startAsk QueuedChanges.attempt model.page pending ] )
-
-        BacklogTaken seq ->
-            ( { model | priorities = Priorities.read seq model.priorities }, [ Do (Ports.screenRead "backlog") ] )
-
-        Say notice ->
-            ( { model | notice = notice }, [] )
-
-        StoreReports _ ->
-            ( model, [ effect ] )
-
-        Upload _ _ ->
-            ( model, [ effect ] )
-
-        Ask _ _ ->
-            ( model, [ effect ] )
-
-        CheckBoard ->
-            ( model, [ effect ] )
-
-        TimeReply ->
-            ( model, [ effect ] )
-
-        CheckEnded times failure ->
-            ( { model | connectionRecord = Tuple.first (ConnectionRecord.checked times failure model.connectionRecord) }, [ effect ] )
-
-        AskPush _ ->
-            ( model, [ effect ] )
-
-        Do _ ->
-            ( model, [ effect ] )
-
-        Run _ ->
-            ( model, [ effect ] )
-
-
-{-| The commands of the effects that carryOut left. The model is the one the
-message acted on: the board check goes on from its board, and `CheckEnded` finds
-the test due by adding the check to its connection record. The page carryOut gave
-has the check on its record already, so handing that one in would count the check
-twice.
--}
-commandsOf : Model -> List (Effect Msg) -> Cmd Msg
-commandsOf model effects =
-    Cmd.batch
-        (List.map
-            (\effect ->
-                case effect of
-                    Ask request reader ->
-                        sendReading reader request
-
-                    CheckBoard ->
-                        Cmd.map BoardReadsMsg (BoardReads.sendCheck (BoardReads.nextBoardRequest model))
-
-                    TimeReply ->
-                        Task.perform (BoardReads.ReplyTimed >> BoardReadsMsg) Time.now
-
-                    CheckEnded _ _ ->
-                        askForTest (testDueFor model.connectionRecord effect)
-
-                    Do cmd ->
-                        Cmd.map (\() -> NoOp) cmd
-
-                    Run cmd ->
-                        cmd
-
-                    ScrollTo target motion ->
-                        Cmd.map glideMeasured (Scroll.scrollTo motion target)
-
-                    StoreReports operations ->
-                        storeReports operations
-
-                    Upload upload reply ->
-                        sendReport upload reply
-
-                    AskPush asked ->
-                        Ports.push asked
-
-                    -- carryOut leaves none that changes the page.
-                    _ ->
-                        Cmd.none
-            )
-            effects
-        )
-
-
-sendReading : (Http.Response String -> Msg) -> Api.Request -> Cmd Msg
-sendReading reader request =
-    Http.request
-        { method = request.method
-        , headers = List.map (\( k, v ) -> Http.header k v) request.headers
-        , url = request.url
-        , body = Maybe.withDefault Http.emptyBody (Maybe.map Http.jsonBody request.body)
-        , expect = Http.expectStringResponse (Result.withDefault NoOp) (reader >> Ok)
-        , timeout = request.timeout
-        , tracker = Nothing
-        }
 
 
 document : Model -> Browser.Document Msg

@@ -6,11 +6,6 @@ import (
 	"docket/internal/logline"
 )
 
-// CloseFailed is the data of a session.close-failed line.
-type CloseFailed struct {
-	Error string `json:"error"`
-}
-
 // Closing is a tab docket is to close on its own: the session, its window and
 // the seq of its land.typed line, which tells one land from another.
 type Closing struct {

@@ -73,7 +73,7 @@ func (s *server) closeOwn(ctx context.Context, c board.Closing) error {
 // session's tab, for cause. It takes mu.
 func (s *server) recordCloseFailed(session string, cause error) error {
 	errout.Printf(s.stderr, "cannot close the tab of session %s: %s\n", session, rex.Text(cause))
-	return s.recordSessionStep(session, logline.ActionCloseFailed, board.CloseFailed{Error: rex.Text(cause)})
+	return s.recordSessionStep(session, logline.ActionCloseFailed, logline.CloseFailed{Error: rex.Text(cause)})
 }
 
 // stillDue reports whether the closing is due, as board.State.DueClosing says.

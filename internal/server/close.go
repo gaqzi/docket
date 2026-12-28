@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 
-	"docket/internal/board"
 	"docket/internal/logline"
 	"docket/internal/rex"
 )
@@ -50,7 +49,7 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	line, err := s.recordStep(page, logline.ActionClosed, board.Closed{Mark: mark, Session: session, Window: window})
+	line, err := s.recordStep(page, logline.ActionClosed, logline.Closed{Mark: mark, Session: session, Window: window})
 	if err != nil {
 		s.writeFailure(w, err)
 		return

@@ -248,7 +248,7 @@ func (s *server) callOffLocked(session string) (off bool, err error) {
 	if card == "" {
 		return false, nil
 	}
-	if _, err := s.record(session, logline.ActionLandCalledOff, board.CalledOff{Card: card}); err != nil {
+	if _, err := s.record(session, logline.ActionLandCalledOff, logline.CalledOff{Card: card}); err != nil {
 		return true, err
 	}
 	delete(s.landings, session)
@@ -276,7 +276,7 @@ func (s *server) recordHandOff(l board.Landing, handOff string) (held board.Land
 		return board.Landing{}, false, nil
 	}
 	if held.HandOff == "" {
-		if _, err := s.record(l.Session, logline.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff}); err != nil {
+		if _, err := s.record(l.Session, logline.ActionHandOffComplete, logline.HandOffComplete{HandOff: handOff}); err != nil {
 			return board.Landing{}, false, err
 		}
 		held.HandOff = handOff
@@ -297,7 +297,7 @@ func (s *server) failHandOff(l board.Landing, cause error) error {
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
 		return err
 	}
-	_, err := s.record(l.Session, logline.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
+	_, err := s.record(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: cause.Error()})
 	return err
 }
 
@@ -327,7 +327,7 @@ func (s *server) lookForLastHandOff(session string) error {
 	}
 	content, err := readHandOff(handOffPath(s.logDir, session))
 	if errors.Is(err, errHandOffTooLarge) {
-		_, err = s.record(session, logline.ActionRestartFailed, board.RestartFailed{Error: err.Error()})
+		_, err = s.record(session, logline.ActionRestartFailed, logline.RestartFailed{Error: err.Error()})
 		return err
 	}
 	if err != nil {
@@ -338,7 +338,7 @@ func (s *server) lookForLastHandOff(session string) error {
 	if !complete {
 		return nil
 	}
-	_, err = s.record(session, logline.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff})
+	_, err = s.record(session, logline.ActionHandOffComplete, logline.HandOffComplete{HandOff: handOff})
 	return err
 }
 
@@ -367,7 +367,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	if err != nil {
 		errout.Printf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rex.Text(err))
 		return s.recordSessionStep(l.Session, logline.ActionHandOffAskFailed,
-			board.AskFailed{Error: rex.CouldNot("ask for the hand-off: " + rex.Reason(err))})
+			logline.AskFailed{Error: rex.CouldNot("ask for the hand-off: " + rex.Reason(err))})
 	}
 	return s.recordSessionStep(l.Session, logline.ActionHandOffAskedAgain, struct{}{})
 }
@@ -386,7 +386,7 @@ func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.recordStep(l.Session, logline.ActionHandOffPasted, board.HandOffPasted{Block: block})
+	_, err := s.recordStep(l.Session, logline.ActionHandOffPasted, logline.HandOffPasted{Block: block})
 	return err
 }
 
@@ -544,7 +544,7 @@ func (s *server) announceOpening(l board.Landing, token string) (off bool, err e
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
 		return off, err
 	}
-	_, err = s.recordStep(l.Session, logline.ActionRestartOpening, board.RestartOpening{Tab: token})
+	_, err = s.recordStep(l.Session, logline.ActionRestartOpening, logline.RestartOpening{Tab: token})
 	return false, err
 }
 
@@ -556,7 +556,7 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.recordStep(l.Session, logline.ActionRestartFailed, board.RestartFailed{Error: rex.Text(cause)})
+	_, err := s.recordStep(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: rex.Text(cause)})
 	return err
 }
 
@@ -584,7 +584,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 	if err := s.refuseStep(); err != nil {
 		return err
 	}
-	replaced := board.Replaced{Tab: l.Next}
+	replaced := logline.Replaced{Tab: l.Next}
 	if !settled {
 		s.tried[step] = true
 		closeError, halted, err := s.closeReplaced(ctx, l)
@@ -640,6 +640,6 @@ func (s *server) recordOwnClose(session, window string) error {
 	if err := s.board.CheckClosing(session); err != nil {
 		return err
 	}
-	_, err := s.recordStep(session, logline.ActionClosed, board.Closed{Window: window})
+	_, err := s.recordStep(session, logline.ActionClosed, logline.Closed{Window: window})
 	return err
 }

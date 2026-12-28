@@ -44,3 +44,60 @@ const ActionCloseFailed = "session.close-failed"
 // a restart, as the session picked up a message since it asked to land. Its data
 // is {}.
 const ActionCloseLeft = "session.close-left"
+
+// CalledOff is the data of a land.called-off line: the first card posted since
+// the land.
+type CalledOff struct {
+	Card string `json:"card"`
+}
+
+// HandOffComplete is the data of a handoff.complete line: the hand-off, "" when
+// there is nothing to hand over.
+type HandOffComplete struct {
+	HandOff string `json:"handoff"`
+}
+
+// HandOffPasted is the data of a handoff.pasted line: the block the request was
+// pasted into.
+type HandOffPasted struct {
+	Block string `json:"block"`
+}
+
+// RestartOpening is the data of a restart.opening line: the successor's token.
+type RestartOpening struct {
+	Tab string `json:"tab"`
+}
+
+// AskFailed is the data of a handoff.ask-failed line.
+type AskFailed struct {
+	Error string `json:"error"`
+}
+
+// RestartFailed is the data of a restart.failed line.
+type RestartFailed struct {
+	Error string `json:"error"`
+}
+
+// Closed is the data of a session.closed line: the window closed. A close the
+// owner asked for is logged under the page's id and names the Session; one
+// docket made on its own is logged under the session and leaves Session empty.
+type Closed struct {
+	Mark
+
+	Session string `json:"session,omitempty"`
+	Window  string `json:"window"`
+}
+
+// Replaced is the data of a session.replaced line: the successor's token, and
+// why the old tab is still open, when rex could not list its blocks or close it.
+// A tab left to the owner has a session.close-left line before this one, and no
+// CloseError.
+type Replaced struct {
+	Tab        string `json:"tab"`
+	CloseError string `json:"closeError,omitempty"`
+}
+
+// CloseFailed is the data of a session.close-failed line.
+type CloseFailed struct {
+	Error string `json:"error"`
+}

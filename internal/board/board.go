@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"docket/internal/log"
@@ -584,7 +582,7 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 		case slices.Contains(cards, e):
 			return nil, log.Refuse(log.Invalid, "thread %s is named twice", id)
 		case !e.outstanding():
-			return nil, refuseSettled(keptThread{ID: id, Reply: sentAnswer(e.card), Settled: e.card.Status})
+			return nil, refuseSettled(keptThread{ID: id, Reply: thread.Reply(e.card), Settled: e.card.Status})
 		}
 		cards = append(cards, e)
 	}
@@ -661,39 +659,6 @@ func (s *State) settle(cards []*entry, status string) {
 		e.card.Status = status
 		e.changed = s.Seq()
 	}
-}
-
-// sentAnswer is the card's answer as the session receives it: the letter of
-// the option the answer equals, a for the first; else the typed words, in
-// double quotes when they are one of the options' letters.
-func sentAnswer(c thread.Card) string {
-	if i := slices.Index(c.Options, c.Answer); i >= 0 {
-		return optionLetter(i)
-	}
-	for i := range c.Options {
-		if c.Answer == optionLetter(i) {
-			return strconv.Quote(c.Answer)
-		}
-	}
-	return indentContinuations(c.Answer)
-}
-
-// optionLetter is the letter of the option at index i: a for 0, b for 1.
-func optionLetter(i int) string {
-	return string(rune('a' + i))
-}
-
-// lineBreaks turns every line-break character into "\n".
-var lineBreaks = strings.NewReplacer(
-	"\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n",
-	"\u0085", "\n", "\u2028", "\n", "\u2029", "\n",
-)
-
-// indentContinuations turns every line break of answer into "\n", then indents
-// every line after the first by two spaces, so no answer line can open like a
-// "<id>: " line of the batch.
-func indentContinuations(answer string) string {
-	return strings.ReplaceAll(lineBreaks.Replace(answer), "\n", "\n  ")
 }
 
 // IsEmpty reports whether every card is sent or withdrawn. A parked card and an

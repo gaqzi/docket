@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/thread"
 )
 
 // withAnswers returns the line with the answers sent in it, taken from the cards
@@ -32,7 +32,7 @@ func (s *State) withAnswers(l log.Line) (log.Line, error) {
 func (s *State) Answers(session string) []logline.SentAnswer {
 	var answers []logline.SentAnswer
 	for _, e := range s.answered(session) {
-		answers = append(answers, logline.SentAnswer{Card: e.card.ID, Answer: e.card.Answer, Reply: sentAnswer(e.card)})
+		answers = append(answers, logline.SentAnswer{Card: e.card.ID, Answer: e.card.Answer, Reply: thread.Reply(e.card)})
 	}
 	return answers
 }
@@ -40,15 +40,4 @@ func (s *State) Answers(session string) []logline.SentAnswer {
 // answered returns the cards of the session that are answered and not sent.
 func (s *State) answered(session string) []*entry {
 	return slices.DeleteFunc(s.outstandingCards(session), func(e *entry) bool { return e.card.Status != "answered" })
-}
-
-// batchText is the prompt for a batch: one "<id>: <answer>" line per answer. An
-// answer equal to one of the card's options is sent as that option's letter, a for
-// the first; a typed answer that is one of those letters is sent in double quotes.
-func batchText(answers []logline.SentAnswer) string {
-	var text strings.Builder
-	for _, a := range answers {
-		fmt.Fprintf(&text, "%s: %s\n", a.Card, a.Reply)
-	}
-	return text.String()
 }

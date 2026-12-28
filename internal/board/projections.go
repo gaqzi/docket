@@ -13,6 +13,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
+	"docket/internal/thread"
 )
 
 // projections is what the state files hold. Each is a type of its own whose
@@ -295,7 +296,7 @@ func (a *answers) planSent(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		a.Waiting = append(a.Waiting, batch{ID: d.Batch, Session: d.Session, Text: batchText(d.Answers)})
+		a.Waiting = append(a.Waiting, batch{ID: d.Batch, Session: d.Session, Text: thread.TextOf(d.Answers)})
 		a.Last++
 	}, nil
 }

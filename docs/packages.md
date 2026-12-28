@@ -100,9 +100,10 @@ above, under `## Packages`.
   text made of the answers. It takes in the rest about threads: from
   `board`, where a thread is still a card, answering, parking, undoing
   and withdrawing in board.go, which answers a send holds in sent.go,
-  what a follow-up quotes in follows.go, and what is kept of a thread in
-  threads.go. The lengths and signs of an ask stay in `server`, in
-  server.go: they are checks of `request`, which a thing may not use.
+  what a follow-up quotes in follows.go, what is kept of a thread in
+  threads.go, and the last number given in started.go. The lengths and
+  signs of an ask stay in `server`, in server.go: they are checks of
+  `request`, which a thing may not use.
 - `backlog` holds the beads as bd gives them and the page reads them:
   which are shown, in what order, which are ready, which list answers
   for a bead, one opened bead, the reasons already told of one that

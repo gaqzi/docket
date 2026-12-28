@@ -188,8 +188,8 @@ func zeroFields(of reflect.Value) []string {
 	return zero
 }
 
-// zeroKept names each field that is zero of what s keeps of its sessions and
-// their landings.
+// zeroKept names each field that is zero of what s keeps of its sessions, their
+// landings and their threads.
 func zeroKept(s *board.State) []string {
 	kept := reflect.ValueOf(s).Elem().FieldByName("projections")
 	sessions, landings := kept.FieldByName("sessions"), kept.FieldByName("landings")
@@ -201,6 +201,15 @@ func zeroKept(s *board.State) []string {
 	bySession := landings.FieldByName("bySession")
 	for _, id := range bySession.MapKeys() {
 		zero = append(zero, zeroFields(bySession.MapIndex(id).Elem())...)
+	}
+	threads := kept.FieldByName("keptThreads")
+	zero = append(zero, zeroFields(threads)...)
+	threadsOf := threads.FieldByName("threadsOf")
+	for _, id := range threadsOf.MapKeys() {
+		list := threadsOf.MapIndex(id)
+		for i := range list.Len() {
+			zero = append(zero, zeroFields(list.Index(i))...)
+		}
 	}
 	slices.Sort(zero)
 	return slices.Compact(zero)

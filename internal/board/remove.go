@@ -2,7 +2,6 @@ package board
 
 import (
 	"maps"
-	"slices"
 
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -31,7 +30,7 @@ func (s *State) Removable(id string) bool {
 	return stated || s.session(id) != nil || s.answers.hasMessage(id)
 }
 
-// planRemoved takes a session.removed line. It withdraws the cards named, every
+// planRemoved takes a session.removed line, which withdraws the cards named, every
 // one of the session when none is. When that leaves no card neither sent nor
 // withdrawn, the session is taken off the board and what it last said it is doing
 // is forgotten; its tab is kept. Of a session the board does not hold it forgets
@@ -48,13 +47,7 @@ func (s *sessions) planRemoved(l log.Line) (func(), error) {
 			s.keptStated(d.Session).Removed = l.Seq
 			return
 		}
-		withdrawn := func(id string) bool { return d.Cards == nil || slices.Contains(d.Cards, id) }
-		for i, t := range sess.Threads {
-			if t.Settled == "" && withdrawn(t.ID) {
-				sess.Threads[i].Settled = "withdrawn"
-			}
-		}
-		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return withdrawn(id) })
+		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return names(d, id) })
 		if len(sess.Open) == 0 {
 			delete(s.States, sess.ID)
 			sess.Removed = l.Seq

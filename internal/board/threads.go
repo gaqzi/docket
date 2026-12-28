@@ -7,82 +7,118 @@ import (
 	"docket/internal/logline"
 )
 
-// settle keeps that the card is sent or withdrawn. The session may have none.
-func (s *sessions) settle(id string, settled keptThread) {
-	sess := s.session(id)
-	if sess == nil {
-		return
-	}
-	for i, t := range sess.Threads {
+// keptThreads is what docket keeps of the threads of each session, those of older
+// log files too. A field kept over a restart also goes into sessions_file.go.
+type keptThreads struct {
+	// LastCard is the number of the last card id given.
+	LastCard int
+	// threadsOf holds the threads of each session on the board, in the order they
+	// were posted.
+	threadsOf map[string][]keptThread
+}
+
+// keptThread is what is kept of a card until its session leaves: a later ask can
+// follow it.
+type keptThread struct {
+	ID, Question string
+	// Settled is "sent" or "withdrawn", "" for a card that is neither.
+	Settled string
+	// Answer is in the option's words, and Reply as the session was sent it; both
+	// are "" for a card not sent.
+	Answer, Reply string
+}
+
+func newKeptThreads() keptThreads { return keptThreads{threadsOf: map[string][]keptThread{}} }
+
+// settle keeps that the session's card is sent or withdrawn. It may have none.
+func (k *keptThreads) settle(session string, settled keptThread) {
+	threads := k.threadsOf[session]
+	for i, t := range threads {
 		if t.ID == settled.ID {
 			settled.Question = t.Question
-			sess.Threads[i] = settled
+			threads[i] = settled
 		}
 	}
-	delete(sess.Open, settled.ID)
 }
 
 // settled returns the session's card settled in an earlier log file, nil for any
 // other.
 func (s *State) settled(session, id string) *keptThread {
-	sess := s.session(session)
-	if sess == nil || s.cards[id] != nil {
+	if s.cards[id] != nil {
 		return nil
 	}
-	i := slices.IndexFunc(sess.Threads, func(t keptThread) bool { return t.ID == id && t.Settled != "" })
+	threads := s.threadsOf[session]
+	i := slices.IndexFunc(threads, func(t keptThread) bool { return t.ID == id && t.Settled != "" })
 	if i < 0 {
 		return nil
 	}
-	return &sess.Threads[i]
+	return &threads[i]
 }
 
-// planPosted takes an asks.posted line, which puts its session on the board.
-func (s *sessions) planPosted(l log.Line) (func(), error) {
+// planPosted takes an asks.posted line.
+func (k *keptThreads) planPosted(l log.Line) (func(), error) {
 	d, err := logline.ReadPosted(l)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
-		delete(s.LeftRemoved, l.Session)
-		sess := s.session(l.Session)
-		if sess == nil {
-			sess = newSession(l.Session, d.Project)
-			s.Board = append(s.Board, sess)
-			s.addFolder(d.Project)
-		}
-		sess.Removed = 0
-		sess.Ended = false
-		sess.Asked = true
 		for _, a := range d.Asks {
-			sess.Open[a.ID] = true
-			sess.Threads = append(sess.Threads, keptThread{ID: a.ID, Question: a.Question})
+			k.threadsOf[l.Session] = append(k.threadsOf[l.Session], keptThread{ID: a.ID, Question: a.Question})
 		}
-		s.LastCard += len(d.Asks)
+		k.LastCard += len(d.Asks)
 	}, nil
 }
 
-func (s *sessions) planSent(l log.Line) (func(), error) {
+// planSent takes a session.sent line.
+func (k *keptThreads) planSent(l log.Line) (func(), error) {
 	d, err := logline.ReadSent(l)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
 		for _, a := range d.Answers {
-			s.settle(d.Session, keptThread{ID: a.Card, Settled: "sent", Answer: a.Answer, Reply: a.Reply})
+			k.settle(d.Session, keptThread{ID: a.Card, Settled: "sent", Answer: a.Answer, Reply: a.Reply})
 		}
 	}, nil
 }
 
-func (s *sessions) planWithdrawn(l log.Line) (func(), error) {
+// planWithdrawn takes a cards.withdrawn line.
+func (k *keptThreads) planWithdrawn(l log.Line) (func(), error) {
 	var d logline.Withdrawn
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	return func() { s.withdraw(l.Session, d.Cards) }, nil
+	return func() {
+		for _, id := range d.Cards {
+			k.settle(l.Session, keptThread{ID: id, Settled: "withdrawn"})
+		}
+	}, nil
 }
 
-func (s *sessions) withdraw(session string, cards []string) {
-	for _, id := range cards {
-		s.settle(session, keptThread{ID: id, Settled: "withdrawn"})
+// planRemoved takes a session.removed line. It withdraws the cards named that are
+// neither sent nor withdrawn, every such card of the session when none is named.
+func (k *keptThreads) planRemoved(l log.Line) (func(), error) {
+	var d logline.Removed
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
 	}
+	return func() {
+		threads := k.threadsOf[d.Session]
+		for i, t := range threads {
+			if t.Settled == "" && names(d, t.ID) {
+				threads[i].Settled = "withdrawn"
+			}
+		}
+	}, nil
+}
+
+// names reports whether the remove is of the card: one that names none is of each
+// card of its session.
+func names(d logline.Removed, card string) bool {
+	return d.Cards == nil || slices.Contains(d.Cards, card)
+}
+
+// planLeft takes a session.left line.
+func (k *keptThreads) planLeft(l log.Line) (func(), error) {
+	return func() { delete(k.threadsOf, l.Session) }, nil
 }

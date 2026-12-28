@@ -100,13 +100,11 @@ type undoStep struct {
 	answer string
 }
 
-// session is what docket keeps of a session on the board, but for its landing. A
-// field kept over a restart also goes into sessions_file.go.
+// session is what docket keeps of a session on the board, but for its landing and
+// its threads. A field kept over a restart also goes into sessions_file.go.
 type session struct {
 	ID      string
 	Project string
-	// Threads are its cards, in the order they were posted.
-	Threads []keptThread
 	// Asked says that it has posted an ask, and Open holds the id of each thread
 	// of it neither sent nor withdrawn. Neither is written: a load takes both from
 	// the threads the file holds.
@@ -136,9 +134,7 @@ type session struct {
 // sessions is what docket keeps of each session. A field kept over a restart also
 // goes into sessions_file.go.
 type sessions struct {
-	// LastCard is the number of the last card id given.
-	LastCard int
-	Board    []*session
+	Board []*session
 	// States is what each session last said it is doing, whether or not it has
 	// asked anything.
 	States map[string]*heldState
@@ -169,17 +165,6 @@ type tab struct {
 	// Unused says that no session on the board had used it when the log file
 	// started.
 	Unused bool
-}
-
-// keptThread is what is kept of a card until its session leaves: a later ask can
-// follow it.
-type keptThread struct {
-	ID, Question string
-	// Settled is "sent" or "withdrawn", "" for a card that is neither.
-	Settled string
-	// Answer is in the option's words, and Reply as the session was sent it; both
-	// are "" for a card not sent.
-	Answer, Reply string
 }
 
 // State is the board built from log lines, or from the state files and the lines
@@ -237,15 +222,6 @@ func New() *State {
 	s.landingTabs = s.tabs
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
-}
-
-// NextCardIDs returns the ids the next n cards get.
-func (s *State) NextCardIDs(n int) []string {
-	ids := make([]string, n)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("c%d", s.LastCard+i+1)
-	}
-	return ids
 }
 
 // NextBatchID returns the id the next batch gets.

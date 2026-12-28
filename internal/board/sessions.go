@@ -60,6 +60,65 @@ func (s *sessions) dropUnusedTabs(named []string) {
 	}
 }
 
+// planPosted takes an asks.posted line, which puts its session on the board.
+func (s *sessions) planPosted(l log.Line) (func(), error) {
+	d, err := logline.ReadPosted(l)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		delete(s.LeftRemoved, l.Session)
+		sess := s.session(l.Session)
+		if sess == nil {
+			sess = newSession(l.Session, d.Project)
+			s.Board = append(s.Board, sess)
+			s.addFolder(d.Project)
+		}
+		sess.Removed = 0
+		sess.Ended = false
+		sess.Asked = true
+		for _, a := range d.Asks {
+			sess.Open[a.ID] = true
+		}
+	}, nil
+}
+
+// planSent takes a session.sent line, after which the threads answered in it are
+// open no more.
+func (s *sessions) planSent(l log.Line) (func(), error) {
+	d, err := logline.ReadSent(l)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		for _, a := range d.Answers {
+			s.settle(d.Session, a.Card)
+		}
+	}, nil
+}
+
+// planWithdrawn takes a cards.withdrawn line, after which the threads it names are
+// open no more.
+func (s *sessions) planWithdrawn(l log.Line) (func(), error) {
+	var d logline.Withdrawn
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() {
+		for _, id := range d.Cards {
+			s.settle(l.Session, id)
+		}
+	}, nil
+}
+
+// settle notes that the thread of the session is open no more. The board may hold
+// no such session.
+func (s *sessions) settle(id, thread string) {
+	if sess := s.session(id); sess != nil {
+		delete(sess.Open, thread)
+	}
+}
+
 // planFeedPosted takes a feed.posted line for the project's folder.
 func (s *sessions) planFeedPosted(l log.Line) (func(), error) {
 	var d logline.FeedPosted

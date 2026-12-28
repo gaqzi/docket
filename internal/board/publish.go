@@ -11,8 +11,8 @@ import (
 // thing it belongs to.
 func (s *State) subscribe() []projection.Projection {
 	sessionsFile := &projection.File{Name: "sessions", Format: 4, Empty: emptySessionsFile,
-		Join: func() any { return joinSessions(&s.sessions, &s.landings) },
-		Deal: func(read any) { dealSessions(read, &s.sessions, &s.landings) }}
+		Join: func() any { return joinSessions(&s.sessions, &s.landings, &s.keptThreads) },
+		Deal: func(read any) { dealSessions(read, &s.sessions, &s.landings, &s.keptThreads) }}
 	return []projection.Projection{
 		{Holds: &s.current, Takes: map[string]projection.Plan{
 			log.ActionOpened:     s.planOpened,
@@ -28,7 +28,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionRemoved: s.answers.planRemoved,
 		}},
 		{In: sessionsFile, Takes: map[string]projection.Plan{
-			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
+			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.sessions.planLogStarted,
 			logline.ActionClaimed: s.planClaimed,
 			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.sessions.planSent, logline.ActionWithdrawn: s.sessions.planWithdrawn,
 			logline.ActionRemoved: s.sessions.planRemoved, logline.ActionSessionLeft: s.planSessionLeft,
@@ -41,10 +41,15 @@ func (s *State) subscribe() []projection.Projection {
 		{In: sessionsFile, Takes: map[string]projection.Plan{
 			logline.ActionPosted: s.landings.planPosted, logline.ActionSessionState: s.landings.planSessionState,
 			logline.ActionStarted: s.landings.planStarted, logline.ActionClosed: s.landings.planClosed, logline.ActionEnded: s.landings.planEnded,
-			logline.ActionRemoved: s.landings.planRemoved, logline.ActionSessionLeft: s.planLeft,
+			logline.ActionRemoved: s.landings.planRemoved, logline.ActionSessionLeft: s.landings.planLeft,
 			logline.ActionLandRequested: s.planLand, logline.ActionLandTyped: s.planLand, logline.ActionLandFailed: s.planLand, logline.ActionLandCalledOff: s.planLand,
 			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
 			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,
+		}},
+		{In: sessionsFile, Takes: map[string]projection.Plan{
+			log.ActionStarted:    s.keptThreads.planLogStarted,
+			logline.ActionPosted: s.keptThreads.planPosted, logline.ActionSent: s.keptThreads.planSent, logline.ActionWithdrawn: s.keptThreads.planWithdrawn,
+			logline.ActionRemoved: s.keptThreads.planRemoved, logline.ActionSessionLeft: s.keptThreads.planLeft,
 		}},
 		s.Work.Projection(),
 		s.Notification.Projection(),

@@ -9,12 +9,6 @@ import (
 	"docket/internal/logline"
 )
 
-// UnitLeft is the data of a unit.left line.
-type UnitLeft struct {
-	Project string `json:"project"`
-	Unit    string `json:"unit"`
-}
-
 // Outside is what Leaving needs to know that the log does not hold. No func of
 // it may be nil.
 type Outside struct {
@@ -53,7 +47,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	for _, project := range slices.Sorted(maps.Keys(s.units.Statuses)) {
 		for _, unit := range slices.Sorted(maps.Keys(s.units.Statuses[project])) {
 			if !o.Found(project, unit) {
-				lines = append(lines, log.Entry{Action: logline.ActionUnitLeft, Data: UnitLeft{Project: project, Unit: unit}})
+				lines = append(lines, log.Entry{Action: logline.ActionUnitLeft, Data: logline.UnitLeft{Project: project, Unit: unit}})
 			}
 		}
 	}

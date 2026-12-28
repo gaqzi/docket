@@ -98,13 +98,10 @@ above, under `## Packages`.
 - `log` will also tell those who asked of each line, and tell all of it
   again. Today `board` does the first, in publish.go, and `server` the
   second, in replay.go.
-- `logline` names the kinds but does not yet hold what a line of one
-  holds. That is still in `board`: much of it in board.go, leaving.go
-  and sessions.go, which each hold lines about more than one thing, and
-  the rest in the files of what the lines are about. The exceptions are
-  `file.opened`, in files.go in `server`, and `status`, in changed.go in
-  `work`. The kinds a log file starts with, and what `log.started`
-  holds, stay in `log`, in started.go.
+- `logline` holds what each line holds, but for `file.opened`, whose
+  data is in files.go in `server`, and `status`, whose data is in
+  changed.go in `work`. The kinds a log file starts with, and what
+  `log.started` holds, stay in `log`, in started.go.
 - `work` keeps the units. It takes in the rest about units: from
   `board`, `units` in projections.go and the units in leaving.go; from
   `server`, the complaints about records in server.go.

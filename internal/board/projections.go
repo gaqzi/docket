@@ -324,7 +324,7 @@ type units struct {
 }
 
 func (u *units) planStatus(l log.Line) (func(), error) {
-	var d UnitLeft
+	var d logline.UnitLeft
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (u *units) planStatus(l log.Line) (func(), error) {
 }
 
 func (u *units) planLeft(l log.Line) (func(), error) {
-	var d UnitLeft
+	var d logline.UnitLeft
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

@@ -1,5 +1,8 @@
 // Package logline is every kind of line there is, but the two a log file
-// starts with, which are in log.
+// starts with, which are in log. What belongs here is each kind, what a line of
+// it holds, and how its data and format are read; the data of a status line
+// stays in work, and that of a file.opened line in server. A rule about a line
+// belongs to the package of the thing the line is about.
 package logline
 
 import (

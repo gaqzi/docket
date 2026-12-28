@@ -319,3 +319,6 @@ export const spinnerIn = (area: Locator) => area.locator(".spinner");
 
 // What you press and type in on a thread: its options, park, field and Use.
 export const controls = (thread: Locator) => thread.locator(".options button, .actions button, .actions textarea");
+
+// The option a thread suggests, and why in one line.
+export const suggestionOf = (thread: Locator) => thread.locator('[data-part="suggestion"]');

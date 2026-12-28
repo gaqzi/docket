@@ -224,3 +224,38 @@ export const openedBead = (page: Page) => page.locator('[data-piece="bead-panel"
 // The title of a bead you have opened, and the bead only while it is shown.
 export const beadTitle = (bead: Locator) => bead.locator('[data-part="title"]');
 export const whileShown = (bead: Locator) => bead.and(bead.page().locator('[data-state="shown"]'));
+
+// A bead's id where a text names it, which you press or point at.
+export const beadLinkIn = (within: Page | Locator, id: string) =>
+  within.locator('a[data-part="bead-link"]', { hasText: new RegExp(`^${id}$`) });
+
+// Moves every bead's id that far to the right of where its text would put it.
+export const indentBeadLinks = (page: Page, by: string) =>
+  page.addStyleTag({ content: `a[data-part="bead-link"] { margin-left: ${by}; }` });
+
+// The id, status and fields of a bead you have opened.
+export const beadId = (bead: Locator) => bead.locator('[data-part="id"]');
+export const beadStatus = (bead: Locator) => bead.locator('[data-part="status"]');
+export const beadDescription = (bead: Locator) => bead.locator('[data-part="description"]');
+export const beadDesign = (bead: Locator) => bead.locator('[data-part="design"]');
+export const beadAcceptance = (bead: Locator) => bead.locator('[data-part="acceptance-criteria"]');
+export const beadNotes = (bead: Locator) => bead.locator('[data-part="notes"]');
+
+// What shows by a bead's id while you point at it.
+export const pointedTitle = (page: Page) => page.locator('[data-piece="bead-title"]');
+
+// An opened bead or a pointed title, only while it reads why there is no bead,
+// and a pointed title only while it reads the title.
+export const whileFailed = (shown: Locator) => shown.and(shown.page().locator('[data-state="error"]'));
+export const whileTitled = (shown: Locator) => shown.and(shown.page().locator('[data-state="title"]'));
+
+// Whether the point of the window has something on it that you can press or
+// read, rather than the page's empty ground.
+export const somethingAt = (page: Page, point: { x: number; y: number }) =>
+  page.evaluate(
+    ({ x, y }) =>
+      document
+        .elementFromPoint(x, y)!
+        .closest("a, button, textarea, [data-piece]:not([data-piece='lanes'], [data-piece='board'])") !== null,
+    point,
+  );

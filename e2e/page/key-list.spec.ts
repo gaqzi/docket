@@ -9,7 +9,7 @@
 // KeyHintsTest.elm; its rows in web/tests/Kit/KeysTest.elm and
 // web/tests/Page/KeyListTest.elm. ? typed in a field is a step in
 // e2e/threads/move.spec.ts; the hint hidden on a touch screen is in
-// e2e/kit/keycaps-by-device.spec.ts. The step at 560 px high proves that the list's
+// e2e/kit/keycaps.spec.ts. The step at 560 px high proves that the list's
 // last row can be scrolled clear of the sync line. The step on the Close
 // button's look proves that the style of a started session's "Close tab", which
 // marks its button the same way, stays off a panel's Close button.

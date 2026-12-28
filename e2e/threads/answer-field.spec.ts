@@ -6,8 +6,8 @@ import { test, expect, APIRequestContext, Page, Locator, Browser } from "@playwr
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildBoardF } from "../board-f";
 import { Server, startServer } from "../helpers/docket";
+import { fillDocket } from "../helpers/full-docket";
 import { box, fontSize, openAtWidth, openOnPhone, sidewaysBy } from "../helpers/screen";
 import { session } from "../helpers/session";
 import {
@@ -26,7 +26,7 @@ test.afterEach(() => {
 const port = (page: Page) => thread(page, "Which port?");
 const portField = (page: Page) => fields(port(page));
 
-// The question of a thread shown on the full docket, one of buildBoardF's asks.
+// The question of a thread shown on the full docket, one of fillDocket's asks.
 const fullDocketQuestion = "Which port for service 0-25?";
 
 type Box = { width: number; height: number; scrollHeight: number; clientHeight: number; lineHeight: number };
@@ -146,7 +146,7 @@ test("the field widens as you type, almost as fast on a full docket", { tag: "@l
     servers.push(full);
 
     await test.step("you type on a full docket, and a key shows almost as fast as on a small one", async () => {
-      await buildBoardF(request, full.url, project);
+      await fillDocket(request, full.url, project);
       const second = await request.post(`${server.url}/api/asks`, {
         data: {
           session: "s1",

@@ -1,9 +1,9 @@
-// Board F, the full board of the owner's size that e2e/threads/answer-field.spec.ts
+// A full docket of the owner's size, which e2e/threads/answer-field.spec.ts
 // times and e2e/state/snapshot.spec.ts restarts under.
 
 import { expect, APIRequestContext } from "@playwright/test";
 
-// Board F, built through the API: 14 sessions of 26 cards each, 364 cards.
+// Fills a docket through the API: 14 sessions of 26 cards each, 364 cards.
 // Every session sends 13 answered cards and withdraws 12; sessions 0 to 11
 // keep one card open, so 352 cards are sent or withdrawn and 12 are shown
 // (sessions 12 and 13 withdraw their 26th card too). Each shown card carries
@@ -15,7 +15,7 @@ import { expect, APIRequestContext } from "@playwright/test";
 const linkRich = (n: number) => "see dk-5lb.65 and web/src/Main.elm:12, then dk-5lb.71 in e2e/server.ts:40. ".repeat(40).slice(0, n);
 const perSession = 26;
 
-export async function buildBoardF(request: APIRequestContext, base: string, project: string): Promise<string> {
+export async function fillDocket(request: APIRequestContext, base: string, project: string): Promise<string> {
   const call = async (path: string, data: unknown) => {
     const r = await request.post(`${base}${path}`, { headers: { "Docket-Page": "builder" }, data });
     expect(r.status(), `POST ${path} should succeed`).toBe(200);

@@ -12,7 +12,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | server |
 | dk-gzc | Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser | ui |
 | dk-sp8 | The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing | docket |
-| dk-2q5 | Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report | docket |
+| dk-2q5 | Tests and measurements of docket use generated threads (`e2e/helpers/full-docket.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report | docket |
 | dk-61o | Text a session reads on every call holds only what changes its next move | session-mod |
 | dk-96j | Every action is logged as an append-only JSON line tagged with its session, in a new file each day | docket |
 | dk-8g7 | Docket ends every bd run it started when it stops | server |
@@ -176,7 +176,7 @@ On the path between the page and the server, a lost, slow or repeated request ne
 
 Decided by the owner on 2026-12-22 (docket card c544: "record as is").
 
-### dk-2q5: Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report
+### dk-2q5: Tests and measurements of docket use generated threads (`e2e/helpers/full-docket.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report
 
 Areas: docket
 
@@ -186,7 +186,7 @@ The log holds the owner's private asks. A worker sent to measure typing lag ran 
 
 \## Decision
 
-A test or measurement that needs a board generates its cards; `e2e/board-f.ts` builds one of 364. Nobody copies or serves the owner's log or sessions folder for it. Reproducing a filed report is the one exception: dk-ep5 replays the main log up to the report's line.
+A test or measurement that needs a full docket generates its threads; `e2e/helpers/full-docket.ts` makes one of 364. Nobody copies or serves the owner's log or sessions folder for it. Reproducing a filed report is the one exception: dk-ep5 replays the main log up to the report's line.
 
 \## Rationale
 

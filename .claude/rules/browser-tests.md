@@ -20,4 +20,4 @@ paths: [e2e/**]
   your changes, priorities, starts, reports, the service worker. For any
   other act the Elm and Go tests show it (dk-sp8). A second button for
   the same act is tested in Elm.
-- A full docket is generated: `e2e/board-f.ts` (dk-2q5).
+- A full docket is generated: `e2e/helpers/full-docket.ts` (dk-2q5).

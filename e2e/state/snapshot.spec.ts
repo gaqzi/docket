@@ -27,8 +27,8 @@ import { test, expect, APIRequestContext, Browser, Page } from "@playwright/test
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildBoardF } from "../board-f";
 import { restartServer, Server, startServer } from "../helpers/docket";
+import { fillDocket } from "../helpers/full-docket";
 import { clockStart, drawn, loadedAt, notYet } from "../helpers/screen";
 import { session } from "../helpers/session";
 
@@ -223,7 +223,7 @@ test("the page's poll shows a new ask under its session without a reload", async
 async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestContext) {
   const full = await startServer();
   servers.push(full);
-  const shown = await buildBoardF(request, full.url, "/work/shop");
+  const shown = await fillDocket(request, full.url, "/work/shop");
   // The line the restarted server's log will not hold.
   await session(full.url, "f13", "/work/shop").asks([{ question: "Which disk?", options: ["a", "b"] }]);
 

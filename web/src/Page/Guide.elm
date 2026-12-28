@@ -21,6 +21,7 @@ import Page.TopBar as TopBar
 import Reports.Reporter as Reporter
 import Sessions.LastMessages as LastMessages
 import Sessions.Removing as Removing
+import Sessions.Rename as Rename
 import Sessions.StartForm as StartForm
 import State.Snapshot as Snapshot
 import State.Snapshot.Bead exposing (Bead)
@@ -130,7 +131,7 @@ view noop =
         , h3 [] [ text "Started stack" ]
         , div [ class "samples" ] (startedSamples noop)
         , h3 [] [ text "Work" ]
-        , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
+        , div [ class "samples" ] (captioned "tree" (flowing (sampleWorkTree noop)) :: workSamples noop)
         , h3 [] [ text "Feed" ]
         , div [ class "samples-wide" ]
             [ captioned "feed" (sampleFeed noop)
@@ -869,6 +870,103 @@ sampleWorkTree noop =
             , sessions = []
             }
         ]
+
+
+{-| One session's line for each state the tree does not show, and what the
+section shows with none.
+-}
+workSamples : msg -> List (Html msg)
+workSamples noop =
+    let
+        base : WorkSection.WorkSessionConfig msg
+        base =
+            { label = "Fix fonts"
+            , status = "idle"
+            , marked = False
+            , about = []
+            , withoutDocket = False
+            , waiting = 0
+            , units = []
+            , onMessage = Just noop
+            , messages = []
+            , box = Nothing
+            , note = Nothing
+            }
+
+        naming : Rename.Naming msg
+        naming =
+            { name = base.label, onRename = Just noop, box = Nothing, unsent = False, refused = Nothing }
+
+        line : WorkSection.WorkSessionConfig msg -> Html msg
+        line =
+            WorkSection.renamableWorkSession [] naming
+
+        under : List ( String, Html msg ) -> Html msg
+        under about =
+            line { base | about = about }
+
+        lastMessages : Bool -> Html msg
+        lastMessages open =
+            line
+                { base
+                    | status = "idle since 10:42"
+                    , marked = True
+                    , about = [ ( "messages", sampleLastMessages noop open ) ]
+                }
+    in
+    [ captioned "name not sent yet"
+        (WorkSection.renamableWorkSession [] { naming | unsent = True } base)
+    , captioned "name too long"
+        (WorkSection.renamableWorkSession []
+            { naming | box = Just { text = String.repeat 101 "x", onType = \_ -> noop, onSave = noop, onCancel = noop, shift = Nothing } }
+            base
+        )
+    , captioned "stuck"
+        (WorkSection.flaggedWorkSession [] "stuck: idle since 10:42 after a nudge" naming { base | status = "busy" })
+    , captioned "last messages, folded" (lastMessages False)
+    , captioned "last messages, open" (lastMessages True)
+    , captioned "close not sent yet"
+        (under (Removing.viewClose { onClose = Nothing, unsent = True, refused = Nothing }))
+    , captioned "close refused"
+        (under (Removing.viewClose { onClose = Just noop, unsent = False, refused = Just "docket is stopping" }))
+    , captioned "removed line"
+        (WorkSection.renamableWorkSession []
+            { naming | onRename = Nothing }
+            { base | onMessage = Nothing, about = [ ( "removed", Removing.removedLine { name = base.label, unsent = False, refused = Nothing } ) ] }
+        )
+    , captioned "remove asked in Work"
+        (under [ ( "remove", Removing.viewRemove base.label { asking = True, onRemove = noop, onYes = noop, onNo = noop } ) ])
+    , captioned "dismiss refused"
+        (WorkSection.renamableWorkSession []
+            { naming | onRename = Nothing }
+            { base
+                | status = ""
+                , onMessage = Nothing
+                , messages =
+                    [ WorkSection.sessionMessage
+                        { text = "Continue with the tests"
+                        , state = Just "not picked up, the session has ended"
+                        , unsent = False
+                        , refused = Just "docket is stopping"
+                        , onDismiss = Just noop
+                        }
+                    ]
+            }
+        )
+    , captioned "no agents" WorkSection.noAgents
+    ]
+
+
+sampleLastMessages : msg -> Bool -> Html msg
+sampleLastMessages noop open =
+    LastMessages.workIdle (sampleLinks noop)
+        { lastPrompt = Just "Make the headings smaller\nAnd the footer links too."
+        , promptOpen = open
+        , onTogglePrompt = \_ -> noop
+        , response = [ Paragraph [ Text "The headings are 20 px now." ], Paragraph [ Text "The footer links are next." ] ]
+        , responseOpen = open
+        , onToggleResponse = \_ -> noop
+        }
 
 
 {-| What stands under an idle session's line, with both its messages.

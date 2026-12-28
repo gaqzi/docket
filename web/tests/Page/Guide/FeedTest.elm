@@ -1,4 +1,4 @@
-module Page.Guide.FeedTest exposing (suite)
+module Page.Guide.FeedTest exposing (captions, suite)
 
 import Expect
 import Html.Attributes
@@ -8,6 +8,15 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+
+
+{-| The section's samples, in the order the guide draws them.
+-}
+captions : List String
+captions =
+    [ "feed"
+    , "feed, nothing to read"
+    ]
 
 
 suite : Test

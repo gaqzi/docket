@@ -5,14 +5,18 @@ import Page.Guide.BarTest as Bar
 import Page.Guide.BeadPanelTest as BeadPanel
 import Page.Guide.BoardTest as Board
 import Page.Guide.CardTest as Card
+import Page.Guide.ConnectionLineTest as ConnectionLine
+import Page.Guide.FeedTest as Feed
 import Page.Guide.KeysTest as Keys
 import Page.Guide.MastheadTest as Masthead
+import Page.Guide.RenderedTextTest as RenderedText
 import Page.Guide.ReporterTest as Reporter
 import Page.Guide.Samples exposing (sample, sampleNamed, shown)
 import Page.Guide.SendTest as Send
 import Page.Guide.StackTest as Stack
 import Page.Guide.StartFormTest as StartForm
 import Page.Guide.StartedStackTest as StartedStack
+import Page.Guide.WorkTest as Work
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, exactText, tag)
@@ -40,6 +44,10 @@ suite =
                                     , Keys.captions
                                     , BeadPanel.captions
                                     , StartedStack.captions
+                                    , Work.captions
+                                    , Feed.captions
+                                    , RenderedText.captions
+                                    , ConnectionLine.captions
                                     ]
                                 )
                         )

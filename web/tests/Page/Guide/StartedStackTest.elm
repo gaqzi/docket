@@ -2,7 +2,7 @@ module Page.Guide.StartedStackTest exposing (captions, suite)
 
 import Expect
 import Html.Attributes
-import Page.Guide.Samples exposing (byCaption, linesRead, shown)
+import Page.Guide.Samples exposing (answerButton, byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -153,10 +153,3 @@ suite =
 sendButton : Query.Single msg -> Query.Single msg
 sendButton =
     Query.find [ dataPiece "send" ] >> Query.find [ tag "button" ]
-
-
-{-| Yes, then No, under the question about removing a session.
--}
-answerButton : Int -> Query.Single msg -> Query.Single msg
-answerButton index =
-    Query.find [ dataPart "remove-question" ] >> Query.findAll [ tag "button" ] >> Query.index index

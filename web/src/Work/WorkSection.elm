@@ -6,11 +6,13 @@ module Work.WorkSection exposing
     , WorkSessionConfig
     , decoder
     , encode
+    , flaggedWorkSession
     , followBoard
     , identifiedWorkSession
     , initial
     , messageBox
     , messageBoxOf
+    , noAgents
     , renamableWorkSession
     , reportStep
     , sessionMessage

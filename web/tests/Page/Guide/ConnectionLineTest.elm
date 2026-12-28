@@ -1,4 +1,4 @@
-module Page.Guide.ConnectionLineTest exposing (suite)
+module Page.Guide.ConnectionLineTest exposing (captions, suite)
 
 import Expect
 import Page.Guide.Samples exposing (sample, shown)
@@ -6,6 +6,14 @@ import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, exactText, tag)
 import TestQuery exposing (dataPiece)
+
+
+{-| The section's samples, in the order the guide draws them.
+-}
+captions : List String
+captions =
+    [ "no connection"
+    ]
 
 
 suite : Test

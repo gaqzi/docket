@@ -1,4 +1,4 @@
-module Page.Guide.RenderedTextTest exposing (suite)
+module Page.Guide.RenderedTextTest exposing (captions, suite)
 
 import Expect
 import Html.Attributes
@@ -7,6 +7,14 @@ import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, tag, text)
 import TestQuery exposing (dataPart)
+
+
+{-| The section's samples, in the order the guide draws them.
+-}
+captions : List String
+captions =
+    [ "markdown"
+    ]
 
 
 suite : Test

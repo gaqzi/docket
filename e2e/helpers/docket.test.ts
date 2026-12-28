@@ -5,9 +5,8 @@
 // in a before hook: a record written after the start is on the first board,
 // and two servers started at once get different addresses and both answer.
 // The address line's format, the -listen flag and the localhost and tailnet
-// defaults are go tests (internal/listen's TestAddresses, cmd/docket's
-// run_test.go); every browser test reaches a server started with
-// -listen 127.0.0.1.
+// defaults are in the Go tests of server; every browser test reaches a server
+// started with -listen 127.0.0.1.
 // The retries of a restart and of a listener's re-listen, each up to 10 tries,
 // run against a stand-in docket and against a port the system gave to another
 // listener of the test.

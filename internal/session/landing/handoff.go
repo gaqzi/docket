@@ -51,7 +51,7 @@ func (s Steps) Follow(ctx context.Context, l InProgress) error {
 	case complete:
 		return s.takeHandOff(ctx, l, handOff)
 	case s.reminderDue(l):
-		return s.AskAgain(ctx, l)
+		return s.askAgain(ctx, l)
 	}
 	return nil
 }

@@ -35,13 +35,6 @@ func (s *server) held() landing.Held {
 	}
 }
 
-// holdBack is session.Sessions.OffLimitsInLanding. It takes mu.
-func (s *server) holdBack(session string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.board.Session.OffLimitsInLanding(session)
-}
-
 // postLand types "land the plane" into the tab of the session. A refusal and a
 // rex failure are answered 409.
 func (s *server) postLand(w http.ResponseWriter, r *http.Request) {

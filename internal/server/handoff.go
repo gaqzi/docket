@@ -15,7 +15,6 @@ import (
 	"docket/internal/logline"
 	"docket/internal/request"
 	"docket/internal/rex"
-	"docket/internal/session"
 	"docket/internal/session/landing"
 )
 
@@ -131,71 +130,6 @@ func (s *server) mayHaveUnloggedTab(l landing.InProgress) bool {
 // openStep is the step of opening the successor's tab.
 func openStep(l landing.InProgress) landStep {
 	return landStep{session: l.Session, land: l.Seq, step: "open"}
-}
-
-// askAgain asks the session's tab for the hand-off, once, and records how that
-// went. It does nothing while the session waits, or when docket was turned off in
-// the session since it last asked to land, except to record a paste whose Enter
-// that held back.
-func (s *server) askAgain(ctx context.Context, l landing.InProgress) error {
-	step := landStep{session: l.Session, land: l.Seq, step: "ask"}
-	if s.tried[step] || s.holdBack(l.Session) != nil {
-		return nil
-	}
-	ctx, cancel := s.rex.Limited(ctx, "a request for the hand-off")
-	defer cancel()
-	if err := s.refuseStep(); err != nil {
-		return err
-	}
-	err := s.typeRequest(ctx, l, step)
-	if errors.Is(err, session.ErrWaiting) {
-		return s.recordHeldPaste(l, step)
-	}
-	if s.steps.LandStoppedSince(l.Session, l.Seq) {
-		return nil
-	}
-	s.tried[step] = true
-	if err != nil {
-		errout.Printf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rex.Text(err))
-		return s.recordSessionStep(l.Session, logline.ActionHandOffAskFailed,
-			logline.AskFailed{Error: rex.CouldNot("ask for the hand-off: " + rex.Reason(err))})
-	}
-	return s.recordSessionStep(l.Session, logline.ActionHandOffAskedAgain, struct{}{})
-}
-
-// recordHeldPaste records the block the request of the step was pasted into, if
-// it was and the landing was not stopped, so that a restarted docket presses
-// Enter alone. It takes mu. The caller holds pollMu, and is between rex.Limited
-// and the call of its func.
-func (s *server) recordHeldPaste(l landing.InProgress, step landStep) error {
-	block, held := s.heldEnter[step]
-	if !held {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
-		return nil
-	}
-	_, err := s.recordStep(l.Session, logline.ActionHandOffPasted, logline.HandOffPasted{Block: block})
-	return err
-}
-
-// typeRequest types the request for the hand-off into the session's tab. A
-// request already pasted, whose Enter was held back, gets Enter alone.
-func (s *server) typeRequest(ctx context.Context, l landing.InProgress, step landStep) error {
-	if block := cmp.Or(s.heldEnter[step], l.Pasted); block != "" {
-		return s.rex.PressEnter(ctx, block)
-	}
-	block, err := s.rex.FocusedBlock(ctx, l.Started.Window)
-	if err != nil {
-		return err
-	}
-	pasted, err := s.steps.TypeIntoSession(ctx, l.Session, l.Seq, block, landing.HandOffRequest(s.logDir, l.Session))
-	if pasted && errors.Is(err, session.ErrWaiting) {
-		s.heldEnter[step] = block
-	}
-	return err
 }
 
 // restart opens the successor's tab, unless it is open, and then replaces the

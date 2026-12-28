@@ -283,15 +283,12 @@ type server struct {
 	// started is the mark of when New was called.
 	started clock.Mark
 
-	// pollMu lets one poll run at a time and guards tried and heldEnter; it is
+	// pollMu lets one poll run at a time and guards tried and what steps remembers; it is
 	// taken before startMu.
 	pollMu sync.Mutex
-	// tried holds each step of a land that rex was asked to take, so that none
-	// is taken twice when its line cannot be logged.
+	// tried holds each open, close and self-close of a land that rex was asked
+	// for, so that none is taken twice when its line cannot be logged.
 	tried map[landStep]bool
-	// heldEnter holds, by the step, the block a request was pasted into with its
-	// Enter held back. It covers a handoff.pasted line that could not be logged.
-	heldEnter map[landStep]string
 
 	// passes times the scheduler's passes, nil for one every passInterval.
 	passes <-chan time.Time
@@ -418,7 +415,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		started:      clk.Start(),
 		landings:     map[string]bool{},
 		tried:        map[landStep]bool{},
-		heldEnter:    map[landStep]string{},
 		docket:       newDocketUse(),
 		passes:       set.passes,
 		kick:         make(chan struct{}, 1),
@@ -431,7 +427,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	s.steps = landing.Steps{Typist: s.rex, Look: s.look, LogDir: s.logDir, RefuseStep: s.refuseStep, RemoveHandOff: removeHandOff,
 		ReadHandOff: func(session string) (string, error) { return readHandOff(landing.HandOffPath(s.logDir, session)) },
 		Stderr:      s.stderr, Now: s.clock.Now, SinceStart: func() time.Duration { return s.clock.Since(s.started) },
-		MayHaveUnloggedTab: s.mayHaveUnloggedTab, Restart: s.restart, AskAgain: s.askAgain}
+		MayHaveUnloggedTab: s.mayHaveUnloggedTab, Restart: s.restart, Memory: &landing.Memory{},
+		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,
 		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr}
 	s.unitsScanned.Store(set.sessionsDir == "")

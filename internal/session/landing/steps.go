@@ -42,6 +42,8 @@ type Typist interface {
 	// line is pasted nothing is typed, and after it Enter is not pressed. pasted
 	// says that the line was pasted before that.
 	TypeUnlessHeld(ctx context.Context, block, line string, mayType func() error) (pasted bool, err error)
+	// PressEnter presses Enter in the block.
+	PressEnter(ctx context.Context, block string) error
 }
 
 // Held is what docket holds, for as long as one look lasts. Nothing of a Held is
@@ -61,7 +63,8 @@ type Held struct {
 type Look func(f func(Held) error) error
 
 // Steps takes the steps of a landing. It is made once, with each field set. No
-// step calls Rex in a look.
+// step calls Rex in a look. What Memory holds is guarded by the poll's lock, which
+// the server holds round every call of Follow.
 type Steps struct {
 	Typist Typist
 	Look   Look
@@ -85,8 +88,15 @@ type Steps struct {
 	// Restart opens the successor's tab, unless it is open, and then replaces
 	// the session with it.
 	Restart func(ctx context.Context, l InProgress) error
-	// AskAgain asks the session's tab for its missing hand-off.
-	AskAgain func(ctx context.Context, l InProgress) error
+	// Memory is what was tried and pasted of each request for a hand-off.
+	Memory *Memory
+	// Limited gives the context of a step with Rex, named by use, its time
+	// limit. The returned func ends it.
+	Limited func(ctx context.Context, use string) (context.Context, context.CancelFunc)
+	// RexText is an error of Rex as docket shows it, RexReason why Rex failed,
+	// and CouldNot says that Rex could not do what.
+	RexText, RexReason func(error) string
+	CouldNot           func(what string) string
 }
 
 // Land types the land message into the window, for a land of the session begun at
@@ -106,29 +116,34 @@ func (s Steps) Land(ctx context.Context, id, window string, since int) (typed bo
 	}
 	err = s.RemoveHandOff(HandOffPath(s.LogDir, id))
 	if err == nil {
-		_, err = s.TypeIntoSession(ctx, id, since, block, LandMessage(s.LogDir, id))
+		_, err = s.typeIntoSession(ctx, id, since, block, LandMessage(s.LogDir, id))
 	}
 	if err != nil {
-		if logErr := s.recordBegun(id, logline.ActionLandFailed); logErr != nil {
+		if logErr := s.recordBegun(id, logline.ActionLandFailed, struct{}{}); logErr != nil {
 			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", logline.ActionLandFailed, id, logErr))
 		}
 		return false, &FailureError{Text: cannotTypeText, Cause: err}
 	}
-	return true, s.recordBegun(id, logline.ActionLandTyped)
+	return true, s.recordBegun(id, logline.ActionLandTyped, struct{}{})
 }
 
-// TypeIntoSession types line into the session's block, for a step begun at seq
+// typeIntoSession types line into the session's block, for a step begun at seq
 // since. It fails with errStopped when the landing was stopped after that, and as
 // session.Sessions.OffLimitsInLanding does, in either case without pressing
 // Enter; pasted says that the line was pasted before that. It takes a look for
 // each of the two.
-func (s Steps) TypeIntoSession(ctx context.Context, id string, since int, block, line string) (pasted bool, err error) {
+func (s Steps) typeIntoSession(ctx context.Context, id string, since int, block, line string) (pasted bool, err error) {
 	return s.Typist.TypeUnlessHeld(ctx, block, line, func() error {
 		if err := s.checkStopped(id, since); err != nil {
 			return err
 		}
-		return s.Look(func(held Held) error { return held.Sessions.OffLimitsInLanding(id) })
+		return s.offLimits(id)
 	})
+}
+
+// offLimits is session.Sessions.OffLimitsInLanding. It takes a look.
+func (s Steps) offLimits(id string) error {
+	return s.Look(func(held Held) error { return held.Sessions.OffLimitsInLanding(id) })
 }
 
 // LandStoppedSince is Landings.LandStoppedSince, by which a step under way,
@@ -169,6 +184,6 @@ func (s Steps) recordLandRequest(id string, since int) error {
 }
 
 // recordBegun records a line of the session, of a step that has begun.
-func (s Steps) recordBegun(id, kind string) error {
-	return s.Look(func(held Held) error { return held.RecordBegun(id, kind, struct{}{}) })
+func (s Steps) recordBegun(id, kind string, data any) error {
+	return s.Look(func(held Held) error { return held.RecordBegun(id, kind, data) })
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,6 +33,8 @@ type madeUp struct {
 	whileLooking, afterPaste func()
 	// writeErr fails each line that is to be written.
 	writeErr error
+	// memory is that of every steps of this madeUp, until docket is started again.
+	memory *landing.Memory
 	// stopping is why docket begins no step any more, nil while it runs.
 	stopping error
 }
@@ -39,7 +42,7 @@ type madeUp struct {
 func newMadeUp(t *testing.T) *madeUp {
 	t.Helper()
 	s := newStateAsking(func(string) string { return "" })
-	m := &madeUp{t: t, state: s, data: map[string]string{}, whileLooking: func() {}, afterPaste: func() {}}
+	m := &madeUp{t: t, state: s, data: map[string]string{}, memory: &landing.Memory{}, whileLooking: func() {}, afterPaste: func() {}}
 	for _, l := range numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")) {
 		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
@@ -61,9 +64,11 @@ func (m *madeUp) steps() landing.Steps {
 			m.did = append(m.did, "restarted")
 			return nil
 		},
-		AskAgain: func(context.Context, landing.InProgress) error {
-			m.did = append(m.did, "asked again")
-			return nil
+		Now:        func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		SinceStart: func() time.Duration { return time.Minute },
+		Memory:     m.memory,
+		Limited: func(ctx context.Context, _ string) (context.Context, context.CancelFunc) {
+			return ctx, func() {}
 		},
 	}
 }
@@ -83,6 +88,12 @@ func (m *madeUp) landTyped() landing.InProgress {
 			m.t.Errorf("expected line %d to apply: %v", l.Seq, err)
 		}
 	}
+	return m.listed()
+}
+
+// listed is the landing of s1 as a poll now lists it.
+func (m *madeUp) listed() landing.InProgress {
+	m.t.Helper()
 	open := m.state.Open()
 	if !assert.Len(m.t, open, 1, "expected s1 to be landing") {
 		return landing.InProgress{}
@@ -121,6 +132,11 @@ func (m *madeUp) happens(id, kind string, data any, expected string) {
 func (m *madeUp) FocusedBlock(context.Context, string) (string, error) {
 	m.whileLooking()
 	return "block:b1", nil
+}
+
+func (m *madeUp) PressEnter(_ context.Context, block string) error {
+	m.did = append(m.did, "pressed Enter in "+block)
+	return nil
 }
 
 // TypeUnlessHeld asks mayType before the paste and again before Enter, as

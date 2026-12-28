@@ -2,7 +2,16 @@
 # The stand-in rex of the server tests that use startRex, of the docket that
 # cmd/docket's tests and the e2e helpers start, and of the e2e specs. Tests run
 # it through a symlink in a directory of their own, which is where it reads and
-# writes.
+# writes. What docket uses of rex it answers as the real rex does, which the
+# tests in internal/rex hold both to; the switch files are its own.
+#
+# It has one session, docket, unless a "no-session" file says there is none,
+# which "new docket" removes. The session's own window, window:other, is only
+# listed: closing it, listing its blocks or typing into it answers not found.
+# Each window opened is window:wN for the Nth, listed until it is closed or its
+# tab's command ends. The tab of a command that failed at once stays. A tab's
+# command runs only when it is sh; with any other the tab is listed and runs
+# nothing.
 d="${0%/*}"
 { printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"
 if [ -f "$d/hang" ]; then echo $$ >> "$d/pids"; exec sleep 30; fi
@@ -11,6 +20,105 @@ fail() {
     cat "$d/fail-$1" >&2
     if [ -f "$d/$1-status" ]; then exit "$(cat "$d/$1-status")"; fi
     exit 1
+  fi
+}
+# json sets $escaped to $1 as it is written inside a JSON string.
+json() {
+  left="$1" escaped=""
+  while :; do
+    case "$left" in *[\"\\]*) ;; *) break ;; esac
+    plain="${left%%[\"\\]*}"
+    rest="${left#"$plain"}"
+    escaped="$escaped$plain\\${rest%"${rest#?}"}"
+    left="${rest#?}"
+  done
+  escaped="$escaped$left"
+}
+# in_session fails as rex does unless there is a session docket.
+in_session() {
+  [ -f "$d/no-session" ] || return 0
+  echo 'Error: session target "docket" not found' >&2
+  exit 3
+}
+# count_windows sets $count to how many windows have been opened.
+count_windows() {
+  count=0
+  [ -f "$d/windows" ] || return 0
+  while IFS= read -r line; do count=$((count+1)); done < "$d/windows"
+}
+# is_open succeeds when $1 is the number of an opened window that is not closed.
+is_open() {
+  case "$1" in ""|0*|*[!0-9]*) return 1 ;; esac
+  count_windows
+  [ "$1" -le "$count" ] && [ ! -f "$d/closed-$1" ]
+}
+# open_window sets $n to what follows "window:w" in the window id $1, and fails
+# as rex does unless that window is open.
+open_window() {
+  in_session
+  case "$1" in
+  window:w*) n="${1#window:w}" ;;
+  *) n="" ;;
+  esac
+  if ! is_open "$n"; then
+    printf 'Error: window target "%s" not found\n' "$1" >&2
+    exit 3
+  fi
+}
+# open_block fails as rex does unless $1 is block:bN of an open window:wN. A
+# "windows.json" replaces the windows, and then any block is taken.
+open_block() {
+  in_session
+  if [ -f "$d/windows.json" ]; then return; fi
+  case "$1" in
+  block:b*) if is_open "${1#block:b}"; then return; fi ;;
+  esac
+  printf 'Error: block target "%s" not found\n' "$1" >&2
+  exit 3
+}
+# watch runs in a process group of its own, given the stand-in's directory, the
+# number of a window and its command. When the command ends it closes the window,
+# unless the command failed before 0.5 s had passed: rex keeps the tab of a
+# command that fails at once. Rex's own limit is about 0.2 s (measured); the
+# stand-in uses 0.5 s so that a loaded machine does not make a command that fails
+# at once look like one that lasted. A tab it keeps it marks with ended-N. It
+# then kills its group, the timer with it.
+watch='d="$1" n="$2"
+shift 2
+{ sleep 0.5 && : > "$d/lasted-$n"; } &
+if "$@" || [ -f "$d/lasted-$n" ]; then : > "$d/closed-$n"; else : > "$d/ended-$n"; fi
+kill -s KILL -- "-$$"'
+# run_tab takes the number of a window and then the arguments of the "window
+# new" that opened it. It runs the words after "--" in the -c folder with each
+# --env, only when the first of them is sh. Any other command, docket's claude
+# above all, is never run: no test may start a claude session. The command reads
+# what is typed from the fifo in-N, is watched by watch, and holds
+# none of the caller's pipes.
+run_tab() (
+  n="$1" folder=.
+  shift
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+    case "$1" in
+    -c) folder="$2"; shift ;;
+    --env) export "$2"; shift ;;
+    esac
+    shift
+  done
+  [ "${2-}" = sh ] || exit 0
+  shift
+  mkfifo "$d/in-$n" || exit
+  # Opened before the command starts, so that nothing typed at once is lost.
+  exec 3<>"$d/in-$n"
+  cd "$folder" || exit
+  setsid /bin/sh -c "$watch" sh "$d" "$n" "$@" <&3 3>&- >/dev/null 2>&1 &
+  echo "$!" > "$d/pid-$n"
+)
+# type_in writes $2 to the command of the block $1, if it runs one.
+type_in() {
+  n="${1#block:b}"
+  if [ -p "$d/in-$n" ]; then
+    # Opened to read too, which does not wait for a command that has ended.
+    printf '%s' "$2" 1<>"$d/in-$n"
   fi
 }
 # A child in the script's process group, which holds none of the pipes.
@@ -24,10 +132,12 @@ case "$1 $2" in
   while [ -f "$d/hold-ls" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
   fail ls
   if [ -f "$d/ls.json" ]; then cat "$d/ls.json"; exit 0; fi
+  if [ -f "$d/no-session" ]; then echo '{"sessions":[]}'; exit 0; fi
   echo '{"sessions":[{"session_id":"session:01a2941a-4de7-7c11-a53c-b4cd6852093a","label":"docket"}]}'
   ;;
 "new docket")
   fail new
+  rm -f "$d/no-session"
   echo "session:01a2941a-4de7-7c11-a53c-b4cd6852093a"
   ;;
 "window new")
@@ -38,41 +148,55 @@ case "$1 $2" in
   if [ -f "$d/refuse-window" ]; then
     case "$*" in *"$(cat "$d/refuse-window")"*) echo "no room for the tab" >&2; exit 1 ;; esac
   fi
+  in_session
   # One line for each window opened: its label.
-  echo "$5" >> "$d/windows"
+  printf '%s\n' "$5" >> "$d/windows"
+  count_windows
+  run_tab "$count" "$@" || exit
   # The window is open, and rex fails, or says nothing of it.
   fail opened
   if [ -f "$d/no-window-id" ]; then echo '{}'; exit 0; fi
   # The window is open, and rex does not say so.
   if [ -f "$d/hang-window" ]; then exec sleep 30; fi
-  printf '{"window_id":"window:w%s"}\n' $(wc -l < "$d/windows")
+  printf '{"window_id":"window:w%s"}\n' "$count"
   ;;
 "window ls")
   i=0
   while [ -f "$d/hold-window-ls" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
   fail window-ls
   if [ -f "$d/windows.json" ]; then cat "$d/windows.json"; exit 0; fi
-  # Another window first, then each one opened: window:wN, labelled as it was
-  # opened and focused on block:bN.
-  printf '{"revision":1,"session_id":"session:1","label":"docket","active_window_id":"window:other","windows":[{"window_id":"window:other","focused_block_id":"block:other"}'
-  n=0
-  if [ -f "$d/windows" ]; then n=$(wc -l < "$d/windows"); fi
-  i=1
-  while [ "$i" -le "$n" ]; do
-    printf ',{"window_id":"window:w%s","label":"%s","layers":[{"blocks":[{"block_id":"block:unfocused"},{"block_id":"block:b%s"}]}],"focused_block_id":"block:b%s"}' "$i" "$(sed -n "${i}p" "$d/windows")" "$i" "$i"
-    i=$((i+1))
-  done
+  in_session
+  # The session's own window first, then each one opened: window:wN, labelled as
+  # it was opened and focused on block:bN.
+  printf '{"revision":1,"session_id":"session:1","label":"docket","active_window_id":"window:other","windows":['
+  printf '{"window_id":"window:other","label":"Window other","focused_block_id":"block:other"}'
+  i=0
+  if [ -f "$d/windows" ]; then
+    while IFS= read -r label; do
+      i=$((i+1))
+      if [ -f "$d/closed-$i" ]; then continue; fi
+      json "$label"
+      printf ',{"window_id":"window:w%s","label":"%s","layers":[{"blocks":[{"block_id":"block:unfocused"},{"block_id":"block:b%s"}]}],"focused_block_id":"block:b%s"}' "$i" "$escaped" "$i" "$i"
+    done < "$d/windows"
+  fi
   echo ']}'
   ;;
 "send -s")
   i=0
   while [ -f "$d/hold-send" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
   fail send
+  open_block "$5"
+  type_in "$5" "$6"
   ;;
 "send-key -s")
   i=0
   while [ -f "$d/hold-send-key" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
   fail send-key
+  open_block "$5"
+  if [ "$6" = enter ]; then
+    type_in "$5" "
+"
+  fi
   ;;
 "block ls")
   i=0
@@ -83,6 +207,7 @@ case "$1 $2" in
     exit 1
   fi
   if [ -f "$d/blocks.json" ]; then cat "$d/blocks.json"; exit 0; fi
+  open_window "$6"
   # The window holds one block.
   echo '{"blocks":[{"block_id":"block:b1","label":"shell","creator_name":"com.superlogical.terminal","flavor":"com.superlogical.terminal.shell","host_id":"host:1","placement":"placed","window_id":"window:w1"}]}'
   ;;
@@ -94,6 +219,19 @@ case "$1 $2" in
     if [ -f "$d/close-status" ]; then exit "$(cat "$d/close-status")"; fi
     exit 1
   fi
+  open_window "$5"
+  : > "$d/closed-$n"
+  # A tab whose command has ended has nothing left to kill, and the system may
+  # have given its process id to another process.
+  if [ -f "$d/pid-$n" ] && [ ! -f "$d/ended-$n" ]; then
+    read -r pid < "$d/pid-$n"
+    # The group, and the process itself in case it does not lead one yet. Either
+    # fails when the command has already ended, which the close does not. The group
+    # holds the command and what it started.
+    kill -s KILL -- "-$pid" 2>/dev/null
+    kill -s KILL "$pid" 2>/dev/null
+  fi
+  exit 0
   ;;
 *)
   echo "Error: unknown command" >&2

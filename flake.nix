@@ -42,8 +42,8 @@
           # with bjornstack's dev shell, so scripts and tests behave the same
           # on Linux and the Mac. The Elm tools and Playwright with its
           # Chromium come from npm (package-lock.json). Not here, installed
-          # system-wide: git, bd, dolt and claude (see README, Development
-          # setup).
+          # system-wide: git, bd, dolt, claude and rex (see README,
+          # Development setup).
           default = pkgs.mkShell {
             packages = [
               go

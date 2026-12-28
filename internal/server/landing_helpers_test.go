@@ -357,13 +357,21 @@ func without(values []string, drop string) []string {
 }
 
 // stopAt has docket restart the session and stop with the action its last line.
+// The old tab is still open unless the action is session.closed.
 func (e *rexEnv) stopAt(logDir, action string) {
 	e.t.Helper()
+	if action != "session.closed" {
+		// Lines that follow from the failed close are among those cut off.
+		e.standIn("fail-close", "Error: no server\n")
+	}
 	e.poll(0)
 	if err := os.Remove(handOffPath(logDir, "claude-1")); err != nil {
 		e.t.Fatal(err)
 	}
 	e.cutAfter(action)
+	if action != "session.closed" {
+		e.removeStandIn("fail-close")
+	}
 }
 
 // stopWithNoTab is stopAt where rex opened no tab for the new session.

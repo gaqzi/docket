@@ -9,26 +9,26 @@
 // with the -rex and -workspace flags and checks their effect; only their default
 // values are untested outside the help text, in cmd/docket/main_test.go.
 //
-// rex is a stand-in shell script, testdata/rex, that prints what the installed rex prints and
-// records the arguments of every call. In its directory, a "fail-ls",
-// "fail-new", "fail-window" or "fail-window-ls" file holds the stderr text of that
-// failing call, with exit status 1 or, for "window ls", the one in
-// "window-ls-status", "refuse-window" holds a text that fails each "window new"
-// with it among its arguments. "window new" opens its window and then does not
-// answer with a "hang-window" file, fails with the text of a "fail-opened" one
-// or names no window with a "no-window-id" one. With a "window-breaks-ls" file
-// its text is that of the "window ls" calls from the first "window new" on.
+// rex is a stand-in shell script, testdata/rex, whose header says how it
+// behaves. It records the arguments of every call. In its directory, a
+// "fail-ls", "fail-new", "fail-window" or "fail-window-ls" file holds the stderr
+// text of that failing call, with exit status 1 or, for "window ls", the one in
+// "window-ls-status", and "refuse-window" holds a text that fails each "window
+// new" with it among its arguments. "window new" opens its window and then does
+// not answer with a "hang-window" file, fails with the text of a "fail-opened"
+// one or names no window with a "no-window-id" one. With a "window-breaks-ls"
+// file its text is that of the "window ls" calls from the first "window new" on.
 // "ls.json" replaces the session list, "hold-ls" keeps "ls" running until it is
 // removed, "slow-ls" makes ls outlast the server's rex time limit, "delay" holds
 // the seconds each call takes and "hold" keeps "window new" running until it is
-// removed. "window close" succeeds unless a "fail-close" file holds its stderr
-// text, with exit status 1 or the one in "close-status"; "hold-close" keeps it
-// running until it is removed. "block ls" lists one block unless a "blocks.json"
-// file replaces its output; a "fail-block-ls" file holds its stderr text, with
-// exit status 1 or the one in "block-ls-status"; "hold-block-ls" keeps it running
-// until it is removed. With a "hang" file a call adds its process id to
-// "pids" and never answers; with a "child" file it starts a child in its process
-// group, adds the child's id to "pids" and waits for it.
+// removed. A "fail-close" file holds the stderr text of a failing "window
+// close", with exit status 1 or the one in "close-status"; "hold-close" keeps it
+// running until it is removed. A "blocks.json" file replaces the output of
+// "block ls"; a "fail-block-ls" file holds its stderr text, with exit status 1
+// or the one in "block-ls-status"; "hold-block-ls" keeps it running until it is
+// removed. With a "hang" file a call adds its process id to "pids" and never
+// answers; with a "child" file it starts a child in its process group, adds the
+// child's id to "pids" and waits for it.
 
 package server_test
 

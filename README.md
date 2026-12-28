@@ -19,8 +19,9 @@ answers back as one prompt.
 `script/sniff` and `script/fmt` enter the dev shell themselves, so
 direnv is optional for them. `script/context` and `script/decisions`
 still need the dev shell, so run them where direnv has loaded it, and
-start Claude Code sessions from there too. git, bd, dolt and claude are
-not in the flake: install them system-wide.
+start Claude Code sessions from there too. git, bd, dolt, claude and rex
+are not in the flake: install them system-wide. The Go tests fail
+without rex, as they start private servers of it.
 
 ## Run it
 

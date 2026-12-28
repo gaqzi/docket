@@ -39,7 +39,7 @@ view noop =
     div [ class "guide" ]
         [ h1 [] [ text "Style guide" ]
         , h3 [] [ text "Card" ]
-        , div [ class "samples" ] (List.map (viewSample noop) samples)
+        , div [ class "samples" ] (cardSamples noop)
         , h3 [] [ text "Stack" ]
         , div [ class "samples" ]
             [ captioned "inactive" (sampleStack noop Inactive Nothing)
@@ -141,26 +141,46 @@ view noop =
         ]
 
 
-type alias Sample =
-    { name : String
-    , answer : Answer
-    , place : Place
-    , detailsOpen : Bool
-    , kind : String
-    }
+cardSamples : msg -> List (Html msg)
+cardSamples noop =
+    let
+        base : CardView.CardConfig msg
+        base =
+            sampleCardConfig noop
 
+        unmarked : { unsent : Bool, sending : Bool, locked : Bool, refused : Maybe String }
+        unmarked =
+            { unsent = False, sending = False, locked = False, refused = Nothing }
 
-samples : List Sample
-samples =
-    [ Sample "open" Open NoPlace False "security"
-    , Sample "answered, picked" (Picked "9090") NoPlace False ""
-    , Sample "answered, typed" (Typed "7070") NoPlace False ""
-    , Sample "parked" Parked NoPlace False ""
-    , Sample "details closed" Open NoPlace False ""
-    , Sample "details open" Open NoPlace True ""
-    , Sample "focused" Open Focused False ""
-    , Sample "typing" Open (Typing "Retry twice, then flag") False ""
-    , Sample "start here" Open StartHere False ""
+        quoting : String -> CardView.Earlier -> Html msg
+        quoting earlierId content =
+            CardView.card
+                { base
+                    | card = { sampleCard | follows = Just { card = earlierId, question = "Which database?", answer = "SQLite" } }
+                    , earlier = { content = content, onPress = noop }
+                }
+    in
+    [ captioned "open" (CardView.card { base | card = { sampleCard | kind = "security" } })
+    , captioned "answered, picked" (CardView.card { base | answer = Picked "9090" })
+    , captioned "answered, typed" (CardView.card { base | answer = Typed "7070" })
+    , captioned "parked" (CardView.card { base | answer = Parked })
+    , captioned "details closed" (CardView.card base)
+    , captioned "details open" (CardView.card { base | details = \_ -> True })
+    , captioned "focused" (CardView.card { base | place = Focused })
+    , captioned "typing" (CardView.card { base | place = Typing "Retry twice, then flag" })
+    , captioned "start here" (CardView.card { base | place = StartHere })
+    , captioned "not sent yet" (CardView.notedCard { unmarked | unsent = True } base)
+    , captioned "sending" (CardView.notedCard { unmarked | unsent = True, sending = True, locked = True } base)
+    , captioned "change refused" (CardView.notedCard { unmarked | refused = Just "docket is stopping" } base)
+    , captioned "quote" (quoting "" CardView.EarlierShort)
+    , captioned "quote, folded" (quoting "earlier" CardView.EarlierShort)
+    , captioned "quote, loading" (quoting "earlier" CardView.EarlierLoading)
+    , captioned "quote, refused" (quoting "earlier" (CardView.EarlierRefused "docket is stopping"))
+    , captioned "quote, open" (quoting "earlier" (CardView.EarlierShown sampleEarlierCard))
+    , captioned "option details"
+        (CardView.card { base | card = { sampleCard | details = [ sampleOptionDetail ] }, optionDetails = Just "8080" })
+    , captioned "parked, focused" (CardView.card { base | answer = Parked, place = Focused })
+    , captioned "answered, focused" (CardView.card { base | answer = Typed "7070", place = Focused })
     ]
 
 
@@ -180,6 +200,29 @@ sampleCard =
     , answer = ""
     , kind = ""
     , follows = Nothing
+    }
+
+
+sampleEarlierCard : Snapshot.Card
+sampleEarlierCard =
+    { sampleCard
+        | id = "earlier"
+        , question = "Which database?"
+        , briefingDoc = RichText.fromText "The cart has to be kept somewhere."
+        , options = [ "SQLite", "Postgres" ]
+        , recommendation = "Use SQLite"
+        , why = "It needs no server."
+        , whyDoc = RichText.fromText "It needs no server."
+        , details = [ { title = "Backups", body = "The file is copied each night.", bodyDoc = RichText.fromText "The file is copied each night.", option = Nothing } ]
+    }
+
+
+sampleOptionDetail : Snapshot.Detail
+sampleOptionDetail =
+    { title = "Who uses it"
+    , body = "The old server listened there."
+    , bodyDoc = RichText.fromText "The old server listened there."
+    , option = Just "8080"
     }
 
 
@@ -271,7 +314,12 @@ sampleLinks noop =
 
 viewStackCard : msg -> Int -> Answer -> Html msg
 viewStackCard noop index answer =
-    viewSampleCard noop (index + 1) answer NoPlace False ""
+    let
+        base : CardView.CardConfig msg
+        base =
+            sampleCardConfig noop
+    in
+    CardView.card { base | position = index + 1, answer = answer }
 
 
 sampleUnit : String -> String -> String -> Bool -> Snapshot.Unit
@@ -371,38 +419,35 @@ captioned name piece =
     figure [ attribute "data-sample" name ] [ piece, figcaption [] [ text name ] ]
 
 
-viewSample : msg -> Sample -> Html msg
-viewSample noop sample =
-    captioned sample.name (viewSampleCard noop 1 sample.answer sample.place sample.detailsOpen sample.kind)
-
-
-viewSampleCard : msg -> Int -> Answer -> Place -> Bool -> String -> Html msg
-viewSampleCard noop position answer place detailsOpen kind =
-    CardView.card
-        { position = position
-        , card = { sampleCard | kind = kind }
-        , answer = answer
-        , place = place
-        , details = \_ -> detailsOpen
-        , optionDetails = Nothing
-        , onPick = \_ -> noop
-        , onPark = noop
-        , onType = \_ -> noop
-        , onUse = noop
-        , onEnter = noop
-        , onToggle = \_ _ -> noop
-        , onFocus = noop
-        , onChip = noop
-        , onFieldFocus = noop
-        , onFieldBlur = noop
-        , shift = Nothing
-        , optionKeys = [ "a", "b", "c", "d" ]
-        , typed = ""
-        , links = sampleLinks noop
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = CardView.EarlierShort, onPress = noop }
-        , above = ""
-        }
+{-| The first card of a stack, open, with the owner elsewhere. A sample sets
+what differs.
+-}
+sampleCardConfig : msg -> CardView.CardConfig msg
+sampleCardConfig noop =
+    { position = 1
+    , card = sampleCard
+    , answer = Open
+    , place = NoPlace
+    , details = \_ -> False
+    , optionDetails = Nothing
+    , onPick = \_ -> noop
+    , onPark = noop
+    , onType = \_ -> noop
+    , onUse = noop
+    , onEnter = noop
+    , onToggle = \_ _ -> noop
+    , onFocus = noop
+    , onChip = noop
+    , onFieldFocus = noop
+    , onFieldBlur = noop
+    , shift = Nothing
+    , optionKeys = [ "a", "b", "c", "d" ]
+    , typed = ""
+    , links = sampleLinks noop
+    , onPress = Decode.fail "no press is heard"
+    , earlier = { content = CardView.EarlierShort, onPress = noop }
+    , above = ""
+    }
 
 
 viewSwatch : String -> Html msg

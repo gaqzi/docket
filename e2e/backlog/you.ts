@@ -78,9 +78,6 @@ export const addRoomAround = (page: Page) =>
     document.body.style.paddingBottom = "1000px";
   });
 
-// The form that starts a session on the beads you ticked.
-export const startForm = (page: Page) => page.locator('[data-piece="start-box"]');
-
 const scheduler = (page: Page) => page.locator('[data-piece="scheduler"]');
 const switchButton = (page: Page, label: string) => scheduler(page).getByRole("button", { name: label, exact: true });
 

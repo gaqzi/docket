@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { bdStandIn, projectKnown, writeProject } from "../helpers/project";
 import { rexCalls, rexStandIn } from "../helpers/rex";
-import { barBottom } from "../helpers/screen";
+import { barBottom, startForm } from "../helpers/screen";
 import { session } from "../helpers/session";
-import { bead as row, startForm, titleOf, whileOn } from "./you";
+import { bead as row, titleOf, whileOn } from "./you";
 
 const prompt = "/bjornstack:story-definition define these";
 

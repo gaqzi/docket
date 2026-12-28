@@ -169,6 +169,10 @@ export const pressSection = async (page: Page, address: string) => {
 // whether docket can be reached.
 export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');
 
+// The form that starts a session, which shows over every section, only while it
+// is open.
+export const startForm = (page: Page) => page.locator('[data-piece="start-box"]');
+
 // The form you write a report in, only while it is open, and its text field.
 export const reportForm = (page: Page) => page.locator("#report-box");
 export const reportField = (page: Page) => page.locator("#report-text");

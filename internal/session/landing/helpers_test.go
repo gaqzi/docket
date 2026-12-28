@@ -30,7 +30,7 @@ type state struct {
 func newState() *state {
 	var landings *landing.Landings
 	sessions := session.New(func() []string { return landings.Tabs() }, nil)
-	landings = landing.New(sessions)
+	landings = landing.New(sessions, nil, nil, nil)
 	file := &projection.File{Name: "sessions", Format: 4}
 	fillIn := func(l log.Line) (log.Line, error) {
 		_, err := logline.ReadMark(l)

@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"docket/internal/backlog/scheduler"
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/rex"
 	"docket/internal/session"
+	"docket/internal/session/landing"
 )
 
 // errNotDue is why docket goes no further with a nudge that is no longer to be
@@ -128,7 +128,7 @@ func (s *server) holdNudge(r scheduler.StuckRun) error {
 	if err := s.board.Session.OffLimits(r.Session); err != nil {
 		return err
 	}
-	typedLand := slices.ContainsFunc(s.board.Landings(), func(l board.Landing) bool { return l.Session == r.Session })
+	typedLand := slices.ContainsFunc(s.board.Landing.Open(), func(l landing.InProgress) bool { return l.Session == r.Session })
 	if s.landings[r.Session] || typedLand || !s.board.Session.IsLinked(r.Session, r.Token) {
 		return errNotDue
 	}

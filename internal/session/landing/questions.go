@@ -1,15 +1,14 @@
-package board
+package landing
 
 import (
 	"time"
 
 	"docket/internal/log"
 	"docket/internal/logline"
-	"docket/internal/session/landing"
 )
 
-// Landing is a land docket typed and still has something to do about.
-type Landing struct {
+// InProgress is a land docket typed and still has something to do about.
+type InProgress struct {
 	Session string
 	// Seq is that of the land.typed line, which tells one land from another.
 	Seq     int
@@ -37,63 +36,63 @@ type Landing struct {
 // ClaimedMessageSinceLand reports whether the session, if the board holds it,
 // has picked up a message since it last asked to land, also one picked up while
 // the land was typed.
-func (s *State) ClaimedMessageSinceLand(id string) bool {
-	sess := s.Session.Find(id)
-	return sess != nil && sess.MessageClaimed > s.Landing.Of(id).Land.Requested
+func (ls *Landings) ClaimedMessageSinceLand(id string) bool {
+	sess := ls.sessions.Find(id)
+	return sess != nil && sess.MessageClaimed > ls.landingOf(id).Land.Requested
 }
 
-// LandWindow returns the window docket opened for the session, to type "land
+// MayLand returns the window docket opened for the session, to type "land
 // the plane" into; underWay says that a land of the session is running. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
 // not start or that has ended since it last reported in, one already landing or
 // under way, and one with cards neither sent nor withdrawn.
-func (s *State) LandWindow(id string, underWay bool) (string, error) {
-	sess := s.Session.Find(id)
+func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
+	sess := ls.sessions.Find(id)
 	// The tab of one that has ended may run another session by now.
-	if !s.Session.Started(id) || s.Session.EndedSince(id, sess.Linked) {
-		return "", landing.RefuseNotStarted()
+	if !ls.sessions.Started(id) || ls.sessions.EndedSince(id, sess.Linked) {
+		return "", refuseNotStarted()
 	}
-	if underWay || s.Landing.Of(id).Land.Typed > 0 {
+	if underWay || ls.landingOf(id).Land.Typed > 0 {
 		return "", log.Refuse(log.Conflict, "Already landing.")
 	}
-	if names := s.Thread.OutstandingNames(id); names != "" {
+	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
 	}
-	return s.Session.Tabs[sess.Tab].Started.Window, nil
+	return ls.sessions.Tabs[sess.Tab].Started.Window, nil
 }
 
-// CloseWindow returns the window docket opened for the session, to close it. It
+// MayClose returns the window docket opened for the session, to close it. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
 // not open, one whose tab is already closed, one that has neither landed with
 // nothing to hand over nor been replaced, and one with cards neither sent nor
 // withdrawn.
-func (s *State) CloseWindow(id string) (string, error) {
-	sess, land := s.Session.Find(id), s.Landing.Of(id).Land
+func (ls *Landings) MayClose(id string) (string, error) {
+	sess, land := ls.sessions.Find(id), ls.landingOf(id).Land
 	switch {
 	case sess == nil || sess.Tab == "":
 		return "", log.Refuse(log.Conflict, "%s was not opened by docket", id)
 	case land.Closed:
 		return "", log.Refuse(log.Conflict, "%s is already closed", id)
-	case !land.Succeeded():
+	case !land.succeeded():
 		return "", log.Refuse(log.Conflict, "%s has not landed", id)
 	}
-	if names := s.Thread.OutstandingNames(id); names != "" {
+	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, names)
 	}
-	return s.Session.Tabs[sess.Tab].Started.Window, nil
+	return ls.sessions.Tabs[sess.Tab].Started.Window, nil
 }
 
-// Landings returns, in board order, each land docket typed and still has
+// Open returns, in board order, each land docket typed and still has
 // something to do about.
-func (s *State) Landings() []Landing {
-	var landings []Landing
-	for _, sess := range s.Session.Board {
-		d := s.Landing.Of(sess.ID).Land
-		if !d.InProgress() {
+func (ls *Landings) Open() []InProgress {
+	var open []InProgress
+	for _, sess := range ls.sessions.Board {
+		d := ls.landingOf(sess.ID).Land
+		if !d.inProgress() {
 			continue
 		}
-		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Session.Tabs[sess.Tab].Started,
+		open = append(open, InProgress{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: ls.sessions.Tabs[sess.Tab].Started,
 			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
 	}
-	return landings
+	return open
 }

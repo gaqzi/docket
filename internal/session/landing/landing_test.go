@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
+	"docket/internal/session/landing"
 )
 
 func TestState_RestartPending_holds_until_the_successor_s_tab_is_logged(t *testing.T) {
@@ -54,6 +56,31 @@ func TestState_CheckClosing(t *testing.T) {
 			err := s.CheckClosing("s1")
 
 			require.Equal(t, c.want, err, "expected the answer to closing s1")
+		})
+	}
+}
+
+func TestState_Landings_names_a_successor_s_tab_only_of_a_session_with_a_hand_off(t *testing.T) {
+	started := logline.Started{Token: "dk-1", Window: "window:w1", Project: "shop", Dir: "/work/shop", Mode: "auto", Prompt: "Build it"}
+	successor := opened(0, "s1", "dk-2")
+	cases := []struct {
+		name string
+		// then follows the typed land of s1.
+		then []log.Line
+		want []landing.InProgress
+	}{
+		{"no hand-off yet", []log.Line{successor},
+			[]landing.InProgress{{Session: "s1", Seq: 4, Started: started}}},
+		{"a hand-off", []log.Line{complete(0, "s1", "go on"), successor},
+			[]landing.InProgress{{Session: "s1", Seq: 4, Started: started, HandOff: "go on", Next: "dk-2"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, numbered(append(typedLanding("s1"), c.then...)...)...)
+
+			got := s.Open()
+
+			require.Equal(t, c.want, got, "expected the landing of s1")
 		})
 	}
 }

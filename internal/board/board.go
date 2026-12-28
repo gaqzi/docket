@@ -110,10 +110,13 @@ type State struct {
 func New() *State {
 	s := &State{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
 	s.Session = session.New(func() []string { return s.Landing.Tabs() }, thread.Names)
-	s.Landing = landing.New(s.Session)
 	s.Thread = thread.New(s.Session.Knows)
 	s.Prompts = session.NewPrompts(thread.TextOf)
 	s.Scheduler = scheduler.New(s.Session.LinkedFrom, s.idleWithNothingDue)
+	s.Landing = landing.New(s.Session, s.Thread.OutstandingNames, s.Thread.HasOutstanding, func(id string) bool {
+		_, waits := s.Prompts.NextBatch(id)
+		return waits
+	})
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }
@@ -202,7 +205,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.Landing.Of(sess.ID).Changed) > seq || s.Scheduler.MarkedAfter(sess.ID, seq) {
+		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || sess.Changed > seq || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq) {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -245,11 +248,10 @@ func (s *State) Removable(id string) bool {
 
 // view is the session with the cards.
 func (s *State) view(sess *session.Session, cards []thread.Card) SessionView {
-	land := s.Landing.Of(sess.ID).Land
-	isLanding, note := land.Shown(sess.Ended, sess.ReplacedTab != "")
+	isLanding, note, closable := s.Landing.Shown(sess)
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: cards, FirstPrompt: sess.FirstPrompt,
 		Landing: isLanding, LandNote: note,
-		Closable: land.Succeeded() && !land.Closed && !s.Thread.HasOutstanding(sess.ID),
+		Closable: closable,
 		Ended:    sess.Ended && sess.ReplacedTab == ""}
 	return sv
 }

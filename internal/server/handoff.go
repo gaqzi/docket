@@ -14,12 +14,12 @@ import (
 	"unicode"
 
 	"docket/internal/backlog/scheduler"
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/request"
 	"docket/internal/rex"
 	"docket/internal/session"
+	"docket/internal/session/landing"
 )
 
 const (
@@ -175,15 +175,15 @@ func (s *server) poll(ctx context.Context) {
 	s.closeLanded(ctx)
 }
 
-// openLandings is board.State.Landings. It takes mu.
-func (s *server) openLandings() []board.Landing {
+// openLandings is landing.Landings.Open. It takes mu.
+func (s *server) openLandings() []landing.InProgress {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.Landings()
+	return s.board.Landing.Open()
 }
 
 // follow takes the next steps of the landing.
-func (s *server) follow(ctx context.Context, l board.Landing) error {
+func (s *server) follow(ctx context.Context, l landing.InProgress) error {
 	// Stopped since the poll listed it.
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
@@ -218,18 +218,18 @@ func (s *server) follow(ctx context.Context, l board.Landing) error {
 
 // reminderDue reports whether the landing is now to be asked for its missing
 // hand-off.
-func (s *server) reminderDue(l board.Landing) bool {
+func (s *server) reminderDue(l landing.InProgress) bool {
 	return !l.Asked && !s.clock.Now().Before(l.TypedAt.Add(askAgainAfter)) && s.clock.Since(s.started) >= reminderGrace
 }
 
 // mayHaveUnloggedTab says that rex was asked for the successor's tab by a
 // process that logged no start of it, and this one has not looked yet.
-func (s *server) mayHaveUnloggedTab(l board.Landing) bool {
+func (s *server) mayHaveUnloggedTab(l landing.InProgress) bool {
 	return l.Opening != "" && l.Next == "" && !s.tried[openStep(l)]
 }
 
 // openStep is the step of opening the successor's tab.
-func openStep(l board.Landing) landStep {
+func openStep(l landing.InProgress) landStep {
 	return landStep{session: l.Session, land: l.Seq, step: "open"}
 }
 
@@ -257,7 +257,7 @@ func (s *server) callOffLocked(session string) (off bool, err error) {
 
 // takeHandOff records the complete hand-off and, when there is something to
 // hand over, restarts the session from it.
-func (s *server) takeHandOff(ctx context.Context, l board.Landing, handOff string) error {
+func (s *server) takeHandOff(ctx context.Context, l landing.InProgress, handOff string) error {
 	held, restart, err := s.recordHandOff(l, handOff)
 	if err != nil || !restart {
 		return err
@@ -268,16 +268,16 @@ func (s *server) takeHandOff(ctx context.Context, l board.Landing, handOff strin
 // recordHandOff records the complete hand-off of the landing, unless the board
 // holds it already, as after the end of the session. restart says that the
 // landing returned is still open and has something to hand over. It takes mu.
-func (s *server) recordHandOff(l board.Landing, handOff string) (held board.Landing, restart bool, err error) {
+func (s *server) recordHandOff(l landing.InProgress, handOff string) (held landing.InProgress, restart bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	held, open := s.landingLocked(l.Session)
 	if !open || held.Seq != l.Seq {
-		return board.Landing{}, false, nil
+		return landing.InProgress{}, false, nil
 	}
 	if held.HandOff == "" {
 		if _, err := s.record(l.Session, logline.ActionHandOffComplete, logline.HandOffComplete{HandOff: handOff}); err != nil {
-			return board.Landing{}, false, err
+			return landing.InProgress{}, false, err
 		}
 		held.HandOff = handOff
 	}
@@ -287,7 +287,7 @@ func (s *server) recordHandOff(l board.Landing, handOff string) (held board.Land
 // failHandOff records why the hand-off of the landing cannot be taken, which
 // ends the landing, unless it was stopped, is over or has its hand-off by now. A
 // card posted since the land calls it off instead. It takes mu.
-func (s *server) failHandOff(l board.Landing, cause error) error {
+func (s *server) failHandOff(l landing.InProgress, cause error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	held, open := s.landingLocked(l.Session)
@@ -301,15 +301,15 @@ func (s *server) failHandOff(l board.Landing, cause error) error {
 	return err
 }
 
-// landingLocked returns the session's entry of board.State.Landings, and whether
+// landingLocked returns the session's entry of landing.Landings.Open, and whether
 // it has one. The caller holds mu.
-func (s *server) landingLocked(session string) (board.Landing, bool) {
-	for _, l := range s.board.Landings() {
+func (s *server) landingLocked(session string) (landing.InProgress, bool) {
+	for _, l := range s.board.Landing.Open() {
 		if l.Session == session {
 			return l, true
 		}
 	}
-	return board.Landing{}, false
+	return landing.InProgress{}, false
 }
 
 // lookForLastHandOff takes, before the end of the session is recorded, a last
@@ -346,7 +346,7 @@ func (s *server) lookForLastHandOff(session string) error {
 // went. It does nothing while the session waits, or when docket was turned off in
 // the session since it last asked to land, except to record a paste whose Enter
 // that held back.
-func (s *server) askAgain(ctx context.Context, l board.Landing) error {
+func (s *server) askAgain(ctx context.Context, l landing.InProgress) error {
 	step := landStep{session: l.Session, land: l.Seq, step: "ask"}
 	if s.tried[step] || s.holdBack(l.Session) != nil {
 		return nil
@@ -376,7 +376,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 // it was and the landing was not stopped, so that a restarted docket presses
 // Enter alone. It takes mu. The caller holds pollMu, and is between rex.Limited
 // and the call of its func.
-func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
+func (s *server) recordHeldPaste(l landing.InProgress, step landStep) error {
 	block, held := s.heldEnter[step]
 	if !held {
 		return nil
@@ -392,7 +392,7 @@ func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
 
 // typeRequest types the request for the hand-off into the session's tab. A
 // request already pasted, whose Enter was held back, gets Enter alone.
-func (s *server) typeRequest(ctx context.Context, l board.Landing, step landStep) error {
+func (s *server) typeRequest(ctx context.Context, l landing.InProgress, step landStep) error {
 	if block := cmp.Or(s.heldEnter[step], l.Pasted); block != "" {
 		return s.rex.PressEnter(ctx, block)
 	}
@@ -409,7 +409,7 @@ func (s *server) typeRequest(ctx context.Context, l board.Landing, step landStep
 
 // restart opens the successor's tab, unless it is open, and then replaces the
 // session with it.
-func (s *server) restart(ctx context.Context, l board.Landing) error {
+func (s *server) restart(ctx context.Context, l landing.InProgress) error {
 	if l.Next == "" {
 		next, err := s.openSuccessor(ctx, l)
 		if err != nil || next == "" {
@@ -424,7 +424,7 @@ func (s *server) restart(ctx context.Context, l board.Landing) error {
 // opened and logged, once, and returns its token, "" when there is no tab. A
 // token logged before a docket restart is used again, for the tab rex has under
 // it if there is one.
-func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, error) {
+func (s *server) openSuccessor(ctx context.Context, l landing.InProgress) (string, error) {
 	step := openStep(l)
 	if s.tried[step] {
 		return "", nil
@@ -535,7 +535,7 @@ func (s *server) findTab(ctx context.Context, token string) (string, error) {
 // announceOpening records that rex is about to be asked for the tab of the
 // token, unless the landing was stopped or a card calls it off. It
 // takes mu, so that neither happens between check and line.
-func (s *server) announceOpening(l board.Landing, token string) (off bool, err error) {
+func (s *server) announceOpening(l landing.InProgress, token string) (off bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
@@ -550,7 +550,7 @@ func (s *server) announceOpening(l board.Landing, token string) (off bool, err e
 
 // failRestart records why a restart step opened no tab, unless the landing was
 // stopped. It takes mu.
-func (s *server) failRestart(l board.Landing, cause error) error {
+func (s *server) failRestart(l landing.InProgress, cause error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
@@ -564,7 +564,7 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 // left to the owner, and records that the successor has replaced it. A card
 // posted while the successor opened or the tab's blocks were listed calls the
 // landing off instead, and a stopped landing keeps its tab.
-func (s *server) replace(ctx context.Context, l board.Landing) error {
+func (s *server) replace(ctx context.Context, l landing.InProgress) error {
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
@@ -602,7 +602,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 // blocks is recorded as closed, with no close asked of rex. closeError says why
 // the tab is still open when rex could not list its blocks or close it. halted
 // says that the landing was stopped or called off while rex listed the blocks.
-func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError string, halted bool, err error) {
+func (s *server) closeReplaced(ctx context.Context, l landing.InProgress) (closeError string, halted bool, err error) {
 	blocks, listErr := s.rex.BlockCount(ctx, l.Started.Window)
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return "", true, nil
@@ -625,11 +625,11 @@ func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError
 	return "", false, s.recordOwnClose(l.Session, l.Started.Window)
 }
 
-// claimedMessageSinceLand is board.State.ClaimedMessageSinceLand. It takes mu.
+// claimedMessageSinceLand is landing.Landings.ClaimedMessageSinceLand. It takes mu.
 func (s *server) claimedMessageSinceLand(session string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.ClaimedMessageSinceLand(session)
+	return s.board.Landing.ClaimedMessageSinceLand(session)
 }
 
 // recordOwnClose records that docket closed the session's tab, which was the

@@ -119,7 +119,7 @@ func requireSameBoard(t *testing.T, want, got *board.State, how string) {
 	require.NoError(t, want.CheckSame(got), "expected the same state, %s", how)
 	require.Equal(t, want.Shown(), got.Shown(), "expected the same board, %s", how)
 	require.Equal(t, want.ChangedSince(0), got.ChangedSince(0), "expected the same cards, sent ones too, %s", how)
-	require.Equal(t, want.Landings(), got.Landings(), "expected the same landings, %s", how)
+	require.Equal(t, want.Landing.Open(), got.Landing.Open(), "expected the same landings, %s", how)
 	require.Equal(t, want.LineID(want.Seq()), got.LineID(want.Seq()), "expected the same line id, %s", how)
 	wantUndo, _ := want.Thread.LastChange()
 	gotUndo, _ := got.Thread.LastChange()

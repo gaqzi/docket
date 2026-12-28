@@ -1,6 +1,8 @@
 // Package landing is how a session finishes, from "I want to land" until its
-// tab is closed or another session has taken over: the stages. Typing into the
-// tab and closing it are not of it.
+// tab is closed or another session has taken over: the stages, when "land the
+// plane" may be typed, asking again for the hand-off, when a landing is called
+// off and when its tab may be closed. Typing into the tab and closing it are
+// not of it.
 package landing
 
 import (
@@ -26,14 +28,26 @@ type Landings struct {
 	// bySession holds the landing of each session on the board that has had a line
 	// change it.
 	bySession map[string]*Kept
-	// sessions says whether the board holds a session and whether docket started
-	// it. Only a plan or the server asks, never a change.
+	// sessions is what docket knows of each session. A plan and a question ask
+	// it, never a change.
 	sessions *session.Sessions
+	// outstandingNames names the threads of a session neither sent nor withdrawn,
+	// for a refusal, "" for none, and hasOutstanding reports whether it has one.
+	outstandingNames func(session string) string
+	hasOutstanding   func(session string) bool
+	// promptWaits reports whether an answer or a message waits for the session.
+	promptWaits func(session string) bool
 }
 
-// New returns Landings with none, of the sessions.
-func New(sessions *session.Sessions) *Landings {
-	return &Landings{bySession: map[string]*Kept{}, sessions: sessions}
+// New returns Landings with none, of the sessions. outstandingNames names the
+// threads of a session neither sent nor withdrawn, "" for none, hasOutstanding
+// reports whether it has one, and promptWaits whether an answer or a message
+// waits for it. Only the questions ask the three, never a plan or a change.
+func New(sessions *session.Sessions, outstandingNames func(session string) string,
+	hasOutstanding, promptWaits func(session string) bool,
+) *Landings {
+	return &Landings{bySession: map[string]*Kept{}, sessions: sessions,
+		outstandingNames: outstandingNames, hasOutstanding: hasOutstanding, promptWaits: promptWaits}
 }
 
 // Projection returns what the Landings take of the log, their part of the state
@@ -73,9 +87,9 @@ type Kept struct {
 	Changed int
 }
 
-// Of returns the landing of the session, the zero value for one with nothing
-// kept.
-func (ls *Landings) Of(id string) Kept {
+// landingOf returns the landing of the session, the zero value for one with
+// nothing kept.
+func (ls *Landings) landingOf(id string) Kept {
 	if kept := ls.bySession[id]; kept != nil {
 		return *kept
 	}
@@ -135,7 +149,7 @@ func (l *Kept) label(seq int, note string) {
 // stop ends a land still in progress, as of the line at seq, after which the
 // board shows note of it. A land not yet logged as typed never starts.
 func (l *Kept) stop(seq int, note string) {
-	if l.Land.InProgress() {
+	if l.Land.inProgress() {
 		l.Land.Typed = 0
 		l.label(seq, note)
 	}
@@ -155,53 +169,82 @@ func (l *Kept) end(seq int) {
 	l.stop(seq, note)
 }
 
-// GoesOn reports whether docket is still landing or restarting the session.
+// goesOn reports whether docket is still landing or restarting the session.
 // running says that it is running a land of it now.
-func (l Kept) GoesOn(running bool) bool {
+func (l Kept) goesOn(running bool) bool {
 	// The server goes on marking a land that is over.
 	if running && (!l.Land.Over || l.Land.Requested > l.Land.Typed) {
 		return true
 	}
-	return l.Land.InProgress()
+	return l.Land.inProgress()
 }
 
-// RestartFailed reports whether docket could not start the session's successor.
-func (l Kept) RestartFailed() bool { return l.Land.Failed }
+// restartFailed reports whether docket could not start the session's successor.
+func (l Kept) restartFailed() bool { return l.Land.Failed }
 
 // closeFailed reports whether docket failed to close the session's tab, and it is
 // not closed since.
 func (l Kept) closeFailed() bool { return l.Land.CloseFailed && !l.Land.Closed }
 
-// InProgress reports whether docket has typed the land and still has something to
+// inProgress reports whether docket has typed the land and still has something to
 // do about it.
-func (l Progress) InProgress() bool {
+func (l Progress) inProgress() bool {
 	return l.Typed > 0 && !l.Over
 }
 
-// Succeeded reports whether the land is over and has not failed: it landed with
+// succeeded reports whether the land is over and has not failed: it landed with
 // nothing to hand over, or the session was replaced.
-func (l Progress) Succeeded() bool {
+func (l Progress) succeeded() bool {
 	return l.Over && !l.Failed
 }
 
-// Landed reports whether the land is over with nothing to hand over. A failed
+// landed reports whether the land is over with nothing to hand over. A failed
 // restart has not landed, with a hand-off or without one.
-func (l Progress) Landed() bool {
-	return l.Succeeded() && l.HandOff == ""
+func (l Progress) landed() bool {
+	return l.succeeded() && l.HandOff == ""
 }
 
-// Shown is what the board shows of the land: whether the session is landing, and
+// shown is what the board shows of the land: whether the session is landing, and
 // the note it shows in place of that. An end takes the place of "landing",
 // "landed" and the wait for the hand-off, not of a failure; a replacement takes
 // the place of every note.
-func (l Progress) Shown(ended, replaced bool) (landing bool, note string) {
+func (l Progress) shown(ended, replaced bool) (landing bool, note string) {
 	if !ended {
-		return l.InProgress() && l.Note == "", l.Note
+		return l.inProgress() && l.Note == "", l.Note
 	}
-	if replaced || l.Landed() || l.Note == waitingNote {
+	if replaced || l.landed() || l.Note == waitingNote {
 		return false, ""
 	}
 	return false, l.Note
+}
+
+// Shown returns what the board shows of the landing of the session: whether it
+// is landing, the note it shows in place of that, and whether its tab can be
+// closed, as it has landed with nothing to hand over or been replaced, is still
+// open and each of its threads is sent or withdrawn.
+func (ls *Landings) Shown(sess *session.Session) (landing bool, note string, closable bool) {
+	land := ls.landingOf(sess.ID).Land
+	landing, note = land.shown(sess.Ended, sess.ReplacedTab != "")
+	return landing, note, land.succeeded() && !land.Closed && !ls.hasOutstanding(sess.ID)
+}
+
+// ChangedAfter reports whether a line after seq changed what the board shows of
+// the landing of the session.
+func (ls *Landings) ChangedAfter(id string, seq int) bool { return ls.landingOf(id).Changed > seq }
+
+// Keeps reports whether the landing of the session keeps it on the board: while
+// docket is landing or restarting it, its restart failed and the owner has not
+// removed it, which removed says, or docket is still to close its tab. running
+// says that docket is running a land of it now.
+func (ls *Landings) Keeps(id string, running, removed bool) bool {
+	land := ls.landingOf(id)
+	if land.goesOn(running) {
+		return true
+	}
+	if _, pending := ls.pendingClose(id); pending {
+		return true
+	}
+	return land.restartFailed() && !removed
 }
 
 // HidesIdle reports whether the landing of a session not replaced hides that it
@@ -209,8 +252,8 @@ func (l Progress) Shown(ended, replaced bool) (landing bool, note string) {
 // landed or waiting for its hand-off, and while docket failed to close its tab
 // and that is open.
 func (ls *Landings) HidesIdle(id string, ended bool) bool {
-	kept := ls.Of(id)
-	landing, note := kept.Land.Shown(ended, false)
+	kept := ls.landingOf(id)
+	landing, note := kept.Land.shown(ended, false)
 	return landing || note == landedNote || note == waitingNote || kept.closeFailed()
 }
 
@@ -222,7 +265,7 @@ func (ls *Landings) RestartPending(token string) bool {
 		return false
 	}
 	for _, l := range ls.bySession {
-		if l.Land.Opening == token && l.Land.Next == "" && l.Land.InProgress() {
+		if l.Land.Opening == token && l.Land.Next == "" && l.Land.inProgress() {
 			return true
 		}
 	}
@@ -231,13 +274,13 @@ func (ls *Landings) RestartPending(token string) bool {
 
 // NewAsk returns the first card the session posted since it asked to land, or
 // "", also for a session not on the board.
-func (ls *Landings) NewAsk(id string) string { return ls.Of(id).FirstAsk }
+func (ls *Landings) NewAsk(id string) string { return ls.landingOf(id).FirstAsk }
 
 // LandStoppedSince reports whether a line after seq stopped the landing of the
 // session: a remove, whether or not that took it off the board, or an end with
 // no finished hand-off.
 func (ls *Landings) LandStoppedSince(id string, seq int) bool {
-	return ls.Of(id).LastStopped > seq
+	return ls.landingOf(id).LastStopped > seq
 }
 
 // planPosted takes an asks.posted line, which puts its session on the board.
@@ -256,7 +299,7 @@ func (ls *Landings) planPosted(l log.Line) (func(), error) {
 // planLand takes a line of a land or of what follows it.
 func (ls *Landings) planLand(l log.Line) (func(), error) {
 	if !ls.sessions.Started(l.Session) {
-		return nil, RefuseNotStarted()
+		return nil, refuseNotStarted()
 	}
 	switch l.Action {
 	case logline.ActionLandRequested:
@@ -375,7 +418,7 @@ func (ls *Landings) planStarted(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	if ls.Of(l.Session).Land.HandOff == "" {
+	if ls.landingOf(l.Session).Land.HandOff == "" {
 		return nil, nil
 	}
 	return func() { ls.kept(l.Session).Land.Next = d.Token }, nil
@@ -423,8 +466,8 @@ func (ls *Landings) planLeft(l log.Line) (func(), error) {
 	return func() { delete(ls.bySession, l.Session) }, nil
 }
 
-// RefuseNotStarted is the Conflict Refusal of a session docket has no tab of.
-func RefuseNotStarted() error {
+// refuseNotStarted is the Conflict Refusal of a session docket has no tab of.
+func refuseNotStarted() error {
 	return log.Refuse(log.Conflict, "Docket did not start this session, so it cannot land it.")
 }
 
@@ -434,7 +477,7 @@ func RefuseNotStarted() error {
 // one is logged.
 func (ls *Landings) CheckClosing(id string) error {
 	if !ls.sessions.Started(id) {
-		return RefuseNotStarted()
+		return refuseNotStarted()
 	}
 	return ls.checkTyped(id)
 }
@@ -442,7 +485,7 @@ func (ls *Landings) CheckClosing(id string) error {
 // checkTyped returns a Conflict Refusal unless the session is landing or has
 // landed.
 func (ls *Landings) checkTyped(id string) error {
-	if ls.Of(id).Land.Typed == 0 {
+	if ls.landingOf(id).Land.Typed == 0 {
 		return log.Refuse(log.Conflict, "session %s is not landing", id)
 	}
 	return nil

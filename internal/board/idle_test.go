@@ -307,7 +307,7 @@ func TestState_Shown_marks_a_landing_session_by_its_land_its_end_and_its_idle_st
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			lines := numbered(append(landing("s1"), c.given...)...)
+			lines := numbered(append(typedLanding("s1"), c.given...)...)
 
 			live, back := apply(t, lines...), restarted(t, lines...)
 

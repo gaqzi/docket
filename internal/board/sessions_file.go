@@ -44,7 +44,7 @@ type keptSession struct {
 // emptySessionsFile returns what the file holds before any line.
 func emptySessionsFile() any {
 	s := session.New(nil, nil)
-	return joinSessions(s, landing.New(s), thread.New(s.Knows))
+	return joinSessions(s, landing.New(s, nil, nil, nil), thread.New(s.Knows))
 }
 
 // joinSessions returns what the file is to hold of the three. A list that is nil
@@ -52,6 +52,7 @@ func emptySessionsFile() any {
 // carried as a null entry.
 func joinSessions(s *session.Sessions, ls *landing.Landings, threads *thread.Threads) *sessionsFile {
 	last, threadsOf := threads.Part()
+	landings := ls.Part()
 	f := &sessionsFile{LastCard: last, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
 		EndedAt: s.EndedAt, Tabs: s.Tabs, Folders: s.Folders, LeftRemoved: s.LeftRemoved}
 	if s.Board != nil {
@@ -62,7 +63,10 @@ func joinSessions(s *session.Sessions, ls *landing.Landings, threads *thread.Thr
 			f.Board = append(f.Board, nil)
 			continue
 		}
-		l := ls.Of(sess.ID)
+		var l landing.Kept
+		if kept := landings[sess.ID]; kept != nil {
+			l = *kept
+		}
 		f.Board = append(f.Board, &keptSession{ID: sess.ID, Project: sess.Project, Threads: threadsOf[sess.ID], FirstAsk: l.FirstAsk,
 			Tab: sess.Tab, FirstPrompt: sess.FirstPrompt, Linked: sess.Linked, Land: l.Land, Ended: sess.Ended, ReplacedTab: sess.ReplacedTab,
 			Changed: max(sess.Changed, l.Changed), Removed: sess.Removed, LastStopped: l.LastStopped, MessageClaimed: sess.MessageClaimed})

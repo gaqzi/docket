@@ -19,6 +19,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
+	"docket/internal/session/landing"
 )
 
 // boardText is the list of sessions on the board as sessions.json holds it.
@@ -82,7 +83,7 @@ func TestState_sessions_json_keeps_a_null_entry_of_the_board_through_a_load(t *t
 
 func TestState_LandWindow_counts_the_landing_of_the_first_entry_of_a_session_that_stands_twice_on_the_board(t *testing.T) {
 	linkedUp := apply(t, numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"))...)
-	landingUp := apply(t, numbered(landing("s1")...)...)
+	landingUp := apply(t, numbered(typedLanding("s1")...)...)
 	linkedEntry := strings.Trim(boardText(t, linkedUp), "[]")
 	landingEntry := strings.Trim(boardText(t, landingUp), "[]")
 	type answer struct {
@@ -103,7 +104,7 @@ func TestState_LandWindow_counts_the_landing_of_the_first_entry_of_a_session_tha
 		t.Run(c.name, func(t *testing.T) {
 			s := loadedWithBoard(t, landingUp, c.board)
 
-			window, err := s.LandWindow("s1", false)
+			window, err := s.Landing.MayLand("s1", false)
 
 			require.Equal(t, c.want, answer{window, err}, "expected the answer to a land of s1")
 		})
@@ -237,7 +238,7 @@ func TestState_sessions_json_keeps_every_field_of_a_session_and_its_landing_thro
 type dueClose struct {
 	window  string
 	stopped bool
-	closing board.Closing
+	closing landing.Closing
 	due     bool
 }
 
@@ -252,7 +253,7 @@ func TestState_DueClosing_leaves_the_tab_of_a_landed_session_whose_landing_a_rem
 		{"a remove that left one card, since withdrawn", []log.Line{removedCards(0, "s1", `["c1"]`), withdrawn(0, "s1", `["c2"]`)},
 			dueClose{window: "window:w1", stopped: true}},
 		{"both cards withdrawn", []log.Line{withdrawn(0, "s1", `["c1","c2"]`)},
-			dueClose{window: "window:w1", closing: board.Closing{Session: "s1", Window: "window:w1", Seq: 6}, due: true}},
+			dueClose{window: "window:w1", closing: landing.Closing{Session: "s1", Window: "window:w1", Seq: 6}, due: true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -260,8 +261,8 @@ func TestState_DueClosing_leaves_the_tab_of_a_landed_session_whose_landing_a_rem
 				requested(0, "s1"), typed(0, "s1"), complete(0, "s1", "")}
 			s := apply(t, numbered(append(append(lines, c.settle...), said(0, "s1", idle))...)...)
 
-			window, err := s.CloseWindow("s1")
-			closing, due := s.DueClosing("s1")
+			window, err := s.Landing.MayClose("s1")
+			closing, due := s.Landing.Due("s1")
 			stopped := s.Landing.LandStoppedSince("s1", 6)
 
 			require.NoError(t, err, "expected s1 to be closable")
@@ -273,7 +274,7 @@ func TestState_DueClosing_leaves_the_tab_of_a_landed_session_whose_landing_a_rem
 func TestState_Shown_does_not_flag_a_landed_session_as_idle_while_the_tab_docket_failed_to_close_is_open(t *testing.T) {
 	const cause = "rex could not close the tab: Error: no server"
 	failed := line(0, "s1", logline.ActionCloseFailed, `{"error":"`+cause+`"}`)
-	s := apply(t, numbered(append(landing("s1"), complete(0, "s1", ""), failed, at(42, said(0, "s1", idleState)))...)...)
+	s := apply(t, numbered(append(typedLanding("s1"), complete(0, "s1", ""), failed, at(42, said(0, "s1", idleState)))...)...)
 	open := idleMarksOf(t, s, "s1")
 
 	applyNext(t, s, closedByPage(0, "s1"), at(50, said(0, "s1", idleState)))
@@ -297,7 +298,7 @@ func TestState_Check_and_Apply_refuse_an_unreadable_replacement_as_not_landing_b
 				want := &log.RefusalError{Kind: log.Conflict, Text: "session s1 is not landing"}
 				require.Equal(t, want, got, "expected the whole refusal")
 			}},
-		{"of a landing session", landing("s1"), func(t *testing.T, got *log.RefusalError) {
+		{"of a landing session", typedLanding("s1"), func(t *testing.T, got *log.RefusalError) {
 			t.Helper()
 			require.Equal(t, log.Invalid, got.Kind, "expected the kind of the refusal")
 			require.ErrorContains(t, got, "data of session.replaced is not valid: ", "expected the reason of the refusal")
@@ -353,31 +354,6 @@ func TestState_Apply_an_end_a_remove_and_a_close_of_a_session_never_heard_of_lea
 		`"Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},` +
 		`"Ended":false,"ReplacedTab":"","Changed":0,"Removed":0,"LastStopped":0}]`
 	require.Equal(t, want, got, "expected the whole entry of s9 in sessions.json")
-}
-
-func TestState_Landings_names_a_successor_s_tab_only_of_a_session_with_a_hand_off(t *testing.T) {
-	started := logline.Started{Token: "dk-1", Window: "window:w1", Project: "shop", Dir: "/work/shop", Mode: "auto", Prompt: "Build it"}
-	successor := opened(0, "s1", "dk-2")
-	cases := []struct {
-		name string
-		// then follows the typed land of s1.
-		then []log.Line
-		want []board.Landing
-	}{
-		{"no hand-off yet", []log.Line{successor},
-			[]board.Landing{{Session: "s1", Seq: 4, Started: started}}},
-		{"a hand-off", []log.Line{complete(0, "s1", "go on"), successor},
-			[]board.Landing{{Session: "s1", Seq: 4, Started: started, HandOff: "go on", Next: "dk-2"}}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, numbered(append(landing("s1"), c.then...)...)...)
-
-			got := s.Landings()
-
-			require.Equal(t, c.want, got, "expected the landing of s1")
-		})
-	}
 }
 
 // writtenOf is whether sessions.json holds that the owner wrote to the one
@@ -447,10 +423,10 @@ func TestState_Apply_two_new_log_files_keep_a_tab_that_only_a_landing_names(t *t
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			newFile := plain(0, "docket", log.ActionOpened)
-			lines := append(append(landing("s1"), complete(0, "s1", "go on")), c.restart...)
+			lines := append(append(typedLanding("s1"), complete(0, "s1", "go on")), c.restart...)
 			s := apply(t, numbered(append(lines, opened(0, "p1", "dk-3"), newFile, newFile)...)...)
 
-			landings := s.Landings()
+			landings := s.Landing.Open()
 			_, named := s.Session.StartedTab("dk-2")
 			_, unnamed := s.Session.StartedTab("dk-3")
 

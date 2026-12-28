@@ -53,7 +53,7 @@ func replacement(session string) []log.Line {
 
 // landed is the lines of the land of s1 and those that follow it.
 func landed(then ...log.Line) []log.Line {
-	return numbered(append(landing("s1"), then...)...)
+	return numbered(append(typedLanding("s1"), then...)...)
 }
 
 func TestState_Apply_an_end_marks_only_its_session_also_one_docket_did_not_start(t *testing.T) {
@@ -189,13 +189,13 @@ func TestState_Apply_an_end_with_no_finished_hand_off_calls_the_landing_off(t *t
 			s, back := apply(t, lines...), restarted(t, lines...)
 			stopped := back.Landing.LandStoppedSince("s1", len(lines)-1)
 			atEnd := []idleMarks{idleMarksOf(t, s, "s1"), idleMarksOf(t, back, "s1")}
-			landings := append(s.Landings(), back.Landings()...)
+			landings := append(s.Landing.Open(), back.Landing.Open()...)
 			refused := back.Check(complete(len(lines)+1, "s1", "go on"))
 
 			applyNext(t, back, asked(0, "s1", "c1"))
-			asks, after := idleMarksOf(t, back, "s1"), back.Landings()
+			asks, after := idleMarksOf(t, back, "s1"), back.Landing.Open()
 			applyNext(t, back, withdrawn(0, "s1", `["c1"]`), linked(0, "s1", "dk-1"))
-			window, err := back.LandWindow("s1", false)
+			window, err := back.Landing.MayLand("s1", false)
 			applyNext(t, back, requested(0, "s1"), typed(0, "s1"))
 
 			require.True(t, stopped, "expected the end to stop the land")
@@ -207,7 +207,7 @@ func TestState_Apply_an_end_with_no_finished_hand_off_calls_the_landing_off(t *t
 			require.Empty(t, after, "expected no landing left to call off")
 			require.NoError(t, err, "expected s1 able to land again")
 			require.Equal(t, "window:w1", window, "expected the window of s1")
-			require.Len(t, back.Landings(), 1, "expected the new land to be followed")
+			require.Len(t, back.Landing.Open(), 1, "expected the new land to be followed")
 		})
 	}
 }
@@ -217,8 +217,8 @@ func TestState_Apply_after_an_end_that_called_the_landing_off_the_tab_is_left_to
 
 	applyNext(t, s, linked(0, "s2", "dk-1"), asked(0, "s2", "c1"))
 
-	require.Empty(t, s.Landings(), "expected nothing left to type or restart")
-	require.Empty(t, s.DueClosings(), "expected no tab to close")
+	require.Empty(t, s.Landing.Open(), "expected nothing left to type or restart")
+	require.Empty(t, s.Landing.DueToClose(), "expected no tab to close")
 	require.Equal(t, idleMarks{ended: true}, idleMarksOf(t, s, "s1"), "expected s1 ended, not replaced")
 }
 

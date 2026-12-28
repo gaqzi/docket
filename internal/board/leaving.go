@@ -30,17 +30,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		_, waits := s.Prompts.NextBatch(id)
 		return waits
 	}
-	toClose := func(id string) bool {
-		_, pending := s.pendingClose(id)
-		return pending
-	}
-	// A landing keeps its session while docket is landing or restarting it, its
-	// restart failed and the owner has not removed it, or docket is still to
-	// close its tab.
-	keeps := func(id string, removed bool) bool {
-		land := s.Landing.Of(id)
-		return land.GoesOn(o.Landing(id)) || toClose(id) || land.RestartFailed() && !removed
-	}
+	keeps := func(id string, removed bool) bool { return s.Landing.Keeps(id, o.Landing(id), removed) }
 	lines := s.Session.Leaving(o.Runs, s.Scheduler.UnderWay, waits, keeps)
 	left := map[string]bool{}
 	for _, l := range lines {

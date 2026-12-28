@@ -169,11 +169,11 @@ func TestState_Apply_a_removal_ends_the_land_in_progress(t *testing.T) {
 			lines := landed(append(c.given[:len(c.given):len(c.given)], c.remove)...)
 			s, back := apply(t, lines...), restarted(t, lines...)
 			stopped := back.Landing.LandStoppedSince("s1", len(lines)-1)
-			landings := append(s.Landings(), back.Landings()...)
+			landings := append(s.Landing.Open(), back.Landing.Open()...)
 			shown := [][]stack{stacks(s.Shown()), stacks(back.Shown())}
 
 			applyNext(t, back, asked(0, "s1", "c2"))
-			marks, after := idleMarksOf(t, back, "s1"), back.Landings()
+			marks, after := idleMarksOf(t, back, "s1"), back.Landing.Open()
 			applyNext(t, back, withdrawn(0, "s1", c.outstanding), requested(0, "s1"), typed(0, "s1"))
 
 			require.True(t, stopped, "expected the removal to stop the land")
@@ -181,7 +181,7 @@ func TestState_Apply_a_removal_ends_the_land_in_progress(t *testing.T) {
 			require.Equal(t, [][]stack{c.shown, c.shown}, shown, "expected the stacks, also after a restart")
 			require.Equal(t, idleMarks{}, marks, "expected s1 back with no label of the land")
 			require.Empty(t, after, "expected no landing to call off")
-			require.Len(t, back.Landings(), 1, "expected a new land to be followed")
+			require.Len(t, back.Landing.Open(), 1, "expected a new land to be followed")
 		})
 	}
 }
@@ -238,7 +238,7 @@ func TestState_Apply_a_removed_landed_session_keeps_its_tab_and_is_closable_once
 	s := apply(t, landed(complete(0, "s1", ""), removed(0, "s1"))...)
 
 	applyNext(t, s, asked(0, "s1", "c1"), withdrawn(0, "s1", `["c1"]`))
-	window, err := s.CloseWindow("s1")
+	window, err := s.Landing.MayClose("s1")
 
 	require.Equal(t, idleMarks{landNote: "landed", closable: true}, idleMarksOf(t, s, "s1"), "expected s1 landed and closable as before")
 	require.NoError(t, err, "expected s1's tab still to be closed")

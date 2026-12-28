@@ -241,9 +241,9 @@ func restarted(t *testing.T, lines ...log.Line) *board.State {
 	return begun(t, texts(t, apply(t, lines...)), lines)
 }
 
-// landing is a tab docket opened for the session, which it has asked to land
+// typedLanding is a tab docket opened for the session, which it has asked to land
 // and typed into.
-func landing(session string) []log.Line {
+func typedLanding(session string) []log.Line {
 	return []log.Line{opened(0, "p1", "dk-1"), linked(0, session, "dk-1"), requested(0, session), typed(0, session)}
 }
 

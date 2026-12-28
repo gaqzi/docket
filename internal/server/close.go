@@ -58,9 +58,9 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	s.writeChangeReply(w, line)
 }
 
-// closableWindow is board.State.CloseWindow. It takes mu.
+// closableWindow is landing.Landings.MayClose. It takes mu.
 func (s *server) closableWindow(session string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.CloseWindow(session)
+	return s.board.Landing.MayClose(session)
 }

@@ -107,12 +107,12 @@ func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 
 // beginLand returns the window of the session and the seq the land begins at,
 // and marks the land as running until the returned func is called or the landing
-// is stopped. It fails as board.State.LandWindow does. It takes mu, as the
+// is stopped. It fails as landing.Landings.MayLand does. It takes mu, as the
 // returned func does.
 func (s *server) beginLand(session string) (window string, since int, release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	window, err = s.board.LandWindow(session, s.landings[session])
+	window, err = s.board.Landing.MayLand(session, s.landings[session])
 	if err != nil {
 		return "", 0, nil, err
 	}
@@ -156,7 +156,7 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 }
 
 // recordLandRequest records that the session asks to land, unless its landing was
-// stopped after seq since, board.State.LandWindow now refuses it or the session is
+// stopped after seq since, landing.Landings.MayLand now refuses it or the session is
 // waiting: each can change while rex looks for the tab. It takes mu, so that none
 // changes between check and line.
 func (s *server) recordLandRequest(id string, since int) error {
@@ -166,7 +166,7 @@ func (s *server) recordLandRequest(id string, since int) error {
 		return &request.PublicError{Text: cannotTypeText, Cause: errStopped}
 	}
 	// This land's own mark is not another land under way.
-	if _, err := s.board.LandWindow(id, false); err != nil {
+	if _, err := s.board.Landing.MayLand(id, false); err != nil {
 		return err
 	}
 	if s.board.Session.IsWaiting(id) {

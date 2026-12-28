@@ -3,10 +3,10 @@ package server
 import (
 	"context"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/rex"
+	"docket/internal/session/landing"
 )
 
 // closeLanded makes each close of a landed session's tab that is now due, none
@@ -22,11 +22,11 @@ func (s *server) closeLanded(ctx context.Context) {
 	}
 }
 
-// dueClosings is board.State.DueClosings. It takes mu.
-func (s *server) dueClosings() []board.Closing {
+// dueClosings is landing.Landings.DueToClose. It takes mu.
+func (s *server) dueClosings() []landing.Closing {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.DueClosings()
+	return s.board.Landing.DueToClose()
 }
 
 // closeOwn closes the tab, once for the land, unless the close is no longer due
@@ -34,7 +34,7 @@ func (s *server) dueClosings() []board.Closing {
 // went. A tab of more than one block is not closed, but recorded as left to the
 // owner. It shares the lock and the checks of the owner's close. The caller
 // holds pollMu.
-func (s *server) closeOwn(ctx context.Context, c board.Closing) error {
+func (s *server) closeOwn(ctx context.Context, c landing.Closing) error {
 	step := landStep{session: c.Session, land: c.Seq, step: "self-close"}
 	if s.tried[step] {
 		return nil
@@ -76,11 +76,11 @@ func (s *server) recordCloseFailed(session string, cause error) error {
 	return s.recordSessionStep(session, logline.ActionCloseFailed, logline.CloseFailed{Error: rex.Text(cause)})
 }
 
-// stillDue reports whether the closing is due, as board.State.DueClosing says.
+// stillDue reports whether the closing is due, as landing.Landings.Due says.
 // It takes mu.
-func (s *server) stillDue(c board.Closing) bool {
+func (s *server) stillDue(c landing.Closing) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	held, due := s.board.DueClosing(c.Session)
+	held, due := s.board.Landing.Due(c.Session)
 	return due && held == c
 }

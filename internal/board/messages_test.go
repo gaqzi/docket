@@ -13,6 +13,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/session"
+	"docket/internal/session/landing"
 	"docket/internal/thread"
 )
 
@@ -182,9 +183,9 @@ func TestState_CheckMessage(t *testing.T) {
 	busy, idle := said(0, "s1", busyState), said(0, "s1", idleState)
 	ask, end, remove := asked(0, "s1", "c1"), ended(0, "s1"), removed(0, "s1")
 	tab := []log.Line{opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")}
-	replaced := append(landing("s1"), busy, complete(0, "s1", "go on"), opening(0, "s1", "dk-2"), opened(0, "s1", "dk-2"),
+	replaced := append(typedLanding("s1"), busy, complete(0, "s1", "go on"), opening(0, "s1", "dk-2"), opened(0, "s1", "dk-2"),
 		closedByDocket(0, "s1"), replacedBy(0, "s1", "dk-2"))
-	closed := append(landing("s1"), complete(0, "s1", ""), idle, closedByPage(0, "s1"))
+	closed := append(typedLanding("s1"), complete(0, "s1", ""), idle, closedByPage(0, "s1"))
 	cases := []struct {
 		name  string
 		lines []log.Line
@@ -537,35 +538,35 @@ func TestState_NextBatch_gives_an_answer_waiting_in_answers_of_format_2_before_a
 func TestState_DueClosing_leaves_the_tab_of_a_session_that_picked_up_a_message_since_its_land_was_asked(t *testing.T) {
 	t.Parallel()
 	const (
-		busy    = `{"status":"busy","project":"/work/shop"}`
-		landing = `{"status":"idle","lastPrompt":"land the plane. Write to /log/handovers/s1.md","project":"/work/shop"}`
+		busy   = `{"status":"busy","project":"/work/shop"}`
+		landed = `{"status":"idle","lastPrompt":"land the plane. Write to /log/handovers/s1.md","project":"/work/shop"}`
 	)
 	message, claim := messaged(0, "s1", "b1", "Continue"), claimedMessage(0, "s1", "b1")
 	working, request, typing := said(0, "s1", busy), requested(0, "s1"), typed(0, "s1")
-	due := board.Closing{Session: "s1", Window: "window:w1", Seq: 8}
+	due := landing.Closing{Session: "s1", Window: "window:w1", Seq: 8}
 	cases := []struct {
 		name string
 		// lines are those of the land and the message, in order.
 		lines []log.Line
-		want  board.Closing
+		want  landing.Closing
 		due   bool
 	}{
-		{"sent before the land, claimed after it was typed", []log.Line{message, request, typing, claim, working}, board.Closing{}, false},
-		{"sent and claimed while the land was typed", []log.Line{request, message, claim, typing, working}, board.Closing{}, false},
+		{"sent before the land, claimed after it was typed", []log.Line{message, request, typing, claim, working}, landing.Closing{}, false},
+		{"sent and claimed while the land was typed", []log.Line{request, message, claim, typing, working}, landing.Closing{}, false},
 		{"sent and claimed before the land", []log.Line{message, claim, working, request, typing}, due, true},
 		{"an answer claimed after the land was typed", []log.Line{asked(0, "s1", "c1"), answered(0, "c1", "8080"),
 			sent(0, "s1", "b1"), request, typing, claimed(0, "s1", "b1"), working}, due, true},
 		{"another session picked up a message since", []log.Line{asked(0, "s2", "c1"), messaged(0, "s2", "b1", "Continue"),
 			working, request, typing, claimedMessage(0, "s2", "b1"), working}, due, true},
 		{"typed with no request logged, as in an older log, and no message picked up", []log.Line{typing},
-			board.Closing{Session: "s1", Window: "window:w1", Seq: 4}, true},
+			landing.Closing{Session: "s1", Window: "window:w1", Seq: 4}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			history := append([]log.Line{opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"), working}, c.lines...)
-			s := apply(t, numbered(append(history, complete(0, "s1", ""), said(0, "s1", landing))...)...)
+			s := apply(t, numbered(append(history, complete(0, "s1", ""), said(0, "s1", landed))...)...)
 
-			got, isDue := s.DueClosing("s1")
+			got, isDue := s.Landing.Due("s1")
 
 			require.Equal(t, c.due, isDue, "expected whether the close is due")
 			require.Equal(t, c.want, got, "expected the closing of s1")

@@ -5,7 +5,8 @@
 // It also alone proves that each start form keeps its own chosen radio
 // buttons, and that Start and Close do not load the page anew.
 // What the guide holds, its text, the key list, the keys hint and the rendered
-// text are elm-test rows (GuideTest.elm); the palette's variables and their
+// text are elm-test rows (the whole guide's in web/tests/Page/GuideTest.elm,
+// each section's in web/tests/Page/Guide/); the palette's variables and their
 // values are go tests (internal/server/styleguide_test.go); filing a report and
 // the notice's fixed place are e2e/reports/filing.spec.ts.
 

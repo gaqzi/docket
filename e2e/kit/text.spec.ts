@@ -1,18 +1,6 @@
-// Browser tests of the markdown in a card's longer texts, through the real
-// binary. They alone prove that the parsed text reaches the drawn page whole:
-// that hostile text and deep nesting leave a real page standing, that two thousand
-// bead ids are drawn in time, the computed colours of code, and how a code block
-// is laid out: that in a card's text and in a briefing it is set to scroll, not
-// auto, and that a wide one scrolls inside its card, not the page, with the next
-// paragraph 6 pixels below it. The parsing and its limits are tested in
-// internal/richtext/*_test.go, the elements each node is drawn as (links and bead
-// ids included) in web/tests/Kit/RichViewTest.elm, the prefix lookup behind
-// bead links in internal/server/beads_test.go, and the colour variables in
-// internal/server/styleguide_test.go. A source's line is proven here too: that a
-// briefing's rest opens on a click, that a link in the line leaves it folded, and
-// that a bead source gets its title from the server, also when a later board is
-// the first to bring the prefix. Its rules are in
-// web/tests/Threads/SourceLineTest.elm and StackSourceTest.elm.
+// That a thread's text is drawn whole, hostile and deeply nested text too, what
+// stands above a source's threads, and how code is laid out and coloured.
+// The cases: the Elm and Go tests of kit.
 
 import { test, expect, APIRequestContext } from "@playwright/test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -64,7 +52,7 @@ echo "Error: not found" >&2
 exit 1
 `;
 
-test("a why with a list and a fenced code block is drawn as a list and highlighted code", async ({
+test("a thread's text is drawn with its lists, code and links", async ({
   page,
   request,
 }) => {
@@ -93,11 +81,13 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
     await expect(why.locator("pre code")).toHaveText("func main() {}");
     await expect(why.locator("pre code span.tok-kd")).toHaveText("func");
 
-    await test.step("a code block in a card's text is set to scroll sideways", async () => {
-      await expect(why.locator("pre"), "the card's code block").toHaveCSS("overflow-x", "scroll");
+    await test.step("a code block in a thread's text is set to scroll sideways", async () => {
+      // Scroll, not auto: with auto, WebKit with scrollbars that take up space
+      // grows the block so that it overlaps the paragraph after it.
+      await expect(why.locator("pre"), "the thread's code block").toHaveCSS("overflow-x", "scroll");
     });
 
-    await test.step("markup and a script link in a why are shown as text, not drawn", async () => {
+    await test.step("you see markup and a script link in a thread's text as text, not drawn", async () => {
       await postAsk(server, request, {
         session: "s2",
         asks: [ask("<b>bold</b> <script>x()</script>\n\n[go](javascript:alert(1))")],
@@ -137,7 +127,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       await expect(link).toHaveAttribute("target", "_blank");
     });
 
-    await test.step("a why nested 2,000 deep and a detail and briefing nested 5,200 deep leave the page drawn", async () => {
+    await test.step("text nested 2,000 deep, and a detail and briefing nested 5,200 deep, leave the page drawn", async () => {
       const errors: Error[] = [];
       page.on("pageerror", (error) => errors.push(error));
       await postAsk(server, request, {
@@ -168,7 +158,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       expect(errors, "the page should raise no error").toEqual([]);
     });
 
-    await test.step("two thousand bead ids in a code fence are drawn as links within ten seconds", async () => {
+    await test.step("you open a detail of two thousand bead ids in a code block, and see them as links within ten seconds", async () => {
       const body = "```\n" + "dk-5lb.1 ".repeat(2000) + "\n```";
       await postAsk(server, request, {
         session: "s6",
@@ -184,7 +174,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       ).toHaveCount(2000, { timeout: 10_000 });
     });
 
-    await test.step("a source that is a bead shows its title before the briefing's first line, whose link leaves the rest folded", async () => {
+    await test.step("you see the title of a source that is a bead, press its link, and the briefing stays folded", async () => {
       await postAsk(server, request, {
         session: "s7",
         project: shop,
@@ -221,7 +211,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       await expect(source.getByText("The mailer is stubbed.")).toBeHidden();
     });
 
-    await test.step("a bead source gets its title when a later board brings the prefix", async () => {
+    await test.step("a source that is a bead gets its title when the page learns of its prefix later", async () => {
       let bringPrefix = () => {};
       const prefixDue = new Promise<void>((resolve) => (bringPrefix = resolve));
       let loads = 0;
@@ -261,23 +251,23 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       asks: [ask(`${wide}\n\nAfter the block.`)],
     }); // c10
     await page.goto(`${server.url}/`);
-    const wideCard = page.locator("#card-c10");
-    const wideBlock = wideCard.locator(".why pre");
+    const wideThread = page.locator("#card-c10");
+    const wideBlock = wideThread.locator(".why pre");
 
     await test.step("a code block in a briefing is set to scroll sideways", async () => {
       await expect(
         page
-          .locator('[data-part="source"]', { has: wideCard })
+          .locator('[data-part="source"]', { has: wideThread })
           .locator('[data-part="briefing"] pre'),
         "the briefing's code block",
       ).toHaveCSS("overflow-x", "scroll");
     });
 
-    await test.step("a code block wider than its card scrolls inside the card, and the page does not", async () => {
+    await test.step("a code block wider than its thread scrolls inside the thread, and the page does not", async () => {
       const block = (await wideBlock.boundingBox())!;
-      const card = (await wideCard.boundingBox())!;
-      expect(block.x + block.width, "the block's right edge is inside the card").toBeLessThanOrEqual(
-        card.x + card.width,
+      const thread = (await wideThread.boundingBox())!;
+      expect(block.x + block.width, "the block's right edge is inside the thread").toBeLessThanOrEqual(
+        thread.x + thread.width,
       );
       const scrolled = await wideBlock.evaluate((el) => {
         el.scrollLeft = 100;
@@ -292,7 +282,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
 
     await test.step("the paragraph after a wide code block starts 6 pixels below it", async () => {
       const block = (await wideBlock.boundingBox())!;
-      const after = (await wideCard.locator(".why p", { hasText: "After the block." }).boundingBox())!;
+      const after = (await wideThread.locator(".why p", { hasText: "After the block." }).boundingBox())!;
       expect(after.y - (block.y + block.height), "the gap below the block").toBeCloseTo(6, 0);
     });
   } finally {
@@ -310,7 +300,7 @@ test("code draws in zenburn's colours", async ({ page, request }) => {
     });
 
     for (const scheme of ["dark", "light"] as const) {
-      await test.step(`${scheme} scheme`, async () => {
+      await test.step(`in the ${scheme} scheme`, async () => {
         await page.emulateMedia({ colorScheme: scheme });
 
         await page.goto(`${server.url}/`);

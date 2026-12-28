@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/push"
@@ -62,7 +61,7 @@ func (s *server) signingKey() (*ecdsa.PrivateKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode the signing key: %w", err)
 	}
-	if _, err := s.record("", logline.ActionKeys, board.SigningKey{Private: base64.RawURLEncoding.EncodeToString(raw)}); err != nil {
+	if _, err := s.record("", logline.ActionKeys, logline.SigningKey{Private: base64.RawURLEncoding.EncodeToString(raw)}); err != nil {
 		return nil, fmt.Errorf("cannot log the signing key: %w", err)
 	}
 	return key, nil
@@ -154,10 +153,10 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	sub := req.Subscription
 	if !req.On {
-		s.applyChange(w, page, logline.ActionNotifyOff, board.TurnedOff{Mark: mark, Endpoint: sub.Endpoint})
+		s.applyChange(w, page, logline.ActionNotifyOff, logline.TurnedOff{Mark: mark, Endpoint: sub.Endpoint})
 		return
 	}
-	s.applyChange(w, page, logline.ActionNotifyOn, board.TurnedOn{Mark: mark,
+	s.applyChange(w, page, logline.ActionNotifyOn, logline.TurnedOn{Mark: mark,
 		Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth})
 }
 
@@ -209,14 +208,14 @@ func pushMessage(fields map[string]string) ([]byte, error) {
 
 // notifiable lists the devices turned on at a name that notifies at this
 // start. The caller holds s.mu.
-func (s *server) notifiable() []board.Device {
-	return slices.DeleteFunc(s.board.Devices(), func(d board.Device) bool { return !s.hosts[d.Host] })
+func (s *server) notifiable() []logline.Device {
+	return slices.DeleteFunc(s.board.Devices(), func(d logline.Device) bool { return !s.hosts[d.Host] })
 }
 
 // notify sends the session's message to each device, each on its own goroutine
 // that outlives ctx and ends within sendTimeout, or when the server is closed.
 // It does not wait for them. about says in a failure what the message tells of.
-func (s *server) notify(ctx context.Context, session, about string, message []byte, devices []board.Device) {
+func (s *server) notify(ctx context.Context, session, about string, message []byte, devices []logline.Device) {
 	for _, d := range devices {
 		s.background.start(ctx, func(ctx context.Context) { s.send(ctx, session, about, message, d) })
 	}
@@ -225,7 +224,7 @@ func (s *server) notify(ctx context.Context, session, about string, message []by
 // send sends message to the device. A device the push service no longer knows
 // is forgotten; a send that was cancelled is dropped silently; any other
 // failure is written to stderr, cut short, and not tried again.
-func (s *server) send(ctx context.Context, session, about string, message []byte, d board.Device) {
+func (s *server) send(ctx context.Context, session, about string, message []byte, d logline.Device) {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	from := push.Sender{Key: s.signer, Contact: "https://" + d.Host, Tokens: &s.tokens}
@@ -244,7 +243,7 @@ func (s *server) forget(session, endpoint string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Appended though the server is stopping: no request waits for this.
-	data := board.Forgotten{Endpoint: endpoint}
+	data := logline.Forgotten{Endpoint: endpoint}
 	err := s.checkLine(session, logline.ActionForgotten, data)
 	if err == nil {
 		_, err = s.appendLine(session, logline.ActionForgotten, data)

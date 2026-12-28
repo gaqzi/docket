@@ -322,3 +322,6 @@ export const controls = (thread: Locator) => thread.locator(".options button, .a
 
 // The option a thread suggests, and why in one line.
 export const suggestionOf = (thread: Locator) => thread.locator('[data-part="suggestion"]');
+
+// Every thread on the page.
+export const allThreads = (page: Page) => page.locator('[data-piece="card"]');

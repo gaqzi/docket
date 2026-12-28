@@ -1,11 +1,15 @@
-// That you read the feed's entries and mark them read, and that what you are
-// reading stays in place as entries come and go.
+// That you read the feed's entries and mark them read, that you open a bead from
+// one, and that what you are reading stays in place as entries come and go.
 // The cases: the Elm and Go tests of feed.
 
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { holdRequest } from "../helpers/connection";
 import { Server, linesInLog, startServer } from "../helpers/docket";
-import { sectionLink, setHidden, syncLine } from "../helpers/screen";
+import { bdStandIn, writeProject } from "../helpers/project";
+import { beadTitle, openedBead, sectionLink, setHidden, syncLine, whileShown } from "../helpers/screen";
 import { session } from "../helpers/session";
 import { reportField, reportForm } from "../reports/you";
 import { boldText } from "../threads/you";
@@ -14,10 +18,6 @@ import {
 } from "./you";
 
 let server: Server;
-
-test.beforeEach(async () => {
-  server = await startServer();
-});
 
 test.afterEach(() => {
   server?.stop();
@@ -118,6 +118,7 @@ test("you read an entry, and mark it read", { tag: "@long" }, async ({
   page,
   request,
 }) => {
+  server = await startServer();
   const shop = session(server.url, "s1", "/w/shop");
   const feedLink = sectionLink(page, "Feed");
   const entries = feedEntries(page);
@@ -337,4 +338,39 @@ test("you read an entry, and mark it read", { tag: "@long" }, async ({
       .poll(() => topOf(entry("Tall entry L")), { message: "a later change should still hold the place" })
       .toBe(-300);
   });
+});
+
+// Starts a docket with the stand-in for bd, and a project of it, shop, with the
+// bead sh-12. stop ends docket and removes the project.
+async function startWithBead(): Promise<Server & { project: string }> {
+  const tmp = mkdtempSync(join(tmpdir(), "docket-bd-"));
+  const own = await startServer([], undefined, bdStandIn(tmp));
+  const project = join(tmp, "shop");
+  writeProject(project, "sh", [{ id: "sh-12", title: "Ship the cart", status: "open", priority: 1, issue_type: "task" }]);
+  return {
+    ...own,
+    project,
+    stop: () => {
+      own.stop();
+      rmSync(tmp, { recursive: true, force: true });
+    },
+  };
+}
+
+test("you open a bead from an entry", async ({ page }) => {
+  const own = await startWithBead();
+  server = own;
+  const shop = session(server.url, "s1", own.project);
+  await shop.putsOnFeed("The cart is in", "Landed sh-12");
+  await page.goto(`${server.url}/feed`);
+  const landedEntry = feedEntry(page, "The cart is in");
+  const bead = openedBead(page);
+
+  // The click waits for the link: sh-12 is one only once a later poll of the page
+  // brings the prefix of the project, which docket looks up in the background.
+  await landedEntry.getByRole("link", { name: "sh-12", exact: true }).click();
+
+  await expect(whileShown(bead)).toHaveCount(1);
+  await expect(beadTitle(bead)).toHaveText("Ship the cart");
+  await expect(landedEntry).toBeVisible();
 });

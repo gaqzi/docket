@@ -37,10 +37,10 @@ put the packages to use, and no package uses a command. A Go test,
 | `project`           | A folder of code that docket knows, and which beads are its.                                                                                                                                                                                                       | The beads themselves: `backlog`. The units found in it: `work`. Running bd: `bd`.                                                                                                                                                                                          | nothing                                                                                                                                                                                                                                    |
 | `push`              | Sends web push messages, encrypted for the receiving device and signed by the sender.                                                                                                                                                                              | Whom to tell and in what words: `notification`.                                                                                                                                                                                                                            | nothing                                                                                                                                                                                                                                    |
 | `report`            | What you file about docket itself.                                                                                                                                                                                                                                 | Reading its bead: `bd`, run by `server`. How the page works inside: nowhere, it is kept as it came. Reading and storing an upload: `server`.                                                                                                                               | log, log/projection, logline                                                                                                                                                                                                               |
-| `request`           | Who may call, how a request is read, how a no is said, and "nothing new since you last asked".                                                                                                                                                                     | What is asked for: the thing. What decides from more than the request: `server`.                                                                                                                                                                                           | errout, log                                                                                                                                                                                                                                |
+| `request`           | Who may call, how a request is read, how a no is said, and "nothing new since you last asked".                                                                                                                                                                     | What is asked for: the thing. What decides from more than the request: `server`. Decoding a body, and the words that refuse a wrong content type: each handler in `server`.                                                                                                | errout, log                                                                                                                                                                                                                                |
 | `rex`               | Runs rex and says what came of it.                                                                                                                                                                                                                                 | Why it is run: `server`, for a land, the request for its hand-off, its closes and its restart `session/landing`, or in the scheduler's round `backlog/scheduler`.                                                                                                          | process                                                                                                                                                                                                                                    |
 | `richtext`          | Turns text into a tree of blocks and coloured tokens that a page can draw without parsing anything itself.                                                                                                                                                         | Which text is shown: the thing it is part of. Drawing it: the page, in `web/`.                                                                                                                                                                                             | nothing                                                                                                                                                                                                                                    |
-| `server`            | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd and git, sends notifications, follows landings and starts the scheduler's runs.                                      | Any rule about a thing: the package of that thing. On its way out: such rules, to the things; and how git is run, to a package of its own.                                                                                                                                 | backlog, backlog/scheduler, bd, change, clock, errout, feed, log, log/projection, logline, metrics, notification, process, project, push, report, request, rex, richtext, session, session/landing, sessionfile, things, thread, web, work |
+| `server`            | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd and git, sends notifications, follows landings and starts the scheduler's runs.                                      | Any rule about a thing: the package of that thing.                                                                                                                                                                                                                         | backlog, backlog/scheduler, bd, change, clock, errout, feed, log, log/projection, logline, metrics, notification, process, project, push, report, request, rex, richtext, session, session/landing, sessionfile, things, thread, web, work |
 | `session`           | One Claude Code session, from its start until nothing of it is left.                                                                                                                                                                                               | Its landing: `session/landing`. What Claude Code's own files say: `sessionfile`. Which bead it was started for: `backlog/scheduler`. Typing into the tab: `rex`, run by `session/landing`, `backlog/scheduler` and `server`. What it asks you, and your answers: `thread`. | log, log/projection, logline, richtext                                                                                                                                                                                                     |
 | `session/landing`   | How a session finishes: from "I want to land" until its tab is closed or another session has taken over.                                                                                                                                                           | Running rex, to type and to close: `rex`, which `server` runs or hands in. Merging a branch to main: a thing of its own, when docket does that.                                                                                                                            | errout, log, log/projection, logline, session                                                                                                                                                                                              |
 | `sessionfile`       | What Claude Code's own files say about its sessions.                                                                                                                                                                                                               | What docket makes of it: `session` and `server`.                                                                                                                                                                                                                           | smallfile                                                                                                                                                                                                                                  |
@@ -50,148 +50,25 @@ put the packages to use, and no package uses a command. A Go test,
 | `thread`            | What a session asks the owner, and what the owner answers.                                                                                                                                                                                                         | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`.                                                                                                                                      | log, log/projection, logline, richtext                                                                                                                                                                                                     |
 | `work`              | What sessions have written down about their pieces of work, read from their work---status records.                                                                                                                                                                 | Which runs a unit ends: `backlog/scheduler`. What Claude Code's session files say: `sessionfile`.                                                                                                                                                                          | errout, log, log/projection, logline, sessionfile, smallfile                                                                                                                                                                               |
 
-## Where server is going
+## Who may use whom
 
 One log writes down what happened and tells whoever asked to be told.
 Each thing docket is about listens in a package of its own, and none of
-them knows another. `server` puts them together and does what has to be
-done outside.
+them knows another. `server` puts them together, with `things`, and does
+what has to be done outside.
 
-**None of the packages in the two tables below stands on its own yet.**
-Until one does, its code is changed where it stands. The last column
-names the main files it stands in, not all of them. To find where a rule
-goes, find the thing it is about: a rule that looks at several things
-belongs to the one it says something of. The change that makes a package
-moves its row up to `## Packages`. What belongs in it then goes into the
-package's own comment, and code of it that is still elsewhere gets a
-line under "Those that are there and change" until it has moved.
+The things are `backlog`, `backlog/scheduler`, `feed`, `project`,
+`report`, `session`, `session/landing`, `thread` and `work`. `change`
+and `notification` help them. The edges are `bd`, `request`, `rex` and
+`sessionfile`.
 
-### The things
+To find where a rule goes, find the thing it is about: a rule that looks
+at several things belongs to the one it says something of. The comment
+of each package says what of its thing it holds, and that of `server`
+what of each thing is in `server`.
 
-`backlog`, `backlog/scheduler`, `feed`, `project`, `report`, `session`,
-`session/landing`, `thread` and `work` are of them. Each has its package
-already, so its row is above, under `## Packages`.
-
-### One that helps the things
-
-`notification` helps them too. It has its package already, so its row is
-above, under `## Packages`.
-
-| Package       | In one sentence                      | What does not belong and where it goes                         | Its code today                 |
-| ------------- | ------------------------------------ | -------------------------------------------------------------- | ------------------------------ |
-| `projectfile` | What of a project the page may read. | Colouring it: `richtext`. Which projects there are: `project`. | `server`: internal/projectfile |
-
-### The edges
-
-| Package | In one sentence                    | What does not belong and where it goes | Its code today                 |
-| ------- | ---------------------------------- | -------------------------------------- | ------------------------------ |
-| `git`   | Runs git and says what came of it. | Why it is run: `server`.               | `server`: `runGit` in files.go |
-
-### Those that are there and change
-
-- `logline` holds what each line holds, but for `file.opened`, whose
-  data is in files.go in `server`, and `status`, whose data is in
-  changed.go in `work`. The kinds a log file starts with, and what
-  `log.started` holds, stay in `log`, in started.go.
-- `session` holds what docket keeps of a session, but for its landing
-  and its threads, and the prompts that wait for it, and says which
-  sessions the page lists, in what order, with what of each is its own.
-  Its part of sessions.json is joined with the rest in sessions_file.go
-  in `things`. `things` hands it what it may not know itself, and keeps
-  the views of the page, in snapshot.go. `server` keeps the locks, the
-  waits and the looks at the clock and at Claude Code's files, what a
-  claim says in docket_use.go and the checks of a request. `holdNudge`
-  in nudge.go still looks at a landing and at whether the session is
-  still in its tab, and `backlog/scheduler` is handed it. Opening a
-  session's tab and the text of its start stay in sessions.go.
-- `session/landing` holds what is kept of each landing, its stages, the
-  rules between them, the notes the page shows and the order of the
-  steps of a land, of the wait for its hand-off, of the closes docket
-  makes and of the restart, with asking again, the calling off and the
-  typing of a landing's texts, rex, the hand-off's file, what opens a
-  tab, the ending of a successor's first prompt and the locks of a start
-  and a close handed in. Its part of sessions.json is joined with the
-  rest in sessions_file.go in `things`. `things` puts what it answers
-  into the page's view. `server` keeps the handler of a land, the
-  running marks, the poll and the clock, opening a tab, the owner's
-  close, and removing and reading the hand-off file.
-- `thread` holds the card of an ask, whether an ask is complete,
-  answering, parking, undoing and withdrawing, what a follow-up quotes,
-  the text made of the answers, what is kept of a thread and the last
-  number given. The part of sessions.json that keeps the threads is
-  joined with the rest in sessions_file.go in `things`. A session's own
-  count of its open threads is in `session`. The lengths and signs of an
-  ask stay in `server`, in server.go: they are checks of `request`,
-  which a thing may not use.
-- `backlog` holds the beads as bd gives them and the page reads them:
-  which are shown, in what order, which are ready or taken, which list
-  answers for a bead, one opened bead, the reasons already told of one
-  that could not be read and the priorities one can be set to. Running
-  bd, taking its errors apart and reading the request that sets a
-  priority stay in `server`, and so does the look at the units found.
-- `backlog/scheduler` holds whether it is on, the runs, which session a
-  run was marked for, what of a run is over, which bead is next, when a
-  run has ended, is stuck, is nudged or is flagged, what a run is
-  started and nudged with, what ends the first prompt of the session
-  that replaces one of its, and the order of the steps of a round, rex
-  and bd handed in, with the flags raised, the blocks a nudge was pasted
-  into and the nudges that could not be logged. `things` hands it since
-  when a session is idle. `server` keeps when a round runs, the reads of
-  the beads and what it says of them on stderr, and which token a bead
-  makes and its start, in scheduler.go, and in nudge.go what the live
-  scan says of a unit and what holds back a nudge.
-- `feed` holds the entries not read. The check of whether one a session
-  posts is complete stays in `server`, in feed.go: it is made of the
-  checks of `request`, which a thing may not use, in an order that mixes
-  the session's fields with the entry's.
-- `notification` holds the devices, the words of the two notes and the
-  rules about a device's address and keys and the signing key. Reading
-  the request, the host names that notify, sending, and writing the line
-  of a new key stay in `server`, in notifications.go.
-- `change` holds which changes are taken, those that logged no line and
-  the wait for a first send. `Mark` stays in `logline`, in line.go, as
-  part of what a line holds. The change id of an open report is in
-  `report`, as it is looked for among the reports. What each kind
-  answers stays in `server`, beside its handler, and so does
-  `answerResent`, in server.go, which asks `change` and `things`.
-- `project` keeps the rules about folders and prefixes. The folders stay
-  where they are kept: those of sessions, and the trusted folders of the
-  units found as a new log file started, in `session`; the folder in
-  each unit's last status in `work`; the trusted ones in `server`
-  (`trusted` in server.go). `server` also keeps `newIndex` in
-  reportlist.go, which tells the backlog whose a bead is,
-  `absoluteFolder` in sessions.go, which the log's folder uses too, and
-  `askPrefix` in beads.go, which runs bd for a lookup.
-- `report` holds the reports, what the list shows of them, what one may
-  hold, what a review may say and what is made of the older ones.
-  Reading an upload and storing it and the saved page, with the checks
-  of what the page holds, stay in `server`, in reports.go and
-  internal/attachment; reading a report's folder, its bead and the log
-  files stays in reportlist.go and newfile.go. Putting held threads back
-  into a saved page stays in `server`, in report_refs.go: it is about a
-  page and the threads, and neither may use the other.
-- `work` keeps the units, what docket last wrote down of each and the
-  complaints about records that cannot be read. Writing a status line,
-  and the standing the server last logged for each unit, which a line
-  that could not be written leaves behind, stay in `server`, in
-  server.go.
-- `server` keeps no rule and no word of its own; `changes`, under Words,
-  only joins what the things say. It takes a request to the thing it is
-  about and its line to the log, and then does what is to be done
-  outside.
-- `readHandOff` in `server`, in handoff.go, still reads the hand-off
-  file itself, not through `smallfile`, and differs from it: it stops at
-  1 MiB, not 64 KiB, and follows symlinks.
-- `request` will also read a request's body. Today the handlers in
-  `server` still decode it themselves, and refuse a wrong content type
-  in their own words.
-- `richtext`, `clock`, `errout`, `cmdline`, `listen`, `metrics`, `push`
-  and `testsetup` stay as they are.
-
-### Who may use whom
-
-This is the limit. What a package really uses of it goes in its row
-under `## Packages` when it is made.
+This is the limit. What a package really uses of it is in its row under
+`## Packages`.
 
 - `log` may use `clock`; `logline` and `log/projection` may use `log`.
 - A thing may use `log` (for what a line and a refusal are; only
@@ -208,8 +85,7 @@ under `## Packages` when it is made.
 - `backlog` hears no line: what it shows is handed to it, and `server`
   tells its reasons of a bead with a plain call.
 - `change` and `notification` may use `log`, `logline` and
-  `log/projection`, and no thing. What `projectfile` may use is settled
-  when the package is made.
+  `log/projection`, and no thing.
 - The edges use none of the things. `request` may use `log`, to know a
   refusal, and `errout`; `rex` and `bd` may use `process`, and
   `sessionfile` may use `smallfile`.

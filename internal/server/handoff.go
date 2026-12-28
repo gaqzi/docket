@@ -29,7 +29,9 @@ func removeHandOff(path string) error {
 // readHandOff returns the content of the hand-off file, "" when there is none,
 // and landing.ErrTooLarge for one over request.MaxBody, of which it reads no more
 // than one byte beyond that. A path that is no regular file is an error, and is
-// not opened, as opening a named pipe blocks until it has a writer.
+// not opened, as opening a named pipe blocks until it has a writer. It does not
+// read through smallfile, which differs: that stops at 64 KiB and refuses a
+// symlink, where this follows one.
 func readHandOff(path string) (string, error) {
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {

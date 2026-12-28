@@ -1,5 +1,6 @@
 // Package change takes a change once, however often it is sent. What a change
-// does is not of it, nor is reading the header its id comes in.
+// does is not of it, nor is reading the header its id comes in. The change id of an
+// open report is in report, as it is looked for among the reports.
 package change
 
 import (

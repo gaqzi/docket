@@ -1,5 +1,38 @@
 // Package server is the docket's HTTP side: it validates a request, writes its
-// log line, and only then changes the board and answers.
+// log line, and only then changes the board and answers. It also runs Rex, bd
+// and git, reads and writes files, sends notifications, and starts the rounds of
+// the landings and of the scheduler.
+//
+// A rule about a thing is not of it. What of each thing is here:
+//
+//   - A session: the locks and waits, beside what takes them; what a claim says
+//     and the session's use of docket, in docket_use.go; opening its tab and the
+//     text of its start, in sessions.go; what holds back a nudge, in nudge.go.
+//   - A landing: the handler of a land, in land.go; the running marks, there and
+//     where a session ends, is removed or leaves, in sessions.go, remove.go and
+//     newfile.go; the poll and the hand-off's file, in handoff.go; the owner's
+//     close, in close.go.
+//   - A thread: the lengths and signs of an ask, in this file; reading a card of a
+//     closed log file, in earlier.go; putting held threads back into a saved page,
+//     in report_refs.go, as neither may use the other.
+//   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
+//     priority.go and reportlist.go; the request that sets a priority, in
+//     priority.go; which project has a bead, handed to the backlog, in
+//     reportlist.go.
+//   - The scheduler: when a round runs, the reads of the beads and the start of a
+//     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
+//   - The feed: whether an entry a session posts is complete, in feed.go.
+//   - The devices to notify: the host names that notify, sending and the line of a
+//     new key, in notifications.go.
+//   - A change: what each kind answers, beside its handler.
+//   - A project: the trusted folders, in this file and replay.go; what makes a
+//     folder absolute, in sessions.go; its files, in files.go and
+//     internal/projectfile.
+//   - A report: reading and storing an upload and checking the saved page, in
+//     reports.go and internal/attachment; reading its folder, its bead and the
+//     log's files, in reportlist.go and newfile.go.
+//   - A unit: writing its status line, in this file; the standing last logged,
+//     there and in replay.go and newfile.go.
 package server
 
 import (

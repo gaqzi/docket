@@ -1,19 +1,25 @@
 module Backlog.BacklogSection exposing
-    ( Context
+    ( BeadMarks
+    , BeadTick
+    , Context
     , Msg(..)
     , State
+    , backlogProject
     , beadKeyDecoder
     , choiceKeyDecoder
     , closeChoices
     , decoder
     , drawnProjects
     , encode
+    , findField
     , initial
+    , nothingFound
     , priorityOf
     , read
     , readyCount
     , reportStep
     , schedulerSwitch
+    , selectionButton
     , selectionOf
     , stillListed
     , untickStarted

@@ -1,6 +1,7 @@
 module Page.GuideTest exposing (suite)
 
 import Expect
+import Page.Guide.BacklogTest as Backlog
 import Page.Guide.BarTest as Bar
 import Page.Guide.BeadPanelTest as BeadPanel
 import Page.Guide.BoardTest as Board
@@ -46,6 +47,7 @@ suite =
                                     , StartedStack.captions
                                     , Work.captions
                                     , Feed.captions
+                                    , Backlog.captions
                                     , RenderedText.captions
                                     , ConnectionLine.captions
                                     ]
@@ -81,6 +83,7 @@ suite =
                         , ( "Started stack", sampleNamed "started, short prompt" )
                         , ( "Work", sampleNamed "tree" )
                         , ( "Feed", sampleNamed "feed" )
+                        , ( "Backlog", sampleNamed "scheduler, not sent yet" )
                         , ( "Rendered text", sampleNamed "markdown" )
                         , ( "Colours", class "swatch-row" )
                         , ( "Connection line", sampleNamed "no connection" )

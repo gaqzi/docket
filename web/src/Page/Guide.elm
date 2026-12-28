@@ -23,7 +23,9 @@ import Sessions.LastMessages as LastMessages
 import Sessions.Removing as Removing
 import Sessions.Rename as Rename
 import Sessions.StartForm as StartForm
+import Set exposing (Set)
 import State.Snapshot as Snapshot
+import State.Snapshot.Backlog as Backlog
 import State.Snapshot.Bead exposing (Bead)
 import State.Snapshot.FileContent as FileContent
 import Threads.CardView as CardView exposing (Answer(..), Place(..))
@@ -137,6 +139,8 @@ view noop =
             [ captioned "feed" (sampleFeed noop)
             , captioned "feed, nothing to read" (FeedSection.feed [])
             ]
+        , h3 [] [ text "Backlog" ]
+        , div [ class "samples samples-wide" ] (backlogSamples noop)
         , h3 [] [ text "Rendered text" ]
         , div [ class "samples" ] [ captioned "markdown" (flowing (RichView.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop, linkFiles = True } renderedSample)) ]
         , h3 [] [ text "Colours" ]
@@ -331,6 +335,170 @@ sampleStartBox noop =
     , onPrompt = \_ -> noop
     , onSubmit = noop
     , onClose = noop
+    }
+
+
+backlogSamples : msg -> List (Html msg)
+backlogSamples noop =
+    let
+        base : Listing
+        base =
+            { beads = sampleBeads
+            , above = Set.empty
+            , searching = False
+            , error = Nothing
+            , readyError = Nothing
+            , cannotStartOutside = Nothing
+            , count = "9 beads, 1 ready"
+            , folded = False
+            }
+
+        project : String -> Listing -> Html msg
+        project caption listing =
+            captioned caption (sampleBacklogProject noop listing)
+
+        scheduler : Bool -> Maybe String -> Html msg
+        scheduler unsent refused =
+            BacklogSection.schedulerSwitch { on = False, unsent = unsent, refused = refused, onPress = \_ -> noop }
+
+        selection : Int -> Html msg
+        selection count =
+            BacklogSection.selectionButton { count = count, onStart = noop }
+    in
+    [ captioned "scheduler, not sent yet" (scheduler True Nothing)
+    , captioned "scheduler refused" (scheduler False (Just "docket is stopping"))
+    , captioned "find by label" (BacklogSection.findField { words = "cart", onType = \_ -> noop })
+    , captioned "nothing found" (BacklogSection.nothingFound "cart")
+    , captioned "nothing selected" (selection 0)
+    , captioned "selected" (flowing (selection 2))
+    , project "backlog project" base
+    , project "backlog project, folded" { base | beads = [ sampleEpic, sampleEpicBead, sampleLooseBead ], count = "3 beads, 1 ready", folded = True }
+    , project "backlog project, no beads" { base | beads = [], count = "no beads" }
+    , project "backlog project, failed" { base | beads = [], error = Just "docket is stopping", count = "beads not listed" }
+    , project "backlog project, ready not read"
+        { base | beads = [ sampleLooseBead ], readyError = Just "docket is stopping", count = "1 bead" }
+    , project "backlog project, cannot start"
+        { base | beads = [ sampleLooseBead ], cannotStartOutside = Just "/work/", count = "1 bead" }
+    , project "backlog project, searching"
+        { base
+            | beads = [ sampleEpic, sampleEpicBead ]
+            , above = Set.singleton sampleEpic.id
+            , searching = True
+            , count = "1 of 9 beads"
+        }
+    ]
+
+
+{-| What one backlog project sample differs from another in.
+-}
+type alias Listing =
+    { beads : List Backlog.Item
+    , above : Set String
+    , searching : Bool
+    , error : Maybe String
+    , readyError : Maybe String
+    , cannotStartOutside : Maybe String
+    , count : String
+    , folded : Bool
+    }
+
+
+{-| The project shop. What is ticked, focused, unsent, refused and worked on goes
+by the bead's id, so only a listing with that bead shows it.
+-}
+sampleBacklogProject : msg -> Listing -> Html msg
+sampleBacklogProject noop listing =
+    BacklogSection.backlogProject
+        { name = "shop"
+        , beads = listing.beads
+        , above = listing.above
+        , searching = listing.searching
+        , error = listing.error
+        , readyError = listing.readyError
+        , cannotStartOutside = listing.cannotStartOutside
+        , count = listing.count
+        , folded = listing.folded
+        , onToggle = noop
+        , rowId = \beadId -> "guide-bead-" ++ beadId
+        , marksOf =
+            \beadId ->
+                { focused = beadId == "sh-5"
+                , choosing = beadId == "sh-5"
+                , unsent = beadId == "sh-3"
+                , refused =
+                    if beadId == "sh-4" then
+                        Just "docket is stopping"
+
+                    else
+                        Nothing
+                }
+        , tickOf =
+            \beadId ->
+                { ticked = beadId == "sh-3"
+                , disabled = listing.cannotStartOutside /= Nothing || beadId == "sh-6" || beadId == "sh 7"
+                , unsendable = beadId == "sh 7"
+                }
+        , onTick = \_ -> noop
+        , onBead = \_ -> noop
+        , onBeadHover = \_ _ -> noop
+        , onBeadLeave = noop
+        , onFocus = \_ -> noop
+        , onOpenChoices = \_ -> noop
+        , onChoose = \_ _ -> noop
+        , sessionOf =
+            \beadId ->
+                if beadId == "sh-4" then
+                    Just { label = "Shop dispatch", onPress = noop }
+
+                else
+                    Nothing
+        }
+
+
+{-| Two epics, one with a bead that has a bead under it, and beads under no epic.
+-}
+sampleBeads : List Backlog.Item
+sampleBeads =
+    [ sampleEpic
+    , sampleEpicBead
+    , { sampleLooseBead | id = "sh-10", title = "Empty the cart", parent = Just sampleEpic.id }
+    , { sampleLooseBead | id = "sh-4", title = "Sum the rows", status = "in_progress", parent = Just "sh-3" }
+    , { sampleEpic | id = "sh-2", title = "Fonts" }
+    , { sampleLooseBead | id = "sh-5", labels = [ "triage", "needs-definition", "awaiting-use" ] }
+    , { sampleLooseBead | id = "sh-6", title = "Wait for the designer", kind = "gate" }
+    , { sampleLooseBead | id = "sh 7", title = "Imported by hand", kind = "bug" }
+    , { sampleLooseBead | id = "sh-8", title = "Tidy the footer", kind = "chore" }
+    ]
+
+
+sampleEpic : Backlog.Item
+sampleEpic =
+    { id = "sh-1"
+    , title = "Cart"
+    , status = "open"
+    , priority = 1
+    , kind = "epic"
+    , parent = Nothing
+    , labels = []
+    , ready = False
+    }
+
+
+sampleEpicBead : Backlog.Item
+sampleEpicBead =
+    { sampleLooseBead | id = "sh-3", title = "Show the cart total", parent = Just sampleEpic.id, ready = True }
+
+
+sampleLooseBead : Backlog.Item
+sampleLooseBead =
+    { id = "sh-9"
+    , title = "Fix the fonts"
+    , status = "open"
+    , priority = 2
+    , kind = "task"
+    , parent = Nothing
+    , labels = []
+    , ready = False
     }
 
 

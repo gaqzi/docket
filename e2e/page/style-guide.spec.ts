@@ -266,6 +266,24 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     expect(stopped).toEqual([true, true]);
   });
 
+  await piece(page, "the start button for ticked beads", async ({ cardGround, rule }) => {
+    const bar = figure(page, "selected").locator(".selection-bar");
+    await expect(bar).toHaveCSS("position", "static");
+    const button = bar.locator("button");
+    await expect(button).toHaveCSS("background-color", cardGround);
+    await expect(button).toHaveCSS("border-top-width", "1px");
+    await expect(button).toHaveCSS("border-top-style", "solid");
+    await expect(button).toHaveCSS("border-top-color", rule);
+    // The bar's own height and no more: nothing is ticked on this page.
+    await expect(page.locator("html")).toHaveCSS("scroll-padding-top", "48px");
+    const caption = await figure(page, "selected").locator("figcaption").boundingBox();
+    const next = await figure(page, "backlog project").boundingBox();
+    expect(
+      next!.y - (caption!.y + caption!.height),
+      "the backlog project sample should start a row gap under the selected sample's caption",
+    ).toBeGreaterThanOrEqual(24);
+  });
+
   await piece(page, "the notice", async ({ muted }) => {
     const notice = figure(page, "Filed r1").locator('[data-piece="notice"][data-state="default"]');
     await expect(notice).toHaveText("Filed r1");

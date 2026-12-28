@@ -18,7 +18,13 @@
   background: var(--board-ground);
 }
 
-html:has(#selection-bar) {
+/* The guide's sample lies in the page: it stands in the flow and keeps no
+   room. */
+.guide-flow #selection-bar {
+  position: static;
+}
+
+html:has(#selection-bar:not(.guide-flow *)) {
   scroll-padding-top: calc(var(--top-bar-height) + var(--selection-height));
 }
 

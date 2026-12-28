@@ -26,7 +26,7 @@ const (
 // Run is a run of the scheduler as the page shows it. Token is that of its last
 // tab, and StartedAt is in UTC, to the second.
 type Run struct {
-	Epic      string    `json:"epic"`
+	Bead      string    `json:"epic"`
 	Title     string    `json:"title"`
 	Project   string    `json:"project"`
 	Token     string    `json:"token"`
@@ -91,8 +91,9 @@ type kept struct {
 
 // run is one bead the scheduler started.
 type run struct {
-	Epic, Title, Project string
-	StartedAt            time.Time
+	Bead           string `json:"Epic"`
+	Title, Project string
+	StartedAt      time.Time
 	// Tabs are the run's first tab and those of its successors.
 	Tabs     []runTab
 	Sessions []string
@@ -113,11 +114,11 @@ type run struct {
 	Why           string
 }
 
-// whole fails unless each run has an epic, a project and a tab, each of its
-// tabs has a token and a window, and its epic is among those started.
+// whole fails unless each run has a bead, a project and a tab, each of its
+// tabs has a token and a window, and its bead is among those started.
 func (s *kept) whole() error {
 	broken := slices.ContainsFunc(s.Runs, func(r run) bool {
-		return r.Epic == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Epic) ||
+		return r.Bead == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Bead) ||
 			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Window == "" })
 	})
 	if broken {
@@ -146,7 +147,7 @@ func (r run) unfinished() bool { return !r.Finished && r.Ended.IsZero() }
 // UnfinishedRun is what tells whether a run that has neither finished nor ended
 // is to end.
 type UnfinishedRun struct {
-	Epic string
+	Bead string
 	// Window is that of the run's last tab.
 	Window string
 	// Failed says that the last status of the run's unit has the state failed,
@@ -170,7 +171,7 @@ func (rs *Runs) Scheduled(bead string) bool {
 // token is of, as its first tab or one of a successor, "" for any other tab.
 func (rs *Runs) ScheduledFor(token string) string {
 	if r := rs.kept.runOfTab(token); r != nil {
-		return r.Epic
+		return r.Bead
 	}
 	return ""
 }
@@ -187,7 +188,7 @@ func (rs *Runs) Unfinished() []UnfinishedRun {
 	var runs []UnfinishedRun
 	for _, r := range rs.kept.Runs {
 		if r.unfinished() {
-			runs = append(runs, UnfinishedRun{Epic: r.Epic, Window: r.lastTab().Window,
+			runs = append(runs, UnfinishedRun{Bead: r.Bead, Window: r.lastTab().Window,
 				Failed: r.Status.State == "failed", Why: r.Status.Why})
 		}
 	}
@@ -206,7 +207,7 @@ func (rs *Runs) List() []Run {
 
 // shown is the run as the page shows it.
 func (r run) shown() Run {
-	shown := Run{Epic: r.Epic, Title: r.Title, Project: r.Project, Token: r.lastTab().Token,
+	shown := Run{Bead: r.Bead, Title: r.Title, Project: r.Project, Token: r.lastTab().Token,
 		StartedAt: toSecond(r.StartedAt), Standing: r.standing()}
 	if !r.Ended.IsZero() {
 		shown.Flag = &RunFlag{Kind: "ended", At: toSecond(r.Ended), Why: r.Why}
@@ -258,7 +259,7 @@ func (rs *Runs) LongOver(now time.Time, onPage func(session string) bool) []log.
 	var lines []log.Entry
 	for _, r := range rs.kept.Runs {
 		if r.over() && now.Sub(r.StartedAt) > runKept && !slices.ContainsFunc(r.Sessions, onPage) {
-			lines = append(lines, log.Entry{Session: Session, Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Epic: r.Epic}})
+			lines = append(lines, log.Entry{Session: Session, Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Bead: r.Bead}})
 		}
 	}
 	return lines
@@ -279,16 +280,16 @@ func (s *kept) planStarted(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	if d.Epic == "" || d.Project == "" || d.Token == "" {
+	if d.Bead == "" || d.Project == "" || d.Token == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a project and a token", l.Action)
 	}
-	started := run{Epic: d.Epic, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Window}}}
+	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Window}}}
 	if d.Session != "" {
 		started.Sessions = []string{d.Session}
 	}
 	return func() {
-		if !slices.Contains(s.Started, d.Epic) {
-			s.Started = append(s.Started, d.Epic)
+		if !slices.Contains(s.Started, d.Bead) {
+			s.Started = append(s.Started, d.Bead)
 		}
 		s.Runs = append(s.Runs, started)
 	}, nil
@@ -337,7 +338,7 @@ func (s *kept) planStatus(l log.Line) (func(), error) {
 		value, _ := d[name].(string)
 		return value
 	}
-	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Project == text("project") && r.Epic == text("unit") })
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Project == text("project") && r.Bead == text("unit") })
 	if i < 0 {
 		return nil, nil
 	}
@@ -369,10 +370,10 @@ func (s *kept) planPasted(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	if d.Epic == "" || d.Block == "" || d.Text == "" {
+	if d.Bead == "" || d.Block == "" || d.Text == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a block and a text", l.Action)
 	}
-	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Bead == d.Bead })
 	if i < 0 {
 		return nil, nil
 	}
@@ -385,7 +386,7 @@ func (s *kept) planNudged(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Bead == d.Bead })
 	if i < 0 {
 		return nil, nil
 	}
@@ -401,7 +402,7 @@ func (s *kept) planEnded(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Bead == d.Bead })
 	if i < 0 {
 		return nil, nil
 	}
@@ -414,5 +415,5 @@ func (s *kept) planLeft(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	return func() { s.Runs = slices.DeleteFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic }) }, nil
+	return func() { s.Runs = slices.DeleteFunc(s.Runs, func(r run) bool { return r.Bead == d.Bead }) }, nil
 }

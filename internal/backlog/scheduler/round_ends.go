@@ -52,8 +52,8 @@ func logEndedRuns(held Held, windows []string) error {
 		if !ended {
 			continue
 		}
-		if err := held.RecordBegun(Session, logline.ActionSchedulerEnded, logline.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
-			return fmt.Errorf("log the end of the run of %s: %w", r.Epic, err)
+		if err := held.RecordBegun(Session, logline.ActionSchedulerEnded, logline.SchedulerEnded{Bead: r.Bead, Why: why}); err != nil {
+			return fmt.Errorf("log the end of the run of %s: %w", r.Bead, err)
 		}
 	}
 	return nil

@@ -19,7 +19,7 @@ type LiveUnit struct {
 // that. Block is the block that holds a pasted and unsubmitted nudge, "" when
 // there is none.
 type StuckRun struct {
-	Epic, Session, Token, Window string
+	Bead, Session, Token, Window string
 	Since, Nudged                time.Time
 	Block                        string
 }
@@ -48,7 +48,7 @@ func (r StuckRun) FlagDue(now time.Time) (time.Time, bool) {
 
 // Stuck returns the runs that are stuck, in the order they started. unit is
 // asked what the live scan says of the unit of a run.
-func (rs *Runs) Stuck(unit func(project, epic string) LiveUnit) []StuckRun {
+func (rs *Runs) Stuck(unit func(project, bead string) LiveUnit) []StuckRun {
 	var stuck []StuckRun
 	for _, r := range rs.kept.Runs {
 		if r.over() {
@@ -57,10 +57,10 @@ func (rs *Runs) Stuck(unit func(project, epic string) LiveUnit) []StuckRun {
 		tab := r.lastTab()
 		session := rs.linkedFrom(tab.Token)
 		since := rs.idleSince(session)
-		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Epic)) {
+		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Bead)) {
 			continue
 		}
-		stuck = append(stuck, StuckRun{Epic: r.Epic, Session: session, Token: tab.Token, Window: tab.Window,
+		stuck = append(stuck, StuckRun{Bead: r.Bead, Session: session, Token: tab.Token, Window: tab.Window,
 			Since: since, Nudged: r.Nudged, Block: r.Block})
 	}
 	return stuck

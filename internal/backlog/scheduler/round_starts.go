@@ -216,6 +216,6 @@ func recordTabAndRun(held Held, started logline.Started, b Bead) error {
 // gave it held, and is between Limited and the call of its func.
 func recordRun(held Held, started logline.Started, b Bead) error {
 	return held.RecordBegun(Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
-		Epic: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Window: started.Window,
+		Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Window: started.Window,
 		Session: held.LinkedFrom(started.Token)})
 }

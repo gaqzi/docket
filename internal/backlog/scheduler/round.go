@@ -38,7 +38,7 @@ type Typist interface {
 type Held struct {
 	Runs *Runs
 	// Unit says what the live scan says of the unit of a run.
-	Unit func(project, epic string) LiveUnit
+	Unit func(project, bead string) LiveUnit
 	// RecordBegun writes a line of a step that has begun, also while docket stops.
 	RecordBegun func(session, kind string, data any) error
 	// StartedTab returns what the log holds of the tab of token, and whether it
@@ -264,10 +264,10 @@ func (rd *Round) recordPastedNudge(r StuckRun, block string) {
 	}
 	rd.heldNudges[r.Token] = block
 	err := rd.recordBegun(logline.ActionSchedulerPasted,
-		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: NudgeText})
+		logline.SchedulerPasted{Bead: r.Bead, Block: block, Text: NudgeText})
 	if err != nil {
 		errout.Printf(rd.Stderr, "scheduler cannot log the text pasted into block %s for %s: %v\n",
-			errout.OneLine(block), errout.OneLine(r.Epic), err)
+			errout.OneLine(block), errout.OneLine(r.Bead), err)
 	}
 }
 
@@ -276,13 +276,13 @@ func (rd *Round) recordPastedNudge(r StuckRun, block string) {
 func (rd *Round) recordNudge(r StuckRun) {
 	delete(rd.heldNudges, r.Token)
 	err := rd.recordBegun(logline.ActionSchedulerNudged,
-		logline.SchedulerNudged{Epic: r.Epic, Token: r.Token})
+		logline.SchedulerNudged{Bead: r.Bead, Token: r.Token})
 	if err != nil {
 		if rd.unloggedNudges == nil {
 			rd.unloggedNudges = map[string]bool{}
 		}
 		rd.unloggedNudges[r.Token] = true
-		errout.Printf(rd.Stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", errout.OneLine(r.Epic), err)
+		errout.Printf(rd.Stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", errout.OneLine(r.Bead), err)
 	}
 }
 

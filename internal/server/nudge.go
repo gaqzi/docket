@@ -9,10 +9,10 @@ import (
 
 // liveUnit is what the last scan found of the unit of a run. The caller holds
 // s.mu.
-func (s *server) liveUnit(project, epic string) scheduler.LiveUnit {
+func (s *server) liveUnit(project, bead string) scheduler.LiveUnit {
 	var live scheduler.LiveUnit
 	for _, u := range s.units {
-		if u.ProjectPath != project || u.Unit != epic {
+		if u.ProjectPath != project || u.Unit != bead {
 			continue
 		}
 		live.Found = true

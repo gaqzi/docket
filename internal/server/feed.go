@@ -21,7 +21,7 @@ type entryRequest struct {
 
 // firstViolation returns the text of the first rule the entry breaks, or "".
 func (r entryRequest) firstViolation() string {
-	if v := sessionViolation(r.Session); v != "" {
+	if v := request.SessionViolation(r.Session); v != "" {
 		return v
 	}
 	if r.Project == "" {
@@ -47,7 +47,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	id, ok := changeID(w, r)
+	id, ok := request.Change(w, r)
 	if !ok {
 		return
 	}

@@ -1,21 +1,14 @@
 package request
 
 import (
-	"errors"
 	"fmt"
 	"math"
-	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode"
 )
-
-// MaxBody caps the JSON body of a request that carries one, and a hand-off
-// file; the message the server logs for a larger one says 1 MiB.
-const MaxBody = 1 << 20
 
 // Guard refuses a request whose Host, or a POST whose Origin, is not one
 // of the addresses the docket listens on or localhost on one of their ports,
@@ -111,49 +104,4 @@ func allowedHosts(addresses []string) map[string]bool {
 		}
 	}
 	return allowed
-}
-
-// IsJSON reports whether the request's Content-Type is application/json.
-func IsJSON(r *http.Request) bool {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	return err == nil && mediaType == "application/json"
-}
-
-// RefuseBody answers a body that could not be decoded: 413 when it was
-// over the cap, else 400.
-func RefuseBody(w http.ResponseWriter, err error) {
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		Refuse(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("body is over %d bytes", MaxBody))
-		return
-	}
-	Refuse(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-}
-
-// OneLineViolation returns the text of the rule value breaks as the named
-// field, or "": at most limit bytes and no control characters.
-func OneLineViolation(field, value string, limit int) string {
-	if v := LengthViolation(field, value, limit); v != "" {
-		return v
-	}
-	for _, c := range value {
-		if IsLineBreakOrControl(c) {
-			return fmt.Sprintf("%s must not contain control characters such as line breaks or tabs.", field)
-		}
-	}
-	return ""
-}
-
-// IsLineBreakOrControl reports whether c is a control character or a Unicode
-// line or paragraph separator, either of which can break a one-line value.
-func IsLineBreakOrControl(c rune) bool {
-	return unicode.IsControl(c) || unicode.In(c, unicode.Zl, unicode.Zp)
-}
-
-// LengthViolation returns the text of the rule value breaks as the named
-// field, or "": at most limit bytes.
-func LengthViolation(field, value string, limit int) string {
-	if len(value) > limit {
-		return fmt.Sprintf("%s is %d bytes; the limit is %d.", field, len(value), limit)
-	}
-	return ""
 }

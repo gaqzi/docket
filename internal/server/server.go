@@ -18,10 +18,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/pprof"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -688,7 +686,7 @@ type boardReply struct {
 }
 
 func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
-	since, err := sinceSeq(r.URL.Query())
+	since, err := request.SinceSeq(r.URL.Query())
 	if err != nil {
 		request.Refuse(w, http.StatusBadRequest, err.Error())
 		return
@@ -713,7 +711,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	// Beside the ETag, never in it: a new build leaves the board unchanged.
 	w.Header().Set("Docket-Page-Build", currentPageBuild)
 	w.Header().Set("Cache-Control", "no-store")
-	if ifNoneMatchHits(match, etag) {
+	if request.IfNoneMatchHits(match, etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -724,18 +722,6 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(buf.Bytes()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
-}
-
-// sinceSeq returns the seq the query's since names, nil when it has none.
-func sinceSeq(query url.Values) (*uint64, error) {
-	if !query.Has("since") {
-		return nil, nil
-	}
-	seq, err := strconv.ParseUint(query.Get("since"), 10, 64)
-	if err != nil {
-		return nil, fmt.Errorf("since must be a non-negative integer, got %q", query.Get("since"))
-	}
-	return &seq, nil
 }
 
 // boardTag is the ETag of the state a page holds after the reply: lineID, the
@@ -754,36 +740,15 @@ func boardTag(lineID string, reply boardReply) (string, error) {
 // fromOtherLog reports whether the If-None-Match values carry entity tags of
 // which none is "*" or was made at the log line lineID.
 func fromOtherLog(values []string, lineID string) bool {
-	return len(entityTags(values)) > 0 && !taggedAt(values, lineID)
+	return len(request.EntityTags(values)) > 0 && !taggedAt(values, lineID)
 }
 
 // taggedAt reports whether the If-None-Match values carry an entity tag that is
 // "*" or was made at the log line lineID.
 func taggedAt(values []string, lineID string) bool {
-	return slices.ContainsFunc(entityTags(values), func(tag string) bool {
+	return slices.ContainsFunc(request.EntityTags(values), func(tag string) bool {
 		return tag == "*" || strings.HasPrefix(tag, `"`+lineID)
 	})
-}
-
-// entityTags lists the tags of the If-None-Match header values, without any
-// weak prefix.
-func entityTags(values []string) []string {
-	var tags []string
-	for _, value := range values {
-		for candidate := range strings.SplitSeq(value, ",") {
-			if tag := strings.TrimPrefix(strings.TrimSpace(candidate), "W/"); tag != "" {
-				tags = append(tags, tag)
-			}
-		}
-	}
-	return tags
-}
-
-// ifNoneMatchHits reports whether any If-None-Match header value is "*" or
-// lists etag, comparing weakly as RFC 9110 requires for If-None-Match.
-func ifNoneMatchHits(values []string, etag string) bool {
-	tags := entityTags(values)
-	return slices.Contains(tags, "*") || slices.Contains(tags, etag)
 }
 
 // boardBody builds the reply to a page at since (see cardsFor), with all the
@@ -1083,7 +1048,7 @@ func (r askRequest) firstViolation() string {
 // firstFieldViolation returns the text of the first length or character rule
 // a field breaks, or "".
 func (r askRequest) firstFieldViolation() string {
-	if v := sessionViolation(r.Session); v != "" {
+	if v := request.SessionViolation(r.Session); v != "" {
 		return v
 	}
 	violations := []string{request.LengthViolation("project", r.Project, 1000), request.OneLineViolation("source", r.Source, 200),
@@ -1154,7 +1119,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	id, ok := changeID(w, r)
+	id, ok := request.Change(w, r)
 	if !ok {
 		return
 	}
@@ -1308,7 +1273,7 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	id, ok := changeID(w, r)
+	id, ok := request.Change(w, r)
 	if !ok {
 		return
 	}
@@ -1387,11 +1352,11 @@ func claimReply(batch board.Batch) map[string]string {
 // and returns false, on a bad header or a change id answerResent answers, so a
 // resend gets the first reply whatever its body holds.
 func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, logline.Mark, bool) {
-	page, ok := pageID(w, r)
+	page, ok := request.Page(w, r)
 	if !ok {
 		return "", logline.Mark{}, false
 	}
-	id, ok := changeID(w, r)
+	id, ok := request.Change(w, r)
 	if !ok {
 		return "", logline.Mark{}, false
 	}
@@ -1527,28 +1492,3 @@ type logWriteError struct{ err error }
 
 func (e *logWriteError) Error() string { return "cannot write the log: " + e.err.Error() }
 func (e *logWriteError) Unwrap() error { return e.err }
-
-var changePattern = regexp.MustCompile(`^[A-Za-z0-9:-]{1,80}$`)
-
-func pageID(w http.ResponseWriter, r *http.Request) (string, bool) {
-	page := r.Header.Get("Docket-Page")
-	if page == "" {
-		request.Refuse(w, http.StatusBadRequest, "missing Docket-Page header")
-		return "", false
-	}
-	return page, true
-}
-
-// changeID returns the request's Docket-Change id, "" when it has no such
-// header.
-func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
-	values := r.Header.Values("Docket-Change")
-	if len(values) == 0 {
-		return "", true
-	}
-	if len(values) > 1 || !changePattern.MatchString(values[0]) {
-		request.Refuse(w, http.StatusBadRequest, "Docket-Change is not valid")
-		return "", false
-	}
-	return values[0], true
-}

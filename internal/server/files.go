@@ -58,11 +58,11 @@ type fileOpened struct {
 }
 
 func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
-	if page := r.Header.Get("Docket-Page"); page != "" && !sessionPattern.MatchString(page) {
+	if page := r.Header.Get("Docket-Page"); page != "" && request.SessionViolation(page) != "" {
 		request.Refuse(w, http.StatusBadRequest, "Docket-Page is not a page id")
 		return
 	}
-	page, ok := pageID(w, r)
+	page, ok := request.Page(w, r)
 	if !ok {
 		return
 	}
@@ -111,7 +111,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	// A text reply is encoded before the deadline is set, which is for the write
 	// alone.
 	if reply, ok := answer.body.(textReply); ok {
-		encoded, err := encodeTextReply(reply, acceptsGzip(r.Header.Values("Accept-Encoding")))
+		encoded, err := encodeTextReply(reply, request.AcceptsGzip(r.Header.Values("Accept-Encoding")))
 		if err != nil {
 			s.failures.Write(w, err)
 			return

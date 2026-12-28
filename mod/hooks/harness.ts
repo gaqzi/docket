@@ -48,7 +48,7 @@ export type Request = {
 
 export const SLEPT: Request = { method: 'RUN', url: 'sleep 5', body: undefined, change: undefined, timeoutMs: undefined }
 
-// The ids the docket accepts: changePattern in internal/server/guards.go.
+// The ids the docket accepts: changePattern in internal/request/read.go.
 export const CHANGE = /^[A-Za-z0-9:-]{1,80}$/
 
 // A claim's reply: the answers the owner sent, or a message they wrote to the

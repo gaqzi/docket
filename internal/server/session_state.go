@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"regexp"
 
 	"docket/internal/errout"
 	"docket/internal/logline"
@@ -86,7 +85,7 @@ func (s *server) postOff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := r.PathValue("session")
-	if v := sessionViolation(session); v != "" {
+	if v := request.SessionViolation(session); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
@@ -100,7 +99,7 @@ func (s *server) postOff(w http.ResponseWriter, r *http.Request) {
 // firstStateViolation returns the text of the first rule the posted state or
 // its session breaks, or "". The status is left to the board.
 func firstStateViolation(session string, state logline.SessionState) string {
-	if v := sessionViolation(session); v != "" {
+	if v := request.SessionViolation(session); v != "" {
 		return v
 	}
 	if state.Project == "" {
@@ -110,16 +109,6 @@ func firstStateViolation(session string, state logline.SessionState) string {
 		return v
 	}
 	return request.OneLineViolation("waitingFor", state.WaitingFor, 200)
-}
-
-var sessionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-
-// sessionViolation returns why session is not a session id, or "".
-func sessionViolation(session string) string {
-	if !sessionPattern.MatchString(session) {
-		return "session must be 1 to 128 letters, digits, dots, underscores or hyphens"
-	}
-	return ""
 }
 
 // stateLine is the log data for a state that follows held, the zero value for a

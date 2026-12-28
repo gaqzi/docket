@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"unicode/utf16"
 
 	"docket/internal/richtext"
@@ -106,26 +105,6 @@ func encodeJSON(body any) ([]byte, error) {
 	}
 
 	return out.Bytes(), nil
-}
-
-// acceptsGzip reports whether the Accept-Encoding header lines name gzip with a
-// weight above nought.
-func acceptsGzip(header []string) bool {
-	for coding := range strings.SplitSeq(strings.Join(header, ","), ",") {
-		name, params, _ := strings.Cut(coding, ";")
-		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			continue
-		}
-		weight, weighted := strings.CutPrefix(strings.TrimSpace(params), "q=")
-		if !weighted {
-			return true
-		}
-		q, err := strconv.ParseFloat(weight, 64)
-
-		return err == nil && q > 0
-	}
-
-	return false
 }
 
 // writeTextReply writes an encoded text reply. A failed write is the reader's

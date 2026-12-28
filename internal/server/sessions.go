@@ -321,7 +321,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := r.PathValue("session")
-	if v := sessionViolation(session); v != "" {
+	if v := request.SessionViolation(session); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
@@ -406,7 +406,7 @@ func (s *server) postEnded(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := r.PathValue("session")
-	if v := sessionViolation(session); v != "" {
+	if v := request.SessionViolation(session); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}

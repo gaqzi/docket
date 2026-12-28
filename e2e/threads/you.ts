@@ -112,3 +112,35 @@ export const textColumn = (thread: Locator) => thread.locator(":scope > div");
 
 // A paragraph of an opened detail, by what it reads.
 export const detailText = (thread: Locator, text: string) => detail(thread).locator("p", { hasText: text });
+
+// A detail of a thread, by its title.
+export const detailTitled = (thread: Locator, title: string) =>
+  detail(thread).filter({ has: thread.page().locator("summary", { hasText: title }) });
+
+// An option's details, shown apart from the options: in one thread or on the
+// whole page.
+export const optionDetails = (within: Page | Locator) => within.locator('[data-piece="option-details"]');
+
+// One scroll of the page: where to, whether the thread's end was then still
+// below the room kept at the window's bottom, so the page had further to go, and
+// whether you were on the thread.
+export type Seen = { y: number; short: boolean; on: boolean };
+
+// Records every scroll of the page from now on, as window.seen, looking the
+// thread up anew each time as the page may draw it again. Returns where the page
+// starts.
+export const recordScrollTo = (thread: Locator, room: number) =>
+  thread.evaluate((el, room) => {
+    const id = el.id;
+    const seen: Seen[] = [];
+    Object.assign(window, { seen });
+    window.addEventListener("scroll", () => {
+      const el = document.getElementById(id)!;
+      seen.push({
+        y: window.scrollY,
+        short: el.getBoundingClientRect().bottom > window.innerHeight - room + 1,
+        on: el.getAttribute("data-place") === "focused",
+      });
+    });
+    return window.scrollY;
+  }, room);

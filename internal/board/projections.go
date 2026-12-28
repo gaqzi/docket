@@ -13,7 +13,8 @@ import (
 // projections is what the state files hold of what board keeps itself; a thing
 // with a package of its own keeps that there. Each here is a type of its own
 // whose methods see no other, so that it changes by a line alone. Every field of
-// them is exported, as encoding/json leaves out any other in silence.
+// them is exported, as encoding/json leaves out any other in silence; for the
+// sessions, whose file sessionsFile is, that holds of the types it names.
 type projections struct {
 	sessions
 
@@ -24,10 +25,9 @@ type projections struct {
 
 func newProjections() projections {
 	return projections{
-		States: map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
-		EndedAt: map[string]int{}, Tabs: map[string]tab{}, LeftRemoved: map[string]bool{},
-		answers: answers{MessagesChanged: map[string]int{}},
-		units:   units{Statuses: map[string]map[string]json.RawMessage{}},
+		sessions: newSessions(),
+		answers:  answers{MessagesChanged: map[string]int{}},
+		units:    units{Statuses: map[string]map[string]json.RawMessage{}},
 	}
 }
 

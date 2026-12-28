@@ -36,7 +36,7 @@ func (s *State) DueClosing(id string) (Closing, bool) {
 	if _, waits := s.NextBatch(id); waits || held.Off || held.Claimed || held.State.Status != logline.StatusIdle {
 		return Closing{}, false
 	}
-	return Closing{Session: id, Window: window, Seq: s.session(id).Land.Typed}, true
+	return Closing{Session: id, Window: window, Seq: s.landingOf(id).Land.Typed}, true
 }
 
 // pendingClose returns the window of the session's tab, and whether docket is
@@ -50,29 +50,28 @@ func (s *State) pendingClose(id string) (window string, pending bool) {
 	if err != nil {
 		return "", false
 	}
-	sess := s.session(id)
+	landing := s.landingOf(id)
 	// The owner may close a replaced session's tab; docket does not on its own.
-	if !sess.Land.landed() {
+	if !landing.Land.landed() {
 		return "", false
 	}
 	held, said := s.States[id]
 	if !said || !docketsOwn(id, held.State.LastPrompt) {
 		return "", false
 	}
-	left := sess.Removed > 0 || sess.Land.CloseFailed || sess.Land.Written || sess.Land.Left || s.OffSinceLand(id) || sess.claimedMessageSinceLand() ||
-		s.EndedSince(id, sess.Land.Typed) || sess.LastStopped > sess.Land.Typed || s.NewAsk(id) != ""
+	left := s.session(id).Removed > 0 || landing.Land.CloseFailed || landing.Land.Written || landing.Land.Left || s.OffSinceLand(id) || s.ClaimedMessageSinceLand(id) ||
+		s.EndedSince(id, landing.Land.Typed) || landing.LastStopped > landing.Land.Typed || landing.FirstAsk != ""
 	return window, !left
 }
 
 // noteWritten marks the session's land when the state line brings a message the
 // owner wrote since it.
 func (s *sessions) noteWritten(id string, line logline.SessionStateLine) {
-	sess := s.session(id)
-	if sess == nil || sess.Land.Typed == 0 || line.SamePrompt || line.LastPrompt == "" {
+	if s.landingOf(id).Land.Typed == 0 || line.SamePrompt || line.LastPrompt == "" {
 		return
 	}
 	if !docketsOwn(id, line.LastPrompt) {
-		sess.Land.Written = true
+		s.kept(id).Land.Written = true
 	}
 }
 

@@ -10,6 +10,9 @@ import (
 // place that lists them; what each takes is said here, or by the package of the
 // thing it belongs to.
 func (s *State) subscribe() []projection.Projection {
+	sessionsFile := &projection.File{Name: "sessions", Format: 4, Empty: emptySessionsFile,
+		Join: func() any { return joinSessions(&s.sessions, &s.landings) },
+		Deal: func(read any) { dealSessions(read, &s.sessions, &s.landings) }}
 	return []projection.Projection{
 		{Holds: &s.current, Takes: map[string]projection.Plan{
 			log.ActionOpened:     s.planOpened,
@@ -24,7 +27,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionSent: s.answers.planSent, logline.ActionMessaged: s.answers.planMessaged, logline.ActionClaimed: s.answers.planClaimed,
 			logline.ActionRemoved: s.answers.planRemoved,
 		}},
-		{Name: "sessions", Format: 4, Holds: &s.sessions, Takes: map[string]projection.Plan{
+		{In: sessionsFile, Takes: map[string]projection.Plan{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			logline.ActionClaimed: s.planClaimed,
 			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.sessions.planSent, logline.ActionWithdrawn: s.sessions.planWithdrawn,

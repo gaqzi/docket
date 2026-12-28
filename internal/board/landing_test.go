@@ -1,0 +1,297 @@
+// How a session and its landing stand to each other: what is asked of both, the
+// lines each takes, and what sessions.json and a new log file keep of them.
+
+package board_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/board"
+	"docket/internal/log"
+	"docket/internal/log/projection"
+	"docket/internal/logline"
+)
+
+// boardText is the list of sessions on the board as sessions.json holds it.
+func boardText(t *testing.T, s *board.State) string {
+	t.Helper()
+	var file struct {
+		State struct {
+			Board json.RawMessage `json:"Board"`
+		} `json:"state"`
+	}
+	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &file), "expected sessions.json to be JSON")
+	return string(file.State.Board)
+}
+
+func TestState_sessions_json_tells_an_emptied_board_from_a_new_one(t *testing.T) {
+	cases := []struct {
+		name  string
+		lines []log.Line
+		want  string
+	}{
+		{"a new board has no list", nil, "null"},
+		{"the last session having left, the list is empty", []log.Line{asked(1, "s1", "c1"), removed(2, "s1"),
+			leftRemoved(3, "s1")}, "[]"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, c.lines...)
+
+			got := boardText(t, s)
+
+			require.Equal(t, c.want, got, "expected the Board of sessions.json")
+		})
+	}
+}
+
+// loadedWithBoard is the board a start gives on the state files of s with list
+// as the Board of sessions.json.
+func loadedWithBoard(t *testing.T, s *board.State, list string) *board.State {
+	t.Helper()
+	files := texts(t, s)
+	files["sessions"] = bytes.Replace(files["sessions"], []byte(boardText(t, s)), []byte(list), 1)
+
+	var loaded *board.State
+	var damaged []string
+	var err error
+	require.NotPanics(t, func() { loaded, damaged, err = loadBoard(files, 0, s.Seq()) }, "expected the load not to panic")
+
+	require.NoError(t, err, "expected the state files to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.NotNil(t, loaded, "expected the state files to be used")
+	return loaded
+}
+
+func TestState_sessions_json_keeps_a_null_entry_of_the_board_through_a_load(t *testing.T) {
+	s := loadedWithBoard(t, apply(t, asked(1, "s1", "c1")), "[null]")
+
+	got := boardText(t, s)
+
+	require.Equal(t, "[null]", got, "expected the Board of sessions.json")
+}
+
+func TestState_LandWindow_counts_the_landing_of_the_first_entry_of_a_session_that_stands_twice_on_the_board(t *testing.T) {
+	linkedUp := apply(t, numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"))...)
+	landingUp := apply(t, numbered(landing("s1")...)...)
+	linkedEntry := strings.Trim(boardText(t, linkedUp), "[]")
+	landingEntry := strings.Trim(boardText(t, landingUp), "[]")
+	type answer struct {
+		window string
+		err    error
+	}
+	cases := []struct {
+		name  string
+		board string
+		want  answer
+	}{
+		{"the first landing, the second not", "[" + landingEntry + "," + linkedEntry + "]",
+			answer{err: &log.RefusalError{Kind: log.Conflict, Text: "Already landing."}}},
+		{"the second landing, the first not", "[" + linkedEntry + "," + landingEntry + "]",
+			answer{window: "window:w1"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := loadedWithBoard(t, landingUp, c.board)
+
+			window, err := s.LandWindow("s1", false)
+
+			require.Equal(t, c.want, answer{window, err}, "expected the answer to a land of s1")
+		})
+	}
+}
+
+func TestState_sessions_json_reads_an_emptied_board_back_as_emptied(t *testing.T) {
+	s := restarted(t, asked(1, "s1", "c1"), removed(2, "s1"), leftRemoved(3, "s1"))
+
+	got := boardText(t, s)
+
+	require.Equal(t, "[]", got, "expected the Board of sessions.json")
+}
+
+// filled is a value of the type with every field set, each string, number and
+// time told from the others by n, and two entries in each list and map.
+func filled(t *testing.T, typ reflect.Type, n *int) reflect.Value {
+	t.Helper()
+	*n++
+	value := reflect.New(typ).Elem()
+	switch {
+	case typ == reflect.TypeFor[time.Time]():
+		value.Set(reflect.ValueOf(time.Date(2026, 1, 1, 0, 0, *n, 0, time.UTC)))
+	case typ.Kind() == reflect.String:
+		value.SetString(fmt.Sprintf("v%d", *n))
+	case typ.Kind() == reflect.Int || typ.Kind() == reflect.Int64:
+		value.SetInt(int64(*n))
+	case typ.Kind() == reflect.Bool:
+		value.SetBool(true)
+	case typ.Kind() == reflect.Pointer:
+		value.Set(reflect.New(typ.Elem()))
+		value.Elem().Set(filled(t, typ.Elem(), n))
+	case typ.Kind() == reflect.Struct:
+		for i := range typ.NumField() {
+			value.Field(i).Set(filled(t, typ.Field(i).Type, n))
+		}
+	case typ.Kind() == reflect.Slice:
+		value.Set(reflect.Append(value, filled(t, typ.Elem(), n), filled(t, typ.Elem(), n)))
+	case typ.Kind() == reflect.Map:
+		value.Set(reflect.MakeMap(typ))
+		value.SetMapIndex(filled(t, typ.Key(), n), filled(t, typ.Elem(), n))
+		value.SetMapIndex(filled(t, typ.Key(), n), filled(t, typ.Elem(), n))
+	default:
+		t.Fatalf("expected a type this can fill, not %s", typ)
+	}
+	return value
+}
+
+// filledSessions is the text of sessions.json as docket would write it for s with
+// every field of what it holds set.
+func filledSessions(t *testing.T, s *board.State) []byte {
+	t.Helper()
+	files := s.Set().Files()
+	i := slices.IndexFunc(files, func(f projection.Contents) bool { return f.Name == "sessions" })
+	require.GreaterOrEqual(t, i, 0, "expected a sessions file")
+	// What the file holds is reached by its type, which the board does not export.
+	typ := reflect.ValueOf(files[i]).FieldByName("holds").Elem().Type()
+	n := 0
+	state, err := json.Marshal(filled(t, typ, &n).Interface())
+	require.NoError(t, err, "expected the filled value to encode")
+	var envelope struct {
+		Format int             `json:"format"`
+		Seq    int             `json:"seq"`
+		State  json.RawMessage `json:"state"`
+	}
+	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &envelope), "expected sessions.json to be JSON")
+	envelope.State = state
+	text, err := json.Marshal(envelope)
+	require.NoError(t, err, "expected sessions.json to encode")
+	return append(text, '\n')
+}
+
+// zeroFields names, as type.field, each field of the struct that is zero, those
+// that hold a function aside.
+func zeroFields(of reflect.Value) []string {
+	var zero []string
+	for i := range of.NumField() {
+		if field := of.Type().Field(i); field.Type.Kind() != reflect.Func && of.Field(i).IsZero() {
+			zero = append(zero, of.Type().Name()+"."+field.Name)
+		}
+	}
+	return zero
+}
+
+// zeroKept names each field that is zero of what s keeps of its sessions and
+// their landings.
+func zeroKept(s *board.State) []string {
+	kept := reflect.ValueOf(s).Elem().FieldByName("projections")
+	sessions, landings := kept.FieldByName("sessions"), kept.FieldByName("landings")
+	zero := append(zeroFields(sessions), zeroFields(landings)...)
+	list := sessions.FieldByName("Board")
+	for i := range list.Len() {
+		zero = append(zero, zeroFields(list.Index(i).Elem())...)
+	}
+	bySession := landings.FieldByName("bySession")
+	for _, id := range bySession.MapKeys() {
+		zero = append(zero, zeroFields(bySession.MapIndex(id).Elem())...)
+	}
+	slices.Sort(zero)
+	return slices.Compact(zero)
+}
+
+func TestState_sessions_json_keeps_every_field_of_a_session_and_its_landing_through_a_load(t *testing.T) {
+	type kept struct {
+		zero []string
+		text string
+	}
+	s := apply(t, asked(1, "s1", "c1"))
+	files := texts(t, s)
+	files["sessions"] = filledSessions(t, s)
+
+	loaded, damaged, err := loadBoard(files, 0, s.Seq())
+	require.NoError(t, err, "expected the state files to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.NotNil(t, loaded, "expected the state files to be used")
+	got := kept{zeroKept(loaded), string(texts(t, loaded)["sessions"])}
+
+	require.Equal(t, kept{text: string(files["sessions"])}, got, "expected no field left zero and sessions.json as it was read")
+}
+
+// dueClose is what is asked about the close of a landed session.
+type dueClose struct {
+	window  string
+	stopped bool
+	closing board.Closing
+	due     bool
+}
+
+func TestState_DueClosing_leaves_the_tab_of_a_landed_session_whose_landing_a_remove_stopped(t *testing.T) {
+	const idle = `{"status":"idle","lastPrompt":"land the plane. Write to /log/handovers/s1.md","project":"/work/shop"}`
+	cases := []struct {
+		name string
+		// settle follows the hand-off with nothing in it, and leaves no card open.
+		settle []log.Line
+		want   dueClose
+	}{
+		{"a remove that left one card, since withdrawn", []log.Line{removedCards(0, "s1", `["c1"]`), withdrawn(0, "s1", `["c2"]`)},
+			dueClose{window: "window:w1", stopped: true}},
+		{"both cards withdrawn", []log.Line{withdrawn(0, "s1", `["c1","c2"]`)},
+			dueClose{window: "window:w1", closing: board.Closing{Session: "s1", Window: "window:w1", Seq: 6}, due: true}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := []log.Line{opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"), asked(0, "s1", "c1"), asked(0, "s1", "c2"),
+				requested(0, "s1"), typed(0, "s1"), complete(0, "s1", "")}
+			s := apply(t, numbered(append(append(lines, c.settle...), said(0, "s1", idle))...)...)
+
+			window, err := s.CloseWindow("s1")
+			closing, due := s.DueClosing("s1")
+			stopped := s.LandStoppedSince("s1", 6)
+
+			require.NoError(t, err, "expected s1 to be closable")
+			require.Equal(t, c.want, dueClose{window, stopped, closing, due}, "expected the close of s1")
+		})
+	}
+}
+
+func TestState_RestartPending_holds_until_the_successor_s_tab_is_logged(t *testing.T) {
+	restarting := []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2")}
+	cases := []struct {
+		name string
+		// then follows the typed land of s1.
+		then []log.Line
+		want bool
+	}{
+		{"the token is logged", restarting, true},
+		{"the tab is logged under the session", append(restarting[:2:2], opened(0, "s1", "dk-2")), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, numbered(append(landing("s1"), c.then...)...)...)
+
+			got := s.RestartPending("dk-2")
+
+			require.Equal(t, c.want, got, "expected whether the restart of dk-2 is pending")
+		})
+	}
+}
+
+func TestState_Shown_does_not_flag_a_landed_session_as_idle_while_the_tab_docket_failed_to_close_is_open(t *testing.T) {
+	const cause = "rex could not close the tab: Error: no server"
+	failed := line(0, "s1", logline.ActionCloseFailed, `{"error":"`+cause+`"}`)
+	s := apply(t, numbered(append(landing("s1"), complete(0, "s1", ""), failed, at(42, said(0, "s1", idleState)))...)...)
+	open := idleMarksOf(t, s, "s1")
+
+	applyNext(t, s, closedByPage(0, "s1"), at(50, said(0, "s1", idleState)))
+	closed := idleMarksOf(t, s, "s1")
+
+	want := []idleMarks{{landNote: cause, closable: true}, {ended: true, idleSince: minute(50).UnixMilli()}}
+	require.Equal(t, want, []idleMarks{open, closed}, "expected s1 flagged only once its tab is closed")
+}

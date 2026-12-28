@@ -99,39 +99,39 @@ type undoStep struct {
 	answer string
 }
 
+// session is what docket keeps of a session on the board, but for its landing. A
+// field kept over a restart also goes into sessions_file.go.
 type session struct {
 	ID      string
 	Project string
 	// Threads are its cards, in the order they were posted.
 	Threads []keptThread
-	// FirstAsk is the first card posted since the session last asked to land, or
-	// ever when it has not, "" for none.
-	FirstAsk string
 	// Tab is the token of the tab docket started the session in, Linked the
 	// seq of the line that linked them; zero values for any other session.
 	Tab         string
 	FirstPrompt string
 	Linked      int
-	Land        land
 	// Ended says that the session has ended or its tab is closed, until it posts
 	// an ask. ReplacedTab is the token of the successor's tab, "" for a session
 	// not replaced.
 	Ended       bool
 	ReplacedTab string
 	// Changed is the seq of the last line that changed what the board shows of
-	// the session besides its cards and its state.
+	// the session besides its cards, its state and its landing.
 	Changed int
 	// Removed is the seq of the line that removed the session, 0 when it is on
-	// the board; LastStopped is that of the last line that stopped its landing:
-	// a remove, or an end with no finished hand-off.
-	Removed, LastStopped int
+	// the board.
+	Removed int
 	// MessageClaimed is the seq of the last line by which the session picked up
 	// a message, 0 when it never has.
-	MessageClaimed int `json:",omitempty"`
+	MessageClaimed int
 }
 
-// sessions is what docket keeps of each session.
+// sessions is what docket keeps of each session. A field kept over a restart also
+// goes into sessions_file.go.
 type sessions struct {
+	landings
+
 	// LastCard is the number of the last card id given.
 	LastCard int
 	Board    []*session
@@ -344,7 +344,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.answers.messagesChangedAfter(sess.ID, seq) || sess.Changed > seq || s.runMarks[sess.ID] > seq {
+		if sv := s.view(sess, func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.answers.messagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.runMarks[sess.ID] > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -368,15 +368,16 @@ func (s *State) Projects() []string { return append([]string{}, s.Folders...) }
 
 // view is the session with copies of the cards that keep picks.
 func (s *State) view(sess *session, keep func(*entry) bool) SessionView {
+	land := s.landingOf(sess.ID).Land
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: []thread.Card{}, FirstPrompt: sess.FirstPrompt,
-		Landing: sess.Land.Typed > 0 && !sess.Land.Over && sess.Land.Note == "", LandNote: sess.Land.Note,
-		Closable: sess.Land.succeeded() && !sess.Land.Closed && len(s.outstanding(sess.ID)) == 0,
+		Landing: land.inProgress() && land.Note == "", LandNote: land.Note,
+		Closable: land.succeeded() && !land.Closed && len(s.outstanding(sess.ID)) == 0,
 		Ended:    sess.Ended && sess.ReplacedTab == ""}
 	// An end takes the place of "landing", "landed" and the wait for the
 	// hand-off, not of a failure; a replacement takes the place of every note.
 	if sess.Ended {
 		sv.Landing = false
-		if sess.ReplacedTab != "" || sess.Land.landed() || sess.Land.Note == waitingNote {
+		if sess.ReplacedTab != "" || land.landed() || land.Note == waitingNote {
 			sv.LandNote = ""
 		}
 	}

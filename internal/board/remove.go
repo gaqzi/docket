@@ -30,14 +30,6 @@ func (s *State) Removable(id string) bool {
 	return stated || s.session(id) != nil || s.answers.hasMessage(id)
 }
 
-// LandStoppedSince reports whether a line after seq stopped the landing of the
-// session: a remove, whether or not that took it off the board, or an end with
-// no finished hand-off.
-func (s *sessions) LandStoppedSince(id string, seq int) bool {
-	sess := s.session(id)
-	return sess != nil && sess.LastStopped > seq
-}
-
 // planRemoved takes a session.removed line. It withdraws the cards named, every
 // one of the session when none is, and ends a land still in progress. When that
 // leaves no card neither sent nor withdrawn, the session is taken off the board and
@@ -65,7 +57,7 @@ func (s *sessions) planRemoved(l log.Line) (func(), error) {
 				left = true
 			}
 		}
-		sess.stopLand(l.Seq, "")
+		s.kept(sess.ID).stop(l.Seq, "")
 		if !left {
 			delete(s.States, sess.ID)
 			sess.Removed = l.Seq

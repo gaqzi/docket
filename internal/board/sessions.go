@@ -5,73 +5,14 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
-	"time"
 
 	"docket/internal/log"
 	"docket/internal/logline"
 )
 
-// The notes of a land that had nothing to hand over and of one docket has asked
-// for its hand-off.
-const (
-	landedNote  = "landed"
-	waitingNote = "waiting for hand-off"
-)
-
-// Landing is a land docket typed and still has something to do about.
-type Landing struct {
-	Session string
-	// Seq is that of the land.typed line, which tells one land from another.
-	Seq     int
-	TypedAt time.Time
-	// Started is the start of the session's tab.
-	Started logline.Started
-	// Asked says that the request for the hand-off was typed or has failed.
-	Asked bool
-	// Pasted is the block the request for the hand-off was pasted into with its
-	// Enter held back, "" when none was logged.
-	Pasted string
-	// HandOff is "" until the hand-off is complete.
-	HandOff string
-	// Opening is the token rex was to be asked to open the successor's tab
-	// under, "" before that.
-	Opening string
-	// Next is the token of the successor's tab, "" before it is opened.
-	Next string
-	// Closed says that the session's tab is closed.
-	Closed bool
-	// Left says that docket left the session's tab to the owner.
-	Left bool
-}
-
-// land is how far the last land of a session has come.
-type land struct {
-	// requested and typed are the seqs of the land.requested and land.typed
-	// lines; typed is 0 unless the session is landing or has landed.
-	Requested, Typed int
-	TypedAt          time.Time
-	// note is what the board shows in place of "landing".
-	Note    string
-	Asked   bool
-	Pasted  string
-	HandOff string
-	Opening string
-	Next    string
-	Closed  bool
-	// over says that docket has nothing more to do, and failed that this is
-	// because the restart failed.
-	Over, Failed bool
-	// CloseFailed says that docket failed to close the tab of the landed session,
-	// Written that a state it said since the land holds a message the owner
-	// wrote, and Left that docket left the tab of a landed session, or of one it
-	// restarted, to the owner, as session.close-left says.
-	CloseFailed, Written, Left bool
-}
-
-// label sets the note the board shows of the land, as of the line at seq.
-func (s *session) label(seq int, note string) {
-	s.Changed, s.Land.Note = seq, note
+func newSessions() sessions {
+	return sessions{landings: newLandings(), States: map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
+		EndedAt: map[string]int{}, Tabs: map[string]tab{}, LeftRemoved: map[string]bool{}}
 }
 
 // StartedTab returns the data of the session.started line of the tab, and
@@ -80,17 +21,6 @@ func (s *sessions) StartedTab(token string) (logline.Started, bool) {
 	t, ok := s.Tabs[token]
 	return t.Started, ok
 }
-
-// ClaimedMessageSinceLand reports whether the session, if the board holds it,
-// has picked up a message since it last asked to land.
-func (s *sessions) ClaimedMessageSinceLand(id string) bool {
-	sess := s.session(id)
-	return sess != nil && sess.claimedMessageSinceLand()
-}
-
-// claimedMessageSinceLand reports whether the session has picked up a message
-// since it last asked to land, also one picked up while the land was typed.
-func (s *session) claimedMessageSinceLand() bool { return s.MessageClaimed > s.Land.Requested }
 
 func (s *sessions) session(id string) *session {
 	for _, sess := range s.Board {
@@ -110,8 +40,8 @@ func (s *sessions) planOpened(log.Line) (func(), error) { return s.dropUnusedTab
 func (s *sessions) dropUnusedTabs() {
 	for token, t := range s.Tabs {
 		used := slices.ContainsFunc(s.Board, func(sess *session) bool {
-			return slices.Contains([]string{sess.Tab, sess.ReplacedTab, sess.Land.Opening, sess.Land.Next}, token)
-		})
+			return slices.Contains([]string{sess.Tab, sess.ReplacedTab}, token)
+		}) || s.namesTab(token)
 		if !used && t.Unused {
 			delete(s.Tabs, token)
 			continue
@@ -162,8 +92,8 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 	return func() {
 		s.Tabs[d.Token] = tab{Started: d}
 		// A start logged under a session with a hand-off is its successor's.
-		if sess := s.session(l.Session); sess != nil && sess.Land.HandOff != "" {
-			sess.Land.Next = d.Token
+		if s.landingOf(l.Session).Land.HandOff != "" {
+			s.kept(l.Session).Land.Next = d.Token
 		}
 	}, nil
 }
@@ -241,85 +171,13 @@ func (s *sessions) planEnded(l log.Line) (func(), error) {
 			return
 		}
 		sess.end(l.Seq)
-		if sess.Land.Typed == 0 || sess.Land.HandOff == "" && !sess.Land.Over {
-			note := sess.Land.Note
-			if note == waitingNote {
-				note = ""
-			}
-			sess.stopLand(l.Seq, note)
-		}
+		s.kept(l.Session).end(l.Seq)
 	}, nil
 }
 
 // end marks the session ended, as of the line at seq.
 func (s *session) end(seq int) {
 	s.Ended, s.Changed = true, seq
-}
-
-// stopLand ends a land still in progress, as of the line at seq, after which the
-// board shows note of it. A land not yet logged as typed never starts.
-func (s *session) stopLand(seq int, note string) {
-	if s.Land.Typed > 0 && !s.Land.Over {
-		s.Land.Typed = 0
-		s.label(seq, note)
-	}
-	s.LastStopped = seq
-}
-
-// LandWindow returns the window docket opened for the session, to type "land
-// the plane" into; underWay says that a land of the session is running. It
-// returns a Conflict Refusal, the first that applies, for a session docket did
-// not start or that has ended since it last reported in, one already landing or
-// under way, and one with cards neither sent nor withdrawn.
-func (s *State) LandWindow(id string, underWay bool) (string, error) {
-	sess, err := s.startedSession(id)
-	if err != nil {
-		return "", err
-	}
-	// Its tab may run another session by now.
-	if s.EndedSince(id, sess.Linked) {
-		return "", refuseNotStarted()
-	}
-	if underWay || sess.Land.Typed > 0 {
-		return "", log.Refuse(log.Conflict, "Already landing.")
-	}
-	if cards := s.outstanding(id); len(cards) > 0 {
-		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
-	}
-	return s.Tabs[sess.Tab].Started.Window, nil
-}
-
-// CloseWindow returns the window docket opened for the session, to close it. It
-// returns a Conflict Refusal, the first that applies, for a session docket did
-// not open, one whose tab is already closed, one that has neither landed with
-// nothing to hand over nor been replaced, and one with cards neither sent nor
-// withdrawn.
-func (s *State) CloseWindow(id string) (string, error) {
-	sess := s.session(id)
-	switch {
-	case sess == nil || sess.Tab == "":
-		return "", log.Refuse(log.Conflict, "%s was not opened by docket", id)
-	case sess.Land.Closed:
-		return "", log.Refuse(log.Conflict, "%s is already closed", id)
-	case !sess.Land.succeeded():
-		return "", log.Refuse(log.Conflict, "%s has not landed", id)
-	}
-	if cards := s.outstanding(id); len(cards) > 0 {
-		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
-	}
-	return s.Tabs[sess.Tab].Started.Window, nil
-}
-
-// succeeded reports whether the land is over and has not failed: it landed with
-// nothing to hand over, or the session was replaced.
-func (l land) succeeded() bool {
-	return l.Over && !l.Failed
-}
-
-// landed reports whether the land is over with nothing to hand over. A failed
-// restart has not landed, with a hand-off or without one.
-func (l land) landed() bool {
-	return l.succeeded() && l.HandOff == ""
 }
 
 // startedSession returns the session, or a Conflict Refusal when docket did not
@@ -372,29 +230,31 @@ func (s *sessions) planLand(l log.Line) (func(), error) {
 	switch l.Action {
 	case logline.ActionLandRequested:
 		return func() {
-			sess.Land.Requested, sess.FirstAsk = l.Seq, ""
+			kept := s.kept(l.Session)
+			kept.Land.Requested, kept.FirstAsk = l.Seq, ""
 			delete(s.Off, l.Session)
 		}, nil
 	case logline.ActionLandTyped:
 		return func() {
+			kept := s.kept(l.Session)
 			// A stop since the request came while the land was still being typed.
-			if sess.LastStopped > sess.Land.Requested {
+			if kept.LastStopped > kept.Land.Requested {
 				return
 			}
-			sess.Land = land{Requested: sess.Land.Requested, Typed: l.Seq, TypedAt: l.At}
-			sess.Changed = l.Seq
+			kept.Land = land{Requested: kept.Land.Requested, Typed: l.Seq, TypedAt: l.At}
+			kept.Changed = l.Seq
 		}, nil
 	case logline.ActionLandFailed:
 		return func() {}, nil
 	}
-	if sess.Land.Typed == 0 {
+	if s.landingOf(l.Session).Land.Typed == 0 {
 		return nil, log.Refuse(log.Conflict, "session %s is not landing", l.Session)
 	}
-	return s.planAfterLand(l, sess)
+	return s.planAfterLand(l, sess, s.kept(l.Session))
 }
 
 // planAfterLand takes a line that follows a typed land.
-func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
+func (s *sessions) planAfterLand(l log.Line, sess *session, kept *landing) (func(), error) {
 	switch l.Action {
 	case logline.ActionLandCalledOff:
 		var d logline.CalledOff
@@ -402,24 +262,24 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		return func() {
-			sess.Land.Typed = 0
-			sess.label(l.Seq, "landing called off: new thread "+d.Card)
+			kept.Land.Typed = 0
+			kept.label(l.Seq, "landing called off: new thread "+d.Card)
 		}, nil
 	case logline.ActionHandOffComplete:
 		var d logline.HandOffComplete
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
-		if card := sess.FirstAsk; card != "" {
+		if card := kept.FirstAsk; card != "" {
 			return nil, log.Refuse(log.Conflict, "session %s posted thread %s since its land", l.Session, card)
 		}
 		return func() {
-			sess.Land.HandOff = d.HandOff
+			kept.Land.HandOff = d.HandOff
 			note := ""
 			if d.HandOff == "" {
-				sess.Land.Over, note = true, landedNote
+				kept.Land.Over, note = true, landedNote
 			}
-			sess.label(l.Seq, note)
+			kept.label(l.Seq, note)
 		}, nil
 	case logline.ActionCloseFailed:
 		var d logline.CloseFailed
@@ -427,21 +287,21 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		return func() {
-			sess.Land.CloseFailed = true
-			sess.label(l.Seq, d.Error)
+			kept.Land.CloseFailed = true
+			kept.label(l.Seq, d.Error)
 		}, nil
 	case logline.ActionCloseLeft:
-		return func() { sess.Land.Left = true }, nil
+		return func() { kept.Land.Left = true }, nil
 	case logline.ActionHandOffPasted:
 		var d logline.HandOffPasted
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { sess.Land.Pasted = d.Block }, nil
+		return func() { kept.Land.Pasted = d.Block }, nil
 	case logline.ActionHandOffAskedAgain:
 		return func() {
-			sess.Land.Asked = true
-			sess.label(l.Seq, waitingNote)
+			kept.Land.Asked = true
+			kept.label(l.Seq, waitingNote)
 		}, nil
 	case logline.ActionHandOffAskFailed:
 		var d logline.AskFailed
@@ -449,23 +309,23 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		return func() {
-			sess.Land.Asked = true
-			sess.label(l.Seq, d.Error)
+			kept.Land.Asked = true
+			kept.label(l.Seq, d.Error)
 		}, nil
 	case logline.ActionRestartOpening:
 		var d logline.RestartOpening
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { sess.Land.Opening = d.Tab }, nil
+		return func() { kept.Land.Opening = d.Tab }, nil
 	case logline.ActionRestartFailed:
 		var d logline.RestartFailed
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() {
-			sess.Land.Over, sess.Land.Failed = true, true
-			sess.label(l.Seq, "restart failed: "+d.Error)
+			kept.Land.Over, kept.Land.Failed = true, true
+			kept.label(l.Seq, "restart failed: "+d.Error)
 		}, nil
 	}
 	var d logline.Replaced
@@ -473,8 +333,8 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		sess.Land.Over = true
-		sess.label(l.Seq, d.CloseError)
+		kept.Land.Over = true
+		kept.label(l.Seq, d.CloseError)
 		sess.ReplacedTab = d.Tab
 	}, nil
 }
@@ -488,7 +348,7 @@ func (s *sessions) CheckClosing(id string) error {
 	if err != nil {
 		return err
 	}
-	if sess.Land.Typed == 0 {
+	if s.landingOf(sess.ID).Land.Typed == 0 {
 		return log.Refuse(log.Conflict, "session %s is not landing", id)
 	}
 	return nil
@@ -510,43 +370,9 @@ func (s *sessions) planClosed(l log.Line) (func(), error) {
 			s.keptStated(id).Closed = true
 			return
 		}
-		sess.Land.Closed = true
+		s.kept(id).Land.Closed = true
 		sess.end(l.Seq)
 	}, nil
-}
-
-// RestartPending reports whether a restart has logged the token for its
-// successor's tab, has not logged that tab, and has neither failed nor been
-// called off. It is never true for "".
-func (s *sessions) RestartPending(token string) bool {
-	return token != "" && slices.ContainsFunc(s.Board, func(sess *session) bool {
-		d := sess.Land
-		return d.Opening == token && d.Next == "" && d.Typed > 0 && !d.Over
-	})
-}
-
-// NewAsk returns the first card the session posted since it asked to land, or
-// "", also for a session not on the board.
-func (s *sessions) NewAsk(id string) string {
-	if sess := s.session(id); sess != nil {
-		return sess.FirstAsk
-	}
-	return ""
-}
-
-// Landings returns, in board order, each land docket typed and still has
-// something to do about.
-func (s *sessions) Landings() []Landing {
-	var landings []Landing
-	for _, sess := range s.Board {
-		d := sess.Land
-		if d.Typed == 0 || d.Over {
-			continue
-		}
-		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Tabs[sess.Tab].Started,
-			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
-	}
-	return landings
 }
 
 // sessionsLeaving returns the line of each session that is gone with nothing
@@ -555,7 +381,7 @@ func (s *sessions) Landings() []Landing {
 // whether docket is running a land of the session now, underWay whether a run of
 // it is under way, waits whether an answer or a message waits for it, and toClose
 // whether docket is still to close its tab.
-func (s *sessions) sessionsLeaving(
+func (s *State) sessionsLeaving(
 	runs func(session string) (runs, told bool),
 	landing, underWay, waits, toClose func(session string) bool,
 ) []log.Entry {
@@ -602,7 +428,7 @@ func (s *sessions) isGone(id string, runs func(session string) (runs, told bool)
 // hasOpen reports whether an answer or a message waits for the session, its run is
 // under way, docket is landing or restarting it, its restart failed and the owner
 // has not removed it, or docket is still to close its tab.
-func (s *sessions) hasOpen(id string, landing, underWay, waits, toClose func(session string) bool) bool {
+func (s *State) hasOpen(id string, landing, underWay, waits, toClose func(session string) bool) bool {
 	if waits(id) || underWay(id) {
 		return true
 	}
@@ -610,14 +436,8 @@ func (s *sessions) hasOpen(id string, landing, underWay, waits, toClose func(ses
 	if sess == nil {
 		return false
 	}
-	// The server goes on marking a land that is over.
-	if landing(id) && (!sess.Land.Over || sess.Land.Requested > sess.Land.Typed) {
-		return true
-	}
-	if toClose(id) {
-		return true
-	}
-	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0
+	land := s.landingOf(id)
+	return land.goesOn(landing(id)) || toClose(id) || land.restartFailed() && sess.Removed == 0
 }
 
 // leftData is the data of the session.left line of the session.
@@ -646,6 +466,7 @@ func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 		delete(s.Names, id)
 		delete(s.Off, id)
 		delete(s.EndedAt, id)
+		delete(s.bySession, id)
 	}, nil
 }
 

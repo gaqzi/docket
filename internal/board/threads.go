@@ -51,8 +51,8 @@ func (s *sessions) planPosted(l log.Line) (func(), error) {
 		}
 		sess.Removed = 0
 		sess.Ended = false
-		if sess.FirstAsk == "" {
-			sess.FirstAsk = d.Asks[0].ID
+		if kept := s.kept(l.Session); kept.FirstAsk == "" {
+			kept.FirstAsk = d.Asks[0].ID
 		}
 		for _, a := range d.Asks {
 			sess.Threads = append(sess.Threads, keptThread{ID: a.ID, Question: a.Question})

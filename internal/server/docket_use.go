@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	"docket/internal/board"
 	"docket/internal/clock"
 	"docket/internal/request"
 	"docket/internal/session"
 	"docket/internal/sessionfile"
+	"docket/internal/things"
 )
 
 // docketUse is what is known of each session's use of docket. It is held in
@@ -39,7 +39,7 @@ type runningLine struct {
 
 // markTakingMessages marks each line whose session the state takes a message
 // for.
-func markTakingMessages(lines []runningLine, state *board.State) {
+func markTakingMessages(lines []runningLine, state *things.State) {
 	for i := range lines {
 		lines[i].TakesMessages = state.Session.Reachable(lines[i].Session) == nil
 	}
@@ -47,7 +47,7 @@ func markTakingMessages(lines []runningLine, state *board.State) {
 
 // markChosenNames gives each line whose session the owner renamed that name, as
 // the scan the lines come from may be from before the session ran the rename.
-func markChosenNames(lines []runningLine, state *board.State) {
+func markChosenNames(lines []runningLine, state *things.State) {
 	for i := range lines {
 		if name := state.Session.ChosenName(lines[i].Session); name != "" {
 			lines[i].Name = name

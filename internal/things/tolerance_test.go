@@ -1,13 +1,13 @@
-package board_test
+package things_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/things"
 	"docket/internal/thread"
 )
 
@@ -21,10 +21,10 @@ func TestState_Apply_a_removal_or_a_close_of_an_unknown_session_only_forgets_wha
 		line log.Line
 		// removedSeq and changed are what the page is told of the line.
 		removedSeq int
-		changed    []board.SessionView
+		changed    []things.SessionView
 	}{
-		{"a removal", removed(9, "s1"), 9, []board.SessionView{{Session: "s1", Cards: []thread.Card{}, Removed: true}}},
-		{"a close", closedByPage(9, "s1"), 0, []board.SessionView{}},
+		{"a removal", removed(9, "s1"), 9, []things.SessionView{{Session: "s1", Cards: []thread.Card{}, Removed: true}}},
+		{"a close", closedByPage(9, "s1"), 0, []things.SessionView{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -69,7 +69,7 @@ func TestState_Apply_a_close_of_a_session_not_on_the_board_shows_it_ended_once_i
 
 	s := apply(t, closedByPage(1, "s1"), idle)
 
-	want := []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, IdleSince: minute(2).UnixMilli(), Ended: true}}
+	want := []things.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, IdleSince: minute(2).UnixMilli(), Ended: true}}
 	require.Equal(t, want, s.Shown().Sessions, "expected s1 flagged and ended")
 	require.False(t, s.Session.EndedSince("s1", 0), "expected no end of the session")
 }

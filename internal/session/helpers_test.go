@@ -25,7 +25,7 @@ type state struct {
 }
 
 // newState returns a state with no session, whose landings name no tab. The file
-// of what the Sessions keep is made up, as board's is not of this package.
+// of what the Sessions keep is made up, as that of things is not of this package.
 func newState() *state {
 	sessions := session.New(func() []string { return nil }, nil)
 	prompts := session.NewPrompts(nil)

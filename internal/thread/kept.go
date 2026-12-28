@@ -9,7 +9,7 @@ import (
 
 // keptThreads is what docket keeps of the threads of each session, those of older
 // log files too. A field kept over a restart also goes into sessions_file.go in
-// board.
+// things.
 type keptThreads struct {
 	// LastCard is the number of the last card id given.
 	LastCard int

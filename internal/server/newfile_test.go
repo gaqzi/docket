@@ -1,8 +1,8 @@
 // When docket starts a new log file, and what a restart from the new file
 // shows. Which day is a later one is a rule of internal/log, and what the state
-// files hold is a rule of internal/board; here is one test for each thing the
-// server wires. A session's rows, a land and a restart of a session are in
-// newfile_sessions_test.go.
+// files hold is a rule of the thing each is about; here is one test for each
+// thing the server wires. A session's rows, a land and a restart of a session
+// are in newfile_sessions_test.go.
 
 package server_test
 
@@ -774,7 +774,7 @@ var actionConstant = regexp.MustCompile(`(?m)^(?:const|\s)\s*Action\w+\s*=\s*"([
 // requireEveryAction requires the rows to use each action docket logs: each
 // Action constant of internal/logline and internal/log.
 // The lines docket writes only as it starts a new file are not asked for: the
-// log is of one file, and internal/board takes each of them.
+// log is of one file, and internal/things takes each of them.
 func requireEveryAction(t *testing.T, rows []row) {
 	t.Helper()
 	var logged []string

@@ -3,7 +3,7 @@
 // restart) and one server rule of removing such a session: a second remove is
 // answered as done. When the flag shows, what time it holds, what the changes
 // say of it and what a remove does to the board of a session docket knows only
-// from its states are tested in internal/board. That a state after docket off is
+// from its states are tested in internal/things. That a state after docket off is
 // logged is with the other logging rules in session_state_test.go. The page's
 // flag is tested with the page and in the browser, e2e/sessions/remove.spec.ts. The
 // helpers here are shared with other tests.

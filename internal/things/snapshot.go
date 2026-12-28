@@ -1,6 +1,6 @@
 // The page's view of the board: what each thing says of its own part, joined.
 
-package board
+package things
 
 import (
 	"docket/internal/richtext"

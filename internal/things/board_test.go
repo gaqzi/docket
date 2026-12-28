@@ -1,4 +1,4 @@
-package board_test
+package things_test
 
 import (
 	"encoding/json"
@@ -9,20 +9,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 	"docket/internal/session"
+	"docket/internal/things"
 )
 
 func line(seq int, session, action, data string) log.Line {
 	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
 }
 
-func apply(t *testing.T, lines ...log.Line) *board.State {
+func apply(t *testing.T, lines ...log.Line) *things.State {
 	t.Helper()
-	s := board.New()
+	s := things.New()
 	for _, l := range lines {
 		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
@@ -84,7 +84,7 @@ func sessionJSON(seq int, cards ...string) string {
 }
 
 // requireView compares the view, as it is encoded for the page, with the JSON wanted.
-func requireView(t *testing.T, want string, s *board.State, msg string) {
+func requireView(t *testing.T, want string, s *things.State, msg string) {
 	t.Helper()
 	var w, g any
 	require.NoError(t, json.Unmarshal([]byte(want), &w), "expected the wanted view to be JSON")
@@ -153,7 +153,7 @@ func TestState_Apply_reads_the_blocks_of_a_log_line_written_before_the_rename_as
 }
 
 func TestState_ChangedSince_of_an_empty_state_is_seq_0_with_no_sessions(t *testing.T) {
-	require.Equal(t, board.View{Sessions: []board.SessionView{}}, board.New().ChangedSince(0), "expected an empty view")
+	require.Equal(t, things.View{Sessions: []things.SessionView{}}, things.New().ChangedSince(0), "expected an empty view")
 }
 
 func TestState_Apply_a_send_takes_the_answered_cards_and_leaves_the_rest(t *testing.T) {
@@ -455,7 +455,7 @@ func TestState_Apply_of_a_file_opened_line_leaves_the_board_as_it_was_except_for
 }
 
 func TestState_Apply_still_refuses_an_unknown_action_beside_file_opened(t *testing.T) {
-	s := board.New()
+	s := things.New()
 	unknown := line(1, "p1", "file.closed", `{"session":"s1","project":"/work/shop","path":"web/cart.go","status":200}`)
 
 	checked := s.Check(unknown)
@@ -811,7 +811,7 @@ func postedLine(t *testing.T, seq int, tag string) log.Line {
 
 // wantTrees asserts that the two cards of the line tagged tag show the trees
 // of that tag's texts.
-func wantTrees(t *testing.T, s *board.State, tag string) {
+func wantTrees(t *testing.T, s *things.State, tag string) {
 	t.Helper()
 	cards := s.ChangedSince(0).Sessions[0].Cards
 	require.Len(t, cards, 2, "expected the two asks of line %s as cards", tag)
@@ -840,10 +840,10 @@ func TestState_Apply_after_a_check_of_the_line_renders_each_text_once(t *testing
 	posted := heavyLine()
 
 	alone := testing.AllocsPerRun(10, func() {
-		assert.NoError(t, board.New().Apply(posted), "expected Apply to accept the line")
+		assert.NoError(t, things.New().Apply(posted), "expected Apply to accept the line")
 	})
 	afterCheck := testing.AllocsPerRun(10, func() {
-		s := board.New()
+		s := things.New()
 		assert.NoError(t, s.Check(posted), "expected Check to accept the line")
 		assert.NoError(t, s.Apply(posted), "expected Apply to accept the checked line")
 	})
@@ -852,7 +852,7 @@ func TestState_Apply_after_a_check_of_the_line_renders_each_text_once(t *testing
 }
 
 func TestState_Apply_renders_once_after_a_refused_check(t *testing.T) {
-	s := board.New()
+	s := things.New()
 	refused := line(1, "s1", logline.ActionPosted, `{"briefing":"`+heavyText+`","asks":5}`)
 	posted := heavyLine()
 
@@ -862,17 +862,17 @@ func TestState_Apply_renders_once_after_a_refused_check(t *testing.T) {
 	wantTrees(t, s, "y")
 
 	checked := testing.AllocsPerRun(10, func() {
-		assert.NoError(t, board.New().Check(posted), "expected Check to accept the line")
+		assert.NoError(t, things.New().Check(posted), "expected Check to accept the line")
 	})
 	refusedCheck := testing.AllocsPerRun(10, func() {
-		assert.Error(t, board.New().Check(refused), "expected Check to refuse the line")
+		assert.Error(t, things.New().Check(refused), "expected Check to refuse the line")
 	})
 	alone := testing.AllocsPerRun(10, func() {
-		assert.NoError(t, board.New().Apply(posted), "expected Apply to accept the line")
+		assert.NoError(t, things.New().Apply(posted), "expected Apply to accept the line")
 	})
 	var refusedErr error
 	afterRefusal := testing.AllocsPerRun(10, func() {
-		s := board.New()
+		s := things.New()
 		refusedErr = s.Check(refused)
 		assert.NoError(t, s.Apply(posted), "expected Apply to accept the next line")
 	})

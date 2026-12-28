@@ -18,8 +18,8 @@ import (
 )
 
 // Session is what docket keeps of a session on the board, but for its landing and
-// its threads. A field kept over a restart also goes into board's
-// sessions_file.go.
+// its threads. A field kept over a restart also goes into
+// sessions_file.go in things.
 type Session struct {
 	ID      string
 	Project string
@@ -65,7 +65,7 @@ type Sessions struct {
 }
 
 // Kept is what the Sessions keep in their part of sessions.json. A field of it
-// also goes into board's sessions_file.go.
+// also goes into sessions_file.go in things.
 type Kept struct {
 	Board []*Session
 	// States is what each session last said it is doing, whether or not it has

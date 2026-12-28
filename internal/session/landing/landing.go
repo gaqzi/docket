@@ -75,7 +75,7 @@ func (ls *Landings) SetPart(bySession map[string]*Kept) { ls.bySession = bySessi
 
 // Kept is what docket keeps of how a session lands. The zero value is that of
 // a session with nothing kept. A field kept over a restart also goes into
-// board's sessions_file.go.
+// sessions_file.go in things.
 type Kept struct {
 	// Land is how far its last land has come.
 	Land Progress

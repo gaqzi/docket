@@ -5,8 +5,8 @@
 // run's unit, a card posted before any scan, what holds the typing back, a land
 // being typed and a tab that is gone, a stop, a line that cannot be written, the
 // flag and when it goes, and a restart. Which runs are idle-stuck, and when each is
-// nudged and flagged, are rules of internal/board. schedEnv is that of
-// scheduler_test.go.
+// nudged and flagged, are rules of internal/backlog/scheduler. schedEnv is
+// that of scheduler_test.go.
 //
 // The log's clock is the test's, and each pass is sent the instant it is of.
 // A log dated so cannot start a new file, so the tests that do date their lines

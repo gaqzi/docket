@@ -4,7 +4,7 @@
 // path is a claim whose log write fails (the batch must not be lost). Restart,
 // ids, session independence, error texts and invalid input are one rule each.
 // What an answer, an undo, a send, a claim and a withdrawal do to a thread is
-// tested without a server, in internal/thread and internal/board.
+// tested without a server, in internal/thread and internal/things.
 
 package server_test
 

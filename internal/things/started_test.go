@@ -1,12 +1,12 @@
-package board_test
+package things_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/things"
 )
 
 // startedAt41 is the first line of a file that follows one ending at seq 40;
@@ -61,7 +61,7 @@ func TestState_Apply_refuses_a_started_line_with_an_id_that_is_not_one(t *testin
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := board.New()
+			s := things.New()
 
 			err := s.Apply(startedAt41(c.last))
 
@@ -88,7 +88,7 @@ func TestState_Remember_keeps_a_line_for_its_change_id_and_changes_nothing_else(
 }
 
 func TestState_Remember_refuses_a_posted_line_with_no_change_id_as_invalid(t *testing.T) {
-	s := board.New()
+	s := things.New()
 
 	err := s.Remember(asked(7, "s1", "c1"))
 

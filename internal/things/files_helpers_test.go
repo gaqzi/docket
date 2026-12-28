@@ -1,4 +1,4 @@
-package board_test
+package things_test
 
 import (
 	"os"
@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/things"
 )
 
 // outside lists what is true outside the log; all else is false.
@@ -26,8 +26,8 @@ type outside struct {
 	blind bool
 }
 
-func (o outside) board() board.Outside {
-	return board.Outside{
+func (o outside) board() things.Outside {
+	return things.Outside{
 		Runs:     func(session string) (bool, bool) { return slices.Contains(o.runs, session), !o.blind },
 		Landing:  func(session string) bool { return slices.Contains(o.landing, session) },
 		Found:    func(project, unit string) bool { return slices.Contains(o.found, [2]string{project, unit}) },
@@ -40,7 +40,7 @@ func (o outside) board() board.Outside {
 type shown struct {
 	name     string
 	namedAt  time.Time
-	stack    board.SessionView
+	stack    things.SessionView
 	state    logline.SessionState
 	hasState bool
 	newAsk   string
@@ -50,7 +50,7 @@ type shown struct {
 	removedSeq int
 }
 
-func shownOf(s *board.State, sessions []string) map[string]shown {
+func shownOf(s *things.State, sessions []string) map[string]shown {
 	of := map[string]shown{}
 	for _, id := range sessions {
 		h := shown{name: s.Session.Name(id), namedAt: s.Session.NamedAt(id), newAsk: s.Landing.NewAsk(id), off: s.Session.OffSinceLand(id), stateOff: s.Session.StateOff(id)}
@@ -227,7 +227,7 @@ func at(n int, l log.Line) log.Line {
 }
 
 // applyNext applies the lines to s, each with the seq after the one before.
-func applyNext(t *testing.T, s *board.State, lines ...log.Line) {
+func applyNext(t *testing.T, s *things.State, lines ...log.Line) {
 	t.Helper()
 	for _, l := range lines {
 		l.Seq = s.Seq() + 1
@@ -236,7 +236,7 @@ func applyNext(t *testing.T, s *board.State, lines ...log.Line) {
 }
 
 // restarted is the board a start gives once docket has logged the lines.
-func restarted(t *testing.T, lines ...log.Line) *board.State {
+func restarted(t *testing.T, lines ...log.Line) *things.State {
 	t.Helper()
 	return begun(t, texts(t, apply(t, lines...)), lines)
 }
@@ -268,7 +268,7 @@ type idleStack struct {
 	cards     []string
 }
 
-func idleStacks(v board.View) []idleStack {
+func idleStacks(v things.View) []idleStack {
 	stacks := []idleStack{}
 	for _, s := range v.Sessions {
 		got := idleStack{session: s.Session, idleSince: s.IdleSince, cards: []string{}}
@@ -283,8 +283,8 @@ func idleStacks(v board.View) []idleStack {
 // loadBoard returns the state the texts of the state files hold, to which the
 // lines after them are to be applied. It returns nil when one of them cannot be
 // used. What is taken for that, and when it fails, is told at projection.Set.Load.
-func loadBoard(texts map[string][]byte, from, last int) (state *board.State, damaged []string, err error) {
-	s := board.New()
+func loadBoard(texts map[string][]byte, from, last int) (state *things.State, damaged []string, err error) {
+	s := things.New()
 	usable, damaged, err := s.Set().Load(texts, from, last)
 	if !usable {
 		return nil, damaged, err

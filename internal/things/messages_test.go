@@ -1,4 +1,4 @@
-package board_test
+package things_test
 
 import (
 	"encoding/json"
@@ -9,11 +9,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/session"
 	"docket/internal/session/landing"
+	"docket/internal/things"
 	"docket/internal/thread"
 )
 
@@ -32,7 +32,7 @@ type messagedLine struct {
 	next    session.Batch
 }
 
-func messagedLineOf(s *board.State, session string) messagedLine {
+func messagedLineOf(s *things.State, session string) messagedLine {
 	got := messagedLine{name: s.Session.Name(session)}
 	for _, view := range s.Shown().Sessions {
 		if view.Session == session {
@@ -56,7 +56,7 @@ func waiting(name, refusal string) messagedLine {
 
 // newLogFile takes s on in a new log file as docket does, with the lines that
 // take out what is over with, and returns the lines of that file.
-func newLogFile(t *testing.T, s *board.State, o outside) []log.Line {
+func newLogFile(t *testing.T, s *things.State, o outside) []log.Line {
 	t.Helper()
 	lines := []log.Line{line(s.Seq()+1, "", log.ActionOpened, `{}`)}
 	require.NoError(t, s.Apply(lines[0]), "expected a new log file")
@@ -72,7 +72,7 @@ func newLogFile(t *testing.T, s *board.State, o outside) []log.Line {
 
 // restartedOnNewFile is the board of the lines once docket has gone on in a new
 // log file, and the board a restart then gives on its state files and that file.
-func restartedOnNewFile(t *testing.T, o outside, lines []log.Line) (live, restarted *board.State) {
+func restartedOnNewFile(t *testing.T, o outside, lines []log.Line) (live, restarted *things.State) {
 	t.Helper()
 	live = apply(t, lines...)
 	file := newLogFile(t, live, o)
@@ -129,7 +129,7 @@ func TestState_a_new_log_file_keeps_what_shows_a_message_not_picked_up(t *testin
 }
 
 // allTexts is the texts of the state files, one after another.
-func allTexts(t *testing.T, s *board.State) string {
+func allTexts(t *testing.T, s *things.State) string {
 	t.Helper()
 	return string(slices.Concat(slices.Collect(maps.Values(texts(t, s)))...))
 }
@@ -238,22 +238,22 @@ func leftData(lines []log.Line) []string {
 }
 
 // runsAgain has s1 post that it is idle once its session.left line is in file.
-type runsAgain func(t *testing.T, s *board.State, file []log.Line) (back *board.State, leftAgain []string)
+type runsAgain func(t *testing.T, s *things.State, file []log.Line) (back *things.State, leftAgain []string)
 
-func onTheRunningDocket(t *testing.T, s *board.State, _ []log.Line) (*board.State, []string) {
+func onTheRunningDocket(t *testing.T, s *things.State, _ []log.Line) (*things.State, []string) {
 	t.Helper()
 	applyNext(t, s, said(0, "s1", idleState))
 	return s, nil
 }
 
-func afterARestart(t *testing.T, s *board.State, file []log.Line) (*board.State, []string) {
+func afterARestart(t *testing.T, s *things.State, file []log.Line) (*things.State, []string) {
 	t.Helper()
 	back := begun(t, texts(t, s), file)
 	applyNext(t, back, said(0, "s1", idleState))
 	return back, nil
 }
 
-func afterLeavingAgain(t *testing.T, s *board.State, _ []log.Line) (*board.State, []string) {
+func afterLeavingAgain(t *testing.T, s *things.State, _ []log.Line) (*things.State, []string) {
 	t.Helper()
 	applyNext(t, s, said(0, "s1", idleState))
 	again := leftData(newLogFile(t, s, outside{}))
@@ -308,7 +308,7 @@ func TestState_CheckMessage_after_a_session_left_and_runs_again(t *testing.T) {
 
 // claimAll claims for the session, as docket does, until no batch waits, and
 // returns each batch and the data of its claim's line.
-func claimAll(t *testing.T, s *board.State, id string) ([]session.Batch, []logline.Claimed) {
+func claimAll(t *testing.T, s *things.State, id string) ([]session.Batch, []logline.Claimed) {
 	t.Helper()
 	batches, data := []session.Batch{}, []logline.Claimed{}
 	for batch, waits := s.Prompts.NextBatch(id); waits; batch, waits = s.Prompts.NextBatch(id) {
@@ -353,7 +353,7 @@ type sessionMessages struct {
 	messages []session.Message
 }
 
-func messagesOf(v board.View) []sessionMessages {
+func messagesOf(v things.View) []sessionMessages {
 	got := []sessionMessages{}
 	for _, s := range v.Sessions {
 		got = append(got, sessionMessages{s.Session, s.Messages})
@@ -378,7 +378,7 @@ func TestState_Shown_lists_each_sessions_messages_not_claimed(t *testing.T) {
 	want := []sessionMessages{{"s1", []session.Message{{Batch: "b1", Text: "One"}, {Batch: "b2", Text: "Two\nlines"}}}, {"s2", ofS2}}
 	require.Equal(t, want, messagesOf(whole), "expected the messages on the whole board")
 	require.Equal(t, want, messagesOf(all), "expected the messages in every change")
-	require.Equal(t, board.SessionView{Session: "s2", Project: "/work/shop", Cards: []thread.Card{}, Messages: ofS2},
+	require.Equal(t, things.SessionView{Session: "s2", Project: "/work/shop", Cards: []thread.Card{}, Messages: ofS2},
 		whole.Sessions[1], "expected s2, with no thread, listed though not idle")
 }
 
@@ -429,9 +429,9 @@ func TestState_Shown_lists_an_ended_session_with_no_threads_while_it_has_a_messa
 
 	applyNext(t, s, claimedMessage(0, "s1", "b1"))
 
-	require.Equal(t, []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{},
+	require.Equal(t, []things.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{},
 		Messages: []session.Message{{Batch: "b1", Text: "Continue"}}}}, kept, "expected s1 listed while the message waits")
-	require.Equal(t, []board.SessionView{}, s.Shown().Sessions, "expected s1 gone once it is claimed")
+	require.Equal(t, []things.SessionView{}, s.Shown().Sessions, "expected s1 gone once it is claimed")
 }
 
 func TestState_ChangedSince_lists_an_idle_session_with_a_message_as_no_longer_idle_once_it_ends(t *testing.T) {
@@ -440,7 +440,7 @@ func TestState_ChangedSince_lists_an_idle_session_with_a_message_as_no_longer_id
 
 	got := s.ChangedSince(2).Sessions
 
-	require.Equal(t, []board.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{},
+	require.Equal(t, []things.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{},
 		Messages: []session.Message{{Batch: "b1", Text: "Continue"}}}}, got, "expected s1 with no idle time")
 }
 

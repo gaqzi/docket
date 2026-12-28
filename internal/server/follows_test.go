@@ -2,7 +2,7 @@
 // its card quotes and that a refused call queues nothing. How the quote changes
 // with the card followed, and each refusal of a card, is in
 // internal/thread/follows_test.go, and the asks.posted lines the board refuses
-// are in internal/board/board_test.go.
+// are in internal/things/board_test.go.
 
 package server_test
 

@@ -1,5 +1,5 @@
 // What a new log file does with a session whose process is gone. Which sessions
-// leave is a rule of internal/board; these start one through the server and
+// leave is a rule of internal/session; these start one through the server and
 // restart on it.
 
 package server_test

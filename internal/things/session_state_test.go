@@ -1,14 +1,14 @@
-package board_test
+package things_test
 
 import (
 	"encoding/json"
 	"slices"
 	"testing"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/session"
+	"docket/internal/things"
 
 	"github.com/stretchr/testify/require"
 )
@@ -66,7 +66,7 @@ func TestState_Apply_of_a_state_line_of_a_session_that_never_asked_creates_no_se
 
 	got := s.Shown()
 
-	require.Equal(t, board.View{Seq: 1, Sessions: []board.SessionView{}}, got, "expected a board with no session")
+	require.Equal(t, things.View{Seq: 1, Sessions: []things.SessionView{}}, got, "expected a board with no session")
 	require.False(t, s.Session.Knows("s1"), "expected s1 to stay unknown, having asked nothing")
 }
 
@@ -130,7 +130,7 @@ func TestState_ChangedSince_carries_the_waiting_flag_of_each_session_changed_aft
 
 // requireWaiting compares the flag of the only stack, as it is encoded for the
 // page, with the JSON wanted.
-func requireWaiting(t *testing.T, want string, s *board.State) {
+func requireWaiting(t *testing.T, want string, s *things.State) {
 	t.Helper()
 	got := s.Shown().Sessions
 	require.Len(t, got, 1, "expected the stack of one session")

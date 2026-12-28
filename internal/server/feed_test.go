@@ -2,7 +2,7 @@
 // entry, marks it read and reloads. Each test here is one
 // server rule of POST /api/feed, of marking an entry read, of the board's feed or
 // of starting docket on what keeps it. What feed.json holds after each line is in
-// internal/board.
+// internal/things.
 
 package server_test
 

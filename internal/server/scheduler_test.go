@@ -10,7 +10,7 @@
 // in scheduler_ended_test.go, and how many runs are unfinished at once is in
 // scheduler_slots_test.go; every test but those and the stop during a start has
 // one at once. What each line puts in scheduler.json is a rule of
-// internal/board.
+// internal/backlog/scheduler.
 //
 // rex is the stand-in of start_test.go and bd that of beads_test.go. A test
 // sends the passes itself. The 30 s ticker of a server given no passes is

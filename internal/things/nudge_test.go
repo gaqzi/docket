@@ -1,6 +1,6 @@
 // Which runs are idle-stuck, and what the board says of every run.
 
-package board_test
+package things_test
 
 import (
 	"encoding/json"
@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/backlog/scheduler"
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/things"
 )
 
 const (
@@ -45,7 +45,7 @@ func unitStatus(standing, state string) log.Line {
 
 // idleRuns is Scheduler.Stuck where the live scan says live of the unit of
 // dk-2, with its times in UTC and nil when there is none.
-func idleRuns(t *testing.T, s *board.State, live scheduler.LiveUnit) []scheduler.StuckRun {
+func idleRuns(t *testing.T, s *things.State, live scheduler.LiveUnit) []scheduler.StuckRun {
 	t.Helper()
 	runs := s.Scheduler.Stuck(func(project, epic string) scheduler.LiveUnit {
 		if project != "/work/shop" || epic != "dk-2" {

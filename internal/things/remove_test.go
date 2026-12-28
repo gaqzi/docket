@@ -1,16 +1,16 @@
 // What a removal does to a session's cards, its land and what the board shows
 // of it.
 
-package board_test
+package things_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/things"
 )
 
 // mixedCards gives s1 the card c1 sent, c2 open, c3 set aside and c4 answered,
@@ -37,7 +37,7 @@ func TestState_Apply_a_removed_session_that_posts_again_is_shown_with_its_new_ca
 	cases := []struct {
 		name string
 		// then is the board after the lines, before the session asks again.
-		then func(t *testing.T, lines ...log.Line) *board.State
+		then func(t *testing.T, lines ...log.Line) *things.State
 	}{
 		{"at once", apply},
 		{"after a restart", restarted},

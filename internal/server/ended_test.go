@@ -6,7 +6,7 @@
 // last look at the hand-off, an end while rex or a poll is halfway, what is left
 // of the landing afterwards, and a report held meanwhile. What the end of a
 // session, a close and a replacement do to the board is tested in
-// internal/board, the page's mark with the page, and the mod's post in
+// internal/things, the page's mark with the page, and the mod's post in
 // mod/hooks/end.test.tsx.
 //
 // rex is the stand-in of start_test.go. The session claude-1 is linked in

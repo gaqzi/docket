@@ -1,8 +1,8 @@
 // Docket starting on a log whose first line is log.started. Which rows are
 // read, what is refused and the seqs that run on are rules of internal/log;
 // card ids and the refusal texts of cards not held are rules of internal/thread,
-// batch and report ids of internal/board and internal/report. Here is one test
-// for each reply they change.
+// batch ids of internal/session and report ids of internal/report. Here is one
+// test for each reply they change.
 
 package server_test
 

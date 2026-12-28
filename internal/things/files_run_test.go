@@ -1,4 +1,4 @@
-package board_test
+package things_test
 
 import (
 	"docket/internal/log"

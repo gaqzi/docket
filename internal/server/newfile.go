@@ -7,23 +7,23 @@ import (
 	"path/filepath"
 	"time"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/report"
 	"docket/internal/sessionfile"
+	"docket/internal/things"
 )
 
 // newKeeper returns what tells the lines to the board that s holds, saves its
 // state files and starts a new log file when one is due, in zone. It is used
 // under s.mu.
-func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*board.State] {
-	return &projection.Keeper[*board.State]{
+func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*things.State] {
+	return &projection.Keeper[*things.State]{
 		Kept: s.board,
-		Files: &projection.Files[*board.State]{
-			Log: s.log, State: s.stateFiles, Saver: projection.NewSaver(s.stateFiles), Zone: zone, Fresh: board.New,
+		Files: &projection.Files[*things.State]{
+			Log: s.log, State: s.stateFiles, Saver: projection.NewSaver(s.stateFiles), Zone: zone, Fresh: things.New,
 		},
 		Now:     s.clock.Now,
 		Applied: s.useBoard,
@@ -39,7 +39,7 @@ func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*board.State]
 
 // useBoard makes kept the board, once a line is told to it or a new log file has
 // put it in the old one's place. The caller holds s.mu.
-func (s *server) useBoard(kept *board.State) {
+func (s *server) useBoard(kept *things.State) {
 	s.board = kept
 	s.lastSeq.Store(int64(kept.Seq()))
 	s.beaded.set(kept.Report.InBeads())
@@ -100,7 +100,7 @@ func (s *server) logReviewed() error {
 // outsideLog returns what Leaving asks of the server, which may be called only
 // while the caller holds s.mu. The session whose line was just written runs,
 // unless that line is its end.
-func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
+func (s *server) outsideLog(last log.Line, now time.Time) things.Outside {
 	held, told, unreadable := sessionfile.Held(s.sessionsDir)
 	s.reportUnreadable(unreadable)
 	if last.Action != logline.ActionEnded {
@@ -114,7 +114,7 @@ func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 			projects = append(projects, u.ProjectPath)
 		}
 	}
-	return board.Outside{
+	return things.Outside{
 		Runs:     func(session string) (bool, bool) { return held[session], told },
 		Landing:  func(session string) bool { return s.landings[session] },
 		Found:    func(project, unit string) bool { return found[[2]string{project, unit}] },

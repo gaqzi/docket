@@ -3,7 +3,7 @@
 // TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing. What
 // a log of older and newer lines gives is in internal/thread/current_test.go;
 // the other kind cases, and which asks.posted lines the board refuses, are in
-// internal/board/board_test.go.
+// internal/things/board_test.go.
 
 package server_test
 

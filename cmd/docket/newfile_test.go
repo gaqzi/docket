@@ -1,7 +1,7 @@
 // The black-box tests of the daily log: a new file, a restart and what it still
 // answers; and a new file that cannot be written. Which lines start a new file,
 // which rows it names, what a restart shows of them and which references a
-// start cannot follow are tests of internal/log, internal/board and
+// start cannot follow are tests of internal/log, internal/things and
 // internal/server, so this file stays small.
 
 package main_test

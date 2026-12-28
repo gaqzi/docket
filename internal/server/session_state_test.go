@@ -3,7 +3,7 @@
 // /api/sessions/{session}/state), and a state whose log write fails is the
 // unhappy one. What is logged and what is refused are one rule each. When the
 // flag shows, the changes since a seq and what a restart keeps are tested in
-// internal/board.
+// internal/things.
 
 package server_test
 

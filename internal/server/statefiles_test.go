@@ -1,5 +1,5 @@
 // Docket on its state files: killed between any two writes, and started on files
-// it cannot use. What each file holds is a rule of internal/board.
+// it cannot use. What each file holds is a rule of the thing it is about.
 
 package server_test
 

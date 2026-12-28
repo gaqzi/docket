@@ -5,7 +5,7 @@
 // other test is one server rule of the route: what it reads of the request, how
 // it answers a repeat, what it refuses, what it does to a land or a step under
 // way, and what the server still takes from a removed session. What
-// session.removed does to the board is tested in internal/board, and the page's
+// session.removed does to the board is tested in internal/things, and the page's
 // button with the page.
 //
 // rex is the stand-in of start_test.go.

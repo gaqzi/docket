@@ -1,7 +1,7 @@
 // How the threads docket keeps, those of the current log file, and the session's
 // own count of them stand to each other, at a line and after a start.
 
-package board_test
+package things_test
 
 import (
 	"encoding/json"
@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/things"
 )
 
 // presence is whether s1 is on the page, and whether it is removed.
@@ -23,7 +23,7 @@ type presence struct {
 	removed    bool
 }
 
-func presenceOf(s *board.State) presence {
+func presenceOf(s *things.State) presence {
 	seq, removed := s.Session.RemovedAt("s1")
 	return presence{stacks(s.Shown()), seq, removed}
 }
@@ -95,7 +95,7 @@ type threadKept struct {
 }
 
 // threadsKept is the threads of each session on the Board of sessions.json.
-func threadsKept(t *testing.T, s *board.State) map[string][]threadKept {
+func threadsKept(t *testing.T, s *things.State) map[string][]threadKept {
 	t.Helper()
 	var sessions []struct {
 		ID      string       `json:"ID"`
@@ -197,7 +197,7 @@ func TestState_ChangedSince_lists_no_session_for_a_run_that_names_none(t *testin
 
 	got := s.ChangedSince(1)
 
-	require.Equal(t, board.View{Seq: 2, Sessions: []board.SessionView{}}, got, "expected no session changed by the run")
+	require.Equal(t, things.View{Seq: 2, Sessions: []things.SessionView{}}, got, "expected no session changed by the run")
 }
 
 func TestState_Apply_refuses_an_unreadable_run_start_that_scheduler_json_has_come_past(t *testing.T) {
@@ -233,7 +233,7 @@ func TestState_Apply_a_send_that_holds_its_answers_keeps_those_and_not_the_cards
 type withdrawal struct{ session, card string }
 
 // refusals is what each withdrawal would be refused with.
-func refusals(s *board.State, asks []withdrawal) []error {
+func refusals(s *things.State, asks []withdrawal) []error {
 	var got []error
 	for _, w := range asks {
 		got = append(got, s.Check(withdrawn(s.Seq()+1, w.session, `["`+w.card+`"]`)))

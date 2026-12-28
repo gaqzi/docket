@@ -4,10 +4,10 @@ import (
 	"crypto/rand"
 	"fmt"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/things"
 	"docket/internal/work"
 )
 
@@ -16,7 +16,7 @@ import (
 // log.started it also sets startSeq and gives the last line a LineID new to this
 // start.
 func (s *server) replayLog() error {
-	kept, rebuilt, err := projection.Start(s.log, s.stateFiles, board.New)
+	kept, rebuilt, err := projection.Start(s.log, s.stateFiles, things.New)
 	if err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func (s *server) replayLog() error {
 	return nil
 }
 
-// randomLineID returns 8 random hex digits, in the form of a board.State
+// randomLineID returns 8 random hex digits, in the form of a things.State
 // LineID.
 func randomLineID() string {
 	var id [4]byte

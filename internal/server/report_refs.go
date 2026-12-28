@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/things"
 )
 
 // The page part of a report may name a card docket holds by a card reference
@@ -38,7 +38,7 @@ type quoteRef struct {
 // from another log or a card that is not held, and with an Invalid one for a
 // board whose seq cannot be read or a card reference that does not decode to a
 // card id and a known status.
-func resolvePage(held *board.State, page pageParts) (pageParts, error) {
+func resolvePage(held *things.State, page pageParts) (pageParts, error) {
 	var err error
 	if page.Model, err = resolveModel(held, page.Model); err != nil {
 		return pageParts{}, fmt.Errorf("cannot resolve the model: %w", err)
@@ -49,7 +49,7 @@ func resolvePage(held *board.State, page pageParts) (pageParts, error) {
 	return page, nil
 }
 
-func resolveModel(held *board.State, raw json.RawMessage) (json.RawMessage, error) {
+func resolveModel(held *things.State, raw json.RawMessage) (json.RawMessage, error) {
 	var model jsonObject
 	if !decodes(raw, &model) || model == nil {
 		return raw, nil
@@ -66,7 +66,7 @@ func resolveModel(held *board.State, raw json.RawMessage) (json.RawMessage, erro
 	return json.Marshal(model)
 }
 
-func resolveMessages(held *board.State, raw json.RawMessage) (json.RawMessage, error) {
+func resolveMessages(held *things.State, raw json.RawMessage) (json.RawMessage, error) {
 	var messages []json.RawMessage
 	if err := json.Unmarshal(raw, &messages); err != nil {
 		return nil, fmt.Errorf("cannot decode the messages: %w", err)
@@ -81,7 +81,7 @@ func resolveMessages(held *board.State, raw json.RawMessage) (json.RawMessage, e
 	return json.Marshal(messages)
 }
 
-func resolveMessage(held *board.State, raw json.RawMessage) (json.RawMessage, error) {
+func resolveMessage(held *things.State, raw json.RawMessage) (json.RawMessage, error) {
 	var message jsonObject
 	if !decodes(raw, &message) {
 		return raw, nil
@@ -101,7 +101,7 @@ func resolveMessage(held *board.State, raw json.RawMessage) (json.RawMessage, er
 
 // resolveBoard returns the board with its card references replaced. A board
 // that holds one must carry, as tag, an ETag of the log line held at its seq.
-func resolveBoard(held *board.State, raw json.RawMessage, tag string) (json.RawMessage, error) {
+func resolveBoard(held *things.State, raw json.RawMessage, tag string) (json.RawMessage, error) {
 	var view jsonObject
 	var sessions []jsonObject
 	if !decodes(raw, &view) || !decodes(view["sessions"], &sessions) {
@@ -151,7 +151,7 @@ func resolveBoard(held *board.State, raw json.RawMessage, tag string) (json.RawM
 	return json.Marshal(view)
 }
 
-func checkSameLog(held *board.State, rawSeq json.RawMessage, tag string) error {
+func checkSameLog(held *things.State, rawSeq json.RawMessage, tag string) error {
 	var seq int
 	if err := json.Unmarshal(rawSeq, &seq); err != nil {
 		return refused("page is not valid: board seq %q: %v", rawSeq, err)
@@ -182,7 +182,7 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 // and answer; a sent or withdrawn card keeps its own answer. The quote of a
 // card that has one takes the answer the reference gives for it, whatever the
 // status.
-func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
+func heldCard(held *things.State, ref cardRef) (json.RawMessage, error) {
 	card, ok := held.Thread.Card(*ref.Ref)
 	if !ok {
 		return nil, &log.RefusalError{Kind: log.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}

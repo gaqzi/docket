@@ -27,8 +27,8 @@ type state struct {
 }
 
 // newState returns a state with no session. The file of what the Sessions and the
-// Landings keep is made up, as board's is not of this package. It can answer
-// none of the questions that ask about threads or prompts.
+// Landings keep is made up, as that of things is not of this package. It can
+// answer none of the questions that ask about threads or prompts.
 func newState() *state { return newStateAsking(nil) }
 
 // newStateAsking is newState with the names of a session's outstanding threads,

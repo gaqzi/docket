@@ -1,6 +1,6 @@
 // What the state files hold, and what a start makes of them and of the log.
 
-package board_test
+package things_test
 
 import (
 	"cmp"
@@ -22,9 +22,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/things"
 )
 
 // loggedActions returns, by package and name, each constant named Action* with a string
@@ -78,7 +78,7 @@ func actionsOf(lines []log.Line) []string {
 }
 
 // texts is the text of each state file for the board as it is.
-func texts(t *testing.T, s *board.State) map[string][]byte {
+func texts(t *testing.T, s *things.State) map[string][]byte {
 	t.Helper()
 	got := map[string][]byte{}
 	for _, file := range s.Set().Files() {
@@ -90,7 +90,7 @@ func texts(t *testing.T, s *board.State) map[string][]byte {
 }
 
 // written is the state files after each line of a file, the first before any.
-func written(t *testing.T, s *board.State, lines []log.Line) []map[string][]byte {
+func written(t *testing.T, s *things.State, lines []log.Line) []map[string][]byte {
 	t.Helper()
 	after := []map[string][]byte{texts(t, s)}
 	for _, l := range lines {
@@ -101,7 +101,7 @@ func written(t *testing.T, s *board.State, lines []log.Line) []map[string][]byte
 }
 
 // begun is the board a start gives on the state files and the lines.
-func begun(t *testing.T, files map[string][]byte, lines []log.Line) *board.State {
+func begun(t *testing.T, files map[string][]byte, lines []log.Line) *things.State {
 	t.Helper()
 	s, damaged, err := loadBoard(files, 0, lines[len(lines)-1].Seq)
 	require.NoError(t, err, "expected the state files to be read")
@@ -114,7 +114,7 @@ func begun(t *testing.T, files map[string][]byte, lines []log.Line) *board.State
 
 // requireSameBoard requires a start to give the board docket had, in what the
 // state files hold and in what a page is shown.
-func requireSameBoard(t *testing.T, want, got *board.State, how string) {
+func requireSameBoard(t *testing.T, want, got *things.State, how string) {
 	t.Helper()
 	require.NoError(t, want.CheckSame(got), "expected the same state, %s", how)
 	require.Equal(t, want.Shown(), got.Shown(), "expected the same board, %s", how)
@@ -131,13 +131,13 @@ type day struct {
 	name  string
 	lines []log.Line
 	// before is the board the file starts from.
-	before func(t *testing.T) *board.State
+	before func(t *testing.T) *things.State
 }
 
 func twoDays() []day {
 	return []day{
-		{"the first file", everyAction(), func(*testing.T) *board.State { return board.New() }},
-		{"the file after it", nextDay(), func(t *testing.T) *board.State {
+		{"the first file", everyAction(), func(*testing.T) *things.State { return things.New() }},
+		{"the file after it", nextDay(), func(t *testing.T) *things.State {
 			t.Helper()
 			return apply(t, everyAction()...)
 		}},
@@ -252,7 +252,7 @@ func TestState_a_state_file_behind_at_any_line_catches_up_by_itself(t *testing.T
 // The two days leave no claim without a state after it.
 func TestState_a_state_file_behind_a_claim_catches_up_with_it(t *testing.T) {
 	t.Parallel()
-	live := board.New()
+	live := things.New()
 	lines := numbered(asked(0, "s1", "c1"), said(0, "s1", `{"status":"idle"}`), answered(0, "c1", "8080"),
 		sentWith(0, "s1", "b1", "c1", "8080", "a"), claimed(0, "s1", "b1"))
 
@@ -264,7 +264,7 @@ func TestState_a_state_file_behind_a_claim_catches_up_with_it(t *testing.T) {
 
 // requireCatchUp requires the board docket had from a start with any one state file
 // as it was after any earlier line.
-func requireCatchUp(t *testing.T, live *board.State, after []map[string][]byte, lines []log.Line) {
+func requireCatchUp(t *testing.T, live *things.State, after []map[string][]byte, lines []log.Line) {
 	t.Helper()
 	for name := range after[0] {
 		for n := range lines {
@@ -329,7 +329,7 @@ func TestState_CheckSame_fails_on_an_answer_no_state_file_holds(t *testing.T) {
 }
 
 // held is what the state file holds, as JSON.
-func held(t *testing.T, s *board.State, name string) string {
+func held(t *testing.T, s *things.State, name string) string {
 	t.Helper()
 	return string(texts(t, s)[name])
 }
@@ -501,7 +501,7 @@ func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
 }
 
 // applyBoth applies the lines to the board docket had and to the sample.
-func applyBoth(t *testing.T, want, got *board.State, lines []log.Line) {
+func applyBoth(t *testing.T, want, got *things.State, lines []log.Line) {
 	t.Helper()
 	for _, l := range lines {
 		require.NoError(t, want.Apply(l), "expected line %d, %s, to apply", l.Seq, l.Action)
@@ -750,10 +750,10 @@ func fieldOf(field reflect.StructField, path string, seen []reflect.Type, fields
 }
 
 // stateFields is the fields of what each state file holds, one a line, sorted.
-func stateFields(s *board.State) []string {
+func stateFields(s *things.State) []string {
 	var fields []string
 	for _, file := range s.Set().Files() {
-		// The projection is reached by its type, which the board does not export.
+		// The projection is reached by its type, which things does not export.
 		fieldsOf(reflect.ValueOf(file).FieldByName("holds").Elem().Type(), file.Name, nil, &fields)
 	}
 	slices.Sort(fields)
@@ -775,14 +775,14 @@ func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
 	want := linesOf(t, "testdata/state-7/fields.txt")
 
-	got := stateFields(board.New())
+	got := stateFields(things.New())
 
 	require.Equal(t, want, got, "expected no field added, renamed or removed without a new format")
 }
 
 // leavingOf is the lines that take out of the state files what is over
 // with, as "<action> <session or data>".
-func leavingOf(t *testing.T, s *board.State, o outside) []string {
+func leavingOf(t *testing.T, s *things.State, o outside) []string {
 	t.Helper()
 	got := []string{}
 	for _, e := range s.Leaving(o.board()) {

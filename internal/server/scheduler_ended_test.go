@@ -4,7 +4,7 @@
 // runs that do not, a listing rex refuses, a reply with no window list or a window with no id, a
 // successor's tab, the scheduler switched off, a new log file and a restart, a
 // log that holds the end, and a stop. What a scheduler.ended line puts in scheduler.json is a rule of
-// internal/board. schedEnv is that of scheduler_test.go.
+// internal/backlog/scheduler. schedEnv is that of scheduler_test.go.
 
 package server_test
 

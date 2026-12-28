@@ -1,7 +1,7 @@
 // What the lines put in scheduler.json, and when its runs and their sessions
 // leave.
 
-package board_test
+package things_test
 
 import (
 	"encoding/json"

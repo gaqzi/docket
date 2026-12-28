@@ -5,7 +5,8 @@
 // refusal before anything is logged, the claim's reply, a start of new log
 // files on an older docket's state files, and the running list. The rules of
 // which session takes a message, what a claim gives, what the board shows of a
-// message and what a remove drops are tested in internal/board.
+// message and what a remove drops are tested in internal/session and
+// internal/things.
 //
 // rex is the stand-in of start_test.go.
 

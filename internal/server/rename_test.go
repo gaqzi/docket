@@ -2,7 +2,7 @@
 // drives the button, the claim and a lost reply. Each test here is one server
 // rule of POST /api/sessions/{session}/name, of claiming a rename, of the names
 // the session files give while it waits, or of what keeps and passes on the
-// name. What the state files of each format hold is in internal/board.
+// name. What the state files of each format hold is in internal/things.
 //
 // rex is the stand-in of start_test.go.
 

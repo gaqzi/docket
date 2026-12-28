@@ -226,17 +226,17 @@ func TestPackageUseThatDisagreesWithTheListIsToldOf(t *testing.T) {
 		{
 			name: "an import the list does not allow",
 			list: map[string][]string{"log": {"clock"}},
-			code: []source{{"internal/log/next.go", []string{"docket/internal/clock", "docket/internal/board"}}},
-			want: []string{"internal/log/next.go: log may not use board; it may use clock (docs/packages.md)"},
+			code: []source{{"internal/log/next.go", []string{"docket/internal/clock", "docket/internal/things"}}},
+			want: []string{"internal/log/next.go: log may not use things; it may use clock (docs/packages.md)"},
 		},
 		{
 			name: "a file in a package's internal folder counts as the package",
 			list: map[string][]string{"log": {"clock"}},
 			code: []source{
 				{"internal/log/log.go", []string{"docket/internal/clock"}},
-				{"internal/log/internal/x/x.go", []string{"docket/internal/board"}},
+				{"internal/log/internal/x/x.go", []string{"docket/internal/things"}},
 			},
-			want: []string{"internal/log/internal/x/x.go: log may not use board; it may use clock (docs/packages.md)"},
+			want: []string{"internal/log/internal/x/x.go: log may not use things; it may use clock (docs/packages.md)"},
 		},
 		{
 			name: "a package that may use nothing",
@@ -288,7 +288,7 @@ func TestPackageUseThatDisagreesWithTheListIsToldOf(t *testing.T) {
 			name: "its own internal packages and other modules are no use",
 			list: map[string][]string{"log": nil},
 			code: []source{
-				{"internal/log/log.go", []string{"os", "example.com/docket/internal/board", "docket/internal/log/internal/datedname"}},
+				{"internal/log/log.go", []string{"os", "example.com/docket/internal/things", "docket/internal/log/internal/datedname"}},
 				{"internal/log/internal/datedname/datedname.go", []string{"docket/internal/log"}},
 			},
 			want: nil,
@@ -307,8 +307,8 @@ func TestPackageUseComplaintsAreAllGivenByFile(t *testing.T) {
 	list := map[string][]string{"log": {"clock"}, "gone": nil}
 	code := []source{
 		{"internal/rex/rex.go", nil},
-		{"internal/log/next.go", []string{"docket/internal/work", "docket/internal/board"}},
-		{"internal/log/log.go", []string{"docket/internal/board"}},
+		{"internal/log/next.go", []string{"docket/internal/work", "docket/internal/things"}},
+		{"internal/log/log.go", []string{"docket/internal/things"}},
 	}
 
 	got := complaints(list, code)
@@ -316,8 +316,8 @@ func TestPackageUseComplaintsAreAllGivenByFile(t *testing.T) {
 	require.Equal(t, []string{
 		"docs/packages.md has a row for gone, and there is no internal/gone",
 		"docs/packages.md lets log use clock, and it does not",
-		"internal/log/log.go: log may not use board; it may use clock (docs/packages.md)",
-		"internal/log/next.go: log may not use board; it may use clock (docs/packages.md)",
+		"internal/log/log.go: log may not use things; it may use clock (docs/packages.md)",
+		"internal/log/next.go: log may not use things; it may use clock (docs/packages.md)",
 		"internal/log/next.go: log may not use work; it may use clock (docs/packages.md)",
 		"internal/rex has no row in docs/packages.md: say there what it is for and what it may use",
 	}, got, "expected complaints to give every complaint, sorted by file")
@@ -364,7 +364,7 @@ func TestPackageListWithABadRowIsAnErrorNamingItsPackage(t *testing.T) {
 		name string
 		rows string
 	}{
-		{name: "a second row for a package", rows: "| `log` | Keeps the log. | clock |\n| `log` | Keeps the log. | board |\n"},
+		{name: "a second row for a package", rows: "| `log` | Keeps the log. | clock |\n| `log` | Keeps the log. | things |\n"},
 		{name: "an empty May use cell", rows: "| `log` | things, more |  |\n"},
 		{name: "an empty May use cell padded to its column", rows: "| `log`   | things, more    |         |\n"},
 	}
@@ -384,7 +384,7 @@ func TestPackageListThatIsMissingIsAnError(t *testing.T) {
 }
 
 func TestPackageSourcesLeaveOutTestsAndWhatGoIgnores(t *testing.T) {
-	code := &fstest.MapFile{Data: []byte("package a\n\nimport (\n\t\"os\"\n\tb \"docket/internal/board\"\n)\n")}
+	code := &fstest.MapFile{Data: []byte("package a\n\nimport (\n\t\"os\"\n\tb \"docket/internal/things\"\n)\n")}
 	root := fstest.MapFS{
 		"internal/log/log.go":        code,
 		"internal/log/log_test.go":   code,
@@ -400,5 +400,5 @@ func TestPackageSourcesLeaveOutTestsAndWhatGoIgnores(t *testing.T) {
 	got, err := sourcesIn(root)
 
 	require.NoError(t, err, "expected sourcesIn to read the files")
-	require.Equal(t, []source{{"internal/log/log.go", []string{"os", "docket/internal/board"}}}, got, "expected sourcesIn to read log.go alone")
+	require.Equal(t, []source{{"internal/log/log.go", []string{"os", "docket/internal/things"}}}, got, "expected sourcesIn to read log.go alone")
 }

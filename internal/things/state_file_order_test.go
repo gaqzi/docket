@@ -1,18 +1,18 @@
 // The order of the state files, which is the order docket names them in on
 // stderr.
 
-package board_test
+package things_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
+	"docket/internal/things"
 )
 
 func TestLoad_names_every_missing_state_file_in_their_order(t *testing.T) {
-	_, damaged, err := board.New().Set().Load(nil, 0, 0)
+	_, damaged, err := things.New().Set().Load(nil, 0, 0)
 
 	want := []string{
 		"reports.json is missing or empty",

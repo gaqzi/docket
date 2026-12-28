@@ -29,7 +29,6 @@ import (
 
 	"docket/internal/backlog"
 	"docket/internal/backlog/scheduler"
-	"docket/internal/board"
 	"docket/internal/change"
 	"docket/internal/clock"
 	"docket/internal/errout"
@@ -49,6 +48,7 @@ import (
 	"docket/internal/session"
 	"docket/internal/session/landing"
 	"docket/internal/sessionfile"
+	"docket/internal/things"
 	"docket/internal/thread"
 	"docket/internal/work"
 	"docket/web"
@@ -155,7 +155,7 @@ type server struct {
 	door *log.Door
 	// board is what the door's Keeper holds too. A new log file puts a fresh one
 	// in its place, so nothing else keeps a pointer to it.
-	board *board.State
+	board *things.State
 	// stateFiles is what a start reads beside the current log file; nil for a log
 	// kept in one file.
 	stateFiles StateFiles
@@ -674,7 +674,7 @@ type schedulerReply struct {
 
 // boardReply is the body of GET /api/board.
 type boardReply struct {
-	board.View
+	things.View
 
 	Scheduler schedulerReply `json:"scheduler"`
 	// Reports are the reports not reviewed and those in a bead not closed.
@@ -738,7 +738,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 // log line at the reply's seq, then the hash of the reply with no cards. A load
 // and a changes reply of one state therefore share it.
 func boardTag(lineID string, reply boardReply) (string, error) {
-	reply.Sessions, reply.Whole = []board.SessionView{}, false
+	reply.Sessions, reply.Whole = []things.SessionView{}, false
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(reply); err != nil {
 		return "", fmt.Errorf("cannot encode the tag of the board at seq %d: %w", reply.Seq, err)
@@ -851,7 +851,7 @@ func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 // true when there is no seq, the board is behind it, the page may hold the
 // board from before this start, or the page's tags show it came from another
 // log. The caller holds s.mu.
-func (s *server) cardsFor(since *uint64, match []string) (board.View, bool) {
+func (s *server) cardsFor(since *uint64, match []string) (things.View, bool) {
 	if since == nil || *since > uint64(s.board.Seq()) || s.fromBeforeStart(*since, match) || fromOtherLog(match, s.board.LineID(int(*since))) {
 		return s.board.Shown(), true
 	}

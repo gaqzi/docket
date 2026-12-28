@@ -1,7 +1,10 @@
-// Package board is all that docket knows from its log, built by applying the
-// lines in order, with each thing that has its own package held in a field. It
-// does no I/O.
-package board
+// Package things is every thing docket keeps, put together: who is told of a
+// line, in which order, and the page's parts joined. Each thing is held in a
+// field and is asked itself; what one must know of another is handed to it here.
+// sessions.json, which three things share, is joined and dealt here.
+//
+// A rule about a thing is not of it, nor is any I/O.
+package things
 
 import (
 	"crypto/sha256"

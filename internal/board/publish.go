@@ -49,7 +49,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionNotifyOff: s.notifications.planOff, logline.ActionForgotten: s.notifications.planOff,
 		}},
 		{Name: "resends", Format: 2, Holds: &s.resends, Takes: map[string]projection.Plan{log.ActionOpened: s.resends.planOpened}, Every: s.resends.planMarked},
-		// Its first format is 2, as Load does not use one of firstFormat as it stands.
+		// Its first format is 2, as Load does not use one of format 1 as it stands.
 		{Name: SchedulerFile, Format: 2, Holds: &s.scheduler, Takes: map[string]projection.Plan{
 			log.ActionOpened: projection.Nothing, logline.ActionStatus: s.scheduler.planStatus,
 			logline.ActionStarted: s.scheduler.planSuccessor, logline.ActionLinked: s.scheduler.planLinked,

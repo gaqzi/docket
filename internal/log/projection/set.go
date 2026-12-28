@@ -1,10 +1,6 @@
 package projection
 
-import (
-	"slices"
-
-	"docket/internal/log"
-)
+import "docket/internal/log"
 
 // Set tells each of its projections the lines it asked for, and holds the seq
 // each has come to. It is not safe for concurrent use.
@@ -95,37 +91,4 @@ func (s *Set) plan(l log.Line) ([]func(), error) {
 // Seq returns the seq of the last line applied, 0 before any.
 func (s *Set) Seq() int {
 	return s.seq
-}
-
-// Projections returns the projections in the order they are told. The slice is
-// the caller's; what each Holds points to is shared with the Set.
-func (s *Set) Projections() []Projection {
-	projections := make([]Projection, len(s.told))
-	for i, t := range s.told {
-		projections[i] = t.Projection
-	}
-	return projections
-}
-
-// SeqOf returns the seq of the last line that changed the projection of the
-// name, 0 before any and for a name the Set does not hold.
-func (s *Set) SeqOf(name string) int {
-	if i := s.index(name); i >= 0 {
-		return s.told[i].seq
-	}
-	return 0
-}
-
-// SetSeqOf says that the projection of the name has taken the lines up to seq,
-// as one read from its file has. It does nothing for a name the Set does not
-// hold.
-func (s *Set) SetSeqOf(name string, seq int) {
-	if i := s.index(name); i >= 0 {
-		s.told[i].seq = seq
-	}
-}
-
-// index returns where the first projection of the name is told, -1 for none.
-func (s *Set) index(name string) int {
-	return slices.IndexFunc(s.told, func(t *told) bool { return t.Name == name })
 }

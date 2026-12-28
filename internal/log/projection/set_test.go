@@ -2,6 +2,7 @@ package projection_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func refusing(refusal error) projection.Plan {
 
 // taking is a projection of the name that takes rung by the plan.
 func taking(name string, plan projection.Plan) projection.Projection {
-	return projection.Projection{Name: name, Takes: map[string]projection.Plan{rung: plan}}
+	return projection.Projection{Name: name, Format: 1, Holds: &struct{}{}, Takes: map[string]projection.Plan{rung: plan}}
 }
 
 // seqs is what a set says it has taken.
@@ -47,21 +48,42 @@ type seqs struct {
 }
 
 func seqsOf(set *projection.Set) seqs {
-	return seqs{Set: set.Seq(), Tides: set.SeqOf("tides"), Moons: set.SeqOf("moons")}
+	of := map[string]int{}
+	for _, f := range set.Files() {
+		of[f.Name] = f.Seq
+	}
+	return seqs{Set: set.Seq(), Tides: of["tides"], Moons: of["moons"]}
+}
+
+// comeTo loads into the set a made-up state file for each of its projections, so
+// that each has come to its seq in to, 0 for one not in it.
+func comeTo(t *testing.T, set *projection.Set, to map[string]int) {
+	t.Helper()
+	texts := map[string][]byte{}
+	last := 0
+	for _, f := range set.Files() {
+		texts[f.Name] = fmt.Appendf(nil, `{"format":1,"seq":%d,"state":{}}`, to[f.Name])
+		last = max(last, to[f.Name])
+	}
+
+	usable, damaged, err := set.Load(texts, 0, last)
+
+	require.NoError(t, err, "expected Load to read the made-up state files")
+	require.True(t, usable, "expected Load to use the made-up state files, damaged: %v", damaged)
 }
 
 func TestSet_Projections_are_in_the_order_given(t *testing.T) {
 	set := projection.New(unchanged, taking("tides", projection.Nothing), taking("moons", projection.Nothing), taking("comets", projection.Nothing))
 
-	got := set.Projections()
+	got := set.Files()
 
-	require.Equal(t, []string{"tides", "moons", "comets"}, names(got), "expected the names of Projections()")
+	require.Equal(t, []string{"tides", "moons", "comets"}, names(got), "expected the names of Files()")
 }
 
-func names(projections []projection.Projection) []string {
+func names(files []projection.File) []string {
 	var names []string
-	for _, p := range projections {
-		names = append(names, p.Name)
+	for _, f := range files {
+		names = append(names, f.Name)
 	}
 	return names
 }
@@ -229,7 +251,7 @@ func TestSet_Apply_tells_a_projection_only_a_line_it_has_not_taken(t *testing.T)
 		t.Run(c.name, func(t *testing.T) {
 			var trace []string
 			set := projection.New(unchanged, taking("tides", tracing(&trace, "tides")))
-			set.SetSeqOf("tides", 4)
+			comeTo(t, set, map[string]int{"tides": 4})
 			l := line()
 			l.Seq = c.seq
 
@@ -245,7 +267,7 @@ func TestSet_Apply_tells_a_projection_only_a_line_it_has_not_taken(t *testing.T)
 func TestSet_Apply_tells_the_second_a_line_the_first_has_taken(t *testing.T) {
 	var trace []string
 	set := projection.New(unchanged, taking("tides", tracing(&trace, "tides")), taking("moons", tracing(&trace, "moons")))
-	set.SetSeqOf("tides", 7)
+	comeTo(t, set, map[string]int{"tides": 7})
 
 	err := set.Apply(line())
 
@@ -281,7 +303,7 @@ func TestSet_Apply_moves_the_seq_of_a_projection_only_for_a_change(t *testing.T)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			set := projection.New(unchanged, taking("tides", projection.Nothing), taking("moons", c.moons))
-			set.SetSeqOf("moons", 2)
+			comeTo(t, set, map[string]int{"moons": 2})
 
 			err := set.Apply(line())
 

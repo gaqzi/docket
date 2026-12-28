@@ -11,6 +11,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/work"
 )
 
@@ -93,7 +94,7 @@ func (s *server) replay(first log.Line) (*board.State, error) {
 // hasTakenLine reports whether a line has changed what the named state file of
 // state holds.
 func hasTakenLine(state *board.State, name string) bool {
-	return slices.ContainsFunc(state.StateFiles(), func(f board.StateFile) bool { return f.Name == name && f.Seq > 0 })
+	return slices.ContainsFunc(state.StateFiles(), func(f projection.File) bool { return f.Name == name && f.Seq > 0 })
 }
 
 // markLostAddedFiles makes each of board.AddedFiles that texts lack an empty

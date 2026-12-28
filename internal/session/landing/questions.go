@@ -51,7 +51,7 @@ func (ls *Landings) ClaimedMessageSinceLand(id string) bool {
 	return sess != nil && sess.MessageClaimed > ls.landingOf(id).Land.Requested
 }
 
-// MayLand returns the window docket opened for the session, to type "land
+// MayLand returns the tab docket opened for the session, to type "land
 // the plane" into; underWay says that a land of the session is running. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
 // not start or that has ended since it last reported in, one already landing or
@@ -68,10 +68,10 @@ func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
 	}
-	return ls.sessions.Tabs[sess.Token].Started.Window, nil
+	return ls.sessions.Tabs[sess.Token].Started.Tab, nil
 }
 
-// MayClose returns the window docket opened for the session, to close it. It
+// MayClose returns the tab docket opened for the session, to close it. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
 // not open, one whose tab is already closed, one that has neither landed with
 // nothing to hand over nor been replaced, and one with cards neither sent nor
@@ -89,7 +89,7 @@ func (ls *Landings) MayClose(id string) (string, error) {
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, names)
 	}
-	return ls.sessions.Tabs[sess.Token].Started.Window, nil
+	return ls.sessions.Tabs[sess.Token].Started.Tab, nil
 }
 
 // Open returns, in board order, each land docket typed and still has

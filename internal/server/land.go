@@ -49,12 +49,12 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.rex.Limited(r.Context(), "a land")
 	defer cancel()
-	window, since, release, err := s.beginLand(session)
+	tab, since, release, err := s.beginLand(session)
 	if err != nil {
 		s.writeLandFailure(w, err)
 		return
 	}
-	typed, err := s.steps.Land(ctx, session, window, since)
+	typed, err := s.steps.Land(ctx, session, tab, since)
 	// A session docket typed into stays marked, so that one whose land.typed
 	// could not be written is not typed into again.
 	if !typed {
@@ -76,20 +76,20 @@ func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 	s.failures.Write(w, err)
 }
 
-// beginLand returns the window of the session and the seq the land begins at,
+// beginLand returns the tab of the session and the seq the land begins at,
 // and marks the land as running until the returned func is called or the landing
 // is stopped. It fails as landing.Landings.MayLand does. It takes mu, as the
 // returned func does.
-func (s *server) beginLand(session string) (window string, since int, release func(), err error) {
+func (s *server) beginLand(session string) (tab string, since int, release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	window, err = s.board.Landing.MayLand(session, s.landings[session])
+	tab, err = s.board.Landing.MayLand(session, s.landings[session])
 	if err != nil {
 		return "", 0, nil, err
 	}
 	s.landings[session] = true
 	since = s.board.Seq()
-	return window, since, func() {
+	return tab, since, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		// After a stop the mark, if any, is a later land's.

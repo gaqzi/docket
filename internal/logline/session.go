@@ -114,13 +114,13 @@ type Messaged struct {
 	Text    string `json:"text"`
 }
 
-// Started is the data of a session.started line: the token and window of the
-// tab, the project by name and directory, and how claude was run in it.
+// Started is the data of a session.started line: the tab and its token,
+// the project by name and directory, and how claude was run in it.
 type Started struct {
 	Mark
 
 	Token   string `json:"token"`
-	Window  string `json:"window"`
+	Tab     string `json:"window"`
 	Project string `json:"project"`
 	Dir     string `json:"dir"`
 	Mode    string `json:"mode"`

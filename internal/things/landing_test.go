@@ -253,7 +253,7 @@ func TestState_DueClosing_leaves_the_tab_of_a_landed_session_whose_landing_a_rem
 		{"a remove that left one card, since withdrawn", []log.Line{removedCards(0, "s1", `["c1"]`), withdrawn(0, "s1", `["c2"]`)},
 			dueClose{window: "window:w1", stopped: true}},
 		{"both cards withdrawn", []log.Line{withdrawn(0, "s1", `["c1","c2"]`)},
-			dueClose{window: "window:w1", closing: landing.Closing{Session: "s1", Window: "window:w1", Seq: 6}, due: true}},
+			dueClose{window: "window:w1", closing: landing.Closing{Session: "s1", Tab: "window:w1", Seq: 6}, due: true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

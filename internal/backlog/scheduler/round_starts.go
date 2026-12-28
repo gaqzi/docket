@@ -87,10 +87,10 @@ func (rd *Round) nextCandidate(candidates []Bead) (next Bead, later []Bead, ok b
 }
 
 // logOpenedRuns logs the missing lines of each bead the scheduler has no start
-// of although the tab of its run was opened, as the log or Rex's windows show.
+// of although the tab of its run was opened, as the log or Rex's tabs show.
 // It asks Rex only for a bead whose tab the log does not have. It does nothing
 // with the scheduler off, fails with a *tabListError when Rex cannot list its
-// windows, and with the error of RefuseStep once the server is stopping.
+// tabs, and with the error of RefuseStep once the server is stopping.
 func (rd *Round) logOpenedRuns(ctx context.Context, beads []Bead) error {
 	rd.StartLock.Lock()
 	defer rd.StartLock.Unlock()
@@ -112,11 +112,11 @@ func (rd *Round) logOpenedRuns(ctx context.Context, beads []Bead) error {
 	if err != nil || len(unlogged) == 0 {
 		return err
 	}
-	windows, err := rd.LabelledWindows(ctx)
+	tabs, err := rd.LabelledTabs(ctx)
 	if err != nil {
 		return &tabListError{cause: err}
 	}
-	rd.Look(func(held Held) { err = rd.logRunsOfWindows(held, unlogged, windows) })
+	rd.Look(func(held Held) { err = rd.logRunsOfTabs(held, unlogged, tabs) })
 	return err
 }
 
@@ -150,18 +150,18 @@ func (rd *Round) logRunsOfLoggedTabs(held Held, beads []Bead) (unlogged []Bead, 
 	return unlogged, nil
 }
 
-// logRunsOfWindows logs both lines of the run of each bead that windows, by
-// label, holds the tab of, and between them the link of a session that has
-// already reported in from it. The caller is in a look, which gave it held, and
-// is between Limited and the call of its func.
-func (rd *Round) logRunsOfWindows(held Held, beads []Bead, windows map[string]string) error {
+// logRunsOfTabs logs both lines of the run of each bead whose tab is open, as
+// tabs, the ids of Rex's tabs by label, shows, and between them the link of a
+// session that has already reported in from it. The caller is in a look, which
+// gave it held, and is between Limited and the call of its func.
+func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) error {
 	for _, b := range beads {
 		started := rd.Start(b)
-		window, open := windows[started.Token]
+		tab, open := tabs[started.Token]
 		if !open {
 			continue
 		}
-		started.Window = window
+		started.Tab = tab
 		if err := held.RecordBegun(Session, logline.ActionStarted, started); err != nil {
 			return err
 		}
@@ -216,6 +216,6 @@ func recordTabAndRun(held Held, started logline.Started, b Bead) error {
 // gave it held, and is between Limited and the call of its func.
 func recordRun(held Held, started logline.Started, b Bead) error {
 	return held.RecordBegun(Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
-		Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Window: started.Window,
+		Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Tab: started.Tab,
 		Session: held.LinkedFrom(started.Token)})
 }

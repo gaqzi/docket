@@ -122,7 +122,7 @@ in the code" says where another word, or none, stands for it now.
 | session file | The file Claude Code keeps about one session.                                                 | `sessionfile`       | the same                                                                   |
 | prefix       | What the ids of a project's beads start with.                                                 | `project`           | the same                                                                   |
 | slot         | A place for one run.                                                                          | `backlog/scheduler` | the same; `MaxRuns` is how many there are                                  |
-| tab          | A session's place in Rex.                                                                     | `session`           | tab, and window as Rex calls it; a block is one part of a split tab        |
+| tab          | A session's place in Rex.                                                                     | `session`           | tab; `rex.Window` as Rex lists it; a block is one part of a split tab      |
 | project      | A folder of code that docket knows; the package owns the rules about it.                      | `project`           | the same                                                                   |
 | change       | Something the owner does on the page or a session sends, with an id so that it is taken once. | `change`            | the same; a pick or a park that can be undone is an `undoStep` in `thread` |
 

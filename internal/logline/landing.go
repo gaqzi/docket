@@ -78,14 +78,14 @@ type RestartFailed struct {
 	Error string `json:"error"`
 }
 
-// Closed is the data of a session.closed line: the window closed. A close the
+// Closed is the data of a session.closed line: the tab closed. A close the
 // owner asked for is logged under the page's id and names the Session; one
 // docket made on its own is logged under the session and leaves Session empty.
 type Closed struct {
 	Mark
 
 	Session string `json:"session,omitempty"`
-	Window  string `json:"window"`
+	Tab     string `json:"window"`
 }
 
 // Replaced is the data of a session.replaced line: the successor's token, and

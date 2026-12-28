@@ -61,7 +61,7 @@ func TestState_CheckClosing(t *testing.T) {
 }
 
 func TestState_Landings_names_a_successor_s_tab_only_of_a_session_with_a_hand_off(t *testing.T) {
-	started := logline.Started{Token: "dk-1", Window: "window:w1", Project: "shop", Dir: "/work/shop", Mode: "auto", Prompt: "Build it"}
+	started := logline.Started{Token: "dk-1", Tab: "window:w1", Project: "shop", Dir: "/work/shop", Mode: "auto", Prompt: "Build it"}
 	successor := opened(0, "s1", "dk-2")
 	cases := []struct {
 		name string

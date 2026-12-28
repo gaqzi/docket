@@ -28,14 +28,14 @@ type SchedulerSwitched struct {
 }
 
 // SchedulerStarted is the data of a scheduler.started line: the bead and its
-// title, the directory of its project, the token and window of the run's tab
+// title, the directory of its project, the run's tab and its token
 // and the session that has reported in from it, "" when none has.
 type SchedulerStarted struct {
 	Bead    string `json:"epic"`
 	Title   string `json:"title"`
 	Project string `json:"project"`
 	Token   string `json:"token"`
-	Window  string `json:"window"`
+	Tab     string `json:"window"`
 	Session string `json:"session,omitempty"`
 }
 

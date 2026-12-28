@@ -47,7 +47,7 @@ func (m *madeUp) switchOn() {
 func (m *madeUp) recordingRound() *scheduler.Round {
 	round := m.round()
 	round.Observe = func(context.Context) { m.did = append(m.did, "observed the units") }
-	round.Windows = func(context.Context) ([]string, error) {
+	round.Tabs = func(context.Context) ([]string, error) {
 		m.did = append(m.did, "listed the windows")
 		return []string{"window:w1"}, nil
 	}
@@ -55,7 +55,7 @@ func (m *madeUp) recordingRound() *scheduler.Round {
 		m.did = append(m.did, "read the beads")
 		return nil
 	}
-	round.LabelledWindows = func(context.Context) (map[string]string, error) {
+	round.LabelledTabs = func(context.Context) (map[string]string, error) {
 		m.did = append(m.did, "looked for tabs by label")
 		return nil, nil
 	}
@@ -90,7 +90,7 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 		}
 		return ready
 	}
-	round.LabelledWindows = func(context.Context) (map[string]string, error) {
+	round.LabelledTabs = func(context.Context) (map[string]string, error) {
 		m.did = append(m.did, "looked for tabs by label")
 		return open, nil
 	}
@@ -98,7 +98,7 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 	round.MarkOpening = func(string) func() { return func() {} }
 	round.Open = func(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
 		m.did = append(m.did, "opened "+start.Token)
-		start.Window = "window:w2"
+		start.Tab = "window:w2"
 		return start, failures[start.Token]
 	}
 	return round
@@ -136,7 +136,7 @@ func TestRound_Run_raises_the_flags_and_does_nothing_else_when_the_tabs_cannot_b
 	m.flaggedBeside()
 	require.NoError(t, m.set.Apply(switched(4, "true")), "expected the scheduler to be switched on")
 	round := m.recordingRound()
-	round.Windows = func(context.Context) ([]string, error) { return nil, errors.New("no answer") }
+	round.Tabs = func(context.Context) ([]string, error) { return nil, errors.New("no answer") }
 	round.NoSession = func(error) bool { return false }
 
 	round.Run(t.Context(), minute(30))

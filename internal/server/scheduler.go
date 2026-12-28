@@ -120,13 +120,13 @@ func (s *server) scanForPass(ctx context.Context) (reports []string) {
 	return reports
 }
 
-// windowIDs returns the ids of the windows rex lists, as scheduler.Round asks
-// for them.
-func (s *server) windowIDs(ctx context.Context) ([]string, error) {
-	windows, err := s.rex.Windows(ctx)
-	ids := make([]string, 0, len(windows))
-	for _, w := range windows {
-		ids = append(ids, w.ID)
+// tabIDs returns the ids of the tabs rex lists, as scheduler.Round asks for
+// them.
+func (s *server) tabIDs(ctx context.Context) ([]string, error) {
+	tabs, err := s.rex.Tabs(ctx)
+	ids := make([]string, 0, len(tabs))
+	for _, t := range tabs {
+		ids = append(ids, t.ID)
 	}
 	return ids, err
 }
@@ -189,8 +189,8 @@ func (s *server) isTaken(project, bead string) bool {
 	return backlog.Taken(standings)
 }
 
-// runStart is the start of the tab of the run of the bead, its window not yet
-// known.
+// runStart is the start of the tab of the run of the bead, the tab itself not
+// yet known.
 func (s *server) runStart(b scheduler.Bead) logline.Started {
 	return logline.Started{Token: runToken(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
 		Mode: scheduler.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}

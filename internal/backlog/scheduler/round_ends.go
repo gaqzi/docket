@@ -12,7 +12,7 @@ import (
 
 // endRuns logs the end of each unfinished run that has failed or whose tab Rex no
 // longer lists. It asks Rex only while a run is unfinished. It ends none when Rex
-// cannot list its windows, and fails with the error of RefuseStep once the server
+// cannot list its tabs, and fails with the error of RefuseStep once the server
 // is stopping.
 func (rd *Round) endRuns(ctx context.Context) error {
 	// Held so that no tab of a successor is logged between the listing and the
@@ -27,12 +27,12 @@ func (rd *Round) endRuns(ctx context.Context) error {
 	if err := rd.RefuseStep(); err != nil {
 		return err
 	}
-	windows, err := rd.Windows(ctx)
-	// Without the session there is none of its windows.
+	tabs, err := rd.Tabs(ctx)
+	// Without the session there is none of its tabs.
 	if err != nil && !rd.NoSession(err) {
 		return err
 	}
-	rd.Look(func(held Held) { err = logEndedRuns(held, windows) })
+	rd.Look(func(held Held) { err = logEndedRuns(held, tabs) })
 	return err
 }
 
@@ -43,11 +43,11 @@ func (rd *Round) hasUnfinishedRun() (unfinished bool) {
 }
 
 // logEndedRuns logs the end of each unfinished run that has ended, given the
-// windows Rex lists. The caller is in a look, which gave it held, and is between
+// tabs Rex lists. The caller is in a look, which gave it held, and is between
 // Limited and the call of its func.
-func logEndedRuns(held Held, windows []string) error {
+func logEndedRuns(held Held, tabs []string) error {
 	for _, r := range held.Runs.Unfinished() {
-		open := func(window string) bool { return slices.Contains(windows, window) }
+		open := func(tab string) bool { return slices.Contains(tabs, tab) }
 		why, ended := Ended(r, open)
 		if !ended {
 			continue

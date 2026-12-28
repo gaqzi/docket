@@ -157,9 +157,9 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	s.writeChangeReply(w, line)
 }
 
-// startedAnswer names the tab of the session started and its window.
+// startedAnswer names the token of the session started and its tab.
 func startedAnswer(d change.Reply) map[string]any {
-	return map[string]any{"token": d.Token, "window": d.Window}
+	return map[string]any{"token": d.Token, "window": d.Tab}
 }
 
 // markOpening records that the start of the token's tab is running, until the
@@ -225,15 +225,15 @@ func (s *server) openingState(token string) (ended <-chan struct{}, pending bool
 }
 
 // openSessionTab has rex open the tab of a new claude session, as the token,
-// directory, mode and prompt of start say, and returns start with its window. A
+// directory, mode and prompt of start say, and returns start with its tab. A
 // tab rex already has under the token earlier is returned in place of a new one.
 func (s *server) openSessionTab(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
-	window, err := s.findTab(ctx, earlier)
+	tab, err := s.findTab(ctx, earlier)
 	if err != nil {
 		return logline.Started{}, err
 	}
-	if window != "" {
-		start.Window = window
+	if tab != "" {
+		start.Tab = tab
 		return start, nil
 	}
 	return s.openTab(ctx, start, "")
@@ -253,7 +253,7 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
-	window, err := s.rex.OpenWindow(ctx, rex.Tab{
+	tab, err := s.rex.OpenTab(ctx, rex.Tab{
 		Label:   start.Token,
 		Dir:     start.Dir,
 		Env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
@@ -262,7 +262,7 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 	if err != nil {
 		return logline.Started{}, err
 	}
-	start.Window = window
+	start.Tab = tab
 	return start, nil
 }
 
@@ -277,8 +277,8 @@ func (s *server) successorEnding(token string) string {
 	return ""
 }
 
-// findTab makes sure the docket session exists and returns the window of the tab
-// rex has under the token, "" when it has none or the token is "".
+// findTab makes sure the docket session exists and returns the id of the tab rex
+// has under the token, "" when it has none or the token is "".
 func (s *server) findTab(ctx context.Context, token string) (string, error) {
 	if err := s.rex.EnsureSession(ctx); err != nil {
 		return "", err
@@ -286,7 +286,7 @@ func (s *server) findTab(ctx context.Context, token string) (string, error) {
 	if token == "" {
 		return "", nil
 	}
-	return s.rex.WindowLabelled(ctx, token)
+	return s.rex.TabLabelled(ctx, token)
 }
 
 // changeToken returns "dk-" and 8 hex digits of the change id's SHA-256, so

@@ -66,7 +66,7 @@ func idleRuns(t *testing.T, s *things.State, live scheduler.LiveUnit) []schedule
 
 // stuck is the run of dk-2 in its first tab, idle since the minute.
 func stuck(since int) scheduler.StuckRun {
-	return scheduler.StuckRun{Bead: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(since)}
+	return scheduler.StuckRun{Bead: "dk-2", Session: "s9", Token: "dk-30", Tab: "window:w1", Since: minute(since)}
 }
 
 func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_nothing_on_the_docket(t *testing.T) {
@@ -121,12 +121,12 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		{"a message not picked up", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on")), noUnit, nil},
 		{"a message picked up, nothing said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1")), noUnit, nil},
 		{"the successor of its session", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s15")), noUnit,
-			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s15", Token: "dk-31", Window: "window:w1", Since: minute(6)}}},
+			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s15", Token: "dk-31", Tab: "window:w1", Since: minute(6)}}},
 		{"the replaced session idle, its successor yet to say anything", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s9")), noUnit, nil},
 		{"a paste with its Enter held back", linkedRun(idles("s9"), pasted(0, "dk-2")), noUnit,
-			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Block: "block:b1"}}},
+			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s9", Token: "dk-30", Tab: "window:w1", Since: minute(4), Block: "block:b1"}}},
 		{"nudged", linkedRun(idles("s9"), line(0, "scheduler", logline.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`)), noUnit,
-			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Nudged: minute(5)}}},
+			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s9", Token: "dk-30", Tab: "window:w1", Since: minute(4), Nudged: minute(5)}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

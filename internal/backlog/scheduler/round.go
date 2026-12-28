@@ -22,8 +22,8 @@ var ErrHeld = errors.New("the nudge is held back")
 
 // Typist is what a nudge has Rex do; rex.Program is one.
 type Typist interface {
-	// FocusedBlock returns the focused block of the window.
-	FocusedBlock(ctx context.Context, window string) (string, error)
+	// FocusedBlock returns the focused block of the tab.
+	FocusedBlock(ctx context.Context, tab string) (string, error)
 	// TypeUnlessHeld types line into the block, unless mayType fails: before the
 	// line is pasted nothing is typed, and after it Enter is not pressed. pasted
 	// says that the line was pasted before that.
@@ -76,20 +76,20 @@ type Round struct {
 	// RexText words an error of Rex.
 	RexText func(error) string
 	Stderr  io.Writer
-	// Windows returns the ids of the windows Rex has open.
-	Windows func(ctx context.Context) ([]string, error)
-	// NoSession reports whether an error of Windows says that there is no Rex
+	// Tabs returns the ids of the tabs Rex has open.
+	Tabs func(ctx context.Context) ([]string, error)
+	// NoSession reports whether an error of Tabs says that there is no Rex
 	// session to list them from.
 	NoSession func(error) bool
 	// StartLock lets one start run at a time. It is taken before the state's lock,
 	// and before Limited, so that a start ahead does not use the limit up.
 	StartLock sync.Locker
-	// LabelledWindows returns, by label, the windows Rex has open.
-	LabelledWindows func(ctx context.Context) (map[string]string, error)
-	// Start is the start of the tab of the run of the bead, its window not yet
-	// known.
+	// LabelledTabs returns, by label, the tabs Rex has open.
+	LabelledTabs func(ctx context.Context) (map[string]string, error)
+	// Start is the start of the tab of the run of the bead, the tab itself not
+	// yet known.
 	Start func(b Bead) logline.Started
-	// Open opens the tab of start and returns start with its window. A tab open
+	// Open opens the tab of start and returns start with its tab. A tab open
 	// under the token earlier is taken in place of a new one; a run has none.
 	Open func(ctx context.Context, start logline.Started, earlier string) (logline.Started, error)
 	// MarkOpening records that the start of the tab of token is running, until
@@ -225,7 +225,7 @@ func (rd *Round) enterNudge(ctx context.Context, now time.Time, r StuckRun, bloc
 // be made before it is pasted, or is held back before Enter. A text it pasted and
 // did not submit, held back or with Enter refused by rex, is logged.
 func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StuckRun) error {
-	block, err := rd.Typist.FocusedBlock(ctx, r.Window)
+	block, err := rd.Typist.FocusedBlock(ctx, r.Tab)
 	if err != nil {
 		return err
 	}

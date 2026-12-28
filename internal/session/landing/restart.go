@@ -53,7 +53,7 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 	}
 	token := cmp.Or(l.Opening, s.NewToken())
 	defer s.MarkOpening(token)()
-	window, err := s.FindTab(ctx, l.Opening)
+	tab, err := s.FindTab(ctx, l.Opening)
 	// Not knowing whether the tab is open, look again at the next poll.
 	if err != nil && l.Opening != "" {
 		return "", err
@@ -63,9 +63,9 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 		return "", s.failRestart(l, err)
 	}
 	old := l.Started
-	start := logline.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
+	start := logline.Started{Token: token, Tab: tab, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
 		Prompt: SuccessorPrompt(old.Prompt, l.HandOff, HandOffPath(s.LogDir, l.Session), s.Ending(old.Token))}
-	if start.Window == "" {
+	if start.Tab == "" {
 		if off, err := s.announceOpening(l, token); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
 			if err != nil {
@@ -171,7 +171,7 @@ func (s Steps) replace(ctx context.Context, l InProgress) error {
 // the tab is still open when rex could not list its blocks or close it. halted
 // says that the landing was stopped or called off while rex listed the blocks.
 func (s Steps) closeReplaced(ctx context.Context, l InProgress) (closeError string, halted bool, err error) {
-	blocks, listErr := s.Closer.BlockCount(ctx, l.Started.Window)
+	blocks, listErr := s.Closer.BlockCount(ctx, l.Started.Tab)
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return "", true, nil
 	}
@@ -186,11 +186,11 @@ func (s Steps) closeReplaced(ctx context.Context, l InProgress) (closeError stri
 		return "", false, s.recordBegun(l.Session, logline.ActionCloseLeft, struct{}{})
 	}
 	if blocks > 0 {
-		if err := s.Closer.CloseWindow(ctx, l.Started.Window); err != nil {
+		if err := s.Closer.CloseTab(ctx, l.Started.Tab); err != nil {
 			return s.RexText(err), false, nil
 		}
 	}
-	return "", false, s.recordOwnClose(l.Session, l.Started.Window)
+	return "", false, s.recordOwnClose(l.Session, l.Started.Tab)
 }
 
 // claimedMessageSinceLand is Landings.ClaimedMessageSinceLand. It takes a look.
@@ -203,13 +203,13 @@ func (s Steps) claimedMessageSinceLand(id string) (claimed bool) {
 	return err != nil || claimed
 }
 
-// recordOwnClose records that docket closed the session's tab, which was the
-// window, unless Landings.CheckClosing refuses it. It takes a look.
-func (s Steps) recordOwnClose(id, window string) error {
+// recordOwnClose records that docket closed tab, the session's, unless
+// Landings.CheckClosing refuses it. It takes a look.
+func (s Steps) recordOwnClose(id, tab string) error {
 	return s.Look(func(held Held) error {
 		if err := held.Landings.CheckClosing(id); err != nil {
 			return err
 		}
-		return held.RecordBegun(id, logline.ActionClosed, logline.Closed{Window: window})
+		return held.RecordBegun(id, logline.ActionClosed, logline.Closed{Tab: tab})
 	})
 }

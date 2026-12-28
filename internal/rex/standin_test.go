@@ -34,11 +34,11 @@ func TestTheStandInRexRunsNoCommandButSh(t *testing.T) {
 	require.NoError(t, exec.CommandContext(ctx, script, proof).Run(), "setup: run the script")
 	require.FileExists(t, proof, "setup: expected the script to write its file when run")
 
-	id, err := program.OpenWindow(ctx, rex.Tab{Label: "other", Dir: dir, Command: []string{script, ran}})
+	id, err := program.OpenTab(ctx, rex.Tab{Label: "other", Dir: dir, Command: []string{script, ran}})
 	require.NoError(t, err, "expected OpenWindow to open the tab")
 	// A later tab's command has run, so the first had its turn.
 	openTab(ctx, t, program, "shell")
-	windows, err := program.Windows(ctx)
+	windows, err := program.Tabs(ctx)
 	require.NoError(t, err, "expected Windows to list the tabs")
 
 	require.Equal(t, "other", labelsByID(windows)[id], "expected the tab to be listed")
@@ -60,8 +60,8 @@ func TestTheStandInRexSignalsNothingWhenClosingATabWhoseCommandEnded(t *testing.
 	other := startInItsOwnGroup(t)
 	testsetup.WriteFile(t, pidFile, strconv.Itoa(other.Process.Pid)+"\n")
 
-	require.NoError(t, program.CloseWindow(ctx, id), "expected CloseWindow to close the tab")
-	windows, err := program.Windows(ctx)
+	require.NoError(t, program.CloseTab(ctx, id), "expected CloseWindow to close the tab")
+	windows, err := program.Tabs(ctx)
 	require.NoError(t, err, "expected Windows to list what is left")
 	// A kill the close had sent would be what ends it, not this signal.
 	require.NoError(t, other.Process.Signal(syscall.SIGTERM), "expected to signal the other process")
@@ -113,12 +113,12 @@ func standInRex(t *testing.T) rex.Program {
 func closeWindows(t *testing.T, program rex.Program) {
 	t.Helper()
 	ctx := context.WithoutCancel(t.Context())
-	windows, err := program.Windows(ctx)
+	windows, err := program.Tabs(ctx)
 	if rex.NotFound(err) {
 		return
 	}
 	require.NoError(t, err, "cleanup: list the windows")
 	for _, w := range windows {
-		require.NoError(t, program.CloseWindow(ctx, w.ID), "cleanup: close %s", w.ID)
+		require.NoError(t, program.CloseTab(ctx, w.ID), "cleanup: close %s", w.ID)
 	}
 }

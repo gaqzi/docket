@@ -70,7 +70,7 @@ func (m *madeUp) round() *scheduler.Round {
 		RexText:    func(err error) string { return err.Error() },
 		Stderr:     &m.stderr,
 		Observe:    func(context.Context) {},
-		Windows:    func(context.Context) ([]string, error) { return []string{"window:w1"}, nil },
+		Tabs:       func(context.Context) ([]string, error) { return []string{"window:w1"}, nil },
 		StartLock:  &sync.Mutex{},
 		Stopping:   errStopping,
 	}

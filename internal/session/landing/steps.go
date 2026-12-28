@@ -37,8 +37,8 @@ func (e *FailureError) Unwrap() error { return e.Cause }
 
 // Typist is what a step has Rex do; rex.Program is one.
 type Typist interface {
-	// FocusedBlock returns the focused block of the window.
-	FocusedBlock(ctx context.Context, window string) (string, error)
+	// FocusedBlock returns the focused block of the tab.
+	FocusedBlock(ctx context.Context, tab string) (string, error)
 	// TypeUnlessHeld types line into the block, unless mayType fails: before the
 	// line is pasted nothing is typed, and after it Enter is not pressed. pasted
 	// says that the line was pasted before that.
@@ -49,11 +49,11 @@ type Typist interface {
 
 // Closer is what a step closes a tab with; rex.Program is one.
 type Closer interface {
-	// BlockCount returns how many blocks the window holds, 0 for one Rex does
+	// BlockCount returns how many blocks the tab holds, 0 for one Rex does
 	// not find.
-	BlockCount(ctx context.Context, window string) (int, error)
-	// CloseWindow closes the window. One Rex does not find is already closed.
-	CloseWindow(ctx context.Context, window string) error
+	BlockCount(ctx context.Context, tab string) (int, error)
+	// CloseTab closes the tab. One Rex does not find is already closed.
+	CloseTab(ctx context.Context, tab string) error
 }
 
 // Held is what docket holds, for as long as one look lasts. Nothing of a Held is
@@ -99,11 +99,11 @@ type Steps struct {
 	// Now is the time, and SinceStart how long ago docket started.
 	Now        func() time.Time
 	SinceStart func() time.Duration
-	// FindTab makes sure Rex's session is there and returns the window of the tab
+	// FindTab makes sure Rex's session is there and returns the id of the tab
 	// it has under the token, "" when it has none or the token is "".
 	FindTab func(ctx context.Context, token string) (string, error)
 	// OpenTab has Rex open the tab start describes, its session called name, or
-	// by the token when name is "", and returns start with its window.
+	// by the token when name is "", and returns start with its tab.
 	OpenTab func(ctx context.Context, start logline.Started, name string) (logline.Started, error)
 	// MarkOpening says that the token's tab is being opened, until done is called.
 	MarkOpening func(token string) (done func())
@@ -124,15 +124,15 @@ type Steps struct {
 	CouldNot           func(what string) string
 }
 
-// Land types the land message into the window, for a land of the session begun at
+// Land types the land message into the tab, for a land of the session begun at
 // seq since, logging the request before and the outcome after. typed says that
 // the message was submitted, which it can be even when Land fails. It fails with
 // a FailureError when the tab is not found or cannot be typed into.
-func (s Steps) Land(ctx context.Context, id, window string, since int) (typed bool, err error) {
+func (s Steps) Land(ctx context.Context, id, tab string, since int) (typed bool, err error) {
 	if err := s.RefuseStep(); err != nil {
 		return false, err
 	}
-	block, err := s.Typist.FocusedBlock(ctx, window)
+	block, err := s.Typist.FocusedBlock(ctx, tab)
 	if err != nil {
 		return false, &FailureError{Text: tabGoneText, Cause: err}
 	}

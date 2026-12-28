@@ -543,7 +543,7 @@ func TestState_DueClosing_leaves_the_tab_of_a_session_that_picked_up_a_message_s
 	)
 	message, claim := messaged(0, "s1", "b1", "Continue"), claimedMessage(0, "s1", "b1")
 	working, request, typing := said(0, "s1", busy), requested(0, "s1"), typed(0, "s1")
-	due := landing.Closing{Session: "s1", Window: "window:w1", Seq: 8}
+	due := landing.Closing{Session: "s1", Tab: "window:w1", Seq: 8}
 	cases := []struct {
 		name string
 		// lines are those of the land and the message, in order.
@@ -559,7 +559,7 @@ func TestState_DueClosing_leaves_the_tab_of_a_session_that_picked_up_a_message_s
 		{"another session picked up a message since", []log.Line{asked(0, "s2", "c1"), messaged(0, "s2", "b1", "Continue"),
 			working, request, typing, claimedMessage(0, "s2", "b1"), working}, due, true},
 		{"typed with no request logged, as in an older log, and no message picked up", []log.Line{typing},
-			landing.Closing{Session: "s1", Window: "window:w1", Seq: 4}, true},
+			landing.Closing{Session: "s1", Tab: "window:w1", Seq: 4}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -99,9 +99,9 @@ type Tab struct {
 	Command []string
 }
 
-// OpenWindow opens the tab in the Rex session "docket", without focusing it,
-// and returns its window id.
-func (x Program) OpenWindow(ctx context.Context, t Tab) (string, error) {
+// OpenTab opens the tab in the Rex session "docket", without focusing it,
+// and returns the tab's id.
+func (x Program) OpenTab(ctx context.Context, t Tab) (string, error) {
 	args := []string{"window", "new", "-s", rexSession, t.Label, "-c", t.Dir, "--focus=false", "--json"}
 	for _, v := range t.Env {
 		args = append(args, "--env", v)
@@ -119,16 +119,16 @@ func (x Program) OpenWindow(ctx context.Context, t Tab) (string, error) {
 	return window.ID, nil
 }
 
-// Window is a window as rex lists it.
+// Window is a tab as rex lists it, which rex calls a window.
 type Window struct {
 	ID      string `json:"window_id"`
 	Label   string `json:"label"`
 	Focused string `json:"focused_block_id"`
 }
 
-// Windows lists the windows of the Rex session "docket". It fails on a reply
-// with no window list, which is not an empty one, or with a window that has no id.
-func (x Program) Windows(ctx context.Context) ([]Window, error) {
+// Tabs lists the tabs of the Rex session "docket". It fails on a reply with no
+// window list, which is not an empty one, or with a window that has no id.
+func (x Program) Tabs(ctx context.Context) ([]Window, error) {
 	out, err := x.run(ctx, "window", "ls", "-s", rexSession, "--json")
 	if err != nil {
 		return nil, actionFailed(fmt.Errorf("list the windows of session %s: %w", rexSession, err))
@@ -148,10 +148,10 @@ func (x Program) Windows(ctx context.Context) ([]Window, error) {
 	return list.Windows, nil
 }
 
-// LabelledWindows returns the id of each window of the Rex session "docket" by
+// LabelledTabs returns the id of each tab of the Rex session "docket" by
 // its label. There is none when rex does not find the session.
-func (x Program) LabelledWindows(ctx context.Context) (map[string]string, error) {
-	windows, err := x.Windows(ctx)
+func (x Program) LabelledTabs(ctx context.Context) (map[string]string, error) {
+	windows, err := x.Tabs(ctx)
 	if err != nil && !NotFound(err) {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (x Program) LabelledWindows(ctx context.Context) (map[string]string, error)
 // FocusedBlock returns the focused block of the window in the Rex session
 // "docket". It fails when rex does not list the window.
 func (x Program) FocusedBlock(ctx context.Context, id string) (string, error) {
-	windows, err := x.Windows(ctx)
+	windows, err := x.Tabs(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -177,10 +177,10 @@ func (x Program) FocusedBlock(ctx context.Context, id string) (string, error) {
 	return "", fmt.Errorf("rex lists no window %s with a focused block in session %s", id, rexSession)
 }
 
-// WindowLabelled returns the window of the Rex session "docket" with the label,
-// "" when rex lists none.
-func (x Program) WindowLabelled(ctx context.Context, label string) (string, error) {
-	windows, err := x.Windows(ctx)
+// TabLabelled returns the id of the tab of the Rex session "docket" with the
+// label, "" when rex lists none.
+func (x Program) TabLabelled(ctx context.Context, label string) (string, error) {
+	windows, err := x.Tabs(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -234,10 +234,10 @@ func (x Program) PressEnter(ctx context.Context, block string) error {
 	return nil
 }
 
-// CloseWindow closes the window of the Rex session "docket". A window rex does
+// CloseTab closes the tab of the Rex session "docket". A tab rex does
 // not find is already closed.
-func (x Program) CloseWindow(ctx context.Context, window string) error {
-	_, err := x.run(ctx, "window", "close", "-s", rexSession, window)
+func (x Program) CloseTab(ctx context.Context, tab string) error {
+	_, err := x.run(ctx, "window", "close", "-s", rexSession, tab)
 	if NotFound(err) {
 		return nil
 	}
@@ -247,10 +247,10 @@ func (x Program) CloseWindow(ctx context.Context, window string) error {
 	return nil
 }
 
-// BlockCount returns how many blocks the window of the Rex session "docket"
-// holds, 0 for a window rex does not find. It fails when rex lists no block.
-func (x Program) BlockCount(ctx context.Context, window string) (int, error) {
-	out, err := x.run(ctx, "block", "ls", "-s", rexSession, "-w", window, "--json")
+// BlockCount returns how many blocks the tab of the Rex session "docket"
+// holds, 0 for a tab rex does not find. It fails when rex lists no block.
+func (x Program) BlockCount(ctx context.Context, tab string) (int, error) {
+	out, err := x.run(ctx, "block", "ls", "-s", rexSession, "-w", tab, "--json")
 	if NotFound(err) {
 		return 0, nil
 	}

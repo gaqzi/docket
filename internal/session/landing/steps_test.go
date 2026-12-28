@@ -181,7 +181,7 @@ func (m *madeUp) BlockCount(_ context.Context, window string) (int, error) {
 	return m.blocks, nil
 }
 
-func (m *madeUp) CloseWindow(_ context.Context, window string) error {
+func (m *madeUp) CloseTab(_ context.Context, window string) error {
 	m.did = append(m.did, "asked to close "+window)
 	return m.closeErr
 }
@@ -194,7 +194,7 @@ func (m *madeUp) findTab(_ context.Context, token string) (string, error) {
 func (m *madeUp) openTab(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
 	m.did = append(m.did, "asked to open "+start.Token)
 	m.whileOpening()
-	start.Window = "window:w2"
+	start.Tab = "window:w2"
 	return start, nil
 }
 

@@ -115,11 +115,11 @@ type run struct {
 }
 
 // whole fails unless each run has a bead, a project and a tab, each of its
-// tabs has a token and a window, and its bead is among those started.
+// tabs has a token and a place in Rex, and its bead is among those started.
 func (s *kept) whole() error {
 	broken := slices.ContainsFunc(s.Runs, func(r run) bool {
 		return r.Bead == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Bead) ||
-			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Window == "" })
+			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Tab == "" })
 	})
 	if broken {
 		return errors.New("holds a run that is not whole")
@@ -127,8 +127,10 @@ func (s *kept) whole() error {
 	return nil
 }
 
+// runTab is one tab of a run: its token, and as Tab the id Rex gave it.
 type runTab struct {
-	Token, Window string
+	Token string
+	Tab   string `json:"Window"`
 }
 
 type runStatus struct {
@@ -148,8 +150,8 @@ func (r run) unfinished() bool { return !r.Finished && r.Ended.IsZero() }
 // is to end.
 type UnfinishedRun struct {
 	Bead string
-	// Window is that of the run's last tab.
-	Window string
+	// Tab is the id Rex gave the run's last tab.
+	Tab string
 	// Failed says that the last status of the run's unit has the state failed,
 	// and Why is that status's why.
 	Failed bool
@@ -188,7 +190,7 @@ func (rs *Runs) Unfinished() []UnfinishedRun {
 	var runs []UnfinishedRun
 	for _, r := range rs.kept.Runs {
 		if r.unfinished() {
-			runs = append(runs, UnfinishedRun{Bead: r.Bead, Window: r.lastTab().Window,
+			runs = append(runs, UnfinishedRun{Bead: r.Bead, Tab: r.lastTab().Tab,
 				Failed: r.Status.State == "failed", Why: r.Status.Why})
 		}
 	}
@@ -283,7 +285,7 @@ func (s *kept) planStarted(l log.Line) (func(), error) {
 	if d.Bead == "" || d.Project == "" || d.Token == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a project and a token", l.Action)
 	}
-	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Window}}}
+	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Tab}}}
 	if d.Session != "" {
 		started.Sessions = []string{d.Session}
 	}
@@ -321,7 +323,7 @@ func (s *kept) planSuccessor(l log.Line) (func(), error) {
 		return nil, nil
 	}
 	return func() {
-		s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.Token, d.Window})
+		s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.Token, d.Tab})
 		// A text pasted into the tab before is not to be submitted in this one.
 		s.Runs[i].Pasted, s.Runs[i].Block = "", ""
 	}, nil

@@ -34,12 +34,12 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 		s.failures.Write(w, err)
 		return
 	}
-	window, err := s.closableWindow(session)
+	tab, err := s.closableTab(session)
 	if err != nil {
 		s.failures.Write(w, err)
 		return
 	}
-	if err := s.rex.CloseWindow(ctx, window); err != nil {
+	if err := s.rex.CloseTab(ctx, tab); err != nil {
 		request.Refuse(w, http.StatusConflict, rex.Text(err))
 		return
 	}
@@ -50,7 +50,7 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 		s.failures.Write(w, err)
 		return
 	}
-	line, err := s.recordStep(page, logline.ActionClosed, logline.Closed{Mark: mark, Session: session, Window: window})
+	line, err := s.recordStep(page, logline.ActionClosed, logline.Closed{Mark: mark, Session: session, Tab: tab})
 	if err != nil {
 		s.failures.Write(w, err)
 		return
@@ -58,8 +58,8 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	s.writeChangeReply(w, line)
 }
 
-// closableWindow is landing.Landings.MayClose. It takes mu.
-func (s *server) closableWindow(session string) (string, error) {
+// closableTab is landing.Landings.MayClose. It takes mu.
+func (s *server) closableTab(session string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.board.Landing.MayClose(session)

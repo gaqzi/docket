@@ -54,7 +54,7 @@ func (s Steps) closeOwn(ctx context.Context, c Closing) error {
 	if !s.stillDue(c) {
 		return nil
 	}
-	blocks, err := s.Closer.BlockCount(ctx, c.Window)
+	blocks, err := s.Closer.BlockCount(ctx, c.Tab)
 	if err != nil {
 		s.Memory.markTaken(step)
 		return s.recordCloseFailed(c.Session, err)
@@ -68,10 +68,10 @@ func (s Steps) closeOwn(ctx context.Context, c Closing) error {
 		return nil
 	}
 	s.Memory.markTaken(step)
-	if err := s.Closer.CloseWindow(ctx, c.Window); err != nil {
+	if err := s.Closer.CloseTab(ctx, c.Tab); err != nil {
 		return s.recordCloseFailed(c.Session, err)
 	}
-	return s.recordOwnClose(c.Session, c.Window)
+	return s.recordOwnClose(c.Session, c.Tab)
 }
 
 // recordCloseFailed tells stderr and the log that docket could not close the

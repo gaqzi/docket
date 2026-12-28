@@ -91,9 +91,9 @@ type Reply struct {
 	Prompt  string   `json:"batch,omitempty"`
 	ID      string   `json:"id,omitempty"`
 	Asks    []AskID  `json:"asks,omitempty"`
-	// Token and Window are those of a started session.
-	Token  string `json:"token,omitempty"`
-	Window string `json:"window,omitempty"`
+	// Token and Tab are those of a started session.
+	Token string `json:"token,omitempty"`
+	Tab   string `json:"window,omitempty"`
 }
 
 // AskID is the id a posted ask was given.

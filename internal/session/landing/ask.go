@@ -118,7 +118,7 @@ func (s Steps) typeRequest(ctx context.Context, l InProgress, r request) error {
 	if block := cmp.Or(s.Memory.heldEnter[r], l.Pasted); block != "" {
 		return s.Typist.PressEnter(ctx, block)
 	}
-	block, err := s.Typist.FocusedBlock(ctx, l.Started.Window)
+	block, err := s.Typist.FocusedBlock(ctx, l.Started.Tab)
 	if err != nil {
 		return err
 	}

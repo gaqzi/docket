@@ -62,7 +62,7 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.NoError(t, program.EnsureSession(ctx), "setup: the session")
 		dir := t.TempDir()
 
-		id, err := program.OpenWindow(ctx, reportingTab("alpha", dir, "marked"))
+		id, err := program.OpenTab(ctx, reportingTab("alpha", dir, "marked"))
 
 		require.NoError(t, err, "expected OpenWindow to open the tab")
 		require.NotEmpty(t, id, "expected the id of the opened tab")
@@ -76,13 +76,13 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		alpha := openTab(ctx, t, program, "alpha")
 		beta := openTab(ctx, t, program, "beta")
 
-		windows, err := program.Windows(ctx)
+		windows, err := program.Tabs(ctx)
 		require.NoError(t, err, "expected Windows to list the session's windows")
-		labelled, err := program.LabelledWindows(ctx)
+		labelled, err := program.LabelledTabs(ctx)
 		require.NoError(t, err, "expected LabelledWindows to list the session's windows")
-		found, err := program.WindowLabelled(ctx, "beta")
+		found, err := program.TabLabelled(ctx, "beta")
 		require.NoError(t, err, "expected WindowLabelled to find the tab")
-		unknown, err := program.WindowLabelled(ctx, "gamma")
+		unknown, err := program.TabLabelled(ctx, "gamma")
 		require.NoError(t, err, "expected WindowLabelled to take a label no tab has")
 
 		byID := labelsByID(windows)
@@ -195,14 +195,14 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		betaBlock, err := program.FocusedBlock(ctx, beta.id)
 		require.NoError(t, err, "setup: the block of the other tab")
 
-		require.NoError(t, program.CloseWindow(ctx, alpha.id), "expected CloseWindow to close the tab")
-		windows, err := program.Windows(ctx)
+		require.NoError(t, program.CloseTab(ctx, alpha.id), "expected CloseWindow to close the tab")
+		windows, err := program.Tabs(ctx)
 		require.NoError(t, err, "expected Windows to list what is left")
-		found, err := program.WindowLabelled(ctx, "alpha")
+		found, err := program.TabLabelled(ctx, "alpha")
 		require.NoError(t, err, "expected WindowLabelled to take the closed tab's label")
 		blocks, err := program.BlockCount(ctx, alpha.id)
 		require.NoError(t, err, "expected no error counting the blocks of a closed tab")
-		again := program.CloseWindow(ctx, alpha.id)
+		again := program.CloseTab(ctx, alpha.id)
 		typedClosed := program.TypeLine(ctx, alphaBlock, "to the closed tab", mayNotBeAsked(t))
 		pressedClosed := program.PressEnter(ctx, alphaBlock)
 		_, focusedClosed := program.FocusedBlock(ctx, alpha.id)
@@ -232,7 +232,7 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 
 		blocks, err := program.BlockCount(ctx, noSuchWindow)
 		require.NoError(t, err, "expected no error for a tab that does not exist")
-		closed := program.CloseWindow(ctx, noSuchWindow)
+		closed := program.CloseTab(ctx, noSuchWindow)
 		typed := program.TypeLine(ctx, noSuchBlock, "to no tab", mayNotBeAsked(t))
 		pressed := program.PressEnter(ctx, noSuchBlock)
 		_, focused := program.FocusedBlock(ctx, noSuchWindow)
@@ -253,15 +253,15 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 
 		dir := t.TempDir()
 
-		_, err := program.Windows(ctx)
-		labelled, labelledErr := program.LabelledWindows(ctx)
-		_, opened := program.OpenWindow(ctx, reportingTab("alpha", dir, "marked"))
+		_, err := program.Tabs(ctx)
+		labelled, labelledErr := program.LabelledTabs(ctx)
+		_, opened := program.OpenTab(ctx, reportingTab("alpha", dir, "marked"))
 		typed := program.TypeLine(ctx, noSuchBlock, "to no tab", mayNotBeAsked(t))
 		pressed := program.PressEnter(ctx, noSuchBlock)
 		blocks, blocksErr := program.BlockCount(ctx, noSuchWindow)
-		closed := program.CloseWindow(ctx, noSuchWindow)
+		closed := program.CloseTab(ctx, noSuchWindow)
 		_, focused := program.FocusedBlock(ctx, noSuchWindow)
-		_, found := program.WindowLabelled(ctx, "alpha")
+		_, found := program.TabLabelled(ctx, "alpha")
 
 		require.True(t, rex.NotFound(err), "expected Windows to fail as not found, got %v", err)
 		require.NoError(t, labelledErr, "expected LabelledWindows to take a missing session")
@@ -308,10 +308,10 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		mark := `a 'single' and "double" \ åäö`
 		line := `say 'hello' to "Zoë" \n $HOME åäö`
 
-		id, err := program.OpenWindow(ctx, reportingTab(label, dir, mark))
+		id, err := program.OpenTab(ctx, reportingTab(label, dir, mark))
 		require.NoError(t, err, "expected OpenWindow to open the tab")
 		requireSeen(t, dir, dir, mark)
-		windows, err := program.Windows(ctx)
+		windows, err := program.Tabs(ctx)
 		require.NoError(t, err, "expected Windows to list the tab")
 		block, err := program.FocusedBlock(ctx, id)
 		require.NoError(t, err, "expected the block of the tab")
@@ -377,7 +377,7 @@ type openedTab struct{ id, dir string }
 func openTab(ctx context.Context, t *testing.T, program rex.Program, label string) openedTab {
 	t.Helper()
 	dir := t.TempDir()
-	id, err := program.OpenWindow(ctx, reportingTab(label, dir, label))
+	id, err := program.OpenTab(ctx, reportingTab(label, dir, label))
 	require.NoError(t, err, "setup: open the tab %s", label)
 	requireSeen(t, dir, dir, label)
 	return openedTab{id: id, dir: dir}
@@ -389,7 +389,7 @@ func openExiting(ctx context.Context, t *testing.T, program rex.Program, label, 
 	t.Helper()
 	dir := t.TempDir()
 	const exiting = `[ "$2" = 0 ] || sleep "$2"; echo ended >>"$1"; exit "$3"`
-	id, err := program.OpenWindow(ctx, rex.Tab{
+	id, err := program.OpenTab(ctx, rex.Tab{
 		Label:   label,
 		Dir:     dir,
 		Command: []string{"sh", "-c", exiting, "sh", filepath.Join(dir, "seen"), seconds, status},
@@ -408,7 +408,7 @@ func openKept(ctx context.Context, t *testing.T, program rex.Program) string {
 	for range 5 {
 		failed := openExiting(ctx, t, program, "failed", "0", "7")
 		requireGone(ctx, t, program, openExiting(ctx, t, program, "after", "0", "0"))
-		windows, err := program.Windows(ctx)
+		windows, err := program.Tabs(ctx)
 		require.NoError(t, err, "expected Windows to list what is left")
 		if labelsByID(windows)[failed] == "failed" {
 			return failed
@@ -422,7 +422,7 @@ func openKept(ctx context.Context, t *testing.T, program rex.Program) string {
 func requireGone(ctx context.Context, t *testing.T, program rex.Program, id string) {
 	t.Helper()
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		windows, err := program.Windows(ctx)
+		windows, err := program.Tabs(ctx)
 		require.NoError(c, err, "expected Windows to list the session's windows")
 		require.NotContains(c, labelsByID(windows), id, "expected the tab to be gone")
 		blocks, err := program.BlockCount(ctx, id)

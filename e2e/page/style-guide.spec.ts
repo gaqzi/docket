@@ -1,9 +1,7 @@
-// Browser tests of the style guide page and the reporter's pieces: the guide
-// paints each piece from the palette in the dark and the light scheme, with
-// the layout only a browser shows, and the board's report button is opaque and
-// the same as the guide's sample, and its box sits at its fixed place below the
-// bar.
-// They alone prove those computed styles. What the guide holds, its text, the
+// Browser test of the style guide page: the guide paints each piece from the
+// palette in the dark and the light scheme, with the layout only a browser
+// shows.
+// It alone proves those computed styles. What the guide holds, its text, the
 // key list, the keys hint and the rendered text are elm-test rows
 // (GuideTest.elm); the palette's variables and their values are go tests
 // (internal/server/styleguide_test.go); filing a report and the notice's
@@ -11,7 +9,6 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/screen";
 
 let server: Server;
 
@@ -273,80 +270,6 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
       await expect(box).toHaveCSS("border-top-color", rule);
       await expect(box).toHaveCSS("color", ink);
       await expect(box).toHaveCSS("position", "static");
-    }
-  });
-});
-
-test("the report button is opaque and the same on the board and in the guide", async ({
-  page,
-}) => {
-  for (const { scheme, background, rule, ink } of [
-    {
-      scheme: "light",
-      background: "rgb(246, 246, 244)",
-      rule: "rgb(216, 216, 212)",
-      ink: "rgb(17, 17, 17)",
-    },
-    {
-      scheme: "dark",
-      background: "rgb(63, 63, 63)",
-      rule: "rgb(95, 95, 95)",
-      ink: "rgb(220, 220, 204)",
-    },
-  ] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-
-    await page.goto(`${server.url}/`);
-    const board = page.locator("#report-button");
-    await expect(board).toHaveCSS("background-color", background);
-    await expect(board).toHaveCSS("opacity", "1");
-    await expect(board).toHaveCSS("border-top-width", "1px");
-    await expect(board).toHaveCSS("border-top-style", "solid");
-    await expect(board).toHaveCSS("border-top-color", rule);
-    await expect(board).toHaveCSS("color", ink);
-
-    await page.goto(`${server.url}/_internal/style-guide/`);
-    const sample = page
-      .locator("figure")
-      .filter({ has: page.locator("figcaption", { hasText: /^Report button$/ }) })
-      .locator('[data-piece="report-button"][data-state="default"]');
-    await expect(sample).toHaveCSS("background-color", background);
-    await expect(sample).toHaveCSS("opacity", "1");
-  }
-
-  await test.step("the reporter's pieces sit at their fixed places on the board", async () => {
-    await page.goto(`${server.url}/`);
-    const bottom = await barBottom(page);
-
-    await page.locator("#report-button").click();
-
-    const box = page.locator("#report-box");
-    await expect(box).toHaveCSS("position", "fixed");
-    expect((await box.boundingBox())!.y, "the box should open below the bar").toBeGreaterThanOrEqual(bottom);
-    await expect(box).toHaveCSS("right", "8px");
-    await expect(box).toHaveCSS("width", "320px");
-  });
-
-  await test.step("the keys hint and the report button do not overlap", async () => {
-    for (const width of [1280, 390]) {
-      await test.step(`${width} wide`, async () => {
-        await page.setViewportSize({ width, height: 720 });
-        await page.goto(`${server.url}/`);
-        const hint = page.locator('[data-part="keys-hint"]');
-        const button = page.locator("#report-button");
-        await expect(hint).toBeVisible();
-        await expect(button).toBeVisible();
-
-        const a = (await hint.boundingBox())!;
-        const b = (await button.boundingBox())!;
-        const overlaps =
-          a.x < b.x + b.width &&
-          b.x < a.x + a.width &&
-          a.y < b.y + b.height &&
-          b.y < a.y + a.height;
-
-        expect(overlaps, `hint ${JSON.stringify(a)} overlaps button ${JSON.stringify(b)}`).toBe(false);
-      });
     }
   });
 });

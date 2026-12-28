@@ -1,6 +1,7 @@
 // Browser tests of how the report box and its button look. They alone prove
 // where the box opens and how wide it is, on a phone and in a desktop window,
-// and that the button stays on top of what scrolls under it.
+// that the button is opaque, as the style guide's sample is, clear of the keys
+// hint, and on top of what scrolls under it.
 // The cases: the Elm and Go tests of reports.
 
 import { test, expect, Page } from "@playwright/test";
@@ -154,4 +155,78 @@ test("the report button stays on top of dimmed options and chips", async ({
     expect(topmost.overlap, `${target} should be scrolled under the report button's box`).toBe(true);
     expect(topmost.isButton, `the report button should be the topmost element over ${target}`).toBe(true);
   }
+});
+
+test("the report button is opaque and the same on the board and in the guide", async ({
+  page,
+}) => {
+  for (const { scheme, background, rule, ink } of [
+    {
+      scheme: "light",
+      background: "rgb(246, 246, 244)",
+      rule: "rgb(216, 216, 212)",
+      ink: "rgb(17, 17, 17)",
+    },
+    {
+      scheme: "dark",
+      background: "rgb(63, 63, 63)",
+      rule: "rgb(95, 95, 95)",
+      ink: "rgb(220, 220, 204)",
+    },
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+
+    await page.goto(`${server.url}/`);
+    const board = page.locator("#report-button");
+    await expect(board).toHaveCSS("background-color", background);
+    await expect(board).toHaveCSS("opacity", "1");
+    await expect(board).toHaveCSS("border-top-width", "1px");
+    await expect(board).toHaveCSS("border-top-style", "solid");
+    await expect(board).toHaveCSS("border-top-color", rule);
+    await expect(board).toHaveCSS("color", ink);
+
+    await page.goto(`${server.url}/_internal/style-guide/`);
+    const sample = page
+      .locator("figure")
+      .filter({ has: page.locator("figcaption", { hasText: /^Report button$/ }) })
+      .locator('[data-piece="report-button"][data-state="default"]');
+    await expect(sample).toHaveCSS("background-color", background);
+    await expect(sample).toHaveCSS("opacity", "1");
+  }
+
+  await test.step("the reporter's pieces sit at their fixed places on the board", async () => {
+    await page.goto(`${server.url}/`);
+    const bottom = await barBottom(page);
+
+    await page.locator("#report-button").click();
+
+    const box = page.locator("#report-box");
+    await expect(box).toHaveCSS("position", "fixed");
+    expect((await box.boundingBox())!.y, "the box should open below the bar").toBeGreaterThanOrEqual(bottom);
+    await expect(box).toHaveCSS("right", "8px");
+    await expect(box).toHaveCSS("width", "320px");
+  });
+
+  await test.step("the keys hint and the report button do not overlap", async () => {
+    for (const width of [1280, 390]) {
+      await test.step(`${width} wide`, async () => {
+        await page.setViewportSize({ width, height: 720 });
+        await page.goto(`${server.url}/`);
+        const hint = page.locator('[data-part="keys-hint"]');
+        const button = page.locator("#report-button");
+        await expect(hint).toBeVisible();
+        await expect(button).toBeVisible();
+
+        const a = (await hint.boundingBox())!;
+        const b = (await button.boundingBox())!;
+        const overlaps =
+          a.x < b.x + b.width &&
+          b.x < a.x + a.width &&
+          a.y < b.y + b.height &&
+          b.y < a.y + a.height;
+
+        expect(overlaps, `hint ${JSON.stringify(a)} overlaps button ${JSON.stringify(b)}`).toBe(false);
+      });
+    }
+  });
 });

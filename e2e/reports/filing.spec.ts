@@ -30,7 +30,7 @@
 // - internal/server/board_since_test.go: which requests get the whole board.
 // - internal/server/reports_test.go: a report over 32 MiB is refused, logging
 //   and writing nothing.
-// The report button's and box's fixed places are e2e/page/style-guide.spec.ts.
+// The report button's and box's fixed places are e2e/reports/look.spec.ts.
 
 import { test, expect, APIRequestContext, Browser, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";

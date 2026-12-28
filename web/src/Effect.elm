@@ -13,8 +13,8 @@ Every part of the page that has a module has an `update` of this shape:
 `State`.
 
 Two parts give something else. `BoardReads.update` also gives a `Came`, what the
-reply brought: Main.elm acts on it, as it alone puts a new board in place and
-writes the queue and the notice. `ConnectionRecord.update` gives the record and
+reply brought: NewBoard.elm acts on it, as it puts a new board in place.
+`ConnectionRecord.update` gives the record and
 the run a test is then due for, and no effects: this module imports that one for
 `CheckEnded`, so that one cannot import this.
 

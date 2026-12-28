@@ -1,0 +1,132 @@
+module NewBoard exposing (boardReadsStep)
+
+{-| What a new board from docket, or a change to it, does to the parts. How a
+board is asked for and read is in BoardReads.elm.
+-}
+
+import BeadTitles
+import Board exposing (Board)
+import BoardReads
+import DrawnBoard exposing (markCards)
+import Effect exposing (Effect(..))
+import LastMessages
+import LostThread
+import Page exposing (Model, Msg(..), beadTitlesStep, threadsContext, titlesContext)
+import Process
+import QueuedChanges
+import Removing
+import Sync
+import Task
+import Threads
+import WorkTab
+
+
+{-| Hands the board reads their message, and acts on what came.
+-}
+boardReadsStep : BoardReads.Msg -> Model -> ( Model, List (Effect Msg) )
+boardReadsStep boardMsg model =
+    let
+        ( read, effects, came ) =
+            BoardReads.update { pageBuild = model.pageBuild, restoring = model.restoring /= Nothing } boardMsg model
+
+        ( taken, acting ) =
+            takeReplyAndAsk came read
+    in
+    ( taken, acting ++ List.map (Effect.map BoardReadsMsg) effects )
+
+
+{-| Takes what a board reply brought into the page, and asks for the next
+source's title.
+-}
+takeReplyAndAsk : BoardReads.Came -> Model -> ( Model, List (Effect Msg) )
+takeReplyAndAsk came model =
+    case came of
+        BoardReads.NoBoard ->
+            ( model, [] )
+
+        BoardReads.NothingNew ->
+            askAfterReply model ( model, [] )
+
+        BoardReads.SameBoard ->
+            askAfterReply model ( QueuedChanges.noteHeldRefusals { model | sync = Sync.dropLanded model.sync }, [] )
+
+        BoardReads.Whole { board, tag, otherLog } ->
+            let
+                held : Model
+                held =
+                    { model
+                        | sync =
+                            if otherLog then
+                                Sync.forgetLog model.sync
+
+                            else
+                                Sync.dropLanded model.sync
+                    }
+            in
+            askAfterReply model (showBoard tag board (dropFocus (Threads.dropMissingFocus board) held))
+
+        BoardReads.Merged { changes, board, tag } ->
+            askAfterReply model (showBoard tag board (dropFocus (Threads.dropRemovedFocus changes model.board) model))
+
+
+{-| Asks for the next source's title, and starts the wait of a lost thread the
+reply opened, given the page before the reply was taken in.
+-}
+askAfterReply : Model -> ( Model, List (Effect Msg) ) -> ( Model, List (Effect Msg) )
+askAfterReply before ( taken, scrolls ) =
+    let
+        ( asked, asks ) =
+            beadTitlesStep (BeadTitles.askNext (titlesContext taken)) taken
+
+        waits : List (Effect Msg)
+        waits =
+            case ( before.lost, taken.lost ) of
+                ( Nothing, Just lost ) ->
+                    [ Run (Process.sleep LostThread.escapeIgnoredFor |> Task.perform (\() -> LostThreadMsg (LostThread.LostThreadEscapable lost.card))) ]
+
+                _ ->
+                    []
+    in
+    ( asked, asks ++ waits ++ scrolls )
+
+
+{-| Puts the board on the page, which ends the wait of a scroll pending on it,
+unless the scroll waits for a send whose cards are still on the page. The marks
+are brought up to the board before it is laid out, so that a card they no longer
+hide takes its place in the same pass as the board's new cards, not after them.
+-}
+showBoard : Maybe String -> Board -> Model -> ( Model, List (Effect Msg) )
+showBoard tag board model =
+    let
+        sync : Sync.Queue
+        sync =
+            Sync.follow board.running (Sync.boardShown board model.sync)
+
+        followed : Model
+        followed =
+            { model | workTab = WorkTab.followBoard board model.workTab, threads = Threads.stillWaiting board model.threads }
+
+        shown : Model
+        shown =
+            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.layoutDrawn (markCards (QueuedChanges.noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
+
+        ( threads, scrolls ) =
+            Threads.endScrollWait (threadsContext shown) shown.threads
+    in
+    ( { shown | threads = threads }, scrolls )
+
+
+{-| Takes the owner's attention off a card that goes, and opens the dialog of a
+lost thread when it was typed in.
+-}
+dropFocus : (Threads.State -> ( Threads.State, Maybe { sent : Bool } )) -> Model -> Model
+dropFocus drop model =
+    case drop model.threads of
+        ( threads, Just { sent } ) ->
+            { model
+                | threads = threads
+                , lost = LostThread.whenGone sent { board = model.board, typing = model.threads.typing, typed = model.threads.typed, lost = model.lost }
+            }
+
+        ( threads, Nothing ) ->
+            { model | threads = threads }

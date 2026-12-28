@@ -58,17 +58,17 @@ suite =
                   , msg = Page.ThreadsMsg (Threads.CardMoved "c2")
                   , want = Just ( "c2", Jump )
                   }
-                , { name = "a section opened by a click jumps to its card"
+                , { name = "a detail opened by a click jumps to its card"
                   , before = detailOnC1
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , want = Just ( "c1", Jump )
                   }
-                , { name = "a section closed by a click scrolls nowhere"
+                , { name = "a detail closed by a click scrolls nowhere"
                   , before = openedOnC1
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" False)
                   , want = Nothing
                   }
-                , { name = "a section drawn open, which the model already held open, scrolls nowhere"
+                , { name = "a detail drawn open, which the model already held open, scrolls nowhere"
                   , before = openedOnC1
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , want = Nothing
@@ -138,7 +138,7 @@ suite =
                   , msg = Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" (Just 3))
                   , want = Nothing
                   }
-                , { name = "a restored report that holds a section open scrolls to no card"
+                , { name = "a restored report that holds a detail open scrolls to no card"
                   , before = detailOnC1
                   , msg = Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 300 }, model = Just openedOnC1 })
                   , want = Nothing

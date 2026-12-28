@@ -635,7 +635,7 @@ suite =
                         |> .open
                         |> Expect.equal (Set.singleton ( "c1", "Plain" ))
             ]
-        , describe "DetailToggled holds the section open or closed"
+        , describe "DetailToggled holds the detail open or closed"
             (List.map
                 (\c ->
                     test c.name <|
@@ -644,25 +644,25 @@ suite =
                                 |> openAndScrolls
                                 |> Expect.equal ( c.open, c.scrolls )
                 )
-                [ { name = "a section the model did not hold open is held open and scrolls"
+                [ { name = "a detail the model did not hold open is held open and scrolls"
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = focusedIn detailed "c1"
                   , open = Set.singleton ( "c1", "Today" )
                   , scrolls = True
                   }
-                , { name = "a second section of the card is held open too and scrolls"
+                , { name = "a second detail of the card is held open too and scrolls"
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = opened [ ( "c1", "Later" ) ] (focusedIn detailed "c1")
                   , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
                   , scrolls = True
                   }
-                , { name = "a section the model already held open, as drawn after S-d, a redraw or a restored report, does not scroll"
+                , { name = "a detail the model already held open, as drawn after S-d, a redraw or a restored report, does not scroll"
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.singleton ( "c1", "Today" )
                   , scrolls = False
                   }
-                , { name = "a closed section is no longer held open and does not scroll"
+                , { name = "a closed detail is no longer held open and does not scroll"
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" False)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.empty
@@ -746,12 +746,12 @@ suite =
                     Main.requestsFor (focusedIn detailed "c1") (Page.ThreadsMsg (Threads.DetailsKeyed "c1"))
                         |> Expect.equal []
             ]
-        , describe "openedSections gives the element ids of the sections a message opened"
+        , describe "openedDetails gives the element ids of the details a message opened"
             (List.map
                 (\c ->
                     test c.name <|
                         \_ ->
-                            TestPage.openedSections c.msg c.model
+                            TestPage.openedDetails c.msg c.model
                                 |> Expect.equal c.want
                 )
                 [ { name = "a click on a summary opens that detail"
@@ -759,7 +759,7 @@ suite =
                   , model = focusedIn detailed "c1"
                   , want = [ "detail-c1-1" ]
                   }
-                , { name = "a section drawn open, which the model already held open, opens none"
+                , { name = "a detail drawn open, which the model already held open, opens none"
                   , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , want = []
@@ -811,67 +811,67 @@ suite =
                 (\c ->
                     test c.name <|
                         \_ ->
-                            Scroll.openedScrollTarget { y = 1000, height = 600 } (spanning c.card) (List.map spanning c.sections)
+                            Scroll.openedScrollTarget { y = 1000, height = 600 } (spanning c.card) (List.map spanning c.details)
                                 |> Expect.equal c.want
                 )
                 [ { name = "the card fits and its end is out of view, so its end is brought in"
                   , card = ( 1200, 1700 )
-                  , sections = [ ( 1500, 1700 ) ]
+                  , details = [ ( 1500, 1700 ) ]
                   , want = Just 1100
                   }
                 , { name = "the card fits exactly, so it is shown whole"
                   , card = ( 1050, 1650 )
-                  , sections = [ ( 1400, 1650 ) ]
+                  , details = [ ( 1400, 1650 ) ]
                   , want = Just 1050
                   }
                 , { name = "the card fits and is in view, so the page stays"
                   , card = ( 1100, 1500 )
-                  , sections = [ ( 1300, 1500 ) ]
+                  , details = [ ( 1300, 1500 ) ]
                   , want = Nothing
                   }
                 , { name = "the card fits and its start is above, so its start is brought in"
                   , card = ( 900, 1400 )
-                  , sections = [ ( 1200, 1400 ) ]
+                  , details = [ ( 1200, 1400 ) ]
                   , want = Just 900
                   }
-                , { name = "the card is one pixel too tall and the section fits, so the section's end is brought in"
+                , { name = "the card is one pixel too tall and the detail fits, so the detail's end is brought in"
                   , card = ( 1050, 1651 )
-                  , sections = [ ( 1400, 1651 ) ]
+                  , details = [ ( 1400, 1651 ) ]
                   , want = Just 1051
                   }
-                , { name = "the card is too tall and the section's end is out, so the page moves only until the section is whole"
+                , { name = "the card is too tall and the detail's end is out, so the page moves only until the detail is whole"
                   , card = ( 400, 1900 )
-                  , sections = [ ( 1500, 1800 ) ]
+                  , details = [ ( 1500, 1800 ) ]
                   , want = Just 1200
                   }
-                , { name = "the card is too tall and the section fits but starts above, so its start is brought in"
+                , { name = "the card is too tall and the detail fits but starts above, so its start is brought in"
                   , card = ( 400, 1900 )
-                  , sections = [ ( 700, 900 ) ]
+                  , details = [ ( 700, 900 ) ]
                   , want = Just 700
                   }
-                , { name = "the card is too tall and the section is in view, so the page stays"
+                , { name = "the card is too tall and the detail is in view, so the page stays"
                   , card = ( 400, 1900 )
-                  , sections = [ ( 1100, 1300 ) ]
+                  , details = [ ( 1100, 1300 ) ]
                   , want = Nothing
                   }
-                , { name = "the section fits exactly, so it is shown whole"
+                , { name = "the detail fits exactly, so it is shown whole"
                   , card = ( 400, 2100 )
-                  , sections = [ ( 1450, 2050 ) ]
+                  , details = [ ( 1450, 2050 ) ]
                   , want = Just 1450
                   }
-                , { name = "the section is one pixel too long, so it is shown from its start"
+                , { name = "the detail is one pixel too long, so it is shown from its start"
                   , card = ( 400, 2100 )
-                  , sections = [ ( 1450, 2051 ) ]
+                  , details = [ ( 1450, 2051 ) ]
                   , want = Just 1450
                   }
-                , { name = "the section is much too long, so it is shown from its start"
+                , { name = "the detail is much too long, so it is shown from its start"
                   , card = ( 400, 3500 )
-                  , sections = [ ( 1500, 3500 ) ]
+                  , details = [ ( 1500, 3500 ) ]
                   , want = Just 1500
                   }
-                , { name = "several sections count as one block, from the first one's top to the last one's bottom"
+                , { name = "several details count as one block, from the first one's top to the last one's bottom"
                   , card = ( 400, 2500 )
-                  , sections = [ ( 1300, 1500 ), ( 2000, 2100 ) ]
+                  , details = [ ( 1300, 1500 ), ( 2000, 2100 ) ]
                   , want = Just 1300
                   }
                 ]

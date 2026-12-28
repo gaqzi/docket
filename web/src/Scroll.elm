@@ -16,7 +16,7 @@ type Motion
     | Jump
 
 
-{-| Where the page scrolls to: a card, with the element ids of the sections a
+{-| Where the page scrolls to: a card, with the element ids of the details a
 message opened on it, or a stack or a Work line by its element id.
 -}
 type Target
@@ -39,7 +39,7 @@ scrollTo motion target =
 
 
 {-| Scrolls the page for a move to a card: to what the message opened on it, when
-it opened any section, and otherwise to the card.
+it opened any details, and otherwise to the card.
 -}
 scrollToCard : Motion -> String -> List String -> Cmd (Maybe { card : String, offset : Maybe Float })
 scrollToCard motion card opened =
@@ -78,24 +78,24 @@ jumpTo id =
     jumpBy (offsetShowing id)
 
 
-{-| Scrolls straight to where the card, or its opened sections when the card is
+{-| Scrolls straight to where the card, or its opened details when the card is
 too tall for that, are in view between the bar and the sync line. The elements
-are measured once the page has drawn the sections open.
+are measured once the page has drawn the details open.
 -}
 jumpToOpened : String -> List String -> Cmd ()
-jumpToOpened card sections =
+jumpToOpened card details =
     jumpBy
         (Task.map3
-            (\space foundCard foundSections ->
+            (\space foundCard foundDetails ->
                 ( space.x
                 , openedScrollTarget space.viewport
                     (liftedBy space.top foundCard.element)
-                    (List.map (.element >> liftedBy space.top) foundSections)
+                    (List.map (.element >> liftedBy space.top) foundDetails)
                 )
             )
             readingSpace
             (Dom.getElement (cardElementId card))
-            (Task.sequence (List.map Dom.getElement sections))
+            (Task.sequence (List.map Dom.getElement details))
         )
 
 
@@ -264,22 +264,22 @@ scrollTarget viewport element =
         Nothing
 
 
-{-| The scroll offset for a card with sections just opened, or Nothing when
+{-| The scroll offset for a card with details just opened, or Nothing when
 what is to be shown is already inside the viewport: scrollTarget's for the card
 when it fits the viewport, and otherwise for the block from the first opened
-section's top to the last one's bottom. The sections are given in the page's
+detail's top to the last one's bottom. The details are given in the page's
 order.
 -}
 openedScrollTarget : { a | y : Float, height : Float } -> { b | y : Float, height : Float } -> List { b | y : Float, height : Float } -> Maybe Float
-openedScrollTarget viewport card sections =
+openedScrollTarget viewport card details =
     if card.height <= viewport.height then
         scrollTarget viewport card
 
     else
         Maybe.map2
             (\first last -> scrollTarget viewport { y = first.y, height = last.y + last.height - first.y })
-            (List.head sections)
-            (List.head (List.reverse sections))
+            (List.head details)
+            (List.head (List.reverse details))
             |> Maybe.andThen identity
 
 

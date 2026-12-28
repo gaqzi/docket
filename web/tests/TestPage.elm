@@ -1,4 +1,4 @@
-module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedDetails, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main and Page: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -186,17 +186,17 @@ cardToScroll msg before =
         |> List.head
 
 
-{-| The element ids of the sections of a card that the message opened and has the
+{-| The element ids of the details of a card that the message opened and has the
 page scroll to.
 -}
-openedSections : Page.Msg -> Page.Model -> List String
-openedSections msg before =
+openedDetails : Page.Msg -> Page.Model -> List String
+openedDetails msg before =
     scrollsOf msg before
         |> List.concatMap
             (\( target, _ ) ->
                 case target of
-                    Scroll.Card _ sections ->
-                        sections
+                    Scroll.Card _ details ->
+                        details
 
                     Scroll.Element _ ->
                         []

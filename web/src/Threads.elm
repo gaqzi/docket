@@ -400,8 +400,8 @@ endingPress =
     Tuple.mapSecond ((::) EndPress)
 
 
-{-| Holds these sections open, and scrolls to those of the card that were not.
-Drawing a section already held open fires DetailToggled too, which opens nothing.
+{-| Holds these details open, and scrolls to those of the card that were not.
+Drawing a detail already held open fires DetailToggled too, which opens nothing.
 -}
 openDetails : Context -> String -> Set ( String, String ) -> State -> ( State, List (Effect Msg) )
 openDetails context card open state =
@@ -414,7 +414,7 @@ openDetails context card open state =
     )
 
 
-{-| The element ids of the card's sections among these, in the page's order.
+{-| The element ids of the card's details among these, in the page's order.
 -}
 detailIds : Context -> String -> Set ( String, String ) -> State -> List String
 detailIds context card opened state =

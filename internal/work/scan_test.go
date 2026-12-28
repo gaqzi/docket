@@ -1,6 +1,7 @@
 package work_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"docket/internal/sessionfile"
 	"docket/internal/testsetup"
 	"docket/internal/work"
 
@@ -267,10 +269,19 @@ func TestShown_keeps_a_landed_unit_while_a_leftover_is_not_on_main_and_drops_it_
 	require.Equal(t, want, got, "expected only dk-4, with its not-on-main leftover")
 }
 
+// scanLocated reads the session files of sessionsDir and scans with them, and
+// hands back what could not be read, the sessions folder first, as the server
+// does.
+func scanLocated(sessionsDir string, remembered ...string) ([]work.Located, work.ScanStats, []*fs.PathError) {
+	files, unreadable := sessionfile.Read(sessionsDir)
+	located, stats, unlisted := work.ScanLocated(files, remembered...)
+	return located, stats, append(unreadable, unlisted...)
+}
+
 // scan makes the calls the server makes to list the units of the sessions of
 // sessionsDir and of the remembered projects.
 func scan(sessionsDir string, remembered ...string) []work.Unit {
-	located, _, _, _, _ := work.ScanLocated(sessionsDir, remembered...)
+	located, _, _ := scanLocated(sessionsDir, remembered...)
 	return work.Order(work.UnitsOf(located))
 }
 
@@ -499,7 +510,7 @@ func TestScanLocated_counts_the_session_files_directories_and_records_it_read(t 
 	testsetup.WriteFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/w/work-status/dk-3"), "version: 2\nstanding: working\n")
 	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/empty/notes.txt"), "no work-status here")
 
-	located, got, _, _, _ := work.ScanLocated(sessions)
+	located, got, _ := scanLocated(sessions)
 
 	want := work.ScanStats{SessionFiles: 3, Dirs: 2, Records: 3}
 	require.Equal(t, want, got, "expected the scan to count what it read")
@@ -512,7 +523,7 @@ func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t 
 	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
 	testsetup.WriteFile(t, path, "version: 1\nunit: dk-9\nstanding working\n")
 
-	got, _, _, _, _ := work.ScanLocated(sessions)
+	got, _, _ := scanLocated(sessions)
 
 	require.Len(t, got, 1, "expected one located unit")
 	require.Equal(t, path, got[0].Path, "expected the record path")
@@ -526,7 +537,7 @@ func TestScanLocated_carries_each_records_unreadable_progress_values_with_its_pa
 	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
 	testsetup.WriteFile(t, path, "version: 1\nunit: dk-9\nworked: ten\n")
 
-	got, _, _, _, _ := work.ScanLocated(sessions)
+	got, _, _ := scanLocated(sessions)
 
 	require.Len(t, got, 1, "expected one located unit")
 	require.Equal(t, path, got[0].Path, "expected the record path")
@@ -577,7 +588,7 @@ func TestScanLocated_returns_every_record_of_one_unit_with_its_modification_time
 	setMtime(t, older, olderTime)
 	setMtime(t, newer, newerTime)
 
-	got, _, _, _, _ := work.ScanLocated(sessions)
+	got, _, _ := scanLocated(sessions)
 
 	want := []pathTime{{older, olderTime}, {newer, newerTime}}
 	require.Equal(t, want, pathTimes(got), "expected both records with their modification times")

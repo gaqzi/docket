@@ -850,10 +850,12 @@ func (s *server) refreshProjects(ctx context.Context) {
 // caller holds s.mu.
 func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 	start := s.clock.Start()
-	var stats work.ScanStats
-	var names sessionfile.Names
-	var unreadable []*fs.PathError
-	s.located, stats, names, s.running, unreadable = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+	files, unreadable := sessionfile.Read(s.sessionsDir)
+	located, stats, unlisted := work.ScanLocated(files, s.rememberedProjects()...)
+	unreadable = append(unreadable, unlisted...)
+	s.located = located
+	names := files.Names()
+	s.running = files.Running()
 	s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 	s.units = work.Order(work.UnitsOf(s.located))
 	s.trustProjects()

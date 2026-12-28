@@ -88,7 +88,8 @@ type Located struct {
 	Modified time.Time
 }
 
-// ScanStats counts what one scan read: the session files and records it read
+// ScanStats counts one scan. SessionFiles counts the session files the scan
+// was given; Records and Dirs count what it read: the records it read
 // successfully (a record that does not parse still counts) and the
 // work-status directories it listed.
 type ScanStats struct {
@@ -98,22 +99,19 @@ type ScanStats struct {
 }
 
 // ScanLocated returns every record found under the working directories of the
-// sessions in sessionsDir, with its path and modification time, in discovery
-// order, so a caller can inspect each one. It does not dedupe records of one
-// unit; UnitsOf does. A session file, a record or a directory that cannot be
-// read is skipped; a missing sessionsDir finds nothing. Each directory that
-// could not be listed is handed back last, except one that does not exist or is
+// sessions of files, with its path and modification time, in discovery order, so
+// a caller can inspect each one. It does not dedupe records of one unit; UnitsOf
+// does. A record or a directory that cannot be read is skipped. Each directory
+// that could not be listed is handed back, except one that does not exist or is
 // not a directory; what was listed of it still counts. Each remembered project
 // path is scanned as well, once even when a session works there, so a unit
-// survives its session's end. It also returns the counts of what the scan read,
-// and, from the session files it read, the names they give and the sessions
-// that run, ordered by id and never nil.
-func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats, sessionfile.Names, []sessionfile.Running, []*fs.PathError) {
-	var stats ScanStats
+// survives its session's end. It also returns the counts of the session files it
+// was given and of what it read.
+func ScanLocated(files sessionfile.Files, remembered ...string) ([]Located, ScanStats, []*fs.PathError) {
+	stats := ScanStats{SessionFiles: files.Len()}
 	var found []Located
+	var unreadable []*fs.PathError
 	seen := map[string]bool{}
-	files, unreadable := sessionfile.Read(sessionsDir)
-	stats.SessionFiles = files.Len()
 	cwds := append(files.Folders(), remembered...)
 	for _, cwd := range cwds {
 		if seen[cwd] {
@@ -144,7 +142,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 				Modified: info.ModTime()})
 		}
 	}
-	return found, stats, files.Names(), files.Running(), unreadable
+	return found, stats, unreadable
 }
 
 // UnitsOf keeps one record for each pair of project path and unit name: the

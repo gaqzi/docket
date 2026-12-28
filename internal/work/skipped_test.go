@@ -80,7 +80,7 @@ func opensWhileScanning(t *testing.T, sessionsDir string, opened <-chan struct{}
 // openedByScans scans up to 2000 times and reports whether opened was closed.
 func openedByScans(sessionsDir string, opened <-chan struct{}) bool {
 	for range 2000 {
-		work.ScanLocated(sessionsDir)
+		scanLocated(sessionsDir)
 		select {
 		case <-opened:
 			return true
@@ -128,7 +128,7 @@ func TestScanLocated_hands_back_every_folder_it_cannot_list_of_every_project(t *
 	testsetup.MakeUnreadable(t, filepath.Join(cwd, ".dispatch/b"))
 	testsetup.MakeUnreadable(t, filepath.Join(remembered, ".claude/worktrees/w/.dispatch"))
 
-	_, _, _, _, got := work.ScanLocated(sessions, remembered)
+	_, _, got := scanLocated(sessions, remembered)
 
 	want := []testsetup.UnreadFolder{
 		{Path: filepath.Join(cwd, ".claude/worktrees"), Err: syscall.EACCES},
@@ -145,7 +145,7 @@ func TestScanLocated_hands_back_a_folder_it_cannot_list_for_another_reason_than_
 	dispatch := filepath.Join(project, ".dispatch")
 	require.NoError(t, os.Symlink(dispatch, dispatch), "setup: link .dispatch to itself")
 
-	_, _, _, _, got := work.ScanLocated(t.TempDir(), project)
+	_, _, got := scanLocated(t.TempDir(), project)
 
 	require.Equal(t, []testsetup.UnreadFolder{{Path: dispatch, Err: syscall.ELOOP}}, testsetup.Unread(got), "expected the looping .dispatch handed back")
 }
@@ -167,7 +167,7 @@ func TestScanLocated_hands_nothing_back_for_what_a_project_does_not_have(t *test
 			project := t.TempDir()
 			testsetup.WriteFiles(t, project, c.files)
 
-			_, _, _, _, got := work.ScanLocated(t.TempDir(), project)
+			_, _, got := scanLocated(t.TempDir(), project)
 
 			require.Empty(t, got, "expected nothing handed back for %s", c.name)
 		})
@@ -224,7 +224,7 @@ func TestScan_prints_nothing_about_what_it_cannot_read(t *testing.T) {
 			})
 			testsetup.MakeUnreadable(t, filepath.Join(base, c.locked))
 
-			got := printedBy(t, func() { work.ScanLocated(sessions) })
+			got := printedBy(t, func() { scanLocated(sessions) })
 
 			require.Empty(t, got, "expected nothing printed about %s that cannot be read", c.name)
 		})
@@ -239,7 +239,7 @@ func TestScan_reads_no_more_of_a_file_than_its_cap(t *testing.T) {
 	var before, after runtime.MemStats
 
 	runtime.ReadMemStats(&before)
-	work.ScanLocated(sessions)
+	scanLocated(sessions)
 	runtime.ReadMemStats(&after)
 
 	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(8<<20), "expected the scan of a 64 MiB file to allocate under 8 MiB")
@@ -266,7 +266,7 @@ func TestScan_skips_a_folder_it_cannot_read_and_lists_the_rest(t *testing.T) {
 			})
 			testsetup.MakeUnreadable(t, filepath.Join(cwd, c.locked))
 
-			located, stats, _, _, unreadable := work.ScanLocated(sessions)
+			located, stats, unreadable := scanLocated(sessions)
 
 			require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the record outside the unreadable folder")
 			require.Equal(t, work.ScanStats{SessionFiles: 1, Dirs: 1, Records: 1}, stats, "expected only what was read to be counted")
@@ -294,7 +294,7 @@ func TestScan_skips_a_record_it_cannot_read_and_lists_the_rest(t *testing.T) {
 	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Kept", "x"))
 	testsetup.MakeUnreadable(t, locked)
 
-	located, stats, _, _, unreadable := work.ScanLocated(sessions)
+	located, stats, unreadable := scanLocated(sessions)
 
 	require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the readable record")
 	require.Equal(t, 1, stats.Records, "expected only the readable record to be counted")
@@ -310,7 +310,7 @@ func TestScan_skips_a_session_file_it_cannot_read_and_goes_on_to_the_next(t *tes
 	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Kept", "x"))
 	testsetup.MakeUnreadable(t, locked)
 
-	located, stats, _, _, unreadable := work.ScanLocated(sessions)
+	located, stats, unreadable := scanLocated(sessions)
 
 	require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the unit of the readable session")
 	require.Equal(t, 1, stats.SessionFiles, "expected only the readable session file to be counted")

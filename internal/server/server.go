@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"docket/internal/backlog"
 	"docket/internal/board"
 	"docket/internal/change"
 	"docket/internal/clock"
@@ -198,7 +199,7 @@ type server struct {
 	goneBeads sync.Map
 	// unreadBeads holds why beads of reports could not be read, as far as
 	// written to stderr.
-	unreadBeads unreadReasons
+	unreadBeads backlog.Reasons
 	// recovering is set while this process goes through the older reports, and
 	// stays set afterwards unless no folder named a bead.
 	recovering atomic.Bool

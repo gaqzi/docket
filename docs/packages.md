@@ -103,11 +103,12 @@ above, under `## Packages`.
   what a follow-up quotes in follows.go, and what is kept of a thread in
   threads.go. The lengths and signs of an ask stay in `server`, in
   server.go: they are checks of `request`, which a thing may not use.
-- `backlog` holds the beads as bd lists them and the page reads them:
-  which are shown, in what order and which are ready. Running bd stays
-  in `server`, and so do `isWorkedOn` in scheduler.go, the index of
-  beads in reportlist.go, one opened bead in beads.go and the bounds of
-  a priority in priority.go.
+- `backlog` holds the beads as bd gives them and the page reads them:
+  which are shown, in what order, which are ready, which list answers
+  for a bead, one opened bead and the reasons already told of one that
+  could not be read. Running bd and taking its errors apart stay in
+  `server`, and so do `isWorkedOn` in scheduler.go and the bounds of a
+  priority in priority.go.
 - `feed` holds the entries not read. The check of whether one a session
   posts is complete stays in `server`, in feed.go: it is made of the
   checks of `request`, which a thing may not use, in an order that mixes
@@ -127,9 +128,9 @@ above, under `## Packages`.
   units found as a new log file started, in `board`; the folder in each
   unit's last status in `work`; the trusted ones in `server` (`trusted`
   in server.go). `server` also keeps `splitByPrefix` in scheduler.go,
-  `beadIndex` in reportlist.go, `absoluteFolder` in sessions.go, which
-  the log's folder uses too, and `askPrefix` in beads.go, which runs bd
-  for a lookup.
+  `newIndex` in reportlist.go, which tells the backlog whose a bead is,
+  `absoluteFolder` in sessions.go, which the log's folder uses too, and
+  `askPrefix` in beads.go, which runs bd for a lookup.
 - `report` holds the reports, what the list shows of them, what one may
   hold, what a review may say and what is made of the older ones.
   Reading an upload and storing it and the saved page, with the checks
@@ -174,6 +175,8 @@ under `## Packages` when it is made.
 - `project` hears no line: it learns a folder's prefix from a function
   it is handed, and looks at the disk itself to see which folders are
   there.
+- `backlog` hears no line: what it shows is handed to it, and `server`
+  tells its reasons of a bead with a plain call.
 - `change` and `notification` may use `log`, `logline` and
   `log/projection`, and no thing. What `projectfile` may use is settled
   when the package is made.
@@ -186,12 +189,14 @@ under `## Packages` when it is made.
   keeps.
 
 What changes a thing reaches it as a line. What it must look at to
-decide is handed to it. There is no third way, with two exceptions. What
-`project` holds changes with what the function it is handed answers, and
-it looks at the disk itself, as said above. And the parts of one state
-file (`File` in `log/projection`) may ask each other while a line is
-being looked at, before anything changes, and never in a change. They
-have always come equally far, so each replay gives the same answer.
+decide is handed to it. There is no third way, with three exceptions.
+What `project` holds changes with what the function it is handed
+answers, and it looks at the disk itself, as said above. And the parts
+of one state file (`File` in `log/projection`) may ask each other while
+a line is being looked at, before anything changes, and never in a
+change. They have always come equally far, so each replay gives the same
+answer. And the reasons of `backlog` (`Reasons`) change with a plain
+call from `server` when bd could not read a bead; no line tells of them.
 
 ## Words
 

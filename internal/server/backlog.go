@@ -43,7 +43,7 @@ type backlogReply struct {
 	Workspace string            `json:"workspace,omitempty"`
 	Projects  []backlog.Section `json:"projects"`
 	// ReportBeads are the beads of the reports listed, by id.
-	ReportBeads []reportBead `json:"reportBeads"`
+	ReportBeads []backlog.Found `json:"reportBeads"`
 }
 
 // getBacklog must not take s.mu, which is held across a units scan. Its
@@ -59,11 +59,12 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	sections := s.listBacklog(r.Context(), shown, failures)
 	names := s.startableNames()
 	backlog.NameStarts(sections, func(dir string) bool { return project.CanStart(dir, s.workspace, names) })
-	index := newBeadIndex(sections, lookups, scanned)
+	looking := !scanned || len(lookups.Running) > 0
+	index := newIndex(sections, lookups.Prefixes, looking)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
-	s.closeReports(r.Context(), closedBeads(reportBeads))
-	if !index.looking {
+	s.closeReports(r.Context(), backlog.Closed(reportBeads))
+	if !looking {
 		s.recoverReportsOnce(r.Context(), index)
 	}
 }

@@ -25,18 +25,9 @@ import (
 	"docket/internal/report"
 )
 
-// What the list says of a bead it cannot show the state of.
-const (
-	unknownProject = "docket does not know its project"
-	beadNotFound   = "not found"
-	beadUnread     = "bd could not say how far it is"
-)
-
-// What of the reasons a report's bead could not be read is kept and written.
-const (
-	maxUnreadReasonBytes = 500
-	maxUnreadReasons     = 5
-)
+// maxUnreadReasonBytes is how much of a reason a report's bead could not be
+// read is kept and written.
+const maxUnreadReasonBytes = 500
 
 // reportFolder matches the name of a report's folder.
 var reportFolder = regexp.MustCompile(`^r[1-9][0-9]*$`)
@@ -60,72 +51,34 @@ func (p *reportSnapshot) get() map[string]string {
 	return maps.Clone(p.beads)
 }
 
-// reportBead is how far the bead of a report is. Title and Status are blank when
-// Error says why they are not known, and all three while docket is still looking
-// for the bead's project.
-type reportBead struct {
-	ID     string `json:"id"`
-	Title  string `json:"title,omitempty"`
-	Status string `json:"status,omitempty"`
-	Error  string `json:"error,omitempty"`
-}
-
-// beadIndex is what one read of the backlog knows of where beads are. looking
-// says that a project may still get its prefix.
-type beadIndex struct {
-	prefixes map[string]string
-	listed   map[string]map[string]backlog.Listed
-	looking  bool
-}
-
-// newBeadIndex indexes the sections of a read by project. scanned says that the
-// projects of the first units scan were known to it.
-func newBeadIndex(sections []backlog.Section, lookups project.Lookups, scanned bool) beadIndex {
-	index := beadIndex{
-		prefixes: map[string]string{},
-		listed:   map[string]map[string]backlog.Listed{},
-		looking:  !scanned || len(lookups.Running) > 0,
-	}
+// newIndex indexes the sections of a read of the backlog, finding an id only in
+// those of their projects that prefixes gives one. looking says that a project
+// may still get its prefix.
+func newIndex(sections []backlog.Section, prefixes map[string]string, looking bool) backlog.Index {
+	read := map[string]string{}
 	for _, section := range sections {
-		if prefix := lookups.Prefixes[section.Project]; prefix != "" {
-			index.prefixes[section.Project] = prefix
-			index.listed[section.Project] = section.Listed
+		if prefix := prefixes[section.Project]; prefix != "" {
+			read[section.Project] = prefix
 		}
 	}
-	return index
-}
-
-// find returns what the read says of the bead. When that takes a bd show, ask is
-// the project to run it in, and blank otherwise.
-func (x beadIndex) find(id string) (found reportBead, ask string) {
-	found = reportBead{ID: id}
-	prefix, ok := project.PrefixOf(id, project.SortedPrefixes(x.prefixes))
-	if !ok {
-		if !x.looking {
-			found.Error = unknownProject
+	sorted := project.SortedPrefixes(read)
+	owner := func(id string) (string, bool) {
+		prefix, ok := project.PrefixOf(id, sorted)
+		if !ok {
+			return "", false
 		}
-		return found, ""
+		return project.ForPrefix(prefix, "", read)
 	}
-	dir, _ := project.ForPrefix(prefix, "", x.prefixes)
-	listed := x.listed[dir]
-	if listed == nil {
-		found.Error = beadUnread
-		return found, ""
-	}
-	if b, held := listed[id]; held {
-		found.Title, found.Status = b.Title, b.Status
-		return found, ""
-	}
-	return found, dir
+	return backlog.NewIndex(sections, owner, looking)
 }
 
 // readReportBeads returns how far each of the beads is, in their order, asking
 // bd show concurrently for those no list holds.
-func (s *server) readReportBeads(ctx context.Context, index beadIndex, ids []string) []reportBead {
-	out := make([]reportBead, len(ids))
+func (s *server) readReportBeads(ctx context.Context, index backlog.Index, ids []string) []backlog.Found {
+	out := make([]backlog.Found, len(ids))
 	var wg sync.WaitGroup
 	for i, id := range ids {
-		found, project := index.find(id)
+		found, project := index.Find(id)
 		out[i] = found
 		if project != "" {
 			wg.Go(func() { out[i] = s.showReportBead(ctx, project, id) })
@@ -137,18 +90,18 @@ func (s *server) readReportBeads(ctx context.Context, index beadIndex, ids []str
 
 // showReportBead reads the bead with bd show in the project. A bead bd once said
 // is not found is not asked for again.
-func (s *server) showReportBead(ctx context.Context, project, id string) reportBead {
+func (s *server) showReportBead(ctx context.Context, project, id string) backlog.Found {
 	if _, gone := s.goneBeads.Load(id); gone {
-		return reportBead{ID: id, Error: beadNotFound}
+		return backlog.Found{ID: id, Error: backlog.NotFound}
 	}
 	out, err := s.runBacklogBd(ctx, project, "show", "--json", "--", id)
 	if failed, ok := errors.AsType[*bd.Error](err); ok && strings.Contains(failed.Stderr, "not found") {
 		s.goneBeads.Store(id, true)
-		return reportBead{ID: id, Error: beadNotFound}
+		return backlog.Found{ID: id, Error: backlog.NotFound}
 	}
 	if err == nil {
-		var shown reportBead
-		if shown, err = shownReportBead(id, out); err == nil {
+		var shown backlog.Found
+		if shown, err = backlog.ReadFound(id, out); err == nil {
 			return shown
 		}
 	}
@@ -156,16 +109,16 @@ func (s *server) showReportBead(ctx context.Context, project, id string) reportB
 	if ctx.Err() == nil && !errors.Is(err, errStopping) && !errors.Is(err, context.Canceled) {
 		s.reportUnreadBead(project, id, err)
 	}
-	return reportBead{ID: id, Error: beadUnread}
+	return backlog.Found{ID: id, Error: backlog.Unread}
 }
 
 // reportUnreadBead writes to stderr why the bead of a report could not be read,
-// once for each bead and reason, and no more than maxUnreadReasons of a bead.
+// once for each bead and reason, and no more of a bead than s.unreadBeads keeps.
 // The older reports are looked up through it too, so it writes while docket is
 // stopping.
 func (s *server) reportUnreadBead(project, id string, err error) {
 	reason := unreadReason(err)
-	if s.unreadBeads.add(id, reason) {
+	if s.unreadBeads.Add(id, reason) {
 		errout.Printf(s.backgroundStderr, "cannot read report bead %s in %s: %s\n", errout.OneLine(id), errout.OneLine(project), errout.OneLine(reason))
 	}
 }
@@ -185,54 +138,6 @@ func unreadReason(err error) string {
 		end--
 	}
 	return reason[:end]
-}
-
-// unreadReasons holds, by bead, the reasons already written to stderr. Its zero
-// value holds none, and it is safe for concurrent use.
-type unreadReasons struct {
-	mu     sync.Mutex
-	byBead map[string][]string
-}
-
-// add keeps the reason of the bead and reports true, unless it is held already
-// or the bead has maxUnreadReasons.
-func (u *unreadReasons) add(id, reason string) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	held := u.byBead[id]
-	if len(held) >= maxUnreadReasons || slices.Contains(held, reason) {
-		return false
-	}
-	if u.byBead == nil {
-		u.byBead = map[string][]string{}
-	}
-	u.byBead[id] = append(held, reason)
-	return true
-}
-
-// shownReportBead parses bd show's output for the bead. bd show answers a
-// shortened id with the bead it matches, so only an entry of the id itself counts.
-func shownReportBead(id string, out []byte) (reportBead, error) {
-	var beads []bead
-	if err := json.Unmarshal(out, &beads); err != nil {
-		return reportBead{}, fmt.Errorf("cannot parse what bd show answered for %s: %w", id, err)
-	}
-	i := slices.IndexFunc(beads, func(b bead) bool { return b.ID == id })
-	if i < 0 {
-		return reportBead{ID: id, Error: beadNotFound}, nil
-	}
-	return reportBead{ID: id, Title: beads[i].Title, Status: beads[i].Status}, nil
-}
-
-// closedBeads returns the ids of the beads that bd says are closed.
-func closedBeads(beads []reportBead) map[string]bool {
-	closed := map[string]bool{}
-	for _, b := range beads {
-		if b.Status == "closed" {
-			closed[b.ID] = true
-		}
-	}
-	return closed
 }
 
 // closeReports logs, in the background, each report whose bead is closed.
@@ -267,7 +172,7 @@ func (s *server) logClosedReports(closed map[string]bool) error {
 // recoverReportsOnce goes through the older reports in the background, unless a
 // call before it began to. A pass that finds no folder naming a bead leaves them
 // to a later call.
-func (s *server) recoverReportsOnce(ctx context.Context, index beadIndex) {
+func (s *server) recoverReportsOnce(ctx context.Context, index backlog.Index) {
 	if !s.recovering.CompareAndSwap(false, true) {
 		return
 	}
@@ -282,7 +187,7 @@ func (s *server) recoverReportsOnce(ctx context.Context, index beadIndex) {
 // recoverReports puts each report reviewed before docket kept reports in beads
 // in its bead, unless that bead is closed. All it looks up it reads before it
 // logs the lines, the last of which says that it is done.
-func (s *server) recoverReports(ctx context.Context, index beadIndex) error {
+func (s *server) recoverReports(ctx context.Context, index backlog.Index) error {
 	lines, held, done := s.recoveryState()
 	if done {
 		return nil
@@ -304,7 +209,7 @@ func (s *server) recoverReports(ctx context.Context, index beadIndex) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	recovered, err := report.Recovered(older, filed, closedBeads(states))
+	recovered, err := report.Recovered(older, filed, backlog.Closed(states))
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"docket/internal/backlog"
 	"docket/internal/bd"
 	"docket/internal/errout"
 	"docket/internal/project"
@@ -76,18 +76,6 @@ func bdReason(stderr io.Writer, failed *bd.Error, project string, args []string)
 	return fmt.Sprintf("bd %s failed: %s", strings.Join(args, " "), reason)
 }
 
-// bead is the part of a bead the page shows.
-type bead struct {
-	ID                 string   `json:"id"`
-	Title              string   `json:"title"`
-	Status             string   `json:"status"`
-	Description        string   `json:"description,omitempty"`
-	Design             string   `json:"design,omitempty"`
-	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty"`
-	Notes              string   `json:"notes,omitempty"`
-	Labels             []string `json:"labels"`
-}
-
 func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 	id, asked := r.PathValue("id"), r.URL.Query().Get("project")
 	notFound := func() {
@@ -121,17 +109,14 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusBadGateway, bdReason(s.stderr, failed, dir, args))
 		return
 	}
-	var beads []bead
-	if err := json.Unmarshal(out, &beads); err != nil {
+	opened, found, err := backlog.ReadOpened(out)
+	if err != nil {
 		request.Refuse(w, http.StatusBadGateway, bd.NotAList)
 		return
 	}
-	if len(beads) == 0 {
+	if !found {
 		notFound()
 		return
 	}
-	shown := beads[0]
-	// bd prints no labels for a bead without any; the page reads an empty list.
-	shown.Labels = append([]string{}, shown.Labels...)
-	request.Answer(w, http.StatusOK, shown)
+	request.Answer(w, http.StatusOK, opened)
 }

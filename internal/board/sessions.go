@@ -3,6 +3,7 @@ package board
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -537,4 +538,104 @@ func (s *sessions) Landings() []Landing {
 			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
 	}
 	return landings
+}
+
+// sessionsLeaving returns the line of each session that is gone with nothing
+// open. No func may be nil. runs reports whether a running process holds the
+// session, and told is false when the session files cannot tell. landing reports
+// whether docket is running a land of the session now, underWay whether a run of
+// it is under way, waits whether an answer or a message waits for it, and toClose
+// whether docket is still to close its tab.
+func (s *sessions) sessionsLeaving(
+	runs func(session string) (runs, told bool),
+	landing, underWay, waits, toClose func(session string) bool,
+) []log.Entry {
+	var lines []log.Entry
+	for _, id := range s.everySession() {
+		if s.isGone(id, runs) && !s.hasOpen(id, landing, underWay, waits, toClose) {
+			lines = append(lines, log.Entry{Session: id, Action: logline.ActionSessionLeft, Data: s.leftData(id)})
+		}
+	}
+	return lines
+}
+
+// everySession returns each session the state files name, each once, except one that
+// has left already and is only in LeftRemoved.
+func (s *sessions) everySession() []string {
+	ids := s.KnownSessions()
+	add := func(id string) {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.Names)) {
+		add(id)
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.EndedAt)) {
+		add(id)
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.Off)) {
+		add(id)
+	}
+	return ids
+}
+
+// isGone reports whether no running process holds the session or, when the
+// session files cannot tell, whether it is shown ended.
+func (s *sessions) isGone(id string, runs func(session string) (runs, told bool)) bool {
+	running, told := runs(id)
+	if running {
+		return false
+	}
+	return told || s.showsEnded(id)
+}
+
+// hasOpen reports whether an answer or a message waits for the session, its run is
+// under way, docket is landing or restarting it, its restart failed and the owner
+// has not removed it, or docket is still to close its tab.
+func (s *sessions) hasOpen(id string, landing, underWay, waits, toClose func(session string) bool) bool {
+	if waits(id) || underWay(id) {
+		return true
+	}
+	sess := s.session(id)
+	if sess == nil {
+		return false
+	}
+	// The server goes on marking a land that is over.
+	if landing(id) && (!sess.Land.Over || sess.Land.Requested > sess.Land.Typed) {
+		return true
+	}
+	if toClose(id) {
+		return true
+	}
+	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0
+}
+
+// leftData is the data of the session.left line of the session.
+func (s *sessions) leftData(id string) logline.SessionLeft {
+	if _, removed := s.RemovedAt(id); removed {
+		return logline.SessionLeft{Format: logline.FormatRemoved, Removed: true}
+	}
+	return logline.SessionLeft{}
+}
+
+// planSessionLeft takes a session.left line. Whether the session left removed is
+// read from the line alone, so that a replay marks what the writer marked.
+func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
+	var d logline.SessionLeft
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	id := l.Session
+	return func() {
+		if d.Removed {
+			s.LeftRemoved[id] = true
+		}
+		s.Board = slices.DeleteFunc(s.Board, func(sess *session) bool { return sess.ID == id })
+		s.Stated = slices.DeleteFunc(s.Stated, func(st *statedSession) bool { return st.ID == id })
+		delete(s.States, id)
+		delete(s.Names, id)
+		delete(s.Off, id)
+		delete(s.EndedAt, id)
+	}, nil
 }

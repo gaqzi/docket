@@ -29,13 +29,18 @@ type Outside struct {
 // and that keep the folders of o.Projects. A run long over leaves once no session
 // of it stays on the board.
 func (s *State) Leaving(o Outside) []log.Entry {
-	var lines []log.Entry
+	waits := func(id string) bool {
+		_, waits := s.NextBatch(id)
+		return waits
+	}
+	toClose := func(id string) bool {
+		_, pending := s.pendingClose(id)
+		return pending
+	}
+	lines := s.sessionsLeaving(o.Runs, o.Landing, s.scheduler.isUnderWay, waits, toClose)
 	left := map[string]bool{}
-	for _, id := range s.everySession() {
-		if s.isGone(id, o) && !s.hasOpen(id, o) {
-			left[id] = true
-			lines = append(lines, log.Entry{Session: id, Action: logline.ActionSessionLeft, Data: s.leftData(id)})
-		}
+	for _, l := range lines {
+		left[l.Session] = true
 	}
 	onPage := func(id string) bool {
 		sess := s.session(id)
@@ -59,87 +64,6 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		}
 	}
 	return lines
-}
-
-// leftData is the data of the session.left line of the session.
-func (s *sessions) leftData(id string) logline.SessionLeft {
-	if _, removed := s.RemovedAt(id); removed {
-		return logline.SessionLeft{Format: logline.FormatRemoved, Removed: true}
-	}
-	return logline.SessionLeft{}
-}
-
-// everySession returns each session the state files name, each once, except one that
-// has left already and is only in LeftRemoved.
-func (s *sessions) everySession() []string {
-	ids := s.KnownSessions()
-	add := func(id string) {
-		if !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	for _, id := range slices.Sorted(maps.Keys(s.Names)) {
-		add(id)
-	}
-	for _, id := range slices.Sorted(maps.Keys(s.EndedAt)) {
-		add(id)
-	}
-	for _, id := range slices.Sorted(maps.Keys(s.Off)) {
-		add(id)
-	}
-	return ids
-}
-
-// isGone reports whether no running process holds the session or, when the
-// session files cannot tell, whether it is shown ended.
-func (s *sessions) isGone(id string, o Outside) bool {
-	runs, told := o.Runs(id)
-	if runs {
-		return false
-	}
-	return told || s.showsEnded(id)
-}
-
-// hasOpen reports whether an answer or a message waits for the session, its run is
-// under way, docket is landing or restarting it, its restart failed and the owner
-// has not removed it, or docket is still to close its tab.
-func (s *State) hasOpen(id string, o Outside) bool {
-	if _, waits := s.NextBatch(id); waits || s.scheduler.isUnderWay(id) {
-		return true
-	}
-	sess := s.session(id)
-	if sess == nil {
-		return false
-	}
-	// The server goes on marking a land that is over.
-	if o.Landing(id) && (!sess.Land.Over || sess.Land.Requested > sess.Land.Typed) {
-		return true
-	}
-	if _, pending := s.pendingClose(id); pending {
-		return true
-	}
-	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0
-}
-
-// planSessionLeft takes a session.left line. Whether the session left removed is
-// read from the line alone, so that a replay marks what the writer marked.
-func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
-	var d logline.SessionLeft
-	if err := logline.Read(l, &d); err != nil {
-		return nil, err
-	}
-	id := l.Session
-	return func() {
-		if d.Removed {
-			s.LeftRemoved[id] = true
-		}
-		s.Board = slices.DeleteFunc(s.Board, func(sess *session) bool { return sess.ID == id })
-		s.Stated = slices.DeleteFunc(s.Stated, func(st *statedSession) bool { return st.ID == id })
-		delete(s.States, id)
-		delete(s.Names, id)
-		delete(s.Off, id)
-		delete(s.EndedAt, id)
-	}, nil
 }
 
 // planProjectKnown takes a project.known line.

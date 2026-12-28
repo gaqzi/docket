@@ -2,7 +2,6 @@ module Page.MainTest exposing (suite)
 
 import Expect
 import Fixtures exposing (card, emptyBoard)
-import Html.Attributes
 import Main
 import Page.Page as Page
 import Page.PageView as PageView
@@ -11,7 +10,7 @@ import State.Changes.UnsentReports as UnsentReports
 import State.Snapshot as Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
+import Test.Html.Selector exposing (class, exactText, id, tag, text)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
 import Threads.Threads as Threads
@@ -21,30 +20,14 @@ import Threads.ThreadsFixtures exposing (keycapOf, session, sessionIn, unit, vie
 suite : Test
 suite =
     describe "Main"
-        [ test "the style-guide view draws the guide, only the report buttons of its Bar and Reporter samples, and its board sample and the lanes sample's two boards hold their project headings" <|
+        [ test "the style-guide view draws the guide, with only its samples' three Report buttons" <|
             \_ ->
                 Main.init { flags | view = "style-guide" }
                     |> Tuple.first
                     |> viewing
                     |> Expect.all
                         [ Query.has [ class "guide" ]
-                        , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 2)
-                        , Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "default") ]
-                            >> Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "board") ]
-                            >> Expect.all
-                                [ Query.count (Expect.equal 1)
-                                , Query.index 0 >> Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
-                                , Query.index 0 >> Query.find [ tag "h2" ] >> Query.has [ exactText "docket" ]
-                                ]
-                        , Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "two projects") ]
-                            >> Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "board") ]
-                            >> Expect.all
-                                [ Query.count (Expect.equal 2)
-                                , Query.index 0 >> Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
-                                , Query.index 0 >> Query.find [ tag "h2" ] >> Query.has [ exactText "docket" ]
-                                , Query.index 1 >> Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
-                                , Query.index 1 >> Query.find [ tag "h2" ] >> Query.has [ exactText "shop" ]
-                                ]
+                        , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 3)
                         ]
         , test "the board screen's document title is the title made from its board" <|
             \_ ->

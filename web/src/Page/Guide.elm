@@ -80,17 +80,8 @@ view noop =
             ]
         , h3 [] [ text "Bar" ]
         , div [ class "samples samples-wide" ]
-            [ captioned "bar"
-                (flowing
-                    (TopBar.bar
-                        { tabs = TopBar.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, onOpen = \_ -> noop }
-                        , hint = KeyList.keysHint
-                        , start = StartForm.startButton { unsent = False, onOpen = noop }
-                        , report = Reporter.reportButton { onOpen = noop }
-                        , reports = Reporter.reportsButton { unhandled = 2, onPress = noop }
-                        }
-                    )
-                )
+            [ captioned "bar" (sampleBar noop { waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, unhandled = 2 })
+            , captioned "bar, no counts" (sampleBar noop { waiting = Nothing, blocked = 0, idle = 0, ready = Nothing, unread = 0, unhandled = 0 })
             ]
         , h3 [] [ text "Reporter" ]
         , div [ class "samples" ]
@@ -247,6 +238,19 @@ sampleCounts =
 sampleNotifying : TopBar.Notifying msg -> Html msg
 sampleNotifying word =
     TopBar.notifyingMasthead (Just sampleCounts) word
+
+
+sampleBar : msg -> { waiting : Maybe Int, blocked : Int, idle : Int, ready : Maybe Int, unread : Int, unhandled : Int } -> Html msg
+sampleBar noop { waiting, blocked, idle, ready, unread, unhandled } =
+    flowing
+        (TopBar.bar
+            { tabs = TopBar.tabs { current = "board", waiting = waiting, blocked = blocked, idle = idle, ready = ready, unread = unread, onOpen = \_ -> noop }
+            , hint = KeyList.keysHint
+            , start = StartForm.startButton { unsent = False, onOpen = noop }
+            , report = Reporter.reportButton { onOpen = noop }
+            , reports = Reporter.reportsButton { unhandled = unhandled, onPress = noop }
+            }
+        )
 
 
 sampleCard : Snapshot.Card

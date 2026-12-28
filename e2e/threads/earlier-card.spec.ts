@@ -306,7 +306,7 @@ test("a waiting session is flagged in its stack, and an idle one with a card ope
   // Alone proves that an idle state posted to the server reaches a real browser
   // at a poll and leaves a session with an open card unflagged, so the Work
   // tab's link counts no idle session. The idle flag of a session without
-  // threads is on its Work line, which e2e/work/lines.spec.ts holds. The other
+  // threads is on its Work line, which e2e/sessions/remove.spec.ts holds. The other
   // cases of the flag, the name, the messages and the fold are go test, elm-test
   // and mod tests.
   await test.step("a session that goes idle with a card open is not flagged", async () => {

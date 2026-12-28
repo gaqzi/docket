@@ -5,7 +5,7 @@
 // say of it and what a remove does to the board of a session docket knows only
 // from its states are tested in internal/board. That a state after docket off is
 // logged is with the other logging rules in session_state_test.go. The page's
-// flag is tested with the page and in the browser, e2e/state/snapshot.spec.ts. The
+// flag is tested with the page and in the browser, e2e/sessions/remove.spec.ts. The
 // helpers here are shared with other tests.
 //
 // The log's clock is the test's, so a line's time is one the test set.

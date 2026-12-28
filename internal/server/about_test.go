@@ -3,7 +3,7 @@
 // folder and kept in the log as session.named, and the owner's last message and
 // the session's last response, posted with its state and shown while it is
 // flagged as idle. The page is tested with the page and in the browser,
-// e2e/state/snapshot.spec.ts, and which prompt counts with the mod.
+// e2e/sessions/remove.spec.ts, and which prompt counts with the mod.
 
 package server_test
 

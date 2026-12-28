@@ -1,9 +1,8 @@
-module Main exposing (backlogInterval, beadClicksHeard, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, init, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update, view)
+module Main exposing (backlogInterval, beadClicksHeard, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, effectsOf, init, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update)
 
 import Api
 import BacklogTab
 import BeadTitles
-import Board exposing (Session)
 import BoardReads
 import Browser
 import Browser.Dom as Dom
@@ -14,13 +13,11 @@ import Change
 import Connection
 import ConnectionRecord
 import Dict
-import DrawnBoard exposing (drawnBoard, markCards, workLineId)
+import DrawnBoard exposing (markCards, workLineId)
 import Effect exposing (Effect(..), moveTo)
 import FeedTab
 import Flags exposing (Flags)
-import Guide
 import HeldShift
-import Html exposing (Html, div, text)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
@@ -30,30 +27,26 @@ import NewBoard exposing (boardReadsStep)
 import Outbox
 import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, shownThreads, tabContext, threadsContext, titlesContext, workContext)
 import PageKeys
+import PageView
 import Panels
 import Ports
 import Press
 import Priorities
 import QueuedChanges
-import Refusals
 import Removing
 import Rename
 import ReportStep
 import Reporter
-import RichView
 import Scroll exposing (Motion(..))
 import ShownThreads exposing (hasStack)
-import StackView
 import Start
 import StartForm exposing (withForm)
 import Sync
 import Task
 import Threads
 import Time
-import Title
 import TopBar
 import WorkTab
-import WorkTree
 
 
 main : Program Flags Model Msg
@@ -61,7 +54,7 @@ main =
     Browser.document
         { init = init
         , update = update
-        , view = document
+        , view = PageView.document
         , subscriptions = subscriptions
         }
 
@@ -738,16 +731,6 @@ followTicks model =
         { model | backlogTab = followed, start = withForm (Start.follow (BacklogTab.selectionOf followed) model.start.form) model.start }
 
 
-beadHovered : String -> String -> RichView.Anchor -> Msg
-beadHovered id project anchor =
-    BeadTitlesMsg (BeadTitles.BeadHovered id project anchor)
-
-
-beadHoverEnded : Msg
-beadHoverEnded =
-    BeadTitlesMsg BeadTitles.BeadHoverEnded
-
-
 {-| Hands the reporter its message.
 -}
 reporterStep : Reporter.Msg -> Model -> ( Model, List (Effect Msg) )
@@ -857,209 +840,3 @@ startEffects model =
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-
-document : Model -> Browser.Document Msg
-document model =
-    { title =
-        if model.screen == "style-guide" then
-            "docket"
-
-        else
-            Title.fromBoard (drawnBoard model)
-    , body = [ view model, LostThread.viewLost LostThreadMsg model.lost ]
-    }
-
-
-view : Model -> Html Msg
-view model =
-    if model.screen == "style-guide" then
-        Guide.view NoOp
-
-    else
-        viewApp model
-
-
-{-| What the tabs share, over the screen's own content.
--}
-viewApp : Model -> Html Msg
-viewApp model =
-    div (PageKeys.choiceKeyGuard model ++ LostThread.inertBehind model.lost)
-        (viewReporter model
-            :: Panels.viewBeadPanel PanelsMsg model.panels.bead
-            :: BeadTitles.viewBeadTitle model.beadTitles
-            :: Panels.viewFilePanel PanelsMsg model.panels.file
-            :: TopBar.viewSync ReloadPressed model
-            :: TopBar.viewBar (barShown model)
-            :: TopBar.viewMasthead TopBarMsg { screen = model.screen, restoring = model.restoring, drawn = drawnBoard model, board = model.board, sync = model.sync } model.push
-            :: viewScreen model
-        )
-
-
-viewScreen : Model -> List (Html Msg)
-viewScreen model =
-    case model.screen of
-        "backlog" ->
-            BacklogTab.viewBacklog
-                { toMsg = BacklogTabMsg
-                , priorities = model.priorities
-                , scheduler = viewScheduler model
-                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
-                , onBeadHover = beadHovered
-                , onBeadLeave = beadHoverEnded
-                , sessionOf = sessionOf model
-                }
-                model.backlogTab
-
-        "work" ->
-            [ WorkTab.viewWork
-                { toMsg = WorkTabMsg
-                , context = workContext model
-                , connection = model.connection
-                , boardArrived = model.boardArrived
-                , shift = HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift
-                , links = sessionLinks model.board.prefixes
-                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
-                , onBeadHover = beadHovered
-                , onBeadLeave = beadHoverEnded
-                , rename = model.renameBox
-                , renameContext = renameContext model
-                , onRename = RenameMsg
-                , removing = model.removing
-                , removingContext = removingContext model
-                , onRemoving = RemovingMsg
-                , lastMessages = model.openMessages
-                , onLastMessages = LastMessagesMsg
-                }
-                model.workTab
-            ]
-
-        "feed" ->
-            [ FeedTab.viewFeed
-                { toMsg = FeedTabMsg
-                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
-                , onBeadHover = beadHovered
-                , onBeadLeave = beadHoverEnded
-                , onFile = NoOp
-                , arrived = model.boardArrived
-                , board = model.board
-                , sync = model.sync
-                , connection = model.connection
-                }
-            ]
-
-        _ ->
-            StackView.viewBoard
-                { restoring = model.restoring /= Nothing
-                , beadTitles = model.beadTitles.beadTitles
-                , press = model.pressed
-                , heldShift = model.heldShift
-                , touch = model.touch
-                , rename = model.renameBox
-                , renameContext = renameContext model
-                , removing = model.removing
-                , lastMessages = model.openMessages
-                , onThreads = ThreadsMsg
-                , onPress = PressMsg
-                , onHeldShift = HeldShiftMsg
-                , onRename = RenameMsg
-                , onRemoving = RemovingMsg
-                , onLastMessages = LastMessagesMsg
-                , links = sessionLinks model.board.prefixes
-                }
-                (threadsContext model)
-                model.threads
-
-
-{-| The scheduler's switch, as the owner's newest press the board does not show
-says, else as the board does; nothing before the page has a board.
--}
-viewScheduler : Model -> Html Msg
-viewScheduler model =
-    if model.boardArrived then
-        let
-            switching : { on : Maybe Bool, unsent : Bool }
-            switching =
-                Sync.switching model.sync
-        in
-        BacklogTab.schedulerSwitch
-            { on = Maybe.withDefault model.board.schedulerOn switching.on
-            , unsent = switching.unsent
-            , refused = Refusals.why Change.OnScheduler (Sync.refusals model.sync)
-            , onPress = SchedulerPressed
-            }
-
-    else
-        text ""
-
-
-{-| The button a bead's line names its session with, if it has one.
--}
-sessionOf : Model -> String -> String -> Maybe { label : String, onPress : Msg }
-sessionOf model projectName bead =
-    WorkTree.sessionOn (drawnBoard model) projectName bead
-        |> Maybe.map (\on -> { label = on.label, onPress = WorkSessionPressed projectName on.session })
-
-
-{-| What the bar shows of the page's other parts.
--}
-barShown : Model -> TopBar.Shown Msg
-barShown model =
-    { screen = model.screen
-    , restoring = model.restoring
-    , drawn = drawnBoard model
-    , ready = Maybe.map BacklogTab.readyCount model.backlogTab.backlog
-    , unread = List.length (FeedTab.unreadEntries model.board.feed model.sync)
-    , hinted = model.threads.typing == Nothing && model.reporter.reporter == Nothing
-    , hint = KeyList.keysHint
-    , start = StartForm.startButton { unsent = model.start.form.wait /= Nothing && not model.start.form.shown, onOpen = StartFormMsg StartForm.StartOpened }
-    , report = Reporter.reportButton { onOpen = ReporterMsg Reporter.ReportOpened }
-    , reports =
-        Reporter.reportsButton
-            { unhandled = List.length (List.filter (.bead >> (==) "") model.board.reports)
-            , onPress = ReporterMsg Reporter.ReportListToggled
-            }
-    , onOpen = TabOpened
-    }
-
-
-{-| Where a press on a link in a session's text goes: a bead opens in the
-session's project, a file for the session.
--}
-sessionLinks : List String -> Session -> RichView.Links Msg
-sessionLinks prefixes session =
-    { prefixes = prefixes
-    , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
-    , onBeadHover = \id anchor -> beadHovered id session.project anchor
-    , onBeadLeave = beadHoverEnded
-    , project = session.project
-    , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
-    , linkFiles = True
-    }
-
-
-viewReporter : Model -> Html Msg
-viewReporter model =
-    -- Each part keeps its place, an empty node standing in for an absent one:
-    -- a box redrawn because the notice came would lose the owner's cursor.
-    div []
-        [ Reporter.viewUnsent ReporterMsg model.reporter
-        , Maybe.map TopBar.notice model.notice |> Maybe.withDefault (text "")
-        , Reporter.viewReportBox ReporterMsg (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift Reporter.reportBoxKey) model.reporter
-        , KeyList.viewKeyList KeyListMsg model.screen model.keyList
-        , if model.newerPage then
-            TopBar.reloadBar { onReload = ReloadPressed }
-
-          else
-            text ""
-        , StartForm.viewStart StartFormMsg model.start
-        , Reporter.viewReportList
-            { toMsg = ReporterMsg
-            , onBead = \id -> PanelsMsg (Panels.BeadOpened id "")
-            , onBeadHover = \id anchor -> beadHovered id "" anchor
-            , onBeadLeave = beadHoverEnded
-            , onFile = \_ _ -> NoOp
-            }
-            { board = model.board, connection = model.connection, backlog = model.backlogTab.backlog }
-            model.reporter
-        ]

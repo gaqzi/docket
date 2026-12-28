@@ -7,6 +7,7 @@ import Html.Attributes
 import Main
 import Outbox
 import Page
+import PageView
 import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -37,7 +38,7 @@ suite =
         , test "the board screen's document title is the title made from its board" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" } ] ] }) (Main.init { flags | view = "board" } |> Tuple.first)
-                    |> Main.document
+                    |> PageView.document
                     |> .title
                     |> Expect.equal "(2) docket"
         , test "the style-guide screen's document title is docket whatever the board holds" <|
@@ -45,7 +46,7 @@ suite =
                 Main.init { flags | view = "style-guide" }
                     |> Tuple.first
                     |> (\m -> { m | board = { emptyBoard | sessions = [ session [ card ] ] } })
-                    |> Main.document
+                    |> PageView.document
                     |> .title
                     |> Expect.equal "docket"
         , test "the board view draws no style-guide figure" <|

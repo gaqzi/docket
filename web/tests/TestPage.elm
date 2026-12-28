@@ -1,6 +1,6 @@
 module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
-{-| What the page's tests take from Main: opening the page, applying messages,
+{-| What the page's tests take from Main and Page: opening the page, applying messages,
 docket's replies, storage and requests.
 -}
 
@@ -17,6 +17,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import PageView
 import Press
 import Refusals
 import Removals
@@ -98,7 +99,7 @@ pressesHeard model =
 
 viewing : Page.Model -> Query.Single Page.Msg
 viewing model =
-    Main.view model |> Query.fromHtml
+    PageView.view model |> Query.fromHtml
 
 
 {-| What the page makes of the board's answer.

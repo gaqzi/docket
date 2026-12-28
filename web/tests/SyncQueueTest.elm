@@ -13,6 +13,7 @@ import Http
 import Json.Decode as Decode
 import Main
 import Page
+import PageView
 import Sync
 import SyncFixtures exposing (answer, answered, boardOf, cardShows, changes, close, failed, headerCount, landed, loadedWith, nextBoard, open, pick, pickedOption, ready, refused, reloaded, requestsAlong, restored, savedModel, send, sendRefusals, sendRequest, sendShows, sending, start, status, stored, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable)
 import SyncLine
@@ -62,7 +63,7 @@ suite =
             \_ ->
                 apply [ pick "c1" ] start
                     |> Expect.all
-                        [ Main.document >> .title >> Expect.equal "(2) docket"
+                        [ PageView.document >> .title >> Expect.equal "(2) docket"
                         , headerCount "1/3"
                         , sendShows (ready "Send 1 answer")
                         ]

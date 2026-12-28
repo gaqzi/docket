@@ -14,6 +14,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import PageView
 import Panels
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
 import SavedQueue
@@ -121,7 +122,7 @@ entries =
             \_ ->
                 apply [ loaded [ first, second ], toFeed ] TestPage.fresh
                     |> Expect.all
-                        [ Main.document >> .title >> Expect.equal "(1) docket"
+                        [ PageView.document >> .title >> Expect.equal "(1) docket"
                         , viewing >> feedTabReads "Feed (2)"
                         ]
         , test "\"Mark read\" is the last thing of an entry, below its title and text" <|

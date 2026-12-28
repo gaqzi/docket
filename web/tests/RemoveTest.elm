@@ -20,6 +20,7 @@ import KeyList
 import Main
 import Page
 import PageKeys
+import PageView
 import Panels
 import Reporter
 import StartForm
@@ -255,14 +256,14 @@ saying =
                 start
                     |> steps (remove "s1")
                         (\m ->
-                            ( (Main.document start).title, (Main.document m).title )
+                            ( (PageView.document start).title, (PageView.document m).title )
                                 |> Expect.equal ( "(2) docket", "(1) docket" )
                         )
         , test "the tab title, once docket took the remove, over a board that still holds the session" <|
             \_ ->
                 start
                     |> steps (remove "s1" ++ [ Say (taken 1 5) ])
-                        (Main.document >> .title >> Expect.equal "(1) docket")
+                        (PageView.document >> .title >> Expect.equal "(1) docket")
         , test "the masthead's counts" <|
             \_ ->
                 start
@@ -298,7 +299,7 @@ saying =
                 unitUnderS1
                     |> steps (remove "s1")
                         (\m ->
-                            ( (Main.document unitUnderS1).title, (Main.document m).title )
+                            ( (PageView.document unitUnderS1).title, (PageView.document m).title )
                                 |> Expect.equal ( "(2) docket", "(1, 1 blocked) docket" )
                         )
         , test "its waiting flag is not drawn" <|
@@ -521,7 +522,7 @@ unnamed =
                     |> steps (remove "s1" ++ [ Say (changed 2 [ withNewCard ]), Say (taken 1 3) ])
                         (\m ->
                             Expect.all
-                                [ \_ -> (Main.document m).title |> Expect.equal "(2) docket"
+                                [ \_ -> (PageView.document m).title |> Expect.equal "(2) docket"
                                 , \_ ->
                                     viewing m
                                         |> Query.find [ dataPart "summary" ]

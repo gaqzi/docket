@@ -6,8 +6,8 @@ import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleAt, idleBoard, idleFlagged, idleInTwo, idleRunning, idleStart, idleWith, idleWorkLine, nothingAbout, statusReads, unitEnterEvent, workTabReads)
-import Main
 import Page
+import PageView
 import Panels
 import RichText
 import Test exposing (Test, describe, test)
@@ -132,7 +132,7 @@ idleLine =
         , test "the browser's title does not count an idle session" <|
             \_ ->
                 idleStart
-                    |> Main.document
+                    |> PageView.document
                     |> .title
                     |> Expect.equal "docket"
         , test "a session with lines in two projects shows the mark, the messages and Remove on both and marks both headers" <|

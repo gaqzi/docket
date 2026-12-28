@@ -9,9 +9,9 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import LostThread
-import Main
 import Page
 import PageKeys
+import PageView
 import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -227,7 +227,7 @@ keyFields key =
 
 dialog : Page.Model -> Query.Single Page.Msg
 dialog model =
-    Html.div [] (Main.document model).body
+    Html.div [] (PageView.document model).body
         |> Query.fromHtml
         |> Query.find [ attribute (Html.Attributes.attribute "role" "alertdialog") ]
 

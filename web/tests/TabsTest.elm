@@ -21,6 +21,7 @@ import KeyList
 import Main
 import Page
 import PageKeys
+import PageView
 import Reporter
 import RichText
 import Test exposing (Test, describe, test)
@@ -479,7 +480,7 @@ shared =
                         \_ ->
                             opened row.view
                                 |> apply [ oneBlocked ]
-                                |> Main.document
+                                |> PageView.document
                                 |> .title
                                 |> Expect.equal "(1, 1 blocked) docket"
                 )

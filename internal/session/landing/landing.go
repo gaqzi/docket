@@ -110,14 +110,14 @@ func (ls *Landings) kept(id string) *Kept {
 	return kept
 }
 
-// Tabs returns the tab each landing names as its successor's, opened or to be
-// opened, "" for one that names none.
-func (ls *Landings) Tabs() []string {
-	var tabs []string
+// Tokens returns the tokens each landing names of its successor's tab, opened or
+// to be opened, "" for one that names none.
+func (ls *Landings) Tokens() []string {
+	var tokens []string
 	for _, l := range ls.bySession {
-		tabs = append(tabs, l.Land.Opening, l.Land.Next)
+		tokens = append(tokens, l.Land.Opening, l.Land.Next)
 	}
-	return tabs
+	return tokens
 }
 
 // Progress is how far the last land of a session has come.
@@ -227,7 +227,7 @@ func (l Progress) shown(ended, replaced bool) (landing bool, note string) {
 // open and each of its threads is sent or withdrawn.
 func (ls *Landings) Shown(sess *session.Session) (landing bool, note string, closable bool) {
 	land := ls.landingOf(sess.ID).Land
-	landing, note = land.shown(sess.Ended, sess.ReplacedTab != "")
+	landing, note = land.shown(sess.Ended, sess.ReplacedToken != "")
 	return landing, note, land.succeeded() && !land.Closed && !ls.hasOutstanding(sess.ID)
 }
 
@@ -393,7 +393,7 @@ func planAfterLand(l log.Line, kept *Kept) (func(), error) {
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { kept.Land.Opening = d.Tab }, nil
+		return func() { kept.Land.Opening = d.Token }, nil
 	case logline.ActionRestartFailed:
 		var d logline.RestartFailed
 		if err := logline.Read(l, &d); err != nil {

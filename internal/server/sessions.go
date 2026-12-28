@@ -333,7 +333,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	linked := s.board.Session.IsLinked(session, req.Tab)
 	if !s.board.Session.EndedSince(session, arrived) && !linked {
 		if _, err := s.record(session, logline.ActionLinked, req); err != nil {
-			s.rememberIfTabUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
+			s.rememberIfTokenUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
 			s.failures.Write(w, err)
 			return
 		}
@@ -348,10 +348,10 @@ type earlyReport struct {
 	arrived int
 }
 
-// rememberIfTabUnknown keeps the report when err says that the log does not have
+// rememberIfTokenUnknown keeps the report when err says that the log does not have
 // its tab. The mod takes that answer as final, so a scheduled run whose tab is
 // logged later would otherwise never get its session. The caller holds s.mu.
-func (s *server) rememberIfTabUnknown(err error, token string, report earlyReport) {
+func (s *server) rememberIfTokenUnknown(err error, token string, report earlyReport) {
 	if refusal, ok := errors.AsType[*log.RefusalError](err); ok && refusal.Kind == log.NotFound {
 		s.earlyReports[token] = report
 	}

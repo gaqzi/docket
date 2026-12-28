@@ -65,7 +65,7 @@ type HandOffPasted struct {
 
 // RestartOpening is the data of a restart.opening line: the successor's token.
 type RestartOpening struct {
-	Tab string `json:"tab"`
+	Token string `json:"tab"`
 }
 
 // AskFailed is the data of a handoff.ask-failed line.
@@ -93,7 +93,7 @@ type Closed struct {
 // A tab left to the owner has a session.close-left line before this one, and no
 // CloseError.
 type Replaced struct {
-	Tab        string `json:"tab"`
+	Token      string `json:"tab"`
 	CloseError string `json:"closeError,omitempty"`
 }
 

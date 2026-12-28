@@ -25,16 +25,16 @@ type sessionsFile struct {
 
 // keptSession is a session on the board, with its landing and its threads.
 type keptSession struct {
-	ID          string
-	Project     string
-	Threads     []thread.Kept
-	FirstAsk    string
-	Tab         string
-	FirstPrompt string
-	Linked      int
-	Land        landing.Progress
-	Ended       bool
-	ReplacedTab string
+	ID            string
+	Project       string
+	Threads       []thread.Kept
+	FirstAsk      string
+	Token         string `json:"Tab"`
+	FirstPrompt   string
+	Linked        int
+	Land          landing.Progress
+	Ended         bool
+	ReplacedToken string `json:"ReplacedTab"`
 	// Changed is the larger of the session's and its landing's.
 	Changed              int
 	Removed, LastStopped int
@@ -68,7 +68,7 @@ func joinSessions(s *session.Sessions, ls *landing.Landings, threads *thread.Thr
 			l = *kept
 		}
 		f.Board = append(f.Board, &keptSession{ID: sess.ID, Project: sess.Project, Threads: threadsOf[sess.ID], FirstAsk: l.FirstAsk,
-			Tab: sess.Tab, FirstPrompt: sess.FirstPrompt, Linked: sess.Linked, Land: l.Land, Ended: sess.Ended, ReplacedTab: sess.ReplacedTab,
+			Token: sess.Token, FirstPrompt: sess.FirstPrompt, Linked: sess.Linked, Land: l.Land, Ended: sess.Ended, ReplacedToken: sess.ReplacedToken,
 			Changed: max(sess.Changed, l.Changed), Removed: sess.Removed, LastStopped: l.LastStopped, MessageClaimed: sess.MessageClaimed})
 	}
 	return f
@@ -98,7 +98,7 @@ func dealSessions(read any, s *session.Sessions, ls *landing.Landings, threads *
 			continue
 		}
 		s.Board = append(s.Board, &session.Session{ID: held.ID, Project: held.Project, Asked: len(held.Threads) > 0, Open: openOf(held.Threads),
-			Tab: held.Tab, FirstPrompt: held.FirstPrompt, Linked: held.Linked, Ended: held.Ended, ReplacedTab: held.ReplacedTab,
+			Token: held.Token, FirstPrompt: held.FirstPrompt, Linked: held.Linked, Ended: held.Ended, ReplacedToken: held.ReplacedToken,
 			Changed: held.Changed, Removed: held.Removed, MessageClaimed: held.MessageClaimed})
 		if landingOf[held.ID] == nil {
 			landingOf[held.ID] = &landing.Kept{Land: held.Land, FirstAsk: held.FirstAsk, LastStopped: held.LastStopped, Changed: held.Changed}

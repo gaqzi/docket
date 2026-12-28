@@ -99,7 +99,7 @@ func (s *State) joined(parts []session.Part, threads func(session string) []thre
 		if p.Held != nil {
 			sv.Threads = threads(p.Session)
 			sv.Landing, sv.LandNote, sv.Closable = s.Landing.Shown(p.Held)
-			sv.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Tab)
+			sv.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Token)
 		}
 		v.Sessions = append(v.Sessions, sv)
 	}

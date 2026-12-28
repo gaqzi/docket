@@ -58,7 +58,7 @@ type State struct {
 // New returns an empty state.
 func New() *State {
 	s := &State{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
-	s.Session = session.New(func() []string { return s.Landing.Tabs() }, thread.Names)
+	s.Session = session.New(func() []string { return s.Landing.Tokens() }, thread.Names)
 	s.Thread = thread.New(s.Session.Knows)
 	s.Prompts = session.NewPrompts(thread.TextOf)
 	s.Scheduler = scheduler.New(s.Session.LinkedFrom, s.idleWithNothingDue)

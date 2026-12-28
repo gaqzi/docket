@@ -111,7 +111,7 @@ func (s Steps) announceOpening(l InProgress, token string) (off bool, err error)
 		if off, err = held.callOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
-		return held.RecordBegun(l.Session, logline.ActionRestartOpening, logline.RestartOpening{Tab: token})
+		return held.RecordBegun(l.Session, logline.ActionRestartOpening, logline.RestartOpening{Token: token})
 	})
 	return off, err
 }
@@ -152,7 +152,7 @@ func (s Steps) replace(ctx context.Context, l InProgress) error {
 	if err := s.RefuseStep(); err != nil {
 		return err
 	}
-	replaced := logline.Replaced{Tab: l.Next}
+	replaced := logline.Replaced{Token: l.Next}
 	if !settled {
 		s.Memory.markTaken(step)
 		closeError, halted, err := s.closeReplaced(ctx, l)

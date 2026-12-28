@@ -53,15 +53,15 @@ type Runs struct {
 	// Marks are all in the current log file.
 	marks map[string]int
 	// linkedFrom and idleSince are what New was handed.
-	linkedFrom func(tab string) string
+	linkedFrom func(token string) string
 	idleSince  func(session string) time.Time
 }
 
 // New returns a scheduler that is off and has started nothing. linkedFrom
-// returns the session that last reported in from the tab, and idleSince since
-// when the session has been idle with nothing on its way to it, zero when it is
-// not.
-func New(linkedFrom func(tab string) string, idleSince func(session string) time.Time) *Runs {
+// returns the session that last reported in from the tab of a token, and
+// idleSince since when the session has been idle with nothing on its way to it,
+// zero when it is not.
+func New(linkedFrom func(token string) string, idleSince func(session string) time.Time) *Runs {
 	return &Runs{marks: map[string]int{}, linkedFrom: linkedFrom, idleSince: idleSince}
 }
 
@@ -170,7 +170,7 @@ func (rs *Runs) Scheduled(bead string) bool {
 // ScheduledFor returns the bead of the run the scheduler holds that the tab of
 // token is of, as its first tab or one of a successor, "" for any other tab.
 func (rs *Runs) ScheduledFor(token string) string {
-	if r := rs.kept.runOfTab(token); r != nil {
+	if r := rs.kept.runOfToken(token); r != nil {
 		return r.Bead
 	}
 	return ""
@@ -242,9 +242,9 @@ func (rs *Runs) UnderWay(session string) bool {
 	return slices.ContainsFunc(rs.kept.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
 }
 
-// runOfTab returns the run one of whose tabs has the token, nil when there is
+// runOfToken returns the run one of whose tabs has the token, nil when there is
 // none.
-func (s *kept) runOfTab(token string) *run {
+func (s *kept) runOfToken(token string) *run {
 	for i, r := range s.Runs {
 		if slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == token }) {
 			return &s.Runs[i]
@@ -302,7 +302,7 @@ func (s *kept) planLinked(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	r := s.runOfTab(d.Tab)
+	r := s.runOfToken(d.Tab)
 	if r == nil || slices.Contains(r.Sessions, l.Session) {
 		return nil, nil
 	}
@@ -317,7 +317,7 @@ func (s *kept) planSuccessor(l log.Line) (func(), error) {
 		return nil, err
 	}
 	i := slices.IndexFunc(s.Runs, func(r run) bool { return slices.Contains(r.Sessions, l.Session) })
-	if i < 0 || s.runOfTab(d.Token) != nil {
+	if i < 0 || s.runOfToken(d.Token) != nil {
 		return nil, nil
 	}
 	return func() {

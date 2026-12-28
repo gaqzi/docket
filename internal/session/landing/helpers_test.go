@@ -41,7 +41,7 @@ func newStateAsking(outstandingNames func(session string) string) *state {
 // for a session, which Due asks.
 func newStateWaiting(outstandingNames func(session string) string, promptWaits func(session string) bool) *state {
 	var landings *landing.Landings
-	sessions := session.New(func() []string { return landings.Tabs() }, nil)
+	sessions := session.New(func() []string { return landings.Tokens() }, nil)
 	landings = landing.New(sessions, outstandingNames, nil, promptWaits)
 	file := &projection.File{Name: "sessions", Format: 4}
 	fillIn := func(l log.Line) (log.Line, error) {

@@ -68,7 +68,7 @@ func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
 	}
-	return ls.sessions.Tabs[sess.Tab].Started.Window, nil
+	return ls.sessions.Tabs[sess.Token].Started.Window, nil
 }
 
 // MayClose returns the window docket opened for the session, to close it. It
@@ -79,7 +79,7 @@ func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 func (ls *Landings) MayClose(id string) (string, error) {
 	sess, land := ls.sessions.Find(id), ls.landingOf(id).Land
 	switch {
-	case sess == nil || sess.Tab == "":
+	case sess == nil || sess.Token == "":
 		return "", log.Refuse(log.Conflict, "%s was not opened by docket", id)
 	case land.Closed:
 		return "", log.Refuse(log.Conflict, "%s is already closed", id)
@@ -89,7 +89,7 @@ func (ls *Landings) MayClose(id string) (string, error) {
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, names)
 	}
-	return ls.sessions.Tabs[sess.Tab].Started.Window, nil
+	return ls.sessions.Tabs[sess.Token].Started.Window, nil
 }
 
 // Open returns, in board order, each land docket typed and still has
@@ -101,7 +101,7 @@ func (ls *Landings) Open() []InProgress {
 		if !d.inProgress() {
 			continue
 		}
-		open = append(open, InProgress{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: ls.sessions.Tabs[sess.Tab].Started,
+		open = append(open, InProgress{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: ls.sessions.Tabs[sess.Token].Started,
 			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
 	}
 	return open

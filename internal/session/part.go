@@ -77,7 +77,7 @@ func (s *Sessions) ownChangedAfter(sess *Session, prompts *Prompts, seq int) boo
 // heldPart is the part of a session on the board and not removed.
 func (s *Sessions) heldPart(sess *Session, prompts *Prompts, openThread func(session string) bool, hidden func(session string, ended bool) bool) Part {
 	p := Part{Held: sess, Session: sess.ID, Project: sess.Project, FirstPrompt: sess.FirstPrompt,
-		Ended:      sess.Ended && sess.ReplacedTab == "",
+		Ended:      sess.Ended && sess.ReplacedToken == "",
 		Waiting:    s.Waiting(sess.ID),
 		ReplacedBy: s.ReplacedBy(sess),
 		IdleSince:  s.IdleSince(sess, openThread, hidden)}

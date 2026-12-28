@@ -88,6 +88,7 @@ all =
             (List.map refusesPlace
                 [ { name = "a module right in web/src", moduleName = "Odd" }
                 , { name = "a module in a folder no subject lists", moduleName = "Odd.Thing" }
+                , { name = "a module in a folder named Main", moduleName = "Main.Foo" }
                 ]
             )
         , describe "without an areas file it can read, a module is refused and its imports are not checked"

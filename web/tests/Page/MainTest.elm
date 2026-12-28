@@ -21,7 +21,7 @@ import Threads.ThreadsFixtures exposing (keycapOf, session, sessionIn, unit, vie
 suite : Test
 suite =
     describe "Main"
-        [ test "the style-guide view draws the guide, only the report buttons of its Bar and Reporter samples, and its board sample and the lanes sample's two boards hold the project headings" <|
+        [ test "the style-guide view draws the guide, only the report buttons of its Bar and Reporter samples, and its board sample and the lanes sample's two boards hold their project headings" <|
             \_ ->
                 Main.init { flags | view = "style-guide" }
                     |> Tuple.first
@@ -29,11 +29,22 @@ suite =
                     |> Expect.all
                         [ Query.has [ class "guide" ]
                         , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 2)
-                        , Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 3)
-                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "board") ]
-                            >> Query.index 0
-                            >> Query.find [ tag "h2" ]
-                            >> Query.has [ exactText "docket" ]
+                        , Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "default") ]
+                            >> Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "board") ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 1)
+                                , Query.index 0 >> Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
+                                , Query.index 0 >> Query.find [ tag "h2" ] >> Query.has [ exactText "docket" ]
+                                ]
+                        , Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "two projects") ]
+                            >> Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "board") ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.index 0 >> Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
+                                , Query.index 0 >> Query.find [ tag "h2" ] >> Query.has [ exactText "docket" ]
+                                , Query.index 1 >> Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
+                                , Query.index 1 >> Query.find [ tag "h2" ] >> Query.has [ exactText "shop" ]
+                                ]
                         ]
         , test "the board screen's document title is the title made from its board" <|
             \_ ->

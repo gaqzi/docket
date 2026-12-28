@@ -51,6 +51,9 @@ suite =
                                 , "with answers"
                                 , "nothing answered"
                                 , "default"
+                                , "removed"
+                                , "removed, not sent yet"
+                                , "remove refused"
                                 , "two projects"
                                 , "masthead"
                                 , "bar"
@@ -1009,6 +1012,39 @@ suite =
                 , ( "waiting, open", Query.find [ dataPart "waiting" ] >> Query.find [ tag "details" ] )
                 ]
             )
+        , test "the Board section holds its four samples, and the Lanes section follows it" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 8 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 4)
+                        , Query.index 9 >> Query.has [ tag "h3", exactText "Lanes" ]
+                        ]
+        , describe "a remove sample is a project with its removed line in the place of a stack"
+            (List.map
+                (\( caption, lines ) ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ dataPiece "board" ]
+                                |> Expect.all
+                                    [ Query.find [ dataPart "project" ] >> Query.has [ exactText "docket" ]
+                                    , Query.hasNot [ dataPiece "stack" ]
+                                    , Query.find [ class "board-stacks" ]
+                                        >> Query.children []
+                                        >> Expect.all
+                                            [ Query.count (Expect.equal 1)
+                                            , Query.index 0 >> Query.has [ dataPart "removed" ]
+                                            ]
+                                    , Query.find [ dataPart "removed" ] >> Query.children [] >> linesRead lines
+                                    ]
+                )
+                [ ( "removed", [ "Removed session-a" ] )
+                , ( "removed, not sent yet", [ "Removed session-a", "Not sent yet" ] )
+                , ( "remove refused", [ "Removed session-a", "Not sent: docket is stopping" ] )
+                ]
+            )
         ]
 
 
@@ -1099,6 +1135,14 @@ firstOption =
 quoteButton : Query.Single msg -> Query.Single msg
 quoteButton =
     Query.find [ class "follows-press" ]
+
+
+linesRead : List String -> Query.Multiple msg -> Expect.Expectation
+linesRead lines =
+    Expect.all
+        (Query.count (Expect.equal (List.length lines))
+            :: List.indexedMap (\index line -> Query.index index >> Query.has [ exactText line ]) lines
+        )
 
 
 sample : Int -> String -> Query.Multiple () -> Expect.Expectation

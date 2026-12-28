@@ -48,13 +48,16 @@ view noop =
             , captioned "nothing answered" (StackView.send { answered = 0, sending = Nothing, refused = Nothing, onSend = noop })
             ]
         , h3 [] [ text "Board" ]
-        , div [ class "samples-wide" ]
+        , div [ class "samples samples-wide" ]
             [ captioned "default"
                 (StackView.board
                     { project = "docket"
                     , stacks = [ ( "a", sampleStack noop Inactive Nothing ), ( "b", sampleStack noop Active Nothing ) ]
                     }
                 )
+            , captioned "removed" (removedBoard { unsent = False, refused = Nothing })
+            , captioned "removed, not sent yet" (removedBoard { unsent = True, refused = Nothing })
+            , captioned "remove refused" (removedBoard { unsent = False, refused = Just "docket is stopping" })
             ]
         , h3 [] [ text "Lanes" ]
         , div [ class "samples-wide" ]
@@ -217,6 +220,16 @@ stackSamples noop =
     , captioned "briefing open" (briefed True)
     , captioned "waiting, open" (StackView.stack { base | waiting = Just sampleLongWaiting, waitingOpen = True })
     ]
+
+
+{-| A project whose only session was removed, its line in the place of the stack.
+-}
+removedBoard : { unsent : Bool, refused : Maybe String } -> Html msg
+removedBoard { unsent, refused } =
+    StackView.board
+        { project = "docket"
+        , stacks = [ ( "a", Removing.removedLine { name = "session-a", unsent = unsent, refused = refused } ) ]
+        }
 
 
 sampleCard : Snapshot.Card

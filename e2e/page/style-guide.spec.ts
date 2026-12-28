@@ -143,6 +143,12 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     expect(column[1]!.y, "the second stack should be below the first").toBeGreaterThanOrEqual(
       column[0]!.y + column[0]!.height,
     );
+    const caption = await figure(page, "default").locator("figcaption").boundingBox();
+    const next = await figure(page, "removed").boundingBox();
+    expect(
+      next!.y - (caption!.y + caption!.height),
+      "the removed Board sample should start a row gap under the default sample's caption",
+    ).toBeGreaterThanOrEqual(24);
   });
 
   await piece(page, "the report button", async ({ cardGround, rule, ink }) => {

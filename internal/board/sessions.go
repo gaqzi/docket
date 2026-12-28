@@ -639,3 +639,26 @@ func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 		delete(s.EndedAt, id)
 	}, nil
 }
+
+// newFolders returns the line that keeps each folder of found that the sessions do
+// not hold yet.
+func (s *sessions) newFolders(found []string) []log.Entry {
+	var lines []log.Entry
+	known := slices.Clone(s.Folders)
+	for _, dir := range found {
+		if !slices.Contains(known, dir) {
+			known = append(known, dir)
+			lines = append(lines, log.Entry{Action: logline.ActionProjectKnown, Data: logline.ProjectKnown{Dir: dir}})
+		}
+	}
+	return lines
+}
+
+// planProjectKnown takes a project.known line.
+func (s *sessions) planProjectKnown(l log.Line) (func(), error) {
+	var d logline.ProjectKnown
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.addFolder(d.Dir) }, nil
+}

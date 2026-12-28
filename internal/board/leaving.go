@@ -1,11 +1,9 @@
 package board
 
 import (
-	"slices"
 	"time"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 )
 
 // Outside is what Leaving needs to know that the log does not hold. No func of
@@ -47,21 +45,5 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	}
 	lines = append(lines, s.scheduler.longOver(o.Now, onPage)...)
 	lines = append(lines, s.units.leaving(o.Found)...)
-	known := slices.Clone(s.Folders)
-	for _, dir := range o.Projects {
-		if !slices.Contains(known, dir) {
-			known = append(known, dir)
-			lines = append(lines, log.Entry{Action: logline.ActionProjectKnown, Data: logline.ProjectKnown{Dir: dir}})
-		}
-	}
-	return lines
-}
-
-// planProjectKnown takes a project.known line.
-func (s *sessions) planProjectKnown(l log.Line) (func(), error) {
-	var d logline.ProjectKnown
-	if err := logline.Read(l, &d); err != nil {
-		return nil, err
-	}
-	return func() { s.addFolder(d.Dir) }, nil
+	return append(lines, s.newFolders(o.Projects)...)
 }

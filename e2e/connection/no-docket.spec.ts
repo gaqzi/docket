@@ -88,6 +88,22 @@ declare function storeConnection(write: { load: Load; start: { was: string; tidi
 // its load's first run of failed checks, when the event is dispatched.
 type Before = "idle" | "just updated";
 
+// Returns as one more failed check is in the record: a poll under way as the
+// page hides would fail after it and begin a run of its own.
+const nextFailedCheck = (page: Page) =>
+  page.evaluate(async () => {
+    const lastFailedAt = () => {
+      const kept = JSON.parse(localStorage.getItem("docket.connection")!) as Load[];
+      return kept.at(-1)!.entries.findLast((entry) => entry.failed)!.failed!.last;
+    };
+    const was = lastFailedAt();
+    const giveUp = Date.now() + 10_000;
+    while (lastFailedAt() === was) {
+      if (Date.now() > giveUp) throw new Error("no further failed check came into the connection record in 10 s");
+      await new Promise((done) => setTimeout(done, 10));
+    }
+  });
+
 // Hides the page, with the record given put in storage first, if one is. Another
 // tab's load is written as the event ends. Returns the record as the event left
 // it and as it stands once the writes the page had queued by then have run, and
@@ -336,6 +352,7 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
         .poll(() => newestTests(page), { message: "the test of the run", timeout: 20_000 })
         .toEqual({ made: 1, offline: 1, worker: 0, other: 1, otherFirst: expect.any(Number) });
 
+      await nextFailedCheck(page);
       const hidden = await hide(page, "just updated");
 
       const failed = { failed: expect.anything() };

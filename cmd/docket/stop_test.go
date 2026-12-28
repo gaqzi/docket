@@ -109,8 +109,8 @@ func startGroupDocketOn(t *testing.T, log, hangup, script string, flags ...strin
 }
 
 // startGroupDocketWithEnv is startGroupDocketOn with env, each NAME=value,
-// added to the binary's environment. -sessions and -workspace are temp folders,
-// never the owner's; a -workspace in flags wins.
+// added to the binary's environment. -sessions is d.sessions, and -workspace and
+// -rex are those of testsetup.DocketArgs; a -workspace or -rex in flags wins.
 func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script string, flags ...string) *groupDocket {
 	t.Helper()
 	bin := t.TempDir()
@@ -123,7 +123,7 @@ func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script str
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
 	// env execs the binary, which keeps the process id and the group.
-	args := []string{hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions, "-workspace", t.TempDir()}
+	args := append([]string{hangup, docketBinary}, testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions)...)
 	d.cmd = exec.CommandContext(ctx, "env", append(args, flags...)...)
 	d.cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	d.cmd.Env = append(d.cmd.Env, env...)
@@ -600,11 +600,8 @@ type pageRex struct {
 
 func newPageRex(t *testing.T) pageRex {
 	t.Helper()
-	dir, workspace := t.TempDir(), t.TempDir()
-	script, err := filepath.Abs("../../internal/server/testdata/rex")
-	require.NoError(t, err, "expected the path of the stand-in rex")
-	rex := filepath.Join(dir, "rex")
-	require.NoError(t, os.Symlink(script, rex), "expected to link the stand-in rex")
+	dir, rex := standInRex(t)
+	workspace := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(workspace, "shop"), 0o755), "expected to make the project")
 	return pageRex{dir: dir, flags: []string{"-rex", rex, "-workspace", workspace}}
 }

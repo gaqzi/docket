@@ -85,11 +85,11 @@ func startNamedOn(t *testing.T, log string, interfaces func() ([]listen.Interfac
 }
 
 // startThrough is startNamedOn with docket opening its listeners with open.
-// It gives -sessions and -workspace temp folders, never the owner's; args win.
+// Its arguments are testsetup.DocketArgs of args, then -log.
 func startThrough(t *testing.T, open listenFunc, log string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
 	stderr := &syncBuffer{}
-	args = append([]string{"-sessions", t.TempDir(), "-workspace", t.TempDir()}, args...)
+	args = testsetup.DocketArgs(t, args...)
 	args = append(args, "-log", log)
 	r := launch(t, stderr, func(ctx context.Context) error {
 		return run(ctx, args, interfaces, lookup, open, stderr)
@@ -648,8 +648,7 @@ func (w *failingStderr) Write(p []byte) (int, error) {
 func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) {
 	t.Parallel()
 	stderr := &failingStderr{}
-	args := []string{"-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl"),
-		"-sessions", t.TempDir(), "-workspace", t.TempDir()}
+	args := testsetup.DocketArgs(t, "-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl"))
 	r := launch(t, &stderr.written, func(ctx context.Context) error {
 		return run(ctx, args, loopbackOnly, noNames, net.Listen, stderr)
 	})
@@ -679,10 +678,10 @@ func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) 
 }
 
 // startOnLog starts docket on a free loopback port with logFile as its log.
-// Its -sessions and -workspace are temp folders, never the owner's.
+// flags are added to those of testsetup.DocketArgs.
 func startOnLog(t *testing.T, logFile string, flags ...string) *running {
 	t.Helper()
-	args := append([]string{"-port", "0", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir()}, flags...)
+	args := testsetup.DocketArgs(t, append([]string{"-port", "0", "-log", logFile}, flags...)...)
 	stderr := &syncBuffer{}
 	return launch(t, stderr, func(ctx context.Context) error {
 		return run(ctx, args, loopbackOnly, noNames, net.Listen, stderr)
@@ -756,14 +755,7 @@ func TestRun_on_a_line_the_board_refuses_leaves_a_cut_off_last_line_in_place(t *
 func startLanded(t *testing.T) (*running, string) {
 	t.Helper()
 	rexDir, workspace := t.TempDir(), t.TempDir()
-	script, err := filepath.Abs("../../internal/server/testdata/rex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rex := filepath.Join(rexDir, "rex")
-	if err := os.Symlink(script, rex); err != nil {
-		t.Fatal(err)
-	}
+	rex := testsetup.LinkStandInRex(t, rexDir)
 	if err := os.Mkdir(filepath.Join(workspace, "shop"), 0o755); err != nil {
 		t.Fatal(err)
 	}

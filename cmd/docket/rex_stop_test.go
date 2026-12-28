@@ -30,11 +30,7 @@ import (
 func standInRex(t *testing.T) (dir, rex string) {
 	t.Helper()
 	dir = t.TempDir()
-	script, err := filepath.Abs("../../internal/server/testdata/rex")
-	require.NoError(t, err, "expected the path of the stand-in rex")
-	rex = filepath.Join(dir, "rex")
-	require.NoError(t, os.Symlink(script, rex), "expected to link the stand-in rex")
-	return dir, rex
+	return dir, testsetup.LinkStandInRex(t, dir)
 }
 
 // rexRan is how many runs of the command, such as "window new", the stand-in

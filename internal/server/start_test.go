@@ -111,7 +111,7 @@ func startRex(t *testing.T, change ...func(*rexSetup)) *rexEnv {
 	e.workspace = filepath.Join(e.home, "workspace")
 	e.mkdir(filepath.Join(e.workspace, "docket"))
 	e.mkdir(e.rex)
-	linkStandInRex(t, e.rex)
+	testsetup.LinkStandInRex(t, e.rex)
 	e.reports = filepath.Join(root, "reports")
 	e.setup = rexSetup{home: e.home, workspace: e.workspace,
 		rex: server.Rex{Path: filepath.Join(e.rex, "rex"), Limit: 8 * time.Second}}
@@ -120,20 +120,6 @@ func startRex(t *testing.T, change ...func(*rexSetup)) *rexEnv {
 	}
 	e.serve()
 	return e
-}
-
-// linkStandInRex puts the stand-in rex in dir. It is a symlink to a committed
-// script: executing a file the test has just written can fail with "text file
-// busy" while parallel tests fork.
-func linkStandInRex(t *testing.T, dir string) {
-	t.Helper()
-	script, err := filepath.Abs(filepath.Join("testdata", "rex"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(script, filepath.Join(dir, "rex")); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // serve starts a server on the env's log with its setup.

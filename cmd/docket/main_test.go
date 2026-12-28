@@ -13,6 +13,8 @@
 //   - programs_test.go: the 5-second limit on a run of bd and of git
 //   - push_test.go: posted asks reach a device's push service
 //   - readme_test.go: the README's steps to reproduce a report
+//   - rex_default_test.go: the rex docket runs when a test names none, started
+//     in the test's own process
 //   - resolver_test.go: MagicDNS lookups and Tailscale's resolver
 //   - rex_stop_test.go: a stop while rex is in a step, and the start after it
 //   - run_test.go: the addresses, Host names, origins and URL of a run, a
@@ -50,6 +52,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
+
+	"docket/internal/testsetup"
 )
 
 // docketBinary is the path of the docket binary, built once for the whole run.
@@ -209,7 +213,7 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, bin, "-port", "0", "-sessions", t.TempDir(), "-workspace", t.TempDir())
+			cmd := exec.CommandContext(ctx, bin, testsetup.DocketArgs(t, "-port", "0")...)
 			cmd.Env = tt.env
 			startListening(t, cmd)
 
@@ -328,6 +332,13 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 	}
 }
 
+// standInRex links the stand-in rex into a directory of its own.
+func standInRex(t *testing.T) (dir, rex string) {
+	t.Helper()
+	dir = t.TempDir()
+	return dir, testsetup.LinkStandInRex(t, dir)
+}
+
 // startDocket starts the binary on a port the system picks with the log at
 // logFile and returns its base URL once GET /api/board is served.
 func startDocket(t *testing.T, logFile string) string {
@@ -336,13 +347,13 @@ func startDocket(t *testing.T, logFile string) string {
 }
 
 // startDocketWithEnv is startDocket with env as the binary's whole environment;
-// nil inherits the test's. Its -sessions and -workspace are temp folders, never
-// the owner's.
+// nil inherits the test's. Its -sessions, -workspace and -rex are those of
+// testsetup.DocketArgs.
 func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir())
+	cmd := exec.CommandContext(ctx, docketBinary, testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-log", logFile)...)
 	cmd.Env = env
 	base := startListening(t, cmd)
 	served := func() bool {

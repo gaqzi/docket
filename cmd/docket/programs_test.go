@@ -133,8 +133,9 @@ func TestDocket_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
 	t.Cleanup(requests.Wait)
 	stderr := &syncBuffer{}
 	logFile := filepath.Join(t.TempDir(), "log.jsonl")
+	args := testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-sessions", sessions, "-workspace", workspace, "-log", logFile)
 	r := launch(t, stderr, func(ctx context.Context) error {
-		cmd := exec.CommandContext(ctx, os.Getenv("DOCKET_TEST_BINARY"), "-listen", "127.0.0.1", "-port", "0", "-sessions", sessions, "-workspace", workspace, "-log", logFile)
+		cmd := exec.CommandContext(ctx, os.Getenv("DOCKET_TEST_BINARY"), args...)
 		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		cmd.Stderr = stderr
 		// As a Ctrl-C, so docket ends what it runs before it exits.

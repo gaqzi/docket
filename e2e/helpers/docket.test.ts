@@ -14,12 +14,14 @@
 // that started it is gone, is tested against stand-ins too: a separate Node
 // process calls startServer and is killed, and the test's own starts are
 // watched through child_process.spawn.
+// Which rex docket is given, the stand-in unless the caller names one, is read
+// from the arguments of a stand-in docket.
 
 import { after, before, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import childProcess, { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer, type AddressInfo, type Server as Listener } from "node:net";
@@ -489,4 +491,42 @@ test("two servers started at once get different addresses and both answer", asyn
     if (binary === undefined) delete process.env.DOCKET_BINARY;
     else process.env.DOCKET_BINARY = binary;
   }
+});
+
+// Starts a stand-in docket with args and gives body the server and the -rex
+// docket ends up with, the last one in its arguments.
+async function withStartedRex(
+  args: string[],
+  body: (server: Awaited<ReturnType<typeof startServer>>, rex: string | undefined) => void,
+) {
+  await withServingStandIn(`printf '%s\\n' "$@" > "$(dirname "$0")/args"`, async (stubDir) => {
+    const server = await startServer(args);
+    try {
+      const given = readFileSync(join(stubDir, "args"), "utf8").split("\n");
+      const at = given.lastIndexOf("-rex");
+      body(server, at < 0 ? undefined : given[at + 1]);
+    } finally {
+      server.stop();
+    }
+  });
+}
+
+test("a start that names no rex gives docket the stand-in rex, in the server's own directory", async () => {
+  await withStartedRex([], (server, rex) => {
+    const linksTo = rex !== undefined && existsSync(rex) ? readlinkSync(rex) : undefined;
+
+    assert.deepEqual(
+      { rex, linksTo },
+      {
+        rex: join(server.dir, "rex"),
+        linksTo: resolve(import.meta.dirname, "..", "..", "internal", "server", "testdata", "rex"),
+      },
+    );
+  });
+});
+
+test("a start that names its own rex leaves docket with that one", async () => {
+  await withStartedRex(["-rex", "/own/rex"], (_, rex) => {
+    assert.equal(rex, "/own/rex");
+  });
 });

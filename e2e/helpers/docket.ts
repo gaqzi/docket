@@ -16,6 +16,7 @@ import type { Server as Listener, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { rexStandIn } from "./rex.ts";
 
 export type Server = {
   url: string;
@@ -74,7 +75,8 @@ function watch(child: ChildProcess): ChildProcess | undefined {
 
 // The server ends with the process that started it.
 // Each server gets its own empty sessions and workspace directories (-sessions,
-// -workspace), so the real ~/.claude/sessions and ~/workspace never leak in; args
+// -workspace), so the real ~/.claude/sessions and ~/workspace never leak in, and
+// the stand-in rex, at <dir>/rex (-rex), so none reaches the real rex; args
 // may override them.
 // args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints; binary is another docket build than global-setup's.
 export async function startServer(
@@ -95,6 +97,7 @@ export async function startServer(
   mkdirSync(workspace);
   const listenArgs = args.includes("-listen") ? [] : ["-listen", "127.0.0.1"];
   const portArgs = args.includes("-port") ? [] : ["-port", "0"];
+  const rexArgs = args.includes("-rex") ? [] : ["-rex", rexStandIn(dir)];
   const child: ChildProcess = spawn(
     binary,
     [
@@ -103,6 +106,7 @@ export async function startServer(
       "-workspace",
       workspace,
       ...listenArgs,
+      ...rexArgs,
       ...args,
       ...portArgs,
       "-log",

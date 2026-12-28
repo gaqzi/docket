@@ -1,7 +1,8 @@
 #!/bin/sh
-# The stand-in rex of the server tests that use startRex, of
-# cmd/docket/run_test.go and of the e2e specs. Tests run it through a symlink in a
-# directory of their own, which is where it reads and writes.
+# The stand-in rex of the server tests that use startRex, of the docket that
+# cmd/docket's tests and the e2e helpers start, and of the e2e specs. Tests run
+# it through a symlink in a directory of their own, which is where it reads and
+# writes.
 d="${0%/*}"
 { printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"
 if [ -f "$d/hang" ]; then echo $$ >> "$d/pids"; exec sleep 30; fi

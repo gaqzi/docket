@@ -15,17 +15,14 @@ import (
 	"docket/internal/session"
 )
 
-// nudgeText is what docket types into the tab of an idle run.
-const nudgeText = "continue"
-
 // errNotDue is why docket goes no further with a nudge that is no longer to be
 // made.
 var errNotDue = errors.New("the nudge is no longer due")
 
 // liveUnit is what the last scan found of the unit of a run. The caller holds
 // s.mu.
-func (s *server) liveUnit(project, epic string) board.LiveUnit {
-	var live board.LiveUnit
+func (s *server) liveUnit(project, epic string) scheduler.LiveUnit {
+	var live scheduler.LiveUnit
 	for _, u := range s.units {
 		if u.ProjectPath != project || u.Unit != epic {
 			continue
@@ -43,13 +40,7 @@ func (s *server) liveUnit(project, epic string) board.LiveUnit {
 func (s *server) raiseIdleFlags(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	flags := map[string]time.Time{}
-	for _, r := range s.board.IdleRuns(s.liveUnit) {
-		if at, due := r.FlagDue(now); due {
-			flags[r.Epic] = at
-		}
-	}
-	s.idleFlags = flags
+	s.idleFlags = scheduler.Flags(s.board.Scheduler.Stuck(s.liveUnit), now)
 }
 
 // shownRuns is the runs as the board shows them, each with its raised flag while
@@ -59,23 +50,11 @@ func (s *server) shownRuns() []scheduler.Run {
 	if len(s.idleFlags) == 0 {
 		return runs
 	}
-	for _, idle := range s.board.IdleRuns(s.liveUnit) {
-		raised, flagged := s.idleFlags[idle.Epic]
-		// Whether the flag is due was settled when it was raised; only its
-		// instant tells whether it is still of this idle run.
-		at, _ := idle.FlagDue(raised)
-		if !flagged || !at.Equal(raised) {
-			continue
-		}
-		if i := slices.IndexFunc(runs, func(r scheduler.Run) bool { return r.Epic == idle.Epic }); i >= 0 {
-			runs[i].Flag = &scheduler.RunFlag{Kind: "idle after nudge", At: raised}
-		}
-	}
-	return runs
+	return scheduler.Shown(runs, s.idleFlags, s.board.Scheduler.Stuck(s.liveUnit))
 }
 
-// nudgeIdleRuns nudges each run due for it at now.
-func (s *server) nudgeIdleRuns(ctx context.Context, now time.Time) {
+// nudgeStuckRuns nudges each run due for it at now.
+func (s *server) nudgeStuckRuns(ctx context.Context, now time.Time) {
 	for _, r := range s.dueNudges(now) {
 		// A nudge that could not be logged was typed all the same.
 		if !s.unloggedNudges[r.Token] {
@@ -84,16 +63,16 @@ func (s *server) nudgeIdleRuns(ctx context.Context, now time.Time) {
 	}
 }
 
-// dueNudges returns the idle runs due for their nudge at now. It takes mu.
-func (s *server) dueNudges(now time.Time) []board.IdleRun {
+// dueNudges returns the stuck runs due for their nudge at now. It takes mu.
+func (s *server) dueNudges(now time.Time) []scheduler.StuckRun {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.DeleteFunc(s.board.IdleRuns(s.liveUnit), func(r board.IdleRun) bool { return !r.NudgeDue(now) })
+	return slices.DeleteFunc(s.board.Scheduler.Stuck(s.liveUnit), func(r scheduler.StuckRun) bool { return !r.NudgeDue(now) })
 }
 
 // nudge types the nudge of the run and logs what came of it. A failure to type
 // is written to stderr, and the next pass tries again.
-func (s *server) nudge(ctx context.Context, now time.Time, r board.IdleRun) {
+func (s *server) nudge(ctx context.Context, now time.Time, r scheduler.StuckRun) {
 	ctx, cancel := s.rex.Limited(ctx, "a nudge")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
@@ -115,7 +94,7 @@ func (s *server) nudge(ctx context.Context, now time.Time, r board.IdleRun) {
 
 // enterNudge presses Enter in the block the nudge of the run was pasted into,
 // unless the nudge is no longer to be made.
-func (s *server) enterNudge(ctx context.Context, now time.Time, r board.IdleRun, block string) error {
+func (s *server) enterNudge(ctx context.Context, now time.Time, r scheduler.StuckRun, block string) error {
 	if err := s.nudgeStillDue(now, r); err != nil {
 		return err
 	}
@@ -125,7 +104,7 @@ func (s *server) enterNudge(ctx context.Context, now time.Time, r board.IdleRun,
 // typeNudge types the nudge into the tab of the run, unless it is no longer to
 // be made before it is pasted, or is held back before Enter. A text it pasted and
 // did not submit, held back or with Enter refused by rex, is logged.
-func (s *server) typeNudge(ctx context.Context, now time.Time, r board.IdleRun) error {
+func (s *server) typeNudge(ctx context.Context, now time.Time, r scheduler.StuckRun) error {
 	block, err := s.rex.FocusedBlock(ctx, r.Window)
 	if err != nil {
 		return err
@@ -134,7 +113,7 @@ func (s *server) typeNudge(ctx context.Context, now time.Time, r board.IdleRun) 
 		return err
 	}
 	// Once pasted, the text itself can be why the run is no longer idle.
-	pasted, err := s.typeUnlessHeld(ctx, block, nudgeText, func() error { return s.holdNudge(r) })
+	pasted, err := s.typeUnlessHeld(ctx, block, scheduler.NudgeText, func() error { return s.holdNudge(r) })
 	if pasted && err != nil {
 		s.recordPastedNudge(r, block)
 	}
@@ -143,7 +122,7 @@ func (s *server) typeNudge(ctx context.Context, now time.Time, r board.IdleRun) 
 
 // holdNudge is session.ErrWaiting when the run's session waits on the owner or has
 // docket turned off, and errNotDue when it is landing or has ended. It takes mu.
-func (s *server) holdNudge(r board.IdleRun) error {
+func (s *server) holdNudge(r scheduler.StuckRun) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.board.Session.OffLimits(r.Session); err != nil {
@@ -158,14 +137,14 @@ func (s *server) holdNudge(r board.IdleRun) error {
 
 // nudgeStillDue is holdNudge, and errNotDue too when the run is no longer due for its
 // nudge at now. It takes mu.
-func (s *server) nudgeStillDue(now time.Time, r board.IdleRun) error {
+func (s *server) nudgeStillDue(now time.Time, r scheduler.StuckRun) error {
 	if err := s.holdNudge(r); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	due := func(idle board.IdleRun) bool { return idle.Token == r.Token && idle.NudgeDue(now) }
-	if !slices.ContainsFunc(s.board.IdleRuns(s.liveUnit), due) {
+	due := func(idle scheduler.StuckRun) bool { return idle.Token == r.Token && idle.NudgeDue(now) }
+	if !slices.ContainsFunc(s.board.Scheduler.Stuck(s.liveUnit), due) {
 		return errNotDue
 	}
 	return nil
@@ -174,10 +153,10 @@ func (s *server) nudgeStillDue(now time.Time, r board.IdleRun) error {
 // recordPastedNudge logs that the nudge of the run sits in the block,
 // pasted and not submitted, and remembers the block in case the line cannot be
 // written.
-func (s *server) recordPastedNudge(r board.IdleRun, block string) {
+func (s *server) recordPastedNudge(r scheduler.StuckRun, block string) {
 	s.heldNudges[r.Token] = block
 	err := s.recordSessionStep(scheduler.Session, logline.ActionSchedulerPasted,
-		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: nudgeText})
+		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: scheduler.NudgeText})
 	if err != nil {
 		errout.Printf(s.stderr, "scheduler cannot log the text pasted into block %s for %s: %v\n",
 			errout.OneLine(block), errout.OneLine(r.Epic), err)
@@ -186,7 +165,7 @@ func (s *server) recordPastedNudge(r board.IdleRun, block string) {
 
 // recordNudge logs that the run was nudged. A run whose line cannot be written
 // is not typed into again.
-func (s *server) recordNudge(r board.IdleRun) {
+func (s *server) recordNudge(r scheduler.StuckRun) {
 	delete(s.heldNudges, r.Token)
 	err := s.recordSessionStep(scheduler.Session, logline.ActionSchedulerNudged,
 		logline.SchedulerNudged{Epic: r.Epic, Token: r.Token})

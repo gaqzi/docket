@@ -1,5 +1,4 @@
-// Which runs are idle-stuck, when each is nudged and flagged, and what the
-// board says of every run.
+// Which runs are idle-stuck, and what the board says of every run.
 
 package board_test
 
@@ -10,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/backlog/scheduler"
 	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -43,17 +43,17 @@ func unitStatus(standing, state string) log.Line {
 	return line(0, "docket", logline.ActionStatus, `{"unit":"dk-2","project":"/work/shop","standing":"`+standing+`","state":"`+state+`"}`)
 }
 
-// idleRuns is IdleRuns where the live scan says live of the unit of dk-2, with
-// its times in UTC and nil when there is none.
-func idleRuns(t *testing.T, s *board.State, live board.LiveUnit) []board.IdleRun {
+// idleRuns is Scheduler.Stuck where the live scan says live of the unit of
+// dk-2, with its times in UTC and nil when there is none.
+func idleRuns(t *testing.T, s *board.State, live scheduler.LiveUnit) []scheduler.StuckRun {
 	t.Helper()
-	runs := s.IdleRuns(func(project, epic string) board.LiveUnit {
+	runs := s.Scheduler.Stuck(func(project, epic string) scheduler.LiveUnit {
 		if project != "/work/shop" || epic != "dk-2" {
 			t.Errorf("expected the unit of dk-2 in /work/shop looked up, got %s in %s", epic, project)
 		}
 		return live
 	})
-	var got []board.IdleRun
+	var got []scheduler.StuckRun
 	for _, r := range runs {
 		r.Since = r.Since.UTC()
 		if !r.Nudged.IsZero() {
@@ -65,8 +65,8 @@ func idleRuns(t *testing.T, s *board.State, live board.LiveUnit) []board.IdleRun
 }
 
 // stuck is the run of dk-2 in its first tab, idle since the minute.
-func stuck(since int) board.IdleRun {
-	return board.IdleRun{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(since)}
+func stuck(since int) scheduler.StuckRun {
+	return scheduler.StuckRun{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(since)}
 }
 
 func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_nothing_on_the_docket(t *testing.T) {
@@ -77,9 +77,11 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		aTime   = "2026-12-25T15:00:00Z"
 		another = "dk-9"
 	)
-	stuckSince := func(since int) []board.IdleRun { return []board.IdleRun{stuck(since)} }
-	noUnit := board.LiveUnit{}
-	unit := func(waitingOn string) board.LiveUnit { return board.LiveUnit{Found: true, WaitingOn: waitingOn} }
+	stuckSince := func(since int) []scheduler.StuckRun { return []scheduler.StuckRun{stuck(since)} }
+	noUnit := scheduler.LiveUnit{}
+	unit := func(waitingOn string) scheduler.LiveUnit {
+		return scheduler.LiveUnit{Found: true, WaitingOn: waitingOn}
+	}
 	card := asked(0, "s9", "c1")
 	withdrawnCard := withdrawn(0, "s9", `["c1"]`)
 	send := []log.Line{card, answered(0, "c1", "8080"), sentWith(0, "s9", "b1", "c1", "8080", "a")}
@@ -89,8 +91,8 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 	tests := []struct {
 		name  string
 		lines []log.Line
-		live  board.LiveUnit
-		want  []board.IdleRun
+		live  scheduler.LiveUnit
+		want  []scheduler.StuckRun
 	}{
 		{"no unit", linkedRun(idles("s9")), noUnit, stuckSince(4)},
 		{"only a record from before the run", linkedRun(idles("s9")), unit(none), nil},
@@ -119,12 +121,12 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		{"a message not picked up", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on")), noUnit, nil},
 		{"a message picked up, nothing said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1")), noUnit, nil},
 		{"the successor of its session", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s15")), noUnit,
-			[]board.IdleRun{{Epic: "dk-2", Session: "s15", Token: "dk-31", Window: "window:w1", Since: minute(6)}}},
+			[]scheduler.StuckRun{{Epic: "dk-2", Session: "s15", Token: "dk-31", Window: "window:w1", Since: minute(6)}}},
 		{"the replaced session idle, its successor yet to say anything", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s9")), noUnit, nil},
 		{"a paste with its Enter held back", linkedRun(idles("s9"), pasted(0, "dk-2")), noUnit,
-			[]board.IdleRun{{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Block: "block:b1"}}},
+			[]scheduler.StuckRun{{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Block: "block:b1"}}},
 		{"nudged", linkedRun(idles("s9"), line(0, "scheduler", logline.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`)), noUnit,
-			[]board.IdleRun{{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Nudged: minute(5)}}},
+			[]scheduler.StuckRun{{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Nudged: minute(5)}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,66 +135,6 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 			got := idleRuns(t, s, tt.live)
 
 			require.Equal(t, tt.want, got, "expected these runs idle-stuck")
-		})
-	}
-}
-
-func TestIdleRun_NudgeDue_waits_20_minutes_from_the_idle_state_and_nudges_once(t *testing.T) {
-	t.Parallel()
-	since := time.Date(2020, 1, 1, 10, 0, 0, 0, time.UTC)
-	tests := []struct {
-		name   string
-		nudged time.Time
-		now    time.Time
-		want   bool
-	}{
-		{"idle for 19 min 59 s", time.Time{}, time.Date(2020, 1, 1, 10, 19, 59, 0, time.UTC), false},
-		{"idle for 20 min", time.Time{}, time.Date(2020, 1, 1, 10, 20, 0, 0, time.UTC), true},
-		{"nudged before", since, time.Date(2020, 1, 1, 11, 0, 0, 0, time.UTC), false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			run := board.IdleRun{Since: since, Nudged: tt.nudged}
-
-			got := run.NudgeDue(tt.now)
-
-			require.Equal(t, tt.want, got, "expected NudgeDue at %v", tt.now)
-		})
-	}
-}
-
-// flagAt is when FlagDue says the flag stands from, zero when it is not due.
-func flagAt(run board.IdleRun, now time.Time) time.Time {
-	at, due := run.FlagDue(now)
-	if !due {
-		return time.Time{}
-	}
-	return at
-}
-
-func TestIdleRun_FlagDue_waits_20_minutes_from_the_later_of_the_nudge_and_the_idle_state(t *testing.T) {
-	t.Parallel()
-	ten := time.Date(2020, 1, 1, 10, 0, 0, 0, time.UTC)
-	past := time.Date(2020, 1, 1, 10, 5, 0, 0, time.UTC)
-	tests := []struct {
-		name          string
-		since, nudged time.Time
-		now, want     time.Time
-	}{
-		{"never nudged", ten, time.Time{}, time.Date(2020, 1, 1, 11, 0, 0, 0, time.UTC), time.Time{}},
-		{"19 min 59 s after the nudge", ten.Add(-time.Hour), ten, time.Date(2020, 1, 1, 10, 19, 59, 0, time.UTC), time.Time{}},
-		{"20 min after the nudge", ten.Add(-time.Hour), ten, time.Date(2020, 1, 1, 10, 20, 0, 0, time.UTC), ten},
-		{"19 min 59 s after going idle again", past, ten, time.Date(2020, 1, 1, 10, 24, 59, 0, time.UTC), time.Time{}},
-		{"20 min after going idle again", past, ten, time.Date(2020, 1, 1, 10, 25, 0, 0, time.UTC), past},
-		{"a time to the second, in UTC", ten.Add(-time.Hour), ten.Add(700 * time.Millisecond).In(time.FixedZone("CET", 3600)), time.Date(2020, 1, 1, 10, 21, 0, 0, time.UTC), ten},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			run := board.IdleRun{Since: tt.since, Nudged: tt.nudged}
-
-			got := flagAt(run, tt.now)
-
-			require.Equal(t, tt.want, got, "expected this flag at %v", tt.now)
 		})
 	}
 }

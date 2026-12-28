@@ -93,7 +93,7 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 		}
 		return
 	}
-	s.nudgeIdleRuns(ctx, now)
+	s.nudgeStuckRuns(ctx, now)
 	if !s.schedulerOn() {
 		return
 	}

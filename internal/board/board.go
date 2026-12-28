@@ -106,14 +106,22 @@ type State struct {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New(), Scheduler: scheduler.New()}
+	s := &State{projections: newProjections(), marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
 	// All that a session and its landing may ask each other in a plan.
 	s.Session = session.New(s.tabs, thread.Names)
 	s.onBoard, s.started = s.Session.Knows, s.Session.Started
 	s.Thread = thread.New(s.Session.Knows)
 	s.Prompts = session.NewPrompts(thread.TextOf)
+	s.Scheduler = scheduler.New(s.Session.LinkedFrom, s.idleWithNothingDue)
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
+}
+
+// idleWithNothingDue returns since when the session has been flagged as idle
+// with nothing on its way to it, zero when it is not.
+func (s *State) idleWithNothingDue(id string) time.Time {
+	_, waits := s.Prompts.NextBatch(id)
+	return s.Session.IdleWithNothingDue(id, waits, s.Thread.HasOutstanding, s.hidesIdle)
 }
 
 // Marked returns the line logged for the change id, its data cut down to what

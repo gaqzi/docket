@@ -1,9 +1,6 @@
-package board
+package scheduler
 
 import "time"
-
-// toSecond is the instant in UTC, to the second.
-func toSecond(at time.Time) time.Time { return at.UTC().Truncate(time.Second) }
 
 // IdleWait is how long a run sits idle before it is nudged, and, after its
 // nudge, before it is flagged.
@@ -16,12 +13,12 @@ type LiveUnit struct {
 	WaitingOn string
 }
 
-// IdleRun is a run that sits idle with nothing on the docket and no dispatcher
+// StuckRun is a run that sits idle with nothing on the docket and no dispatcher
 // working. Session, Token and Window are those of its last tab, Since is when
 // the session went idle and Nudged when docket nudged the run, zero before
 // that. Block is the block that holds a pasted and unsubmitted nudge, "" when
 // there is none.
-type IdleRun struct {
+type StuckRun struct {
 	Epic, Session, Token, Window string
 	Since, Nudged                time.Time
 	Block                        string
@@ -29,7 +26,7 @@ type IdleRun struct {
 
 // NudgeDue reports whether the run is to be nudged at now: it has not been, and
 // it has been idle for IdleWait.
-func (r IdleRun) NudgeDue(now time.Time) bool {
+func (r StuckRun) NudgeDue(now time.Time) bool {
 	return r.Nudged.IsZero() && now.Sub(r.Since) >= IdleWait
 }
 
@@ -37,7 +34,7 @@ func (r IdleRun) NudgeDue(now time.Time) bool {
 // later of its nudge and its going idle. That later instant is returned, in UTC
 // and to the second, also while the flag is not yet due. A run not nudged gives
 // the zero time and false.
-func (r IdleRun) FlagDue(now time.Time) (time.Time, bool) {
+func (r StuckRun) FlagDue(now time.Time) (time.Time, bool) {
 	if r.Nudged.IsZero() {
 		return time.Time{}, false
 	}
@@ -49,20 +46,37 @@ func (r IdleRun) FlagDue(now time.Time) (time.Time, bool) {
 	return at, now.Sub(at) >= IdleWait
 }
 
-// IdleRuns returns the runs that are idle-stuck, in the order they started. unit
-// is asked what the live scan says of the unit of a run.
-func (s *State) IdleRuns(unit func(project, epic string) LiveUnit) []IdleRun {
-	var idle []IdleRun
-	for _, r := range s.Scheduler.NotOver() {
-		session := s.Session.LinkedFrom(r.Token)
-		_, waits := s.Prompts.NextBatch(session)
-		since := s.Session.IdleWithNothingDue(session, waits, s.Thread.HasOutstanding, s.hidesIdle)
-		awaits := func(live LiveUnit) bool { return r.AwaitsNobody(live.Found, live.WaitingOn) }
-		if since.IsZero() || !awaits(unit(r.Project, r.Epic)) {
+// Stuck returns the runs that are stuck, in the order they started. unit is
+// asked what the live scan says of the unit of a run.
+func (rs *Runs) Stuck(unit func(project, epic string) LiveUnit) []StuckRun {
+	var stuck []StuckRun
+	for _, r := range rs.kept.Runs {
+		if r.over() {
 			continue
 		}
-		idle = append(idle, IdleRun{Epic: r.Epic, Session: session, Token: r.Token, Window: r.Window,
+		tab := r.lastTab()
+		session := rs.linkedFrom(tab.Token)
+		since := rs.idleSince(session)
+		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Epic)) {
+			continue
+		}
+		stuck = append(stuck, StuckRun{Epic: r.Epic, Session: session, Token: tab.Token, Window: tab.Window,
 			Since: since, Nudged: r.Nudged, Block: r.Block})
 	}
-	return idle
+	return stuck
+}
+
+// awaitsNobody reports whether the unit of the run shows no work under way and
+// nothing that docket or dispatch will take further: it is absent, done with no
+// card posted since, or blocked waiting on the owner.
+func (r run) awaitsNobody(live LiveUnit) bool {
+	switch {
+	case r.Status.State == "failed":
+		return false
+	case r.Status.Standing == "":
+		return !live.Found
+	case r.Status.Standing == "done":
+		return !r.CardSinceDone
+	}
+	return r.Status.Standing == "blocked" && live.WaitingOn == "human"
 }

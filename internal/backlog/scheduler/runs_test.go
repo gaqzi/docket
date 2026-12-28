@@ -44,7 +44,9 @@ func runEnded(seq int, bead, why string) log.Line {
 
 // newSet returns a scheduler and a Set that tells it its lines, and no other.
 func newSet() (*scheduler.Runs, *projection.Set) {
-	rs := scheduler.New()
+	noSession := func(string) string { return "" }
+	notIdle := func(string) time.Time { return time.Time{} }
+	rs := scheduler.New(noSession, notIdle)
 	asLogged := func(l log.Line) (log.Line, error) { return l, nil }
 	return rs, projection.New(asLogged, rs.Marks(), rs.Projection())
 }

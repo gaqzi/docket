@@ -1,6 +1,7 @@
 // Package scheduler keeps the slots filled with ready beads: on or off, the
-// runs, which bead is next, when a run is over and what a run is started with.
-// Opening the tab of a run is not of it.
+// runs, which bead is next, when a run is over or stuck, when it is nudged or
+// flagged, and what is typed or said to its session. Opening the tab of a run is
+// not of it, and neither is telling whether a session is idle.
 package scheduler
 
 import (
@@ -49,11 +50,17 @@ type Runs struct {
 	// it, which changed what is shown of it. No state file holds it: the lines of
 	// Marks are all in the current log file.
 	marks map[string]int
+	// linkedFrom and idleSince are what New was handed.
+	linkedFrom func(tab string) string
+	idleSince  func(session string) time.Time
 }
 
-// New returns a scheduler that is off and has started nothing.
-func New() *Runs {
-	return &Runs{marks: map[string]int{}}
+// New returns a scheduler that is off and has started nothing. linkedFrom
+// returns the session that last reported in from the tab, and idleSince since
+// when the session has been idle with nothing on its way to it, zero when it is
+// not.
+func New(linkedFrom func(tab string) string, idleSince func(session string) time.Time) *Runs {
+	return &Runs{marks: map[string]int{}, linkedFrom: linkedFrom, idleSince: idleSince}
 }
 
 // Projection returns what the Runs take of the log, and their state file.
@@ -193,47 +200,6 @@ func (rs *Runs) List() []Run {
 		runs = append(runs, r.shown())
 	}
 	return runs
-}
-
-// NotOver is a run that has neither landed nor ended, as what tells whether it
-// sits idle needs it. Token and Window are those of its last tab.
-type NotOver struct {
-	Epic, Project, Token, Window, Block string
-	Nudged                              time.Time
-	// AwaitsNobody reports whether the unit of the run shows no work under way
-	// and nothing that docket or dispatch will take further, given whether the
-	// live scan found the unit and what a blocked one waits on.
-	AwaitsNobody func(found bool, waitingOn string) bool
-}
-
-// NotOver returns each run that has neither landed nor ended, in the order they
-// started.
-func (rs *Runs) NotOver() []NotOver {
-	var runs []NotOver
-	for _, r := range rs.kept.Runs {
-		if r.over() {
-			continue
-		}
-		tab := r.lastTab()
-		runs = append(runs, NotOver{Epic: r.Epic, Project: r.Project, Token: tab.Token, Window: tab.Window,
-			Block: r.Block, Nudged: r.Nudged, AwaitsNobody: r.awaitsNobody})
-	}
-	return runs
-}
-
-// awaitsNobody reports whether the unit of the run shows no work under way and
-// nothing that docket or dispatch will take further: it is absent, done with no
-// card posted since, or blocked waiting on the owner.
-func (r run) awaitsNobody(found bool, waitingOn string) bool {
-	switch {
-	case r.Status.State == "failed":
-		return false
-	case r.Status.Standing == "":
-		return !found
-	case r.Status.Standing == "done":
-		return !r.CardSinceDone
-	}
-	return r.Status.Standing == "blocked" && waitingOn == "human"
 }
 
 // shown is the run as the page shows it.

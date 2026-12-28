@@ -17,7 +17,7 @@ import (
 // is answered as done, with the seq of the line that removed it. Its tab is left
 // as it is.
 func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -34,8 +34,8 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Cards []string `json:"cards"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		request.RefuseBody(w, err)
 		return
 	}
 	s.mu.Lock()

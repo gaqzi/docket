@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -495,10 +496,10 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
 	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
-	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
+	mux.HandleFunc("GET /debug/pprof/profile", request.LimitProfile(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
-	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return &Server{handler: guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, colours: s.colours, stopping: &s.stopping, server: s}, nil
+	mux.HandleFunc("GET /debug/pprof/trace", request.LimitProfile(pprof.Trace))
+	return &Server{handler: request.Guard(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, colours: s.colours, stopping: &s.stopping, server: s}, nil
 }
 
 // timeRequests serves each request with next and records its route pattern,
@@ -1003,7 +1004,7 @@ func missingKey(path string, missing []string) [sha256.Size]byte {
 func escapeControl(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if isLineBreakOrControl(r) {
+		if request.IsLineBreakOrControl(r) {
 			q := strconv.QuoteRune(r)
 			b.WriteString(q[1 : len(q)-1])
 			continue
@@ -1085,16 +1086,16 @@ func (r askRequest) firstFieldViolation() string {
 	if v := sessionViolation(r.Session); v != "" {
 		return v
 	}
-	violations := []string{lengthViolation("project", r.Project, 1000), oneLineViolation("source", r.Source, 200),
-		lengthViolation("briefing", r.Briefing, 20000), oneLineViolation("kind", r.Kind, 40)}
+	violations := []string{request.LengthViolation("project", r.Project, 1000), request.OneLineViolation("source", r.Source, 200),
+		request.LengthViolation("briefing", r.Briefing, 20000), request.OneLineViolation("kind", r.Kind, 40)}
 	for _, a := range r.Asks {
-		violations = append(violations, oneLineViolation("question", a.Question, 500),
-			oneLineViolation("recommendation", a.Recommendation, 500), lengthViolation("why", a.Why, 4000))
+		violations = append(violations, request.OneLineViolation("question", a.Question, 500),
+			request.OneLineViolation("recommendation", a.Recommendation, 500), request.LengthViolation("why", a.Why, 4000))
 		for _, o := range a.Options {
-			violations = append(violations, oneLineViolation("option", o, 200))
+			violations = append(violations, request.OneLineViolation("option", o, 200))
 		}
 		for _, d := range a.Details {
-			violations = append(violations, lengthViolation("detail title", d.Title, 200), lengthViolation("detail body", d.Body, 20000))
+			violations = append(violations, request.LengthViolation("detail title", d.Title, 200), request.LengthViolation("detail body", d.Body, 20000))
 		}
 	}
 	for _, v := range violations {
@@ -1149,7 +1150,7 @@ func hasDetailForUnlistedOption(details []logline.Detail, options []string) bool
 }
 
 func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -1158,8 +1159,8 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req askRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	if v := req.firstViolation(); v != "" {
@@ -1237,8 +1238,8 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Answer string `json:"answer"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	s.mu.Lock()
@@ -1271,8 +1272,8 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Card string `json:"card"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		request.RefuseBody(w, err)
 		return
 	}
 	s.mu.Lock()
@@ -1303,7 +1304,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -1314,8 +1315,8 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Cards []string `json:"cards"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	s.mu.Lock()
@@ -1337,7 +1338,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	session := r.PathValue("session")
 	said, err := readClaimWord(w, r)
 	if err != nil {
-		writeBodyError(w, err)
+		request.RefuseBody(w, err)
 		return
 	}
 	s.mu.Lock()
@@ -1526,6 +1527,8 @@ type logWriteError struct{ err error }
 
 func (e *logWriteError) Error() string { return "cannot write the log: " + e.err.Error() }
 func (e *logWriteError) Unwrap() error { return e.err }
+
+var changePattern = regexp.MustCompile(`^[A-Za-z0-9:-]{1,80}$`)
 
 func pageID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	page := r.Header.Get("Docket-Page")

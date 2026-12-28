@@ -10,6 +10,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/clock"
+	"docket/internal/request"
 	"docket/internal/sessionfile"
 )
 
@@ -106,9 +107,9 @@ type claimWord struct {
 }
 
 // readClaimWord reads all of a claim's body and returns what it says. It fails
-// with an *http.MaxBytesError on a body over maxBodyBytes.
+// with an *http.MaxBytesError on a body over request.MaxBody.
 func readClaimWord(w http.ResponseWriter, r *http.Request) (claimWord, error) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, request.MaxBody))
 	if err != nil {
 		return claimWord{}, fmt.Errorf("cannot read the body: %w", err)
 	}

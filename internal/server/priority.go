@@ -187,8 +187,8 @@ func readPriority(w http.ResponseWriter, r *http.Request) (int, bool) {
 	var req struct {
 		Priority json.RawMessage `json:"priority"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return 0, false
 	}
 	priority, err := strconv.Atoi(string(req.Priority))

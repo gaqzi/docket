@@ -106,7 +106,7 @@ const startBodyTimeout = 5 * time.Second
 func (s *server) readStartRequest(w http.ResponseWriter, r *http.Request) (startRequest, error) {
 	connection := http.NewResponseController(w)
 	s.setReadDeadline(connection, s.clock.Now().Add(startBodyTimeout))
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, request.MaxBody))
 	if err != nil {
 		return startRequest{}, fmt.Errorf("cannot read the body: %w", err)
 	}
@@ -132,7 +132,7 @@ func (s *server) setReadDeadline(connection *http.ResponseController, deadline t
 // that stalls holds up no other start. A start with a change id takes the tab an
 // earlier try of it left, if there is one.
 func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -152,7 +152,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bodyErr != nil {
-		writeBodyError(w, bodyErr)
+		request.RefuseBody(w, bodyErr)
 		return
 	}
 	projects, err := listProjects(s.workspace)
@@ -311,13 +311,13 @@ func newToken() string {
 // when it gets none. A session that ends during the wait is not linked, and its
 // report is still answered 200.
 func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	var req logline.Linked
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	session := r.PathValue("session")
@@ -401,7 +401,7 @@ func (s *server) endSession(session string) (log.Line, error) {
 // postEnded records the end of the Claude session id, as endSession does. It
 // reads no body.
 func (s *server) postEnded(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}

@@ -27,13 +27,13 @@ func (r entryRequest) firstViolation() string {
 	if r.Project == "" {
 		return "project is empty"
 	}
-	if v := lengthViolation("project", r.Project, 1000); v != "" {
+	if v := request.LengthViolation("project", r.Project, 1000); v != "" {
 		return v
 	}
 	if strings.TrimSpace(r.Title) == "" {
 		return "title must not be blank"
 	}
-	if v := oneLineViolation("title", r.Title, maxEntryTitleBytes); v != "" {
+	if v := request.OneLineViolation("title", r.Title, maxEntryTitleBytes); v != "" {
 		return v
 	}
 	// An entry's text is as long as a message may be.
@@ -43,7 +43,7 @@ func (r entryRequest) firstViolation() string {
 // postFeed logs a session's entry for the owner's feed, whether or not the
 // board knows the session.
 func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -52,8 +52,8 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req entryRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	if v := req.firstViolation(); v != "" {

@@ -14,6 +14,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
+	"docket/internal/request"
 	"docket/internal/rex"
 )
 
@@ -30,8 +31,8 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		On bool `json:"on"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	s.mu.Lock()

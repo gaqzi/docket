@@ -82,7 +82,7 @@ func (s *server) holdBack(session string) error {
 // postLand types "land the plane" into the tab of the session. A refusal and a
 // rex failure are answered 409.
 func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}

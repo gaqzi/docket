@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 
 	"docket/internal/errout"
 	"docket/internal/logline"
@@ -16,13 +17,13 @@ import (
 // when that is new, also for a state that is not logged. A state that begins a
 // wait notifies the devices.
 func (s *server) postState(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	var state logline.SessionState
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&state); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&state); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	session := r.PathValue("session")
@@ -80,7 +81,7 @@ func (s *server) logFileName(session string) {
 
 // postOff logs that docket is off in a session, known or not. It reads no body.
 func (s *server) postOff(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -105,11 +106,13 @@ func firstStateViolation(session string, state logline.SessionState) string {
 	if state.Project == "" {
 		return "project is empty"
 	}
-	if v := lengthViolation("project", state.Project, 1000); v != "" {
+	if v := request.LengthViolation("project", state.Project, 1000); v != "" {
 		return v
 	}
-	return oneLineViolation("waitingFor", state.WaitingFor, 200)
+	return request.OneLineViolation("waitingFor", state.WaitingFor, 200)
 }
+
+var sessionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 // sessionViolation returns why session is not a session id, or "".
 func sessionViolation(session string) string {

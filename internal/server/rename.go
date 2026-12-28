@@ -18,7 +18,7 @@ const maxNameRunes = 100
 // postName logs the owner's new name of the session, for its claims to give it,
 // when the board takes a message for it now.
 func (s *server) postName(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -34,8 +34,8 @@ func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -61,7 +61,7 @@ func nameViolation(name string) string {
 	if name == "" {
 		return "name must not be blank"
 	}
-	if v := oneLineViolation("name", name, maxBodyBytes); v != "" {
+	if v := request.OneLineViolation("name", name, request.MaxBody); v != "" {
 		return v
 	}
 	if n := utf8.RuneCountInString(name); n > maxNameRunes {

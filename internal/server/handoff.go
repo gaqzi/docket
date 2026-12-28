@@ -16,6 +16,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
+	"docket/internal/request"
 	"docket/internal/rex"
 )
 
@@ -60,12 +61,12 @@ func removeHandOff(path string) error {
 	return nil
 }
 
-// errHandOffTooLarge is a hand-off file of more than maxBodyBytes. Its text is
+// errHandOffTooLarge is a hand-off file of more than request.MaxBody. Its text is
 // the error of the restart.failed line.
 var errHandOffTooLarge = errors.New("the hand-off is larger than 1 MiB")
 
 // readHandOff returns the content of the hand-off file, "" when there is none,
-// and errHandOffTooLarge for one over maxBodyBytes, of which it reads no more
+// and errHandOffTooLarge for one over request.MaxBody, of which it reads no more
 // than one byte beyond that. A path that is no regular file is an error, and is
 // not opened, as opening a named pipe blocks until it has a writer.
 func readHandOff(path string) (string, error) {
@@ -87,11 +88,11 @@ func readHandOff(path string) (string, error) {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
 	}
 	defer func() { _ = file.Close() }()
-	content, err := io.ReadAll(io.LimitReader(file, maxBodyBytes+1))
+	content, err := io.ReadAll(io.LimitReader(file, request.MaxBody+1))
 	if err != nil {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
 	}
-	if len(content) > maxBodyBytes {
+	if len(content) > request.MaxBody {
 		return "", errHandOffTooLarge
 	}
 	return string(content), nil

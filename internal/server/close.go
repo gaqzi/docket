@@ -12,7 +12,7 @@ import (
 // refusal and a rex failure are answered 409. One close runs at a time, and the
 // time limit on rex counts from when this one's turn comes.
 func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}

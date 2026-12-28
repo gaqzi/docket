@@ -15,7 +15,7 @@ const maxMessageBytes = 20000
 // postMessage logs the owner's message to the session, for its next claims to
 // give out, when the board takes one for it now.
 func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
-	if !isJSON(r) {
+	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
@@ -31,8 +31,8 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Text string `json:"text"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
 		return
 	}
 	if v := messageViolation(req.Text); v != "" {
@@ -58,5 +58,5 @@ func messageViolation(text string) string {
 	if strings.TrimSpace(text) == "" {
 		return "text must not be blank"
 	}
-	return lengthViolation("text", text, maxMessageBytes)
+	return request.LengthViolation("text", text, maxMessageBytes)
 }

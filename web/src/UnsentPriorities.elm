@@ -1,4 +1,4 @@
-module Priorities exposing (Change, Queue, choose, counting, decoder, discardRestored, empty, encode, fromStorage, laidOver, progress, read, refusal, reply, restored, settles, tick, toSend, unsent, writes)
+module UnsentPriorities exposing (Change, Queue, choose, counting, decoder, discardRestored, empty, encode, fromStorage, laidOver, progress, read, refusal, reply, restored, settles, tick, toSend, unsent, writes)
 
 {-| The priorities the owner set on their way to docket: sent one at a time,
 oldest first, each until docket takes it or refuses it, and laid over the
@@ -12,7 +12,7 @@ import Change
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Sync
+import UnsentChanges
 
 
 {-| One bead's priority as the owner set it.
@@ -168,7 +168,7 @@ reply id outcome readAt (Queue queue) =
                             failures =
                                 queue.failures + 1
                         in
-                        Just ( Queue { queue | failures = failures, phase = Waiting (Sync.retryWait failures) }, Nothing )
+                        Just ( Queue { queue | failures = failures, phase = Waiting (UnsentChanges.retryWait failures) }, Nothing )
 
                     Change.Landed seq ->
                         let

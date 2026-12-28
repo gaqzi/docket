@@ -1,17 +1,17 @@
 module BeadHoverTest exposing (suite)
 
-import Api
 import Bead exposing (Bead)
 import BeadTitles
-import Board
 import Expect
 import Fixtures exposing (card, emptyBoard, emptySession)
 import Json.Decode as Decode
 import Main
+import Modals
 import Page
-import Panels
+import Requests
 import RichText
 import RichView
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, style)
@@ -88,7 +88,7 @@ asking =
         [ test "the first hover asks for the bead with the page id and the project" <|
             \_ ->
                 Main.requestsFor withBoard (Page.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" anchor))
-                    |> Expect.equal [ Api.beadRequest "page-1" "sh-12" "/work/shop" ]
+                    |> Expect.equal [ Requests.beadRequest "page-1" "sh-12" "/work/shop" ]
         , test "a hover on a title already read asks nothing" <|
             \_ ->
                 Main.requestsFor (update (Page.BeadTitlesMsg BeadTitles.BeadHoverEnded) titled) (Page.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" anchor))
@@ -109,7 +109,7 @@ asking =
         , test "hovering another bead asks for that bead too" <|
             \_ ->
                 Main.requestsFor hovered (Page.BeadTitlesMsg (BeadTitles.BeadHovered "bl-3.1" "/work/shop" anchor))
-                    |> Expect.equal [ Api.beadRequest "page-1" "bl-3.1" "/work/shop" ]
+                    |> Expect.equal [ Requests.beadRequest "page-1" "bl-3.1" "/work/shop" ]
         , test "the answer to the lookup is a message that sends nothing" <|
             \_ ->
                 Main.requestsFor hovered (Page.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok shopBead)))
@@ -185,7 +185,7 @@ failing =
                             |> update (Page.BeadTitlesMsg BeadTitles.BeadHoverEnded)
                 in
                 Main.requestsFor after (Page.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" anchor))
-                    |> Expect.equal [ Api.beadRequest "page-1" "sh-12" "/work/shop" ]
+                    |> Expect.equal [ Requests.beadRequest "page-1" "sh-12" "/work/shop" ]
         , test "that arrives after the pointer left shows no box" <|
             \_ ->
                 hovered
@@ -241,7 +241,7 @@ untouched =
         , test "it keeps the open bead panel as it was" <|
             \_ ->
                 withBoard
-                    |> update (Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/shop"))
+                    |> update (Page.ModalsMsg (Modals.BeadOpened "bl-3.1" "/work/shop"))
                     |> update (Page.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" anchor))
                     |> update (Page.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok shopBead)))
                     |> viewing
@@ -295,7 +295,7 @@ titled =
     update (Page.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok shopBead))) hovered
 
 
-linking : Board.Board
+linking : Snapshot.Snapshot
 linking =
     { emptyBoard
         | prefixes = [ "bl", "sh" ]

@@ -1,20 +1,20 @@
-module DrawnBoard exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, stackRemovals, workLineId)
+module ShownSnapshot exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, stackRemovals, workLineId)
 
 {-| The board with the owner's changes laid over it, as the page draws it. Every
 function here is pure.
 -}
 
-import Board exposing (Board, Card, Session, Status(..))
 import Change exposing (Action(..))
+import ChangedThreads
 import Dict exposing (Dict)
-import Marks
-import Removals
-import Sync
+import RemovedSessions
+import Snapshot exposing (Card, Session, Snapshot, Status(..))
+import UnsentChanges
 
 
 {-| What the session's stack calls it, with the owner's new name for it.
 -}
-calledNow : { page | sync : Sync.Queue } -> Session -> String
+calledNow : { page | sync : UnsentChanges.Queue } -> Session -> String
 calledNow model session =
     Maybe.withDefault (headingOf session) (Dict.get session.session (newNames model.sync))
 
@@ -22,10 +22,10 @@ calledNow model session =
 {-| Draws up the marks of the model's queue over its board. A mark that did not
 change stays the very same value, so that typing does not redraw its card.
 -}
-markCards : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark }
+markCards : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark }
 markCards model =
     let
-        keepHeld : String -> Marks.Mark -> Marks.Mark
+        keepHeld : String -> ChangedThreads.Mark -> ChangedThreads.Mark
         keepHeld id mark =
             case Dict.get id model.marks of
                 Just held ->
@@ -38,12 +38,12 @@ markCards model =
                 Nothing ->
                     mark
     in
-    { model | marks = Dict.map keepHeld (Marks.marks (cardsOf model.board) (Sync.contents model.sync)) }
+    { model | marks = Dict.map keepHeld (ChangedThreads.marks (cardsOf model.board) (UnsentChanges.contents model.sync)) }
 
 
 {-| The card as the page draws it, with the owner's changes laid over it.
 -}
-drawnCard : { page | marks : Dict String Marks.Mark } -> Card -> Card
+drawnCard : { page | marks : Dict String ChangedThreads.Mark } -> Card -> Card
 drawnCard model card =
     Dict.get card.id model.marks
         |> Maybe.map .card
@@ -54,20 +54,20 @@ drawnCard model card =
 whose removal was made under a former id stays, but does not count as idle
 while that removal is pending or taken.
 -}
-drawnBoard : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> Board
+drawnBoard : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> Snapshot
 drawnBoard model =
     let
-        board : Board
+        board : Snapshot
         board =
             withNewNames model.sync model.board
 
-        removals : List Removals.Removal
+        removals : List RemovedSessions.RemovedSession
         removals =
-            Removals.removals model.board (Sync.contents model.sync)
+            RemovedSessions.removals model.board (UnsentChanges.contents model.sync)
 
         unflagRemoved : Session -> Session
         unflagRemoved session =
-            if List.any (\r -> r.refused == Nothing) (Removals.removalsOf board.running removals session.session) then
+            if List.any (\r -> r.refused == Nothing) (RemovedSessions.removalsOf board.running removals session.session) then
                 { session | idleSince = Nothing }
 
             else
@@ -85,15 +85,15 @@ drawnBoard model =
 while a close of it is not yet taken, also when docket has closed it and the
 reply was lost, so that the Work line stays to say the close is not sent.
 -}
-drawnSession : { page | sync : Sync.Queue, marks : Dict String Marks.Mark } -> Session -> Session
+drawnSession : { page | sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> Session -> Session
 drawnSession model session =
     { session
         | cards = List.map (drawnCard model) session.cards
-        , closable = session.closable || Sync.closeUnsent session.session model.sync
+        , closable = session.closable || UnsentChanges.closeUnsent session.session model.sync
     }
 
 
-isLocked : { page | marks : Dict String Marks.Mark } -> String -> Bool
+isLocked : { page | marks : Dict String ChangedThreads.Mark } -> String -> Bool
 isLocked model card =
     Dict.get card model.marks
         |> Maybe.map .locked
@@ -102,7 +102,7 @@ isLocked model card =
 
 {-| The project and session of each stack the queue shows as removed.
 -}
-removedStacks : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> List ( String, String )
+removedStacks : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> List ( String, String )
 removedStacks model =
     List.map (\removal -> ( removal.project, removal.session )) (stackRemovals model)
 
@@ -110,29 +110,29 @@ removedStacks model =
 {-| The removals that have a line on the Threads tab: not one made on the Work
 tab of a session without threads, as that had no stack.
 -}
-stackRemovals : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark } -> List Removals.Removal
+stackRemovals : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> List RemovedSessions.RemovedSession
 stackRemovals model =
     let
         hasThreads : String -> Bool
         hasThreads session =
-            List.any (\s -> s.session == session && Board.hasThreads (drawnSession model s)) model.board.sessions
+            List.any (\s -> s.session == session && Snapshot.hasThreads (drawnSession model s)) model.board.sessions
     in
-    Removals.removals model.board (Sync.contents model.sync)
+    RemovedSessions.removals model.board (UnsentChanges.contents model.sync)
         |> List.filter (\removal -> not removal.onWork || hasThreads removal.session)
 
 
 {-| The removal the page shows in the session's place, if it shows one.
 -}
-removalOf : { page | board : Board, sync : Sync.Queue } -> String -> Maybe Removals.Removal
+removalOf : { page | board : Snapshot, sync : UnsentChanges.Queue } -> String -> Maybe RemovedSessions.RemovedSession
 removalOf model session =
-    Removals.removals model.board (Sync.contents model.sync)
+    RemovedSessions.removals model.board (UnsentChanges.contents model.sync)
         |> List.filter (\removal -> removal.session == session)
         |> List.head
 
 
 {-| What the card shows of its state; open when the board does not hold it.
 -}
-shownOn : { page | board : Board, marks : Dict String Marks.Mark } -> String -> Change.Shown
+shownOn : { page | board : Snapshot, marks : Dict String ChangedThreads.Mark } -> String -> Change.Shown
 shownOn model id =
     cardsOf model.board
         |> List.filter (\c -> c.id == id)
@@ -148,7 +148,7 @@ workLineId projectName session =
     "work-line/" ++ projectName ++ "/" ++ session
 
 
-cardsOf : Board -> List Card
+cardsOf : Snapshot -> List Card
 cardsOf board =
     List.concatMap .cards board.sessions
 
@@ -163,9 +163,9 @@ headingOf session =
 {-| By session, the last name the owner gave it that the board does not show
 yet.
 -}
-newNames : Sync.Queue -> Dict String String
+newNames : UnsentChanges.Queue -> Dict String String
 newNames queue =
-    Sync.unshown queue
+    UnsentChanges.unshown queue
         |> List.filterMap
             (\c ->
                 case c.action of
@@ -180,7 +180,7 @@ newNames queue =
 
 {-| The board with its sessions called what newNames gives them.
 -}
-withNewNames : Sync.Queue -> Board -> Board
+withNewNames : UnsentChanges.Queue -> Snapshot -> Snapshot
 withNewNames queue board =
     let
         names : Dict String String
@@ -198,5 +198,5 @@ withNewNames queue board =
         { board
             | running = List.map (\r -> { r | name = nameOf r.session r.name }) board.running
             , sessions = List.map (\s -> { s | name = Maybe.map Just (Dict.get s.session names) |> Maybe.withDefault s.name }) board.sessions
-            , units = List.map (\u -> { u | sessionName = nameOf (Board.lineId board.running u.session) u.sessionName }) board.units
+            , units = List.map (\u -> { u | sessionName = nameOf (Snapshot.lineId board.running u.session) u.sessionName }) board.units
         }

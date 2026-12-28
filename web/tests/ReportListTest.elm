@@ -1,20 +1,20 @@
 module ReportListTest exposing (suite)
 
 import Backlog
-import BacklogTab
-import Board
-import BoardReads
+import BacklogSection
 import Expect
 import Fixtures exposing (emptyBoard)
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
+import Modals
 import Page
 import PageKeys
-import Panels
 import Removing
 import Reporter
+import Snapshot
+import SnapshotReads
 import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -161,12 +161,12 @@ escape =
                             [ isOpen before, before.reporter.reportList, isOpen once, once.reporter.reportList, twice.reporter.reportList ]
                                 |> Expect.equal [ True, True, False, True, False ]
                 )
-                [ ( "the priority choices", [ Page.TabOpened "backlog", Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
+                [ ( "the priority choices", [ Page.TabOpened "backlog", Page.BacklogSectionMsg (BacklogSection.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogSection >> .choosing >> (/=) Nothing )
                 , ( "the key list", [ Page.KeyListMsg KeyList.KeyListToggled ], .keyList )
-                , ( "a bead's panel", [ Page.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
+                , ( "a bead's panel", [ Page.ModalsMsg (Modals.BeadOpened "dk-abc1" "") ], .modals >> .bead >> (/=) Nothing )
                 , ( "the start form", [ Page.StartFormMsg StartForm.StartOpened ], .start >> .form >> .shown )
                 , ( "the report box", [ Page.ReporterMsg Reporter.ReportOpened ], .reporter >> .reporter >> (/=) Nothing )
-                , ( "a file's panel", [ Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
+                , ( "a file's panel", [ Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" Nothing) ], .modals >> .file >> (/=) Nothing )
                 , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Page.RemovingMsg (Removing.RemovePressed "s1") ], .removing >> (/=) Nothing )
                 ]
             )
@@ -281,8 +281,8 @@ lines =
                     test name <|
                         \_ ->
                             opened [ """{"id":"r1","at":""" ++ String.fromInt at ++ ""","text":"x"}""" ] []
-                                |> update (Page.BoardReadsMsg (BoardReads.ClockRead offset))
-                                |> update (Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix now)))
+                                |> update (Page.SnapshotReadsMsg (SnapshotReads.ClockRead offset))
+                                |> update (Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix now)))
                                 |> viewing
                                 |> line
                                 |> partReads "at" want
@@ -339,7 +339,7 @@ beads =
         , test "opened from the list leaves the list open" <|
             \_ ->
                 opened [ built ] [ renameBead ]
-                    |> update (Page.PanelsMsg (Panels.BeadOpened "dk-abc1" ""))
+                    |> update (Page.ModalsMsg (Modals.BeadOpened "dk-abc1" ""))
                     |> viewing
                     |> Expect.all
                         [ Query.has [ dataPiece "bead-panel" ]
@@ -462,7 +462,7 @@ saved =
                     """{"page":"page-1","board":{"seq":1,"sessions":[]},"backlog":{"seq":0,"workspace":"","projects":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
                     |> Result.map
                         (\model ->
-                            ( model.reporter.reportList, model.board.reports, Maybe.map .reportBeads model.backlogTab.backlog )
+                            ( model.reporter.reportList, model.board.reports, Maybe.map .reportBeads model.backlogSection.backlog )
                         )
                     |> Expect.equal (Ok ( False, [], Just [] ))
         ]
@@ -509,20 +509,20 @@ lostText =
     "its text is no longer in docket's log files"
 
 
-dkBoard : Board.Board
+dkBoard : Snapshot.Snapshot
 dkBoard =
     { emptyBoard | prefixes = [ "dk" ] }
 
 
 {-| The board as read from docket's JSON with these reports.
 -}
-boardRead : List String -> Result Decode.Error Board.Board
+boardRead : List String -> Result Decode.Error Snapshot.Snapshot
 boardRead reports =
-    Decode.decodeString Board.decoder
+    Decode.decodeString Snapshot.decoder
         ("""{"seq":1,"prefixes":["dk"],"sessions":[],"reports":[""" ++ String.join "," reports ++ "]}")
 
 
-boardOf : List String -> Board.Board
+boardOf : List String -> Snapshot.Snapshot
 boardOf reports =
     boardRead reports |> Result.withDefault dkBoard
 
@@ -534,8 +534,8 @@ boardArrives reports =
 
 backlogArrives : List String -> Page.Msg
 backlogArrives reportBeads =
-    Page.BacklogTabMsg
-        (BacklogTab.BacklogLoaded
+    Page.BacklogSectionMsg
+        (BacklogSection.BacklogLoaded
             (Decode.decodeString Backlog.decoder
                 ("""{"projects":[],"reportBeads":[""" ++ String.join "," reportBeads ++ "]}")
                 |> Result.mapError Decode.errorToString
@@ -547,7 +547,7 @@ backlogArrives reportBeads =
 -}
 atToday : Page.Model
 atToday =
-    update (Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix today))) fresh
+    update (Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix today))) fresh
 
 
 listPage : List String -> List String -> Page.Model
@@ -609,7 +609,7 @@ idsRead ids =
 beadOpened : Page.Msg -> Maybe String
 beadOpened msg =
     case msg of
-        Page.PanelsMsg (Panels.BeadOpened beadId _) ->
+        Page.ModalsMsg (Modals.BeadOpened beadId _) ->
             Just beadId
 
         _ ->

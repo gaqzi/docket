@@ -1,14 +1,13 @@
 module MainTest exposing (suite)
 
-import Board exposing (Status(..))
 import Expect
 import Fixtures exposing (card, emptyBoard)
 import Html.Attributes
 import Main
-import Outbox
 import Page
 import PageView
 import Reporter
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
@@ -16,6 +15,7 @@ import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
 import Threads
 import ThreadsFixtures exposing (keycapOf, session, sessionIn, unit, viewAfter, viewingSessions)
+import UnsentReports
 
 
 suite : Test
@@ -88,7 +88,7 @@ suite =
                     ()
         , test "the notice is the notice piece" <|
             \_ ->
-                viewAfter [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "it broke"), Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), Page.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1")) ]
+                viewAfter [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "it broke"), Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), Page.ReporterMsg (Reporter.ReportReplied "page-1:1" (UnsentReports.Filed "r1")) ]
                     |> Query.find [ id "report-notice" ]
                     |> Expect.all
                         [ Query.has [ dataPiece "notice" ]
@@ -173,7 +173,7 @@ suite =
         ]
 
 
-summaryLoaded : List Board.Session -> Page.Model
+summaryLoaded : List Snapshot.Session -> Page.Model
 summaryLoaded sessions =
     update (TestPage.boardLoaded { emptyBoard | prefixes = [ "shop" ], sessions = sessions }) TestPage.fresh
 
@@ -188,7 +188,7 @@ summaryReads line view =
 
 {-| The epic's mockup board: two stacks, five cards.
 -}
-mockupSessions : List Board.Session
+mockupSessions : List Snapshot.Session
 mockupSessions =
     [ sessionIn "invoice-flow"
         "/home/ba/workspace/shop"
@@ -211,7 +211,7 @@ mockupSessions =
     ]
 
 
-ormTyped : Board.Card
+ormTyped : Snapshot.Card
 ormTyped =
     { card | id = "c4", source = "Draft: Why I stopped using an ORM", status = Answered, answer = "Five years of hand-written SQL" }
 

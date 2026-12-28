@@ -1,7 +1,5 @@
 module SyncFixtures exposing (Controls(..), SendButton, answer, answered, boardOf, cardShows, changes, close, controls, failed, headerCount, isSendButton, landed, loadedWith, nextBoard, open, pick, pickedOption, ready, refused, reloaded, requestsAlong, restored, savedModel, send, sendRefusals, sendRequest, sendShows, sending, sentCard, start, status, stored, storedChange, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable, withdrawnCard)
 
-import Api
-import Board exposing (Status(..))
 import Change
 import Dict
 import Expect
@@ -11,6 +9,8 @@ import Json.Encode as Encode
 import Main
 import Page
 import Removing
+import Requests
+import Snapshot exposing (Status(..))
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
@@ -46,7 +46,7 @@ storedChange n card action shows =
     let
         shown : Change.Shown -> Encode.Value
         shown s =
-            Encode.object [ ( "status", Board.encodeStatus s.status ), ( "answer", Encode.string s.answer ) ]
+            Encode.object [ ( "status", Snapshot.encodeStatus s.status ), ( "answer", Encode.string s.answer ) ]
     in
     Encode.object
         [ ( "id", Encode.string ("page-1:" ++ String.fromInt n) )
@@ -164,9 +164,9 @@ send =
     Page.ThreadsMsg (Threads.SendPressed "s1")
 
 
-sendRequest : Int -> Api.Request
+sendRequest : Int -> Requests.Request
 sendRequest n =
-    Api.sendRequest "page-1" ("page-1:" ++ String.fromInt n) "s1"
+    Requests.sendRequest "page-1" ("page-1:" ++ String.fromInt n) "s1"
 
 
 {-| c1 and c2 answered as docket has them, c3 open.
@@ -176,52 +176,52 @@ twoAnswered =
     loadedWith Nothing [ answered "c1" "8080", answered "c2" "9090", open "c3" ]
 
 
-sentCard : String -> Board.Card
+sentCard : String -> Snapshot.Card
 sentCard cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             answered cardId "8080"
     in
     { card | status = Sent }
 
 
-withdrawnCard : String -> Board.Card
+withdrawnCard : String -> Snapshot.Card
 withdrawnCard cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open cardId
     in
     { card | status = Withdrawn }
 
 
-open : String -> Board.Card
+open : String -> Snapshot.Card
 open cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = cardId }
 
 
-answered : String -> String -> Board.Card
+answered : String -> String -> Snapshot.Card
 answered cardId value =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open cardId
     in
     { card | status = Answered, answer = value }
 
 
-boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
+boardOf : Int -> Maybe String -> List Snapshot.Card -> Snapshot.Snapshot
 boardOf seq undo cards =
     { emptyBoard | seq = seq, undo = undo, sessions = [ Fixtures.session cards ] }
 
 
-loadedWith : Maybe String -> List Board.Card -> Page.Model
+loadedWith : Maybe String -> List Snapshot.Card -> Page.Model
 loadedWith undo cards =
     apply [ TestPage.boardLoaded (boardOf 1 undo cards) ] TestPage.fresh
 
@@ -287,7 +287,7 @@ failed n =
 refused : Int -> String -> Page.Msg
 refused n why =
     TestPage.changeReplied ("page-1:" ++ String.fromInt n)
-        (Api.changeResult (status 409 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))))
+        (Requests.changeResult (status 409 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))))
 
 
 status : Int -> String -> Http.Response String
@@ -295,31 +295,31 @@ status code body =
     Http.BadStatus_ { url = "", statusCode = code, statusText = "", headers = Dict.empty } body
 
 
-changes : Int -> List Board.Card -> Page.Msg
+changes : Int -> List Snapshot.Card -> Page.Msg
 changes seq cards =
     TestPage.boardChanged (boardOf seq Nothing cards)
 
 
-whole : Int -> List Board.Card -> Page.Msg
+whole : Int -> List Snapshot.Card -> Page.Msg
 whole seq cards =
     TestPage.boardLoaded (boardOf seq Nothing cards)
 
 
-answer : Int -> String -> String -> Api.Request
+answer : Int -> String -> String -> Requests.Request
 answer n card value =
-    Api.answerRequest "page-1" ("page-1:" ++ String.fromInt n) card value
+    Requests.answerRequest "page-1" ("page-1:" ++ String.fromInt n) card value
 
 
 {-| The board request of a page whose board is at seq 1.
 -}
-nextBoard : Api.Request
+nextBoard : Requests.Request
 nextBoard =
-    Api.boardRequest "page-1" 1 Nothing
+    Requests.boardRequest "page-1" 1 Nothing
 
 
 {-| The requests each message sets off, in turn.
 -}
-requestsAlong : List Page.Msg -> Page.Model -> List (List Api.Request)
+requestsAlong : List Page.Msg -> Page.Model -> List (List Requests.Request)
 requestsAlong msgs model =
     List.foldl (\msg ( m, soFar ) -> ( apply [ msg ] m, Main.requestsFor m msg :: soFar )) ( model, [] ) msgs
         |> Tuple.second

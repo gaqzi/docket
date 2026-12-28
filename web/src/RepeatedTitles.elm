@@ -1,4 +1,4 @@
-module Repeats exposing (Above, Box, CardTexts, DetailTexts, EarlierTexts, Finder, Seen, Stood, above, briefing, card, earlier, none, optionBox)
+module RepeatedTitles exposing (Above, Box, CardTexts, DetailTexts, EarlierTexts, Finder, Seen, Stood, above, briefing, card, earlier, none, optionBox)
 
 {-| A bead's title, written in brackets after its id, is shown once in a card:
 where the same id with the same words stands above, and no other words have
@@ -17,11 +17,11 @@ left out comes out as the very value given, which `Html.Lazy` can skip.
 -}
 
 import Array exposing (Array)
-import Board
 import Dict exposing (Dict)
 import Linkify
 import RichText exposing (Block(..), Inline(..))
 import Set
+import Snapshot
 
 
 {-| What stands above a card, as one String, which lazy compares by its value: a
@@ -58,7 +58,7 @@ type Stood
 
 
 type alias DetailTexts =
-    { detail : Board.Detail
+    { detail : Snapshot.Detail
     , title : List String
     , body : RichText.Doc
     }
@@ -202,7 +202,7 @@ startsQuoted doc =
 {-| A card's texts as they are shown under what stands above it, read in the
 order they stand in.
 -}
-card : Finder a -> Above -> Board.Card -> CardTexts
+card : Finder a -> Above -> Snapshot.Card -> CardTexts
 card finder standing shown =
     let
         ( atQuoted, quoted ) =
@@ -290,7 +290,7 @@ optionBox finder texts option =
 {-| The opened earlier card of a quote, its texts read in the order they are
 drawn: the question it quotes itself, the quoted question, then its own.
 -}
-earlier : Finder a -> Above -> String -> Board.Card -> EarlierTexts
+earlier : Finder a -> Above -> String -> Snapshot.Card -> EarlierTexts
 earlier finder standing quotedQuestion shown =
     let
         ( atEarlier, quoted ) =
@@ -329,7 +329,7 @@ earlier finder standing quotedQuestion shown =
         asWritten =
             staysWritten finder (writtenGroup shown)
 
-        underNoOption : Board.Detail -> Bool
+        underNoOption : Snapshot.Detail -> Bool
         underNoOption detail =
             detail.option
                 |> Maybe.map (\option -> not (List.member option shown.options))
@@ -361,7 +361,7 @@ earlier finder standing quotedQuestion shown =
 
 {-| A card's suggestion, its options and the titles of all its details.
 -}
-writtenGroup : Board.Card -> List String
+writtenGroup : Snapshot.Card -> List String
 writtenGroup shown =
     shown.recommendation :: shown.options ++ List.map .title shown.details
 
@@ -441,7 +441,7 @@ stoodIn line =
 
 {-| A detail's title, then its body.
 -}
-readDetail : Finder a -> Seen -> Board.Detail -> ( Seen, DetailTexts )
+readDetail : Finder a -> Seen -> Snapshot.Detail -> ( Seen, DetailTexts )
 readDetail finder seen detail =
     let
         ( atTitle, title ) =

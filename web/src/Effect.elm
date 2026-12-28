@@ -22,24 +22,24 @@ it does not import this module.
 
 -}
 
-import Api
 import Backlog
 import Change
 import ConnectionRecord
 import Http
 import Json.Encode as Encode
-import Outbox
 import Ports
+import Requests
 import Scroll
 import Start
 import Time
+import UnsentReports
 
 
 {-| What has nothing to do gives no effect, never `Do Cmd.none`: once mapped it
 no longer equals `Cmd.none`, which the tests compare with.
 -}
 type Effect msg
-    = Ask Api.Request (Http.Response String -> msg)
+    = Ask Requests.Request (Http.Response String -> msg)
     | CheckBoard -- the board's check, timed by the clock before and after
     | TimeReply -- a good board reply came: read the clock for when
     | CheckEnded { sent : Time.Posix, ended : Time.Posix } (Maybe ConnectionRecord.Outcome) -- a check ran, and how it failed
@@ -58,7 +58,7 @@ type Effect msg
     | BacklogTaken Int -- a read of the backlog was taken, with its seq
     | Say (Maybe String) -- what the page's notice holds from now on
     | StoreReports (List Encode.Value) -- operations on the stored reports, in order
-    | Upload { id : String, request : Api.Upload, files : List Outbox.Attachment } (Outbox.Reply -> msg) -- send a report
+    | Upload { id : String, request : Requests.Upload, files : List UnsentReports.Attachment } (UnsentReports.Reply -> msg) -- send a report
     | AskPush Encode.Value -- what the shell is asked of web push
 
 
@@ -140,7 +140,7 @@ moveTo target motion =
 {-| The requests of the asks, in order: what of the effects can be compared, as
 comparing two functions stops the program.
 -}
-requests : List (Effect msg) -> List Api.Request
+requests : List (Effect msg) -> List Requests.Request
 requests =
     List.filterMap
         (\effect ->

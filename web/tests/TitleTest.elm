@@ -1,9 +1,9 @@
 module TitleTest exposing (suite)
 
-import Board exposing (Status(..))
 import Expect
 import Fixtures exposing (card, emptyBoard, emptySession, emptyUnit)
 import RichText
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Title
 
@@ -100,11 +100,11 @@ waitingSuite =
                 test name <|
                     \_ ->
                         let
-                            board : Board.Board
+                            board : Snapshot.Snapshot
                             board =
                                 boardWith cards units
 
-                            running : Board.Running
+                            running : Snapshot.Running
                             running =
                                 Fixtures.running "s1"
                         in
@@ -131,7 +131,7 @@ waitingSuite =
         )
 
 
-boardWith : List Board.Card -> List Board.Unit -> Board.Board
+boardWith : List Snapshot.Card -> List Snapshot.Unit -> Snapshot.Snapshot
 boardWith cards units =
     { emptyBoard
         | units = units
@@ -139,7 +139,7 @@ boardWith cards units =
     }
 
 
-cardIn : Board.Status -> Board.Card
+cardIn : Snapshot.Status -> Snapshot.Card
 cardIn status =
     { card
         | briefing = "the server story"
@@ -148,7 +148,7 @@ cardIn status =
     }
 
 
-blockedOnYou : Board.Unit
+blockedOnYou : Snapshot.Unit
 blockedOnYou =
     { emptyUnit
         | unit = "dk-1"
@@ -164,13 +164,13 @@ messagedTest =
     test "a session's messages change neither the title nor the blocked count" <|
         \_ ->
             let
-                board : Board.Board
+                board : Snapshot.Snapshot
                 board =
                     boardWith [ cardIn Open ] [ blockedOnYou ]
 
-                messaged : Board.Board
+                messaged : Snapshot.Snapshot
                 messaged =
                     { board | sessions = List.map (\s -> { s | messages = [ { batch = "b1", text = "Continue", change = "" } ] }) board.sessions }
             in
-            ( Title.fromBoard messaged, Board.blockedCount messaged )
-                |> Expect.equal ( Title.fromBoard board, Board.blockedCount board )
+            ( Title.fromBoard messaged, Snapshot.blockedCount messaged )
+                |> Expect.equal ( Title.fromBoard board, Snapshot.blockedCount board )

@@ -5,13 +5,13 @@ above its own question. The quote is a button that opens the whole earlier
 card in its place.
 -}
 
-import Board
 import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html.Attributes
 import RichText
 import RichView
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -276,25 +276,25 @@ type Heard
     | Other
 
 
-follower : Board.Card
+follower : Snapshot.Card
 follower =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = "c2", question = "Which host?", follows = Just { card = "c1", question = "Which port?", answer = "9090" } }
 
 
-earlier : Board.Card
+earlier : Snapshot.Card
 earlier =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base
-        | status = Board.Sent
+        | status = Snapshot.Sent
         , briefing = "The server needs a port"
         , briefingDoc = [ paragraph "The server needs a port" ]
         , details =
@@ -307,7 +307,7 @@ earlier =
     }
 
 
-detail : String -> String -> Maybe String -> Board.Detail
+detail : String -> String -> Maybe String -> Snapshot.Detail
 detail title body option =
     { emptyDetail | title = title, body = body, bodyDoc = [ paragraph body ], option = option }
 
@@ -319,12 +319,12 @@ paragraph words =
 
 {-| The follower's quote, open on the earlier card, its quoted answer this one.
 -}
-opened : String -> Board.Card -> Query.Single Heard
+opened : String -> Snapshot.Card -> Query.Single Heard
 opened answer card =
     quoteWith (CardView.EarlierShown card) { follower | follows = Just { card = "c1", question = "Which port?", answer = answer } }
 
 
-quoteWith : CardView.Earlier -> Board.Card -> Query.Single Heard
+quoteWith : CardView.Earlier -> Snapshot.Card -> Query.Single Heard
 quoteWith content card =
     drawnCard Open content card
         |> Query.find [ dataPart "follows" ]
@@ -343,22 +343,22 @@ textsAre texts =
         )
 
 
-following : String -> String -> Board.Card
+following : String -> String -> Snapshot.Card
 following question answer =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | follows = Just { card = "c9", question = question, answer = answer } }
 
 
-shown : Answer -> Board.Card -> Query.Single Heard
+shown : Answer -> Snapshot.Card -> Query.Single Heard
 shown answer card =
     drawnCard answer CardView.EarlierShort card
 
 
-drawnCard : Answer -> CardView.Earlier -> Board.Card -> Query.Single Heard
+drawnCard : Answer -> CardView.Earlier -> Snapshot.Card -> Query.Single Heard
 drawnCard answer content card =
     let
         base : CardView.CardConfig Heard

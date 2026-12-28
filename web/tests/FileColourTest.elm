@@ -1,7 +1,5 @@
 module FileColourTest exposing (suite)
 
-import Api
-import Board
 import Dict
 import Expect exposing (Expectation)
 import FileContent exposing (FileContent(..))
@@ -10,9 +8,11 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Modals
 import Page
-import Panels
+import Requests
 import RichText
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag)
@@ -37,7 +37,7 @@ replies =
             (\row ->
                 test row.name <|
                     \_ ->
-                        Api.fileResult (Http.GoodStatus_ metadata row.body)
+                        Requests.fileResult (Http.GoodStatus_ metadata row.body)
                             |> Expect.equal (Ok row.expected)
             )
             [ { name = "a text reply with tokens is the text cut by their lengths"
@@ -174,7 +174,7 @@ scrolling =
             (\row ->
                 test row.name <|
                     \_ ->
-                        Panels.fileLineScroll "s1"
+                        Modals.fileLineScroll "s1"
                             "web/cart.go"
                             (Ok (FileColoured source sourceTokens))
                             (Just { session = "s1", path = "web/cart.go", content = FileLoading, line = Just row.line })
@@ -304,24 +304,24 @@ isRun run node =
 
 panel : Maybe Int -> FileContent -> Query.Single ()
 panel line content =
-    Panels.filePanel { path = "web/cart.go", content = content, line = line, onClose = () }
+    Modals.filePanel { path = "web/cart.go", content = content, line = line, onClose = () }
         |> Query.fromHtml
 
 
 arrival : FileContent -> Page.Msg
 arrival content =
-    Page.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok content))
+    Page.ModalsMsg (Modals.FileLoaded "s1" "web/cart.go" (Ok content))
 
 
 loaded : FileContent -> Page.Model
 loaded content =
     TestPage.fresh
         |> update (TestPage.boardLoaded board)
-        |> update (Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing))
+        |> update (Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" Nothing))
         |> update (arrival content)
 
 
-board : Board.Board
+board : Snapshot.Snapshot
 board =
     { emptyBoard
         | sessions = [ { emptySession | session = "s1", project = "/work/shop", cards = [ Fixtures.card ] } ]

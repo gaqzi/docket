@@ -1,4 +1,4 @@
-module Sync exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
+module UnsentChanges exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -7,12 +7,12 @@ reloaded page sends them. Every function here is pure; the page sends and stores
 what they return.
 -}
 
-import Board exposing (Board)
 import Change exposing (Action(..), Change, Reply(..), Shown)
 import Json.Decode as Decode exposing (Decoder)
 import Refusals exposing (Refusals)
 import SessionMessages exposing (RefusedMessage)
 import Set exposing (Set)
+import Snapshot exposing (Snapshot)
 
 
 {-| The head of the pending changes is out, or waits this many seconds to be
@@ -95,7 +95,7 @@ returns the queue and the change to send now, if any. A kind asked once, such as
 a Close, leaves the queue as it was while an equal one is pending, or taken and
 not yet shown by the board.
 -}
-add : String -> List Board.Running -> Change.Draft -> Queue -> ( Queue, Maybe Change )
+add : String -> List Snapshot.Running -> Change.Draft -> Queue -> ( Queue, Maybe Change )
 add page running draft (Queue queue) =
     let
         about : Change.About
@@ -229,14 +229,14 @@ dropRefusedMessage id (Queue queue) =
 {-| Moves the pending and the refused messages of a running session's former ids
 to the id it has now. A moved one keeps its change id.
 -}
-follow : List Board.Running -> Queue -> Queue
+follow : List Snapshot.Running -> Queue -> Queue
 follow running (Queue queue) =
     let
         moved : Change -> Change
         moved c =
             case c.action of
                 Message message ->
-                    { c | action = Message { message | session = Board.lineId running message.session } }
+                    { c | action = Message { message | session = Snapshot.lineId running message.session } }
 
                 _ ->
                     c
@@ -491,7 +491,7 @@ change's refusal is held for placeRefusals, unless its kind's refusal waits for
 no board (Change.about). Nothing when that change is not the one out; otherwise
 the queue, the change replied to and the next change to send, if any.
 -}
-reply : String -> Reply -> Board -> Queue -> Maybe ( Queue, Change, Maybe Change )
+reply : String -> Reply -> Snapshot -> Queue -> Maybe ( Queue, Change, Maybe Change )
 reply id outcome board (Queue queue) =
     case queue.pending of
         head :: rest ->
@@ -559,7 +559,7 @@ reply id outcome board (Queue queue) =
 {-| Keeps why the change was refused: a Message's with its text, any other's at
 its place (Refusals.showRefusal).
 -}
-showRefusal : Board -> String -> Change -> Queue -> Queue
+showRefusal : Snapshot -> String -> Change -> Queue -> Queue
 showRefusal board why refused (Queue queue) =
     if Change.isMessage refused then
         let
@@ -586,7 +586,7 @@ showRefusal board why refused (Queue queue) =
 {-| Places the held refusals on this board (Refusals.placeRefusals). Returns the
 queue and the reasons of those it does not show, oldest first.
 -}
-placeRefusals : Board -> Queue -> ( Queue, List String )
+placeRefusals : Snapshot -> Queue -> ( Queue, List String )
 placeRefusals board (Queue queue) =
     let
         ( placed, gone ) =
@@ -749,7 +749,7 @@ forgetLog (Queue queue) =
 (Refusals.boardShown). Notes which pending and landed messages it shows, and
 places the unplaced refused messages.
 -}
-boardShown : Board -> Queue -> Queue
+boardShown : Snapshot -> Queue -> Queue
 boardShown board (Queue queue) =
     let
         landed : List LandedChange

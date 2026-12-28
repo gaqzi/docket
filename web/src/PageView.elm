@@ -5,31 +5,31 @@ order, what each is handed, and what the bar shows of the others. How a part is
 drawn is in its own module.
 -}
 
-import BacklogTab
+import BacklogSection
 import BeadTitles
-import Board exposing (Session)
 import Browser
 import Change
-import DrawnBoard exposing (drawnBoard)
-import FeedTab
+import FeedSection
 import Guide
 import HeldShift
 import Html exposing (Html, div, text)
 import KeyList
 import LostThread
+import Modals
 import Page exposing (Model, Msg(..), removingContext, renameContext, threadsContext, workContext)
 import PageKeys
-import Panels
 import Refusals
 import Reporter
 import RichView
+import ShownSnapshot exposing (drawnBoard)
+import Snapshot exposing (Session)
 import StackView
 import StartForm
-import Sync
 import Title
 import TopBar
-import WorkTab
-import WorkTree
+import UnsentChanges
+import WorkLines
+import WorkSection
 
 
 document : Model -> Browser.Document Msg
@@ -59,9 +59,9 @@ viewApp : Model -> Html Msg
 viewApp model =
     div (PageKeys.choiceKeyGuard model ++ LostThread.inertBehind model.lost)
         (viewReporter model
-            :: Panels.viewBeadPanel PanelsMsg model.panels.bead
+            :: Modals.viewBeadPanel ModalsMsg model.modals.bead
             :: BeadTitles.viewBeadTitle model.beadTitles
-            :: Panels.viewFilePanel PanelsMsg model.panels.file
+            :: Modals.viewFilePanel ModalsMsg model.modals.file
             :: TopBar.viewSync ReloadPressed model
             :: TopBar.viewBar (barShown model)
             :: TopBar.viewMasthead TopBarMsg { screen = model.screen, restoring = model.restoring, drawn = drawnBoard model, board = model.board, sync = model.sync } model.push
@@ -73,26 +73,26 @@ viewScreen : Model -> List (Html Msg)
 viewScreen model =
     case model.screen of
         "backlog" ->
-            BacklogTab.viewBacklog
-                { toMsg = BacklogTabMsg
+            BacklogSection.viewBacklog
+                { toMsg = BacklogSectionMsg
                 , priorities = model.priorities
                 , scheduler = viewScheduler model
-                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
+                , onBead = \id project -> ModalsMsg (Modals.BeadOpened id project)
                 , onBeadHover = beadHovered
                 , onBeadLeave = beadHoverEnded
                 , sessionOf = sessionOf model
                 }
-                model.backlogTab
+                model.backlogSection
 
         "work" ->
-            [ WorkTab.viewWork
-                { toMsg = WorkTabMsg
+            [ WorkSection.viewWork
+                { toMsg = WorkSectionMsg
                 , context = workContext model
                 , connection = model.connection
                 , boardArrived = model.boardArrived
                 , shift = HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift
                 , links = sessionLinks model.board.prefixes
-                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
+                , onBead = \id project -> ModalsMsg (Modals.BeadOpened id project)
                 , onBeadHover = beadHovered
                 , onBeadLeave = beadHoverEnded
                 , rename = model.renameBox
@@ -104,13 +104,13 @@ viewScreen model =
                 , lastMessages = model.openMessages
                 , onLastMessages = LastMessagesMsg
                 }
-                model.workTab
+                model.workSection
             ]
 
         "feed" ->
-            [ FeedTab.viewFeed
-                { toMsg = FeedTabMsg
-                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
+            [ FeedSection.viewFeed
+                { toMsg = FeedSectionMsg
+                , onBead = \id project -> ModalsMsg (Modals.BeadOpened id project)
                 , onBeadHover = beadHovered
                 , onBeadLeave = beadHoverEnded
                 , onFile = NoOp
@@ -153,12 +153,12 @@ viewScheduler model =
         let
             switching : { on : Maybe Bool, unsent : Bool }
             switching =
-                Sync.switching model.sync
+                UnsentChanges.switching model.sync
         in
-        BacklogTab.schedulerSwitch
+        BacklogSection.schedulerSwitch
             { on = Maybe.withDefault model.board.schedulerOn switching.on
             , unsent = switching.unsent
-            , refused = Refusals.why Change.OnScheduler (Sync.refusals model.sync)
+            , refused = Refusals.why Change.OnScheduler (UnsentChanges.refusals model.sync)
             , onPress = SchedulerPressed
             }
 
@@ -170,7 +170,7 @@ viewScheduler model =
 -}
 sessionOf : Model -> String -> String -> Maybe { label : String, onPress : Msg }
 sessionOf model projectName bead =
-    WorkTree.sessionOn (drawnBoard model) projectName bead
+    WorkLines.sessionOn (drawnBoard model) projectName bead
         |> Maybe.map (\on -> { label = on.label, onPress = WorkSessionPressed projectName on.session })
 
 
@@ -181,8 +181,8 @@ barShown model =
     { screen = model.screen
     , restoring = model.restoring
     , drawn = drawnBoard model
-    , ready = Maybe.map BacklogTab.readyCount model.backlogTab.backlog
-    , unread = List.length (FeedTab.unreadEntries model.board.feed model.sync)
+    , ready = Maybe.map BacklogSection.readyCount model.backlogSection.backlog
+    , unread = List.length (FeedSection.unreadEntries model.board.feed model.sync)
     , hinted = model.threads.typing == Nothing && model.reporter.reporter == Nothing
     , hint = KeyList.keysHint
     , start = StartForm.startButton { unsent = model.start.form.wait /= Nothing && not model.start.form.shown, onOpen = StartFormMsg StartForm.StartOpened }
@@ -202,11 +202,11 @@ session's project, a file for the session.
 sessionLinks : List String -> Session -> RichView.Links Msg
 sessionLinks prefixes session =
     { prefixes = prefixes
-    , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
+    , onBead = \id -> ModalsMsg (Modals.BeadOpened id session.project)
     , onBeadHover = \id anchor -> beadHovered id session.project anchor
     , onBeadLeave = beadHoverEnded
     , project = session.project
-    , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
+    , onFile = \path line -> ModalsMsg (Modals.FileOpened session.session path line)
     , linkFiles = True
     }
 
@@ -228,12 +228,12 @@ viewReporter model =
         , StartForm.viewStart StartFormMsg model.start
         , Reporter.viewReportList
             { toMsg = ReporterMsg
-            , onBead = \id -> PanelsMsg (Panels.BeadOpened id "")
+            , onBead = \id -> ModalsMsg (Modals.BeadOpened id "")
             , onBeadHover = \id anchor -> beadHovered id "" anchor
             , onBeadLeave = beadHoverEnded
             , onFile = \_ _ -> NoOp
             }
-            { board = model.board, connection = model.connection, backlog = model.backlogTab.backlog }
+            { board = model.board, connection = model.connection, backlog = model.backlogSection.backlog }
             model.reporter
         ]
 

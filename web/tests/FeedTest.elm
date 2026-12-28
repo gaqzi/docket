@@ -4,20 +4,20 @@ module FeedTest exposing (suite)
 its way to docket, and the feed in the board and in a report.
 -}
 
-import Api
-import Board
-import BoardReads
 import Expect exposing (Expectation)
 import Fixtures
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Modals
 import Page
 import PageView
-import Panels
+import Requests
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
-import SavedQueue
+import SavedChanges
+import Snapshot
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -151,9 +151,9 @@ times =
                 test row.name <|
                     \_ ->
                         apply
-                            [ Page.BoardReadsMsg (BoardReads.ClockRead row.offset)
+                            [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead row.offset)
                             , loaded [ { first | at = row.at } ]
-                            , Page.BoardReadsMsg (BoardReads.ReplyTimed (on 2 15 0))
+                            , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (on 2 15 0))
                             , toFeed
                             ]
                             TestPage.fresh
@@ -248,7 +248,7 @@ texts =
                                 |> Query.find [ dataPiece "feed-entry" ]
                                 |> Query.find [ dataPart "bead-link", containing [ exactText row.bead ] ]
                                 |> Event.simulate Event.click
-                                |> Event.expect (Page.PanelsMsg (Panels.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1"))
+                                |> Event.expect (Page.ModalsMsg (Modals.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1"))
                 )
                 [ { name = "in the title", bead = "shop-12" }
                 , { name = "in the text", bead = "shop-13" }
@@ -256,7 +256,7 @@ texts =
             )
         , test "the bead's panel shows over the feed" <|
             \_ ->
-                apply [ loaded [ first ], toFeed, Page.PanelsMsg (Panels.BeadOpened "shop-12" "/w/shop") ] TestPage.fresh
+                apply [ loaded [ first ], toFeed, Page.ModalsMsg (Modals.BeadOpened "shop-12" "/w/shop") ] TestPage.fresh
                     |> viewing
                     |> Expect.all
                         [ Query.has [ dataPiece "bead-panel" ]
@@ -450,7 +450,7 @@ undoing =
                     |> Expect.all
                         [ \model ->
                             Main.requestsFor model (Page.ThreadsMsg Threads.UndoKeyed)
-                                |> TestPage.sameRequests [ Api.undoRequest "page-1" "page-1:3" "c1" ]
+                                |> TestPage.sameRequests [ Requests.undoRequest "page-1" "page-1:3" "c1" ]
                         , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> viewing >> entriesRead [ "Landed the second" ]
                         ]
         , test "does not drop a \"Mark read\" still waiting behind the pick" <|
@@ -501,7 +501,7 @@ boardJson =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Decode.decodeString Board.decoder row.json
+                            Decode.decodeString Snapshot.decoder row.json
                                 |> Result.map .feed
                                 |> Expect.equal (Ok row.want)
                 )
@@ -519,16 +519,16 @@ boardJson =
                     test row.name <|
                         \_ ->
                             let
-                                board : Board.Board
+                                board : Snapshot.Snapshot
                                 board =
                                     boardWith 1 [ first, second ]
                             in
-                            Decode.decodeValue Board.decoder (row.encode { board | sessions = [] })
+                            Decode.decodeValue Snapshot.decoder (row.encode { board | sessions = [] })
                                 |> Result.map .feed
                                 |> Expect.equal (Ok [ first, second ])
                 )
-                [ { name = "whole", encode = Board.encode }
-                , { name = "with its cards by reference", encode = Board.encodeByRef }
+                [ { name = "whole", encode = Snapshot.encode }
+                , { name = "with its cards by reference", encode = Snapshot.encodeByRef }
                 ]
             )
         ]
@@ -538,7 +538,7 @@ boardJson =
 -- THE FEED
 
 
-entry : String -> String -> Board.Entry
+entry : String -> String -> Snapshot.Entry
 entry id title =
     { id = id
     , at = on 2 14 43
@@ -552,17 +552,17 @@ entry id title =
     }
 
 
-first : Board.Entry
+first : Snapshot.Entry
 first =
     entry "f9" "the first"
 
 
-second : Board.Entry
+second : Snapshot.Entry
 second =
     entry "f10" "the second"
 
 
-third : Board.Entry
+third : Snapshot.Entry
 third =
     entry "f11" "the third"
 
@@ -574,27 +574,27 @@ on day hour minute =
     Time.millisToPosix (1798156800000 + ((day * 24 + hour) * 60 + minute) * 60000)
 
 
-boardWith : Int -> List Board.Entry -> Board.Board
+boardWith : Int -> List Snapshot.Entry -> Snapshot.Snapshot
 boardWith seq feed =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             Fixtures.board
     in
     { board | seq = seq, prefixes = [ "shop" ], feed = feed }
 
 
-loaded : List Board.Entry -> Page.Msg
+loaded : List Snapshot.Entry -> Page.Msg
 loaded =
     loadedAt 1
 
 
-loadedAt : Int -> List Board.Entry -> Page.Msg
+loadedAt : Int -> List Snapshot.Entry -> Page.Msg
 loadedAt seq feed =
     TestPage.boardLoaded (boardWith seq feed)
 
 
-changed : List Board.Entry -> Page.Msg
+changed : List Snapshot.Entry -> Page.Msg
 changed feed =
     TestPage.boardChanged (boardWith 2 feed)
 
@@ -627,7 +627,7 @@ reloaded =
 
         held : List Encode.Value
         held =
-            List.foldl TestPage.storageWrite [] (SavedQueue.writes before.sync (press "Landed the first" before).sync)
+            List.foldl TestPage.storageWrite [] (SavedChanges.writes before.sync (press "Landed the first" before).sync)
     in
     Main.init { flags | page = "page-2", view = "feed", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
         |> Tuple.first
@@ -669,12 +669,12 @@ refused why =
     TestPage.replyRefused "page-1:1" why
 
 
-readRequest : String -> String -> String -> Api.Request
+readRequest : String -> String -> String -> Requests.Request
 readRequest page changeId id =
     let
-        other : Api.Request
+        other : Requests.Request
         other =
-            Api.undoRequest page changeId "c1"
+            Requests.undoRequest page changeId "c1"
     in
     { other | url = "/api/feed/" ++ id ++ "/read", body = Nothing }
 

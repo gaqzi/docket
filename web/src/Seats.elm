@@ -1,4 +1,4 @@
-module Slots exposing (Seen(..), Slot(..), forget, inSlots, orEmptyNodes, update)
+module Seats exposing (Seat(..), Seen(..), forget, inSlots, orEmptyNodes, update)
 
 {-| The slots the page has drawn things in, in drawing order: lanes, their
 stacks, their source groups and their cards. The slot of a thing that left
@@ -25,18 +25,18 @@ type Seen
 {-| A slot under its key in the page's list. It is live while what it was
 named for is shown there.
 -}
-type Slot
-    = Slot { key : String, name : String, live : Bool, inside : List Slot }
+type Seat
+    = Seat { key : String, name : String, live : Bool, inside : List Seat }
 
 
 {-| The slots brought up to what is seen: a name no longer seen leaves its
 slot empty, and a name with no live slot, new or returning, gets one at the
 end under a key no other slot of the list has.
 -}
-update : List Seen -> List Slot -> List Slot
+update : List Seen -> List Seat -> List Seat
 update seen slots =
     let
-        kept : List Slot
+        kept : List Seat
         kept =
             List.map (keep seen) slots
 
@@ -51,39 +51,39 @@ update seen slots =
 
 {-| The slots without the empty ones, at every depth.
 -}
-forget : List Slot -> List Slot
+forget : List Seat -> List Seat
 forget slots =
     List.filterMap forgetInside slots
 
 
 {-| Nothing for an empty slot; a live one without the empty slots inside it.
 -}
-forgetInside : Slot -> Maybe Slot
-forgetInside (Slot slot) =
+forgetInside : Seat -> Maybe Seat
+forgetInside (Seat slot) =
     if slot.live then
-        Just (Slot { slot | inside = forget slot.inside })
+        Just (Seat { slot | inside = forget slot.inside })
 
     else
         Nothing
 
 
-keep : List Seen -> Slot -> Slot
-keep seen (Slot slot) =
+keep : List Seen -> Seat -> Seat
+keep seen (Seat slot) =
     if not slot.live then
-        Slot slot
+        Seat slot
 
     else
         case List.head (List.filter (\(Seen name _) -> name == slot.name) seen) of
             Just (Seen _ inside) ->
-                Slot { slot | inside = update inside slot.inside }
+                Seat { slot | inside = update inside slot.inside }
 
             Nothing ->
-                Slot { slot | live = False, inside = [] }
+                Seat { slot | live = False, inside = [] }
 
 
-add : Seen -> List Slot -> List Slot
+add : Seen -> List Seat -> List Seat
 add (Seen name inside) slots =
-    slots ++ [ Slot { key = unused (List.map (\(Slot slot) -> slot.key) slots) name, name = name, live = True, inside = update inside [] } ]
+    slots ++ [ Seat { key = unused (List.map (\(Seat slot) -> slot.key) slots) name, name = name, live = True, inside = update inside [] } ]
 
 
 unused : List String -> String -> String
@@ -95,8 +95,8 @@ unused taken key =
         key
 
 
-liveName : Slot -> Maybe String
-liveName (Slot slot) =
+liveName : Seat -> Maybe String
+liveName (Seat slot) =
     if slot.live then
         Just slot.name
 
@@ -107,10 +107,10 @@ liveName (Slot slot) =
 {-| Each slot under its key, with what is drawn for its name inside its own
 slots; Nothing for an empty slot.
 -}
-inSlots : List Slot -> List ( String, List Slot -> a ) -> List ( String, Maybe a )
+inSlots : List Seat -> List ( String, List Seat -> a ) -> List ( String, Maybe a )
 inSlots slots drawn =
     let
-        drawnAt : { key : String, name : String, live : Bool, inside : List Slot } -> Maybe a
+        drawnAt : { key : String, name : String, live : Bool, inside : List Seat } -> Maybe a
         drawnAt slot =
             if slot.live then
                 drawn
@@ -121,7 +121,7 @@ inSlots slots drawn =
             else
                 Nothing
     in
-    List.map (\(Slot slot) -> ( slot.key, drawnAt slot )) slots
+    List.map (\(Seat slot) -> ( slot.key, drawnAt slot )) slots
 
 
 orEmptyNodes : List ( String, Maybe (Html msg) ) -> List ( String, Html msg )

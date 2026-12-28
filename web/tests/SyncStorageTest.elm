@@ -1,13 +1,13 @@
 module SyncStorageTest exposing (suite)
 
-import Api
-import Board exposing (Status(..))
 import Expect
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
-import SavedQueue
+import Requests
+import SavedChanges
+import Snapshot exposing (Status(..))
 import SyncFixtures exposing (Controls(..), answered, cardShows, changes, close, controls, failed, landed, open, pick, pickedOption, refused, reloaded, requestsAlong, restored, send, sendRefusals, sendShows, sending, sentCard, start, stored, storedChange, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable, withdrawnCard)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -77,7 +77,7 @@ storageSuite =
             )
         , test "restoring a report writes nothing" <|
             \_ ->
-                SavedQueue.writes TestPage.fresh.sync restored.sync
+                SavedChanges.writes TestPage.fresh.sync restored.sync
                     |> Expect.equal []
         , test "a pick made before a reload is shown as not sent after it" <|
             \_ ->
@@ -141,8 +141,8 @@ storageSuite =
                     |> Expect.equal
                         [ []
                         , []
-                        , [ resent 2 "c2" "8080", Api.boardRequest "page-2" 1 Nothing ]
-                        , [ Api.answerRequest "page-2" "page-2:1" "c3" "8080", Api.boardRequest "page-2" 1 Nothing ]
+                        , [ resent 2 "c2" "8080", Requests.boardRequest "page-2" 1 Nothing ]
+                        , [ Requests.answerRequest "page-2" "page-2:1" "c3" "8080", Requests.boardRequest "page-2" 1 Nothing ]
                         ]
         , test "a stored Send shows as sending and locks its cards" <|
             \_ ->
@@ -171,14 +171,14 @@ storageSuite =
                     |> Expect.all
                         [ apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c1" "open" 1
                         , requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ]
-                            >> Expect.equal [ [], [ Api.undoRequest "page-2" "page-2:1" "c1", Api.boardRequest "page-2" 1 Nothing ] ]
+                            >> Expect.equal [ [], [ Requests.undoRequest "page-2" "page-2:1" "c1", Requests.boardRequest "page-2" 1 Nothing ] ]
                         ]
         , test "a page restoring a report ignores the stored changes, also when the report fails to load" <|
             \_ ->
                 Main.init { flags | page = "page-2", report = Just "r1", unsent = stored [ storedPick 1 "c1" "8080" ] }
                     |> Tuple.first
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
+                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Requests.reportFetchRequest "page-2" "r1" ]
                         , syncLine Nothing
                         , apply [ Page.ReportLoaded (Err "no such report") ] >> (\m -> Main.requestsFor m Page.Started) >> Expect.equal [ firstBoard, firstBacklog ]
                         ]
@@ -302,7 +302,7 @@ storageAfter msgs model held =
                 next =
                     apply [ msg ] model
             in
-            storageAfter rest next (List.foldl TestPage.storageWrite held (SavedQueue.writes model.sync next.sync))
+            storageAfter rest next (List.foldl TestPage.storageWrite held (SavedChanges.writes model.sync next.sync))
 
 
 {-| The writes a message sets off, as "add <id>", "replace <id>" or
@@ -319,7 +319,7 @@ writesOf msg model =
                 , Decode.map (\id -> "remove " ++ id) (Decode.field "remove" Decode.string)
                 ]
     in
-    SavedQueue.writes model.sync (apply [ msg ] model).sync
+    SavedChanges.writes model.sync (apply [ msg ] model).sync
         |> List.map (\value -> Decode.decodeValue named value |> Result.withDefault (Encode.encode 0 value))
         |> List.sort
 
@@ -334,19 +334,19 @@ storedSend n cards =
 
 {-| The reloaded page's send of page-1's nth change, a pick.
 -}
-resent : Int -> String -> String -> Api.Request
+resent : Int -> String -> String -> Requests.Request
 resent n card value =
-    Api.answerRequest "page-2" ("page-1:" ++ String.fromInt n) card value
+    Requests.answerRequest "page-2" ("page-1:" ++ String.fromInt n) card value
 
 
-firstBoard : Api.Request
+firstBoard : Requests.Request
 firstBoard =
-    Api.boardRequest "page-2" 0 Nothing
+    Requests.boardRequest "page-2" 0 Nothing
 
 
-firstBacklog : Api.Request
+firstBacklog : Requests.Request
 firstBacklog =
-    Api.backlogRequest "page-2"
+    Requests.backlogRequest "page-2"
 
 
 notify : Page.Msg

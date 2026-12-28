@@ -4,7 +4,6 @@ module WaitingMessageTest exposing (suite)
 opened by the owner, and folded again at the session's next wait.
 -}
 
-import Board
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
@@ -13,6 +12,7 @@ import Json.Encode as Encode
 import Main
 import Page
 import RichText
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -60,11 +60,11 @@ scenarios =
         , test "a session also listed as waiting on Work shows its status there and keeps its flag and message on Threads" <|
             \_ ->
                 let
-                    listed : Board.Running
+                    listed : Snapshot.Running
                     listed =
                         Fixtures.running "s1"
 
-                    board : Board.Board
+                    board : Snapshot.Snapshot
                     board =
                         boardAt 1 [ waiting "s1" ]
 
@@ -211,45 +211,45 @@ viewingAfter msgs =
     viewing (modelAfter msgs)
 
 
-boardAt : Int -> List Board.Session -> Board.Board
+boardAt : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardAt seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Page.Msg
+loaded : List Snapshot.Session -> Page.Msg
 loaded =
     loadedAt 1
 
 
-loadedAt : Int -> List Board.Session -> Page.Msg
+loadedAt : Int -> List Snapshot.Session -> Page.Msg
 loadedAt seq sessions =
     TestPage.boardLoaded (boardAt seq sessions)
 
 
-changed : List Board.Session -> Page.Msg
+changed : List Snapshot.Session -> Page.Msg
 changed sessions =
     TestPage.boardChanged (boardAt 2 sessions)
 
 
-carriedOn : String -> Board.Session
+carriedOn : String -> Snapshot.Session
 carriedOn name =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session [ cardOf ("c-" ++ name) ]
     in
     { base | session = name }
 
 
-waiting : String -> Board.Session
+waiting : String -> Snapshot.Session
 waiting =
     waitingFor "permission prompt"
 
 
-waitingFor : String -> String -> Board.Session
+waitingFor : String -> String -> Snapshot.Session
 waitingFor what name =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             carriedOn name
     in
@@ -273,10 +273,10 @@ waitingFor what name =
     }
 
 
-cardOf : String -> Board.Card
+cardOf : String -> Snapshot.Card
 cardOf id =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in

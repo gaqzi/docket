@@ -1,7 +1,7 @@
 module BacklogFoldTest exposing (suite)
 
 import BacklogFixtures exposing (alphaProject, ariaExpanded, backlogOf, betaProject, epic, inSection, item, listingProjects, nameLineReads, pressJ, ready, reportArrives, requested, restoring, toggleAlpha, without)
-import BacklogTab
+import BacklogSection
 import Expect
 import Html.Attributes
 import Json.Decode as Decode
@@ -12,7 +12,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, id, tag)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPlace)
-import WorkTab
+import WorkSection
 
 
 suite : Test
@@ -139,10 +139,10 @@ folding =
                                 |> Query.findAll [ row.shown ]
                                 |> Query.count (Expect.equal row.want)
                 )
-                [ { name = "the focused bead of the folded project is no longer focused", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 0 }
-                , { name = "a focused bead of another project keeps the focus", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/beta", id = "be-1" }), shown = dataPlace "focused", want = 1 }
-                , { name = "the open choices of a bead of the folded project are closed", before = Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }), shown = dataPart "choices", want = 0 }
-                , { name = "the open choices of a bead of another project stay open", before = Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/beta", id = "be-1" }), shown = dataPart "choices", want = 1 }
+                [ { name = "the focused bead of the folded project is no longer focused", before = Page.BacklogSectionMsg (BacklogSection.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 0 }
+                , { name = "a focused bead of another project keeps the focus", before = Page.BacklogSectionMsg (BacklogSection.BeadFocused { project = "/w/beta", id = "be-1" }), shown = dataPlace "focused", want = 1 }
+                , { name = "the open choices of a bead of the folded project are closed", before = Page.BacklogSectionMsg (BacklogSection.ChoicesOpened { project = "/w/alpha", id = "al-1" }), shown = dataPart "choices", want = 0 }
+                , { name = "the open choices of a bead of another project stay open", before = Page.BacklogSectionMsg (BacklogSection.ChoicesOpened { project = "/w/beta", id = "be-1" }), shown = dataPart "choices", want = 1 }
                 ]
             )
         , test "a fold sends nothing and changes no priority, with a bead's choices open" <|
@@ -150,7 +150,7 @@ folding =
                 let
                     choosing : Page.Model
                     choosing =
-                        update (Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" })) foldable
+                        update (Page.BacklogSectionMsg (BacklogSection.ChoicesOpened { project = "/w/alpha", id = "al-1" })) foldable
                 in
                 choosing
                     |> Expect.all
@@ -170,8 +170,8 @@ folding =
                     folded : Page.Model
                     folded =
                         foldable
-                            |> update (Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
-                            |> update (Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-2" }))
+                            |> update (Page.BacklogSectionMsg (BacklogSection.BeadTicked { project = "/w/alpha", id = "al-1" }))
+                            |> update (Page.BacklogSectionMsg (BacklogSection.BeadTicked { project = "/w/alpha", id = "al-2" }))
                             |> update toggleAlpha
                             |> update (backlogOf [ alphaProject, betaProject ])
                 in
@@ -188,7 +188,7 @@ folding =
                 let
                     foldedOnWork : Page.Model
                     foldedOnWork =
-                        update (Page.WorkTabMsg (WorkTab.ProjectToggled "alpha")) foldable
+                        update (Page.WorkSectionMsg (WorkSection.ProjectToggled "alpha")) foldable
                 in
                 Expect.all
                     [ \_ -> foldedKey "foldedProjects" (update toggleAlpha foldable) |> Expect.equal (Ok Nothing)

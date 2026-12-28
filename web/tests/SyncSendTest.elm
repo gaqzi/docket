@@ -1,12 +1,12 @@
 module SyncSendTest exposing (suite)
 
-import Api
-import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Main
 import Page
+import Requests
+import Snapshot exposing (Status(..))
 import SyncFixtures exposing (Controls(..), SendButton, answer, answered, cardShows, changes, controls, failed, headerCount, isSendButton, landed, loadedWith, nextBoard, open, pick, pickedOption, ready, refused, requestsAlong, savedModel, send, sendRefusals, sendRequest, sendShows, sending, sentCard, start, syncLine, twoAnswered, unsentText, withdrawnCard)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -140,7 +140,7 @@ sendSuite =
                 , { name = "when another change is queued ahead of it"
                   , before = [ pick "c1", Page.ThreadsMsg (Threads.LaterPressed "c2"), send ]
                   , reply = refused 1 "thread c1 was withdrawn"
-                  , want = [ Api.laterRequest "page-1" "page-1:2" "c2", nextBoard ]
+                  , want = [ Requests.laterRequest "page-1" "page-1:2" "c2", nextBoard ]
                   , button = nothingAnswered
                   , line = Just "Sending 1 change…"
                   , refusals = [ "Not applied: thread c1 was withdrawn" ]
@@ -234,7 +234,7 @@ sendSuite =
                     |> Expect.all
                         [ stackSendShows "s1" (sending "Sending 1 answer…")
                         , stackSendShows "s2" (ready "Send 1 answer")
-                        , \m -> Main.requestsFor (apply [ landed 1 2 ] m) (Page.ThreadsMsg (Threads.SendPressed "s2")) |> Expect.equal [ Api.sendRequest "page-1" "page-1:2" "s2" ]
+                        , \m -> Main.requestsFor (apply [ landed 1 2 ] m) (Page.ThreadsMsg (Threads.SendPressed "s2")) |> Expect.equal [ Requests.sendRequest "page-1" "page-1:2" "s2" ]
                         ]
         , test "whose reply was lost is sent again with its id, and the cards then show sent" <|
             \_ ->
@@ -348,7 +348,7 @@ sendSuite =
                     loadedWith (Just "c3") [ answered "c1" "8080", open "c2", laterCard "c3" ]
                         |> apply [ send ]
                         |> Expect.all
-                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ Requests.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
                             ]
             , test "past a Send waiting to be sent again takes back the board's undo card when the Send does not take it" <|
@@ -356,7 +356,7 @@ sendSuite =
                     loadedWith (Just "c3") [ answered "c1" "8080", open "c2", laterCard "c3" ]
                         |> apply [ send, failed 1 ]
                         |> Expect.all
-                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, Page.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [ sendRequest 1 ], [ Api.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, Page.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [ sendRequest 1 ], [ Requests.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Sending")
                             ]
@@ -372,7 +372,7 @@ sendSuite =
                 \_ ->
                     apply [ Page.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, pick "c1", landed 2 3, send ] start
                         |> Expect.all
-                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 3 4 ] >> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:4" "c2", nextBoard ] ]
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 3 4 ] >> Expect.equal [ [], [ Requests.undoRequest "page-1" "page-1:4" "c2", nextBoard ] ]
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c2" "open" 1
                             ]
@@ -445,10 +445,10 @@ twoStacks =
         TestPage.fresh
 
 
-laterCard : String -> Board.Card
+laterCard : String -> Snapshot.Card
 laterCard cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open cardId
     in

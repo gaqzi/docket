@@ -1,8 +1,7 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
-import Board
 import Change exposing (Change)
 import Dict
 import File exposing (File)
@@ -10,9 +9,10 @@ import FileContent exposing (FileContent(..))
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Outbox
 import Push
 import RichText
+import Snapshot
+import UnsentReports
 import Url
 
 
@@ -355,7 +355,7 @@ reportUpload page id report =
 
 {-| Makes the upload with these files.
 -}
-uploadReport : Upload -> List File -> (Outbox.Reply -> msg) -> Cmd msg
+uploadReport : Upload -> List File -> (UnsentReports.Reply -> msg) -> Cmd msg
 uploadReport upload files toMsg =
     Http.request
         { method = "POST"
@@ -367,7 +367,7 @@ uploadReport upload files toMsg =
                     :: Http.stringPart "page" upload.page
                     :: List.map (Http.filePart "files") files
                 )
-        , expect = Http.expectStringResponse (Result.withDefault Outbox.Failed >> toMsg) (filedResult >> Ok)
+        , expect = Http.expectStringResponse (Result.withDefault UnsentReports.Failed >> toMsg) (filedResult >> Ok)
         , timeout = Just upload.timeout
         , tracker = Nothing
         }
@@ -377,40 +377,40 @@ uploadReport upload files toMsg =
 any failure to get an answer may pass, so only the other 4xx refuse the report,
 and of those a 409 says docket cannot rebuild the page as sent.
 -}
-filedResult : Http.Response String -> Outbox.Reply
+filedResult : Http.Response String -> UnsentReports.Reply
 filedResult response =
     case response of
         Http.GoodStatus_ _ body ->
             Decode.decodeString (Decode.field "id" Decode.string) body
-                |> Result.map Outbox.Filed
-                |> Result.withDefault Outbox.Failed
+                |> Result.map UnsentReports.Filed
+                |> Result.withDefault UnsentReports.Failed
 
         Http.BadStatus_ metadata body ->
             if metadata.statusCode < 400 || metadata.statusCode >= 500 || List.member metadata.statusCode [ 408, 429 ] then
-                Outbox.Failed
+                UnsentReports.Failed
 
             else
                 let
-                    answer : String -> Outbox.Reply
+                    answer : String -> UnsentReports.Reply
                     answer =
                         if metadata.statusCode == 409 then
-                            Outbox.Conflicted
+                            UnsentReports.Conflicted
 
                         else
-                            Outbox.Refused
+                            UnsentReports.Refused
                 in
                 Decode.decodeString (Decode.field "error" Decode.string) body
                     |> Result.withDefault ("The server refused the report (status " ++ String.fromInt metadata.statusCode ++ ")")
                     |> answer
 
         Http.BadUrl_ _ ->
-            Outbox.Failed
+            UnsentReports.Failed
 
         Http.Timeout_ ->
-            Outbox.Failed
+            UnsentReports.Failed
 
         Http.NetworkError_ ->
-            Outbox.Failed
+            UnsentReports.Failed
 
 
 {-| Reads the server's answer to a bead request: Ok the bead, Err the error text.
@@ -443,11 +443,11 @@ beadResult response =
 {-| Reads the server's answer to an earlier card request: Ok the card, Err the
 error text.
 -}
-earlierCardResult : Http.Response String -> Result String Board.Card
+earlierCardResult : Http.Response String -> Result String Snapshot.Card
 earlierCardResult response =
     case response of
         Http.GoodStatus_ _ body ->
-            Decode.decodeString Board.sentCardDecoder body
+            Decode.decodeString Snapshot.sentCardDecoder body
                 |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
 
         Http.BadStatus_ metadata body ->

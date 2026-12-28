@@ -27,22 +27,22 @@ itself: the changes are returned as effects, and so is leaving a removed
 session's cards.
 -}
 
-import Board exposing (Board, Session)
 import Change
+import ChangedThreads
 import Controls exposing (unsentLabel)
 import Dict exposing (Dict)
-import DrawnBoard exposing (calledNow, drawnBoard)
 import Effect exposing (Effect(..))
 import Html exposing (Html, button, div, span, text)
 import Html.Attributes exposing (attribute, class)
 import Html.Events exposing (onClick)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Marks
 import Refusals
-import Removals
+import RemovedSessions
 import ReportStep
-import Sync
+import ShownSnapshot exposing (calledNow, drawnBoard)
+import Snapshot exposing (Session, Snapshot)
+import UnsentChanges
 
 
 type alias State =
@@ -65,9 +65,9 @@ type Msg
 the name on the session's Work line.
 -}
 type alias Context =
-    { board : Board
-    , sync : Sync.Queue
-    , marks : Dict String Marks.Mark
+    { board : Snapshot
+    , sync : UnsentChanges.Queue
+    , marks : Dict String ChangedThreads.Mark
     , screen : String
     , workLabel : String -> Maybe String
     }
@@ -129,12 +129,12 @@ type Asked
 {-| How the question about removing the session is asked now, on this drawn
 board.
 -}
-howAsked : Board -> String -> Asked
+howAsked : Snapshot -> String -> Asked
 howAsked board session =
-    if List.any (\s -> s.session == session) (Board.idleSessions board) then
+    if List.any (\s -> s.session == session) (Snapshot.idleSessions board) then
         UnderIdleMark
 
-    else if Removals.offersRemove board session then
+    else if RemovedSessions.offersRemove board session then
         UnderLanding
 
     else
@@ -145,14 +145,14 @@ howAsked board session =
 the process that held the session on the old board is gone, or the session has
 ended since. What the new board alone tells is dropStaleQuestion's.
 -}
-stillHeld : Board -> Board -> State -> State
+stillHeld : Snapshot -> Snapshot -> State -> State
 stillHeld old new removing =
     let
-        runs : String -> Board -> Bool
+        runs : String -> Snapshot -> Bool
         runs session board =
             List.any (\r -> r.session == session) board.running
 
-        ended : String -> Board -> Bool
+        ended : String -> Snapshot -> Bool
         ended session board =
             List.any (\s -> s.session == session && s.ended) board.sessions
 
@@ -231,7 +231,7 @@ removeChange context session =
                     { session = session
                     , name = calledOnPage s
                     , project = s.project
-                    , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
+                    , cards = s.cards |> List.filter (not << Snapshot.isGone) |> List.map .id
                     , onWork = onWork
                     }
             )
@@ -290,10 +290,10 @@ askedDecoder =
 {-| The saved question, given the restored drawn board: a page saved without how
 it was asked takes that from the board.
 -}
-savedRemovingDecoder : Decoder (Maybe (Board -> Removing))
+savedRemovingDecoder : Decoder (Maybe (Snapshot -> Removing))
 savedRemovingDecoder =
     let
-        question : Maybe Asked -> String -> Board -> Removing
+        question : Maybe Asked -> String -> Snapshot -> Removing
         question asked session board =
             { session = session
             , asked = Maybe.withDefault (howAsked board session) asked
@@ -306,7 +306,7 @@ savedRemovingDecoder =
 
 {-| The saved question, read against the drawn board.
 -}
-withSavedQuestion : Maybe (Board -> Removing) -> Context -> State
+withSavedQuestion : Maybe (Snapshot -> Removing) -> Context -> State
 withSavedQuestion saved context =
     Maybe.map (\question -> question (drawnBoard context)) saved
 
@@ -317,13 +317,13 @@ once a close is asked, the mark of one not yet taken and why one was refused.
 closeOf : (Msg -> msg) -> Context -> Session -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String }
 closeOf toMsg context session =
     { onClose =
-        if session.closable && not (Sync.closeAsked session.session context.sync) then
+        if session.closable && not (UnsentChanges.closeAsked session.session context.sync) then
             Just (toMsg (ClosePressed session.session))
 
         else
             Nothing
-    , unsent = Sync.closeUnsent session.session context.sync
-    , refused = Refusals.why (Change.OnClose session.session) (Sync.refusals context.sync)
+    , unsent = UnsentChanges.closeUnsent session.session context.sync
+    , refused = Refusals.why (Change.OnClose session.session) (UnsentChanges.refusals context.sync)
     }
 
 

@@ -3,15 +3,15 @@ module PageKeys exposing (cardKeyDecoder, choiceKeyGuard, closeOnEscape, keyDeco
 {-| Which part of the page a key goes to, and what Escape closes first.
 -}
 
-import BacklogTab
+import BacklogSection
 import Html
 import Html.Events
 import Json.Decode as Decode exposing (Decoder)
 import KeyList
 import Keys
 import LostThread
+import Modals
 import Page exposing (Model, Msg(..), threadsContext)
-import Panels
 import Reporter
 import Start
 import StartForm exposing (withForm)
@@ -37,7 +37,7 @@ keyDecoder model =
 
 unlostKeyDecoder : Model -> Decoder Msg
 unlostKeyDecoder model =
-    if model.screen == "backlog" && model.backlogTab.choosing /= Nothing then
+    if model.screen == "backlog" && model.backlogSection.choosing /= Nothing then
         -- Outside a field and the start form, the open choices take every key.
         Decode.maybe (StartForm.outsideStartForm |> Decode.andThen (\() -> Keys.outsideFields))
             |> Decode.andThen
@@ -95,13 +95,13 @@ cardKeyDecoder model =
                         Decode.map ThreadsMsg (ThreadKeys.shownCardKeyDecoder (threadsContext model) model.threads)
 
                     ( Nothing, "backlog" ) ->
-                        Decode.map BacklogTabMsg
-                            (case model.backlogTab.choosing of
+                        Decode.map BacklogSectionMsg
+                            (case model.backlogSection.choosing of
                                 Just bead ->
-                                    BacklogTab.choiceKeyDecoder bead
+                                    BacklogSection.choiceKeyDecoder bead
 
                                 Nothing ->
-                                    BacklogTab.beadKeyDecoder model.priorities model.backlogTab
+                                    BacklogSection.beadKeyDecoder model.priorities model.backlogSection
                             )
 
                     _ ->
@@ -115,7 +115,7 @@ choices again after the key closed them.
 -}
 choiceKeyGuard : Model -> List (Html.Attribute Msg)
 choiceKeyGuard model =
-    if model.screen == "backlog" && model.backlogTab.choosing /= Nothing then
+    if model.screen == "backlog" && model.backlogSection.choosing /= Nothing then
         [ Html.Events.preventDefaultOn "keydown"
             (Keys.outsideFields
                 |> Decode.andThen (\() -> Decode.field "key" Decode.string)
@@ -139,14 +139,14 @@ the report list.
 -}
 closeOnEscape : Model -> Model
 closeOnEscape model =
-    if model.backlogTab.choosing /= Nothing then
-        { model | backlogTab = BacklogTab.closeChoices model.backlogTab }
+    if model.backlogSection.choosing /= Nothing then
+        { model | backlogSection = BacklogSection.closeChoices model.backlogSection }
 
     else if model.keyList then
         { model | keyList = False }
 
-    else if model.panels.bead /= Nothing then
-        { model | panels = Panels.closeBead model.panels }
+    else if model.modals.bead /= Nothing then
+        { model | modals = Modals.closeBead model.modals }
 
     else if model.start.form.shown then
         { model | start = withForm (Start.close model.start.form) model.start }
@@ -154,8 +154,8 @@ closeOnEscape model =
     else if model.reporter.reporter /= Nothing then
         { model | reporter = Reporter.closeReporter model.reporter }
 
-    else if model.panels.file /= Nothing then
-        { model | panels = Panels.closeFile model.panels }
+    else if model.modals.file /= Nothing then
+        { model | modals = Modals.closeFile model.modals }
 
     else if model.removing /= Nothing then
         { model | removing = Nothing }

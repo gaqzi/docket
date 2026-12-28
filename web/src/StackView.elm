@@ -6,11 +6,9 @@ lanes the stacks stand in. A stack is given its cards drawn, by viewBoard with
 ThreadCard.elm. Every function here is pure.
 -}
 
-import Board exposing (Card, Session, Status(..))
 import Change
 import Controls exposing (keycapIf, openAttributes, toggledOpen)
 import Dict exposing (Dict)
-import DrawnBoard exposing (calledNow, drawnCard)
 import HeldShift
 import Html exposing (Attribute, Html, button, details, div, h2, h3, span, summary, text)
 import Html.Attributes exposing (attribute, class, disabled, id)
@@ -24,15 +22,17 @@ import Press
 import Refusals
 import Removing exposing (Remove, removeOf, removedLine, viewRemove)
 import Rename exposing (Naming, nameParts, namingOf, renameBoxKey, renameButton, unnamed)
-import Repeats
+import RepeatedTitles
 import RichText exposing (Inline)
 import RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, viewBlocks, viewInlines)
+import Seats exposing (inSlots, orEmptyNodes)
 import Set
-import ShownThreads exposing (Entry(..), groupKeyOf, shownLanes, startHere)
-import Slots exposing (inSlots, orEmptyNodes)
-import Sync
-import ThreadCard exposing (Mark(..), fromHome, markOf, viewCard)
+import ShownSnapshot exposing (calledNow, drawnCard)
+import ShownThreads exposing (StackPlace(..), groupKeyOf, shownLanes, startHere)
+import Snapshot exposing (Card, Session, Status(..))
+import ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads
+import UnsentChanges
 
 
 {-| What the threads' stacks are drawn from beside the threads' context and
@@ -132,7 +132,7 @@ stack config =
 ahead of its sources and, under its
 send button, the button that asks to remove it.
 -}
-removableStack : Naming msg -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+removableStack : Naming msg -> Maybe (SessionOver msg) -> Remove msg -> StackConfig msg -> Html msg
 removableStack naming mark remove config =
     stackUnder [] naming mark [ ( "remove", viewRemove naming.name remove ) ] config
 
@@ -155,7 +155,7 @@ that docket started it; without one, "landing" stands there while the session
 is landing. What it calls its session, its mark and what is under its send
 button are as removableStack has them.
 -}
-startedStack : FirstPrompt msg -> Maybe String -> Bool -> Maybe String -> Naming msg -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack : FirstPrompt msg -> Maybe String -> Bool -> Maybe String -> Naming msg -> Maybe (SessionOver msg) -> Remove msg -> StackConfig msg -> Html msg
 startedStack prompt scheduledFor landing landNote naming mark remove config =
     let
         startedBy : String
@@ -169,7 +169,7 @@ startedStack prompt scheduledFor landing landNote naming mark remove config =
 
         label : Maybe String
         label =
-            Board.landingNote { landing = landing, landNote = landNote }
+            Snapshot.landingNote { landing = landing, landNote = landNote }
     in
     stackUnder
         [ ( "started"
@@ -199,7 +199,7 @@ type alias StackConfig msg =
     , onSend : msg
     , links : Links msg
     , onToggleBriefing : String -> Bool -> msg
-    , waiting : Maybe Board.Waiting
+    , waiting : Maybe Snapshot.Waiting
     , waitingOpen : Bool
     , onToggleWaiting : Bool -> msg
     }
@@ -229,7 +229,7 @@ stackName activity naming =
             div [ class "shead-name" ] parts
 
 
-stackUnder : List ( String, Html msg ) -> Naming msg -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder : List ( String, Html msg ) -> Naming msg -> Maybe (SessionOver msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
 stackUnder heading naming mark foot config =
     -- Keyed, and a source that left or a flag or mark not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
@@ -256,7 +256,7 @@ stackUnder heading naming mark foot config =
         )
 
 
-viewMark : Maybe (Mark msg) -> Html msg
+viewMark : Maybe (SessionOver msg) -> Html msg
 viewMark mark =
     let
         marked : List (Html msg) -> Html msg
@@ -352,7 +352,7 @@ trimBlankLines prompt =
 
 {-| The flag, drawn lazily like `lazyRichText`.
 -}
-lazyWaiting : Links msg -> (Bool -> msg) -> Bool -> Board.Waiting -> Html msg
+lazyWaiting : Links msg -> (Bool -> msg) -> Bool -> Snapshot.Waiting -> Html msg
 lazyWaiting links onToggle open waiting =
     Html.map (fromFoldEvent links onToggle)
         (lazyWaitingEvents waiting.waitingFor open waiting.messageDoc links.prefixes links.project)
@@ -507,7 +507,7 @@ briefingEvents name title open briefing prefixes project =
             eventLinks prefixes project
 
         { line, rest } =
-            Repeats.briefing { project = project, prefixes = prefixes } name title briefing
+            RepeatedTitles.briefing { project = project, prefixes = prefixes } name title briefing
 
         parts : List (Html FoldEvent)
         parts =
@@ -585,13 +585,13 @@ viewBoard config context state =
         []
 
 
-viewProject : ViewConfig msg -> Threads.Context -> Threads.State -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html msg
+viewProject : ViewConfig msg -> Threads.Context -> Threads.State -> ( String, List ( String, StackPlace ) ) -> List Seats.Seat -> Html msg
 viewProject config context state ( project, entries ) slots =
     board
         { project = fromHome context.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry config context state)) entries)) }
 
 
-viewEntry : ViewConfig msg -> Threads.Context -> Threads.State -> Entry -> List Slots.Slot -> Html msg
+viewEntry : ViewConfig msg -> Threads.Context -> Threads.State -> StackPlace -> List Seats.Seat -> Html msg
 viewEntry config context state entry slots =
     case entry of
         Stacked session sources ->
@@ -601,7 +601,7 @@ viewEntry config context state entry slots =
             removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
 
 
-viewSession : ViewConfig msg -> Threads.Context -> Threads.State -> Session -> List ( Card, List Card ) -> List Slots.Slot -> Html msg
+viewSession : ViewConfig msg -> Threads.Context -> Threads.State -> Session -> List ( Card, List Card ) -> List Seats.Seat -> Html msg
 viewSession config context state session sources slots =
     let
         page : Threads.Shown Press.State
@@ -618,12 +618,12 @@ viewSession config context state session sources slots =
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
 
-        viewGroup : ( Card, List Card ) -> List Slots.Slot -> Source msg
+        viewGroup : ( Card, List Card ) -> List Seats.Seat -> Source msg
         viewGroup ( first, members ) cardSlots =
             let
-                above : Repeats.Above
+                above : RepeatedTitles.Above
                 above =
-                    Repeats.above { project = session.project, prefixes = context.board.prefixes }
+                    RepeatedTitles.above { project = session.project, prefixes = context.board.prefixes }
                         first.source
                         (Maybe.withDefault "" (Dict.get first.source config.beadTitles))
                         first.briefingDoc
@@ -665,8 +665,8 @@ viewSession config context state session sources slots =
         , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf page first, viewGroup group )) sources)
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
-        , sending = Maybe.map List.length (Sync.sending session.session context.sync)
-        , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals context.sync)
+        , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)
+        , refused = Refusals.why (Change.OnSend session.session) (UnsentChanges.refusals context.sync)
         , onSend = config.onThreads (Threads.SendPressed session.session)
         , links = config.links session
         , onToggleBriefing = \source isOpen -> config.onThreads (Threads.BriefingToggled session.session source isOpen)

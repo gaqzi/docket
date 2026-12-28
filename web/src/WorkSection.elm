@@ -1,4 +1,4 @@
-module WorkTab exposing
+module WorkSection exposing
     ( Context
     , Msg(..)
     , State
@@ -34,13 +34,11 @@ order, is WorkTree.elm's. It sends nothing itself: what it asks to be done is
 returned as effects.
 -}
 
-import Board exposing (Board, Session)
 import Browser.Dom as Dom
 import Change
 import Connection
 import Controls exposing (ShiftKey, boolText, ifElse, onPlainEnter, unsentLabel)
 import Dict exposing (Dict)
-import DrawnBoard exposing (workLineId)
 import Effect exposing (Effect(..))
 import Html exposing (Attribute, Html, button, div, h2, p, span, text, textarea)
 import Html.Attributes exposing (attribute, class, id, style, type_, value)
@@ -51,25 +49,27 @@ import Json.Encode as Encode
 import LastMessages
 import Progress
 import Refusals
-import Removals
+import RemovedSessions
 import Removing
 import Rename exposing (Naming, nameParts, renameButton, unnamed)
 import ReportStep
 import RichView exposing (Anchor, textLinks)
-import Saved
+import SavedFields
+import Seats exposing (inSlots, orEmptyNodes)
 import SessionMessages
 import Set exposing (Set)
-import Slots exposing (inSlots, orEmptyNodes)
-import Sync
+import ShownSnapshot exposing (workLineId)
+import Snapshot exposing (Session, Snapshot)
 import Task
 import Time
-import WorkTree
+import UnsentChanges
+import WorkLines
 
 
 type alias State =
-    { workSlots : List Slots.Slot -- the tab's projects and lines, not saved
-    , messageBoxes : List WorkTree.Box -- the open message boxes
-    , places : Dict String WorkTree.Place -- what was last shown of each session
+    { workSlots : List Seats.Seat -- the tab's projects and lines, not saved
+    , messageBoxes : List WorkLines.Box -- the open message boxes
+    , places : Dict String WorkLines.Place -- what was last shown of each session
     , openUnits : Set ( String, String )
     , foldedProjects : Set String
     }
@@ -100,9 +100,9 @@ type Msg
 it, and renaming the project of the open rename box, "" for one on a stack.
 -}
 type alias Context =
-    { board : Board
-    , drawn : Board
-    , sync : Sync.Queue
+    { board : Snapshot
+    , drawn : Snapshot
+    , sync : UnsentChanges.Queue
     , renaming : Maybe String
     }
 
@@ -198,11 +198,11 @@ unfold project state =
 
 {-| Brings the boxes and the places up to a new board.
 -}
-followBoard : Board -> State -> State
+followBoard : Snapshot -> State -> State
 followBoard board state =
     { state
-        | messageBoxes = WorkTree.followBoxes board.running state.messageBoxes
-        , places = WorkTree.places board state.places
+        | messageBoxes = WorkLines.followBoxes board.running state.messageBoxes
+        , places = WorkLines.places board state.places
     }
 
 
@@ -223,7 +223,7 @@ decoder =
             , Decode.succeed Set.empty
             ]
         )
-        (Saved.foldedProjectsDecoder "foldedProjects")
+        (SavedFields.foldedProjectsDecoder "foldedProjects")
         (Decode.oneOf [ Decode.field "messageBoxes" (Decode.list messageBoxDecoder), Decode.succeed [] ])
         (Decode.oneOf [ Decode.field "places" (Decode.dict placeDecoder), Decode.succeed Dict.empty ])
 
@@ -231,7 +231,7 @@ decoder =
 encode : Context -> State -> List ( String, Encode.Value )
 encode context state =
     encodeOpenUnits state.openUnits
-        ++ Saved.encodeFoldedProjects "foldedProjects" state.foldedProjects
+        ++ SavedFields.encodeFoldedProjects "foldedProjects" state.foldedProjects
         ++ encodeMessageBoxes state.messageBoxes
         ++ encodeKeptPlaces context state
 
@@ -239,14 +239,14 @@ encode context state =
 {-| The Work tab's tree: the board's units and running sessions, with the
 messages not picked up and the open boxes.
 -}
-workTree : Context -> State -> List WorkTree.Project
+workTree : Context -> State -> List WorkLines.Project
 workTree context state =
-    WorkTree.buildKeeping (Refusals.refusedRenames (Sync.refusals context.sync)) (workExtra context state) context.drawn
+    WorkLines.buildKeeping (Refusals.refusedRenames (UnsentChanges.refusals context.sync)) (workExtra context state) context.drawn
 
 
-workExtra : Context -> State -> WorkTree.Extra
+workExtra : Context -> State -> WorkLines.Extra
 workExtra context state =
-    { messages = SessionMessages.messages context.board (Sync.contents context.sync), boxes = state.messageBoxes, places = state.places, removals = Removals.removals context.board (Sync.contents context.sync) }
+    { messages = SessionMessages.messages context.board (UnsentChanges.contents context.sync), boxes = state.messageBoxes, places = state.places, removals = RemovedSessions.removals context.board (UnsentChanges.contents context.sync) }
 
 
 {-| Brings the open boxes' names and projects and the Work tab's slots up to the
@@ -257,19 +257,19 @@ drawn, as moving it would take the cursor from its box.
 settleWork : Context -> State -> State
 settleWork context state =
     let
-        tree : List WorkTree.Project
+        tree : List WorkLines.Project
         tree =
             workTree context state
 
-        boxes : List WorkTree.Box
+        boxes : List WorkLines.Box
         boxes =
             List.map (boxAsShown tree) state.messageBoxes
 
-        seen : List Slots.Seen
+        seen : List Seats.Seen
         seen =
-            List.map (\p -> Slots.Seen p.name (List.map (\n -> Slots.Seen (lineName boxes n) []) p.sessions)) tree
+            List.map (\p -> Seats.Seen p.name (List.map (\n -> Seats.Seen (lineName boxes n) []) p.sessions)) tree
 
-        kept : List Slots.Slot
+        kept : List Seats.Seat
         kept =
             if List.isEmpty boxes && Maybe.withDefault "" context.renaming == "" then
                 []
@@ -277,12 +277,12 @@ settleWork context state =
             else
                 state.workSlots
     in
-    { state | messageBoxes = boxes, workSlots = Slots.update seen kept }
+    { state | messageBoxes = boxes, workSlots = Seats.update seen kept }
 
 
 {-| The box with the name and project of the line it shows on.
 -}
-boxAsShown : List WorkTree.Project -> WorkTree.Box -> WorkTree.Box
+boxAsShown : List WorkLines.Project -> WorkLines.Box -> WorkLines.Box
 boxAsShown tree box =
     tree
         |> List.concatMap (\p -> List.map (Tuple.pair p.name) p.sessions)
@@ -296,7 +296,7 @@ boxAsShown tree box =
 so that the line stays put when the session gets a new id; else its session's
 id, marked when another session's box has that key.
 -}
-lineName : List WorkTree.Box -> WorkTree.SessionNode -> String
+lineName : List WorkLines.Box -> WorkLines.SessionNode -> String
 lineName boxes node =
     case List.head (List.filter (\b -> b.session == node.id) boxes) of
         Just box ->
@@ -329,7 +329,7 @@ openMessageBox context session project state =
                     |> Maybe.map .label
                     |> Maybe.withDefault ""
 
-            box : WorkTree.Box
+            box : WorkLines.Box
             box =
                 { key = unusedBoxKey state.messageBoxes session, session = session, name = name, project = project, text = "" }
         in
@@ -338,7 +338,7 @@ openMessageBox context session project state =
         )
 
 
-unusedBoxKey : List WorkTree.Box -> String -> String
+unusedBoxKey : List WorkLines.Box -> String -> String
 unusedBoxKey boxes key =
     if List.any (\b -> b.key == key) boxes then
         unusedBoxKey boxes (key ++ "'")
@@ -347,7 +347,7 @@ unusedBoxKey boxes key =
         key
 
 
-messageBoxOf : String -> State -> Maybe WorkTree.Box
+messageBoxOf : String -> State -> Maybe WorkLines.Box
 messageBoxOf key state =
     List.head (List.filter (\b -> b.key == key) state.messageBoxes)
 
@@ -359,7 +359,7 @@ closeMessageBox key state =
 
 {-| The box of this key while it holds a message to send; blank text is none.
 -}
-sendableBox : String -> State -> Maybe WorkTree.Box
+sendableBox : String -> State -> Maybe WorkLines.Box
 sendableBox key state =
     messageBoxOf key state
         |> Maybe.andThen
@@ -385,7 +385,7 @@ workLabel context state session =
 
 {-| Nothing is written when no box is open.
 -}
-encodeMessageBoxes : List WorkTree.Box -> List ( String, Encode.Value )
+encodeMessageBoxes : List WorkLines.Box -> List ( String, Encode.Value )
 encodeMessageBoxes boxes =
     if List.isEmpty boxes then
         []
@@ -394,7 +394,7 @@ encodeMessageBoxes boxes =
         [ ( "messageBoxes", Encode.list encodeMessageBox boxes ) ]
 
 
-encodeMessageBox : WorkTree.Box -> Encode.Value
+encodeMessageBox : WorkLines.Box -> Encode.Value
 encodeMessageBox box =
     Encode.object
         [ ( "key", Encode.string box.key )
@@ -405,9 +405,9 @@ encodeMessageBox box =
         ]
 
 
-messageBoxDecoder : Decoder WorkTree.Box
+messageBoxDecoder : Decoder WorkLines.Box
 messageBoxDecoder =
-    Decode.map5 WorkTree.Box
+    Decode.map5 WorkLines.Box
         (Decode.field "key" Decode.string)
         (Decode.field "session" Decode.string)
         (Decode.field "name" Decode.string)
@@ -421,7 +421,7 @@ need a line of their own; nothing is written when there are none.
 encodeKeptPlaces : Context -> State -> List ( String, Encode.Value )
 encodeKeptPlaces context state =
     let
-        extra : WorkTree.Extra
+        extra : WorkLines.Extra
         extra =
             workExtra context state
 
@@ -429,7 +429,7 @@ encodeKeptPlaces context state =
         shown =
             List.map .session extra.boxes
                 ++ List.map .session extra.messages
-                ++ WorkTree.keptIds (Refusals.refusedRenames (Sync.refusals context.sync)) extra context.drawn
+                ++ WorkLines.keptIds (Refusals.refusedRenames (UnsentChanges.refusals context.sync)) extra context.drawn
 
         lines : List String
         lines =
@@ -437,7 +437,7 @@ encodeKeptPlaces context state =
                 |> List.filter (\r -> List.any (\id -> id == r.session || List.member id r.formerly) shown)
                 |> List.map .session
 
-        kept : Dict String WorkTree.Place
+        kept : Dict String WorkLines.Place
         kept =
             Dict.filter (\id _ -> List.member id shown || List.member id lines) state.places
     in
@@ -448,14 +448,14 @@ encodeKeptPlaces context state =
         [ ( "places", Encode.dict identity encodePlace kept ) ]
 
 
-encodePlace : WorkTree.Place -> Encode.Value
+encodePlace : WorkLines.Place -> Encode.Value
 encodePlace place =
     Encode.object [ ( "name", Encode.string place.name ), ( "projects", Encode.list Encode.string place.projects ) ]
 
 
-placeDecoder : Decoder WorkTree.Place
+placeDecoder : Decoder WorkLines.Place
 placeDecoder =
-    Decode.map2 WorkTree.Place
+    Decode.map2 WorkLines.Place
         (Decode.field "name" Decode.string)
         (Decode.field "projects" (Decode.list Decode.string))
 
@@ -506,7 +506,7 @@ type alias ViewConfig msg =
 viewWork : ViewConfig msg -> State -> Html msg
 viewWork config state =
     let
-        tree : List WorkTree.Project
+        tree : List WorkLines.Project
         tree =
             workTree config.context state
     in
@@ -528,7 +528,7 @@ viewWork config state =
 
 {-| The project's piece, placed `order`th by CSS, with its lines in their slots.
 -}
-viewWorkProject : ViewConfig msg -> State -> Int -> WorkTree.Project -> List Slots.Slot -> Html msg
+viewWorkProject : ViewConfig msg -> State -> Int -> WorkLines.Project -> List Seats.Seat -> Html msg
 viewWorkProject config state order project slots =
     placed order
         (workProject
@@ -566,7 +566,7 @@ placed order piece =
 `held`, the board's session the line shows, has: its messages when it is idle,
 what closing its tab shows, and Remove when the line offers it.
 -}
-viewAbout : ViewConfig msg -> WorkTree.SessionNode -> Maybe Session -> List ( String, Html msg )
+viewAbout : ViewConfig msg -> WorkLines.SessionNode -> Maybe Session -> List ( String, Html msg )
 viewAbout config node held =
     let
         removed : Html msg
@@ -594,7 +594,7 @@ viewAbout config node held =
         remove =
             case held of
                 Just session ->
-                    if Removals.offersRemove config.context.drawn node.id then
+                    if RemovedSessions.offersRemove config.context.drawn node.id then
                         Removing.viewRemove node.label (Removing.removeOf config.onRemoving config.removing session)
 
                     else
@@ -611,7 +611,7 @@ viewAbout config node held =
 {-| Since when the session's run has been flagged idle after its nudge; Nothing
 for a session that is not idle or has no such run.
 -}
-stuckSince : List Board.Run -> Session -> Maybe Time.Posix
+stuckSince : List Snapshot.Run -> Session -> Maybe Time.Posix
 stuckSince runs session =
     if session.idleSince == Nothing then
         Nothing
@@ -630,7 +630,7 @@ stuckWords connection at =
     "stuck: idle since " ++ Connection.timeSince connection at ++ " after a nudge"
 
 
-viewWorkSession : ViewConfig msg -> State -> String -> WorkTree.SessionNode -> Html msg
+viewWorkSession : ViewConfig msg -> State -> String -> WorkLines.SessionNode -> Html msg
 viewWorkSession config state projectName node =
     let
         -- Nothing while the line's removal is pending or taken, so that only
@@ -674,7 +674,7 @@ viewWorkSession config state projectName node =
         , status = status
         , marked = node.idle /= Nothing || node.inTerminal
         , about = viewAbout config node held
-        , note = Maybe.andThen Board.landingNote held
+        , note = Maybe.andThen Snapshot.landingNote held
         , withoutDocket = node.withoutDocket
         , waiting = node.waiting
         , onMessage =
@@ -703,7 +703,7 @@ viewWorkSession config state projectName node =
         }
 
 
-viewMessageBox : ViewConfig msg -> String -> WorkTree.Box -> Html msg
+viewMessageBox : ViewConfig msg -> String -> WorkLines.Box -> Html msg
 viewMessageBox config label box =
     messageBox
         { key = box.key
@@ -768,7 +768,7 @@ session is idle (`idle`).
 -}
 workProject :
     { name : String
-    , units : List Board.Unit
+    , units : List Snapshot.Unit
     , folded : Bool
     , waiting : Int
     , inTerminal : Bool
@@ -798,7 +798,7 @@ workProject config =
         )
 
 
-projectHeader : { a | name : String, units : List Board.Unit, folded : Bool, waiting : Int, onToggle : msg } -> Bool -> Html msg
+projectHeader : { a | name : String, units : List Snapshot.Unit, folded : Bool, waiting : Int, onToggle : msg } -> Bool -> Html msg
 projectHeader config blocked =
     button
         [ class "project-header"
@@ -824,7 +824,7 @@ projectHeader config blocked =
 {-| The project header's count of units by state, or nothing when there are
 no units to count.
 -}
-projectSummary : List Board.Unit -> List (Html msg)
+projectSummary : List Snapshot.Unit -> List (Html msg)
 projectSummary units =
     let
         states : List ( String, Int )
@@ -853,7 +853,7 @@ projectSummary units =
 {-| How many units are in each state, as the state's name and count, only the
 states present, in a fixed order whatever the units' order.
 -}
-workSummary : List Board.Unit -> List ( String, Int )
+workSummary : List Snapshot.Unit -> List ( String, Int )
 workSummary units =
     let
         states : List String
@@ -1076,7 +1076,7 @@ unit :
     , onBeadLeave : msg
     , connection : Connection.State
     }
-    -> Board.Unit
+    -> Snapshot.Unit
     -> Html msg
 unit config u =
     let
@@ -1120,7 +1120,7 @@ unit config u =
         )
 
 
-unitDetails : Connection.State -> Board.Unit -> String -> Html msg
+unitDetails : Connection.State -> Snapshot.Unit -> String -> Html msg
 unitDetails connection u label =
     div [ attribute "data-part" "details" ]
         (unitPart "standing" label
@@ -1170,7 +1170,7 @@ unitIcon state =
             "?"
 
 
-unitStanding : Board.Unit -> ( String, String )
+unitStanding : Snapshot.Unit -> ( String, String )
 unitStanding u =
     if u.stopped then
         ( "stopped", "stopped" )
@@ -1178,7 +1178,7 @@ unitStanding u =
     else if u.standing == "done" then
         ( "ready to land", "ready to land" )
 
-    else if Board.blockedOnOwner u then
+    else if Snapshot.blockedOnOwner u then
         ( "blocked on you", "blocked on you" )
 
     else if u.standing == "blocked" && u.until /= "" then

@@ -4,7 +4,6 @@ module SendMovesOnTest exposing (suite)
 "focused" or "typing", under a stack header labelled "active".
 -}
 
-import Board exposing (Status(..))
 import Expect exposing (Expectation)
 import Fixtures
 import Html.Attributes
@@ -12,6 +11,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Page
 import PageKeys
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, id)
@@ -125,7 +125,7 @@ suite =
 
 type alias OwnStackRow =
     { name : String
-    , cards : ( List Board.Card, List Board.Card )
+    , cards : ( List Snapshot.Card, List Snapshot.Card )
     , before : String
     , sent : String
     , want : Maybe ( String, String )
@@ -147,7 +147,7 @@ ownStackRow row =
 
 type alias ClickRow =
     { name : String
-    , third : Board.Card
+    , third : Snapshot.Card
     , before : List Page.Msg
     , want : Maybe ( String, String )
     }
@@ -164,7 +164,7 @@ clickRow row =
 
 type alias NothingSentRow =
     { name : String
-    , cards : List Board.Card
+    , cards : List Snapshot.Card
     , before : List Page.Msg
     , want : Maybe ( String, String )
     }
@@ -286,55 +286,55 @@ arrivedAfterBothSent =
             ]
 
 
-twoStacks : ( List Board.Card, List Board.Card ) -> Page.Model
+twoStacks : ( List Snapshot.Card, List Snapshot.Card ) -> Page.Model
 twoStacks ( first, second ) =
     loaded 1 [ stack "s1" first, stack "s2" second ]
 
 
-loaded : Int -> List Board.Session -> Page.Model
+loaded : Int -> List Snapshot.Session -> Page.Model
 loaded seq sessions =
     apply [ TestPage.boardLoaded (boardOf seq sessions) ] TestPage.fresh
 
 
-boardChanged : Int -> List Board.Session -> Page.Msg
+boardChanged : Int -> List Snapshot.Session -> Page.Msg
 boardChanged seq sessions =
     TestPage.boardChanged (boardOf seq sessions)
 
 
-boardOf : Int -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq sessions =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             Fixtures.board
     in
     { base | seq = seq, sessions = sessions }
 
 
-stack : String -> List Board.Card -> Board.Session
+stack : String -> List Snapshot.Card -> Snapshot.Session
 stack name cards =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session cards
     in
     { base | session = name }
 
 
-open : String -> Board.Card
+open : String -> Snapshot.Card
 open cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = cardId, options = [ "yes", "no" ] }
 
 
-answered : String -> Board.Card
+answered : String -> Snapshot.Card
 answered cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             open cardId
     in
@@ -343,20 +343,20 @@ answered cardId =
 
 {-| An answered card that continues the settled ask c0.
 -}
-followUp : String -> Board.Card
+followUp : String -> Snapshot.Card
 followUp cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             answered cardId
     in
     { base | follows = Just { card = "c0", question = "Which host?", answer = "yes" } }
 
 
-parked : String -> Board.Card
+parked : String -> Snapshot.Card
 parked cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             open cardId
     in

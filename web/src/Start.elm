@@ -12,7 +12,7 @@ import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Set exposing (Set)
-import Sync
+import UnsentChanges
 
 
 {-| The form and its starts. A project or mode of "" is not chosen. made counts
@@ -510,7 +510,7 @@ reply id outcome state =
                                 }
 
                         Change.Failed ->
-                            { state | wait = Just { wait | failures = wait.failures + 1, seconds = Sync.retryWait (wait.failures + 1) } }
+                            { state | wait = Just { wait | failures = wait.failures + 1, seconds = UnsentChanges.retryWait (wait.failures + 1) } }
                     )
 
         Nothing ->

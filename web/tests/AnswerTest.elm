@@ -1,7 +1,5 @@
 module AnswerTest exposing (suite)
 
-import Api
-import Board exposing (Status(..))
 import CardView
 import Dict
 import Expect
@@ -13,9 +11,11 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Page
+import Requests
 import RichText
 import Set
 import ShownThreads
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -104,7 +104,7 @@ suite =
         , test "using a typed answer makes the answer request with the typed text" <|
             \_ ->
                 Main.requestsFor (typed "c1" "no, drop it") (Page.ThreadsMsg (Threads.TypedUsed "c1"))
-                    |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "no, drop it" ]
+                    |> Expect.equal [ Requests.answerRequest "page-1" "page-1:1" "c1" "no, drop it" ]
         , test "using a typed answer clears the field" <|
             \_ ->
                 typed "c1" "no, drop it"
@@ -129,15 +129,15 @@ suite =
         , test "pressing an option makes the answer request with the page id the page started with" <|
             \_ ->
                 Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"))
-                    |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "9090" ]
+                    |> Expect.equal [ Requests.answerRequest "page-1" "page-1:1" "c1" "9090" ]
         , test "pressing later makes the later request with the page id" <|
             \_ ->
                 Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Page.ThreadsMsg (Threads.LaterPressed "c2"))
-                    |> Expect.equal [ Api.laterRequest "page-1" "page-1:1" "c2" ]
+                    |> Expect.equal [ Requests.laterRequest "page-1" "page-1:1" "c2" ]
         , test "pressing Send makes the send request with the page id" <|
             \_ ->
                 let
-                    answeredBoard : Board.Board
+                    answeredBoard : Snapshot.Snapshot
                     answeredBoard =
                         { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
 
@@ -146,7 +146,7 @@ suite =
                         update (TestPage.boardLoaded answeredBoard) (Main.init { flags | page = "page-1" } |> Tuple.first)
                 in
                 Main.requestsFor withAnswer (Page.ThreadsMsg (Threads.SendPressed "s1"))
-                    |> Expect.equal [ Api.sendRequest "page-1" "page-1:1" "s1" ]
+                    |> Expect.equal [ Requests.sendRequest "page-1" "page-1:1" "s1" ]
         , test "toggling a detail open renders it with the open attribute" <|
             \_ ->
                 withDetail
@@ -294,7 +294,7 @@ suite =
                 , { name = "on a phone, a Shift tapped in one box does not count in another"
                   , page = TestPage.phone
                   , gestures = [ Focuses "c1", Types "c1" "Both", Leaves "c1", Focuses "c2", Types "c2" "Port 8080", Leaves "c2", Focuses "c1", ShiftDown "c1", ShiftUp "c1", Leaves "c1", Focuses "c2", Enters "c2" False ]
-                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Port 8080" ], c1 = Just "Both", focused = Just "c2" }
+                  , want = { sent = [ Requests.answerRequest "page-1" "page-1:1" "c2" "Port 8080" ], c1 = Just "Both", focused = Just "c2" }
                   }
                 , { name = "on a computer, Enter answers the card"
                   , page = Main.init { flags | page = "page-1", touch = False } |> Tuple.first
@@ -392,12 +392,12 @@ type Gesture
 
 
 type alias Outcome =
-    { sent : List Api.Request, c1 : Maybe String, focused : Maybe String }
+    { sent : List Requests.Request, c1 : Maybe String, focused : Maybe String }
 
 
 answers : String -> String -> Maybe String -> Outcome
 answers id_ answer next =
-    { sent = [ Api.answerRequest "page-1" "page-1:1" id_ answer ], c1 = Nothing, focused = next }
+    { sent = [ Requests.answerRequest "page-1" "page-1:1" id_ answer ], c1 = Nothing, focused = next }
 
 
 {-| Nothing answered, and c1 focused with this text in its box.
@@ -435,7 +435,7 @@ gesturedModel gestures start =
 and the requests made so far. An Enter the box sends nothing for is the
 browser's: it adds a new line to the text.
 -}
-gesture : Gesture -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
+gesture : Gesture -> ( Page.Model, List Requests.Request ) -> ( Page.Model, List Requests.Request )
 gesture done soFar =
     case done of
         Focuses id_ ->
@@ -466,14 +466,14 @@ gesture done soFar =
 
 {-| The event on a card's box, which changes nothing when the box sends no message.
 -}
-fire : String -> ( String, Encode.Value ) -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
+fire : String -> ( String, Encode.Value ) -> ( Page.Model, List Requests.Request ) -> ( Page.Model, List Requests.Request )
 fire id_ event soFar =
     TestPage.onBox ("answer-" ++ id_) event (Tuple.first soFar)
         |> Result.map (\msg -> sending msg soFar)
         |> Result.withDefault soFar
 
 
-sending : Page.Msg -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
+sending : Page.Msg -> ( Page.Model, List Requests.Request ) -> ( Page.Model, List Requests.Request )
 sending msg ( m, sent ) =
     ( update msg m, sent ++ Main.requestsFor m msg )
 
@@ -483,7 +483,7 @@ pageSavedBeforeShift =
     """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
 
 
-cardWithDetail : Board.Card
+cardWithDetail : Snapshot.Card
 cardWithDetail =
     { card | details = [ { emptyDetail | title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info." } ] }
 

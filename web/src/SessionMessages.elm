@@ -5,12 +5,12 @@ them, and the refused ones among them. Sync.contents gives what is read here of
 the queue.
 -}
 
-import Board exposing (Board)
 import Change exposing (Action(..), Change)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Refusals exposing (Refusals)
 import Set exposing (Set)
+import Snapshot exposing (Snapshot)
 
 
 {-| A message not picked up, as the page shows it. name and project are "" for
@@ -59,7 +59,7 @@ board shows, or has shown, is not repeated. A Dismiss or a Remove of a session
 hides what docket took for it before.
 -}
 messages :
-    Board
+    Snapshot
     ->
         { q
             | landed : List Change
@@ -168,14 +168,14 @@ withRefused refused placed =
 
 {-| The number in the message's batch id, such as 10 for b10.
 -}
-batchNumber : Board.Message -> Int
+batchNumber : Snapshot.Message -> Int
 batchNumber message =
     String.dropLeft 1 message.batch |> String.toInt |> Maybe.withDefault 0
 
 
 {-| The highest batch number among the messages; 0 for none.
 -}
-highestBatch : List Board.Message -> Int
+highestBatch : List Snapshot.Message -> Int
 highestBatch =
     List.map batchNumber >> List.maximum >> Maybe.withDefault 0
 
@@ -184,11 +184,11 @@ highestBatch =
 older than every one the page sent after it, whose change ids are among these and
 not in its after. A placed one is unchanged.
 -}
-placeRefused : Board -> List String -> RefusedMessage -> RefusedMessage
+placeRefused : Snapshot -> List String -> RefusedMessage -> RefusedMessage
 placeRefused board sent refused =
     if refused.unplaced then
         let
-            onBoard : List Board.Message
+            onBoard : List Snapshot.Message
             onBoard =
                 List.concatMap .messages board.sessions
 
@@ -196,7 +196,7 @@ placeRefused board sent refused =
             sentAfter =
                 Set.diff (Set.fromList sent) (Set.fromList refused.after)
 
-            before : List Board.Message
+            before : List Snapshot.Message
             before =
                 case onBoard |> List.filter (\m -> Set.member m.change sentAfter) |> List.map batchNumber |> List.minimum of
                     Just lowest ->
@@ -213,7 +213,7 @@ placeRefused board sent refused =
 
 {-| The change ids of the messages the board holds.
 -}
-changesOn : Board -> Set String
+changesOn : Snapshot -> Set String
 changesOn board =
     board.sessions
         |> List.concatMap .messages
@@ -240,7 +240,7 @@ shownMessage state message =
 
 {-| The state of a message docket holds for the session.
 -}
-takenState : Board -> Refusals -> String -> MessageState
+takenState : Snapshot -> Refusals -> String -> MessageState
 takenState board refused session =
     if List.any (\r -> r.session == session && r.takesMessages) board.running then
         NotPickedUp

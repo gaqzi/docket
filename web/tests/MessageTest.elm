@@ -8,8 +8,6 @@ Session s1 "Fix fonts" runs in project "shop", with docket on and no threads.
 
 -}
 
-import Api
-import Board
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptyUnit)
 import HeldShift
@@ -18,6 +16,8 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import Requests
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -25,7 +25,7 @@ import Test.Html.Selector as Selector exposing (Selector)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
 import Threads
-import WorkTab
+import WorkSection
 
 
 suite : Test
@@ -62,7 +62,7 @@ button =
                     |> viewing
                     |> Query.find [ dataPart "message-button" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop"))
+                    |> Event.expect (Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "shop"))
         ]
 
 
@@ -89,16 +89,16 @@ box =
                                 |> Event.simulate event
                                 |> Event.expect msg
                 )
-                [ ( "typing", [ Selector.tag "textarea" ], ( Event.input "go on", Page.WorkTabMsg (WorkTab.MessageTyped "s1" "go on") ) )
-                , ( "Send", [ dataPart "send" ], ( Event.click, Page.WorkTabMsg (WorkTab.MessageSubmitted "s1") ) )
-                , ( "Cancel", [ dataPart "cancel" ], ( Event.click, Page.WorkTabMsg (WorkTab.MessageCancelled "s1") ) )
+                [ ( "typing", [ Selector.tag "textarea" ], ( Event.input "go on", Page.WorkSectionMsg (WorkSection.MessageTyped "s1" "go on") ) )
+                , ( "Send", [ dataPart "send" ], ( Event.click, Page.WorkSectionMsg (WorkSection.MessageSubmitted "s1") ) )
+                , ( "Cancel", [ dataPart "cancel" ], ( Event.click, Page.WorkSectionMsg (WorkSection.MessageCancelled "s1") ) )
                 ]
             )
         , test "Enter on a computer submits and Shift+Enter is left to make a new line" <|
             \_ ->
                 apply [ press ] start
                     |> Expect.all
-                        [ TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" False) >> Expect.equal (Ok (Page.WorkTabMsg (WorkTab.MessageSubmitted "s1")))
+                        [ TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" False) >> Expect.equal (Ok (Page.WorkSectionMsg (WorkSection.MessageSubmitted "s1")))
                         , TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" True) >> Expect.err
                         ]
         , describe "Enter on a phone"
@@ -110,8 +110,8 @@ box =
                                 |> TestPage.onBox "message-box-s1" (TestPage.keyDown "Enter" True)
                                 |> Expect.equal want
                 )
-                [ ( "submits though the keyboard turned Shift on by itself", [], Ok (Page.WorkTabMsg (WorkTab.MessageSubmitted "s1")) )
-                , ( "submits once the text changed after a press of Shift", [ Page.HeldShiftMsg (HeldShift.ShiftPressed "s1"), Page.HeldShiftMsg (HeldShift.ShiftReleased "s1"), typed "a" ], Ok (Page.WorkTabMsg (WorkTab.MessageSubmitted "s1")) )
+                [ ( "submits though the keyboard turned Shift on by itself", [], Ok (Page.WorkSectionMsg (WorkSection.MessageSubmitted "s1")) )
+                , ( "submits once the text changed after a press of Shift", [ Page.HeldShiftMsg (HeldShift.ShiftPressed "s1"), Page.HeldShiftMsg (HeldShift.ShiftReleased "s1"), typed "a" ], Ok (Page.WorkSectionMsg (WorkSection.MessageSubmitted "s1")) )
                 ]
             )
         , test "Enter on a phone after a press of Shift does not submit" <|
@@ -129,7 +129,7 @@ box =
         , test "Cancel closes the box, sends nothing, brings the button back and drops the text" <|
             \_ ->
                 apply [ press, typed "a" ] start
-                    |> withMsg (Page.WorkTabMsg (WorkTab.MessageCancelled "s1"))
+                    |> withMsg (Page.WorkSectionMsg (WorkSection.MessageCancelled "s1"))
                         (\msg m ->
                             Expect.all
                                 [ \_ -> Main.requestsFor m msg |> Expect.equal []
@@ -141,7 +141,7 @@ box =
         , test "the box of a press on a line in a second project opens under that line" <|
             \_ ->
                 loaded (boardOf 1 [ fonts ] [] [ unitOf "s1" "Fix fonts", { unit | project = "till", unit = "dk-2" } ])
-                    |> apply [ Page.WorkTabMsg (WorkTab.MessagePressed "s1" "till") ]
+                    |> apply [ Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "till") ]
                     |> viewing
                     |> Query.findAll [ dataPiece "work-project" ]
                     |> Query.index 1
@@ -154,7 +154,7 @@ box =
                             apply ([ press, typed "draft" ] ++ msgs) start
                                 |> boxHolds "s1" "draft"
                 )
-                [ ( "over folding and unfolding its project", [ Page.WorkTabMsg (WorkTab.ProjectToggled "shop"), Page.WorkTabMsg (WorkTab.ProjectToggled "shop") ] )
+                [ ( "over folding and unfolding its project", [ Page.WorkSectionMsg (WorkSection.ProjectToggled "shop"), Page.WorkSectionMsg (WorkSection.ProjectToggled "shop") ] )
                 , ( "over going to another tab and back", [ Page.TabOpened "backlog", Page.TabOpened "work" ] )
                 ]
             )
@@ -167,7 +167,7 @@ sending =
         [ test "opening, typing in and sending a box leaves the active card as it was" <|
             \_ ->
                 let
-                    threads : Board.Session
+                    threads : Snapshot.Session
                     threads =
                         Fixtures.session [ Fixtures.card, secondCard ]
 
@@ -237,7 +237,7 @@ severalBoxes =
                         )
         , test "cancelling one leaves the other" <|
             \_ ->
-                apply [ Page.WorkTabMsg (WorkTab.MessageCancelled "s2") ] both
+                apply [ Page.WorkSectionMsg (WorkSection.MessageCancelled "s2") ] both
                     |> Expect.all [ boxes 1, boxHolds "s1" "one" ]
         ]
 
@@ -288,7 +288,7 @@ newBoards =
                     apply [ press, TestPage.boardLoaded (gone 2) ] start
                         |> Expect.all
                             [ lines 1
-                            , apply [ Page.WorkTabMsg (WorkTab.MessageCancelled "s1") ] >> Expect.all [ lines 0, noAgents 1 ]
+                            , apply [ Page.WorkSectionMsg (WorkSection.MessageCancelled "s1") ] >> Expect.all [ lines 0, noAgents 1 ]
                             ]
             , test "keeps the line for a message refused there, until Dismiss" <|
                 \_ ->
@@ -306,7 +306,7 @@ newBoards =
             , test "keeps it in the last shown project when a session that did not run loses units in two one by one" <|
                 \_ ->
                     let
-                        till : Board.Unit
+                        till : Snapshot.Unit
                         till =
                             { unit | project = "till", unit = "dk-2" }
                     in
@@ -397,22 +397,22 @@ dismissing =
                     |> viewing
                     |> Query.find [ dataPart "dismiss" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Page.WorkTabMsg (WorkTab.MessagesDismissed "s1"))
+                    |> Event.expect (Page.WorkSectionMsg (WorkSection.MessagesDismissed "s1"))
         , test "of a gone session's messages posts a remove naming no card" <|
             \_ ->
                 ended
-                    |> withMsg (Page.WorkTabMsg (WorkTab.MessagesDismissed "s1"))
+                    |> withMsg (Page.WorkSectionMsg (WorkSection.MessagesDismissed "s1"))
                         (\msg m -> Main.requestsFor m msg |> TestPage.sameRequests [ dismissRequest 1 "s1" ])
         , test "of a gone session's messages takes them and the line off at once" <|
             \_ ->
                 ended
                     |> Expect.all
                         [ lines 1
-                        , apply [ Page.WorkTabMsg (WorkTab.MessagesDismissed "s1") ] >> Expect.all [ messages 0, lines 0, noAgents 1 ]
+                        , apply [ Page.WorkSectionMsg (WorkSection.MessagesDismissed "s1") ] >> Expect.all [ messages 0, lines 0, noAgents 1 ]
                         ]
         , test "refused by docket leaves the message and says why" <|
             \_ ->
-                apply [ Page.WorkTabMsg (WorkTab.MessagesDismissed "s1"), refused 1 "no such luck" ] ended
+                apply [ Page.WorkSectionMsg (WorkSection.MessagesDismissed "s1"), refused 1 "no such luck" ] ended
                     |> Expect.all
                         [ messages 1
                         , viewing >> Query.find [ dataPart "message" ] >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText "Not sent: no such luck" ]
@@ -424,11 +424,11 @@ dismissing =
                     |> viewing
                     |> Query.find [ dataPart "dismiss" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Page.WorkTabMsg (WorkTab.RefusedMessageDismissed "page-1:1"))
+                    |> Event.expect (Page.WorkSectionMsg (WorkSection.RefusedMessageDismissed "page-1:1"))
         , test "of a refused message takes only that one off and sends nothing" <|
             \_ ->
                 apply [ press, typed "first", submit, refused 1 "no", press, typed "second", submit, refused 2 "no" ] start
-                    |> withMsg (Page.WorkTabMsg (WorkTab.RefusedMessageDismissed "page-1:1"))
+                    |> withMsg (Page.WorkSectionMsg (WorkSection.RefusedMessageDismissed "page-1:1"))
                         (\msg m ->
                             Expect.all
                                 [ \_ -> Main.requestsFor m msg |> Expect.equal []
@@ -482,11 +482,11 @@ keeping =
         , test "over a reload, a message refused before the first whole board stands ahead of one sent after it that docket took" <|
             \_ ->
                 let
-                    holding : Board.Session
+                    holding : Snapshot.Session
                     holding =
                         Fixtures.session []
 
-                    first : Board.Board
+                    first : Snapshot.Snapshot
                     first =
                         boardOf 2
                             [ fonts ]
@@ -514,7 +514,7 @@ keeping =
                   , Expect.all [ messages 2, messageReads 1 "new" unsentState ]
                   )
                 , ( "when it is a Dismiss"
-                  , [ Page.WorkTabMsg (WorkTab.MessagesDismissed "s1") ]
+                  , [ Page.WorkSectionMsg (WorkSection.MessagesDismissed "s1") ]
                   , messages 0
                   )
                 ]
@@ -527,7 +527,7 @@ ordering =
     describe "the order of the Work tab"
         [ test "with a box open, new lines go last in the page and are placed by CSS order" <|
             \_ ->
-                apply [ Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop"), TestPage.boardLoaded (boardOf 2 [ zed, amy, maxine ] [] []) ] (loaded (boardOf 1 [ zed ] [] []))
+                apply [ Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "shop"), TestPage.boardLoaded (boardOf 2 [ zed, amy, maxine ] [] []) ] (loaded (boardOf 1 [ zed ] [] []))
                     |> Expect.all
                         [ labelsAre [ "Zed", "Amy", "Max" ]
                         , placedAt "1" [ Selector.containing [ dataPart "label", Selector.exactText "Max" ] ]
@@ -543,12 +543,12 @@ ordering =
                         ]
         , test "with no box open, the page holds the lines in the order shown" <|
             \_ ->
-                apply [ Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop"), TestPage.boardLoaded (boardOf 2 [ zed, amy ] [] []), Page.WorkTabMsg (WorkTab.MessageCancelled "s1") ] (loaded (boardOf 1 [ zed ] [] []))
+                apply [ Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "shop"), TestPage.boardLoaded (boardOf 2 [ zed, amy ] [] []), Page.WorkSectionMsg (WorkSection.MessageCancelled "s1") ] (loaded (boardOf 1 [ zed ] [] []))
                     |> labelsAre [ "Amy", "Zed" ]
         , test "the line of an open box keeps its place in the page when its session gets a new id" <|
             \_ ->
                 apply
-                    [ Page.WorkTabMsg (WorkTab.MessagePressed "s2" "shop")
+                    [ Page.WorkSectionMsg (WorkSection.MessagePressed "s2" "shop")
                     , TestPage.boardLoaded (boardOf 2 [ zed, { amy | session = "s4", formerly = [ "s2" ] } ] [] [])
                     ]
                     (loaded (boardOf 1 [ zed, amy ] [] []))
@@ -560,32 +560,32 @@ ordering =
 -- THE BOARD
 
 
-fonts : Board.Running
+fonts : Snapshot.Running
 fonts =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in
     { base | name = "Fix fonts", project = "shop", takesMessages = True }
 
 
-amy : Board.Running
+amy : Snapshot.Running
 amy =
     { fonts | session = "s2", name = "Amy" }
 
 
-maxine : Board.Running
+maxine : Snapshot.Running
 maxine =
     { fonts | session = "s3", name = "Max" }
 
 
-zed : Board.Running
+zed : Snapshot.Running
 zed =
     { fonts | name = "Zed" }
 
 
-unit : Board.Unit
+unit : Snapshot.Unit
 unit =
     { emptyUnit
         | project = "shop"
@@ -595,56 +595,56 @@ unit =
     }
 
 
-unitOf : String -> String -> Board.Unit
+unitOf : String -> String -> Snapshot.Unit
 unitOf session name =
     { unit | unit = "dk-" ++ session, session = session, sessionName = name }
 
 
-boardOf : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Board.Board
+boardOf : Int -> List Snapshot.Running -> List Snapshot.Session -> List Snapshot.Unit -> Snapshot.Snapshot
 boardOf seq running sessions units =
     { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
-running1 : Board.Board
+running1 : Snapshot.Snapshot
 running1 =
     boardOf 1 [ fonts ] [] []
 
 
-renewed : Int -> Board.Board
+renewed : Int -> Snapshot.Snapshot
 renewed seq =
     boardOf seq [ { fonts | session = "s3", formerly = [ "s1" ] } ] [] []
 
 
-gone : Int -> Board.Board
+gone : Int -> Snapshot.Snapshot
 gone seq =
     boardOf seq [] [] []
 
 
 {-| The board with a message docket holds for s1.
 -}
-withMessage : Int -> List Board.Running -> String -> Board.Board
+withMessage : Int -> List Snapshot.Running -> String -> Snapshot.Snapshot
 withMessage =
     withMessageSent ""
 
 
 {-| The same, the message sent with this change id.
 -}
-withMessageSent : String -> Int -> List Board.Running -> String -> Board.Board
+withMessageSent : String -> Int -> List Snapshot.Running -> String -> Snapshot.Snapshot
 withMessageSent change seq running text =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session []
     in
     boardOf seq running [ { base | session = "s1", project = "/w/other", messages = [ { batch = "b1", text = text, change = change } ] } ] []
 
 
-withUnits : List Board.Unit -> Board.Board -> Board.Board
+withUnits : List Snapshot.Unit -> Snapshot.Snapshot -> Snapshot.Snapshot
 withUnits units shown =
     { shown | units = units }
 
 
-replaced : Board.Board -> Board.Board
+replaced : Snapshot.Snapshot -> Snapshot.Snapshot
 replaced shown =
     { shown | sessions = List.map (\s -> { s | replacedBy = Just "s9" }) shown.sessions }
 
@@ -653,10 +653,10 @@ replaced shown =
 -- THE PAGE
 
 
-secondCard : Board.Card
+secondCard : Snapshot.Card
 secondCard =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
@@ -684,12 +684,12 @@ phone =
     onWork True
 
 
-loadedOn : Page.Model -> Board.Board -> Page.Model
+loadedOn : Page.Model -> Snapshot.Snapshot -> Page.Model
 loadedOn model shown =
     apply [ TestPage.boardLoaded shown ] model
 
 
-loaded : Board.Board -> Page.Model
+loaded : Snapshot.Snapshot -> Page.Model
 loaded =
     loadedOn (onWork False)
 
@@ -711,25 +711,25 @@ both =
     apply
         [ press
         , typed "one"
-        , Page.WorkTabMsg (WorkTab.MessagePressed "s2" "shop")
-        , Page.WorkTabMsg (WorkTab.MessageTyped "s2" "two")
+        , Page.WorkSectionMsg (WorkSection.MessagePressed "s2" "shop")
+        , Page.WorkSectionMsg (WorkSection.MessageTyped "s2" "two")
         ]
         (loaded (boardOf 1 [ fonts, amy ] [] []))
 
 
 press : Page.Msg
 press =
-    Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop")
+    Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "shop")
 
 
 typed : String -> Page.Msg
 typed =
-    WorkTab.MessageTyped "s1" >> Page.WorkTabMsg
+    WorkSection.MessageTyped "s1" >> Page.WorkSectionMsg
 
 
 submit : Page.Msg
 submit =
-    Page.WorkTabMsg (WorkTab.MessageSubmitted "s1")
+    Page.WorkSectionMsg (WorkSection.MessageSubmitted "s1")
 
 
 refused : Int -> String -> Page.Msg
@@ -777,7 +777,7 @@ changeId n =
     "page-1:" ++ String.fromInt n
 
 
-post : Int -> String -> Encode.Value -> Api.Request
+post : Int -> String -> Encode.Value -> Requests.Request
 post n url body =
     { method = "POST"
     , url = url
@@ -787,12 +787,12 @@ post n url body =
     }
 
 
-messageRequest : Int -> String -> String -> Api.Request
+messageRequest : Int -> String -> String -> Requests.Request
 messageRequest n session text =
     post n ("/api/sessions/" ++ session ++ "/message") (Encode.object [ ( "text", Encode.string text ) ])
 
 
-dismissRequest : Int -> String -> Api.Request
+dismissRequest : Int -> String -> Requests.Request
 dismissRequest n session =
     post n ("/api/sessions/" ++ session ++ "/remove") (Encode.object [ ( "cards", Encode.list Encode.string [] ) ])
 

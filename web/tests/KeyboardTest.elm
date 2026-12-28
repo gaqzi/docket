@@ -1,7 +1,5 @@
 module KeyboardTest exposing (suite)
 
-import Api
-import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail, emptySession)
@@ -9,13 +7,15 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Modals
 import Page
 import PageKeys
-import Panels
 import Reporter
+import Requests
 import RichText
 import Scroll
 import Set
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, id, text)
@@ -235,11 +235,11 @@ suite =
             , test "makes the request for putting the card off" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.ParkKeyed "c1"))
-                        |> Expect.equal [ Api.laterRequest (focusedOn "c1").page "page-1:1" "c1" ]
+                        |> Expect.equal [ Requests.laterRequest (focusedOn "c1").page "page-1:1" "c1" ]
             , test "makes the request for putting an answered card off" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c4") (Page.ThreadsMsg (Threads.ParkKeyed "c4"))
-                        |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "page-1:1" "c4" ]
+                        |> Expect.equal [ Requests.laterRequest (focusedOn "c4").page "page-1:1" "c4" ]
             ]
         , describe "u undoes the last change"
             [ test "gives UndoKeyed for a focused card" <|
@@ -272,7 +272,7 @@ suite =
             [ test "makes the request for undoing the board's last change" <|
                 \_ ->
                     Main.requestsFor (undoable "c2" (focusedOn "c1")) (Page.ThreadsMsg Threads.UndoKeyed)
-                        |> Expect.equal [ Api.undoRequest "page-1" "page-1:1" "c2" ]
+                        |> Expect.equal [ Requests.undoRequest "page-1" "page-1:1" "c2" ]
             , test "keeps the focus where it is with nothing to undo" <|
                 \_ ->
                     update (Page.ThreadsMsg Threads.UndoKeyed) (focusedOn "c2")
@@ -397,7 +397,7 @@ suite =
             , test "makes the request for sending the session" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.SendKeyed "s1"))
-                        |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "page-1:1" "s1" ]
+                        |> Expect.equal [ Requests.sendRequest (focusedOn "c1").page "page-1:1" "s1" ]
             , test "ends typing in an answered card it moves on from" <|
                 \_ ->
                     update (Page.ThreadsMsg (Threads.SendKeyed "s1")) (typingIn "c4")
@@ -913,17 +913,17 @@ suite =
                 [ { name = "an option on the focused card moves focus to the next card"
                   , before = focusedIn threeOpen "c1"
                   , msg = Page.ThreadsMsg (Threads.AnswerPressed "c1" "Round each line")
-                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" "Round each line" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  , want = { sent = [ Requests.answerRequest "page-1" "page-1:1" "c1" "Round each line" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "park on the focused card moves focus to the next card"
                   , before = focusedIn threeOpen "c1"
                   , msg = Page.ThreadsMsg (Threads.LaterPressed "c1")
-                  , want = { sent = [ Api.laterRequest "page-1" "page-1:1" "c1" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  , want = { sent = [ Requests.laterRequest "page-1" "page-1:1" "c1" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "Use with typed text moves focus to the next card and empties the field"
                   , before = typedOnThreeOpen "c1" "Five years of hand-written SQL"
                   , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
-                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  , want = { sent = [ Requests.answerRequest "page-1" "page-1:1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "Use with an empty field leaves focus where it is"
                   , before = typedOnThreeOpen "c1" ""
@@ -938,12 +938,12 @@ suite =
                 , { name = "an option on the stack's last card keeps focus there"
                   , before = focusedIn threeOpen "c3"
                   , msg = Page.ThreadsMsg (Threads.AnswerPressed "c3" "Retry 3 times, then flag")
-                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c3" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
+                  , want = { sent = [ Requests.answerRequest "page-1" "page-1:1" "c3" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
                   }
                 , { name = "an option on a card that is not focused moves on from the card clicked"
                   , before = focusedIn threeOpen "c1"
                   , msg = Page.ThreadsMsg (Threads.AnswerPressed "c2" "Retry 3 times, then flag")
-                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
+                  , want = { sent = [ Requests.answerRequest "page-1" "page-1:1" "c2" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
                   }
                 ]
             )
@@ -1176,7 +1176,7 @@ suite =
         , test "Enter on the text t put back answers with it again and moves on" <|
             \_ ->
                 clicked (apply [ Page.ThreadsMsg (Threads.TypeKeyed "c1") ] ledgerAnswered) (Page.ThreadsMsg (Threads.TypedKeyed "c1"))
-                    |> Expect.equal { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" ledger ], focused = Just "c2", typing = Nothing, typed = "" }
+                    |> Expect.equal { sent = [ Requests.answerRequest "page-1" "page-1:1" "c1" ledger ], focused = Just "c2", typing = Nothing, typed = "" }
         , test "leaving the box after an edit keeps the answer as it was, and the edited text in the box" <|
             \_ ->
                 apply [ Page.ThreadsMsg (Threads.TypeKeyed "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" (ledger ++ " (or both)")), Page.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
@@ -1242,7 +1242,7 @@ suite =
             , test "makes the answer request for the typed text" <|
                 \_ ->
                     Main.requestsFor (typedIn "c1" "Ledger") (Page.ThreadsMsg (Threads.TypedKeyed "c1"))
-                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
+                        |> Expect.equal [ Requests.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
             ]
         , describe "TypedUsed"
             [ test "clears the typed text" <|
@@ -1253,7 +1253,7 @@ suite =
             , test "makes the answer request for the typed text" <|
                 \_ ->
                     Main.requestsFor (typedIn "c1" "Ledger") (Page.ThreadsMsg (Threads.TypedUsed "c1"))
-                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
+                        |> Expect.equal [ Requests.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
             ]
         , describe "l and h land on the first shown card of the next or previous stack"
             (List.map
@@ -1377,7 +1377,7 @@ suite =
             , test "a re-pick by letter makes the answer request" <|
                 \_ ->
                     Main.requestsFor answeredWithNine (Page.ThreadsMsg (Threads.OptionKeyed "c1" "o2"))
-                        |> Expect.equal [ Api.answerRequest answeredWithNine.page "page-1:1" "c1" "o2" ]
+                        |> Expect.equal [ Requests.answerRequest answeredWithNine.page "page-1:1" "c1" "o2" ]
             , test "CardMoved leaves an open option details box on the card focus left" <|
                 \_ ->
                     update (Page.ThreadsMsg (Threads.CardMoved "c2")) (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
@@ -1412,11 +1412,11 @@ suite =
                 [ test "l from the shown lane's last card goes to the lane that arrived, though the board lists that lane first" <|
                     \_ ->
                         let
-                            shop : Board.Session
+                            shop : Snapshot.Session
                             shop =
                                 { emptySession | project = "/work/shop", cards = [ open "c1", open "c2" ] }
 
-                            cafe : Board.Session
+                            cafe : Snapshot.Session
                             cafe =
                                 { emptySession | session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ] }
 
@@ -1429,15 +1429,15 @@ suite =
                 , test "j from the last shown card goes to a card of an earlier source drawn below it, though the board lists it higher" <|
                     \_ ->
                         let
-                            build : Board.Card
+                            build : Snapshot.Card
                             build =
                                 { card | id = "c1", source = "build" }
 
-                            deploy : Board.Card
+                            deploy : Snapshot.Card
                             deploy =
                                 { card | id = "c2", source = "deploy" }
 
-                            laterBuild : Board.Card
+                            laterBuild : Snapshot.Card
                             laterBuild =
                                 { card | id = "c3", source = "build" }
 
@@ -1579,7 +1579,7 @@ typingIn cardId =
 
 typingWithBeadAndReport : String -> Page.Model
 typingWithBeadAndReport cardId =
-    apply [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.ReporterMsg Reporter.ReportOpened ] (typingIn cardId)
+    apply [ Page.ModalsMsg (Modals.BeadOpened "sh-12" "/work/shop"), Page.ReporterMsg Reporter.ReportOpened ] (typingIn cardId)
 
 
 boarded : Page.Model
@@ -1643,7 +1643,7 @@ typedOnThreeOpen cardId text =
         |> update (Page.ThreadsMsg (Threads.TypedChanged cardId text))
 
 
-clicked : Page.Model -> Page.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
+clicked : Page.Model -> Page.Msg -> { sent : List Requests.Request, focused : Maybe String, typing : Maybe String, typed : String }
 clicked before msg =
     let
         after : Page.Model
@@ -1676,44 +1676,44 @@ movedBy before msg =
 undoable : String -> Page.Model -> Page.Model
 undoable cardId model =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             model.board
     in
     { model | board = { board | undo = Just cardId } }
 
 
-withCards : List Board.Card -> Page.Model
+withCards : List Snapshot.Card -> Page.Model
 withCards cards =
     withSessions [ { emptySession | session = "s1", cards = cards } ]
 
 
-withSessions : List Board.Session -> Page.Model
+withSessions : List Snapshot.Session -> Page.Model
 withSessions sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
 
-arrivedAfter : List Board.Session -> List Board.Session -> Page.Model
+arrivedAfter : List Snapshot.Session -> List Snapshot.Session -> Page.Model
 arrivedAfter first later_ =
     update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = later_ }) (withSessions first)
 
 
-open : String -> Board.Card
+open : String -> Snapshot.Card
 open cardId =
     { card | id = cardId }
 
 
-later : String -> Board.Card
+later : String -> Snapshot.Card
 later cardId =
     { card | id = cardId, status = Later }
 
 
-sent : String -> Board.Card
+sent : String -> Snapshot.Card
 sent cardId =
     { card | id = cardId, status = Sent, answer = "8080" }
 
 
-answered : String -> Board.Card
+answered : String -> Snapshot.Card
 answered cardId =
     { card | id = cardId, status = Answered, answer = "8080" }
 
@@ -1723,7 +1723,7 @@ nineOptions =
     [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9" ]
 
 
-withOptions : List String -> String -> Board.Card
+withOptions : List String -> String -> Snapshot.Card
 withOptions options cardId =
     { card | id = cardId, options = options }
 
@@ -1759,7 +1759,7 @@ withBoardOf source model =
     { model | board = source.board, threads = (\threads -> { threads | layout = source.threads.layout }) model.threads }
 
 
-twoDetails : String -> Board.Card
+twoDetails : String -> Snapshot.Card
 twoDetails cardId =
     { card | id = cardId, details = [ { emptyDetail | title = "Today" }, { emptyDetail | title = "Later", body = "We will use 8080.", bodyDoc = RichText.fromText "We will use 8080." } ] }
 
@@ -1776,7 +1776,7 @@ spanning ( top, bottom ) =
     { y = top, height = bottom - top }
 
 
-oneDetail : Board.Card -> Board.Card
+oneDetail : Snapshot.Card -> Snapshot.Card
 oneDetail c =
     { c | details = [ { emptyDetail | title = "Today" } ] }
 
@@ -1800,7 +1800,7 @@ opened pairs model =
     { model | threads = (\threads -> { threads | open = Set.union (Set.fromList pairs) threads.open }) model.threads }
 
 
-optionDetailedCard : String -> Board.Card
+optionDetailedCard : String -> Snapshot.Card
 optionDetailedCard cardId =
     { card
         | id = cardId
@@ -1844,6 +1844,6 @@ optionShown cardId option model =
     { model | threads = (\threads -> { threads | optionDetails = Dict.insert cardId option threads.optionDetails }) model.threads }
 
 
-asOptionDetailed : Board.Card -> Board.Card
+asOptionDetailed : Snapshot.Card -> Snapshot.Card
 asOptionDetailed c =
     { c | options = nineOptions, details = (optionDetailedCard c.id).details }

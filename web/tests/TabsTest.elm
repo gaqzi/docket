@@ -4,12 +4,9 @@ module TabsTest exposing (suite)
 the Work tab's count, and which one a report restores.
 -}
 
-import Api
 import Backlog
-import BacklogTab
+import BacklogSection
 import BeadTitles
-import Board exposing (Status(..))
-import BoardReads
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog, emptyDetail, emptyItem, emptyProject, emptySession, emptyUnit)
@@ -23,7 +20,10 @@ import Page
 import PageKeys
 import PageView
 import Reporter
+import Requests
 import RichText
+import Snapshot exposing (Status(..))
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -33,7 +33,7 @@ import TestQuery exposing (dataPart, dataPiece, openAttribute)
 import Threads
 import Time
 import TopBar
-import WorkTab
+import WorkSection
 
 
 suite : Test
@@ -80,7 +80,7 @@ switching =
                 , { name = "going to the threads and back closes a bead's priority choices"
                   , from = choosingOnBacklog
                   , msgs = [ toThreads, toBacklog ]
-                  , want = { choosingOnBacklog | backlogTab = (\tab -> { tab | choosing = Nothing }) choosingOnBacklog.backlogTab }
+                  , want = { choosingOnBacklog | backlogSection = (\tab -> { tab | choosing = Nothing }) choosingOnBacklog.backlogSection }
                   }
                 , { name = "a tab press takes away the bead title box that shows"
                   , from = titleShownOnBacklog
@@ -163,8 +163,8 @@ screens =
                         opened "work"
                             |> apply
                                 [ boardWithUnits 1 [] [ blockedUnit, { blockedUnit | unit = "dk-2", project = "/work/q" } ]
-                                , Page.WorkTabMsg (WorkTab.UnitToggled "/work/p" "dk-1")
-                                , Page.WorkTabMsg (WorkTab.ProjectToggled "/work/q")
+                                , Page.WorkSectionMsg (WorkSection.UnitToggled "/work/p" "dk-1")
+                                , Page.WorkSectionMsg (WorkSection.ProjectToggled "/work/q")
                                 , toThreads
                                 , toBacklog
                                 , toWork
@@ -221,12 +221,12 @@ requests =
             [ { name = "the backlog tab pressed on the threads reads the backlog"
               , from = opened "board"
               , msg = toBacklog
-              , want = [ Api.backlogRequest "page-1" ]
+              , want = [ Requests.backlogRequest "page-1" ]
               }
             , { name = "the backlog tab pressed on the backlog reads it too"
               , from = onBacklog
               , msg = toBacklog
-              , want = [ Api.backlogRequest "page-1" ]
+              , want = [ Requests.backlogRequest "page-1" ]
               }
             , { name = "the threads tab asks for nothing"
               , from = onBacklog
@@ -447,7 +447,7 @@ shared =
                     test row.name <|
                         \_ ->
                             opened "board"
-                                |> apply (Page.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) :: busy ++ row.msgs)
+                                |> apply (Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" SnapshotReads.BoardUnchanged) :: busy ++ row.msgs)
                                 |> viewing
                                 |> Expect.all
                                     [ Query.children [ dataPiece "bar" ] >> Query.count (Expect.equal 1)
@@ -624,7 +624,7 @@ reports =
         , test "a report filed on the backlog ends with the last step taken, with none added for the tab" <|
             \_ ->
                 opened "backlog"
-                    |> apply [ Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
+                    |> apply [ Page.BacklogSectionMsg (BacklogSection.BacklogLabelsTyped "ui") ]
                     |> TestPage.filedPage { x = 0, y = 0 }
                     |> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
                     |> Expect.equal (Ok [ "BacklogLabelsTyped" ])
@@ -714,7 +714,7 @@ messageOpened =
 
 {-| One session with a thread, waiting with a message long enough to fold.
 -}
-waitingBoard : Board.Board
+waitingBoard : Snapshot.Snapshot
 waitingBoard =
     asWaiting (boardOf [ [ cardIn "c1" Open ] ])
 
@@ -725,7 +725,7 @@ blocked on the owner.
 waitingBlocked : Page.Msg
 waitingBlocked =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             asWaiting (boardOf [ [ cardIn "c1" Sent ] ])
     in
@@ -734,10 +734,10 @@ waitingBlocked =
 
 {-| The board with every session waiting with a message long enough to fold.
 -}
-asWaiting : Board.Board -> Board.Board
+asWaiting : Snapshot.Snapshot -> Snapshot.Snapshot
 asWaiting board =
     let
-        waiting : Board.Waiting
+        waiting : Snapshot.Waiting
         waiting =
             { waitingFor = "permission prompt"
             , message = "I'll run the migration now.\n\nBack up first."
@@ -783,7 +783,7 @@ onBacklog =
 
 choosingOnBacklog : Page.Model
 choosingOnBacklog =
-    onBacklog |> apply [ Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ]
+    onBacklog |> apply [ Page.BacklogSectionMsg (BacklogSection.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ]
 
 
 {-| The backlog with the pointer on al-1's id and its title read.
@@ -813,11 +813,11 @@ typingOnThreads =
 twoStacks : Page.Model
 twoStacks =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             cardIn "c1" Open
 
-        detailed : Board.Card
+        detailed : Snapshot.Card
         detailed =
             { card | details = [ { emptyDetail | body = "We use 8080.", bodyDoc = RichText.fromText "We use 8080.", option = Just "8080" } ] }
     in
@@ -830,7 +830,7 @@ twoStacks =
 busy : List Page.Msg
 busy =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf [ [ cardIn "c1" Open ] ]
     in
@@ -855,11 +855,11 @@ oneBlocked =
 waitingRunning : Page.Msg
 waitingRunning =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf []
 
-        running : Board.Running
+        running : Snapshot.Running
         running =
             Fixtures.running "s3"
     in
@@ -868,35 +868,35 @@ waitingRunning =
 
 {-| A board with session s1 idle, and beside it these running sessions.
 -}
-idleBeside : List Board.Running -> Page.Msg
+idleBeside : List Snapshot.Running -> Page.Msg
 idleBeside running =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf []
     in
     TestPage.boardLoaded { board | sessions = [ idleSession ], running = Fixtures.running "s1" :: running }
 
 
-idleSession : Board.Session
+idleSession : Snapshot.Session
 idleSession =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session []
     in
     { base | session = "s1", idleSince = Just (Time.millisToPosix 1798194120000) }
 
 
-s2 : Board.Running
+s2 : Snapshot.Running
 s2 =
     Fixtures.running "s2"
 
 
-boardWithUnits : Int -> List (List Board.Card) -> List Board.Unit -> Page.Msg
+boardWithUnits : Int -> List (List Snapshot.Card) -> List Snapshot.Unit -> Page.Msg
 boardWithUnits seq stacks units =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf stacks
     in
@@ -910,8 +910,8 @@ backlogArrives =
     ]}]}"""
         |> Decode.decodeString Backlog.decoder
         |> Result.mapError Decode.errorToString
-        |> BacklogTab.BacklogLoaded
-        |> Page.BacklogTabMsg
+        |> BacklogSection.BacklogLoaded
+        |> Page.BacklogSectionMsg
 
 
 {-| A ready epic and a ready bead with one that is not in alpha, and a ready
@@ -919,8 +919,8 @@ bead in beta.
 -}
 threeReady : Page.Msg
 threeReady =
-    Page.BacklogTabMsg
-        (BacklogTab.BacklogLoaded
+    Page.BacklogSectionMsg
+        (BacklogSection.BacklogLoaded
             (Ok
                 { emptyBacklog
                     | projects =
@@ -942,8 +942,8 @@ threeReady =
 -}
 unreadyBesideTwoReady : Page.Msg
 unreadyBesideTwoReady =
-    Page.BacklogTabMsg
-        (BacklogTab.BacklogLoaded
+    Page.BacklogSectionMsg
+        (BacklogSection.BacklogLoaded
             (Ok
                 { emptyBacklog
                     | projects =
@@ -964,12 +964,12 @@ unreadyBesideTwoReady =
 
 noProjects : Page.Msg
 noProjects =
-    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
+    Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok emptyBacklog))
 
 
 failedRead : Page.Msg
 failedRead =
-    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server"))
+    Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Err "Cannot reach the server"))
 
 
 backlogTabReads : String -> Query.Single msg -> Expectation
@@ -979,29 +979,29 @@ backlogTabReads name =
         >> Query.has [ exactText name ]
 
 
-loadedBoard : List (List Board.Card) -> Page.Msg
+loadedBoard : List (List Snapshot.Card) -> Page.Msg
 loadedBoard stacks =
     TestPage.boardLoaded (boardOf stacks)
 
 
-laterBoard : List (List Board.Card) -> Page.Msg
+laterBoard : List (List Snapshot.Card) -> Page.Msg
 laterBoard stacks =
     boardAfter 1 (boardOf stacks)
 
 
 {-| The board as loaded that many changes after its first.
 -}
-boardAfter : Int -> Board.Board -> Page.Msg
+boardAfter : Int -> Snapshot.Snapshot -> Page.Msg
 boardAfter changes board =
     TestPage.boardLoaded { board | seq = board.seq + changes }
 
 
 {-| A board with one session for each list of cards.
 -}
-boardOf : List (List Board.Card) -> Board.Board
+boardOf : List (List Snapshot.Card) -> Snapshot.Snapshot
 boardOf stacks =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             Fixtures.board
     in
@@ -1013,17 +1013,17 @@ boardOf stacks =
     }
 
 
-cardIn : String -> Status -> Board.Card
+cardIn : String -> Status -> Snapshot.Card
 cardIn id status =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = id, status = status }
 
 
-blockedUnit : Board.Unit
+blockedUnit : Snapshot.Unit
 blockedUnit =
     { emptyUnit
         | unit = "dk-1"

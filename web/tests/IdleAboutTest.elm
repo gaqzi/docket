@@ -6,8 +6,6 @@ session's last response on its Work line. The boards are read from the JSON dock
 serves.
 -}
 
-import Board
-import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
@@ -17,6 +15,8 @@ import Main
 import Page
 import Removing
 import RichText exposing (Block(..), Inline(..))
+import Snapshot
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -403,7 +403,7 @@ restored filed =
 replaced : Test
 replaced =
     let
-        other : Board.Session
+        other : Snapshot.Session
         other =
             withCard "c2"
     in
@@ -513,10 +513,10 @@ nothingSaid =
     { name = Nothing, prompt = Nothing, response = [] }
 
 
-bare : String -> Board.Session
+bare : String -> Snapshot.Session
 bare id =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session []
     in
@@ -525,40 +525,40 @@ bare id =
 
 {-| s1, idle since 10:42 UTC on 25 December.
 -}
-idle : Board.Session
+idle : Snapshot.Session
 idle =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             bare "s1"
     in
     { base | idleSince = Just (at 10 42) }
 
 
-withCard : String -> Board.Session
+withCard : String -> Snapshot.Session
 withCard cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     Fixtures.session [ { card | id = cardId } ]
 
 
-removed : Board.Session
+removed : Snapshot.Session
 removed =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             bare "s1"
     in
     { base | removed = True }
 
 
-replacedByS2 : Board.Session
+replacedByS2 : Snapshot.Session
 replacedByS2 =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             withCard "c1"
     in
@@ -570,25 +570,25 @@ at hour minute =
     Time.millisToPosix (1798156800000 + (hour * 60 + minute) * 60000)
 
 
-boardOf : Int -> List ( Board.Session, About ) -> Board.Board
+boardOf : Int -> List ( Snapshot.Session, About ) -> Snapshot.Snapshot
 boardOf seq sessions =
     Encode.object
         [ ( "seq", Encode.int seq )
         , ( "sessions", Encode.list sessionJson sessions )
         ]
-        |> Decode.decodeValue Board.decoder
+        |> Decode.decodeValue Snapshot.decoder
         |> Result.withDefault { emptyBoard | seq = seq }
 
 
 {-| The session as the board writes it, with what docket adds about it, each
 left out when there is none.
 -}
-sessionJson : ( Board.Session, About ) -> Encode.Value
+sessionJson : ( Snapshot.Session, About ) -> Encode.Value
 sessionJson ( session, about ) =
     let
         fields : List ( String, Encode.Value )
         fields =
-            Board.encode { emptyBoard | sessions = [ session ] }
+            Snapshot.encode { emptyBoard | sessions = [ session ] }
                 |> Decode.decodeValue (Decode.field "sessions" (Decode.index 0 (Decode.keyValuePairs Decode.value)))
                 |> Result.withDefault []
 
@@ -616,12 +616,12 @@ sessionJson ( session, about ) =
 {-| The page at UTC, its board of these sessions replied at 19:44 on 25
 December.
 -}
-loaded : List ( Board.Session, About ) -> Page.Model
+loaded : List ( Snapshot.Session, About ) -> Page.Model
 loaded sessions =
-    apply [ Page.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Page.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)) ] TestPage.fresh
+    apply [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (at 19 44)) ] TestPage.fresh
 
 
-changed : List ( Board.Session, About ) -> Page.Msg
+changed : List ( Snapshot.Session, About ) -> Page.Msg
 changed sessions =
     TestPage.boardChanged (boardOf 2 sessions)
 
@@ -631,7 +631,7 @@ stack session =
     viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
-onWork : List ( Board.Session, About ) -> Page.Model
+onWork : List ( Snapshot.Session, About ) -> Page.Model
 onWork sessions =
     apply [ Page.TabOpened "work" ] (loaded sessions)
 

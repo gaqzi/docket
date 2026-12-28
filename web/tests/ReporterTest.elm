@@ -1,9 +1,6 @@
 module ReporterTest exposing (suite)
 
-import Api
-import BacklogTab
-import Board
-import BoardReads
+import BacklogSection
 import Dict
 import Expect
 import Fixtures exposing (cardWithDetail, emptyBoard, emptyUnit)
@@ -14,14 +11,16 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
-import Outbox
+import Modals
 import Page
 import PageKeys
-import Panels
 import RecordShape
 import Rename
 import Reporter
+import Requests
 import RichText
+import Snapshot
+import SnapshotReads
 import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -31,7 +30,8 @@ import TestPage exposing (apply, flags, fresh, update, viewing)
 import TestQuery exposing (openAttribute)
 import Threads
 import Time
-import WorkTab
+import UnsentReports
+import WorkSection
 
 
 suite : Test
@@ -312,7 +312,7 @@ suite =
             , test "Escape while an answer field has the cursor fails, since the card's Escape only leaves the field" <|
                 \_ -> keyIn typingBoard (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape while an answer field has the cursor fails with a bead open too, so the bead stays" <|
-                \_ -> keyIn (typingBoard |> update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))) (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
+                \_ -> keyIn (typingBoard |> update (Page.ModalsMsg (Modals.BeadOpened "sh-12" "/work/shop"))) (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape in the reporter's text field decodes to EscapePressed even with an answer field's typing set" <|
                 \_ -> keyIn typingWithReporter (keyJson "Escape" "TEXTAREA" False noMods False) |> Expect.equal (Ok Page.EscapePressed)
             , test "~ keeps opening the reporter on a board with a typing-free focused card" <|
@@ -424,7 +424,7 @@ suite =
             , test "a saved focused bead and open choices are read as the focus and the open choices, not exchanged" <|
                 \_ ->
                     savedWith savedBacklogTab
-                        |> Decode.decodeValue BacklogTab.decoder
+                        |> Decode.decodeValue BacklogSection.decoder
                         |> Result.map (\state -> ( state.focusedBead, state.choosing ))
                         |> Expect.equal (Ok ( Just { project = "/work/shop", id = "sh-1" }, Just { project = "/work/shop", id = "sh-2" } ))
             ]
@@ -443,8 +443,8 @@ suite =
             , test "polls for the present board" <|
                 \_ ->
                     update (Page.ReportLoaded tooOld) restoring
-                        |> (\m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick))
-                        |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        |> (\m -> Main.requestsFor m (Page.SnapshotReadsMsg SnapshotReads.Tick))
+                        |> Expect.equal [ Requests.boardRequest "page-1" 0 Nothing ]
             , test "asks for the present board at once" <|
                 \_ ->
                     Main.update (Page.ReportLoaded tooOld) restoring
@@ -550,7 +550,7 @@ suite =
                         |> Expect.equal (Encode.encode 0 (Page.encodeModel withTypedAndDetail))
             , test "leaves out the message history" <|
                 \_ ->
-                    update (Page.BoardReadsMsg BoardReads.Tick) withTypedAndDetail
+                    update (Page.SnapshotReadsMsg SnapshotReads.Tick) withTypedAndDetail
                         |> Page.encodeModel
                         |> Encode.encode 0
                         |> Expect.equal (Encode.encode 0 (Page.encodeModel withTypedAndDetail))
@@ -577,7 +577,7 @@ suite =
             [ test "a 304 is BoardUnchanged" <|
                 \_ ->
                     TestPage.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 304, statusText = "Not Modified" } "")
-                        |> Expect.equal (Page.BoardReadsMsg BoardReads.BoardUnchanged)
+                        |> Expect.equal (Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged)
             , test "a 500 is a failed load with no tag" <|
                 \_ ->
                     TestPage.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 500, statusText = "Internal Server Error" } "")
@@ -619,21 +619,21 @@ suite =
             [ test "starting requests only the report fetch" <|
                 \_ ->
                     Main.requestsFor restoring Page.Started
-                        |> Expect.equal [ Api.reportFetchRequest "page-1" "r1" ]
+                        |> Expect.equal [ Requests.reportFetchRequest "page-1" "r1" ]
             , test "a tick requests nothing" <|
                 \_ ->
-                    Main.requestsFor restoring (Page.BoardReadsMsg BoardReads.Tick)
+                    Main.requestsFor restoring (Page.SnapshotReadsMsg SnapshotReads.Tick)
                         |> Expect.equal []
             , test "once a report is loaded the page polls the board again, from the saved board's seq" <|
                 \_ ->
                     update (Page.ReportLoaded (reportOf withTypedAndDetail)) restoring
-                        |> (\m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick))
-                        |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
+                        |> (\m -> Main.requestsFor m (Page.SnapshotReadsMsg SnapshotReads.Tick))
+                        |> Expect.equal [ Requests.boardRequest "page-1" 1 Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
                     update (Page.ReportLoaded (reportOf withTypedAndDetail)) restoring
                         |> (\m -> Main.requestsFor m (Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080")))
-                        |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
+                        |> Expect.equal [ Requests.answerRequest "page-1" "page-1:1" "c1" "8080" ]
             , test "a report that could not be loaded shows its text as the notice" <|
                 \_ ->
                     update (Page.ReportLoaded (Err "No report r1")) restoring
@@ -648,8 +648,8 @@ suite =
                             update (Page.ReportLoaded (Err "No report r1")) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Requests.boardRequest "page-1" 0 Nothing, Requests.backlogRequest "page-1" ]
+                        , \m -> Main.requestsFor m (Page.SnapshotReadsMsg SnapshotReads.Tick) |> Expect.equal [ Requests.boardRequest "page-1" 0 Nothing ]
                         ]
                         failed
             ]
@@ -662,7 +662,7 @@ suite =
                             fresh
                                 |> update (Page.TabOpened "work")
                                 |> update (TestPage.boardLoaded (shopBoard 1 [ sentCard ]))
-                                |> update (Page.WorkTabMsg (WorkTab.ProjectToggled "shop"))
+                                |> update (Page.WorkSectionMsg (WorkSection.ProjectToggled "shop"))
                                 |> update (TestPage.boardLoaded (shopBoard 2 [ sentCard, openCard ]))
 
                         loaded : Result String Page.Report
@@ -752,7 +752,7 @@ historyRows =
             , Page.HeldShiftMsg (HeldShift.ShiftReleased "report")
             , Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
             , Page.ThreadsMsg (Threads.CardFocused "c1")
-            , Page.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1"))
+            , Page.ReporterMsg (Reporter.ReportReplied "page-1:1" (UnsentReports.Filed "r1"))
             , Page.NoOp
             ]
       , kept =
@@ -774,11 +774,11 @@ historyRows =
       , sent =
             [ Page.Started
             , load 1
-            , Page.BoardReadsMsg BoardReads.Tick
-            , Page.BoardReadsMsg BoardReads.BoardUnchanged
-            , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1))
-            , Page.BoardReadsMsg BoardReads.Tick
-            , Page.BoardReadsMsg BoardReads.BoardUnchanged
+            , Page.SnapshotReadsMsg SnapshotReads.Tick
+            , Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged
+            , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1))
+            , Page.SnapshotReadsMsg SnapshotReads.Tick
+            , Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged
             , Page.ReporterMsg Reporter.ReportDraggedOver
             , Page.ReporterMsg Reporter.ReportDraggedOver
             , Page.ReporterMsg (Reporter.ReportTyped "x")
@@ -803,7 +803,7 @@ historyRows =
       , kept = [ "DetailToggled", "TypedChanged" ]
       }
     , { name = "typing in two message boxes is one step"
-      , sent = [ Page.WorkTabMsg (WorkTab.MessageTyped "s1" "g"), Page.WorkTabMsg (WorkTab.MessageTyped "s2" "n") ]
+      , sent = [ Page.WorkSectionMsg (WorkSection.MessageTyped "s1" "g"), Page.WorkSectionMsg (WorkSection.MessageTyped "s2" "n") ]
       , kept = [ "MessageTyped" ]
       }
     , { name = "a run of report text is one step"
@@ -815,7 +815,7 @@ historyRows =
       , kept = [ "StartPromptTyped" ]
       }
     , { name = "a run of typing the backlog's labels is one step"
-      , sent = [ Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "u"), Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
+      , sent = [ Page.BacklogSectionMsg (BacklogSection.BacklogLabelsTyped "u"), Page.BacklogSectionMsg (BacklogSection.BacklogLabelsTyped "ui") ]
       , kept = [ "BacklogLabelsTyped" ]
       }
     , { name = "a run of typing in the rename box is one step"
@@ -827,7 +827,7 @@ historyRows =
       , kept = [ "TypedChanged", "ReportTyped" ]
       }
     , { name = "a step left out of the history does not part a run of typing"
-      , sent = [ typed 1, Page.BoardReadsMsg BoardReads.Tick, typed 2 ]
+      , sent = [ typed 1, Page.SnapshotReadsMsg SnapshotReads.Tick, typed 2 ]
       , kept = [ "TypedChanged" ]
       }
     ]
@@ -891,7 +891,7 @@ tooOld =
                 (Encode.object
                     [ ( "messages"
                       , Encode.list identity
-                            [ Encode.object [ ( "type", Encode.string "BoardLoaded" ), ( "board", Board.encode Fixtures.board ) ]
+                            [ Encode.object [ ( "type", Encode.string "BoardLoaded" ), ( "board", Snapshot.encode Fixtures.board ) ]
                             , oldTyped "Ledger"
                             ]
                       )
@@ -1052,32 +1052,32 @@ metadata200 =
     { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty }
 
 
-sentCard : Board.Card
+sentCard : Snapshot.Card
 sentCard =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
-    { card | status = Board.Sent, answer = "8080" }
+    { card | status = Snapshot.Sent, answer = "8080" }
 
 
-openCard : Board.Card
+openCard : Snapshot.Card
 openCard =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = "c2" }
 
 
-shopBoard : Int -> List Board.Card -> Board.Board
+shopBoard : Int -> List Snapshot.Card -> Snapshot.Snapshot
 shopBoard seq cards =
     { emptyBoard | seq = seq, units = [ shopUnit ], sessions = [ Fixtures.session cards ] }
 
 
-shopUnit : Board.Unit
+shopUnit : Snapshot.Unit
 shopUnit =
     { emptyUnit
         | unit = "sh-1"
@@ -1099,10 +1099,10 @@ changesJson =
     """{"seq":2,"units":[],"prefixes":[],"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c2","source":"story-1","question":"Which host?","options":["a","b"],"briefing":"b","recommendation":"a","why":"w","details":[],"status":"open","answer":""}]}]}"""
 
 
-changes : Board.Board
+changes : Snapshot.Snapshot
 changes =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in

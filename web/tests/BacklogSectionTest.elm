@@ -1,15 +1,15 @@
-module BacklogTabTest exposing (suite)
+module BacklogSectionTest exposing (suite)
 
-import Api
-import BacklogTab
+import BacklogSection
 import Effect
 import Expect
 import Fixtures exposing (emptyBacklog)
 import Main
 import Page
-import Priorities
+import Requests
 import Test exposing (Test, describe, test)
 import TestPage exposing (flags, update)
+import UnsentPriorities
 
 
 suite : Test
@@ -18,34 +18,34 @@ suite =
         [ test "the backlog's tick asks for the backlog to be read and leaves the tab as it was" <|
             \_ ->
                 tick context
-                    |> Expect.equal ( BacklogTab.initial, [ Api.backlogRequest "page-1" ] )
+                    |> Expect.equal ( BacklogSection.initial, [ Requests.backlogRequest "page-1" ] )
         , test "the backlog's tick while a report is restored asks for nothing and leaves the tab as it was" <|
             \_ ->
                 tick { context | restoring = True }
-                    |> Expect.equal ( BacklogTab.initial, [] )
+                    |> Expect.equal ( BacklogSection.initial, [] )
         , describe "a backlog read in the message history"
             [ test "a tick of the backlog's timer is left out" <|
                 \_ ->
                     loaded
-                        |> update (Page.BacklogTabMsg BacklogTab.BacklogTick)
+                        |> update (Page.BacklogSectionMsg BacklogSection.BacklogTick)
                         |> Page.messages
                         |> Expect.equal [ "BacklogLoaded" ]
             ]
         ]
 
 
-context : BacklogTab.Context
+context : BacklogSection.Context
 context =
-    { page = "page-1", restoring = False, priorities = Priorities.empty }
+    { page = "page-1", restoring = False, priorities = UnsentPriorities.empty }
 
 
 {-| The new tab after its timer's tick, and what it asks docket for.
 -}
-tick : BacklogTab.Context -> ( BacklogTab.State, List Api.Request )
+tick : BacklogSection.Context -> ( BacklogSection.State, List Requests.Request )
 tick given =
     let
         ( state, effects ) =
-            BacklogTab.update given BacklogTab.BacklogTick BacklogTab.initial
+            BacklogSection.update given BacklogSection.BacklogTick BacklogSection.initial
     in
     ( state, Effect.requests effects )
 
@@ -56,4 +56,4 @@ loaded : Page.Model
 loaded =
     Main.init { flags | view = "backlog" }
         |> Tuple.first
-        |> update (Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog)))
+        |> update (Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok emptyBacklog)))

@@ -1,9 +1,8 @@
 module Guide exposing (view)
 
-import BacklogTab
+import BacklogSection
 import Bead exposing (Bead)
 import BeadTitles
-import Board
 import CardView exposing (Answer(..), Place(..))
 import Connection
 import Controls
@@ -14,16 +13,17 @@ import Json.Decode as Decode
 import KeyList
 import LastMessages
 import LostThread
-import Panels
+import Modals
 import Removing
 import Reporter
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
+import Snapshot
 import StackView exposing (Activity(..))
 import StartForm
 import Time
 import TopBar
-import WorkTab
+import WorkSection
 
 
 {-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
@@ -97,16 +97,16 @@ view noop =
         , div [ class "samples" ] [ captioned "key list" (flowing (KeyList.keyList { onClose = noop })) ]
         , h3 [] [ text "Bead panel" ]
         , div [ class "samples" ]
-            [ captioned "bead shown" (flowing (Panels.beadPanel { id = "sh-12", content = Panels.BeadShown sampleBead, onClose = noop }))
-            , captioned "bead error" (flowing (Panels.beadPanel { id = "sh-99", content = Panels.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
+            [ captioned "bead shown" (flowing (Modals.beadPanel { id = "sh-12", content = Modals.BeadShown sampleBead, onClose = noop }))
+            , captioned "bead error" (flowing (Modals.beadPanel { id = "sh-99", content = Modals.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
             , captioned "bead title" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleShown sampleBead.title }))
             , captioned "bead title error" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleFailed "sh-99 was not found in /work/shop" }))
-            , captioned "file shown" (flowing (Panels.filePanel { path = "notes.txt", content = FileContent.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
-            , captioned "file error" (flowing (Panels.filePanel { path = "web/gone.go", content = FileContent.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
-            , captioned "scheduler off" (flowing (BacklogTab.schedulerSwitch { on = False, unsent = False, refused = Nothing, onPress = \_ -> noop }))
-            , captioned "scheduler on" (flowing (BacklogTab.schedulerSwitch { on = True, unsent = False, refused = Nothing, onPress = \_ -> noop }))
-            , captioned "file image" (flowing (Panels.filePanel { path = "img/cart.png", content = FileContent.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
-            , captioned "file coloured" (flowing (Panels.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
+            , captioned "file shown" (flowing (Modals.filePanel { path = "notes.txt", content = FileContent.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
+            , captioned "file error" (flowing (Modals.filePanel { path = "web/gone.go", content = FileContent.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
+            , captioned "scheduler off" (flowing (BacklogSection.schedulerSwitch { on = False, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "scheduler on" (flowing (BacklogSection.schedulerSwitch { on = True, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "file image" (flowing (Modals.filePanel { path = "img/cart.png", content = FileContent.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
+            , captioned "file coloured" (flowing (Modals.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
             , captioned "withdrawn while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
             , captioned "sent while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "", sent = True, onClose = noop }))
             ]
@@ -153,7 +153,7 @@ samples =
     ]
 
 
-sampleCard : Board.Card
+sampleCard : Snapshot.Card
 sampleCard =
     { id = "sample"
     , source = "story-1"
@@ -165,7 +165,7 @@ sampleCard =
     , why = "It is free on every machine."
     , whyDoc = RichText.fromText "It is free on every machine."
     , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
-    , status = Board.Open
+    , status = Snapshot.Open
     , answer = ""
     , kind = ""
     , follows = Nothing
@@ -185,7 +185,7 @@ sampleBead =
     }
 
 
-sampleWaiting : Board.Waiting
+sampleWaiting : Snapshot.Waiting
 sampleWaiting =
     { waitingFor = "permission prompt"
     , message = "I'll run the **migration** now."
@@ -193,7 +193,7 @@ sampleWaiting =
     }
 
 
-sampleLongWaiting : Board.Waiting
+sampleLongWaiting : Snapshot.Waiting
 sampleLongWaiting =
     { waitingFor = "permission prompt"
     , message = "I'll run the **migration** now.\n\nThen the tests."
@@ -201,7 +201,7 @@ sampleLongWaiting =
     }
 
 
-sampleStack : msg -> Activity -> Maybe Board.Waiting -> Html msg
+sampleStack : msg -> Activity -> Maybe Snapshot.Waiting -> Html msg
 sampleStack noop activity waiting =
     StackView.stack (sampleStackConfig noop activity waiting)
 
@@ -218,7 +218,7 @@ sampleStartedStack noop prompt open =
         (sampleStackConfig noop Inactive Nothing)
 
 
-sampleStackConfig : msg -> Activity -> Maybe Board.Waiting -> StackView.StackConfig msg
+sampleStackConfig : msg -> Activity -> Maybe Snapshot.Waiting -> StackView.StackConfig msg
 sampleStackConfig noop activity waiting =
     { session = "session-a"
     , activity = activity
@@ -263,7 +263,7 @@ viewStackCard noop index answer =
     viewSampleCard noop (index + 1) answer NoPlace False ""
 
 
-sampleUnit : String -> String -> String -> Bool -> Board.Unit
+sampleUnit : String -> String -> String -> Bool -> Snapshot.Unit
 sampleUnit standing waitingOn until stopped =
     { unit = "dk-12"
     , project = "/work/shop"
@@ -420,7 +420,7 @@ palette =
 sampleWorkTree : msg -> Html msg
 sampleWorkTree noop =
     let
-        shopUnits : List Board.Unit
+        shopUnits : List Snapshot.Unit
         shopUnits =
             [ sampleUnit "done" "" "" False
             , sampleUnit "blocked" "human" "" False
@@ -433,7 +433,7 @@ sampleWorkTree noop =
             ]
     in
     div [ class "guide-work" ]
-        [ WorkTab.workProject
+        [ WorkSection.workProject
             { name = "shop"
             , units = shopUnits
             , folded = False
@@ -443,7 +443,7 @@ sampleWorkTree noop =
             , onToggle = noop
             , sessions =
                 List.indexedMap (\index session -> ( String.fromInt index, session ))
-                    [ WorkTab.renamableWorkSession []
+                    [ WorkSection.renamableWorkSession []
                         { name = "Shop dispatch", onRename = Just noop, box = Nothing, unsent = False, refused = Nothing }
                         { label = "Shop dispatch"
                         , status = "busy"
@@ -466,7 +466,7 @@ sampleWorkTree noop =
                             ]
                         , note = Nothing
                         }
-                    , WorkTab.renamableWorkSession []
+                    , WorkSection.renamableWorkSession []
                         { name = "Fix fonts"
                         , onRename = Just noop
                         , box = Just { text = "Fix the fonts", onType = \_ -> noop, onSave = noop, onCancel = noop, shift = Nothing }
@@ -485,7 +485,7 @@ sampleWorkTree noop =
                         , box = Just (sampleMessageBox noop)
                         , note = Nothing
                         }
-                    , WorkTab.renamableWorkSession []
+                    , WorkSection.renamableWorkSession []
                         { name = "Fix footer", onRename = Just noop, box = Nothing, unsent = False, refused = Just { why = "unknown session s1", typed = "Footer links" } }
                         { label = "Fix footer"
                         , status = "idle since 10:42"
@@ -499,7 +499,7 @@ sampleWorkTree noop =
                         , box = Nothing
                         , note = Nothing
                         }
-                    , WorkTab.workSession
+                    , WorkSection.workSession
                         { label = "Fix header"
                         , status = "idle"
                         , marked = False
@@ -514,7 +514,7 @@ sampleWorkTree noop =
                         , box = Nothing
                         , note = Just "landed"
                         }
-                    , WorkTab.workSession
+                    , WorkSection.workSession
                         { label = "no session"
                         , status = ""
                         , marked = False
@@ -529,7 +529,7 @@ sampleWorkTree noop =
                         }
                     ]
             }
-        , WorkTab.workProject
+        , WorkSection.workProject
             { name = "blog"
             , units = [ withId "dk-21" (sampleUnit "working" "" "" False), withId "dk-22" (sampleUnit "done" "" "" False) ]
             , folded = True
@@ -539,7 +539,7 @@ sampleWorkTree noop =
             , onToggle = noop
             , sessions = []
             }
-        , WorkTab.workProject
+        , WorkSection.workProject
             { name = "infra"
             , units = [ withId "dk-31" (sampleUnit "blocked" "human" "" False) ]
             , folded = True
@@ -592,7 +592,7 @@ sampleMessages noop =
         waiting =
             { text = "Continue with the tests", state = Just "not picked up yet", unsent = False, refused = Nothing, onDismiss = Nothing }
     in
-    List.map WorkTab.sessionMessage
+    List.map WorkSection.sessionMessage
         [ waiting
         , { waiting | state = Just "not picked up, the session has ended", onDismiss = Just noop }
         , { waiting | state = Just "not picked up, the session was replaced", onDismiss = Just noop }
@@ -603,7 +603,7 @@ sampleMessages noop =
 
 sampleMessageBox : msg -> Html msg
 sampleMessageBox noop =
-    WorkTab.messageBox
+    WorkSection.messageBox
         { key = "guide"
         , label = "Fix fonts"
         , text = "Skip the docs"
@@ -614,9 +614,9 @@ sampleMessageBox noop =
         }
 
 
-sampleLine : msg -> Bool -> Board.Unit -> Html msg
+sampleLine : msg -> Bool -> Snapshot.Unit -> Html msg
 sampleLine noop open given =
-    WorkTab.unit
+    WorkSection.unit
         { open = open
         , onToggle = noop
         , prefixes = []
@@ -628,7 +628,7 @@ sampleLine noop open given =
         given
 
 
-withProgress : Board.Unit -> Board.Unit
+withProgress : Snapshot.Unit -> Snapshot.Unit
 withProgress given =
     { given
         | progress =
@@ -645,7 +645,7 @@ withProgress given =
     }
 
 
-withId : String -> Board.Unit -> Board.Unit
+withId : String -> Snapshot.Unit -> Snapshot.Unit
 withId id given =
     { given | unit = id }
 

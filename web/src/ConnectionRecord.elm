@@ -69,10 +69,10 @@ type alias Load =
 
 type Entry
     = Happened Event Int
-    | Failed Run
+    | Failed FailedChecks
 
 
-type alias Run =
+type alias FailedChecks =
     { first : Int
     , last : Int
     , answered : Maybe Int
@@ -178,7 +178,7 @@ failed outcome check (Record record) =
 {-| A test is due with a run's second failed check, and then 30 s after the
 last one. An ended run makes none.
 -}
-testDue : Int -> Int -> Run -> Bool
+testDue : Int -> Int -> FailedChecks -> Bool
 testDue now testedAt run =
     let
         failures : Int
@@ -188,7 +188,7 @@ testDue now testedAt run =
     run.answered == Nothing && failures >= 2 && (run.tests.made == 0 || now - testedAt >= testInterval)
 
 
-testMade : Bool -> Run -> Run
+testMade : Bool -> FailedChecks -> FailedChecks
 testMade made run =
     if made then
         let
@@ -202,7 +202,7 @@ testMade made run =
         run
 
 
-newRun : Int -> Int -> Run
+newRun : Int -> Int -> FailedChecks
 newRun sent ended =
     { first = sent
     , last = ended
@@ -212,7 +212,7 @@ newRun sent ended =
     }
 
 
-counted : Outcome -> Int -> Int -> Run -> Run
+counted : Outcome -> Int -> Int -> FailedChecks -> FailedChecks
 counted outcome sent ended run =
     let
         millis : Int
@@ -376,7 +376,7 @@ encodeEntry entry =
             Encode.object [ ( "failed", encodeRun run ) ]
 
 
-encodeRun : Run -> Encode.Value
+encodeRun : FailedChecks -> Encode.Value
 encodeRun run =
     Encode.object
         [ ( "first", Encode.int run.first )
@@ -443,9 +443,9 @@ entryDecoder =
         )
 
 
-runDecoder : Decoder Run
+runDecoder : Decoder FailedChecks
 runDecoder =
-    Decode.map5 Run
+    Decode.map5 FailedChecks
         (Decode.field "first" Decode.int)
         (Decode.field "last" Decode.int)
         (Decode.field "answered" (Decode.nullable Decode.int))

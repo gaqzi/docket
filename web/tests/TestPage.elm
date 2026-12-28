@@ -4,9 +4,6 @@ module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, 
 docket's replies, storage and requests.
 -}
 
-import Api
-import Board
-import BoardReads
 import CardView
 import Change
 import Effect
@@ -20,16 +17,19 @@ import Page
 import PageView
 import Press
 import Refusals
-import Removals
+import RemovedSessions
 import ReportStep
 import Reporter
+import Requests
 import Scroll
 import SessionMessages
 import ShownThreads
-import Sync
+import Snapshot
+import SnapshotReads
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (id)
+import UnsentChanges
 
 
 {-| What the shell says of the connection record at a page's start: nothing
@@ -85,7 +85,7 @@ outsideClicksHeard model =
 
 {-| Where the owner's attention is on the card, as the page draws it.
 -}
-placeOf : Page.Model -> Board.Card -> CardView.Place
+placeOf : Page.Model -> Snapshot.Card -> CardView.Place
 placeOf model card =
     ShownThreads.placeOf (Page.shownThreads model) card
 
@@ -106,29 +106,29 @@ viewing model =
 -}
 boardResponse : Http.Response String -> Page.Msg
 boardResponse =
-    BoardReads.boardResponse >> Page.BoardReadsMsg
+    SnapshotReads.boardResponse >> Page.SnapshotReadsMsg
 
 
-boardLoadedWith : Maybe String -> Result Http.Error Board.Board -> Page.Msg
+boardLoadedWith : Maybe String -> Result Http.Error Snapshot.Snapshot -> Page.Msg
 boardLoadedWith tag result =
-    Page.BoardReadsMsg (BoardReads.BoardLoaded tag result)
+    Page.SnapshotReadsMsg (SnapshotReads.BoardLoaded tag result)
 
 
 {-| A first read of this board, without a tag.
 -}
-boardLoaded : Board.Board -> Page.Msg
+boardLoaded : Snapshot.Snapshot -> Page.Msg
 boardLoaded board =
     boardLoadedWith Nothing (Ok board)
 
 
-boardChangedWith : Maybe String -> Board.Board -> Page.Msg
+boardChangedWith : Maybe String -> Snapshot.Snapshot -> Page.Msg
 boardChangedWith tag board =
-    Page.BoardReadsMsg (BoardReads.BoardChanged tag board)
+    Page.SnapshotReadsMsg (SnapshotReads.BoardChanged tag board)
 
 
 {-| A change to this board, without a tag.
 -}
-boardChanged : Board.Board -> Page.Msg
+boardChanged : Snapshot.Snapshot -> Page.Msg
 boardChanged board =
     boardChangedWith Nothing board
 
@@ -240,50 +240,50 @@ scrollsOf msg before =
 {-| The queue with a change of the action on the card, which showed this before
 it, and the change to send now.
 -}
-change : String -> String -> Change.Action -> Change.Shown -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+change : String -> String -> Change.Action -> Change.Shown -> UnsentChanges.Queue -> ( UnsentChanges.Queue, Maybe Change.Change )
 change page card action current =
-    Sync.add page [] { card = card, action = action, shown = current }
+    UnsentChanges.add page [] { card = card, action = action, shown = current }
 
 
-sendMessage : String -> { session : String, name : String, project : String, text : String } -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+sendMessage : String -> { session : String, name : String, project : String, text : String } -> UnsentChanges.Queue -> ( UnsentChanges.Queue, Maybe Change.Change )
 sendMessage page message =
-    Sync.add page [] (Change.draft (Change.Message message))
+    UnsentChanges.add page [] (Change.draft (Change.Message message))
 
 
-dismissMessages : String -> String -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+dismissMessages : String -> String -> UnsentChanges.Queue -> ( UnsentChanges.Queue, Maybe Change.Change )
 dismissMessages page session =
-    Sync.add page [] (Change.draft (Change.Dismiss { session = session }))
+    UnsentChanges.add page [] (Change.draft (Change.Dismiss { session = session }))
 
 
-removeStack : String -> List Board.Running -> { session : String, name : String, project : String, cards : List String, onWork : Bool } -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+removeStack : String -> List Snapshot.Running -> { session : String, name : String, project : String, cards : List String, onWork : Bool } -> UnsentChanges.Queue -> ( UnsentChanges.Queue, Maybe Change.Change )
 removeStack page running removed =
-    Sync.add page running (Change.draft (Change.Remove removed))
+    UnsentChanges.add page running (Change.draft (Change.Remove removed))
 
 
-switchScheduler : String -> Bool -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+switchScheduler : String -> Bool -> UnsentChanges.Queue -> ( UnsentChanges.Queue, Maybe Change.Change )
 switchScheduler page on =
-    Sync.add page [] (Change.draft (Change.SwitchScheduler { on = on }))
+    UnsentChanges.add page [] (Change.draft (Change.SwitchScheduler { on = on }))
 
 
 {-| Why docket refused the scheduler's switch.
 -}
-switchRefusal : Sync.Queue -> Maybe String
+switchRefusal : UnsentChanges.Queue -> Maybe String
 switchRefusal queue =
-    Refusals.why Change.OnScheduler (Sync.refusals queue)
+    Refusals.why Change.OnScheduler (UnsentChanges.refusals queue)
 
 
 {-| The messages not picked up of the queue over this board.
 -}
-messages : Board.Board -> Sync.Queue -> List SessionMessages.SessionMessage
+messages : Snapshot.Snapshot -> UnsentChanges.Queue -> List SessionMessages.SessionMessage
 messages board queue =
-    SessionMessages.messages board (Sync.contents queue)
+    SessionMessages.messages board (UnsentChanges.contents queue)
 
 
 {-| The stacks the queue shows as removed on this board.
 -}
-removals : Board.Board -> Sync.Queue -> List Removals.Removal
+removals : Snapshot.Snapshot -> UnsentChanges.Queue -> List RemovedSessions.RemovedSession
 removals board queue =
-    Removals.removals board (Sync.contents queue)
+    RemovedSessions.removals board (UnsentChanges.contents queue)
 
 
 {-| The message the drawn page's box sends for an event, an error when it sends
@@ -348,7 +348,7 @@ reportStoreFor model msg =
 
 {-| The upload the message makes, if any.
 -}
-reportUploadFor : Page.Model -> Page.Msg -> Maybe Api.Upload
+reportUploadFor : Page.Model -> Page.Msg -> Maybe Requests.Upload
 reportUploadFor model msg =
     Main.effectsOf model msg
         |> List.filterMap
@@ -451,10 +451,10 @@ idOf =
 
 {-| The requests with each body as its text, as == takes {} for any JSON object.
 -}
-sameRequests : List Api.Request -> List Api.Request -> Expect.Expectation
+sameRequests : List Requests.Request -> List Requests.Request -> Expect.Expectation
 sameRequests want got =
     let
-        spelled : Api.Request -> ( String, String, ( List ( String, String ), Maybe String, Maybe Float ) )
+        spelled : Requests.Request -> ( String, String, ( List ( String, String ), Maybe String, Maybe Float ) )
         spelled request =
             ( request.method, request.url, ( request.headers, Maybe.map (Encode.encode 0) request.body, request.timeout ) )
     in

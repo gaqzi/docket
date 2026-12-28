@@ -5,8 +5,8 @@ import Fixtures exposing (card, emptyBoard, emptyDetail)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
+import Modals
 import Page
-import Panels
 import Reporter
 import RichText
 import Test exposing (Test, describe, test)
@@ -259,7 +259,7 @@ suite =
                       , left = { keyList = False, bead = False, report = Nothing, file = False }
                       }
                     , { name = "with the key list and a file panel open, the key list closes"
-                      , open = [ Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), Page.KeyListMsg KeyList.KeyListToggled ]
+                      , open = [ Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" Nothing), Page.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = False, report = Nothing, file = True }
                       }
                     ]
@@ -317,7 +317,7 @@ reportTyped =
 
 beadOpened : Page.Msg
 beadOpened =
-    Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")
+    Page.ModalsMsg (Modals.BeadOpened "bl-3.1" "/work/blog")
 
 
 {-| What Escape can close, with the report box's text while it is open.
@@ -325,7 +325,7 @@ beadOpened =
 openThingsOf : Page.Model -> { keyList : Bool, bead : Bool, report : Maybe String, file : Bool }
 openThingsOf m =
     { keyList = m.keyList
-    , bead = m.panels.bead /= Nothing
+    , bead = m.modals.bead /= Nothing
     , report = Maybe.map .text m.reporter.reporter
-    , file = m.panels.file /= Nothing
+    , file = m.modals.file /= Nothing
     }

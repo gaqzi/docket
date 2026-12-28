@@ -1,10 +1,10 @@
-module LayoutTest exposing (suite)
+module PageOrderTest exposing (suite)
 
-import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
 import Fixtures exposing (emptySession)
-import Layout exposing (Layout)
+import PageOrder exposing (PageOrder)
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Time
 
@@ -14,8 +14,8 @@ suite =
     describe "Layout"
         [ test "is empty before any board arrives" <|
             \_ ->
-                Layout.update [] Layout.empty
-                    |> Expect.equal Layout.empty
+                PageOrder.update [] PageOrder.empty
+                    |> Expect.equal PageOrder.empty
         , fromEmptySuite
         , appearSuite
         , goneSuite
@@ -42,49 +42,49 @@ noStackSuite =
         )
 
 
-started : List Board.Card -> Board.Session
+started : List Snapshot.Card -> Snapshot.Session
 started cards =
     let
-        session : Board.Session
+        session : Snapshot.Session
         session =
             post "s1" "/work/shop" cards
     in
     { session | firstPrompt = Just "fix it" }
 
 
-flaggedIdle : Board.Session
+flaggedIdle : Snapshot.Session
 flaggedIdle =
     let
-        session : Board.Session
+        session : Snapshot.Session
         session =
             post "s1" "/work/shop" []
     in
     { session | idleSince = Just (Time.millisToPosix 1798195320000) }
 
 
-post : String -> String -> List Board.Card -> Board.Session
+post : String -> String -> List Snapshot.Card -> Snapshot.Session
 post sessionId project cards =
     { emptySession | session = sessionId, project = project, cards = cards }
 
 
-unsent : String -> String -> Board.Card
+unsent : String -> String -> Snapshot.Card
 unsent id source =
     withStatus Open id source
 
 
-withStatus : Status -> String -> String -> Board.Card
+withStatus : Status -> String -> String -> Snapshot.Card
 withStatus status id source =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = id, source = source, status = status }
 
 
-shownFrom : List Board.Session -> Layout
+shownFrom : List Snapshot.Session -> PageOrder
 shownFrom sessions =
-    Layout.update sessions Layout.empty
+    PageOrder.update sessions PageOrder.empty
 
 
 fromEmptySuite : Test
@@ -120,7 +120,7 @@ fromEmptySuite =
 appearSuite : Test
 appearSuite =
     let
-        shop : Layout
+        shop : PageOrder
         shop =
             shownFrom
                 [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ] ]
@@ -128,7 +128,7 @@ appearSuite =
     describe "what appears after the page opened"
         [ test "a lane goes after every lane shown, though the board lists it first" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s2" "/work/till" [ unsent "c3" "copy" ]
                     , post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
                     ]
@@ -139,7 +139,7 @@ appearSuite =
                         ]
         , test "lanes that appear together go after those shown, among themselves in the board's order" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s4" "/work/cafe" [ unsent "c4" "flags" ]
                     , post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
                     , post "s2" "/work/till" [ unsent "c3" "copy" ]
@@ -149,7 +149,7 @@ appearSuite =
                     |> Expect.equal [ "/work/shop", "/work/cafe", "/work/till" ]
         , test "a stack goes after every stack shown in its lane, though the board lists it first" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s5" "/work/shop" [ unsent "c6" "release" ]
                     , post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
                     ]
@@ -163,7 +163,7 @@ appearSuite =
                         ]
         , test "a card of a source already shown higher opens a new group at the stack's end" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c8" "build", unsent "c7" "deploy" ] ]
                     shop
                     |> Expect.equal
@@ -173,7 +173,7 @@ appearSuite =
                         ]
         , test "a card of the source of the stack's last group joins that group" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c9" "deploy" ] ]
                     shop
                     |> Expect.equal
@@ -184,13 +184,13 @@ appearSuite =
         , test "a later card of a source joins the last group when it is the stack's last, not an earlier group of that source" <|
             \_ ->
                 let
-                    split : Layout
+                    split : PageOrder
                     split =
-                        Layout.update
+                        PageOrder.update
                             [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c8" "build", unsent "c7" "deploy" ] ]
                             shop
                 in
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c8" "build", unsent "c10" "build", unsent "c7" "deploy" ] ]
                     split
                     |> Expect.equal
@@ -200,9 +200,9 @@ appearSuite =
                         ]
         , test "a card of a source shown higher, not in the last group, opens another new group" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c11" "build", unsent "c12" "deploy" ] ]
-                    (Layout.update
+                    (PageOrder.update
                         [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c11" "build" ] ]
                         shop
                     )
@@ -216,7 +216,7 @@ appearSuite =
                         ]
         , test "cards that appear together are placed in the board's order, each against the stack as it stands after the ones before it" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "cA" "build", unsent "cB" "deploy" ] ]
                     shop
                     |> Expect.equal
@@ -229,7 +229,7 @@ appearSuite =
                         ]
         , test "cards that appear together go after those shown, grouped by source in order of first appearance" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c13" "docs", unsent "c1" "build", unsent "c14" "lint", unsent "c15" "docs", unsent "c7" "deploy" ] ]
                     shop
                     |> Expect.equal
@@ -246,7 +246,7 @@ appearSuite =
 goneSuite : Test
 goneSuite =
     let
-        two : Layout
+        two : PageOrder
         two =
             shownFrom
                 [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
@@ -257,15 +257,15 @@ goneSuite =
         [ test "a lane whose last unsent card is sent loses its place and returns after the lanes shown" <|
             \_ ->
                 let
-                    without : Layout
+                    without : PageOrder
                     without =
-                        Layout.update
+                        PageOrder.update
                             [ post "s1" "/work/shop" [ withStatus Sent "c1" "build", withStatus Sent "c7" "deploy" ]
                             , post "s2" "/work/till" [ unsent "c3" "copy" ]
                             ]
                             two
                 in
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c20" "build" ]
                     , post "s2" "/work/till" [ unsent "c3" "copy" ]
                     ]
@@ -275,7 +275,7 @@ goneSuite =
         , test "a stack that goes returns after the stacks shown in its lane" <|
             \_ ->
                 let
-                    shown : Layout
+                    shown : PageOrder
                     shown =
                         shownFrom
                             [ post "s1" "/work/shop" [ unsent "c1" "build" ]
@@ -283,16 +283,16 @@ goneSuite =
                             , post "s6" "/work/shop" [ unsent "c6" "docs" ]
                             ]
 
-                    without : Layout
+                    without : PageOrder
                     without =
-                        Layout.update
+                        PageOrder.update
                             [ post "s1" "/work/shop" [ withStatus Sent "c1" "build" ]
                             , post "s5" "/work/shop" [ unsent "c5" "release" ]
                             , post "s6" "/work/shop" [ unsent "c6" "docs" ]
                             ]
                             shown
                 in
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c21" "build" ]
                     , post "s5" "/work/shop" [ unsent "c5" "release" ]
                     , post "s6" "/work/shop" [ unsent "c6" "docs" ]
@@ -309,17 +309,17 @@ goneSuite =
         , test "a group emptied by sending disappears, and a later card of its source opens a new group at the end" <|
             \_ ->
                 let
-                    shown : Layout
+                    shown : PageOrder
                     shown =
                         shownFrom [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c9" "lint" ] ]
 
-                    without : Layout
+                    without : PageOrder
                     without =
-                        Layout.update
+                        PageOrder.update
                             [ post "s1" "/work/shop" [ withStatus Sent "c1" "build", unsent "c7" "deploy", unsent "c9" "lint" ] ]
                             shown
                 in
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c22" "build", unsent "c7" "deploy", unsent "c9" "lint" ] ]
                     without
                     |> Expect.equal
@@ -329,7 +329,7 @@ goneSuite =
                         ]
         , test "a withdrawn card loses its place in its group" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ withStatus Withdrawn "c1" "build", unsent "c2" "build" ] ]
                     (shownFrom [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c2" "build" ] ])
                     |> Expect.equal
@@ -342,14 +342,14 @@ staySuite =
     describe "what stays"
         [ test "cards keep their places when their status changes to answered or later, whatever order the board lists them" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s1" "/work/shop" [ withStatus Later "c3" "build", withStatus Answered "c2" "build", unsent "c1" "build" ] ]
                     (shownFrom [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c2" "build", unsent "c3" "build" ] ])
                     |> Expect.equal
                         [ ( "/work/shop", [ ( "s1", [ ( "build", [ "c1", "c2", "c3" ] ) ] ) ] ) ]
         , test "lanes and stacks keep their places whatever order the board lists them" <|
             \_ ->
-                Layout.update
+                PageOrder.update
                     [ post "s2" "/work/till" [ unsent "c3" "copy" ]
                     , post "s5" "/work/shop" [ unsent "c5" "release" ]
                     , post "s1" "/work/shop" [ unsent "c1" "build" ]
@@ -371,18 +371,18 @@ staySuite =
 
 {-| The group keys after the page has shown each of one session's card lists in turn.
 -}
-keysAfter : List (List Board.Card) -> Dict String String
+keysAfter : List (List Snapshot.Card) -> Dict String String
 keysAfter steps =
     List.foldl
         (\cards ( layout, keys ) ->
             let
-                next : Layout
+                next : PageOrder
                 next =
-                    Layout.update [ post "s1" "/work/shop" cards ] layout
+                    PageOrder.update [ post "s1" "/work/shop" cards ] layout
             in
-            ( next, Layout.groupKeys keys next )
+            ( next, PageOrder.groupKeys keys next )
         )
-        ( Layout.empty, Dict.empty )
+        ( PageOrder.empty, Dict.empty )
         steps
         |> Tuple.second
 
@@ -390,7 +390,7 @@ keysAfter steps =
 groupKeysSuite : Test
 groupKeysSuite =
     let
-        row : { name : String, steps : List (List Board.Card), want : List ( String, String ) } -> Test
+        row : { name : String, steps : List (List Snapshot.Card), want : List ( String, String ) } -> Test
         row { name, steps, want } =
             test name <|
                 \_ ->

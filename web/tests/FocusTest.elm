@@ -1,6 +1,5 @@
 module FocusTest exposing (suite)
 
-import Board exposing (Status(..))
 import CardView
 import Expect
 import Fixtures exposing (card, emptyBoard)
@@ -9,6 +8,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -281,13 +281,13 @@ suite =
 
 {-| The board with the given messages applied; a card whose id is c3 is in s3, the others in s1.
 -}
-focusView : List Page.Msg -> List Board.Card -> Query.Single Page.Msg
+focusView : List Page.Msg -> List Snapshot.Card -> Query.Single Page.Msg
 focusView msgs cards =
     let
         ( inS3, inS1 ) =
             List.partition (\c -> c.id == "c3") cards
 
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             { emptyBoard
                 | sessions =
@@ -314,7 +314,7 @@ stackOfSession name view =
         |> Query.first
 
 
-startBoard : List Board.Card -> Page.Model
+startBoard : List Snapshot.Card -> Page.Model
 startBoard cards =
     startBoardOf [ sessionIn "s1" "/work/shop" cards ]
 

@@ -20,7 +20,6 @@ Work line and the first prompt on its stack. Which are open, what the fold's
 message does to that, how it is saved and how a message is drawn.
 -}
 
-import Board exposing (Board, Session)
 import Controls exposing (openAttributes, toggledOpen)
 import Effect exposing (Effect)
 import Html exposing (Html, details, div, span, summary, text)
@@ -33,6 +32,7 @@ import ReportStep
 import RichText exposing (Inline)
 import RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, viewInlines)
 import Set exposing (Set)
+import Snapshot exposing (Session, Snapshot)
 
 
 {-| The open messages: a session and the part of its open message.
@@ -109,7 +109,7 @@ encodeOpenMessages openMessages =
 the messages of a later idle time start folded. An open first prompt stays
 whatever the session does; `forgetFirstPrompts` drops it.
 -}
-stillIdle : Board -> State -> State
+stillIdle : Snapshot -> State -> State
 stillIdle board openMessages =
     let
         idle : List String

@@ -3,13 +3,13 @@ module LaneHeadingTest exposing (suite)
 {-| A lane's heading: the project's path, read from the home folder.
 -}
 
-import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Json.Decode as Decode
+import Modals
 import Page
-import Panels
 import RichText
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -42,7 +42,7 @@ suite =
             )
         , test "a board whose JSON has no home shows the path whole" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":1,"sessions":[{"session":"s1","project":"/home/ba/workspace/shop","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080"],"briefing":"b","recommendation":"8080","why":"w","details":[],"status":"open","answer":""}]}]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":1,"sessions":[{"session":"s1","project":"/home/ba/workspace/shop","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080"],"briefing":"b","recommendation":"8080","why":"w","details":[],"status":"open","answer":""}]}]}"""
                     |> Result.map
                         (\board ->
                             viewingAfter [ TestPage.boardLoaded board ]
@@ -80,7 +80,7 @@ suite =
                         [ Query.find [ dataPart "project" ] >> Query.has [ exactText "~/workspace/shop" ]
                         , Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Page.PanelsMsg (Panels.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3)))
+                            >> Event.expect (Page.ModalsMsg (Modals.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3)))
                         ]
         ]
 
@@ -94,22 +94,22 @@ headingRow row =
                 |> Query.has [ exactText row.want ]
 
 
-card : Board.Card
+card : Snapshot.Card
 card =
     let
-        fixture : Board.Card
+        fixture : Snapshot.Card
         fixture =
             Fixtures.card
     in
     { fixture | briefing = "b", briefingDoc = RichText.fromText "b" }
 
 
-stackIn : String -> Board.Session
+stackIn : String -> Snapshot.Session
 stackIn project =
     { emptySession | session = "s1", project = project, cards = [ card ] }
 
 
-loaded : String -> List Board.Session -> Page.Msg
+loaded : String -> List Snapshot.Session -> Page.Msg
 loaded home sessions =
     TestPage.boardLoaded { emptyBoard | home = home, sessions = sessions }
 

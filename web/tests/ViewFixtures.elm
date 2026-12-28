@@ -12,7 +12,6 @@ import Fixtures
 import Html
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Outbox
 import Reporter
 import RichView
 import StackView exposing (Activity(..))
@@ -20,6 +19,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText)
 import TestQuery exposing (dataPiece)
+import UnsentReports
 
 
 cardConfig : msg -> CardView.CardConfig msg
@@ -86,7 +86,7 @@ links msg =
 -}
 type alias ReportBoxHears msg =
     { onType : String -> msg
-    , onFiles : List Outbox.Attachment -> msg
+    , onFiles : List UnsentReports.Attachment -> msg
     , onDragOver : msg
     , onSubmit : msg
     , onCancel : msg

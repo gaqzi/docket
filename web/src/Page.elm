@@ -4,17 +4,15 @@ module Page exposing (Model, Msg(..), Report, Scroll, beadTitlesStep, encodeMode
 opened again, with `Msg`, what can happen to it, and what a part of it is given.
 -}
 
-import BacklogTab
+import BacklogSection
 import BeadTitles
-import Board exposing (Board)
-import BoardReads
 import Change
+import ChangedThreads
 import Connection
 import ConnectionRecord
 import Dict exposing (Dict)
-import DrawnBoard exposing (drawnBoard, markCards)
 import Effect exposing (Effect)
-import FeedTab
+import FeedSection
 import Flags exposing (Flags, startsFromStorage)
 import HeldShift
 import Http
@@ -23,32 +21,34 @@ import Json.Encode as Encode
 import KeyList
 import LastMessages
 import LostThread
-import Marks
-import Panels
+import Modals
 import Press
-import Priorities
 import Removing
 import Rename
 import ReportStep
 import Reporter
-import Saved exposing (andMap)
-import SavedQueue
+import SavedChanges
+import SavedFields exposing (andMap)
+import ShownSnapshot exposing (drawnBoard, markCards)
 import ShownThreads exposing (shownSources)
+import Snapshot exposing (Snapshot)
+import SnapshotReads
 import Start
 import StartForm
-import Sync
 import Threads
 import TopBar
-import WorkTab
+import UnsentChanges
+import UnsentPriorities
+import WorkSection
 
 
 type alias Model =
     { page : String
     , screen : String
-    , board : Board
-    , backlogTab : BacklogTab.State
+    , board : Snapshot
+    , backlogSection : BacklogSection.State
     , threads : Threads.State
-    , workTab : WorkTab.State
+    , workSection : WorkSection.State
     , renameBox : Rename.State -- the open rename box
     , boardTag : Maybe String
     , boardRestored : Bool
@@ -58,13 +58,13 @@ type alias Model =
     , restoring : Maybe String
     , notice : Maybe String
     , reporter : Reporter.State
-    , panels : Panels.State
+    , modals : Modals.State
     , beadTitles : BeadTitles.State
     , openMessages : LastMessages.State -- a session and the part of its open message
     , keyList : KeyList.State
-    , sync : Sync.Queue
-    , marks : Dict String Marks.Mark
-    , priorities : Priorities.Queue
+    , sync : UnsentChanges.Queue
+    , marks : Dict String ChangedThreads.Mark
+    , priorities : UnsentPriorities.Queue
     , connection : Connection.State
     , push : TopBar.State
     , pageBuild : String
@@ -86,22 +86,22 @@ page itself.
 -}
 type Msg
     = Started
-    | BoardReadsMsg BoardReads.Msg
+    | SnapshotReadsMsg SnapshotReads.Msg
     | ThreadsMsg Threads.Msg
     | RemovingMsg Removing.Msg
-    | BacklogTabMsg BacklogTab.Msg
+    | BacklogSectionMsg BacklogSection.Msg
     | TabOpened String
     | LastMessagesMsg LastMessages.Msg
-    | WorkTabMsg WorkTab.Msg
+    | WorkSectionMsg WorkSection.Msg
     | WorkSessionPressed String String
-    | FeedTabMsg FeedTab.Msg
+    | FeedSectionMsg FeedSection.Msg
     | RenameMsg Rename.Msg
     | ChangeReplied String Change.Reply
     | RetryTicked
     | ReporterMsg Reporter.Msg
     | HeldShiftMsg HeldShift.Msg
     | ReportLoaded (Result String Report)
-    | PanelsMsg Panels.Msg
+    | ModalsMsg Modals.Msg
     | BeadTitlesMsg BeadTitles.Msg
     | KeyListMsg KeyList.Msg
     | EscapePressed
@@ -135,9 +135,9 @@ starting flags =
     { page = flags.page
     , screen = flags.view
     , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], reports = [] }
-    , backlogTab = BacklogTab.initial
+    , backlogSection = BacklogSection.initial
     , threads = Threads.initial
-    , workTab = WorkTab.initial
+    , workSection = WorkSection.initial
     , renameBox = Rename.initial
     , boardTag = Nothing
     , boardRestored = False
@@ -147,11 +147,11 @@ starting flags =
     , restoring = flags.report
     , notice = Nothing
     , reporter = Reporter.initial
-    , panels = Panels.initial
+    , modals = Modals.initial
     , beadTitles = BeadTitles.initial
     , openMessages = LastMessages.initial
     , keyList = KeyList.initial
-    , sync = SavedQueue.fromStorage (storedAtStart flags)
+    , sync = SavedChanges.fromStorage (storedAtStart flags)
     , marks = Dict.empty
     , priorities = initialPriorities flags
     , connection = Connection.initial
@@ -190,13 +190,13 @@ unsentWritesAtStart flags =
 
 {-| The stored priority changes, kept and left alone as storedAtStart's are.
 -}
-initialPriorities : Flags -> Priorities.Queue
+initialPriorities : Flags -> UnsentPriorities.Queue
 initialPriorities flags =
     if startsFromStorage flags then
-        Priorities.fromStorage (Maybe.withDefault "" flags.unsent)
+        UnsentPriorities.fromStorage (Maybe.withDefault "" flags.unsent)
 
     else
-        Priorities.empty
+        UnsentPriorities.empty
 
 
 {-| The names of the steps the history keeps, oldest first.
@@ -228,7 +228,7 @@ withThreads change model =
 
 {-| What the Work tab is given of the page.
 -}
-workContext : Model -> WorkTab.Context
+workContext : Model -> WorkSection.Context
 workContext model =
     { board = model.board, drawn = drawnBoard model, sync = model.sync, renaming = Maybe.map .project model.renameBox }
 
@@ -237,7 +237,7 @@ workContext model =
 -}
 settleWorkTab : Model -> Model
 settleWorkTab model =
-    { model | workTab = WorkTab.settleWork (workContext model) model.workTab }
+    { model | workSection = WorkSection.settleWork (workContext model) model.workSection }
 
 
 {-| What the session's Work line calls it, the session being a parameter here so
@@ -245,7 +245,7 @@ that the context, which draws the board, is built only when a name is asked for.
 -}
 workLineName : Model -> String -> Maybe String
 workLineName model session =
-    WorkTab.workLabel (workContext model) model.workTab session
+    WorkSection.workLabel (workContext model) model.workSection session
 
 
 {-| What removing is given of the page.
@@ -273,7 +273,7 @@ pressContext model =
     , focused = model.threads.focused
     , typing = model.threads.typing
     , typed = model.threads.typed
-    , unsettled = Sync.unsettled model.sync
+    , unsettled = UnsentChanges.unsettled model.sync
     }
 
 
@@ -284,7 +284,7 @@ renameContext model =
     { board = model.board, sync = model.sync, workLabel = workLineName model }
 
 
-tabContext : Model -> BacklogTab.Context
+tabContext : Model -> BacklogSection.Context
 tabContext model =
     { page = model.page, restoring = model.restoring /= Nothing, priorities = model.priorities }
 
@@ -307,7 +307,7 @@ beadTitlesStep change model =
 
 {-| The model with the saved question, read against its drawn board.
 -}
-withQuestion : Maybe (Board -> Removing.Removing) -> Model -> Model
+withQuestion : Maybe (Snapshot -> Removing.Removing) -> Model -> Model
 withQuestion saved model =
     { model | removing = Removing.withSavedQuestion saved (removingContext model) }
 
@@ -320,8 +320,8 @@ restoreReport : Model -> List String -> Model -> Model
 restoreReport saved names model =
     { saved
         | page = model.page
-        , sync = Sync.restored model.sync saved.sync
-        , priorities = Priorities.restored model.priorities saved.priorities
+        , sync = UnsentChanges.restored model.sync saved.sync
+        , priorities = UnsentPriorities.restored model.priorities saved.priorities
         , start = StartForm.restored model.start saved.start
         , pageBuild = model.pageBuild
         , pageCommit = model.pageCommit
@@ -406,7 +406,7 @@ bead requests in flight.
 -}
 encodeModel : Model -> Encode.Value
 encodeModel model =
-    encodeModelWithBoard [ ( "board", Board.encode model.board ) ] model
+    encodeModelWithBoard [ ( "board", Snapshot.encode model.board ) ] model
 
 
 {-| The model with its board's cards named by reference and the ETag that says
@@ -418,7 +418,7 @@ encodeReferenceModel : Model -> Encode.Value
 encodeReferenceModel model =
     case ( model.boardTag, model.boardRestored ) of
         ( Just tag, False ) ->
-            encodeModelWithBoard [ ( "boardTag", Encode.string tag ), ( "board", Board.encodeByRef model.board ) ] model
+            encodeModelWithBoard [ ( "boardTag", Encode.string tag ), ( "board", Snapshot.encodeByRef model.board ) ] model
 
         _ ->
             encodeModel model
@@ -430,11 +430,11 @@ encodeModelWithBoard board model =
         (( "page", Encode.string model.page )
             :: board
             ++ Threads.encode model.threads
-            ++ Panels.encode model.panels
+            ++ Modals.encode model.modals
             ++ KeyList.encode model.keyList
             ++ Reporter.encodeReports model.reporter
             ++ Press.encodePressed model.pressed
-            ++ WorkTab.encode (workContext model) model.workTab
+            ++ WorkSection.encode (workContext model) model.workSection
             ++ LastMessages.encodeOpenMessages model.openMessages
             ++ BeadTitles.encode model.beadTitles
             ++ encodeSync model.sync
@@ -443,7 +443,7 @@ encodeModelWithBoard board model =
             ++ TopBar.encodePush model.push
             ++ HeldShift.encode model.heldShift
             ++ encodeScreen model.screen
-            ++ BacklogTab.encode model.backlogTab
+            ++ BacklogSection.encode model.backlogSection
             ++ encodeBoardArrived model.board.seq model.boardArrived
             ++ StartForm.encode model.start
             ++ Removing.encodeRemoving model.removing
@@ -477,9 +477,9 @@ encodeScreen screen =
 
 {-| The queue; nothing when it holds nothing, as a page saved before it.
 -}
-encodeSync : Sync.Queue -> List ( String, Encode.Value )
+encodeSync : UnsentChanges.Queue -> List ( String, Encode.Value )
 encodeSync queue =
-    SavedQueue.encode queue
+    SavedChanges.encode queue
         |> Maybe.map (\value -> [ ( "sync", value ) ])
         |> Maybe.withDefault []
 
@@ -487,9 +487,9 @@ encodeSync queue =
 {-| The queue of priorities; nothing when it holds nothing, as a page saved
 before it.
 -}
-encodePriorities : Priorities.Queue -> List ( String, Encode.Value )
+encodePriorities : UnsentPriorities.Queue -> List ( String, Encode.Value )
 encodePriorities queue =
-    Priorities.encode queue
+    UnsentPriorities.encode queue
         |> Maybe.map (\value -> [ ( "priorities", value ) ])
         |> Maybe.withDefault []
 
@@ -510,7 +510,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board threads workTab panels keyList beadTitles queue connection reporter pressed push heldShift screen backlogTab boardArrived priorities start removing openMessages lost renameBox ->
+        (\page board threads workSection modals keyList beadTitles queue connection reporter pressed push heldShift screen backlogSection boardArrived priorities start removing openMessages lost renameBox ->
             settleWorkTab <|
                 withThreads Threads.updateSlots <|
                     withThreads Threads.layoutDrawn <|
@@ -519,9 +519,9 @@ modelDecoder =
                                 { page = page
                                 , screen = screen
                                 , board = board
-                                , backlogTab = backlogTab
+                                , backlogSection = backlogSection
                                 , threads = threads
-                                , workTab = workTab
+                                , workSection = workSection
                                 , renameBox = renameBox
                                 , boardTag = Nothing
                                 , boardRestored = False
@@ -531,7 +531,7 @@ modelDecoder =
                                 , restoring = Nothing
                                 , notice = Nothing
                                 , reporter = reporter
-                                , panels = panels
+                                , modals = modals
                                 , beadTitles = beadTitles
                                 , openMessages = openMessages
                                 , keyList = keyList
@@ -552,22 +552,22 @@ modelDecoder =
                                 }
         )
         |> andMap (Decode.field "page" Decode.string)
-        |> andMap (Decode.field "board" Board.decoder)
+        |> andMap (Decode.field "board" Snapshot.decoder)
         |> andMap Threads.decoder
-        |> andMap WorkTab.decoder
-        |> andMap Panels.decoder
+        |> andMap WorkSection.decoder
+        |> andMap Modals.decoder
         |> andMap KeyList.decoder
         |> andMap BeadTitles.decoder
-        |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "sync" UnsentChanges.decoder, Decode.succeed UnsentChanges.empty ])
         |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
         |> andMap Reporter.decoder
         |> andMap Press.decoder
         |> andMap TopBar.decoder
         |> andMap HeldShift.decoder
         |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
-        |> andMap BacklogTab.decoder
+        |> andMap BacklogSection.decoder
         |> andMap (Decode.oneOf [ Decode.field "boardArrived" Decode.bool, Decode.succeed False ])
-        |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "priorities" UnsentPriorities.decoder, Decode.succeed UnsentPriorities.empty ])
         |> andMap StartForm.decoder
         |> andMap Removing.savedRemovingDecoder
         |> andMap LastMessages.decoder
@@ -620,7 +620,7 @@ reportResult id response =
     case response of
         Http.GoodStatus_ _ body ->
             Decode.decodeString reportDecoder body
-                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ BoardReads.decodeErrorText e)
+                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ SnapshotReads.decodeErrorText e)
 
         Http.BadStatus_ metadata _ ->
             if metadata.statusCode == 404 then

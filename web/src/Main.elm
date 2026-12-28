@@ -1,9 +1,7 @@
 module Main exposing (backlogInterval, beadClicksHeard, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, effectsOf, init, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update)
 
-import Api
-import BacklogTab
+import BacklogSection
 import BeadTitles
-import BoardReads
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
@@ -13,7 +11,7 @@ import Change
 import Connection
 import ConnectionRecord
 import Effect exposing (Effect(..))
-import FeedTab
+import FeedSection
 import Flags exposing (Flags)
 import HeldShift
 import Json.Decode as Decode
@@ -21,30 +19,32 @@ import Json.Encode as Encode
 import KeyList
 import LastMessages
 import LostThread
-import NewBoard exposing (boardReadsStep)
-import OpenTab exposing (openTab, openWorkAt)
-import Outbox
+import Modals
+import NewSnapshot exposing (boardReadsStep)
+import OpenSection exposing (openTab, openWorkAt)
 import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
 import PageKeys
 import PageView
-import Panels
 import Ports
 import Press
-import Priorities
-import QueuedChanges
 import Removing
 import Rename
 import ReportStep
 import Reporter
+import Requests
+import SendingChanges
+import SnapshotReads
 import Start
 import StartForm
-import Sync
 import Task
 import Threads
 import Tidy
 import Time
 import TopBar
-import WorkTab
+import UnsentChanges
+import UnsentPriorities
+import UnsentReports
+import WorkSection
 
 
 main : Program Flags Model Msg
@@ -73,7 +73,7 @@ subscriptions model =
     else
         Sub.batch
             [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval (\_ -> tick)) ticks)
-            , Browser.Events.onVisibilityChange (BoardReads.VisibilityChanged >> BoardReadsMsg)
+            , Browser.Events.onVisibilityChange (SnapshotReads.VisibilityChanged >> SnapshotReadsMsg)
             , Browser.Events.onKeyDown (PageKeys.keyDecoder model)
             , Browser.Events.onKeyDown (PageKeys.cardKeyDecoder model)
             , Ports.reportStored storageMsg
@@ -81,14 +81,14 @@ subscriptions model =
             , Ports.screenAsked TabOpened
             , Ports.connectionTested connectionHeardMsg
             , Ports.pageEventSeen pageEventHeardMsg
-            , if Sync.counting model.sync || Outbox.counting model.reporter.reports || Priorities.counting model.priorities || Start.counting model.start.form then
+            , if UnsentChanges.counting model.sync || UnsentReports.counting model.reporter.reports || UnsentPriorities.counting model.priorities || Start.counting model.start.form then
                 Time.every 1000 (\_ -> RetryTicked)
 
               else
                 Sub.none
             , Sub.map PressMsg (Press.pressSubscriptions (pressContext model) model.pressed)
             , if beadClicksHeard model then
-                Ports.clickedOutsideBead (\() -> PanelsMsg Panels.BeadClosed)
+                Ports.clickedOutsideBead (\() -> ModalsMsg Modals.BeadClosed)
 
               else
                 Sub.none
@@ -99,7 +99,7 @@ subscriptions model =
 -}
 beadClicksHeard : Model -> Bool
 beadClicksHeard model =
-    Panels.outsideClicksHeard (model.lost /= Nothing) model.panels
+    Modals.outsideClicksHeard (model.lost /= Nothing) model.modals
 
 
 {-| The page's reads by the clock, as each interval in milliseconds and the
@@ -108,7 +108,7 @@ tab shows the count of ready beads.
 -}
 ticks : List ( Float, Msg )
 ticks =
-    [ ( BoardReads.pollInterval, BoardReadsMsg BoardReads.Tick ), ( backlogInterval, BacklogTabMsg BacklogTab.BacklogTick ) ]
+    [ ( SnapshotReads.pollInterval, SnapshotReadsMsg SnapshotReads.Tick ), ( backlogInterval, BacklogSectionMsg BacklogSection.BacklogTick ) ]
 
 
 {-| Hands the press its message.
@@ -135,7 +135,7 @@ init flags =
     else
         -- A message kept in storage has its line before the first board.
         ( Page.settleWorkTab model
-        , QueuedChanges.storingFirst (Page.unsentWritesAtStart flags)
+        , SendingChanges.storingFirst (Page.unsentWritesAtStart flags)
             (Cmd.batch
                 [ CarryOut.storeReports (Reporter.reportStoreAtStart flags)
                 , CarryOut.commandsOf model (startEffects model)
@@ -166,7 +166,7 @@ connectionRecordTestFor model msg =
 -}
 readClock : Cmd Msg
 readClock =
-    Task.map2 (\zone time -> BoardReadsMsg (BoardReads.ClockRead (Connection.zoneOffset zone time))) Time.here Time.now
+    Task.map2 (\zone time -> SnapshotReadsMsg (SnapshotReads.ClockRead (Connection.zoneOffset zone time))) Time.here Time.now
         |> Task.perform identity
 
 
@@ -188,7 +188,7 @@ update msg model =
         (List.filterMap identity
             [ Maybe.map (ConnectionRecord.storingConnection Nothing) (ConnectionRecord.changedLoad model.connectionRecord next.connectionRecord) ]
         )
-        (QueuedChanges.storingFirst writes cmd)
+        (SendingChanges.storingFirst writes cmd)
     )
 
 
@@ -223,7 +223,7 @@ updatePage msg model =
                 ( next, cmd ) =
                     updateAndSettle msg model
             in
-            ( next, QueuedChanges.writesAfter msg model next, cmd )
+            ( next, SendingChanges.writesAfter msg model next, cmd )
 
 
 {-| What handling a message gave: the page it acted on, the page after it, and
@@ -285,7 +285,7 @@ updateAndSettle msg model =
             Tidy.tidy { before = model, acted = acted } carried
     in
     ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
-    , FeedTab.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) stepped
+    , FeedSection.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) stepped
     )
 
 
@@ -302,13 +302,13 @@ threadsStep threadsMsg model =
 
 {-| Hands the Work tab its message.
 -}
-workTabStep : WorkTab.Msg -> Model -> ( Model, List (Effect Msg) )
+workTabStep : WorkSection.Msg -> Model -> ( Model, List (Effect Msg) )
 workTabStep tabMsg model =
     let
-        ( workTab, effects ) =
-            WorkTab.update (workContext model) tabMsg model.workTab
+        ( workSection, effects ) =
+            WorkSection.update (workContext model) tabMsg model.workSection
     in
-    ( { model | workTab = workTab }, List.map (Effect.map WorkTabMsg) effects )
+    ( { model | workSection = workSection }, List.map (Effect.map WorkSectionMsg) effects )
 
 
 {-| Hands renaming its message.
@@ -400,8 +400,8 @@ reportStep model msg =
         Started ->
             ReportStep.Listed "Started"
 
-        BoardReadsMsg boardMsg ->
-            BoardReads.reportStep boardMsg
+        SnapshotReadsMsg boardMsg ->
+            SnapshotReads.reportStep boardMsg
 
         ThreadsMsg threadsMsg ->
             Threads.reportStep threadsMsg
@@ -409,8 +409,8 @@ reportStep model msg =
         RemovingMsg removingMsg ->
             Removing.reportStep removingMsg
 
-        BacklogTabMsg tabMsg ->
-            BacklogTab.reportStep (tabContext model) tabMsg model.backlogTab
+        BacklogSectionMsg tabMsg ->
+            BacklogSection.reportStep (tabContext model) tabMsg model.backlogSection
 
         TabOpened _ ->
             ReportStep.Listed "TabOpened"
@@ -418,14 +418,14 @@ reportStep model msg =
         LastMessagesMsg lastMessagesMsg ->
             LastMessages.reportStep lastMessagesMsg
 
-        WorkTabMsg tabMsg ->
-            WorkTab.reportStep tabMsg
+        WorkSectionMsg tabMsg ->
+            WorkSection.reportStep tabMsg
 
         WorkSessionPressed _ _ ->
             ReportStep.Listed "WorkSessionPressed"
 
-        FeedTabMsg tabMsg ->
-            FeedTab.reportStep tabMsg
+        FeedSectionMsg tabMsg ->
+            FeedSection.reportStep tabMsg
 
         RenameMsg renameMsg ->
             Rename.reportStep renameMsg
@@ -445,8 +445,8 @@ reportStep model msg =
         ReportLoaded _ ->
             ReportStep.Listed "ReportLoaded"
 
-        PanelsMsg panelsMsg ->
-            Panels.reportStep panelsMsg
+        ModalsMsg panelsMsg ->
+            Modals.reportStep panelsMsg
 
         BeadTitlesMsg beadTitlesMsg ->
             BeadTitles.reportStep beadTitlesMsg
@@ -488,10 +488,10 @@ step msg model =
         Started ->
             ( model, startEffects model )
 
-        BoardReadsMsg boardMsg ->
+        SnapshotReadsMsg boardMsg ->
             boardReadsStep boardMsg model
 
-        BacklogTabMsg tabMsg ->
+        BacklogSectionMsg tabMsg ->
             backlogStep tabMsg model
 
         TabOpened screen ->
@@ -513,7 +513,7 @@ step msg model =
             pressStep pressMsg model
 
         ChangeReplied id reply ->
-            QueuedChanges.takeReply id reply model
+            SendingChanges.takeReply id reply model
 
         StartFormMsg formMsg ->
             let
@@ -523,7 +523,7 @@ step msg model =
             ( { model | start = start }, List.map (Effect.map StartFormMsg) effects )
 
         RetryTicked ->
-            QueuedChanges.secondGone model
+            SendingChanges.secondGone model
 
         RemovingMsg removingMsg ->
             removingStep removingMsg model
@@ -531,14 +531,14 @@ step msg model =
         SchedulerPressed on ->
             ( model, [ Made (Change.draft (Change.SwitchScheduler { on = on })) ] )
 
-        WorkTabMsg tabMsg ->
+        WorkSectionMsg tabMsg ->
             workTabStep tabMsg model
 
         RenameMsg renameMsg ->
             renameStep renameMsg model
 
-        FeedTabMsg tabMsg ->
-            ( model, List.map (Effect.map FeedTabMsg) (FeedTab.update tabMsg) )
+        FeedSectionMsg tabMsg ->
+            ( model, List.map (Effect.map FeedSectionMsg) (FeedSection.update tabMsg) )
 
         HeldShiftMsg heldShiftMsg ->
             ( { model | heldShift = HeldShift.update heldShiftMsg model.heldShift }, [] )
@@ -555,12 +555,12 @@ step msg model =
         EscapePressed ->
             ( PageKeys.closeOnEscape model, [] )
 
-        PanelsMsg panelsMsg ->
+        ModalsMsg panelsMsg ->
             let
-                ( panels, effects ) =
-                    Panels.update { page = model.page } panelsMsg model.panels
+                ( modals, effects ) =
+                    Modals.update { page = model.page } panelsMsg model.modals
             in
-            ( { model | panels = panels }, List.map (Effect.map PanelsMsg) effects )
+            ( { model | modals = modals }, List.map (Effect.map ModalsMsg) effects )
 
         BeadTitlesMsg beadTitlesMsg ->
             beadTitlesStep (BeadTitles.update (titlesContext model) beadTitlesMsg) model
@@ -590,13 +590,13 @@ step msg model =
 
 {-| Hands the tab its message.
 -}
-backlogStep : BacklogTab.Msg -> Model -> ( Model, List (Effect Msg) )
+backlogStep : BacklogSection.Msg -> Model -> ( Model, List (Effect Msg) )
 backlogStep tabMsg model =
     let
         ( tab, effects ) =
-            BacklogTab.update (tabContext model) tabMsg model.backlogTab
+            BacklogSection.update (tabContext model) tabMsg model.backlogSection
     in
-    ( { model | backlogTab = tab }, List.map (Effect.map BacklogTabMsg) effects )
+    ( { model | backlogSection = tab }, List.map (Effect.map BacklogSectionMsg) effects )
 
 
 {-| Hands the reporter its message.
@@ -662,7 +662,7 @@ showPresentBoard why model =
 
 {-| The requests a message sets off.
 -}
-requestsFor : Model -> Msg -> List Api.Request
+requestsFor : Model -> Msg -> List Requests.Request
 requestsFor model msg =
     List.filterMap
         (\effect ->
@@ -671,7 +671,7 @@ requestsFor model msg =
                     Just request
 
                 CheckBoard ->
-                    Just (BoardReads.nextBoardRequest model)
+                    Just (SnapshotReads.nextBoardRequest model)
 
                 _ ->
                     Nothing
@@ -697,14 +697,14 @@ startEffects : Model -> List (Effect Msg)
 startEffects model =
     case model.restoring of
         Just id ->
-            [ Ask (Api.reportFetchRequest model.page id) (Page.reportResult id >> ReportLoaded) ]
+            [ Ask (Requests.reportFetchRequest model.page id) (Page.reportResult id >> ReportLoaded) ]
 
         Nothing ->
-            QueuedChanges.toSend model
+            SendingChanges.toSend model
                 ++ (if model.start.form.shown && Start.unlisted model.start.form then
                         [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
 
                     else
                         []
                    )
-                ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
+                ++ [ CheckBoard, Effect.map BacklogSectionMsg (BacklogSection.read model.page) ]

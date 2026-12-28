@@ -1,6 +1,5 @@
 module StackViewTest exposing (suite)
 
-import Board
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html
@@ -8,6 +7,7 @@ import Html.Attributes
 import Page
 import RichText
 import RichView
+import Snapshot
 import StackView exposing (Activity(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -231,12 +231,12 @@ stackCountSuite =
     describe "a stack's count from its cards' statuses"
         [ test "a stack of three with one parked card reads \"0/3\" answered" <|
             \_ ->
-                stackOfThreeWith Board.Later
+                stackOfThreeWith Snapshot.Later
                     |> Query.find [ dataPart "count" ]
                     |> TestQuery.countReads "0/3"
         , test "a stack of three with one sent card reads \"0/2\" answered" <|
             \_ ->
-                stackOfThreeWith Board.Sent
+                stackOfThreeWith Snapshot.Sent
                     |> Expect.all
                         [ Query.find [ dataPart "count" ] >> TestQuery.countReads "0/2"
                         , Query.hasNot [ id "card-c1" ]
@@ -439,12 +439,12 @@ lanesSuite =
         ]
 
 
-messageOf : RichText.Doc -> Maybe Board.Waiting
+messageOf : RichText.Doc -> Maybe Snapshot.Waiting
 messageOf doc =
     Just { waitingFor = "permission prompt", message = "as the doc reads", messageDoc = doc }
 
 
-stackWaiting : Maybe Board.Waiting -> Query.Single Msg
+stackWaiting : Maybe Snapshot.Waiting -> Query.Single Msg
 stackWaiting waiting =
     let
         base : StackView.StackConfig Msg
@@ -470,14 +470,14 @@ stackWaiting waiting =
 
 {-| The page's one stack: c1 in the given status, c2 and c3 open.
 -}
-stackOfThreeWith : Board.Status -> Query.Single Page.Msg
+stackOfThreeWith : Snapshot.Status -> Query.Single Page.Msg
 stackOfThreeWith status =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
 
-        sessions : List Board.Session
+        sessions : List Snapshot.Session
         sessions =
             [ Fixtures.session [ { card | status = status }, { card | id = "c2" }, { card | id = "c3" } ] ]
     in

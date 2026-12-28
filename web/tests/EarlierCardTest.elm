@@ -1,14 +1,14 @@
 module EarlierCardTest exposing (suite)
 
-import Api
-import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures exposing (card)
 import Html.Attributes
 import Main
 import Page
+import Requests
 import RichText
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -37,7 +37,7 @@ earlierCards =
                             >> Query.find [ tag "button" ]
                             >> Event.simulate Event.click
                             >> Event.expect pressC2
-                        , \m -> Main.requestsFor m pressC2 |> Expect.equal [ Api.earlierCardRequest "page-1" "c1" ]
+                        , \m -> Main.requestsFor m pressC2 |> Expect.equal [ Requests.earlierCardRequest "page-1" "c1" ]
                         ]
         , test "a press picks nothing and changes nothing on the board, and only that quote says Loading" <|
             \_ ->
@@ -98,7 +98,7 @@ earlierCards =
                             followed
                                 |> apply row.before
                                 |> (\m -> Main.requestsFor m pressC2)
-                                |> Expect.equal [ Api.earlierCardRequest "page-1" "c1" ]
+                                |> Expect.equal [ Requests.earlierCardRequest "page-1" "c1" ]
                 )
                 [ { name = "after it was shown", before = [ pressC2, loadedC2, pressC2 ] }
                 , { name = "after it was refused", before = [ pressC2, refusedC2, pressC2 ] }
@@ -132,7 +132,7 @@ earlierCards =
         ]
 
 
-followerCard : String -> Board.Card
+followerCard : String -> Snapshot.Card
 followerCard cardId =
     { card | id = cardId, question = "Which host?", follows = Just { card = "c1", question = "Which port?", answer = "9090" } }
 
@@ -144,7 +144,7 @@ followed =
     update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) (Main.init { flags | page = "page-1" } |> Tuple.first)
 
 
-earlierCard : Board.Card
+earlierCard : Snapshot.Card
 earlierCard =
     { card | status = Sent, briefing = "The server needs a port", briefingDoc = RichText.fromText "The server needs a port" }
 

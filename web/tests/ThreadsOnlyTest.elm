@@ -4,19 +4,19 @@ module ThreadsOnlyTest exposing (suite)
 threads is open, parked, or answered and not yet sent, and at no other time.
 -}
 
-import Api
-import Board exposing (Status(..))
-import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Layout
 import Main
 import Page
+import PageOrder
 import Removing
+import Requests
 import RichText
+import Snapshot exposing (Status(..))
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -148,7 +148,7 @@ removing =
                             |> apply [ Page.TabOpened "work", Page.RemovingMsg (Removing.RemovePressed "s1") ]
                 in
                 Main.requestsFor asked (Page.RemovingMsg (Removing.RemoveConfirmed "s1"))
-                    |> TestPage.sameRequests [ Api.removeRequest "page-1" "page-1:1" "s1" [] ]
+                    |> TestPage.sameRequests [ Requests.removeRequest "page-1" "page-1:1" "s1" [] ]
         , test "with a thread gets its Removed line on Threads in the stack's place" <|
             \_ ->
                 removedOnWork { idle | idleSince = Nothing, cards = [ card Open "c1" ] }
@@ -233,7 +233,7 @@ saved =
     test "a report saved with stacks without threads opens and shows only the stack with a thread" <|
         \_ ->
             let
-                old : Layout.Layout
+                old : PageOrder.PageOrder
                 old =
                     [ ( "/w/shop", [ ( "s1", [] ), ( "s3", [] ) ] )
                     , ( "/w/docket", [ ( "s2", [ ( threadSource, [ "c9" ] ) ] ) ] )
@@ -246,7 +246,7 @@ saved =
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map
                             (List.filter (\( name, _ ) -> name /= "layout")
-                                >> (::) ( "layout", Layout.encode old )
+                                >> (::) ( "layout", PageOrder.encode old )
                                 >> Encode.object
                             )
                         |> Result.andThen (Decode.decodeValue Page.modelDecoder)
@@ -272,10 +272,10 @@ saved =
 
 {-| s1 "Fix fonts" in "/w/shop", without threads.
 -}
-quiet : Board.Session
+quiet : Snapshot.Session
 quiet =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session []
     in
@@ -284,7 +284,7 @@ quiet =
 
 {-| s1 flagged as idle since 10:42 UTC on the day of the page's last reply.
 -}
-idle : Board.Session
+idle : Snapshot.Session
 idle =
     { quiet
         | idleSince = Just (Time.millisToPosix 1798195320000)
@@ -293,17 +293,17 @@ idle =
     }
 
 
-started : Board.Session
+started : Snapshot.Session
 started =
     { quiet | firstPrompt = Just "fix it" }
 
 
 {-| s2 in "/w/docket" with the open thread c9.
 -}
-threaded : Board.Session
+threaded : Snapshot.Session
 threaded =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session [ card Open "c9" ]
     in
@@ -315,27 +315,27 @@ threadSource =
     Fixtures.card.source
 
 
-card : Status -> String -> Board.Card
+card : Status -> String -> Snapshot.Card
 card status cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = cardId, status = status }
 
 
-fontsRunning : Board.Running
+fontsRunning : Snapshot.Running
 fontsRunning =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in
     { base | name = "Fix fonts", project = "shop" }
 
 
-boardOf : Int -> List Board.Running -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Running -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq running sessions =
     { emptyBoard | seq = seq, running = running, sessions = sessions }
 
@@ -344,12 +344,12 @@ boardOf seq running sessions =
 -- THE PAGE
 
 
-loaded : List Board.Running -> List Board.Session -> Page.Model
+loaded : List Snapshot.Running -> List Snapshot.Session -> Page.Model
 loaded running sessions =
     apply
-        [ Page.BoardReadsMsg (BoardReads.ClockRead 0)
+        [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead 0)
         , TestPage.boardLoaded (boardOf 1 running sessions)
-        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+        , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000))
         ]
         TestPage.fresh
 
@@ -380,7 +380,7 @@ afterSend check model =
 
 {-| The page on its Work tab after the owner removed s1 there.
 -}
-removedOnWork : Board.Session -> Page.Model
+removedOnWork : Snapshot.Session -> Page.Model
 removedOnWork session =
     loaded [ fontsRunning ] [ session ]
         |> apply [ Page.TabOpened "work", Page.RemovingMsg (Removing.RemovePressed "s1"), Page.RemovingMsg (Removing.RemoveConfirmed "s1") ]

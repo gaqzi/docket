@@ -3,20 +3,20 @@ module Tidy exposing (tidy)
 {-| What the parts of the page must do for each other after any message.
 -}
 
-import BacklogTab
+import BacklogSection
 import Dict
-import DrawnBoard exposing (markCards)
 import HeldShift
 import LastMessages
 import Page exposing (Model, removingContext, shownThreads, threadsContext, workContext)
 import Removing
 import Rename
 import Reporter
+import ShownSnapshot exposing (markCards)
 import ShownThreads exposing (hasStack)
 import Start
 import StartForm exposing (withForm)
 import Threads
-import WorkTab
+import WorkSection
 
 
 {-| Brings the parts up to each other, given the page before the message and the
@@ -44,20 +44,20 @@ lists, and gives a start form on beads the ones left.
 -}
 followTicks : Model -> Model
 followTicks model =
-    if List.isEmpty model.backlogTab.ticked && model.start.form.beads == Nothing then
+    if List.isEmpty model.backlogSection.ticked && model.start.form.beads == Nothing then
         model
 
     else
         let
-            tab : BacklogTab.State
+            tab : BacklogSection.State
             tab =
-                model.backlogTab
+                model.backlogSection
 
-            followed : BacklogTab.State
+            followed : BacklogSection.State
             followed =
-                { tab | ticked = BacklogTab.stillListed (BacklogTab.drawnProjects model.priorities tab) tab.ticked }
+                { tab | ticked = BacklogSection.stillListed (BacklogSection.drawnProjects model.priorities tab) tab.ticked }
         in
-        { model | backlogTab = followed, start = withForm (Start.follow (BacklogTab.selectionOf followed) model.start.form) model.start }
+        { model | backlogSection = followed, start = withForm (Start.follow (BacklogSection.selectionOf followed) model.start.form) model.start }
 
 
 {-| The text of this box; nothing for one never typed in or closed.
@@ -71,7 +71,7 @@ boxText model box =
         Maybe.map .text model.renameBox
 
     else
-        case WorkTab.messageBoxOf box model.workTab of
+        case WorkSection.messageBoxOf box model.workSection of
             Just open ->
                 Just open.text
 
@@ -94,7 +94,7 @@ closeRenameBoxIfGone model =
     let
         hasLine : Rename.RenameBox -> Bool
         hasLine box =
-            WorkTab.workTree (workContext model) model.workTab
+            WorkSection.workTree (workContext model) model.workSection
                 |> List.any (\p -> p.name == box.project && List.any (\n -> n.id == box.session) p.sessions)
     in
     { model | renameBox = Rename.closeGoneRenameBox (hasStack (shownThreads model)) hasLine model.renameBox }

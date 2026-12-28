@@ -1,4 +1,4 @@
-module BacklogTab exposing
+module BacklogSection exposing
     ( Context
     , Msg(..)
     , State
@@ -26,7 +26,6 @@ takes, how it is saved and how it is drawn. It sends nothing itself: its reads
 and what else a message needs from outside the tab are returned as effects.
 -}
 
-import Api
 import Backlog exposing (Backlog)
 import Controls
 import Effect exposing (Effect(..))
@@ -36,13 +35,14 @@ import Html.Events exposing (onClick, onInput, stopPropagationOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
-import Priorities
 import ReportStep
+import Requests
 import RichView
-import Saved
+import SavedFields
 import Scroll
 import Set exposing (Set)
 import Start
+import UnsentPriorities
 
 
 type alias State =
@@ -86,7 +86,7 @@ the tab draws over the backlog.
 type alias Context =
     { page : String
     , restoring : Bool -- a page restoring a report reads nothing
-    , priorities : Priorities.Queue
+    , priorities : UnsentPriorities.Queue
     }
 
 
@@ -94,7 +94,7 @@ type alias Context =
 -}
 read : String -> Effect Msg
 read page =
-    Ask (Api.backlogRequest page) (Api.backlogResult >> BacklogLoaded)
+    Ask (Requests.backlogRequest page) (Requests.backlogResult >> BacklogLoaded)
 
 
 update : Context -> Msg -> State -> ( State, List (Effect Msg) )
@@ -164,7 +164,7 @@ reportStep context msg state =
             if
                 Just ( backlog.projects, backlog.reportBeads )
                     /= Maybe.map (\held -> ( held.projects, held.reportBeads )) state.backlog
-                    || Priorities.settles backlog.seq context.priorities
+                    || UnsentPriorities.settles backlog.seq context.priorities
             then
                 ReportStep.Listed "BacklogLoaded"
 
@@ -235,7 +235,7 @@ choiceKeyed bead named =
             ChoicesClosed
 
 
-beadKeyDecoder : Priorities.Queue -> State -> Decoder Msg
+beadKeyDecoder : UnsentPriorities.Queue -> State -> Decoder Msg
 beadKeyDecoder priorities state =
     Keys.event
         |> Decode.andThen
@@ -260,7 +260,7 @@ beadKeyDecoder priorities state =
             )
 
 
-beadMove : Priorities.Queue -> State -> Int -> Decoder Msg
+beadMove : UnsentPriorities.Queue -> State -> Int -> Decoder Msg
 beadMove priorities state offset =
     Keys.keyedOutsideFields
         |> Decode.andThen
@@ -277,7 +277,7 @@ beadMove priorities state offset =
 {-| The bead `offset` places from the focused one, clamped to the list's ends;
 the first bead when nothing listed is focused.
 -}
-beadAfter : Priorities.Queue -> State -> Int -> Maybe Backlog.Ref
+beadAfter : UnsentPriorities.Queue -> State -> Int -> Maybe Backlog.Ref
 beadAfter priorities state offset =
     let
         beads : List Backlog.Ref
@@ -292,7 +292,7 @@ beadAfter priorities state offset =
             List.head beads
 
 
-focusedListedBead : Priorities.Queue -> State -> Maybe Backlog.Ref
+focusedListedBead : UnsentPriorities.Queue -> State -> Maybe Backlog.Ref
 focusedListedBead priorities state =
     state.focusedBead
         |> Maybe.andThen
@@ -305,14 +305,14 @@ focusedListedBead priorities state =
             )
 
 
-isListed : Priorities.Queue -> State -> Backlog.Ref -> Bool
+isListed : UnsentPriorities.Queue -> State -> Backlog.Ref -> Bool
 isListed priorities state bead =
     priorityOf priorities state bead /= Nothing
 
 
 {-| The priority the bead shows; Nothing when the backlog does not list it.
 -}
-priorityOf : Priorities.Queue -> State -> Backlog.Ref -> Maybe Int
+priorityOf : UnsentPriorities.Queue -> State -> Backlog.Ref -> Maybe Int
 priorityOf priorities state bead =
     listedBeads priorities state
         |> List.filter (Tuple.first >> (==) bead)
@@ -323,7 +323,7 @@ priorityOf priorities state bead =
 {-| The backlog's beads and epics as drawn, top to bottom: none of a folded
 project.
 -}
-listedBeads : Priorities.Queue -> State -> List ( Backlog.Ref, Backlog.Item )
+listedBeads : UnsentPriorities.Queue -> State -> List ( Backlog.Ref, Backlog.Item )
 listedBeads priorities state =
     searchedProjects priorities state
         |> List.filter (\( project, _ ) -> not (Set.member project.project state.foldedBacklogProjects))
@@ -337,7 +337,7 @@ listedBeads priorities state =
 beads. While searching, one with no match is left out, unless it could not be
 read.
 -}
-searchedProjects : Priorities.Queue -> State -> List ( Backlog.Project, Backlog.Found )
+searchedProjects : UnsentPriorities.Queue -> State -> List ( Backlog.Project, Backlog.Found )
 searchedProjects priorities state =
     drawnProjects priorities state
         |> List.map (\project -> ( project, Backlog.find state.backlogLabels project.beads ))
@@ -349,9 +349,9 @@ searching state =
     String.trim state.backlogLabels /= ""
 
 
-drawnProjects : Priorities.Queue -> State -> List Backlog.Project
+drawnProjects : UnsentPriorities.Queue -> State -> List Backlog.Project
 drawnProjects priorities state =
-    List.map (Priorities.laidOver priorities) (projectsOf state.backlog)
+    List.map (UnsentPriorities.laidOver priorities) (projectsOf state.backlog)
 
 
 {-| Folds or unfolds the backlog's project in the folder. Folding it takes the
@@ -449,14 +449,14 @@ untickStarted confirmed state =
 
 {-| Puts a read of the backlog on the page.
 -}
-takeBacklog : Priorities.Queue -> Backlog -> State -> State
+takeBacklog : UnsentPriorities.Queue -> Backlog -> State -> State
 takeBacklog priorities backlog state =
     dropUnlisted priorities { state | backlog = Just backlog }
 
 
 {-| Takes the focus and the open choices from a bead the backlog no longer lists.
 -}
-dropUnlisted : Priorities.Queue -> State -> State
+dropUnlisted : UnsentPriorities.Queue -> State -> State
 dropUnlisted priorities state =
     let
         keptIfListed : Maybe Backlog.Ref -> Maybe Backlog.Ref
@@ -479,7 +479,7 @@ beadRowId bead =
 -}
 encode : State -> List ( String, Encode.Value )
 encode state =
-    Saved.encodeFoldedProjects "foldedBacklogProjects" state.foldedBacklogProjects
+    SavedFields.encodeFoldedProjects "foldedBacklogProjects" state.foldedBacklogProjects
         ++ encodeBacklogLabels state.backlogLabels
         ++ encodeBeadRef "focusedBead" state.focusedBead
         ++ encodeBeadRef "choosing" state.choosing
@@ -497,7 +497,7 @@ decoder =
         (Decode.oneOf [ Decode.field "focusedBead" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         (Decode.oneOf [ Decode.field "choosing" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
-        (Saved.foldedProjectsDecoder "foldedBacklogProjects")
+        (SavedFields.foldedProjectsDecoder "foldedBacklogProjects")
         (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
 
 
@@ -559,7 +559,7 @@ rest of the page handles.
 -}
 viewBacklog :
     { toMsg : Msg -> msg
-    , priorities : Priorities.Queue
+    , priorities : UnsentPriorities.Queue
     , scheduler : Html msg
     , onBead : String -> String -> msg
     , onBeadHover : String -> String -> RichView.Anchor -> msg
@@ -596,7 +596,7 @@ viewBacklog config state =
 viewBacklogProject :
     { a
         | toMsg : Msg -> msg
-        , priorities : Priorities.Queue
+        , priorities : UnsentPriorities.Queue
         , onBead : String -> String -> msg
         , onBeadHover : String -> String -> RichView.Anchor -> msg
         , onBeadLeave : msg
@@ -683,12 +683,12 @@ beadTick state project bead =
     }
 
 
-beadMarks : Priorities.Queue -> State -> Backlog.Ref -> BeadMarks
+beadMarks : UnsentPriorities.Queue -> State -> Backlog.Ref -> BeadMarks
 beadMarks priorities state bead =
     { focused = state.focusedBead == Just bead
     , choosing = state.choosing == Just bead
-    , unsent = Priorities.unsent bead priorities
-    , refused = Priorities.refusal bead priorities
+    , unsent = UnsentPriorities.unsent bead priorities
+    , refused = UnsentPriorities.refusal bead priorities
     }
 
 

@@ -9,13 +9,13 @@ line says so in that flag's place.
 
 -}
 
-import Board exposing (Status(..))
-import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
 import Page
+import Snapshot exposing (Status(..))
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
@@ -61,14 +61,14 @@ zoned =
                 test row.name <|
                     \_ ->
                         let
-                            base : Board.Session
+                            base : Snapshot.Session
                             base =
                                 Fixtures.session []
                         in
                         apply
-                            (Page.BoardReadsMsg (BoardReads.ClockRead row.offset)
+                            (Page.SnapshotReadsMsg (SnapshotReads.ClockRead row.offset)
                                 :: TestPage.boardLoaded (boardOf 1 [ { base | idleSince = Just row.since } ])
-                                :: (row.replied |> Maybe.map (BoardReads.ReplyTimed >> Page.BoardReadsMsg >> List.singleton) |> Maybe.withDefault [])
+                                :: (row.replied |> Maybe.map (SnapshotReads.ReplyTimed >> Page.SnapshotReadsMsg >> List.singleton) |> Maybe.withDefault [])
                                 ++ [ Page.TabOpened "work" ]
                             )
                             TestPage.fresh
@@ -102,7 +102,7 @@ stuck =
         , test "keeps the messages, Remove, the project's header and the tab count of an idle session" <|
             \_ ->
                 let
-                    base : Board.Session
+                    base : Snapshot.Session
                     base =
                         scheduled
                 in
@@ -176,9 +176,9 @@ stuckTimes =
                 test row.name <|
                     \_ ->
                         apply
-                            [ Page.BoardReadsMsg (BoardReads.ClockRead row.offset)
+                            [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead row.offset)
                             , TestPage.boardLoaded (runsBoard 1 (decodedRuns row.at) [] [ scheduled ])
-                            , Page.BoardReadsMsg (BoardReads.ReplyTimed row.replied)
+                            , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed row.replied)
                             , Page.TabOpened "work"
                             ]
                             TestPage.fresh
@@ -198,9 +198,9 @@ stuckTimes =
 {-| The runs as the page reads them from docket's board: al-e's, flagged idle
 after its nudge since that time. None if the board cannot be read.
 -}
-decodedRuns : String -> List Board.Run
+decodedRuns : String -> List Snapshot.Run
 decodedRuns since =
-    Decode.decodeString Board.decoder
+    Decode.decodeString Snapshot.decoder
         ("{\"seq\":1,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":[{\"epic\":\"al-e\",\"flag\":{\"kind\":\"idle after nudge\",\"at\":\"" ++ since ++ "\"}}]}}")
         |> Result.map .schedulerRuns
         |> Result.withDefault []
@@ -208,25 +208,25 @@ decodedRuns since =
 
 {-| s1, idle since 10:42 UTC, started by the scheduler for al-e.
 -}
-scheduled : Board.Session
+scheduled : Snapshot.Session
 scheduled =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             idle (Fixtures.session [])
     in
     { base | scheduledFor = Just "al-e" }
 
 
-replacedScheduled : Board.Session
+replacedScheduled : Snapshot.Session
 replacedScheduled =
     { scheduled | idleSince = Nothing, replacedBy = Just "s2" }
 
 
-waitingInTerminal : Board.Running
+waitingInTerminal : Snapshot.Running
 waitingInTerminal =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in
@@ -235,20 +235,20 @@ waitingInTerminal =
 
 {-| The bead's run, flagged idle after its nudge since 11:02 UTC on 25 December.
 -}
-stuckRun : String -> Board.Run
+stuckRun : String -> Snapshot.Run
 stuckRun epic =
     { epic = epic, stuckAt = Just (at 11 2) }
 
 
-unflaggedRun : String -> Board.Run
+unflaggedRun : String -> Snapshot.Run
 unflaggedRun epic =
     { epic = epic, stuckAt = Nothing }
 
 
-runsBoard : Int -> List Board.Run -> List Board.Running -> List Board.Session -> Board.Board
+runsBoard : Int -> List Snapshot.Run -> List Snapshot.Running -> List Snapshot.Session -> Snapshot.Snapshot
 runsBoard seq runs running sessions =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             boardOf seq sessions
     in
@@ -257,9 +257,9 @@ runsBoard seq runs running sessions =
 
 {-| The Work tab as loaded, showing this board.
 -}
-loadedBoard : Board.Board -> Page.Model
+loadedBoard : Snapshot.Snapshot -> Page.Model
 loadedBoard shown =
-    apply [ Page.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded shown, Page.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Page.TabOpened "work" ] TestPage.fresh
+    apply [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead 0), TestPage.boardLoaded shown, Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (at 19 44)), Page.TabOpened "work" ] TestPage.fresh
 
 
 marked : Selector
@@ -273,20 +273,20 @@ marked =
 
 {-| The session, idle since 10:42 UTC.
 -}
-idle : Board.Session -> Board.Session
+idle : Snapshot.Session -> Snapshot.Session
 idle session =
     { session | idleSince = Just (at 10 42) }
 
 
-ended : Board.Session -> Board.Session
+ended : Snapshot.Session -> Snapshot.Session
 ended session =
     { session | ended = True }
 
 
-card : Status -> String -> Board.Card
+card : Status -> String -> Snapshot.Card
 card status cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
@@ -307,7 +307,7 @@ on day hour minute =
     Time.millisToPosix (1798156800000 + ((day * 24 + hour) * 60 + minute) * 60000)
 
 
-boardOf : Int -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
@@ -319,9 +319,9 @@ boardOf seq sessions =
 {-| The Work tab of the page in a zone at UTC, showing these sessions, last
 replied to at 19:44 on 25 December.
 -}
-loaded : List Board.Session -> Page.Model
+loaded : List Snapshot.Session -> Page.Model
 loaded sessions =
-    apply [ Page.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Page.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Page.TabOpened "work" ] TestPage.fresh
+    apply [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (at 19 44)), Page.TabOpened "work" ] TestPage.fresh
 
 
 statusReads : String -> Page.Model -> Expectation

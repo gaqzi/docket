@@ -3,32 +3,32 @@ module StepNameTest exposing (suite)
 {-| The name a report lists for each step of the page.
 -}
 
-import BacklogTab
+import BacklogSection
 import BeadTitles
-import BoardReads
 import Browser.Events
 import ConnectionRecord
 import Expect
-import FeedTab
+import FeedSection
 import Fixtures
 import HeldShift
 import KeyList
 import LastMessages
 import LostThread
-import Outbox
+import Modals
 import Page
-import Panels
 import Press
 import Removing
 import Rename
 import Reporter
+import SnapshotReads
 import StartForm
 import Test exposing (Test, describe, test)
 import TestPage
 import Threads
 import Time
 import TopBar
-import WorkTab
+import UnsentReports
+import WorkSection
 
 
 suite : Test
@@ -39,7 +39,7 @@ suite =
                 [ ( Page.Started, "Started" )
                 , ( TestPage.boardLoaded Fixtures.board, "BoardLoaded" )
                 , ( TestPage.boardChanged Fixtures.board, "BoardChanged" )
-                , ( Page.BoardReadsMsg BoardReads.BoardUnchanged, "BoardUnchanged" )
+                , ( Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged, "BoardUnchanged" )
                 , ( Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), "AnswerPressed" )
                 , ( Page.ThreadsMsg (Threads.LaterPressed "c1"), "LaterPressed" )
                 , ( Page.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"), "TypedChanged" )
@@ -52,33 +52,33 @@ suite =
                 , ( Page.RemovingMsg (Removing.RemovePressed "s1"), "RemovePressed" )
                 , ( Page.RemovingMsg (Removing.RemoveConfirmed "s1"), "RemoveConfirmed" )
                 , ( Page.RemovingMsg Removing.RemoveDeclined, "RemoveDeclined" )
-                , ( Page.BoardReadsMsg BoardReads.Tick, "Tick" )
-                , ( Page.BacklogTabMsg BacklogTab.BacklogTick, "BacklogTick" )
-                , ( Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "no")), "BacklogLoaded" )
-                , ( Page.BacklogTabMsg (BacklogTab.BeadFocused bead), "BeadFocused" )
-                , ( Page.BacklogTabMsg (BacklogTab.BeadMoved bead), "BeadMoved" )
-                , ( Page.BacklogTabMsg (BacklogTab.ChoicesOpened bead), "ChoicesOpened" )
-                , ( Page.BacklogTabMsg BacklogTab.ChoicesClosed, "ChoicesClosed" )
-                , ( Page.BacklogTabMsg (BacklogTab.PriorityChosen bead 1), "PriorityChosen" )
+                , ( Page.SnapshotReadsMsg SnapshotReads.Tick, "Tick" )
+                , ( Page.BacklogSectionMsg BacklogSection.BacklogTick, "BacklogTick" )
+                , ( Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Err "no")), "BacklogLoaded" )
+                , ( Page.BacklogSectionMsg (BacklogSection.BeadFocused bead), "BeadFocused" )
+                , ( Page.BacklogSectionMsg (BacklogSection.BeadMoved bead), "BeadMoved" )
+                , ( Page.BacklogSectionMsg (BacklogSection.ChoicesOpened bead), "ChoicesOpened" )
+                , ( Page.BacklogSectionMsg BacklogSection.ChoicesClosed, "ChoicesClosed" )
+                , ( Page.BacklogSectionMsg (BacklogSection.PriorityChosen bead 1), "PriorityChosen" )
                 , ( Page.TabOpened "backlog", "TabOpened" )
-                , ( Page.BoardReadsMsg (BoardReads.ClockRead 60), "ClockRead" )
-                , ( Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1)), "ReplyTimed" )
+                , ( Page.SnapshotReadsMsg (SnapshotReads.ClockRead 60), "ClockRead" )
+                , ( Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1)), "ReplyTimed" )
                 , ( Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True), "DetailToggled" )
                 , ( Page.ThreadsMsg (Threads.BriefingToggled "s1" "shop-42" True), "BriefingToggled" )
                 , ( Page.ThreadsMsg (Threads.WaitingToggled "s1" True), "WaitingToggled" )
                 , ( Page.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-prompt" True), "LastMessageToggled" )
-                , ( Page.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"), "UnitToggled" )
-                , ( Page.WorkTabMsg (WorkTab.ProjectToggled "docket"), "ProjectToggled" )
+                , ( Page.WorkSectionMsg (WorkSection.UnitToggled "docket" "dk-9"), "UnitToggled" )
+                , ( Page.WorkSectionMsg (WorkSection.ProjectToggled "docket"), "ProjectToggled" )
                 , ( Page.WorkSessionPressed "alpha" "S1", "WorkSessionPressed" )
-                , ( Page.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/w/alpha"), "BacklogProjectToggled" )
-                , ( Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "area"), "BacklogLabelsTyped" )
-                , ( Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop"), "MessagePressed" )
-                , ( Page.WorkTabMsg (WorkTab.MessageTyped "s1" "go"), "MessageTyped" )
-                , ( Page.WorkTabMsg (WorkTab.MessageSubmitted "s1"), "MessageSubmitted" )
-                , ( Page.WorkTabMsg (WorkTab.MessageCancelled "s1"), "MessageCancelled" )
-                , ( Page.WorkTabMsg (WorkTab.MessagesDismissed "s1"), "MessagesDismissed" )
-                , ( Page.FeedTabMsg (FeedTab.EntryReadPressed "f1"), "EntryReadPressed" )
-                , ( Page.WorkTabMsg (WorkTab.RefusedMessageDismissed "page-1:1"), "RefusedMessageDismissed" )
+                , ( Page.BacklogSectionMsg (BacklogSection.BacklogProjectToggled "/w/alpha"), "BacklogProjectToggled" )
+                , ( Page.BacklogSectionMsg (BacklogSection.BacklogLabelsTyped "area"), "BacklogLabelsTyped" )
+                , ( Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "shop"), "MessagePressed" )
+                , ( Page.WorkSectionMsg (WorkSection.MessageTyped "s1" "go"), "MessageTyped" )
+                , ( Page.WorkSectionMsg (WorkSection.MessageSubmitted "s1"), "MessageSubmitted" )
+                , ( Page.WorkSectionMsg (WorkSection.MessageCancelled "s1"), "MessageCancelled" )
+                , ( Page.WorkSectionMsg (WorkSection.MessagesDismissed "s1"), "MessagesDismissed" )
+                , ( Page.FeedSectionMsg (FeedSection.EntryReadPressed "f1"), "EntryReadPressed" )
+                , ( Page.WorkSectionMsg (WorkSection.RefusedMessageDismissed "page-1:1"), "RefusedMessageDismissed" )
                 , ( Page.RenameMsg (Rename.RenamePressed "s1" "shop"), "RenamePressed" )
                 , ( Page.RenameMsg (Rename.RenameTyped "Beads"), "RenameTyped" )
                 , ( Page.RenameMsg Rename.RenameSubmitted, "RenameSubmitted" )
@@ -106,27 +106,27 @@ suite =
                 , ( Page.ReporterMsg (Reporter.ReportFilesPicked []), "ReportFilesPicked" )
                 , ( Page.ReporterMsg Reporter.ReportSubmitted, "ReportSubmitted" )
                 , ( Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), "ReportScrolled" )
-                , ( Page.ReporterMsg (Reporter.ReportReplied "page-1:r1" Outbox.Failed), "ReportReplied" )
+                , ( Page.ReporterMsg (Reporter.ReportReplied "page-1:r1" UnsentReports.Failed), "ReportReplied" )
                 , ( Page.ReporterMsg (Reporter.ReportsListed []), "ReportsListed" )
-                , ( Page.ReporterMsg (Reporter.ReportRead "page-1:r1" Outbox.Gone), "ReportRead" )
+                , ( Page.ReporterMsg (Reporter.ReportRead "page-1:r1" UnsentReports.Gone), "ReportRead" )
                 , ( Page.ReporterMsg (Reporter.ReportPutBack "page-1:r1"), "ReportPutBack" )
                 , ( Page.ReporterMsg (Reporter.ReportDiscarded "page-1:r1"), "ReportDiscarded" )
                 , ( Page.ReportLoaded (Err "No report r1"), "ReportLoaded" )
-                , ( Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog"), "BeadOpened" )
-                , ( Page.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "no")), "BeadLoaded" )
+                , ( Page.ModalsMsg (Modals.BeadOpened "bl-3.1" "/work/blog"), "BeadOpened" )
+                , ( Page.ModalsMsg (Modals.BeadLoaded "sh-99" (Err "no")), "BeadLoaded" )
                 , ( Page.ThreadsMsg (Threads.EarlierPressed "c2" "c1"), "EarlierPressed" )
                 , ( Page.ThreadsMsg (Threads.EarlierLoaded "c2" (Err "no")), "EarlierLoaded" )
                 , ( Page.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 }), "BeadHovered" )
                 , ( Page.BeadTitlesMsg BeadTitles.BeadHoverEnded, "BeadHoverEnded" )
                 , ( Page.BeadTitlesMsg (BeadTitles.BeadTitled "sh-99" (Err "no")), "BeadTitled" )
-                , ( Page.PanelsMsg Panels.BeadClosed, "BeadClosed" )
+                , ( Page.ModalsMsg Modals.BeadClosed, "BeadClosed" )
                 , ( Page.KeyListMsg KeyList.KeyListToggled, "KeyListToggled" )
                 , ( Page.KeyListMsg KeyList.KeyListClosed, "KeyListClosed" )
                 , ( Page.ReporterMsg Reporter.ReportListToggled, "ReportListToggled" )
                 , ( Page.ReporterMsg Reporter.ReportListClosed, "ReportListClosed" )
-                , ( Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), "FileOpened" )
-                , ( Page.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Err "no")), "FileLoaded" )
-                , ( Page.PanelsMsg Panels.FileClosed, "FileClosed" )
+                , ( Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" Nothing), "FileOpened" )
+                , ( Page.ModalsMsg (Modals.FileLoaded "s1" "web/cart.go" (Err "no")), "FileLoaded" )
+                , ( Page.ModalsMsg Modals.FileClosed, "FileClosed" )
                 , ( Page.EscapePressed, "EscapePressed" )
                 , ( Page.LostThreadMsg (LostThread.LostThreadEscapable "c1"), "LostThreadEscapable" )
                 , ( Page.LostThreadMsg LostThread.LostThreadClosed, "LostThreadClosed" )
@@ -139,7 +139,7 @@ suite =
                 , ( Page.TopBarMsg (TopBar.PushTurnedOn device), "PushTurnedOn" )
                 , ( Page.TopBarMsg (TopBar.PushTurnedOff device), "PushTurnedOff" )
                 , ( Page.ReloadPressed, "ReloadPressed" )
-                , ( Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible), "VisibilityChanged" )
+                , ( Page.SnapshotReadsMsg (SnapshotReads.VisibilityChanged Browser.Events.Visible), "VisibilityChanged" )
                 , ( Page.StartFormMsg StartForm.StartOpened, "StartOpened" )
                 , ( Page.StartFormMsg StartForm.StartClosed, "StartClosed" )
                 , ( Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket" ])), "ProjectsLoaded" )
@@ -147,8 +147,8 @@ suite =
                 , ( Page.StartFormMsg (StartForm.StartModePicked "auto"), "StartModePicked" )
                 , ( Page.StartFormMsg (StartForm.StartPromptTyped "fix"), "StartPromptTyped" )
                 , ( Page.StartFormMsg StartForm.StartSubmitted, "StartSubmitted" )
-                , ( Page.BacklogTabMsg (BacklogTab.BeadTicked bead), "BeadTicked" )
-                , ( Page.BacklogTabMsg BacklogTab.SelectionStartPressed, "SelectionStartPressed" )
+                , ( Page.BacklogSectionMsg (BacklogSection.BeadTicked bead), "BeadTicked" )
+                , ( Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, "SelectionStartPressed" )
                 , ( Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 1 ConnectionRecord.WorkerAnswered), "ConnectionTested" )
                 , ( Page.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1 }), "PageEventSeen" )
                 , ( Page.NoOp, "NoOp" )
@@ -156,11 +156,11 @@ suite =
             )
         , test "a reply that names the page served is named as the reply" <|
             \_ ->
-                TestPage.stepName (Page.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged))
+                TestPage.stepName (Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" SnapshotReads.BoardUnchanged))
                     |> Expect.equal "BoardUnchanged"
         , test "a timed reply is named as the reply" <|
             \_ ->
-                TestPage.stepName (Page.BoardReadsMsg (BoardReads.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } BoardReads.BoardUnchanged))
+                TestPage.stepName (Page.SnapshotReadsMsg (SnapshotReads.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } SnapshotReads.BoardUnchanged))
                     |> Expect.equal "BoardUnchanged"
         ]
 

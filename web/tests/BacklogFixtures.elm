@@ -1,8 +1,7 @@
 module BacklogFixtures exposing (Follower(..), Line(..), Section(..), alphaProject, ariaExpanded, backlogArrives, backlogJson, backlogOf, backlogRead, betaProject, busyBoard, drawnAs, epic, followsTitle, icon, inSection, install, item, keydown, labelled, listing, listingProjects, loaded, markedReady, nameLineReads, opened, phoneApp, pressJ, pressKey, ready, reportArrives, requested, restoring, toggleAlpha, under, without)
 
 import Backlog
-import BacklogTab
-import Board
+import BacklogSection
 import Expect
 import Fixtures exposing (emptyBacklog, emptyItem, emptyProject, emptyUnit)
 import Html.Attributes
@@ -11,6 +10,7 @@ import Json.Encode as Encode
 import Main
 import Page
 import PageKeys
+import Snapshot
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, tag)
 import TestPage exposing (flags, update)
@@ -32,13 +32,13 @@ loaded =
 listing : List Backlog.Item -> Page.Model
 listing beads =
     update
-        (Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/alpha", name = "alpha", beads = beads } ] })))
+        (Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/alpha", name = "alpha", beads = beads } ] })))
         (opened "backlog" Nothing)
 
 
 toggleAlpha : Page.Msg
 toggleAlpha =
-    Page.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/w/alpha")
+    Page.BacklogSectionMsg (BacklogSection.BacklogProjectToggled "/w/alpha")
 
 
 {-| A project of /w a session can be started in, with two beads and a ready epic.
@@ -60,7 +60,7 @@ betaProject =
 
 backlogOf : List Backlog.Project -> Page.Msg
 backlogOf projects =
-    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
+    Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
 listingProjects : List Backlog.Project -> Page.Model
@@ -370,7 +370,7 @@ backlogArrives =
 
 backlogRead : String -> Page.Msg
 backlogRead json =
-    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Decode.decodeString Backlog.decoder json |> Result.mapError Decode.errorToString))
+    Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Decode.decodeString Backlog.decoder json |> Result.mapError Decode.errorToString))
 
 
 backlogJson : String
@@ -384,10 +384,10 @@ backlogJson =
     ]}"""
 
 
-busyBoard : Board.Board
+busyBoard : Snapshot.Snapshot
 busyBoard =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             Fixtures.board
     in

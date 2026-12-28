@@ -3,15 +3,15 @@ module Progress exposing (line, shown)
 {-| What a unit's progress says on the Work tab. Every function here is pure.
 -}
 
-import Board
 import Connection
+import Snapshot
 import Time
 
 
 {-| The progress to draw for a unit: Nothing when its record has none, and for
 a landed unit.
 -}
-shown : Board.Unit -> Maybe Board.Progress
+shown : Snapshot.Unit -> Maybe Snapshot.Progress
 shown unit =
     if unit.standing == "landed" then
         Nothing
@@ -25,7 +25,7 @@ board reply, ending with when it should be ready to land, the work left or why
 there is neither. With no reply yet, the times are as the record has them and
 that last part is left out.
 -}
-line : Connection.State -> Board.Unit -> Board.Progress -> String
+line : Connection.State -> Snapshot.Unit -> Snapshot.Progress -> String
 line connection unit progress =
     let
         now : Maybe Time.Posix
@@ -71,7 +71,7 @@ line connection unit progress =
 {-| The seconds worked by that time: those of the record, and those since then
 while the unit is working and not stopped.
 -}
-workedBy : Time.Posix -> Board.Unit -> Board.Progress -> Int
+workedBy : Time.Posix -> Snapshot.Unit -> Snapshot.Progress -> Int
 workedBy time unit progress =
     if unit.standing == "working" && not unit.stopped then
         progress.worked + secondsSinceRecord time progress
@@ -83,7 +83,7 @@ workedBy time unit progress =
 {-| The seconds waited on the owner by that time: those of the record, and those
 since then while the unit is blocked on the owner.
 -}
-waitedBy : Time.Posix -> Board.Unit -> Board.Progress -> Int
+waitedBy : Time.Posix -> Snapshot.Unit -> Snapshot.Progress -> Int
 waitedBy time unit progress =
     -- A session that is gone still waits on the owner's answer.
     if unit.standing == "blocked" && unit.waitingOn == "human" then
@@ -93,7 +93,7 @@ waitedBy time unit progress =
         progress.waited
 
 
-secondsSinceRecord : Time.Posix -> Board.Progress -> Int
+secondsSinceRecord : Time.Posix -> Snapshot.Progress -> Int
 secondsSinceRecord time progress =
     max 0 (Time.posixToMillis time - Time.posixToMillis progress.timedTo) // 1000
 
@@ -114,7 +114,7 @@ type Estimate
 {-| The estimate at that time, at the pace of the unit's finished stories;
 Nothing for a done unit.
 -}
-estimate : Time.Posix -> Board.Unit -> Board.Progress -> Maybe Estimate
+estimate : Time.Posix -> Snapshot.Unit -> Snapshot.Progress -> Maybe Estimate
 estimate time unit progress =
     if unit.standing == "done" then
         Nothing
@@ -132,7 +132,7 @@ estimate time unit progress =
                 Just (whyUntimed progress)
 
 
-whyUntimed : Board.Progress -> Estimate
+whyUntimed : Snapshot.Progress -> Estimate
 whyUntimed progress =
     if progress.storiesDone == 0 then
         NoStoryDone
@@ -146,7 +146,7 @@ whyUntimed progress =
 
 {-| The estimate from the times of the fastest and slowest finished stories.
 -}
-estimateFromPace : Time.Posix -> Board.Unit -> Board.Progress -> Int -> Int -> Estimate
+estimateFromPace : Time.Posix -> Snapshot.Unit -> Snapshot.Progress -> Int -> Int -> Estimate
 estimateFromPace time unit progress fastest slowest =
     let
         -- The time in the story at hand, which is the feature review once
@@ -229,7 +229,7 @@ estimateWords connection given =
                 ++ ifReviewIsShort
 
 
-storiesDone : Board.Progress -> String
+storiesDone : Snapshot.Progress -> String
 storiesDone progress =
     String.fromInt progress.storiesDone
         ++ " of "

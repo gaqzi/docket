@@ -1,4 +1,4 @@
-module SavedQueue exposing (encode, fromStorage, writes)
+module SavedChanges exposing (encode, fromStorage, writes)
 
 {-| The queue as the page's storage and a report keep it. Sync.decoder reads
 back what a report keeps.
@@ -11,7 +11,7 @@ import Json.Encode as Encode
 import Refusals
 import SessionMessages
 import Set exposing (Set)
-import Sync exposing (LandedChange, Phase(..), Queue(..))
+import UnsentChanges exposing (LandedChange, Phase(..), Queue(..))
 
 
 {-| The queue of a page that finds this in storage: the changes of a JSON array,
@@ -28,7 +28,7 @@ fromStorage text =
                 |> List.filterMap (Decode.decodeValue Change.changeDecoder >> Result.toMaybe)
 
         (Queue fresh) =
-            Sync.empty
+            UnsentChanges.empty
     in
     Queue
         { fresh
@@ -95,7 +95,7 @@ encode whole =
         (Queue queue) =
             withoutKeys whole
     in
-    if Queue queue == Sync.empty then
+    if Queue queue == UnsentChanges.empty then
         Nothing
 
     else

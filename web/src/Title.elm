@@ -1,11 +1,11 @@
 module Title exposing (fromBoard)
 
-import Board exposing (Status(..))
+import Snapshot exposing (Status(..))
 
 
 {-| The tab's title: the count of asks waiting on the owner (open and parked) and of units and sessions that need them in the terminal.
 -}
-fromBoard : Board.Board -> String
+fromBoard : Snapshot.Snapshot -> String
 fromBoard board =
     let
         waiting : Int
@@ -17,7 +17,7 @@ fromBoard board =
 
         blocked : Int
         blocked =
-            Board.blockedCount board
+            Snapshot.blockedCount board
     in
     case ( waiting, blocked ) of
         ( 0, 0 ) ->

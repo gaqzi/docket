@@ -5,8 +5,6 @@ one short line, else folded to its first line until the owner opens it, and open
 for as long as the stack stands.
 -}
 
-import Board exposing (Status(..))
-import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
@@ -16,6 +14,8 @@ import Main
 import Page
 import Removing
 import RichText
+import Snapshot exposing (Status(..))
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -199,7 +199,7 @@ beside =
                 test row.label <|
                     \_ ->
                         let
-                            base : Board.Session
+                            base : Snapshot.Session
                             base =
                                 prompted twoParagraphs
                         in
@@ -457,52 +457,52 @@ markup =
 {-| s1 "Fix fonts", busy, started by docket with this first prompt, with the open
 thread c1.
 -}
-prompted : String -> Board.Session
+prompted : String -> Snapshot.Session
 prompted prompt =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session [ card Open "c1" ]
     in
     { base | name = Just "Fix fonts", firstPrompt = Just prompt }
 
 
-second : Board.Session
+second : Snapshot.Session
 second =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             prompted twoParagraphs
     in
     { base | session = "s2", name = Just "Fix footers", cards = [ card Open "c9" ] }
 
 
-card : Status -> String -> Board.Card
+card : Status -> String -> Snapshot.Card
 card status cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = cardId, status = status }
 
 
-withCards : List Board.Card -> Board.Session -> Board.Session
+withCards : List Snapshot.Card -> Snapshot.Session -> Snapshot.Session
 withCards cards session =
     { session | cards = cards }
 
 
-idle : Board.Session -> Board.Session
+idle : Snapshot.Session -> Snapshot.Session
 idle session =
     { session | idleSince = Just (Time.millisToPosix 1798195320000) }
 
 
 {-| s1 idle, with a long first prompt and both last messages on its Work line.
 -}
-idleWithMessages : Board.Session
+idleWithMessages : Snapshot.Session
 idleWithMessages =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             idle (prompted twoParagraphs)
     in
@@ -512,22 +512,22 @@ idleWithMessages =
     }
 
 
-waiting : Board.Session -> Board.Session
+waiting : Snapshot.Session -> Snapshot.Session
 waiting session =
     { session | waiting = Just { waitingFor = "permission prompt", message = "May I?", messageDoc = RichText.fromText "May I?" } }
 
 
-removed : Board.Session -> Board.Session
+removed : Snapshot.Session -> Snapshot.Session
 removed session =
     { session | cards = [], removed = True }
 
 
-boardOf : Int -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-changed : Int -> List Board.Session -> Page.Msg
+changed : Int -> List Snapshot.Session -> Page.Msg
 changed seq sessions =
     TestPage.boardChanged (boardOf seq sessions)
 
@@ -536,12 +536,12 @@ changed seq sessions =
 -- THE PAGE
 
 
-loaded : List Board.Session -> Page.Model
+loaded : List Snapshot.Session -> Page.Model
 loaded sessions =
     apply
-        [ Page.BoardReadsMsg (BoardReads.ClockRead 0)
+        [ Page.SnapshotReadsMsg (SnapshotReads.ClockRead 0)
         , TestPage.boardLoaded (boardOf 1 sessions)
-        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+        , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000))
         ]
         TestPage.fresh
 

@@ -7,12 +7,12 @@ of no kind has no such tag: CardViewTest.elm's open card and
 ParkedFoldTest.elm's parked one.
 -}
 
-import Board
 import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Page
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id)
@@ -27,11 +27,11 @@ suite =
         , test "two cards of one ask call both show its kind" <|
             \_ ->
                 let
-                    card : Board.Card
+                    card : Snapshot.Card
                     card =
                         Fixtures.card
 
-                    dk9 : Board.Card
+                    dk9 : Snapshot.Card
                     dk9 =
                         { card | source = "dk-9", kind = "security" }
 
@@ -113,7 +113,7 @@ stands beside the card's gutter.
 heading : Answer -> Place -> Query.Single ()
 heading answer place =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
 

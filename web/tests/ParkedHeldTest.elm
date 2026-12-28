@@ -9,7 +9,6 @@ too; that the listeners are wired is steps in e2e/focus.spec.ts. A parked card
 the owner answers shows its answer at once, so it never folds.
 -}
 
-import Board exposing (Status(..))
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
@@ -17,6 +16,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Page
 import Press
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -457,47 +457,47 @@ mouse field value =
     Encode.object [ ( field, Encode.int value ) ]
 
 
-open : String -> Board.Card
+open : String -> Snapshot.Card
 open cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = cardId }
 
 
-parked : String -> Board.Card
+parked : String -> Snapshot.Card
 parked cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open cardId
     in
     { card | status = Later }
 
 
-answered : String -> Board.Card
+answered : String -> Snapshot.Card
 answered cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open cardId
     in
     { card | status = Answered, answer = "8080" }
 
 
-session : List Board.Card -> Board.Session
+session : List Snapshot.Card -> Snapshot.Session
 session cards =
     { emptySession | session = "orm-post", project = "/home/ba/workspace/blog", cards = cards }
 
 
-loaded : Int -> List Board.Card -> Page.Msg
+loaded : Int -> List Snapshot.Card -> Page.Msg
 loaded seq cards =
     TestPage.boardLoaded { emptyBoard | seq = seq, home = "/home/ba", sessions = [ session cards ] }
 
 
-changed : List Board.Card -> Page.Msg
+changed : List Snapshot.Card -> Page.Msg
 changed cards =
     TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", sessions = [ session cards ] }
 

@@ -4,20 +4,20 @@ module Press exposing (Context, Held, Msg(..), Note, State, decoder, encodePress
 card, when the mouse is listened to, and how it is saved.
 -}
 
-import Board exposing (Board)
 import Browser.Events
 import CardView
+import ChangedThreads
 import Dict exposing (Dict)
-import DrawnBoard exposing (drawnCard)
 import Effect exposing (Effect)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Layout exposing (Layout)
-import Marks
+import PageOrder exposing (PageOrder)
 import ReportStep
-import Saved exposing (encodeMaybe)
+import SavedFields exposing (encodeMaybe)
+import ShownSnapshot exposing (drawnCard)
 import ShownThreads exposing (answerOf, placeOf, shownCard, shownCardsInOrder)
-import Sync
+import Snapshot exposing (Snapshot)
+import UnsentChanges
 
 
 {-| How the shown cards were drawn when the press under way began; nothing
@@ -58,10 +58,10 @@ type Msg
 whether the queue is unsettled.
 -}
 type alias Context =
-    { board : Board
-    , sync : Sync.Queue
-    , marks : Dict String Marks.Mark
-    , layout : Layout
+    { board : Snapshot
+    , sync : UnsentChanges.Queue
+    , marks : Dict String ChangedThreads.Mark
+    , layout : PageOrder
     , focused : Maybe String
     , typing : Maybe String
     , typed : Dict String String

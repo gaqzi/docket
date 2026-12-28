@@ -1,26 +1,26 @@
-module ThreadCard exposing (Mark(..), ViewConfig, fromHome, markOf, viewCard)
+module ThreadCard exposing (SessionOver(..), ViewConfig, fromHome, markOf, viewCard)
 
 {-| What a thread's card is given to draw, and what its stack says of a session
 that is over or of the folder it is in. A card is drawn lazily. Every function
 here is pure.
 -}
 
-import Board exposing (Card, Session)
 import CardView
+import ChangedThreads
 import Controls exposing (ShiftKey)
 import Dict
-import DrawnBoard exposing (calledNow, drawnCard, isLocked, removalOf)
 import HeldShift
 import Html exposing (Html)
 import Html.Lazy
 import Json.Decode as Decode
 import Keys
-import Marks
 import Press
-import Repeats
+import RepeatedTitles
 import RichView exposing (LinkEvent, Links, eventLinks, fromLinkEvent, mapLinks)
 import Set exposing (Set)
+import ShownSnapshot exposing (calledNow, drawnCard, isLocked, removalOf)
 import ShownThreads exposing (answerOf, hasStack, placeOf)
+import Snapshot exposing (Card, Session)
 import Threads
 
 
@@ -55,7 +55,7 @@ type Event
 replaced it. `follow` holds the message of a press on the successor's name, and
 Nothing when there is no stack to follow to.
 -}
-type Mark msg
+type SessionOver msg
     = Ended
     | ReplacedBy { successor : String, follow : Maybe msg }
 
@@ -106,7 +106,7 @@ calledBy context id =
 {-| The mark of a session that was replaced or, failing that, ended. Its
 successor can be followed to when the page draws a stack for it.
 -}
-markOf : ViewConfig a msg -> Threads.Context -> Threads.State -> Session -> Maybe (Mark msg)
+markOf : ViewConfig a msg -> Threads.Context -> Threads.State -> Session -> Maybe (SessionOver msg)
 markOf config context state session =
     case session.replacedBy of
         Just successor ->
@@ -130,7 +130,7 @@ markOf config context state session =
                 Nothing
 
 
-viewCard : ViewConfig a msg -> Threads.Context -> Threads.State -> Session -> Repeats.Above -> Int -> Card -> Html msg
+viewCard : ViewConfig a msg -> Threads.Context -> Threads.State -> Session -> RepeatedTitles.Above -> Int -> Card -> Html msg
 viewCard config context state session above position card =
     -- Lazy, with arguments that stay the same values across keystrokes in
     -- another card, so typing redraws only the card typed in. The page's
@@ -164,7 +164,7 @@ viewCard config context state session above position card =
             -- Lazy as well, as a node of another kind would replace the pressed one.
             ( Just held, _ ) ->
                 let
-                    mark : Marks.Mark
+                    mark : ChangedThreads.Mark
                     mark =
                         { card = drawnCard context card
                         , unsent = held.note.unsent
@@ -242,7 +242,7 @@ fromSeat seat =
 typed on it, as one String: lazy takes no more than eight arguments, and
 compares a String by its value. fromInputs reads it back.
 -}
-inputsOf : Repeats.Above -> Maybe String -> String -> String
+inputsOf : RepeatedTitles.Above -> Maybe String -> String -> String
 inputsOf above shownOption typed =
     String.fromInt (String.length above)
         ++ ":"
@@ -256,7 +256,7 @@ inputsOf above shownOption typed =
            )
 
 
-fromInputs : String -> { above : Repeats.Above, shownOption : Maybe String, typed : String }
+fromInputs : String -> { above : RepeatedTitles.Above, shownOption : Maybe String, typed : String }
 fromInputs inputs =
     let
         ( above, afterAbove ) =
@@ -265,7 +265,7 @@ fromInputs inputs =
         ( shownOption, typed ) =
             takeSized afterAbove
     in
-    { above = Maybe.withDefault Repeats.none above, shownOption = shownOption, typed = typed }
+    { above = Maybe.withDefault RepeatedTitles.none above, shownOption = shownOption, typed = typed }
 
 
 {-| Takes a part written as its length, ":" and the part off the front; Nothing
@@ -303,12 +303,12 @@ cardView session seat card place inputs open earlier prefixes =
     CardView.card (cardConfig session seat card place inputs open earlier prefixes)
 
 
-lazyMarkedCardView : Session -> Int -> Marks.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Event
+lazyMarkedCardView : Session -> Int -> ChangedThreads.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Event
 lazyMarkedCardView =
     Html.Lazy.lazy8 (\session seat mark place inputs open earlier prefixes -> markedCardView session seat mark place inputs open earlier prefixes)
 
 
-markedCardView : Session -> Int -> Marks.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Event
+markedCardView : Session -> Int -> ChangedThreads.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Event
 markedCardView session seat mark place inputs open earlier prefixes =
     CardView.notedCard mark (cardConfig session seat mark.card place inputs open earlier prefixes)
 

@@ -4,7 +4,6 @@ module CardView exposing (Answer(..), CardConfig, Drawn, Earlier(..), Place(..),
 options, field and details. Every function here is pure.
 -}
 
-import Board
 import Controls exposing (ShiftKey, keycap, keycapIf, keycapOf, onPlainEnter, openAttributes, toggledOpen, unsentLabel, viewHint)
 import Html exposing (Attribute, Html, article, button, details, div, h3, span, strong, summary, text, textarea)
 import Html.Attributes exposing (attribute, class, cols, disabled, id, placeholder, rows, type_, value)
@@ -13,9 +12,10 @@ import Html.Keyed as Keyed
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Keys
-import Repeats
+import RepeatedTitles
 import RichText exposing (Block(..), Inline)
 import RichView exposing (LinkEvent, Links, eventLinks, fromLinkEvent, lazyRichText, linkedPieces, richTextEvents, viewInlines)
+import Snapshot
 
 
 {-| How a card is answered: not yet, by picking an option, by typing, or parked.
@@ -102,7 +102,7 @@ markedPlace place =
 
 {-| The DOM ids of every button that picks, parks or uses on the card.
 -}
-buttonIds : Board.Card -> List String
+buttonIds : Snapshot.Card -> List String
 buttonIds shown =
     parkButtonId shown.id
         :: useButtonId shown.id
@@ -132,7 +132,7 @@ card it quotes, on its way, here or refused.
 type Earlier
     = EarlierShort
     | EarlierLoading
-    | EarlierShown Board.Card
+    | EarlierShown Snapshot.Card
     | EarlierRefused String
 
 
@@ -140,7 +140,7 @@ type Earlier
 -}
 type alias CardConfig msg =
     { position : Int
-    , card : Board.Card
+    , card : Snapshot.Card
     , answer : Answer
     , place : Place
     , details : String -> Bool
@@ -161,7 +161,7 @@ type alias CardConfig msg =
     , links : Links msg
     , onPress : Decoder msg
     , earlier : { content : Earlier, onPress : msg }
-    , above : Repeats.Above -- what stands above the card
+    , above : RepeatedTitles.Above -- what stands above the card
     }
 
 
@@ -213,9 +213,9 @@ cardWith locked marks config =
         place =
             markedPlace config.place
 
-        texts : Repeats.CardTexts
+        texts : RepeatedTitles.CardTexts
         texts =
-            Repeats.card config.links config.above config.card
+            RepeatedTitles.card config.links config.above config.card
     in
     article
         ([ id ("card-" ++ config.card.id)
@@ -250,7 +250,7 @@ cardWith locked marks config =
 {-| The earlier ask a card continues, quoted above its own question. A quote
 that names its card is a button that opens that card in its place.
 -}
-viewFollows : CardConfig msg -> Repeats.CardTexts -> List (Html msg)
+viewFollows : CardConfig msg -> RepeatedTitles.CardTexts -> List (Html msg)
 viewFollows config texts =
     case config.card.follows of
         Nothing ->
@@ -258,7 +258,7 @@ viewFollows config texts =
 
         Just written ->
             let
-                quote : Board.Quote
+                quote : Snapshot.Quote
                 quote =
                     { written | question = texts.quoted }
             in
@@ -277,7 +277,7 @@ viewFollows config texts =
 
 {-| The question and, when there is one, the answer of a quote, as plain text.
 -}
-viewQuoteLines : Board.Quote -> List ( String, Html msg )
+viewQuoteLines : Snapshot.Quote -> List ( String, Html msg )
 viewQuoteLines quote =
     ( "question", viewFollowsQuestion quote.question ) :: viewFollowsAnswer quote.answer
 
@@ -296,7 +296,7 @@ viewFollowsAnswer answer =
         [ ( "answer", div [ attribute "data-part" "follows-answer" ] [ text answer ] ) ]
 
 
-viewQuoteOfCard : CardConfig msg -> Board.Quote -> List ( String, Html msg )
+viewQuoteOfCard : CardConfig msg -> Snapshot.Quote -> List ( String, Html msg )
 viewQuoteOfCard config quote =
     case config.earlier.content of
         EarlierShort ->
@@ -321,7 +321,7 @@ viewQuoteButton expanded onPress lines =
 
 {-| An open quote with no earlier card to show, and why.
 -}
-viewQuoteAwaiting : msg -> Board.Quote -> String -> List ( String, Html msg )
+viewQuoteAwaiting : msg -> Snapshot.Quote -> String -> List ( String, Html msg )
 viewQuoteAwaiting onPress quote status =
     viewQuoteButton "true" onPress [ viewFollowsQuestion quote.question ]
         :: viewFollowsAnswer quote.answer
@@ -331,12 +331,12 @@ viewQuoteAwaiting onPress quote status =
 {-| The whole earlier card, read-only. The answer is the quote's: it marks its
 option, or stands below the options when it is none of them.
 -}
-viewEarlierCard : CardConfig msg -> Board.Quote -> Board.Card -> List ( String, Html msg )
+viewEarlierCard : CardConfig msg -> Snapshot.Quote -> Snapshot.Card -> List ( String, Html msg )
 viewEarlierCard config quote shown =
     let
-        texts : Repeats.EarlierTexts
+        texts : RepeatedTitles.EarlierTexts
         texts =
-            Repeats.earlier config.links config.above quote.question shown
+            RepeatedTitles.earlier config.links config.above quote.question shown
 
         ownWords : String
         ownWords =
@@ -363,7 +363,7 @@ viewEarlierCard config quote shown =
             texts.others
 
 
-viewEarlierQuote : Maybe Board.Quote -> List ( String, Html msg )
+viewEarlierQuote : Maybe Snapshot.Quote -> List ( String, Html msg )
 viewEarlierQuote follows =
     case follows of
         Nothing ->
@@ -373,7 +373,7 @@ viewEarlierQuote follows =
             [ ( "earlier", Keyed.node "div" [ attribute "data-part" "follows-earlier" ] (viewQuoteLines quote) ) ]
 
 
-viewEarlierOption : CardConfig msg -> String -> { option : String, words : List String, details : List Repeats.DetailTexts } -> Html msg
+viewEarlierOption : CardConfig msg -> String -> { option : String, words : List String, details : List RepeatedTitles.DetailTexts } -> Html msg
 viewEarlierOption config answer shown =
     div
         (attribute "data-part" "follows-option"
@@ -389,14 +389,14 @@ viewEarlierOption config answer shown =
         )
 
 
-viewEarlierDetail : CardConfig msg -> Repeats.DetailTexts -> List (Html msg)
+viewEarlierDetail : CardConfig msg -> RepeatedTitles.DetailTexts -> List (Html msg)
 viewEarlierDetail config detail =
     [ div [ class "detail-title" ] (linkedPieces config.links detail.title)
     , lazyRichText config.links detail.body
     ]
 
 
-viewContent : Drawn -> Bool -> Repeats.CardTexts -> CardConfig msg -> List (Html msg)
+viewContent : Drawn -> Bool -> RepeatedTitles.CardTexts -> CardConfig msg -> List (Html msg)
 viewContent drawn locked texts config =
     if drawn.folded then
         viewSetAside
@@ -416,7 +416,7 @@ viewSetAside =
 
 {-| What a card shows unfolded, under its question.
 -}
-viewBody : Drawn -> Bool -> Repeats.CardTexts -> CardConfig msg -> List (Html msg)
+viewBody : Drawn -> Bool -> RepeatedTitles.CardTexts -> CardConfig msg -> List (Html msg)
 viewBody drawn locked texts config =
     let
         focused : Bool
@@ -427,7 +427,7 @@ viewBody drawn locked texts config =
         :: viewWhyRest config.links texts.why
         ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (linkedPieces config.links) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) texts.options)
            ]
-        ++ viewOptionDetails (linkedPieces config.links) (lazyRichText config.links) config.card.id (Maybe.map (Repeats.optionBox config.links texts) config.optionDetails)
+        ++ viewOptionDetails (linkedPieces config.links) (lazyRichText config.links) config.card.id (Maybe.map (RepeatedTitles.optionBox config.links texts) config.optionDetails)
         ++ viewTyped config.onChip drawn.typed
         -- An empty text stands in for hidden controls, so Elm does not rebuild the
         -- details below them, which would drop a summary's focus.
@@ -591,7 +591,7 @@ viewAnswered =
     span [ class "answered-label" ] [ text "Answered" ]
 
 
-hasOwnDetails : List Board.Detail -> String -> Bool
+hasOwnDetails : List Snapshot.Detail -> String -> Bool
 hasOwnDetails allDetails option =
     List.any (\d -> d.option == Just option) allDetails
 
@@ -677,7 +677,7 @@ optionDetailsId cardId =
     "option-details-" ++ cardId
 
 
-viewOptionDetails : (List String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> Maybe Repeats.Box -> List (Html msg)
+viewOptionDetails : (List String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> Maybe RepeatedTitles.Box -> List (Html msg)
 viewOptionDetails linked rich cardId shown =
     case shown of
         Just box ->
@@ -691,7 +691,7 @@ viewOptionDetails linked rich cardId shown =
             []
 
 
-viewDetail : (List String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> (String -> Bool) -> (String -> Bool -> msg) -> Repeats.DetailTexts -> Html msg
+viewDetail : (List String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> (String -> Bool) -> (String -> Bool -> msg) -> RepeatedTitles.DetailTexts -> Html msg
 viewDetail linked rich elementId isOpen onToggle shown =
     details
         (id elementId

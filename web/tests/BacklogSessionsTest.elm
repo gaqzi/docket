@@ -2,8 +2,7 @@ module BacklogSessionsTest exposing (suite)
 
 import Backlog
 import BacklogFixtures exposing (Follower(..), busyBoard, followsTitle, item, keydown, labelled, listing, loaded, opened, phoneApp, ready)
-import BacklogTab
-import Board
+import BacklogSection
 import Expect
 import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
@@ -11,6 +10,7 @@ import Json.Encode as Encode
 import Page
 import PageKeys
 import Set
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -18,7 +18,7 @@ import Test.Html.Selector exposing (id, tag)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPiece)
 import Threads
-import WorkTab
+import WorkSection
 
 
 suite : Test
@@ -56,7 +56,7 @@ sessionNames =
         , test "the name appears, changes and goes as later boards say" <|
             \_ ->
                 let
-                    reads : Int -> List Board.Running -> Page.Model -> Page.Model
+                    reads : Int -> List Snapshot.Running -> Page.Model -> Page.Model
                     reads seq running =
                         update (boardRead seq running [ cartUnit "al-1" ])
 
@@ -94,10 +94,10 @@ sessionPresses =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            List.foldl (WorkTab.ProjectToggled >> Page.WorkTabMsg >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
-                                |> update (Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
+                            List.foldl (WorkSection.ProjectToggled >> Page.WorkSectionMsg >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
+                                |> update (Page.BacklogSectionMsg (BacklogSection.BeadTicked { project = "/w/alpha", id = "al-1" }))
                                 |> update (Page.WorkSessionPressed "alpha" "S1")
-                                |> (\m -> { screen = m.screen, folded = Set.toList m.workTab.foldedProjects, beadOpened = m.panels.bead /= Nothing, ticked = m.backlogTab.ticked })
+                                |> (\m -> { screen = m.screen, folded = Set.toList m.workSection.foldedProjects, beadOpened = m.modals.bead /= Nothing, ticked = m.backlogSection.ticked })
                                 |> Expect.equal { screen = "work", folded = row.stillFolded, beadOpened = False, ticked = [ { project = "/w/alpha", id = "al-1" } ] }
                 )
                 [ { name = "a folded project is unfolded and another stays folded, though the session has no line there", folded = [ "alpha", "beta" ], stillFolded = [ "beta" ] }
@@ -107,22 +107,22 @@ sessionPresses =
         ]
 
 
-boardRead : Int -> List Board.Running -> List Board.Unit -> Page.Msg
+boardRead : Int -> List Snapshot.Running -> List Snapshot.Unit -> Page.Msg
 boardRead seq running units =
     TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units }
 
 
-cartDispatch : Board.Running
+cartDispatch : Snapshot.Running
 cartDispatch =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "S1"
     in
     { base | name = "Cart dispatch" }
 
 
-cartUnit : String -> Board.Unit
+cartUnit : String -> Snapshot.Unit
 cartUnit =
     Fixtures.unitIn "alpha" "S1"
 

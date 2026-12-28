@@ -1,6 +1,5 @@
 module LostThreadTest exposing (suite)
 
-import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures
@@ -9,10 +8,11 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import LostThread
+import Modals
 import Page
 import PageKeys
 import PageView
-import Panels
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -107,7 +107,7 @@ suite =
                         |> Expect.equal ( True, False )
             , test "a click outside an open bead does not close the bead" <|
                 \_ ->
-                    update (Page.PanelsMsg (Panels.BeadOpened "sh-1" "/work/shop")) lostModel
+                    update (Page.ModalsMsg (Modals.BeadOpened "sh-1" "/work/shop")) lostModel
                         |> TestPage.outsideClicksHeard
                         |> Expect.equal False
             , test "a report's page keeps it" <|
@@ -137,37 +137,37 @@ withdrawnNotice =
     "This thread was withdrawn while you were typing"
 
 
-c1 : Board.Card
+c1 : Snapshot.Card
 c1 =
     question "c1" "Which host?"
 
 
-c2 : Board.Card
+c2 : Snapshot.Card
 c2 =
     question "c2" "Which port?"
 
 
-question : String -> String -> Board.Card
+question : String -> String -> Snapshot.Card
 question id asked =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = id, question = asked }
 
 
-boardAt : Int -> List Board.Card -> Board.Board
+boardAt : Int -> List Snapshot.Card -> Snapshot.Snapshot
 boardAt seq cards =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             Fixtures.board
     in
     { board | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
-changed : List Board.Card -> Page.Msg
+changed : List Snapshot.Card -> Page.Msg
 changed cards =
     TestPage.boardChanged (boardAt 2 cards)
 
@@ -177,10 +177,10 @@ withdrawn =
     changed [ { c1 | status = Withdrawn } ]
 
 
-removedBoard : Board.Board
+removedBoard : Snapshot.Snapshot
 removedBoard =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardAt 2 []
     in

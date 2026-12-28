@@ -1,4 +1,4 @@
-module Outbox exposing (Attachment, Queue, ReadResult(..), Record(..), Reply(..), Stored, counting, decoder, discard, discardRestored, empty, encode, entries, file, listed, putBack, read, reply, restored, storedDecoder, tick)
+module UnsentReports exposing (Attachment, Queue, ReadResult(..), Record(..), Reply(..), Stored, counting, decoder, discard, discardRestored, empty, encode, entries, file, listed, putBack, read, reply, restored, storedDecoder, tick)
 
 {-| The reports filed and not yet confirmed: sent one at a time, oldest first,
 each until docket files it or refuses it. The queue holds each report's id, text
@@ -9,7 +9,7 @@ restored from a report is paused and returns none. Every function here is pure.
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Sync
+import UnsentChanges
 
 
 {-| A file to go with a report: value is the browser's File object.
@@ -58,7 +58,7 @@ type ReadResult
     | Unused
 
 
-type alias Entry =
+type alias UnsentReport =
     { id : String
     , text : String
     , files : List String
@@ -83,7 +83,7 @@ seconds left before the next attempt.
 type Queue
     = Queue
         { made : Int
-        , entries : List Entry
+        , entries : List UnsentReport
         , out : Maybe String
         , wait : Maybe Int
         , failures : Int
@@ -119,7 +119,7 @@ file pageId report (Queue queue) =
         id =
             pageId ++ ":r" ++ String.fromInt n
 
-        entry : Entry
+        entry : UnsentReport
         entry =
             { id = id, text = report.text, files = List.map .name report.files, refused = Nothing, form = AsStored }
 
@@ -144,7 +144,7 @@ listed stored (Queue queue) =
             held =
                 List.map .id queue.entries
 
-            found : List Entry
+            found : List UnsentReport
             found =
                 stored
                     |> List.filter (\s -> not (List.member s.id held))
@@ -191,7 +191,7 @@ read id record boxFree (Queue queue) =
 {-| Uploads the report in the form its entry calls for. A record that still
 holds the reference form of a report to be sent whole is stored again without it.
 -}
-attempt : Entry -> { page : String, refPage : Maybe String, files : List Attachment } -> Queue -> ( Queue, List Encode.Value, ReadResult )
+attempt : UnsentReport -> { page : String, refPage : Maybe String, files : List Attachment } -> Queue -> ( Queue, List Encode.Value, ReadResult )
 attempt entry found queue =
     let
         upload : Form -> String -> ( Queue, List Encode.Value, ReadResult )
@@ -225,7 +225,7 @@ reply named answer (Queue queue) =
     case ( queue.paused, find named queue.entries ) of
         ( False, Just { id, form } ) ->
             let
-                answered : { made : Int, entries : List Entry, out : Maybe String, wait : Maybe Int, failures : Int, paused : Bool }
+                answered : { made : Int, entries : List UnsentReport, out : Maybe String, wait : Maybe Int, failures : Int, paused : Bool }
                 answered =
                     { queue
                         | failures = 0
@@ -334,7 +334,7 @@ discardRestored (Queue queue) =
 sendNext : Queue -> ( Queue, List Encode.Value )
 sendNext (Queue queue) =
     let
-        next : Maybe Entry
+        next : Maybe UnsentReport
         next =
             queue.entries
                 |> List.filter (\e -> e.refused == Nothing)
@@ -355,18 +355,18 @@ fail (Queue queue) =
         failures =
             queue.failures + 1
     in
-    Queue { queue | out = Nothing, failures = failures, wait = Just (Sync.retryWait failures) }
+    Queue { queue | out = Nothing, failures = failures, wait = Just (UnsentChanges.retryWait failures) }
 
 
-find : String -> List Entry -> Maybe Entry
+find : String -> List UnsentReport -> Maybe UnsentReport
 find id held =
     List.head (List.filter (\e -> e.id == id) held)
 
 
-update : String -> (Entry -> Entry) -> Queue -> Queue
+update : String -> (UnsentReport -> UnsentReport) -> Queue -> Queue
 update id change (Queue queue) =
     let
-        changed : Entry -> Entry
+        changed : UnsentReport -> UnsentReport
         changed e =
             if e.id == id then
                 change e
@@ -452,7 +452,7 @@ encode (Queue queue) =
             )
 
 
-encodeEntry : Entry -> Encode.Value
+encodeEntry : UnsentReport -> Encode.Value
 encodeEntry entry =
     Encode.object
         [ ( "id", Encode.string entry.id )

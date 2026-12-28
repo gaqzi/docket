@@ -4,8 +4,6 @@ module StartFormTest exposing (suite)
 threads' changes, and docket's answer.
 -}
 
-import Api
-import BoardReads
 import Browser.Events
 import Expect exposing (Expectation)
 import Fixtures
@@ -14,10 +12,12 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Modals
 import Page
 import PageKeys
-import Panels
 import Reporter
+import Requests
+import SnapshotReads
 import StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
 import StartForm
 import Test exposing (Test, describe, test)
@@ -151,7 +151,7 @@ theForm =
                         ]
         , test "with a file open under the form, Esc hides the form and leaves the file panel, and only the next Esc closes it" <|
             \_ ->
-                apply [ Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ] filled
+                apply [ Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" Nothing) ] filled
                     |> Expect.all
                         [ viewing >> Query.has [ id "start-box" ]
                         , apply [ Page.EscapePressed ]
@@ -204,7 +204,7 @@ theForm =
                 (\( name, close ) ->
                     test name <|
                         \_ ->
-                            apply [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), close ] filled
+                            apply [ Page.ModalsMsg (Modals.BeadOpened "sh-12" "/work/shop"), close ] filled
                                 |> Expect.all
                                     [ viewing >> Query.hasNot [ dataPiece "bead-panel" ]
                                     , form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
@@ -214,7 +214,7 @@ theForm =
 
                 -- The shell reports a click outside the bead panel, the form
                 -- included, as BeadClosed.
-                , ( "with a click in the form", Page.PanelsMsg Panels.BeadClosed )
+                , ( "with a click in the form", Page.ModalsMsg Modals.BeadClosed )
                 ]
             )
         , test "the open form keeps what was chosen and typed through a switch to the Backlog tab and back" <|
@@ -317,7 +317,7 @@ waiting =
                         \_ ->
                             apply msgs filled
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m pick |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
+                                    [ \m -> Main.requestsFor m pick |> Expect.equal [ Requests.answerRequest "page-1" "page-1:1" "c1" "8080" ]
                                     , apply [ pick ] >> writesOf pickLanded >> Expect.equal [ "remove page-1:1" ]
                                     , apply [ pick, pickLanded ] >> viewing >> cardUnmarked "c1"
                                     , apply [ pick, pickLanded ] >> frozen
@@ -376,7 +376,7 @@ hiding =
                         \_ ->
                             apply msgs filled
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m comeBack |> Expect.equal [ Api.boardRequest "page-1" Fixtures.board.seq Nothing ]
+                                    [ \m -> Main.requestsFor m comeBack |> Expect.equal [ Requests.boardRequest "page-1" Fixtures.board.seq Nothing ]
                                     , apply [ comeBack ] >> viewing >> Query.findAll [ id "start-box" ] >> Query.count (Expect.equal forms)
                                     ]
                 )
@@ -459,7 +459,7 @@ replies =
 
 comeBack : Page.Msg
 comeBack =
-    Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible)
+    Page.SnapshotReadsMsg (SnapshotReads.VisibilityChanged Browser.Events.Visible)
 
 
 pick : Page.Msg

@@ -1,12 +1,10 @@
-module BoardReads exposing (Came(..), Context, Msg(..), State, boardResponse, decodeErrorText, nextBoardRequest, pollInterval, reportStep, sendCheck, update)
+module SnapshotReads exposing (Came(..), Context, Msg(..), State, boardResponse, decodeErrorText, nextBoardRequest, pollInterval, reportStep, sendCheck, update)
 
 {-| Asking for the board and taking its replies: the messages of a read, what
 they do to the fields of the page they name, and what a reply brought, which
 the page's other parts are then brought up to. It puts no new board in place.
 -}
 
-import Api
-import Board exposing (Board)
 import Browser.Events
 import Connection
 import ConnectionRecord
@@ -16,13 +14,15 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Ports
 import ReportStep
+import Requests
+import Snapshot exposing (Snapshot)
 import Task
 import Time
 
 
 type Msg
-    = BoardLoaded (Maybe String) (Result Http.Error Board)
-    | BoardChanged (Maybe String) Board
+    = BoardLoaded (Maybe String) (Result Http.Error Snapshot)
+    | BoardChanged (Maybe String) Snapshot
     | BoardUnchanged
     | PageServed String Msg
     | Tick
@@ -46,7 +46,7 @@ its tag only for a whole board equal to the one held.
 -}
 type alias State page =
     { page
-        | board : Board
+        | board : Snapshot
         , boardTag : Maybe String
         , boardRestored : Bool
         , boardArrived : Bool
@@ -63,8 +63,8 @@ type Came
     = NoBoard
     | NothingNew
     | SameBoard
-    | Whole { board : Board, tag : Maybe String, otherLog : Bool }
-    | Merged { changes : Board, board : Board, tag : Maybe String }
+    | Whole { board : Snapshot, tag : Maybe String, otherLog : Bool }
+    | Merged { changes : Snapshot, board : Snapshot, tag : Maybe String }
 
 
 {-| The board poll's interval in milliseconds. At most 1.5 s, so a new ask shows within 3 seconds (story 11).
@@ -186,7 +186,7 @@ failedCheck reply =
 
 {-| A changes reply below the board's seq was overtaken by a later one.
 -}
-isStale : Board -> Board -> Bool
+isStale : Snapshot -> Snapshot -> Bool
 isStale changes board =
     changes.seq < board.seq
 
@@ -236,7 +236,7 @@ takeReply msg page =
                 ( replied, NothingNew )
 
             else
-                ( replied, Merged { changes = changes, board = Board.merge changes page.board, tag = tag } )
+                ( replied, Merged { changes = changes, board = Snapshot.merge changes page.board, tag = tag } )
 
         _ ->
             ( page, NoBoard )
@@ -256,14 +256,14 @@ boardCheck context =
 
 {-| Asks for the changes since the board the page holds, or for the board.
 -}
-nextBoardRequest : { model | page : String, board : Board, boardTag : Maybe String } -> Api.Request
+nextBoardRequest : { model | page : String, board : Snapshot, boardTag : Maybe String } -> Requests.Request
 nextBoardRequest model =
-    Api.boardRequest model.page model.board.seq model.boardTag
+    Requests.boardRequest model.page model.board.seq model.boardTag
 
 
 {-| Sends a check of the board, timed by the clock just before and after it.
 -}
-sendCheck : Api.Request -> Cmd Msg
+sendCheck : Requests.Request -> Cmd Msg
 sendCheck request =
     Task.map3 (\sent reply ended -> CheckTimed { sent = sent, ended = ended } reply)
         Time.now
@@ -356,7 +356,7 @@ boardReplyDecoder =
                 BoardChanged tag board
         )
         (Decode.maybe (Decode.field "whole" Decode.bool))
-        Board.decoder
+        Snapshot.decoder
 
 
 {-| Text for a decode error built from its path and failure messages only,

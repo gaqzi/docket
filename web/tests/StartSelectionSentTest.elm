@@ -3,7 +3,7 @@ module StartSelectionSentTest exposing (suite)
 {-| A start on ticked beads: sent, refused and kept in storage.
 -}
 
-import BacklogTab
+import BacklogSection
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Json.Decode as Decode
@@ -51,9 +51,9 @@ selectionStarts =
                         \_ ->
                             apply msgs submitted
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m (Page.BacklogTabMsg BacklogTab.SelectionStartPressed) |> Expect.equal []
-                                    , writesOf (Page.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
-                                    , apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] >> frozenSelection
+                                    [ \m -> Main.requestsFor m (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed) |> Expect.equal []
+                                    , writesOf (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed) >> Expect.equal []
+                                    , apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] >> frozenSelection
                                     ]
                 )
                 [ ( "with the form shown", [] )
@@ -63,17 +63,17 @@ selectionStarts =
             )
         , test "Start work on selected shows a waiting plain start as it is" <|
             \_ ->
-                apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed, Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogTabMsg BacklogTab.SelectionStartPressed, listed ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed, Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, listed ] filled
                     |> frozenHolding "docket" "auto" prompt
         , test "Start work on selected on a plain start still waiting after a reload asks for the projects, and posts and stores nothing" <|
             \_ ->
                 apply [ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1" ] reloaded
                     |> Expect.all
                         [ \m ->
-                            Main.requestsFor m (Page.BacklogTabMsg BacklogTab.SelectionStartPressed)
+                            Main.requestsFor m (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed)
                                 |> List.map (\r -> ( ( r.method, r.url ), ( r.headers, r.body ) ))
                                 |> Expect.equal [ ( ( "GET", "/api/projects" ), ( [ ( "Docket-Page", "page-2" ) ], Nothing ) ) ]
-                        , writesOf (Page.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
+                        , writesOf (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed) >> Expect.equal []
                         ]
         , test "once confirmed, unticks the beads it sent and leaves one ticked since" <|
             \_ ->
@@ -126,7 +126,7 @@ selectionRefused =
                 (\( name, model ) ->
                     test name <|
                         \_ ->
-                            apply [ tick "beta" "be-1", Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] model
+                            apply [ tick "beta" "be-1", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] model
                                 |> Expect.all
                                     [ selectionHolding "beta" prompt
                                     , form >> Query.find [ valued "auto" ] >> Query.has [ checked True ]
@@ -245,8 +245,8 @@ selectionStored =
                                 |> List.sort
                                 |> Expect.equal written
                 )
-                [ ( "pressed on the page that was refused", ( refusedSelection, Page.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
-                , ( "pressed after a reload", ( refusedReloaded, Page.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
+                [ ( "pressed on the page that was refused", ( refusedSelection, Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ), [ "remove page-1:s1" ] )
+                , ( "pressed after a reload", ( refusedReloaded, Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ), [ "remove page-1:s1" ] )
                 , ( "submitted on the page that was refused", ( refusedSelection, Page.StartFormMsg StartForm.StartSubmitted ), [ "add page-1:s2", "remove page-1:s1" ] )
                 , ( "submitted after a reload", ( refusedReloaded, Page.StartFormMsg StartForm.StartSubmitted ), [ "add page-2:s1", "remove page-1:s1" ] )
                 ]
@@ -280,7 +280,7 @@ selectionStored =
                                 |> writesOf msg
                                 |> Expect.equal written
                 )
-                [ ( "when Start work on selected is pressed", Page.BacklogTabMsg BacklogTab.SelectionStartPressed, [] )
+                [ ( "when Start work on selected is pressed", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, [] )
                 , ( "when it is submitted again", Page.StartFormMsg StartForm.StartSubmitted, [ "add page-2:s1" ] )
                 ]
             )
@@ -315,7 +315,7 @@ plainThenSelection =
                     [ bothProjects
                     , tickAlpha "al-1"
                     , tickAlpha "al-2"
-                    , Page.BacklogTabMsg BacklogTab.SelectionStartPressed
+                    , Page.BacklogSectionMsg BacklogSection.SelectionStartPressed
                     , Page.StartFormMsg (StartForm.StartModePicked "auto")
                     , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
                     ]

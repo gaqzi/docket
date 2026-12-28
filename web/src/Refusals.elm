@@ -5,11 +5,11 @@ boards end it, and how they are saved. A refused message is not here: the queue
 keeps it in its place among the messages. Every function here is pure.
 -}
 
-import Board exposing (Board)
 import Change exposing (Action(..), Change)
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Snapshot exposing (Snapshot)
 
 
 {-| A rename docket refused: the name the owner typed, the one the page showed
@@ -49,7 +49,7 @@ with no cards, and the seq of the board shown then; a Rename its action; another
 of today's kinds neither. A later kind at any place, and any kind at a later
 place, has its card, its action, with no push keys, and the seq.
 -}
-type alias Entry =
+type alias Refusal =
     { place : Change.RefusedOn
     , why : String
     , seq : Int
@@ -63,7 +63,7 @@ stored changes not yet placed, oldest first.
 -}
 type Refusals
     = Refusals
-        { entries : Dict String Entry
+        { entries : Dict String Refusal
         , held : List HeldRefusal
         }
 
@@ -123,10 +123,10 @@ unknownEntry entry =
 {-| Forgets why the last change refused at this place was refused; a removed
 stack's line stands for every id on its Work line.
 -}
-endRefusal : List Board.Running -> Change.RefusedOn -> Refusals -> Refusals
+endRefusal : List Snapshot.Running -> Change.RefusedOn -> Refusals -> Refusals
 endRefusal running place (Refusals refusals) =
     let
-        left : Dict String Entry
+        left : Dict String Refusal
         left =
             Dict.remove (Change.placeText place).text refusals.entries
     in
@@ -136,11 +136,11 @@ endRefusal running place (Refusals refusals) =
                 case place of
                     Change.OnRemove session ->
                         let
-                            otherLine : String -> Entry -> Bool
+                            otherLine : String -> Refusal -> Bool
                             otherLine _ entry =
                                 case entry.place of
                                     Change.OnRemove id ->
-                                        Board.lineId running id /= Board.lineId running session
+                                        Snapshot.lineId running id /= Snapshot.lineId running session
 
                                     _ ->
                                         True
@@ -170,7 +170,7 @@ withoutHeld (Refusals refusals) =
 while the board holds that stack, and a Rename's not when a newer rename of the
 session waits, as renameUnsent says.
 -}
-showRefusal : Board -> (String -> Bool) -> String -> Change -> Refusals -> Refusals
+showRefusal : Snapshot -> (String -> Bool) -> String -> Change -> Refusals -> Refusals
 showRefusal board renameUnsent reason refused refusals =
     case Change.refusedOn refused.card refused.action of
         Just place ->
@@ -200,14 +200,14 @@ showRefusal board renameUnsent reason refused refusals =
             refusals
 
 
-entryOf : Board -> Change.RefusedOn -> String -> Change -> Entry
+entryOf : Snapshot -> Change.RefusedOn -> String -> Change -> Refusal
 entryOf board place reason refused =
     let
-        bare : Entry
+        bare : Refusal
         bare =
             { place = place, why = reason, seq = 0, card = "", action = Nothing }
 
-        whole : Entry
+        whole : Refusal
         whole =
             { bare | seq = board.seq, card = refused.card, action = Just (Change.withoutKeys refused).action }
     in
@@ -258,7 +258,7 @@ entryOf board place reason refused =
                 whole
 
 
-put : Entry -> Refusals -> Refusals
+put : Refusal -> Refusals -> Refusals
 put entry (Refusals refusals) =
     Refusals { refusals | entries = Dict.insert (Change.placeText entry.place).text entry refusals.entries }
 
@@ -266,7 +266,7 @@ put entry (Refusals refusals) =
 {-| Places the held refusals on this board: one whose card or stack it shows is
 kept there. Returns the refusals and the reasons of the others, oldest first.
 -}
-placeRefusals : (String -> Bool) -> Board -> Refusals -> ( Refusals, List String )
+placeRefusals : (String -> Bool) -> Snapshot -> Refusals -> ( Refusals, List String )
 placeRefusals renameUnsent board (Refusals refusals) =
     let
         ( shown, gone ) =
@@ -277,7 +277,7 @@ placeRefusals renameUnsent board (Refusals refusals) =
     )
 
 
-isOnBoard : Board -> Change -> Bool
+isOnBoard : Snapshot -> Change -> Bool
 isOnBoard board c =
     case Change.refusedOn c.card c.action of
         Just place ->
@@ -289,7 +289,7 @@ isOnBoard board c =
 
 {-| Whether this board lets a refusal stand, one kept at this seq.
 -}
-stands : Board -> Int -> Change.RefusedOn -> Bool
+stands : Snapshot -> Int -> Change.RefusedOn -> Bool
 stands board =
     let
         cards : List String
@@ -306,7 +306,7 @@ stands board =
 
         holdsStack : String -> Bool
         holdsStack session =
-            List.member session stacks || List.member (Board.lineId board.running session) stacks
+            List.member session stacks || List.member (Snapshot.lineId board.running session) stacks
     in
     \seq place ->
         case Change.endsOn place of
@@ -334,7 +334,7 @@ stands board =
 
 {-| Forgets the refusals that this board ends.
 -}
-boardShown : Board -> Refusals -> Refusals
+boardShown : Snapshot -> Refusals -> Refusals
 boardShown board (Refusals refusals) =
     let
         standsOn : Int -> Change.RefusedOn -> Bool
@@ -349,7 +349,7 @@ boardShown board (Refusals refusals) =
 forgetLog : Refusals -> Refusals
 forgetLog (Refusals refusals) =
     let
-        outlasts : String -> Entry -> Bool
+        outlasts : String -> Refusal -> Bool
         outlasts _ entry =
             case Change.endsOn entry.place of
                 Change.OnceStackHeldLater _ ->
@@ -366,25 +366,25 @@ forgetLog (Refusals refusals) =
 
 {-| The sessions whose stack the board holds: those with a thread.
 -}
-stacksOn : Board -> List String
+stacksOn : Snapshot -> List String
 stacksOn board =
     board.sessions
-        |> List.filter Board.hasThreads
+        |> List.filter Snapshot.hasThreads
         |> List.map .session
 
 
 {-| The sessions for which the page keeps why a close was refused: those of
 stacksOn, and those docket started, whose Work line shows it without a card.
 -}
-closeRefusalSessions : Board -> List String
+closeRefusalSessions : Snapshot -> List String
 closeRefusalSessions board =
     stacksOn board
         ++ (board.sessions |> List.filter (\s -> s.firstPrompt /= Nothing) |> List.map .session)
 
 
-liveCardIds : Board -> List String
+liveCardIds : Snapshot -> List String
 liveCardIds board =
-    List.concatMap Board.liveCards board.sessions |> List.map .id
+    List.concatMap Snapshot.liveCards board.sessions |> List.map .id
 
 
 {-| The refusals with the keys of every held Notify's device blank, for a
@@ -431,7 +431,7 @@ fieldOf place =
 kind, whatever its place, or at a later place: it is saved in otherRefusals. Of
 today's kinds at today's places only a Remove and a Rename keep their action.
 -}
-fieldFor : Entry -> Maybe String
+fieldFor : Refusal -> Maybe String
 fieldFor entry =
     case entry.action of
         Nothing ->
@@ -452,7 +452,7 @@ fieldFor entry =
 encode : Refusals -> List ( String, Encode.Value )
 encode (Refusals refusals) =
     let
-        savedIn : String -> List ( String, Entry )
+        savedIn : String -> List ( String, Refusal )
         savedIn field =
             Dict.values refusals.entries
                 |> List.filter (\entry -> fieldFor entry == Just field)
@@ -583,7 +583,7 @@ heldDecoder =
         (Decode.field "why" Decode.string)
 
 
-encodeOther : Entry -> Action -> Encode.Value
+encodeOther : Refusal -> Action -> Encode.Value
 encodeOther entry action =
     Encode.object
         [ ( "card", Encode.string entry.card )
@@ -595,7 +595,7 @@ encodeOther entry action =
 
 {-| Nothing for an action that has no place.
 -}
-otherDecoder : Decoder (Maybe Entry)
+otherDecoder : Decoder (Maybe Refusal)
 otherDecoder =
     Decode.map4
         (\card action reason seq ->
@@ -618,7 +618,7 @@ decoder =
         optional read =
             Decode.oneOf [ read, Decode.succeed [] ]
 
-        byId : String -> Decoder value -> (Change.RefusedOn -> String -> value -> Entry) -> Decoder (List Entry)
+        byId : String -> Decoder value -> (Change.RefusedOn -> String -> value -> Refusal) -> Decoder (List Refusal)
         byId field value entry =
             Decode.field field (Decode.dict value)
                 |> Decode.map
@@ -627,15 +627,15 @@ decoder =
                             |> List.filterMap (\( id, read ) -> Maybe.map (\at -> entry (at id) id read) (Dict.get field savedPlaces))
                     )
 
-        bare : Change.RefusedOn -> String -> Entry
+        bare : Change.RefusedOn -> String -> Refusal
         bare place reason =
             { place = place, why = reason, seq = 0, card = "", action = Nothing }
 
-        reasons : String -> Decoder (List Entry)
+        reasons : String -> Decoder (List Refusal)
         reasons field =
             byId field Decode.string (\place _ reason -> bare place reason)
 
-        alone : String -> Decoder (List Entry)
+        alone : String -> Decoder (List Refusal)
         alone field =
             Decode.field field Decode.string
                 |> Decode.map
@@ -645,7 +645,7 @@ decoder =
                             |> Maybe.withDefault []
                     )
 
-        removes : Decoder (List Entry)
+        removes : Decoder (List Refusal)
         removes =
             byId "removeRefusals"
                 refusedRemoveDecoder
@@ -653,7 +653,7 @@ decoder =
                     { place = place, why = r.why, seq = r.seq, card = "", action = Just (Remove { session = session, name = r.name, project = r.project, cards = [], onWork = r.onWork }) }
                 )
 
-        renames : Decoder (List Entry)
+        renames : Decoder (List Refusal)
         renames =
             byId "renameRefusals"
                 refusedRenameDecoder
@@ -661,12 +661,12 @@ decoder =
                     { place = place, why = r.why, seq = 0, card = "", action = Just (Rename { session = r.session, name = r.typed, old = r.old, project = r.project }) }
                 )
 
-        others : Decoder (List Entry)
+        others : Decoder (List Refusal)
         others =
             Decode.field "otherRefusals" (Decode.dict otherDecoder)
                 |> Decode.map (Dict.values >> List.filterMap identity)
 
-        entries : Decoder (List Entry)
+        entries : Decoder (List Refusal)
         entries =
             [ optional (reasons "sendRefusals")
             , optional (reasons "closeRefusals")

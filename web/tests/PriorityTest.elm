@@ -4,9 +4,7 @@ module PriorityTest exposing (suite)
 drives it, by keys and presses, so no message it sends is named here.
 -}
 
-import Api
-import BacklogTab
-import Board
+import BacklogSection
 import Dict
 import Expect
 import Fixtures exposing (emptyBoard)
@@ -16,11 +14,13 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Modals
 import Page
 import PageKeys
-import Panels
 import Reporter
+import Requests
 import Set
+import Snapshot
 import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -154,7 +154,7 @@ choices =
                 let
                     around : List Page.Msg
                     around =
-                        [ Page.KeyListMsg KeyList.KeyListToggled, Page.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha"), Page.ReporterMsg Reporter.ReportOpened ]
+                        [ Page.KeyListMsg KeyList.KeyListToggled, Page.ModalsMsg (Modals.BeadOpened "al-2" "/w/alpha"), Page.ReporterMsg Reporter.ReportOpened ]
 
                     opened : Page.Model
                     opened =
@@ -176,7 +176,7 @@ choices =
                 let
                     before : Page.Model
                     before =
-                        three |> focus "al-2" |> apply [ Page.PanelsMsg (Panels.BeadOpened "al-2" "/w/alpha") ]
+                        three |> focus "al-2" |> apply [ Page.ModalsMsg (Modals.BeadOpened "al-2" "/w/alpha") ]
                 in
                 before
                     |> key "p"
@@ -355,19 +355,19 @@ startForm =
                             ( heard (plain attempt.key) inForm, heard (attempt.typedIn attempt.key) inForm )
                                 |> Expect.equal ( attempt.onBody, attempt.inTheForm )
                 )
-                [ { name = "j on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Page.BacklogTabMsg (BacklogTab.BeadMoved (inAlpha "al-3")) ], inTheForm = [] }
-                , { name = "k on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "k", onBody = [ Page.BacklogTabMsg (BacklogTab.BeadMoved (inAlpha "al-1")) ], inTheForm = [] }
-                , { name = "p on a waiting form does not open the choices", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "p", onBody = [ Page.BacklogTabMsg (BacklogTab.ChoicesOpened (inAlpha "al-2")) ], inTheForm = [] }
-                , { name = "a digit on a waiting form with choices open sets no priority", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "1", onBody = [ Page.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
-                , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
-                , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Page.EscapePressed ] }
-                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Page.KeyListMsg KeyList.KeyListToggled ] }
-                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Page.ReporterMsg Reporter.ReportOpened ] }
-                , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Page.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
-                , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
-                , { name = "Esc in the prompt with choices open is Esc", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "Escape", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Page.EscapePressed ] }
-                , { name = "? in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "?", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
-                , { name = "~ in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "~", onBody = [ Page.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
+                [ { name = "j on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Page.BacklogSectionMsg (BacklogSection.BeadMoved (inAlpha "al-3")) ], inTheForm = [] }
+                , { name = "k on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "k", onBody = [ Page.BacklogSectionMsg (BacklogSection.BeadMoved (inAlpha "al-1")) ], inTheForm = [] }
+                , { name = "p on a waiting form does not open the choices", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "p", onBody = [ Page.BacklogSectionMsg (BacklogSection.ChoicesOpened (inAlpha "al-2")) ], inTheForm = [] }
+                , { name = "a digit on a waiting form with choices open sets no priority", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "1", onBody = [ Page.BacklogSectionMsg (BacklogSection.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
+                , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [] }
+                , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [ Page.EscapePressed ] }
+                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [ Page.KeyListMsg KeyList.KeyListToggled ] }
+                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [ Page.ReporterMsg Reporter.ReportOpened ] }
+                , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Page.BacklogSectionMsg (BacklogSection.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
+                , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [] }
+                , { name = "Esc in the prompt with choices open is Esc", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "Escape", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [ Page.EscapePressed ] }
+                , { name = "? in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "?", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [] }
+                , { name = "~ in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "~", onBody = [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ], inTheForm = [] }
                 ]
             )
         , describe "with a bead's choices open and the focus in the start form, Esc closes the choices first and hides the form on the next press"
@@ -499,7 +499,7 @@ confirming =
                     confirmed =
                         second |> press (choice "3") |> apply [ landed one 5 ]
 
-                    next : List Api.Request
+                    next : List Requests.Request
                     next =
                         changesSent (second |> press (choice "3")) (landed one 5)
                 in
@@ -564,7 +564,7 @@ refusing =
                     refused =
                         replied one (status 400 "database is locked")
 
-                    next : List Api.Request
+                    next : List Requests.Request
                     next =
                         changesSent third refused
 
@@ -600,7 +600,7 @@ retrying =
                     again =
                         once |> apply [ Page.RetryTicked, TestPage.replyFailed one ]
 
-                    resent : Api.Request
+                    resent : Requests.Request
                     resent =
                         priorityRequest "al-3" 0 one
                 in
@@ -919,11 +919,11 @@ three =
 threaded : Page.Model
 threaded =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
 
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             { emptyBoard | sessions = [ Fixtures.session [ { card | id = "c1" }, { card | id = "c2" } ] ] }
     in
@@ -1050,9 +1050,9 @@ read seq projects =
                 , ( "beads", Encode.list encodeBead beads )
                 ]
     in
-    Page.BacklogTabMsg
-        (BacklogTab.BacklogLoaded
-            (Api.backlogResult
+    Page.BacklogSectionMsg
+        (BacklogSection.BacklogLoaded
+            (Requests.backlogResult
                 (Http.GoodStatus_ (metadata 200 seq) (Encode.encode 0 (Encode.object [ ( "projects", Encode.list encodeProject projects ) ])))
             )
         )
@@ -1065,12 +1065,12 @@ metadata code seq =
 
 landed : String -> Int -> Page.Msg
 landed change seq =
-    TestPage.changeReplied change (Api.changeResult (Http.GoodStatus_ (metadata 200 seq) "{}"))
+    TestPage.changeReplied change (Requests.changeResult (Http.GoodStatus_ (metadata 200 seq) "{}"))
 
 
 replied : String -> Http.Response String -> Page.Msg
 replied change response =
-    TestPage.changeReplied change (Api.changeResult response)
+    TestPage.changeReplied change (Requests.changeResult response)
 
 
 status : Int -> String -> Http.Response String
@@ -1078,7 +1078,7 @@ status code why =
     Http.BadStatus_ (metadata code 0) (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))
 
 
-priorityRequest : String -> Int -> String -> Api.Request
+priorityRequest : String -> Int -> String -> Requests.Request
 priorityRequest beadId priority change =
     { method = "POST"
     , url = "/api/beads/" ++ beadId ++ "/priority?project=%2Fw%2Falpha"
@@ -1090,7 +1090,7 @@ priorityRequest beadId priority change =
 
 {-| One request, setting this priority of alpha's bead under a change id.
 -}
-expectPriority : String -> Int -> List Api.Request -> Expect.Expectation
+expectPriority : String -> Int -> List Requests.Request -> Expect.Expectation
 expectPriority beadId priority sent =
     case sent of
         [ request ] ->
@@ -1100,14 +1100,14 @@ expectPriority beadId priority sent =
             sent |> List.map .url |> Expect.equal [ "one priority request for " ++ beadId ]
 
 
-changeId : Api.Request -> String
+changeId : Requests.Request -> String
 changeId request =
     Dict.get "Docket-Change" (Dict.fromList request.headers) |> Maybe.withDefault ""
 
 
 {-| The changes a message sends, leaving out any read it sets off.
 -}
-changesSent : Page.Model -> Page.Msg -> List Api.Request
+changesSent : Page.Model -> Page.Msg -> List Requests.Request
 changesSent model msg =
     Main.requestsFor model msg |> List.filter (\request -> changeId request /= "")
 
@@ -1202,14 +1202,14 @@ keys pressedKeys model =
     List.foldl key model pressedKeys
 
 
-sentBy : String -> Page.Model -> List Api.Request
+sentBy : String -> Page.Model -> List Requests.Request
 sentBy pressedKey =
     sentThrough [ plain pressedKey ]
 
 
 {-| The changes these keydowns send, one after the other.
 -}
-sentThrough : List Encode.Value -> Page.Model -> List Api.Request
+sentThrough : List Encode.Value -> Page.Model -> List Requests.Request
 sentThrough events model =
     List.foldl
         (\event ( page_, sent ) ->
@@ -1241,7 +1241,7 @@ press target model =
     apply (pressed target model |> Maybe.map List.singleton |> Maybe.withDefault []) model
 
 
-requestsOfPress : (Query.Single Page.Msg -> Query.Single Page.Msg) -> Page.Model -> List Api.Request
+requestsOfPress : (Query.Single Page.Msg -> Query.Single Page.Msg) -> Page.Model -> List Requests.Request
 requestsOfPress target model =
     pressed target model
         |> Maybe.map (changesSent model)

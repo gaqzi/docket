@@ -4,7 +4,7 @@ module StartSelectionTest exposing (suite)
 -}
 
 import Backlog
-import BacklogTab
+import BacklogSection
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog)
 import Html.Attributes
@@ -57,7 +57,7 @@ selecting =
                     |> viewing
                     |> Query.find [ id "start-selected" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Page.BacklogTabMsg BacklogTab.SelectionStartPressed)
+                    |> Event.expect (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed)
         , describe "a checkbox ticks its own bead"
             (List.map
                 (\( name, beadId ) ->
@@ -102,7 +102,7 @@ selecting =
                         \_ ->
                             apply
                                 [ Page.TabOpened "backlog"
-                                , Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
+                                , Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok { emptyBacklog | workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
                                 ]
                                 start
                                 |> Expect.all
@@ -149,7 +149,7 @@ selecting =
                     |> Expect.all
                         [ buttonReads "Start work on selected (2)" False
                         , apply [ bothProjects ] >> box "alpha" "al-1" >> boxIs True False
-                        , apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
+                        , apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
                             >> posted "page-1" "alpha" promptWithBoth
                         ]
         ]
@@ -160,7 +160,7 @@ selectionForm =
     describe "the form opened from a selection"
         [ test "names the project with no picker, offers the modes and an empty prompt, and focuses on the mode" <|
             \_ ->
-                apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
+                apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] ticked
                     |> form
                     |> Expect.all
                         [ choices "start-project" >> Query.count (Expect.equal 0)
@@ -196,7 +196,7 @@ selectionForm =
                     , tickAlpha "al-e"
                     , tickAlpha "al-9"
                     , tickAlpha "al-3"
-                    , Page.BacklogTabMsg BacklogTab.SelectionStartPressed
+                    , Page.BacklogSectionMsg BacklogSection.SelectionStartPressed
                     , Page.StartFormMsg (StartForm.StartModePicked "auto")
                     , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
                     ]
@@ -217,7 +217,7 @@ selectionForm =
                     , tickAlpha "al-e.2"
                     , tickAlpha "al-e.1.1"
                     , tickAlpha "al-e.1"
-                    , Page.BacklogTabMsg BacklogTab.SelectionStartPressed
+                    , Page.BacklogSectionMsg BacklogSection.SelectionStartPressed
                     , Page.StartFormMsg (StartForm.StartModePicked "auto")
                     , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
                     ]
@@ -248,7 +248,7 @@ selectionForm =
                 )
                 [ ( "once something is typed", Page.StartFormMsg (StartForm.StartPromptTyped "x") )
                 , ( "on Start a session", Page.StartFormMsg StartForm.StartOpened )
-                , ( "on Start work on selected", Page.BacklogTabMsg BacklogTab.SelectionStartPressed )
+                , ( "on Start work on selected", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed )
                 ]
             )
         , describe "follows the ticks while docket has not refused it"
@@ -290,7 +290,7 @@ selectionForm =
             )
         , test "keeps the text and mode of a plain draft" <|
             \_ ->
-                apply [ Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt), Page.StartFormMsg StartForm.StartClosed, Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
+                apply [ Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt), Page.StartFormMsg StartForm.StartClosed, Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] ticked
                     |> Expect.all
                         [ selectionHolding "alpha" prompt
                         , form >> Query.find [ valued "auto" ] >> Query.has [ checked True ]
@@ -353,7 +353,7 @@ idShapes =
                             model
                                 |> Expect.all
                                     [ buttonReads "Start work on selected (1)" False
-                                    , apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
+                                    , apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
                                         >> posted page "alpha" (prompt ++ "\n\nBeads: al-1")
                                     ]
                 )

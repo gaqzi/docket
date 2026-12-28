@@ -1,15 +1,15 @@
 module IdleLineTest exposing (suite)
 
 import BeadTitles
-import Board
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleAt, idleBoard, idleFlagged, idleInTwo, idleRunning, idleStart, idleWith, idleWorkLine, nothingAbout, statusReads, unitEnterEvent, workTabReads)
+import Modals
 import Page
 import PageView
-import Panels
 import RichText
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -106,7 +106,7 @@ idleLine =
         , test "a press or a hover on a bead, or a press on a file, in the response is for the session and its project" <|
             \_ ->
                 let
-                    linked : Board.Session
+                    linked : Snapshot.Session
                     linked =
                         { idleFlagged | lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Fixed dk-9 in /w/shop/web/cart.go:12" ] ] }
 
@@ -119,7 +119,7 @@ idleLine =
                         [ response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Page.PanelsMsg (Panels.BeadOpened "dk-9" "/w/shop"))
+                            >> Event.expect (Page.ModalsMsg (Modals.BeadOpened "dk-9" "/w/shop"))
                         , response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
@@ -127,7 +127,7 @@ idleLine =
                         , response
                             >> Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Page.PanelsMsg (Panels.FileOpened "s1" "/w/shop/web/cart.go" (Just 12)))
+                            >> Event.expect (Page.ModalsMsg (Modals.FileOpened "s1" "/w/shop/web/cart.go" (Just 12)))
                         ]
         , test "the browser's title does not count an idle session" <|
             \_ ->

@@ -1,17 +1,17 @@
-module OpenTab exposing (openTab, openWorkAt)
+module OpenSection exposing (openTab, openWorkAt)
 
 {-| What opening a tab does to the other parts of the page.
 -}
 
-import BacklogTab
+import BacklogSection
 import BeadTitles
-import DrawnBoard exposing (workLineId)
 import Effect exposing (Effect(..), moveTo)
 import Page exposing (Model, Msg(..))
 import Ports
 import Scroll exposing (Motion(..))
+import ShownSnapshot exposing (workLineId)
 import Threads
-import WorkTab
+import WorkSection
 
 
 {-| Shows a tab's screen, which ends any typing; opening the screen already
@@ -28,12 +28,12 @@ openTab { screen, fromTop } model =
                 model
 
             else
-                { model | screen = screen, threads = Threads.leaveTyping model.threads, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogTab = BacklogTab.closeChoices model.backlogTab }
+                { model | screen = screen, threads = Threads.leaveTyping model.threads, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogSection = BacklogSection.closeChoices model.backlogSection }
     in
     ( shown
     , Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop })
         :: (if screen == "backlog" then
-                [ Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
+                [ Effect.map BacklogSectionMsg (BacklogSection.read model.page) ]
 
             else
                 []
@@ -47,5 +47,5 @@ openWorkAt : String -> String -> Model -> ( Model, List (Effect Msg) )
 openWorkAt project session model =
     -- From the top: a line that has gone by the time of the press then
     -- leaves Work at its top, not where it was left.
-    openTab { screen = "work", fromTop = True } { model | workTab = WorkTab.unfold project model.workTab }
+    openTab { screen = "work", fromTop = True } { model | workSection = WorkSection.unfold project model.workSection }
         |> Tuple.mapSecond (\effects -> effects ++ moveTo (Scroll.Element (workLineId project session)) Jump)

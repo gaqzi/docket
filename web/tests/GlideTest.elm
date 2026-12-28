@@ -1,13 +1,13 @@
 module GlideTest exposing (suite)
 
-import Board exposing (Status(..))
 import Expect
 import Fixtures
 import Json.Decode as Decode
 import Main
+import Modals
 import Page
-import Panels
 import Scroll exposing (Motion(..))
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import TestPage exposing (apply)
 import Threads
@@ -135,7 +135,7 @@ suite =
                   }
                 , { name = "a file opened at a line scrolls to no card"
                   , before = focusedOnC1
-                  , msg = Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" (Just 3))
+                  , msg = Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" (Just 3))
                   , want = Nothing
                   }
                 , { name = "a restored report that holds a detail open scrolls to no card"
@@ -243,37 +243,37 @@ scrollRow { name, before, msg, want } =
                 |> Expect.equal want
 
 
-boardOf : Int -> List Board.Card -> Board.Board
+boardOf : Int -> List Snapshot.Card -> Snapshot.Snapshot
 boardOf seq cards =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             Fixtures.board
     in
     { base | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
-card : String -> Board.Card
+card : String -> Snapshot.Card
 card id =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = id }
 
 
-answered : String -> Board.Card
+answered : String -> Snapshot.Card
 answered id =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             card id
     in
     { base | status = Answered, answer = "8080" }
 
 
-shown : List Board.Card -> Page.Model
+shown : List Snapshot.Card -> Page.Model
 shown cards =
     apply [ TestPage.boardLoaded (boardOf 1 cards), Page.ThreadsMsg (Threads.CardFocused "c1") ] TestPage.fresh
 
@@ -291,7 +291,7 @@ typedOnC1 text =
 detailOnC1 : Page.Model
 detailOnC1 =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.cardWithDetail
     in
@@ -310,7 +310,7 @@ answeredC1 =
     apply [ Page.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ] focusedOnC1
 
 
-boardAfterAnswer : Board.Board
+boardAfterAnswer : Snapshot.Snapshot
 boardAfterAnswer =
     boardOf 2 [ answered "c1", card "c2", card "c3" ]
 
@@ -318,21 +318,21 @@ boardAfterAnswer =
 {-| s1's stack of c1, answered or sent, and in the first one the open c3,
 above s2's open c2 and c4.
 -}
-twoStacks : Int -> List Board.Card -> Board.Board
+twoStacks : Int -> List Snapshot.Card -> Snapshot.Snapshot
 twoStacks seq first =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             Fixtures.board
 
-        second : Board.Session
+        second : Snapshot.Session
         second =
             Fixtures.session [ card "c2", card "c4" ]
     in
     { base | seq = seq, sessions = [ Fixtures.session first, { second | session = "s2" } ] }
 
 
-onStacks : List Board.Card -> String -> Page.Model
+onStacks : List Snapshot.Card -> String -> Page.Model
 onStacks first focus =
     apply [ TestPage.boardLoaded (twoStacks 1 first), Page.ThreadsMsg (Threads.CardFocused focus) ] TestPage.fresh
 
@@ -354,15 +354,15 @@ onOpenCardOfStackToSend =
 
 {-| A board that does not show the send of s1 yet.
 -}
-boardBeforeSend : Board.Board
+boardBeforeSend : Snapshot.Snapshot
 boardBeforeSend =
     twoStacks 2 [ answered "c1" ]
 
 
-boardAfterSend : Board.Board
+boardAfterSend : Snapshot.Snapshot
 boardAfterSend =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             answered "c1"
     in

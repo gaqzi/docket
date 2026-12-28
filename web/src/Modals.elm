@@ -1,8 +1,8 @@
-module Panels exposing
+module Modals exposing
     ( BeadContent(..)
-    , BeadPanel
+    , BeadModal
     , Context
-    , FilePanel
+    , FileModal
     , Msg(..)
     , State
     , beadPanel
@@ -26,7 +26,6 @@ the same place, one at a time: what they hold, what their messages do to that,
 how they are saved and how they are drawn.
 -}
 
-import Api
 import Bead exposing (Bead)
 import Effect exposing (Effect(..))
 import FileContent exposing (FileContent(..))
@@ -37,14 +36,15 @@ import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import ReportStep
+import Requests
 import RichText
 import RichView exposing (beadTag, viewPieces)
 import Scroll exposing (scrollIntoViewIn)
 
 
 type alias State =
-    { bead : Maybe BeadPanel
-    , file : Maybe FilePanel
+    { bead : Maybe BeadModal
+    , file : Maybe FileModal
     }
 
 
@@ -72,7 +72,7 @@ type alias Context =
 
 {-| The open bead panel: the id asked for and what is known of it.
 -}
-type alias BeadPanel =
+type alias BeadModal =
     { id : String
     , content : BeadContent
     }
@@ -88,7 +88,7 @@ type BeadContent
 
 {-| The open file panel: the session and path asked for and what is known of it.
 -}
-type alias FilePanel =
+type alias FileModal =
     { session : String
     , path : String
     , content : FileContent
@@ -101,7 +101,7 @@ update context msg state =
     case msg of
         BeadOpened id project ->
             ( { state | bead = Just { id = id, content = BeadLoading }, file = Nothing }
-            , [ Ask (Api.beadRequest context.page id project) (Api.beadResult >> BeadLoaded id) ]
+            , [ Ask (Requests.beadRequest context.page id project) (Requests.beadResult >> BeadLoaded id) ]
             )
 
         BeadLoaded id result ->
@@ -112,7 +112,7 @@ update context msg state =
 
         FileOpened session path line ->
             ( { state | file = Just { session = session, path = path, content = FileLoading, line = line }, bead = Nothing }
-            , [ Ask (Api.fileRequest context.page session path) (Api.fileResult >> FileLoaded session path) ]
+            , [ Ask (Requests.fileRequest context.page session path) (Requests.fileResult >> FileLoaded session path) ]
             )
 
         FileLoaded session path result ->
@@ -169,7 +169,7 @@ outsideClicksHeard lostThreadOpen state =
 {-| What the panel holds once a bead or an error arrives; a bead that is not
 the one the panel waits for, and an error of another id, are left out.
 -}
-withBeadResult : String -> Result String Bead -> BeadPanel -> BeadPanel
+withBeadResult : String -> Result String Bead -> BeadModal -> BeadModal
 withBeadResult id result panel =
     if id /= panel.id then
         panel
@@ -190,7 +190,7 @@ withBeadResult id result panel =
 {-| What the panel holds once a file or an error arrives; an answer for another
 session or path than the one the panel waits for is left out.
 -}
-withFileResult : String -> String -> Result String FileContent -> FilePanel -> FilePanel
+withFileResult : String -> String -> Result String FileContent -> FileModal -> FileModal
 withFileResult session path result panel =
     if session /= panel.session || path /= panel.path then
         panel
@@ -207,7 +207,7 @@ withFileResult session path result panel =
 {-| Brings the asked line of an arrived file into view in the panel; nothing for
 an error, an answer for another file, or a file asked with no line.
 -}
-scrollToFileLine : String -> String -> Result String FileContent -> Maybe FilePanel -> List (Effect Msg)
+scrollToFileLine : String -> String -> Result String FileContent -> Maybe FileModal -> List (Effect Msg)
 scrollToFileLine session path result panel =
     case fileLineScroll session path result panel of
         Just ( containerId, id ) ->
@@ -221,7 +221,7 @@ scrollToFileLine session path result panel =
 an error, an image, an answer for another session or path, a file asked with no
 line, or a line the file does not have.
 -}
-fileLineScroll : String -> String -> Result String FileContent -> Maybe FilePanel -> Maybe ( String, String )
+fileLineScroll : String -> String -> Result String FileContent -> Maybe FileModal -> Maybe ( String, String )
 fileLineScroll session path result panel =
     case ( Result.toMaybe result |> Maybe.andThen textOfFile, panel ) of
         ( Just body, Just open ) ->
@@ -272,7 +272,7 @@ decoder =
         (Decode.oneOf [ Decode.field "file" (Decode.nullable filePanelDecoder), Decode.succeed Nothing ])
 
 
-encodeBeadPanel : BeadPanel -> Encode.Value
+encodeBeadPanel : BeadModal -> Encode.Value
 encodeBeadPanel panel =
     Encode.object
         (( "id", Encode.string panel.id )
@@ -289,9 +289,9 @@ encodeBeadPanel panel =
         )
 
 
-beadPanelDecoder : Decoder BeadPanel
+beadPanelDecoder : Decoder BeadModal
 beadPanelDecoder =
-    Decode.map2 BeadPanel
+    Decode.map2 BeadModal
         (Decode.field "id" Decode.string)
         (Decode.field "state" Decode.string
             |> Decode.andThen
@@ -312,7 +312,7 @@ beadPanelDecoder =
         )
 
 
-encodeFilePanel : FilePanel -> Encode.Value
+encodeFilePanel : FileModal -> Encode.Value
 encodeFilePanel panel =
     Encode.object
         (( "session", Encode.string panel.session )
@@ -322,16 +322,16 @@ encodeFilePanel panel =
         )
 
 
-filePanelDecoder : Decoder FilePanel
+filePanelDecoder : Decoder FileModal
 filePanelDecoder =
-    Decode.map4 FilePanel
+    Decode.map4 FileModal
         (Decode.field "session" Decode.string)
         (Decode.field "path" Decode.string)
         FileContent.fileContentDecoder
         (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
 
 
-viewBeadPanel : (Msg -> msg) -> Maybe BeadPanel -> Html msg
+viewBeadPanel : (Msg -> msg) -> Maybe BeadModal -> Html msg
 viewBeadPanel toMsg panel =
     case panel of
         Just open ->
@@ -418,7 +418,7 @@ viewBeadField part label value_ =
         value_
 
 
-viewFilePanel : (Msg -> msg) -> Maybe FilePanel -> Html msg
+viewFilePanel : (Msg -> msg) -> Maybe FileModal -> Html msg
 viewFilePanel toMsg panel =
     case panel of
         Just open ->

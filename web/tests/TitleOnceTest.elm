@@ -5,10 +5,8 @@ where the same id with the same words stands above, the page leaves the bracket
 out.
 -}
 
-import Api
 import Bead exposing (Bead)
 import BeadTitles
-import Board exposing (Status(..))
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html.Attributes
@@ -16,7 +14,9 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import Requests
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -458,14 +458,14 @@ standsAbove =
         )
 
 
-underBriefing : Board.Card
+underBriefing : Snapshot.Card
 underBriefing =
     card "c1" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> follows "c0" "Which?" ""
 
 
 partReads :
     { name : String
-    , cards : List Board.Card
+    , cards : List Snapshot.Card
     , open : List Page.Msg
     , find : Page.Model -> Query.Single Page.Msg
     , want : String
@@ -902,7 +902,7 @@ sameLookingOptions =
 
 placesRead :
     { name : String
-    , cards : List Board.Card
+    , cards : List Snapshot.Card
     , open : List Page.Msg
     , want : List ( Page.Model -> Query.Single Page.Msg, String )
     }
@@ -975,7 +975,7 @@ diffLink =
     Link Web "https://example.test/evidence" [ Text "see the diff" ]
 
 
-explainedUnderDiff : RichText.Doc -> Board.Card
+explainedUnderDiff : RichText.Doc -> Snapshot.Card
 explainedUnderDiff why =
     card "c1" |> asks "Land dk-1 (see the diff)?" |> suggests "Go" |> explains why
 
@@ -1174,7 +1174,7 @@ sentWhole =
                     |> Expect.all
                         [ option "c1" 0 >> reads "dk-1 (suggested)"
                         , option "c1" 0 >> Event.simulate Event.click >> Event.expect pick
-                        , \m -> Main.requestsFor m pick |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "dk-1 (Fix the fonts)" ]
+                        , \m -> Main.requestsFor m pick |> Expect.equal [ Requests.answerRequest "page-1" "page-1:1" "c1" "dk-1 (Fix the fonts)" ]
 
                         -- The focus stays on the card, so the option now starts
                         -- with its key, a.
@@ -1329,10 +1329,10 @@ pageSavedBefore =
 -- The page
 
 
-cardsPage : List Board.Card -> Page.Model
+cardsPage : List Snapshot.Card -> Page.Model
 cardsPage cards =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             Fixtures.board
     in
@@ -1361,7 +1361,7 @@ bead beadId title =
 
 {-| The steps that open the earlier card of c1's quote.
 -}
-earlierOpened : Board.Card -> List Page.Msg
+earlierOpened : Snapshot.Card -> List Page.Msg
 earlierOpened shown =
     [ Page.ThreadsMsg (Threads.EarlierPressed "c1" "c0"), Page.ThreadsMsg (Threads.EarlierLoaded "c1" (Ok shown)) ]
 
@@ -1385,10 +1385,10 @@ mouseenter =
 -- Cards
 
 
-card : String -> Board.Card
+card : String -> Snapshot.Card
 card cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
@@ -1405,72 +1405,72 @@ card cardId =
     }
 
 
-earlier : Board.Card
+earlier : Snapshot.Card
 earlier =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             card "c0"
     in
     { base | status = Sent }
 
 
-from : String -> Board.Card -> Board.Card
+from : String -> Snapshot.Card -> Snapshot.Card
 from source shown =
     { shown | source = source }
 
 
-briefed : RichText.Doc -> Board.Card -> Board.Card
+briefed : RichText.Doc -> Snapshot.Card -> Snapshot.Card
 briefed doc shown =
     { shown | briefingDoc = doc }
 
 
-asks : String -> Board.Card -> Board.Card
+asks : String -> Snapshot.Card -> Snapshot.Card
 asks asked shown =
     { shown | question = asked }
 
 
-follows : String -> String -> String -> Board.Card -> Board.Card
+follows : String -> String -> String -> Snapshot.Card -> Snapshot.Card
 follows earlierId asked answer shown =
     { shown | follows = Just { card = earlierId, question = asked, answer = answer } }
 
 
-suggests : String -> Board.Card -> Board.Card
+suggests : String -> Snapshot.Card -> Snapshot.Card
 suggests recommendation shown =
     { shown | recommendation = recommendation }
 
 
-explains : RichText.Doc -> Board.Card -> Board.Card
+explains : RichText.Doc -> Snapshot.Card -> Snapshot.Card
 explains doc shown =
     { shown | whyDoc = doc }
 
 
-offers : List String -> Board.Card -> Board.Card
+offers : List String -> Snapshot.Card -> Snapshot.Card
 offers options shown =
     { shown | options = options }
 
 
-detailed : List Board.Detail -> Board.Card -> Board.Card
+detailed : List Snapshot.Detail -> Snapshot.Card -> Snapshot.Card
 detailed details shown =
     { shown | details = details }
 
 
-answered : String -> Board.Card -> Board.Card
+answered : String -> Snapshot.Card -> Snapshot.Card
 answered answer shown =
     { shown | status = Answered, answer = answer }
 
 
-parked : Board.Card -> Board.Card
+parked : Snapshot.Card -> Snapshot.Card
 parked shown =
     { shown | status = Later }
 
 
-detail : String -> RichText.Doc -> Board.Detail
+detail : String -> RichText.Doc -> Snapshot.Detail
 detail title body =
     { emptyDetail | title = title, body = "", bodyDoc = body }
 
 
-optionDetail : String -> String -> RichText.Doc -> Board.Detail
+optionDetail : String -> String -> RichText.Doc -> Snapshot.Detail
 optionDetail optionName title body =
     { emptyDetail | title = title, body = "", bodyDoc = body, option = Just optionName }
 

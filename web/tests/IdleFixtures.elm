@@ -1,13 +1,13 @@
 module IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleAt, idleBoard, idleFlagged, idleInTwo, idleRunning, idleStart, idleWith, idleWorkLine, nothingAbout, statusReads, unitEnterEvent, workTabReads)
 
-import Board
-import BoardReads
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Encode as Encode
 import Page
 import RichText
+import Snapshot
+import SnapshotReads
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
 import TestPage exposing (apply, viewing)
@@ -36,20 +36,20 @@ idleAt hour minute =
     Time.millisToPosix (1798156800000 + (hour * 60 + minute) * 60000)
 
 
-idleRunning : Board.Running
+idleRunning : Snapshot.Running
 idleRunning =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in
     { base | name = "Fix fonts", project = "shop", takesMessages = True }
 
 
-idleFlagged : Board.Session
+idleFlagged : Snapshot.Session
 idleFlagged =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session []
     in
@@ -62,14 +62,14 @@ idleFlagged =
     }
 
 
-idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Page.Msg
+idleBoard : Int -> List Snapshot.Running -> List Snapshot.Session -> List Snapshot.Unit -> Page.Msg
 idleBoard seq running sessions units =
     TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
-idleWith : List Board.Running -> List Board.Session -> Page.Model
+idleWith : List Snapshot.Running -> List Snapshot.Session -> Page.Model
 idleWith running sessions =
-    apply [ idleBoard 1 running sessions [], Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ] onWork
+    apply [ idleBoard 1 running sessions [], Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000)) ] onWork
 
 
 idleStart : Page.Model

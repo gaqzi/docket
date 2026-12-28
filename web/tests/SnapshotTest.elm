@@ -1,11 +1,11 @@
-module BoardTest exposing (suite)
+module SnapshotTest exposing (suite)
 
-import Board exposing (Status(..))
 import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail, emptyRunning, emptySession, emptyUnit)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import RichText
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Time
 
@@ -16,12 +16,12 @@ suite =
         [ describe "the card an undo would take back"
             [ test "is the reply's undo" <|
                 \_ ->
-                    Decode.decodeString Board.decoder """{"seq":2,"sessions":[],"undo":"c3"}"""
+                    Decode.decodeString Snapshot.decoder """{"seq":2,"sessions":[],"undo":"c3"}"""
                         |> Result.map .undo
                         |> Expect.equal (Ok (Just "c3"))
             , test "is none when the reply leaves it out" <|
                 \_ ->
-                    Decode.decodeString Board.decoder """{"seq":2,"sessions":[]}"""
+                    Decode.decodeString Snapshot.decoder """{"seq":2,"sessions":[]}"""
                         |> Result.map .undo
                         |> Expect.equal (Ok Nothing)
             , describe "is kept by encode, and left out when none"
@@ -29,7 +29,7 @@ suite =
                     (\( name, undo, want ) ->
                         test name <|
                             \_ ->
-                                Board.encode { emptyBoard | seq = 2, undo = undo }
+                                Snapshot.encode { emptyBoard | seq = 2, undo = undo }
                                     |> Decode.decodeValue (Decode.maybe (Decode.field "undo" Decode.string))
                                     |> Expect.equal (Ok want)
                     )
@@ -37,7 +37,7 @@ suite =
                 )
             , test "is the changes reply's after a merge, gone when it has none" <|
                 \_ ->
-                    Board.merge { emptyBoard | seq = 3, undo = Nothing }
+                    Snapshot.merge { emptyBoard | seq = 3, undo = Nothing }
                         { emptyBoard | seq = 2, undo = Just "c3" }
                         |> .undo
                         |> Expect.equal Nothing
@@ -59,7 +59,7 @@ idleSuite =
                 (\( title, ( running, sessions ), want ) ->
                     test title <|
                         \_ ->
-                            Board.idleSessions (idleBoard running [] sessions)
+                            Snapshot.idleSessions (idleBoard running [] sessions)
                                 |> Expect.equal want
                 )
                 [ ( "a flagged session with no running process is one", ( [], [ flagged "s1" ] ), [ flagged "s1" ] )
@@ -77,7 +77,7 @@ idleSuite =
                 (\( title, ( running, units, sessions ), want ) ->
                     test title <|
                         \_ ->
-                            Board.idleCount (idleBoard running units sessions)
+                            Snapshot.idleCount (idleBoard running units sessions)
                                 |> Expect.equal want
                 )
                 [ ( "none when no session is flagged", ( [], [], [ unflagged "s1" ] ), 0 )
@@ -99,65 +99,65 @@ idleSuite =
         ]
 
 
-idleBoard : List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
+idleBoard : List Snapshot.Running -> List Snapshot.Unit -> List Snapshot.Session -> Snapshot.Snapshot
 idleBoard running units sessions =
     { emptyBoard | seq = 2, units = units, running = running, sessions = sessions }
 
 
-unflagged : String -> Board.Session
+unflagged : String -> Snapshot.Session
 unflagged id =
     let
-        held : Board.Session
+        held : Snapshot.Session
         held =
             Fixtures.session []
     in
     { held | session = id, idleSince = Nothing }
 
 
-flagged : String -> Board.Session
+flagged : String -> Snapshot.Session
 flagged id =
     let
-        held : Board.Session
+        held : Snapshot.Session
         held =
             unflagged id
     in
     { held | idleSince = Just (Time.millisToPosix 1798281720000) }
 
 
-waitingInTerminal : String -> Board.Running
+waitingInTerminal : String -> Snapshot.Running
 waitingInTerminal id =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running id
     in
     { base | status = "waiting" }
 
 
-withoutDocket : String -> Board.Running
+withoutDocket : String -> Snapshot.Running
 withoutDocket id =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running id
     in
     { base | status = "idle", docket = "off" }
 
 
-goneOnAs : String -> String -> Board.Running
+goneOnAs : String -> String -> Snapshot.Running
 goneOnAs id former =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running id
     in
     { base | formerly = [ former ] }
 
 
-blocked : String -> String -> Board.Unit
+blocked : String -> String -> Snapshot.Unit
 blocked session id =
     let
-        u : Board.Unit
+        u : Snapshot.Unit
         u =
             Fixtures.unitIn "docket" session id
     in
@@ -169,7 +169,7 @@ runningSuite =
     describe "the running sessions"
         [ test "are read from the reply, waitingFor and formerly empty when absent" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"sessions":[],"running":[
+                Decode.decodeString Snapshot.decoder """{"seq":2,"sessions":[],"running":[
                     {"session":"s1","formerly":["s0"],"name":"Fix fonts","project":"shop","status":"waiting","waitingFor":"permission prompt","docket":"off"},
                     {"session":"s2","name":"","project":"docket","status":"","docket":"unknown"}
                 ]}"""
@@ -186,32 +186,32 @@ runningSuite =
                     test name <|
                         \_ ->
                             let
-                                board : Board.Board
+                                board : Snapshot.Snapshot
                                 board =
                                     runningBoard [ fontsSession, Fixtures.running "s2" ]
                             in
                             encode board
-                                |> Decode.decodeValue Board.decoder
+                                |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok board)
                 )
-                [ ( "Board.encode", Board.encode )
-                , ( "Board.encodeByRef", Board.encodeByRef )
+                [ ( "Board.encode", Snapshot.encode )
+                , ( "Board.encodeByRef", Snapshot.encodeByRef )
                 ]
             )
         , test "are the changes reply's after a merge" <|
             \_ ->
-                Board.merge (runningBoard [ Fixtures.running "s2" ]) (runningBoard [ fontsSession ])
+                Snapshot.merge (runningBoard [ Fixtures.running "s2" ]) (runningBoard [ fontsSession ])
                     |> .running
                     |> Expect.equal [ Fixtures.running "s2" ]
         ]
 
 
-fontsSession : Board.Running
+fontsSession : Snapshot.Running
 fontsSession =
     { emptyRunning | session = "s1", formerly = [ "s0" ], name = "Fix fonts", project = "shop", status = "waiting", waitingFor = "permission prompt", docket = "off" }
 
 
-runningBoard : List Board.Running -> Board.Board
+runningBoard : List Snapshot.Running -> Snapshot.Snapshot
 runningBoard running =
     { emptyBoard | seq = 2, running = running }
 
@@ -224,7 +224,7 @@ startedSuite =
                 (\( name, fields, want ) ->
                     test name <|
                         \_ ->
-                            Decode.decodeString Board.decoder ("""{"seq":2,"sessions":[{"session":"s2","project":"/work/docket","cards":[],"firstPrompt":"fix it\"""" ++ fields ++ "}]}")
+                            Decode.decodeString Snapshot.decoder ("""{"seq":2,"sessions":[{"session":"s2","project":"/work/docket","cards":[],"firstPrompt":"fix it\"""" ++ fields ++ "}]}")
                                 |> Result.map .sessions
                                 |> Expect.equal (Ok [ want ])
                 )
@@ -243,8 +243,8 @@ startedSuite =
                 (\( name, session ) ->
                     test name <|
                         \_ ->
-                            Board.encode (startedBoard [ session ])
-                                |> Decode.decodeValue Board.decoder
+                            Snapshot.encode (startedBoard [ session ])
+                                |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok (startedBoard [ session ]))
                 )
                 [ ( "that it is landing", landing )
@@ -261,7 +261,7 @@ startedSuite =
                 (\( name, held, changed ) ->
                     test name <|
                         \_ ->
-                            Board.merge (startedBoard [ changed ]) (startedBoard held)
+                            Snapshot.merge (startedBoard [ changed ]) (startedBoard held)
                                 |> .sessions
                                 |> Expect.equal [ changed ]
                 )
@@ -286,52 +286,52 @@ startedSuite =
         ]
 
 
-started : Board.Session
+started : Snapshot.Session
 started =
     { emptySession | session = "s2", project = "/work/docket", firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, ended = False, replacedBy = Nothing, idleSince = Nothing, scheduledFor = Nothing, messages = [] }
 
 
-landing : Board.Session
+landing : Snapshot.Session
 landing =
     { started | landing = True }
 
 
-noted : Board.Session
+noted : Snapshot.Session
 noted =
     { started | landNote = Just "waiting for hand-off" }
 
 
-closable : Board.Session
+closable : Snapshot.Session
 closable =
     { started | closable = True }
 
 
-ended : Board.Session
+ended : Snapshot.Session
 ended =
     { started | ended = True }
 
 
-replacedByTab : Board.Session
+replacedByTab : Snapshot.Session
 replacedByTab =
     { started | replacedBy = Just "tab-9" }
 
 
-replaced : Board.Session
+replaced : Snapshot.Session
 replaced =
     { started | replacedBy = Just "s3" }
 
 
-idle : Board.Session
+idle : Snapshot.Session
 idle =
     { started | idleSince = Just (Time.millisToPosix 1798195320000) }
 
 
-scheduled : Board.Session
+scheduled : Snapshot.Session
 scheduled =
     { started | scheduledFor = Just "al-e" }
 
 
-startedBoard : List Board.Session -> Board.Board
+startedBoard : List Snapshot.Session -> Snapshot.Snapshot
 startedBoard sessions =
     { emptyBoard | seq = 2, sessions = sessions }
 
@@ -350,7 +350,7 @@ decoderSuite =
                         ]}]}
                         """
 
-                    want : Board.Board
+                    want : Snapshot.Snapshot
                     want =
                         { emptyBoard
                             | seq = 3
@@ -379,7 +379,7 @@ decoderSuite =
                                 ]
                         }
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Expect.equal (Ok want)
         , test "decodes what a card follows, a blank id for a quote saved without one, and Nothing when the key is absent" <|
             \_ ->
@@ -394,16 +394,16 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .follows)
                     |> Expect.equal (Ok [ Just { card = "c1", question = "Which host?", answer = "localhost" }, Nothing, Just { card = "", question = "Which port?", answer = "" } ])
         , test "a quote that is present but unreadable fails the board and is never dropped" <|
             \_ ->
-                Decode.decodeString Board.decoder (cardBoard "\"briefing\":\"b\",\"why\":\"w\",\"follows\":{\"card\":\"c1\",\"answer\":\"localhost\"}," plainDetail)
+                Decode.decodeString Snapshot.decoder (cardBoard "\"briefing\":\"b\",\"why\":\"w\",\"follows\":{\"card\":\"c1\",\"answer\":\"localhost\"}," plainDetail)
                     |> Expect.err
         , test "a card saved before kinds existed has a blank one" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"b","recommendation":"x","why":"w","details":[],"status":"open","answer":""}]}]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"b","recommendation":"x","why":"w","details":[],"status":"open","answer":""}]}]}"""
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .kind)
                     |> Expect.equal (Ok [ "" ])
         , test "decodes a card that holds blocks and no briefing as its briefing" <|
@@ -417,7 +417,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .briefing)
                     |> Expect.equal (Ok [ "the server story" ])
         , test "decodes a card that holds both briefing and blocks as its briefing" <|
@@ -431,7 +431,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .briefing)
                     |> Expect.equal (Ok [ "new" ])
         , test "decodes a card's details as title and body" <|
@@ -445,7 +445,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
@@ -464,7 +464,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
@@ -483,7 +483,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.briefingDoc, c.whyDoc, List.map .bodyDoc c.details )))
                     |> Expect.equal
                         (Ok
@@ -504,7 +504,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.briefingDoc, c.whyDoc, List.map .bodyDoc c.details )))
                     |> Expect.equal
                         (Ok
@@ -525,7 +525,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .briefingDoc)
                     |> Expect.equal (Ok [ RichText.fromText "the server story" ])
         , test "a card with a tree for its why only gets the fallback for the rest" <|
@@ -539,7 +539,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.briefingDoc, c.whyDoc )))
                     |> Expect.equal (Ok [ ( RichText.fromText "b", [ RichText.Rule ] ) ])
         , describe "a tree that is present but unreadable fails the board and never falls back to the raw text"
@@ -553,18 +553,18 @@ decoderSuite =
         , unitDecodeSuite
         , test "decodes a board without units as no units" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":4,"sessions":[]}"""
                     |> Expect.equal (Ok { emptyBoard | seq = 4, units = [] })
         , test "decodes the notifications of a board that can turn them on" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":4,"sessions":[],"notifications":{"key":"public-key","devices":["https://push.example/1"]}}"""
+                Decode.decodeString Snapshot.decoder """{"seq":4,"sessions":[],"notifications":{"key":"public-key","devices":["https://push.example/1"]}}"""
                     |> Expect.equal (Ok { emptyBoard | notifications = Just { key = "public-key", devices = [ "https://push.example/1" ] }, seq = 4 })
         , describe "decodes whether docket says the scheduler is on"
             (List.map
                 (\( name, json, on ) ->
                     test name <|
                         \_ ->
-                            Decode.decodeString Board.decoder json
+                            Decode.decodeString Snapshot.decoder json
                                 |> Expect.equal (Ok { emptyBoard | schedulerOn = on, seq = 4 })
                 )
                 [ ( "on", """{"seq":4,"sessions":[],"scheduler":{"on":true}}""", True )
@@ -578,7 +578,7 @@ decoderSuite =
                     run epic flag =
                         "{\"epic\":\"" ++ epic ++ "\",\"title\":\"A title\",\"project\":\"/work/docket\",\"token\":\"t1\",\"startedAt\":\"2020-01-01T09:00:00Z\",\"standing\":\"working\"" ++ flag ++ "}"
                 in
-                Decode.decodeString Board.decoder
+                Decode.decodeString Snapshot.decoder
                     ("{\"seq\":4,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":["
                         ++ String.join ","
                             [ run "al-a" ""
@@ -600,7 +600,7 @@ decoderSuite =
                 (\( name, at ) ->
                     test name <|
                         \_ ->
-                            Decode.decodeString Board.decoder ("{\"seq\":4,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":[{\"epic\":\"al-c\",\"flag\":{\"kind\":\"idle after nudge\",\"at\":\"" ++ at ++ "\"}}]}}")
+                            Decode.decodeString Snapshot.decoder ("{\"seq\":4,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":[{\"epic\":\"al-c\",\"flag\":{\"kind\":\"idle after nudge\",\"at\":\"" ++ at ++ "\"}}]}}")
                                 |> Expect.err
                 )
                 [ ( "as a text that is no time", "soon" )
@@ -609,7 +609,7 @@ decoderSuite =
             )
         , test "decodes an empty board" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":0,"units":[],"sessions":[]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":0,"units":[],"sessions":[]}"""
                     |> Expect.equal (Ok { emptyBoard | seq = 0 })
         , test "decodes the statuses answered and sent with their answer" <|
             \_ ->
@@ -623,7 +623,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.status, c.answer )))
                     |> Expect.equal (Ok [ ( Answered, "x" ), ( Sent, "y" ) ])
         , test "decodes the status withdrawn" <|
@@ -637,7 +637,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .status)
                     |> Expect.equal (Ok [ Withdrawn ])
         , test "decodes the status later with no answer" <|
@@ -651,7 +651,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.status, c.answer )))
                     |> Expect.equal (Ok [ ( Later, "" ) ])
         , describe "a session's waiting"
@@ -659,7 +659,7 @@ decoderSuite =
                 (\( name, fields, want ) ->
                     test name <|
                         \_ ->
-                            Decode.decodeString Board.decoder ("{\"seq\":1,\"sessions\":[{\"session\":\"s1\",\"project\":\"p\",\"cards\":[],\"waiting\":{" ++ fields ++ "}}]}")
+                            Decode.decodeString Snapshot.decoder ("{\"seq\":1,\"sessions\":[{\"session\":\"s1\",\"project\":\"p\",\"cards\":[],\"waiting\":{" ++ fields ++ "}}]}")
                                 |> Result.map (.sessions >> List.map .waiting)
                                 |> Expect.equal (Ok [ Just want ])
                 )
@@ -688,7 +688,7 @@ decoderSuite =
                         ]}]}
                         """
                 in
-                Decode.decodeString Board.decoder json
+                Decode.decodeString Snapshot.decoder json
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         ]
@@ -700,7 +700,7 @@ failsOnUnreadable ( field, boardWith ) =
         (\( shape, tree ) ->
             test (field ++ " that is " ++ shape) <|
                 \_ ->
-                    Decode.decodeString Board.decoder (boardWith tree)
+                    Decode.decodeString Snapshot.decoder (boardWith tree)
                         |> Expect.err
         )
         [ ( "a list holding an unknown kind", "[{\"kind\":\"nonsense\"}]" )
@@ -736,7 +736,7 @@ encodeSuite =
         [ test "is the inverse of Board.decoder for every status, details and options" <|
             \_ ->
                 let
-                    c : Board.Card
+                    c : Snapshot.Card
                     c =
                         { card
                             | briefing = "the server story"
@@ -747,7 +747,7 @@ encodeSuite =
                             , kind = "security"
                         }
 
-                    board : Board.Board
+                    board : Snapshot.Snapshot
                     board =
                         { emptyBoard
                             | seq = 7
@@ -765,28 +765,28 @@ encodeSuite =
                                 ]
                         }
                 in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode board
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok board)
         , test "keeps a listed report's time, text, files and bead" <|
             \_ ->
                 let
-                    board : Board.Board
+                    board : Snapshot.Snapshot
                     board =
                         { emptyBoard | reports = [ { id = "r3", at = Just (Time.millisToPosix 1798296187123), text = "We need a log", files = [ "shot.png", "trace.log" ], bead = "dk-7" } ] }
                 in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode board
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok board)
         , test "keeps a session's word that it was removed" <|
             \_ ->
                 let
-                    board : Board.Board
+                    board : Snapshot.Snapshot
                     board =
                         { emptyBoard | sessions = [ { emptySession | project = "p", removed = True } ] }
                 in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode board
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok board)
         , describe "keeps a scheduler that is on, so the page's saved board round-trips"
             (List.map
@@ -794,15 +794,15 @@ encodeSuite =
                     test name <|
                         \_ ->
                             let
-                                board : Board.Board
+                                board : Snapshot.Snapshot
                                 board =
                                     { emptyBoard | schedulerOn = True }
                             in
                             encode board
-                                |> Decode.decodeValue Board.decoder
+                                |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok board)
                 )
-                [ ( "written by encode", Board.encode ), ( "written by encodeByRef", Board.encodeByRef ) ]
+                [ ( "written by encode", Snapshot.encode ), ( "written by encodeByRef", Snapshot.encodeByRef ) ]
             )
         , describe "keeps the scheduler's runs and their idle flags, whether it is on or off"
             (List.concatMap
@@ -812,17 +812,17 @@ encodeSuite =
                             test (name ++ " with the scheduler " ++ state) <|
                                 \_ ->
                                     let
-                                        board : Board.Board
+                                        board : Snapshot.Snapshot
                                         board =
                                             { emptyBoard | schedulerOn = on, schedulerRuns = [ { epic = "al-a", stuckAt = Nothing }, { epic = "al-c", stuckAt = Just (Time.millisToPosix 1577874000000) } ] }
                                     in
                                     encode board
-                                        |> Decode.decodeValue Board.decoder
+                                        |> Decode.decodeValue Snapshot.decoder
                                         |> Expect.equal (Ok board)
                         )
                         [ ( "on", True ), ( "off", False ) ]
                 )
-                [ ( "written by encode", Board.encode ), ( "written by encodeByRef", Board.encodeByRef ) ]
+                [ ( "written by encode", Snapshot.encode ), ( "written by encodeByRef", Snapshot.encodeByRef ) ]
             )
         , describe "keeps a session's waiting, so the page's saved board round-trips"
             (List.map
@@ -830,7 +830,7 @@ encodeSuite =
                     test name <|
                         \_ ->
                             let
-                                board : Board.Board
+                                board : Snapshot.Snapshot
                                 board =
                                     { emptyBoard
                                         | sessions =
@@ -840,14 +840,14 @@ encodeSuite =
                                     }
                             in
                             encode board
-                                |> Decode.decodeValue Board.decoder
+                                |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok board)
                 )
-                [ ( "written by encode", Board.encode ), ( "written by encodeByRef", Board.encodeByRef ) ]
+                [ ( "written by encode", Snapshot.encode ), ( "written by encodeByRef", Snapshot.encodeByRef ) ]
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ { card | source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w" } ] } ] }
+                Snapshot.encode { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ { card | source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -856,7 +856,7 @@ encodeSuite =
         , test "writes a card's trees and a detail's tree, and decoder reads them back" <|
             \_ ->
                 let
-                    c : Board.Card
+                    c : Snapshot.Card
                     c =
                         { card
                             | source = "a"
@@ -870,22 +870,22 @@ encodeSuite =
                             , details = [ { emptyDetail | title = "T", body = "B", bodyDoc = [ RichText.Rule ] } ]
                         }
 
-                    board : Board.Board
+                    board : Snapshot.Snapshot
                     board =
                         { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ c ] } ] }
                 in
-                Board.encode board
+                Snapshot.encode board
                     |> Expect.all
                         [ Encode.encode 0 >> String.contains "\"briefingDoc\":[{\"kind\":\"paragraph\"" >> Expect.equal True
                         , Encode.encode 0 >> String.contains "\"whyDoc\":[{\"kind\":\"heading\"" >> Expect.equal True
                         , Encode.encode 0 >> String.contains "\"bodyDoc\":[{\"kind\":\"rule\"}]" >> Expect.equal True
-                        , Decode.decodeValue Board.decoder >> Expect.equal (Ok board)
+                        , Decode.decodeValue Snapshot.decoder >> Expect.equal (Ok board)
                         ]
         , unitRoundTripSuite
         , test "round trips a detail's option" <|
             \_ ->
                 let
-                    board : Board.Board
+                    board : Snapshot.Snapshot
                     board =
                         { emptyBoard
                             | sessions =
@@ -911,12 +911,12 @@ encodeSuite =
                                 ]
                         }
                 in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode board
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ { card | source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { emptyDetail | title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { emptyDetail | title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ] } ] } ] }
+                Snapshot.encode { emptyBoard | sessions = [ { emptySession | project = "p", cards = [ { card | source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { emptyDetail | title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { emptyDetail | title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ] } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True
@@ -924,38 +924,38 @@ encodeSuite =
                         ]
         , test "writes no follows key for a card that follows none" <|
             \_ ->
-                Board.encode { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
+                Snapshot.encode { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
                     |> Encode.encode 0
                     |> String.contains "\"follows\""
                     |> Expect.equal False
         , test "round trips an empty board" <|
             \_ ->
-                Board.encode { emptyBoard | seq = 0 }
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode { emptyBoard | seq = 0 }
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok { emptyBoard | seq = 0 })
         , test "decodes the home folder" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":1,"home":"/home/ba","units":[],"sessions":[]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":1,"home":"/home/ba","units":[],"sessions":[]}"""
                     |> Result.map .home
                     |> Expect.equal (Ok "/home/ba")
         , test "round trips the home folder" <|
             \_ ->
-                Board.encode { emptyBoard | seq = 2, home = "/home/ba" }
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode { emptyBoard | seq = 2, home = "/home/ba" }
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok { emptyBoard | seq = 2, home = "/home/ba" })
         , test "decodes the prefixes of the known projects" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":1,"prefixes":["bl","sh"],"units":[],"sessions":[]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":1,"prefixes":["bl","sh"],"units":[],"sessions":[]}"""
                     |> Expect.equal (Ok { emptyBoard | prefixes = [ "bl", "sh" ] })
         , test "a board saved before prefixes existed has none" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":1,"units":[],"sessions":[]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":1,"units":[],"sessions":[]}"""
                     |> Result.map .prefixes
                     |> Expect.equal (Ok [])
         , test "round trips the prefixes" <|
             \_ ->
-                Board.encode { emptyBoard | seq = 2, prefixes = [ "bl", "sh" ] }
-                    |> Decode.decodeValue Board.decoder
+                Snapshot.encode { emptyBoard | seq = 2, prefixes = [ "bl", "sh" ] }
+                    |> Decode.decodeValue Snapshot.decoder
                     |> Expect.equal (Ok { emptyBoard | seq = 2, prefixes = [ "bl", "sh" ] })
         ]
 
@@ -967,7 +967,7 @@ unitDecodeSuite =
             (\row ->
                 test row.name <|
                     \_ ->
-                        Decode.decodeString Board.decoder ("""{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"Style guide","standing":"working","step":"review round 2" """ ++ row.fields ++ """}],"sessions":[]}""")
+                        Decode.decodeString Snapshot.decoder ("""{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"Style guide","standing":"working","step":"review round 2" """ ++ row.fields ++ """}],"sessions":[]}""")
                             |> Expect.equal (Ok (boardOf row.want))
             )
             [ { name = "with only what every unit has, the rest empty and no progress", fields = "", want = bareUnit }
@@ -990,8 +990,8 @@ unitRoundTripSuite =
             (\( name, unit ) ->
                 test name <|
                     \_ ->
-                        Board.encode (boardOf unit)
-                            |> Decode.decodeValue Board.decoder
+                        Snapshot.encode (boardOf unit)
+                            |> Decode.decodeValue Snapshot.decoder
                             |> Expect.equal (Ok (boardOf unit))
             )
             [ ( "with only what every unit has", bareUnit )
@@ -1003,12 +1003,12 @@ unitRoundTripSuite =
         )
 
 
-boardOf : Board.Unit -> Board.Board
+boardOf : Snapshot.Unit -> Snapshot.Snapshot
 boardOf unit =
     { emptyBoard | seq = 2, units = [ unit ] }
 
 
-bareUnit : Board.Unit
+bareUnit : Snapshot.Unit
 bareUnit =
     { emptyUnit
         | unit = "dk-9"
@@ -1029,7 +1029,7 @@ bareUnit =
     }
 
 
-progress : Board.Progress
+progress : Snapshot.Progress
 progress =
     { stories = 4, storiesDone = 2, lastStep = "dk-9.3", started = Time.millisToPosix 1798272000000, timedTo = Time.millisToPosix 1798286400000, worked = 7800, waited = 1500, storyTimes = [ 3000, 4200 ] }
 
@@ -1039,14 +1039,14 @@ messagesSuite =
     describe "a session's messages, and whether its running line takes one"
         [ test "are read from the reply" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"sessions":[{"session":"s1","project":"p","cards":[],"messages":[{"batch":"b1","text":"one","change":"p1:1"},{"batch":"b2","text":"two\\nlines"}]}],"running":[
+                Decode.decodeString Snapshot.decoder """{"seq":2,"sessions":[{"session":"s1","project":"p","cards":[],"messages":[{"batch":"b1","text":"one","change":"p1:1"},{"batch":"b2","text":"two\\nlines"}]}],"running":[
                     {"session":"s1","name":"","project":"docket","status":"idle","docket":"on","takesMessages":true}
                 ]}"""
                     |> Result.map (\board -> ( List.map .takesMessages board.running, List.map .messages board.sessions ))
                     |> Expect.equal (Ok ( [ True ], [ [ { batch = "b1", text = "one", change = "p1:1" }, { batch = "b2", text = "two\nlines", change = "" } ] ] ))
         , test "are none in a board saved before them" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"sessions":[{"session":"s1","project":"p","cards":[]}]}"""
+                Decode.decodeString Snapshot.decoder """{"seq":2,"sessions":[{"session":"s1","project":"p","cards":[]}]}"""
                     |> Result.map (.sessions >> List.map .messages)
                     |> Expect.equal (Ok [ [] ])
         , describe "are kept by the encoding that is read back"
@@ -1055,16 +1055,16 @@ messagesSuite =
                     test name <|
                         \_ ->
                             encode messagedBoard
-                                |> Decode.decodeValue Board.decoder
+                                |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok messagedBoard)
                 )
-                [ ( "Board.encode", Board.encode )
-                , ( "Board.encodeByRef", Board.encodeByRef )
+                [ ( "Board.encode", Snapshot.encode )
+                , ( "Board.encodeByRef", Snapshot.encodeByRef )
                 ]
             )
         , test "are written only where set" <|
             \_ ->
-                Board.encode messagedBoard
+                Snapshot.encode messagedBoard
                     |> Decode.decodeValue
                         (Decode.map2 Tuple.pair
                             (Decode.field "running" (Decode.list (Decode.maybe (Decode.field "takesMessages" Decode.bool))))
@@ -1073,7 +1073,7 @@ messagesSuite =
                     |> Expect.equal (Ok ( [ Just True, Nothing ], [ Just True, Nothing ] ))
         , test "are written with a change id only where they have one" <|
             \_ ->
-                Board.encode messagedBoard
+                Snapshot.encode messagedBoard
                     |> Decode.decodeValue
                         (Decode.field "sessions"
                             (Decode.index 0
@@ -1086,7 +1086,7 @@ messagesSuite =
                 (\( name, held, changed ) ->
                     test name <|
                         \_ ->
-                            Board.merge (startedBoard [ changed ]) (startedBoard held)
+                            Snapshot.merge (startedBoard [ changed ]) (startedBoard held)
                                 |> .sessions
                                 |> Expect.equal [ changed ]
                 )
@@ -1098,15 +1098,15 @@ messagesSuite =
         ]
 
 
-messaged : Board.Session
+messaged : Snapshot.Session
 messaged =
     { started | messages = [ { batch = "b1", text = "one", change = "p1:1" }, { batch = "b2", text = "two", change = "" } ] }
 
 
-messagedBoard : Board.Board
+messagedBoard : Snapshot.Snapshot
 messagedBoard =
     let
-        taking : Board.Running
+        taking : Snapshot.Running
         taking =
             Fixtures.running "s1"
     in

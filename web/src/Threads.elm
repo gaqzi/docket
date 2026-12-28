@@ -31,33 +31,33 @@ The board, the marks and the queue of changes are given to it: what it asks to b
 done to them is returned as effects.
 -}
 
-import Api
-import Board exposing (Board, Card, Status(..))
 import Browser.Dom as Dom
 import CardView
 import Change
+import ChangedThreads
 import Dict exposing (Dict)
-import DrawnBoard exposing (cardsOf, drawnCard, drawnSession, isLocked, removedStacks, shownOn)
 import Effect exposing (Effect(..), moveTo)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Layout exposing (Layout)
-import Marks
+import PageOrder exposing (PageOrder)
 import Ports
 import ReportStep
-import Saved exposing (andMap, encodeMaybe)
+import Requests
+import SavedFields exposing (andMap, encodeMaybe)
 import Scroll exposing (Motion(..))
+import Seats
 import Set exposing (Set)
-import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, typedIn)
-import Slots
-import Sync
+import ShownSnapshot exposing (cardsOf, drawnCard, drawnSession, isLocked, removedStacks, shownOn)
+import ShownThreads exposing (StackPlace(..), answerOf, cardAfter, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, typedIn)
+import Snapshot exposing (Card, Snapshot, Status(..))
 import Task
+import UnsentChanges
 
 
 type alias State =
-    { layout : Layout
+    { layout : PageOrder
     , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
-    , slots : List Slots.Slot -- where the page draws what it shows, not saved
+    , slots : List Seats.Seat -- where the page draws what it shows, not saved
     , typed : Dict String String
     , open : Set ( String, String )
     , optionDetails : Dict String String
@@ -73,7 +73,7 @@ type alias State =
 
 initial : State
 initial =
-    { layout = Layout.empty
+    { layout = PageOrder.empty
     , groupKeys = Dict.empty
     , slots = []
     , typed = Dict.empty
@@ -125,9 +125,9 @@ line.
 type alias Context =
     { page : String
     , screen : String
-    , board : Board
-    , sync : Sync.Queue
-    , marks : Dict String Marks.Mark
+    , board : Snapshot
+    , sync : UnsentChanges.Queue
+    , marks : Dict String ChangedThreads.Mark
     , renamingStack : Bool
     }
 
@@ -136,10 +136,10 @@ type alias Context =
 placeOf alone reads pressed, the press under way.
 -}
 type alias Shown pressed =
-    { board : Board
-    , sync : Sync.Queue
-    , marks : Dict String Marks.Mark
-    , layout : Layout
+    { board : Snapshot
+    , sync : UnsentChanges.Queue
+    , marks : Dict String ChangedThreads.Mark
+    , layout : PageOrder
     , groupKeys : Dict String String
     , focused : Maybe String
     , typing : Maybe String
@@ -302,7 +302,7 @@ update context msg state =
 
             else
                 ( { state | earlier = Dict.insert card CardView.EarlierLoading state.earlier }
-                , [ Ask (Api.earlierCardRequest context.page earlier) (Api.earlierCardResult >> EarlierLoaded card) ]
+                , [ Ask (Requests.earlierCardRequest context.page earlier) (Requests.earlierCardResult >> EarlierLoaded card) ]
                 )
 
         EarlierLoaded card result ->
@@ -431,7 +431,7 @@ detailIds context card opened state =
 sendableSessionOf : Shown pressed -> String -> Maybe String
 sendableSessionOf threads id =
     threads.board.sessions
-        |> List.filter (\s -> List.any (\c -> c.id == id && not (Board.isGone (drawnCard threads c))) s.cards)
+        |> List.filter (\s -> List.any (\c -> c.id == id && not (Snapshot.isGone (drawnCard threads c))) s.cards)
         |> List.map .session
         |> List.filter (\session -> cardsToSend threads session /= Nothing)
         |> List.head
@@ -451,7 +451,7 @@ cardsToSend threads session =
                 |> List.filter (\c -> (drawnCard threads c).status == Answered)
                 |> List.map .id
     in
-    if Sync.sending session threads.sync /= Nothing || List.isEmpty answered then
+    if UnsentChanges.sending session threads.sync /= Nothing || List.isEmpty answered then
         Nothing
 
     else
@@ -488,11 +488,11 @@ here, so that a refused remove finds them in their places.
 layoutDrawn : Context -> State -> State
 layoutDrawn context state =
     let
-        layout : Layout
+        layout : PageOrder
         layout =
-            Layout.updateKeeping (removedStacks context) (List.map (drawnSession context) context.board.sessions) state.layout
+            PageOrder.updateKeeping (removedStacks context) (List.map (drawnSession context) context.board.sessions) state.layout
     in
-    { state | layout = layout, groupKeys = Layout.groupKeys state.groupKeys layout }
+    { state | layout = layout, groupKeys = PageOrder.groupKeys state.groupKeys layout }
 
 
 {-| Brings the slots up to what the page now shows.
@@ -504,26 +504,26 @@ updateSlots context state =
         threads =
             shown context state ()
     in
-    { state | slots = Slots.update (List.map (seenProject threads) (shownLanes threads)) state.slots }
+    { state | slots = Seats.update (List.map (seenProject threads) (shownLanes threads)) state.slots }
 
 
-seenProject : Shown pressed -> ( String, List ( String, Entry ) ) -> Slots.Seen
+seenProject : Shown pressed -> ( String, List ( String, StackPlace ) ) -> Seats.Seen
 seenProject threads ( project, entries ) =
     let
-        seenGroup : ( Card, List Card ) -> Slots.Seen
+        seenGroup : ( Card, List Card ) -> Seats.Seen
         seenGroup ( first, cards ) =
-            Slots.Seen (groupKeyOf threads first) (List.map (\c -> Slots.Seen c.id []) cards)
+            Seats.Seen (groupKeyOf threads first) (List.map (\c -> Seats.Seen c.id []) cards)
 
-        seenEntry : ( String, Entry ) -> Slots.Seen
+        seenEntry : ( String, StackPlace ) -> Seats.Seen
         seenEntry ( session, entry ) =
             case entry of
                 Stacked _ groups ->
-                    Slots.Seen session (List.map seenGroup groups)
+                    Seats.Seen session (List.map seenGroup groups)
 
                 Gone _ ->
-                    Slots.Seen session []
+                    Seats.Seen session []
     in
-    Slots.Seen project (List.map seenEntry entries)
+    Seats.Seen project (List.map seenEntry entries)
 
 
 {-| Drops the empty slots when the message put a board on the page and found no
@@ -534,7 +534,7 @@ take the cursor from the box.
 forgetSlots : Shown pressed -> Context -> State -> State
 forgetSlots before context state =
     if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && not context.renamingStack && before.board /= context.board then
-        { state | slots = Slots.forget state.slots }
+        { state | slots = Seats.forget state.slots }
 
     else
         state
@@ -689,7 +689,7 @@ activeAfterSend stackCards cards focused =
             |> Maybe.map .id
 
 
-cardIdsOf : String -> Board -> List String
+cardIdsOf : String -> Snapshot -> List String
 cardIdsOf session board =
     cardsOf { board | sessions = List.filter (\s -> s.session == session) board.sessions }
         |> List.map .id
@@ -783,7 +783,7 @@ typedAnswer state card =
 -}
 undoOf : Context -> Maybe String
 undoOf context =
-    Sync.undo context.page context.board.undo (shownOn context) context.sync
+    UnsentChanges.undo context.page context.board.undo (shownOn context) context.sync
         |> Maybe.andThen Tuple.first
 
 
@@ -840,15 +840,15 @@ isSendOnPage context session =
     let
         sending : List String
         sending =
-            Maybe.withDefault [] (Sync.sending session context.sync)
+            Maybe.withDefault [] (UnsentChanges.sending session context.sync)
     in
     cardsOf context.board
-        |> List.any (\card -> List.member card.id sending && not (Board.isGone (drawnCard context card)))
+        |> List.any (\card -> List.member card.id sending && not (Snapshot.isGone (drawnCard context card)))
 
 
 {-| Takes the owner's attention off a card of the session; what is typed stays.
 -}
-leaveSession : String -> Board -> State -> State
+leaveSession : String -> Snapshot -> State -> State
 leaveSession session board state =
     let
         isTheirs : String -> Bool
@@ -869,7 +869,7 @@ leaveSession session board state =
 card's session, and says so of a card typed in, which opens the dialog of a lost
 thread, as a whole board without it does.
 -}
-dropRemovedFocus : Board -> Board -> State -> ( State, Maybe { sent : Bool } )
+dropRemovedFocus : Snapshot -> Snapshot -> State -> ( State, Maybe { sent : Bool } )
 dropRemovedFocus changes board state =
     let
         left : State
@@ -892,7 +892,7 @@ and focus and typing when the card typed in is now sent, which only another page
 can have done: this page's own Send ends the typing. Says whether the owner's
 attention left a card that went, and whether it was sent.
 -}
-dropGoneFocus : Board -> State -> ( State, Maybe { sent : Bool } )
+dropGoneFocus : Snapshot -> State -> ( State, Maybe { sent : Bool } )
 dropGoneFocus board state =
     let
         is : Status -> String -> Bool
@@ -909,7 +909,7 @@ dropGoneFocus board state =
 {-| The same when a whole board does not hold the focused card at all, as it
 leaves withdrawn cards out. Not for changes, which leave out what did not change.
 -}
-dropMissingFocus : Board -> State -> ( State, Maybe { sent : Bool } )
+dropMissingFocus : Snapshot -> State -> ( State, Maybe { sent : Bool } )
 dropMissingFocus board state =
     dropFocusIf (\id -> not (List.any (\c -> c.id == id) (cardsOf board))) state
 
@@ -934,7 +934,7 @@ dropFocusIf gone state =
 {-| Keeps open only the messages of sessions the board shows still waiting, so
 that the message of a later wait starts folded.
 -}
-stillWaiting : Board -> State -> State
+stillWaiting : Snapshot -> State -> State
 stillWaiting board state =
     { state
         | openWaiting =
@@ -1018,13 +1018,13 @@ encodeOpenWaiting openWaiting =
 
 {-| The order the page keeps; nothing when none, as a page saved before it.
 -}
-encodeLayout : Layout -> List ( String, Encode.Value )
+encodeLayout : PageOrder -> List ( String, Encode.Value )
 encodeLayout layout =
     if List.isEmpty layout then
         []
 
     else
-        [ ( "layout", Layout.encode layout ) ]
+        [ ( "layout", PageOrder.encode layout ) ]
 
 
 {-| The send a scroll waits for; nothing when none is, as a page saved before
@@ -1058,7 +1058,7 @@ encodeEarlier content =
             Encode.object [ ( "loading", Encode.bool True ) ]
 
         CardView.EarlierShown card ->
-            Encode.object [ ( "card", Board.encodeCard card ) ]
+            Encode.object [ ( "card", Snapshot.encodeCard card ) ]
 
         CardView.EarlierRefused why ->
             Encode.object [ ( "error", Encode.string why ) ]
@@ -1072,7 +1072,7 @@ decoder =
     Decode.succeed
         (\typed open optionDetails focused typing scrollPending savedLayout openBriefings openWaiting scrollAwaitsSend earlier ->
             { initial
-                | layout = Maybe.withDefault Layout.empty savedLayout
+                | layout = Maybe.withDefault PageOrder.empty savedLayout
                 , typed = typed
                 , open = open
                 , optionDetails = optionDetails
@@ -1097,7 +1097,7 @@ decoder =
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
-        |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just PageOrder.decoder), Decode.succeed Nothing ])
         |> andMap
             (Decode.oneOf
                 [ Decode.field "openBriefings"
@@ -1117,6 +1117,6 @@ earlierDecoder =
     Decode.oneOf
         [ Decode.null CardView.EarlierShort
         , Decode.map (\_ -> CardView.EarlierLoading) (Decode.field "loading" Decode.bool)
-        , Decode.map CardView.EarlierShown (Decode.field "card" Board.cardDecoder)
+        , Decode.map CardView.EarlierShown (Decode.field "card" Snapshot.cardDecoder)
         , Decode.map CardView.EarlierRefused (Decode.field "error" Decode.string)
         ]

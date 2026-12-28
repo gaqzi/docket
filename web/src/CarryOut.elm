@@ -5,27 +5,27 @@ becomes. It changes when a part can ask for something new, or when what is done
 about an ask changes.
 -}
 
-import Api
-import BoardReads
 import ConnectionRecord
-import DrawnBoard exposing (markCards, shownOn)
 import Effect exposing (Effect(..))
 import File
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Outbox
 import Page exposing (Model, Msg(..))
 import Ports
-import Priorities
-import QueuedChanges
+import Requests
 import Scroll
+import SendingChanges
+import ShownSnapshot exposing (markCards, shownOn)
+import SnapshotReads
 import Start
 import StartForm exposing (withForm)
-import Sync
 import Task
 import Threads
 import Time
+import UnsentChanges
+import UnsentPriorities
+import UnsentReports
 
 
 {-| Does to the page what handling a message asks for, in order, and gives the
@@ -44,21 +44,21 @@ carry : Effect Msg -> Model -> ( Model, List (Effect Msg) )
 carry effect model =
     case effect of
         Made draft ->
-            QueuedChanges.withQueue model (Sync.add model.page model.board.running draft model.sync)
+            SendingChanges.withQueue model (UnsentChanges.add model.page model.board.running draft model.sync)
 
         Acted ->
             ( model, [] )
 
         DropRefusedMessage change ->
-            ( { model | sync = Sync.dropRefusedMessage change model.sync }, [] )
+            ( { model | sync = UnsentChanges.dropRefusedMessage change model.sync }, [] )
 
         LeaveSession session ->
             ( { model | threads = Threads.leaveSession session model.board model.threads }, [] )
 
         TakeBack ->
-            case Sync.undo model.page model.board.undo (shownOn model) model.sync of
+            case UnsentChanges.undo model.page model.board.undo (shownOn model) model.sync of
                 Just ( _, taken ) ->
-                    QueuedChanges.withQueue model taken
+                    SendingChanges.withQueue model taken
 
                 Nothing ->
                     ( model, [] )
@@ -72,9 +72,9 @@ carry effect model =
         SetPriority bead priority ->
             let
                 ( priorities, next ) =
-                    QueuedChanges.choosePriority { model | priorities = Priorities.discardRestored model.priorities } bead priority
+                    SendingChanges.choosePriority { model | priorities = UnsentPriorities.discardRestored model.priorities } bead priority
             in
-            ( { model | priorities = priorities }, QueuedChanges.asksFor (QueuedChanges.priorityAsk model.page) next )
+            ( { model | priorities = priorities }, SendingChanges.asksFor (SendingChanges.priorityAsk model.page) next )
 
         StartOn selection ->
             let
@@ -95,10 +95,10 @@ carry effect model =
             ( { model | start = withForm opened model.start }, projects ++ [ StartForm.focusStartForm opened ] )
 
         SendStart pending ->
-            ( model, [ StartForm.startAsk QueuedChanges.attempt model.page pending ] )
+            ( model, [ StartForm.startAsk SendingChanges.attempt model.page pending ] )
 
         BacklogTaken seq ->
-            ( { model | priorities = Priorities.read seq model.priorities }, [ Do (Ports.screenRead "backlog") ] )
+            ( { model | priorities = UnsentPriorities.read seq model.priorities }, [ Do (Ports.screenRead "backlog") ] )
 
         Say notice ->
             ( { model | notice = notice }, [] )
@@ -147,10 +147,10 @@ commandsOf model effects =
                         sendReading reader request
 
                     CheckBoard ->
-                        Cmd.map BoardReadsMsg (BoardReads.sendCheck (BoardReads.nextBoardRequest model))
+                        Cmd.map SnapshotReadsMsg (SnapshotReads.sendCheck (SnapshotReads.nextBoardRequest model))
 
                     TimeReply ->
-                        Task.perform (BoardReads.ReplyTimed >> BoardReadsMsg) Time.now
+                        Task.perform (SnapshotReads.ReplyTimed >> SnapshotReadsMsg) Time.now
 
                     CheckEnded _ _ ->
                         askForTest (testDueFor model.connectionRecord effect)
@@ -226,8 +226,8 @@ drop.
 -}
 leaveReport : List (Effect Msg) -> Model -> Maybe Model
 leaveReport effects model =
-    if List.any isOwners effects && Sync.discardRestored model.sync /= model.sync then
-        Just (markCards { model | sync = Sync.discardRestored model.sync })
+    if List.any isOwners effects && UnsentChanges.discardRestored model.sync /= model.sync then
+        Just (markCards { model | sync = UnsentChanges.discardRestored model.sync })
 
     else
         Nothing
@@ -254,18 +254,18 @@ storeReports operations =
         Ports.reportStore (Encode.list identity operations)
 
 
-sendReport : { id : String, request : Api.Upload, files : List Outbox.Attachment } -> (Outbox.Reply -> msg) -> Cmd msg
+sendReport : { id : String, request : Requests.Upload, files : List UnsentReports.Attachment } -> (UnsentReports.Reply -> msg) -> Cmd msg
 sendReport upload reply =
     case Decode.decodeValue (Decode.list File.decoder) (Encode.list .value upload.files) of
         Ok files ->
-            Api.uploadReport upload.request files reply
+            Requests.uploadReport upload.request files reply
 
         Err _ ->
-            Task.succeed (reply (Outbox.Refused "The stored files cannot be read"))
+            Task.succeed (reply (UnsentReports.Refused "The stored files cannot be read"))
                 |> Task.perform identity
 
 
-sendReading : (Http.Response String -> Msg) -> Api.Request -> Cmd Msg
+sendReading : (Http.Response String -> Msg) -> Requests.Request -> Cmd Msg
 sendReading reader request =
     Http.request
         { method = request.method

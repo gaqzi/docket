@@ -1,71 +1,71 @@
-module NewBoard exposing (boardReadsStep)
+module NewSnapshot exposing (boardReadsStep)
 
 {-| What a new board from docket, or a change to it, does to the parts. How a
 board is asked for and read is in BoardReads.elm.
 -}
 
 import BeadTitles
-import Board exposing (Board)
-import BoardReads
-import DrawnBoard exposing (markCards)
 import Effect exposing (Effect(..))
 import LastMessages
 import LostThread
 import Page exposing (Model, Msg(..), beadTitlesStep, threadsContext, titlesContext)
 import Process
-import QueuedChanges
 import Removing
-import Sync
+import SendingChanges
+import ShownSnapshot exposing (markCards)
+import Snapshot exposing (Snapshot)
+import SnapshotReads
 import Task
 import Threads
-import WorkTab
+import UnsentChanges
+import WorkSection
 
 
 {-| Hands the board reads their message, and acts on what came.
 -}
-boardReadsStep : BoardReads.Msg -> Model -> ( Model, List (Effect Msg) )
+boardReadsStep : SnapshotReads.Msg -> Model -> ( Model, List (Effect Msg) )
 boardReadsStep boardMsg model =
     let
         ( read, effects, came ) =
-            BoardReads.update { pageBuild = model.pageBuild, restoring = model.restoring /= Nothing } boardMsg model
+            SnapshotReads.update { pageBuild = model.pageBuild, restoring = model.restoring /= Nothing } boardMsg model
 
         ( taken, acting ) =
             takeReplyAndAsk came read
     in
-    ( taken, acting ++ List.map (Effect.map BoardReadsMsg) effects )
+    ( taken, acting ++ List.map (Effect.map SnapshotReadsMsg) effects )
 
 
 {-| Takes what a board reply brought into the page, and asks for the next
 source's title.
 -}
-takeReplyAndAsk : BoardReads.Came -> Model -> ( Model, List (Effect Msg) )
+takeReplyAndAsk : SnapshotReads.Came -> Model -> ( Model, List (Effect Msg) )
 takeReplyAndAsk came model =
     case came of
-        BoardReads.NoBoard ->
+        SnapshotReads.NoBoard ->
             ( model, [] )
 
-        BoardReads.NothingNew ->
+        SnapshotReads.NothingNew ->
             askAfterReply model ( model, [] )
 
-        BoardReads.SameBoard ->
-            askAfterReply model ( QueuedChanges.noteHeldRefusals { model | sync = Sync.dropLanded model.sync }, [] )
+        SnapshotReads.SameBoard ->
+            askAfterReply model ( SendingChanges.noteHeldRefusals { model | sync = UnsentChanges.dropLanded model.sync }, [] )
 
-        BoardReads.Whole { board, tag, otherLog } ->
+        SnapshotReads.Whole { board, tag, otherLog } ->
             let
                 held : Model
                 held =
                     { model
                         | sync =
                             if otherLog then
-                                Sync.forgetLog model.sync
+                                UnsentChanges.forgetLog model.sync
 
                             else
-                                Sync.dropLanded model.sync
+                                UnsentChanges.dropLanded model.sync
                     }
             in
             askAfterReply model (showBoard tag board (dropFocus (Threads.dropMissingFocus board) held))
 
-        BoardReads.Merged { changes, board, tag } ->
+        SnapshotReads.Merged { changes, board, tag } ->
             askAfterReply model (showBoard tag board (dropFocus (Threads.dropRemovedFocus changes model.board) model))
 
 
@@ -95,20 +95,20 @@ unless the scroll waits for a send whose cards are still on the page. The marks
 are brought up to the board before it is laid out, so that a card they no longer
 hide takes its place in the same pass as the board's new cards, not after them.
 -}
-showBoard : Maybe String -> Board -> Model -> ( Model, List (Effect Msg) )
+showBoard : Maybe String -> Snapshot -> Model -> ( Model, List (Effect Msg) )
 showBoard tag board model =
     let
-        sync : Sync.Queue
+        sync : UnsentChanges.Queue
         sync =
-            Sync.follow board.running (Sync.boardShown board model.sync)
+            UnsentChanges.follow board.running (UnsentChanges.boardShown board model.sync)
 
         followed : Model
         followed =
-            { model | workTab = WorkTab.followBoard board model.workTab, threads = Threads.stillWaiting board model.threads }
+            { model | workSection = WorkSection.followBoard board model.workSection, threads = Threads.stillWaiting board model.threads }
 
         shown : Model
         shown =
-            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.layoutDrawn (markCards (QueuedChanges.noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
+            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.layoutDrawn (markCards (SendingChanges.noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
 
         ( threads, scrolls ) =
             Threads.endScrollWait (threadsContext shown) shown.threads

@@ -1,10 +1,10 @@
 module ThreadsFixtures exposing (answeredC1, appliedTo, boardAt, cardNamed, changed, decodedFrom, focusOf, keyListOf, keycapOf, loaded, onWork, planning, runningLoaded, sentC1, session, sessionIn, shownThen, startBoardOf, threeCards, typed, typingOf, unit, unitOf, viewAfter, viewingSessions, withBoard, workUnit)
 
-import Board exposing (Status(..))
 import Fixtures exposing (card, emptyBoard, emptySession, emptyUnit)
 import Json.Decode as Decode
 import Main
 import Page
+import Snapshot exposing (Status(..))
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector, exactText)
 import TestPage exposing (apply, flags, update, viewing)
@@ -24,7 +24,7 @@ withBoard =
 
 {-| The model after a changes reply at seq 4 holding these sessions.
 -}
-changed : List Board.Session -> Page.Model -> Page.Model
+changed : List Snapshot.Session -> Page.Model -> Page.Model
 changed sessions m =
     update (TestPage.boardChanged { emptyBoard | seq = 4, prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
 
@@ -42,7 +42,7 @@ keycapOf label =
 {-| A board at seq 1 with s1's unit and s2's two open threads, and these
 sessions running.
 -}
-runningLoaded : List Board.Running -> Page.Msg
+runningLoaded : List Snapshot.Running -> Page.Msg
 runningLoaded running =
     TestPage.boardLoaded
         { emptyBoard
@@ -52,17 +52,17 @@ runningLoaded running =
         }
 
 
-planning : Board.Running
+planning : Snapshot.Running
 planning =
     let
-        running : Board.Running
+        running : Snapshot.Running
         running =
             Fixtures.running "s2"
     in
     { running | name = "Plan the backlog" }
 
 
-workUnit : String -> Board.Unit
+workUnit : String -> Snapshot.Unit
 workUnit unitId =
     { emptyUnit
         | unit = unitId
@@ -73,23 +73,23 @@ workUnit unitId =
     }
 
 
-viewingSessions : List Board.Session -> Query.Single Page.Msg
+viewingSessions : List Snapshot.Session -> Query.Single Page.Msg
 viewingSessions sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) (Main.init { flags | view = "board" } |> Tuple.first)
         |> viewing
 
 
-unitOf : String -> String -> String -> String -> Board.Unit
+unitOf : String -> String -> String -> String -> Snapshot.Unit
 unitOf id project sessionId name =
     let
-        u : Board.Unit
+        u : Snapshot.Unit
         u =
             workUnit id
     in
     { u | project = project, session = sessionId, sessionName = name }
 
 
-unit : Board.Unit
+unit : Snapshot.Unit
 unit =
     { emptyUnit
         | unit = "dk-9"
@@ -103,12 +103,12 @@ unit =
     }
 
 
-session : List Board.Card -> Board.Session
+session : List Snapshot.Card -> Snapshot.Session
 session cards =
     sessionIn "s1" "/work/p" cards
 
 
-sessionIn : String -> String -> List Board.Card -> Board.Session
+sessionIn : String -> String -> List Snapshot.Card -> Snapshot.Session
 sessionIn id project cards =
     { emptySession | session = id, project = project, cards = cards, waiting = Nothing }
 
@@ -122,24 +122,24 @@ decodedFrom m =
         |> Result.withDefault TestPage.fresh
 
 
-boardAt : Int -> List Board.Session -> Page.Msg
+boardAt : Int -> List Snapshot.Session -> Page.Msg
 boardAt seq sessions =
     TestPage.boardLoaded { emptyBoard | seq = seq, sessions = sessions }
 
 
-answeredC1 : Board.Card
+answeredC1 : Snapshot.Card
 answeredC1 =
     { card | id = "c1", status = Answered, answer = "8080" }
 
 
-sentC1 : Board.Card
+sentC1 : Snapshot.Card
 sentC1 =
     { answeredC1 | status = Sent }
 
 
 {-| s1 holds c1 and c2 in /work/shop, s3 holds c3 in /work/blog.
 -}
-threeCards : List Board.Card
+threeCards : List Snapshot.Card
 threeCards =
     [ { card | id = "c1" }
     , { card | id = "c2", question = "Which title?" }
@@ -147,7 +147,7 @@ threeCards =
     ]
 
 
-cardNamed : String -> Board.Card
+cardNamed : String -> Snapshot.Card
 cardNamed cardId =
     { card | id = cardId }
 
@@ -171,7 +171,7 @@ typingOf m =
         |> Result.withDefault (Just "undecodable")
 
 
-shownThen : List Board.Session -> List Board.Session -> Page.Model
+shownThen : List Snapshot.Session -> List Snapshot.Session -> Page.Model
 shownThen first later =
     List.foldl
         (\( seq, sessions ) m ->
@@ -181,7 +181,7 @@ shownThen first later =
         [ ( 1, first ), ( 2, later ) ]
 
 
-startBoardOf : List Board.Session -> Page.Model
+startBoardOf : List Snapshot.Session -> Page.Model
 startBoardOf sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
@@ -192,7 +192,7 @@ viewAfter msgs =
         |> viewing
 
 
-loaded : List Board.Session -> Page.Model -> Page.Model
+loaded : List Snapshot.Session -> Page.Model -> Page.Model
 loaded sessions m =
     update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = sessions }) m
 

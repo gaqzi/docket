@@ -3,7 +3,7 @@ module StartStorageTest exposing (suite)
 {-| The starts that outlast a reload, and the order of several of them.
 -}
 
-import BacklogTab
+import BacklogSection
 import Dict
 import Expect exposing (Expectation)
 import Http
@@ -413,7 +413,7 @@ heldLines =
                 , ( "under another refused start", bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "while another start waits", apply [ Page.StartFormMsg StartForm.StartSubmitted ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "while a queued start waits", apply [ refused, listed ] twoReloaded, [ "A start in docket was refused: " ++ refusal ] )
-                , ( "on a form opened from a selection", apply [ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
+                , ( "on a form opened from a selection", apply [ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "two held"
                   , apply [ refused, listed, secondRefused, thirdRefused ] (reload "page-2" threeStored)
                   , [ "A start in shop was refused: " ++ secondRefusal, "A start in shop was refused: " ++ laterRefusal ]
@@ -425,7 +425,7 @@ heldLines =
                 (\( name, msgs ) ->
                     test name <|
                         \_ ->
-                            apply ([ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] ++ msgs) bothRefused
+                            apply ([ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] ++ msgs) bothRefused
                                 |> Expect.all
                                     [ writesOf (Page.StartFormMsg StartForm.StartOpened) >> Expect.equal []
                                     , apply [ Page.StartFormMsg StartForm.StartOpened, listed ]

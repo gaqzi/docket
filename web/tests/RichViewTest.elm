@@ -1,6 +1,5 @@
 module RichViewTest exposing (suite)
 
-import Board
 import CardView exposing (Answer(..))
 import Expect
 import Fixtures exposing (emptyDetail)
@@ -8,6 +7,7 @@ import Html
 import Html.Attributes
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
+import Snapshot
 import StackView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -524,17 +524,17 @@ offTheLine =
     Heading 6 []
 
 
-cardOf : (Board.Card -> Board.Card) -> Query.Single Msg
+cardOf : (Snapshot.Card -> Snapshot.Card) -> Query.Single Msg
 cardOf change =
     cardAt Nothing change
 
 
-optionBox : (Board.Card -> Board.Card) -> String -> Query.Single Msg
+optionBox : (Snapshot.Card -> Snapshot.Card) -> String -> Query.Single Msg
 optionBox change shown =
     cardAt (Just shown) change
 
 
-cardAt : Maybe String -> (Board.Card -> Board.Card) -> Query.Single Msg
+cardAt : Maybe String -> (Snapshot.Card -> Snapshot.Card) -> Query.Single Msg
 cardAt shown change =
     let
         base : CardView.CardConfig Msg

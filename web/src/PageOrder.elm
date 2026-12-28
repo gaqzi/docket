@@ -1,4 +1,4 @@
-module Layout exposing (Layout, decoder, empty, encode, groupKeys, update, updateKeeping)
+module PageOrder exposing (PageOrder, decoder, empty, encode, groupKeys, update, updateKeeping)
 
 {-| The order the page keeps: project, then session id, then source groups
 (the source and the ids of its cards). It is held in memory only. A lane,
@@ -6,25 +6,25 @@ stack, group or card that appears goes after every one of its kind already
 shown, so the card the owner is answering does not move.
 -}
 
-import Board
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Set exposing (Set)
+import Snapshot
 
 
-type alias Layout =
+type alias PageOrder =
     List ( String, List ( String, List ( String, List String ) ) )
 
 
-empty : Layout
+empty : PageOrder
 empty =
     []
 
 
 {-| The layout as the report keeps it, so a restored page draws the order the owner saw.
 -}
-encode : Layout -> Encode.Value
+encode : PageOrder -> Encode.Value
 encode layout =
     Encode.list
         (\( project, stacks ) ->
@@ -54,7 +54,7 @@ encode layout =
         layout
 
 
-decoder : Decoder Layout
+decoder : Decoder PageOrder
 decoder =
     Decode.list
         (Decode.map2 Tuple.pair
@@ -77,15 +77,15 @@ decoder =
         )
 
 
-threadsOf : Board.Session -> List Board.Card
+threadsOf : Snapshot.Session -> List Snapshot.Card
 threadsOf session =
-    List.filter (not << Board.isGone) session.cards
+    List.filter (not << Snapshot.isGone) session.cards
 
 
 {-| Brings the layout up to the sessions: a session without threads is dropped, and
 what is new is added after what stays, in the board's order.
 -}
-update : List Board.Session -> Layout -> Layout
+update : List Snapshot.Session -> PageOrder -> PageOrder
 update =
     updateKeeping []
 
@@ -93,18 +93,18 @@ update =
 {-| As update, but the stacks named by project and session stay, or are added,
 whatever the board holds of them.
 -}
-updateKeeping : List ( String, String ) -> List Board.Session -> Layout -> Layout
+updateKeeping : List ( String, String ) -> List Snapshot.Session -> PageOrder -> PageOrder
 updateKeeping keep sessions layout =
     let
-        kept : Board.Session -> Bool
+        kept : Snapshot.Session -> Bool
         kept s =
             List.member ( s.project, s.session ) keep
 
-        onBoard : List ( ( String, String ), List Board.Card )
+        onBoard : List ( ( String, String ), List Snapshot.Card )
         onBoard =
             List.filterMap
                 (\s ->
-                    if Board.hasThreads s || kept s then
+                    if Snapshot.hasThreads s || kept s then
                         Just ( ( s.project, s.session ), threadsOf s )
 
                     else
@@ -112,7 +112,7 @@ updateKeeping keep sessions layout =
                 )
                 sessions
 
-        live : List ( ( String, String ), List Board.Card )
+        live : List ( ( String, String ), List Snapshot.Card )
         live =
             onBoard
                 ++ (keep
@@ -146,7 +146,7 @@ none takes its first card's id. Kept keys are given out first, and a key already
 taken is lengthened until it is not. A new group also takes no key that was in
 use before, so it is not mistaken for the group that had it.
 -}
-groupKeys : Dict String String -> Layout -> Dict String String
+groupKeys : Dict String String -> PageOrder -> Dict String String
 groupKeys previous layout =
     let
         cardIds : List (List String)
@@ -197,7 +197,7 @@ unused taken key =
         key
 
 
-lane : List ( String, List ( String, List String ) ) -> List ( String, List Board.Card ) -> List ( String, List ( String, List String ) )
+lane : List ( String, List ( String, List String ) ) -> List ( String, List Snapshot.Card ) -> List ( String, List ( String, List String ) )
 lane stacks members =
     shownFirst (List.map Tuple.first stacks) (List.map Tuple.first members)
         |> List.filterMap
@@ -214,7 +214,7 @@ by source in order of first appearance, each group placed in turn against the
 stack as it stands, joining the last group when that has its source and
 otherwise opening a group at the end.
 -}
-groups : List ( String, List String ) -> List Board.Card -> List ( String, List String )
+groups : List ( String, List String ) -> List Snapshot.Card -> List ( String, List String )
 groups shown cards =
     let
         kept : List ( String, List String )
@@ -245,7 +245,7 @@ place ( source, ids ) stack =
             [ ( source, ids ) ]
 
 
-bySource : List Board.Card -> List ( String, List String )
+bySource : List Snapshot.Card -> List ( String, List String )
 bySource cards =
     List.foldl
         (\c found ->

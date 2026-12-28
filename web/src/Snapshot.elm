@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -6,7 +6,7 @@ import RichText
 import Time
 
 
-type alias Board =
+type alias Snapshot =
     { seq : Int
     , home : String
     , prefixes : List String
@@ -181,7 +181,7 @@ waitsInTerminal running =
 {-| How many wait on the owner in a terminal: the units blocked there, and each
 running session waiting there that has none of those units.
 -}
-blockedCount : Board -> Int
+blockedCount : Snapshot -> Int
 blockedCount board =
     let
         units : List Unit
@@ -206,7 +206,7 @@ blockedCount board =
 {-| The sessions docket flags as idle that do not wait in a terminal, in the
 board's order. A flag held for a running session's former id is not counted.
 -}
-idleSessions : Board -> List Session
+idleSessions : Snapshot -> List Session
 idleSessions board =
     let
         isIdle : Session -> Bool
@@ -222,7 +222,7 @@ idleSessions board =
 {-| How many idle sessions blockedCount does not already count through a unit of
 theirs, under their current id or a former one.
 -}
-idleCount : Board -> Int
+idleCount : Snapshot -> Int
 idleCount board =
     let
         counted : List String
@@ -251,7 +251,7 @@ blockedOnOwner u =
 {-| The units blocked on the owner whose session has no thread that waits on
 docket: one open, parked, or answered and not yet sent.
 -}
-blockedInTerminal : Board -> List Unit
+blockedInTerminal : Snapshot -> List Unit
 blockedInTerminal board =
     let
         waitingSessions : List String
@@ -360,7 +360,7 @@ view skips redrawing a card by comparing references, so a fresh copy would
 redraw it.
 
 -}
-merge : Board -> Board -> Board
+merge : Snapshot -> Snapshot -> Snapshot
 merge changes board =
     { changes
         | prefixes = keepEqual board.prefixes changes.prefixes
@@ -434,9 +434,9 @@ upsert key replace new items =
         items ++ [ new ]
 
 
-decoder : Decoder Board
+decoder : Decoder Snapshot
 decoder =
-    Decode.map8 Board
+    Decode.map8 Snapshot
         (Decode.field "seq" Decode.int)
         (Decode.oneOf
             [ Decode.field "home" Decode.string
@@ -933,7 +933,7 @@ statusDecoder =
 
 {-| The JSON the server serves for the board; the inverse of decoder.
 -}
-encode : Board -> Encode.Value
+encode : Snapshot -> Encode.Value
 encode =
     encodeWith encodeCard
 
@@ -942,12 +942,12 @@ encode =
 while docket may not hold it, answer and, when it has a quote, the quote's
 answer. Docket fills the cards back in.
 -}
-encodeByRef : Board -> Encode.Value
+encodeByRef : Snapshot -> Encode.Value
 encodeByRef =
     encodeWith encodeCardRef
 
 
-encodeWith : (Card -> Encode.Value) -> Board -> Encode.Value
+encodeWith : (Card -> Encode.Value) -> Snapshot -> Encode.Value
 encodeWith cardEncoder board =
     Encode.object
         ([ ( "seq", Encode.int board.seq )

@@ -1,11 +1,11 @@
 module BeadTest exposing (suite)
 
-import Api
 import Bead
 import Dict
 import Expect
 import Http
 import Json.Decode as Decode
+import Requests
 import Test exposing (Test, describe, test)
 
 
@@ -84,7 +84,7 @@ suite =
         , describe "Api.beadResult"
             [ test "a good answer is the bead" <|
                 \_ ->
-                    Api.beadResult (Http.GoodStatus_ metadata """{"id":"sh-12","title":"Ship the cart","status":"open"}""")
+                    Requests.beadResult (Http.GoodStatus_ metadata """{"id":"sh-12","title":"Ship the cart","status":"open"}""")
                         |> Expect.equal
                             (Ok
                                 { id = "sh-12"
@@ -99,23 +99,23 @@ suite =
                             )
             , test "a 404 answer is the server's error text" <|
                 \_ ->
-                    Api.beadResult (Http.BadStatus_ { metadata | statusCode = 404 } """{"error":"sh-99 was not found in /work/shop"}""")
+                    Requests.beadResult (Http.BadStatus_ { metadata | statusCode = 404 } """{"error":"sh-99 was not found in /work/shop"}""")
                         |> Expect.equal (Err "sh-99 was not found in /work/shop")
             , test "a 502 answer is the server's error text" <|
                 \_ ->
-                    Api.beadResult (Http.BadStatus_ { metadata | statusCode = 502 } """{"error":"Error: database locked"}""")
+                    Requests.beadResult (Http.BadStatus_ { metadata | statusCode = 502 } """{"error":"Error: database locked"}""")
                         |> Expect.equal (Err "Error: database locked")
             , test "a refusal with no error text names the status" <|
                 \_ ->
-                    Api.beadResult (Http.BadStatus_ { metadata | statusCode = 500 } "oops")
+                    Requests.beadResult (Http.BadStatus_ { metadata | statusCode = 500 } "oops")
                         |> Expect.equal (Err "The server refused the bead (status 500)")
             , test "a network error says the server cannot be reached" <|
                 \_ ->
-                    Api.beadResult Http.NetworkError_
+                    Requests.beadResult Http.NetworkError_
                         |> Expect.equal (Err "Cannot reach the server")
             , test "a good answer that is not a bead says it was not understood" <|
                 \_ ->
-                    Api.beadResult (Http.GoodStatus_ metadata "[]")
+                    Requests.beadResult (Http.GoodStatus_ metadata "[]")
                         |> Result.mapError (String.startsWith "The server's reply was not understood")
                         |> Expect.equal (Err True)
             ]

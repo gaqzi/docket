@@ -9,17 +9,17 @@ The mockup board's stack count is read here too, beside its board.
 
 -}
 
-import Board exposing (Status(..))
-import BoardReads
 import Expect
 import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Modals
 import Page
-import Panels
 import Press
 import RichText
+import Snapshot exposing (Status(..))
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -147,7 +147,7 @@ links =
         [ test "to a bead opens it" <|
             \_ ->
                 linkOfC1 "bead-link"
-                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "shop-7" "/home/ba/workspace/shop"))
+                    |> Event.expect (Page.ModalsMsg (Modals.BeadOpened "shop-7" "/home/ba/workspace/shop"))
         , test "to a bead goes no further, so the card takes neither focus nor change" <|
             \_ ->
                 linkOfC1 "bead-link"
@@ -155,7 +155,7 @@ links =
         , test "to a file opens it" <|
             \_ ->
                 linkOfC1 "file-link"
-                    |> Event.expect (Page.PanelsMsg (Panels.FileOpened "invoice-flow" "web/cart.go" Nothing))
+                    |> Event.expect (Page.ModalsMsg (Modals.FileOpened "invoice-flow" "web/cart.go" Nothing))
         , test "to a file goes no further, so the card takes neither focus nor change" <|
             \_ ->
                 linkOfC1 "file-link"
@@ -364,7 +364,7 @@ listening =
             , { name = "no press once a changed pick is undone back to the earlier one", msgs = [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
             , { name = "no press once a park of an answered card is undone", msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1"), landed 1, undoable [ parked "c1" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
             , { name = "no press once an answer to a parked card is undone", msgs = [ changed [ parked "c1" ], Page.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (parked "c1"), start = False, release = False }
-            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Page.ThreadsMsg (Threads.TypedChanged "c1" "Round none "), Page.ThreadsMsg (Threads.TypedUsed "c1"), landed 1, Page.BoardReadsMsg BoardReads.BoardUnchanged ], start = False, release = False }
+            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Page.ThreadsMsg (Threads.TypedChanged "c1" "Round none "), Page.ThreadsMsg (Threads.TypedUsed "c1"), landed 1, Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged ], start = False, release = False }
             , { name = "the release while a focused answered card is held", msgs = pressedAway, start = False, release = True }
             , { name = "the release while a card is held without controls", msgs = pressedOnto, start = True, release = True }
             , { name = "no release once that press has ended", msgs = pressedAway ++ [ Page.PressMsg Press.PressEnded ], start = False, release = False }
@@ -444,7 +444,7 @@ undoLands =
 
 {-| The card c1 as the board shows it once its answer is undone.
 -}
-reopened : Board.Card
+reopened : Snapshot.Card
 reopened =
     c1
 
@@ -479,7 +479,7 @@ landed number =
 {-| After a change of c1 that has landed: u, the reply that takes the undo, the
 board showing its work, and the focus then on the open c3.
 -}
-undone : Board.Card -> List Page.Msg
+undone : Snapshot.Card -> List Page.Msg
 undone card =
     [ Page.ThreadsMsg Threads.UndoKeyed, landed 2, changed [ card ], Page.ThreadsMsg (Threads.CardFocused "c3") ]
 
@@ -561,20 +561,20 @@ hasState state =
     Query.has [ dataState state ]
 
 
-open : String -> Board.Card
+open : String -> Snapshot.Card
 open cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = cardId, source = "shop-42" }
 
 
-c1 : Board.Card
+c1 : Snapshot.Card
 c1 =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open "c1"
     in
@@ -590,10 +590,10 @@ c1 =
 
 {-| The card as the board shows it once answered.
 -}
-answered : String -> String -> Board.Card
+answered : String -> String -> Snapshot.Card
 answered cardId answer =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             if cardId == "c1" then
                 c1
@@ -604,24 +604,24 @@ answered cardId answer =
     { card | status = Answered, answer = answer }
 
 
-parked : String -> Board.Card
+parked : String -> Snapshot.Card
 parked cardId =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             answered cardId "Round each line"
     in
     { card | status = Later, answer = "" }
 
 
-sessions : List Board.Card -> List Board.Session
+sessions : List Snapshot.Card -> List Snapshot.Session
 sessions invoiceCards =
     let
-        c4 : Board.Card
+        c4 : Snapshot.Card
         c4 =
             open "c4"
 
-        c5 : Board.Card
+        c5 : Snapshot.Card
         c5 =
             open "c5"
     in
@@ -637,12 +637,12 @@ sessions invoiceCards =
     ]
 
 
-loaded : Int -> List Board.Card -> Page.Msg
+loaded : Int -> List Snapshot.Card -> Page.Msg
 loaded seq invoiceCards =
     TestPage.boardLoaded { emptyBoard | seq = seq, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions invoiceCards }
 
 
-changed : List Board.Card -> Page.Msg
+changed : List Snapshot.Card -> Page.Msg
 changed cards =
     TestPage.boardChanged
         { emptyBoard
@@ -656,7 +656,7 @@ changed cards =
 {-| As `changed`, and the board names c1, c2 or c3, the first of the cards, as
 the one an undo takes back.
 -}
-undoable : List Board.Card -> Page.Msg
+undoable : List Snapshot.Card -> Page.Msg
 undoable cards =
     TestPage.boardChanged
         { emptyBoard

@@ -1,25 +1,25 @@
-module QueuedChanges exposing (asksFor, attempt, choosePriority, noteHeldRefusals, priorityAsk, secondGone, storingFirst, takeReply, toSend, withQueue, writesAfter)
+module SendingChanges exposing (asksFor, attempt, choosePriority, noteHeldRefusals, priorityAsk, secondGone, storingFirst, takeReply, toSend, withQueue, writesAfter)
 
 {-| How the owner's changes to the board, the priorities and the starts are
 queued, stored, sent, sent again and answered. What a queue holds is in Sync,
 Priorities and Start.
 -}
 
-import Api
 import Backlog
-import BacklogTab
+import BacklogSection
 import Change
 import Effect exposing (Effect(..))
 import Json.Encode as Encode
 import Page exposing (Model, Msg(..))
 import Ports
-import Priorities
 import Reporter
-import SavedQueue
+import Requests
+import SavedChanges
 import Start
 import StartForm exposing (withForm)
-import Sync
 import Threads
+import UnsentChanges
+import UnsentPriorities
 
 
 {-| The writes that take storage from one model's two queues of changes to the
@@ -27,7 +27,7 @@ other's.
 -}
 queueWrites : Model -> Model -> List Encode.Value
 queueWrites before after =
-    SavedQueue.writes before.sync after.sync ++ Priorities.writes before.priorities after.priorities
+    SavedChanges.writes before.sync after.sync ++ UnsentPriorities.writes before.priorities after.priorities
 
 
 unsentWrites : Model -> Model -> List Encode.Value
@@ -67,7 +67,7 @@ noteHeldRefusals : Model -> Model
 noteHeldRefusals model =
     let
         ( queue, gone ) =
-            Sync.placeRefusals model.board model.sync
+            UnsentChanges.placeRefusals model.board model.sync
 
         add : String -> Maybe String -> Maybe String
         add why notice =
@@ -80,18 +80,18 @@ noteHeldRefusals model =
 to send now; unchanged when the backlog does not list the bead or it shows that
 priority.
 -}
-choosePriority : Model -> Backlog.Ref -> Int -> ( Priorities.Queue, Maybe Priorities.Change )
+choosePriority : Model -> Backlog.Ref -> Int -> ( UnsentPriorities.Queue, Maybe UnsentPriorities.Change )
 choosePriority model bead priority =
     let
         shown : Maybe Int
         shown =
-            BacklogTab.priorityOf model.priorities model.backlogTab bead
+            BacklogSection.priorityOf model.priorities model.backlogSection bead
     in
     if shown == Nothing || shown == Just priority then
         ( model.priorities, Nothing )
 
     else
-        Priorities.choose model.page bead priority model.priorities
+        UnsentPriorities.choose model.page bead priority model.priorities
 
 
 {-| Takes docket's answer to the attempt under this id, at a start or else at a
@@ -103,7 +103,7 @@ takeReply id reply model =
         Just form ->
             ( { model
                 | start = withForm form model.start
-                , backlogTab = BacklogTab.untickStarted (Start.confirmed id reply model.start.form) model.backlogTab
+                , backlogSection = BacklogSection.untickStarted (Start.confirmed id reply model.start.form) model.backlogSection
               }
             , asksFor SendStart (Start.toSend form)
                 ++ (if StartForm.needsProjects reply form then
@@ -122,7 +122,7 @@ takeReply id reply model =
 -}
 takeChangeReply : String -> Change.Reply -> Model -> ( Model, List (Effect Msg) )
 takeChangeReply id reply model =
-    case Sync.reply id reply model.board model.sync of
+    case UnsentChanges.reply id reply model.board model.sync of
         Just ( queue, replied, next ) ->
             let
                 answered : Model
@@ -145,7 +145,7 @@ takeChangeReply id reply model =
         Nothing ->
             let
                 ( priorities, next ) =
-                    Priorities.reply id reply (Maybe.withDefault 0 (Maybe.map .seq model.backlogTab.backlog)) model.priorities
+                    UnsentPriorities.reply id reply (Maybe.withDefault 0 (Maybe.map .seq model.backlogSection.backlog)) model.priorities
                         |> Maybe.withDefault ( model.priorities, Nothing )
             in
             ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
@@ -161,10 +161,10 @@ secondGone model =
             Reporter.secondGone model.reporter
 
         ( sync, change ) =
-            Sync.tick model.sync
+            UnsentChanges.tick model.sync
 
         ( priorities, priority ) =
-            Priorities.tick model.priorities
+            UnsentPriorities.tick model.priorities
 
         ( form, pending ) =
             Start.tick model.start.form
@@ -181,8 +181,8 @@ secondGone model =
 -}
 toSend : Model -> List (Effect Msg)
 toSend model =
-    asksFor (changeAsk model.page) (Sync.toSend model.sync)
-        ++ asksFor (priorityAsk model.page) (Priorities.toSend model.priorities)
+    asksFor (changeAsk model.page) (UnsentChanges.toSend model.sync)
+        ++ asksFor (priorityAsk model.page) (UnsentPriorities.toSend model.priorities)
         ++ asksFor (StartForm.startAsk attempt model.page) (Start.toSend model.start.form)
 
 
@@ -195,23 +195,23 @@ asksFor ask next =
 
 {-| One attempt at what goes under this id, whose reply is told by it.
 -}
-attempt : String -> Api.Request -> Effect Msg
+attempt : String -> Requests.Request -> Effect Msg
 attempt id request =
-    Ask request (Api.changeResult >> ChangeReplied id)
+    Ask request (Requests.changeResult >> ChangeReplied id)
 
 
 changeAsk : String -> Change.Change -> Effect Msg
 changeAsk page change =
-    attempt change.id (Api.changeRequest page change)
+    attempt change.id (Requests.changeRequest page change)
 
 
-priorityAsk : String -> Priorities.Change -> Effect Msg
+priorityAsk : String -> UnsentPriorities.Change -> Effect Msg
 priorityAsk page change =
-    attempt change.id (Api.priorityRequest page change.id { project = change.project, id = change.bead } change.priority)
+    attempt change.id (Requests.priorityRequest page change.id { project = change.project, id = change.bead } change.priority)
 
 
 {-| The page with this queue, and what sends the change that is next.
 -}
-withQueue : Model -> ( Sync.Queue, Maybe Change.Change ) -> ( Model, List (Effect Msg) )
+withQueue : Model -> ( UnsentChanges.Queue, Maybe Change.Change ) -> ( Model, List (Effect Msg) )
 withQueue model ( sync, next ) =
     ( { model | sync = sync }, asksFor (changeAsk model.page) next )

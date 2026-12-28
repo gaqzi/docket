@@ -2,16 +2,16 @@ module RichViewBeadTest exposing (suite)
 
 import Bead exposing (Bead)
 import BeadTitles exposing (BeadTitle(..))
-import Board
 import CardView
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
 import Json.Encode as Encode
-import Panels exposing (BeadContent(..))
+import Modals exposing (BeadContent(..))
 import RichText
 import RichView
+import Snapshot
 import StackView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -395,16 +395,16 @@ full =
 
 panel : BeadContent -> Query.Single Msg
 panel content =
-    Panels.beadPanel { id = "sh-12", content = content, onClose = ClosedMsg }
+    Modals.beadPanel { id = "sh-12", content = content, onClose = ClosedMsg }
         |> Query.fromHtml
 
 
-cardWith : (Board.Card -> Board.Card) -> Query.Single Msg
+cardWith : (Snapshot.Card -> Snapshot.Card) -> Query.Single Msg
 cardWith change =
     cardWithPrefixes [ "sh", "bl" ] change
 
 
-cardWithPrefixes : List String -> (Board.Card -> Board.Card) -> Query.Single Msg
+cardWithPrefixes : List String -> (Snapshot.Card -> Snapshot.Card) -> Query.Single Msg
 cardWithPrefixes prefixes change =
     let
         base : CardView.CardConfig Msg

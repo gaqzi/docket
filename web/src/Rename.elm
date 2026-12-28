@@ -22,10 +22,8 @@ messages do to it, how it is saved and what a stack and a line show of a name.
 It sends nothing itself: the rename is returned as an effect.
 -}
 
-import Board exposing (Board)
 import Change
 import Controls exposing (ShiftKey, onEnterOrEsc, unsentLabel)
-import DrawnBoard exposing (calledNow)
 import Effect exposing (Effect(..))
 import Html exposing (Html, button, div, input, span, text)
 import Html.Attributes exposing (attribute, class, id, type_, value)
@@ -34,9 +32,11 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Ports
 import Refusals
-import Removals
+import RemovedSessions
 import ReportStep
-import Sync
+import ShownSnapshot exposing (calledNow)
+import Snapshot exposing (Snapshot)
+import UnsentChanges
 
 
 type alias State =
@@ -69,8 +69,8 @@ type Msg
 session's Work line.
 -}
 type alias Context =
-    { board : Board
-    , sync : Sync.Queue
+    { board : Snapshot
+    , sync : UnsentChanges.Queue
     , workLabel : String -> Maybe String
     }
 
@@ -152,10 +152,10 @@ namingOf toMsg context shift state place name =
                     else
                         Nothing
                 )
-    , unsent = Sync.renameUnsent place.session context.sync
+    , unsent = UnsentChanges.renameUnsent place.session context.sync
     , refused =
-        Refusals.refusedRenames (Sync.refusals context.sync)
-            |> List.filter (\r -> place.session == r.session || (place.project /= "" && place.session == Board.lineId context.board.running r.session))
+        Refusals.refusedRenames (UnsentChanges.refusals context.sync)
+            |> List.filter (\r -> place.session == r.session || (place.project /= "" && place.session == Snapshot.lineId context.board.running r.session))
             |> List.head
             |> Maybe.map (\r -> { why = r.why, typed = r.typed })
     }
@@ -167,7 +167,7 @@ pending or taken.
 renamable : Context -> String -> Bool
 renamable context session =
     List.any (\r -> r.session == session && r.takesMessages) context.board.running
-        && List.all (\r -> r.refused /= Nothing) (Removals.removalsOf context.board.running (Removals.removals context.board (Sync.contents context.sync)) session)
+        && List.all (\r -> r.refused /= Nothing) (RemovedSessions.removalsOf context.board.running (RemovedSessions.removals context.board (UnsentChanges.contents context.sync)) session)
 
 
 {-| The name the page shows for the session on its stack, or with a project on

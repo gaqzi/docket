@@ -3,11 +3,11 @@ module StartedStackTest exposing (suite)
 {-| What a stack says of the start of its session.
 -}
 
-import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Page
 import RichText
+import Snapshot
 import StartFixtures exposing (prompt, start)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -29,7 +29,7 @@ linkedSessions =
         [ test "that the scheduler started is headed started by the scheduler for its bead, in place of started by docket" <|
             \_ ->
                 let
-                    base : Board.Session
+                    base : Snapshot.Session
                     base =
                         linked [ Fixtures.card ]
                 in
@@ -81,7 +81,7 @@ linkedSessions =
         , test "that is waiting is flagged on its stack, under started by docket" <|
             \_ ->
                 let
-                    base : Board.Session
+                    base : Snapshot.Session
                     base =
                         linked [ Fixtures.card ]
                 in
@@ -100,35 +100,35 @@ linkedSessions =
 -- PAGES AND MESSAGES
 
 
-boardOf : Int -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Page.Model
+loaded : List Snapshot.Session -> Page.Model
 loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
-linked : List Board.Card -> Board.Session
+linked : List Snapshot.Card -> Snapshot.Session
 linked cards =
     { emptySession | session = "s2", project = "/work/docket", cards = cards, firstPrompt = Just prompt, landing = False }
 
 
-landing : List Board.Card -> Board.Session
+landing : List Snapshot.Card -> Snapshot.Session
 landing cards =
     let
-        session : Board.Session
+        session : Snapshot.Session
         session =
             linked cards
     in
     { session | landing = True }
 
 
-noted : String -> Board.Session
+noted : String -> Snapshot.Session
 noted note =
     let
-        session : Board.Session
+        session : Snapshot.Session
         session =
             linked [ Fixtures.card ]
     in

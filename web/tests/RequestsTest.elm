@@ -1,7 +1,5 @@
-module ApiTest exposing (suite)
+module RequestsTest exposing (suite)
 
-import Api
-import Board
 import Change
 import Dict
 import Expect
@@ -9,8 +7,10 @@ import FileContent
 import Fixtures exposing (card)
 import Http
 import Json.Encode as Encode
-import Outbox
+import Requests
+import Snapshot
 import Test exposing (Test, describe, test)
+import UnsentReports
 
 
 suite : Test
@@ -18,7 +18,7 @@ suite =
     describe "Api request builders"
         [ test "the answer request posts {answer} to the card with the page id header" <|
             \_ ->
-                Api.answerRequest "page-1" "page-1:1" "c1" "8080"
+                Requests.answerRequest "page-1" "page-1:1" "c1" "8080"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
@@ -28,7 +28,7 @@ suite =
                         }
         , test "the undo request names its card, with the page and change ids" <|
             \_ ->
-                Api.undoRequest "page-1" "page-1:3" "c3"
+                Requests.undoRequest "page-1" "page-1:3" "c3"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
@@ -38,29 +38,29 @@ suite =
                         }
         , test "an attempt at a change and a board poll time out after 10 s" <|
             \_ ->
-                [ Api.answerRequest "page-1" "page-1:1" "c1" "8080"
-                , Api.laterRequest "page-1" "page-1:2" "c1"
-                , Api.undoRequest "page-1" "page-1:3" "c1"
-                , Api.sendRequest "page-1" "page-1:4" "s1"
-                , Api.boardRequest "page-1" 0 Nothing
+                [ Requests.answerRequest "page-1" "page-1:1" "c1" "8080"
+                , Requests.laterRequest "page-1" "page-1:2" "c1"
+                , Requests.undoRequest "page-1" "page-1:3" "c1"
+                , Requests.sendRequest "page-1" "page-1:4" "s1"
+                , Requests.boardRequest "page-1" 0 Nothing
                 ]
                     |> List.map .timeout
                     |> Expect.equal [ Just 10000, Just 10000, Just 10000, Just 10000, Just 10000 ]
         , test "a read of the backlog waits 30 s, past the board's 10, for bd's two runs" <|
             \_ ->
-                Api.backlogRequest "page-1"
+                Requests.backlogRequest "page-1"
                     |> .timeout
                     |> Expect.equal (Just 30000)
         , test "the projects reply is the listed names in order" <|
             \_ ->
-                Api.projectsResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"projects":["docket","shop"]}""")
+                Requests.projectsResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"projects":["docket","shop"]}""")
                     |> Expect.equal (Ok [ "docket", "shop" ])
         , describe "a reply to a change"
             (List.map
                 (\{ name, response, want } ->
                     test name <|
                         \_ ->
-                            Api.changeResult response
+                            Requests.changeResult response
                                 |> Expect.equal want
                 )
                 [ { name = "a success is landed at its Docket-Seq", response = Http.GoodStatus_ { metadata | statusCode = 200, headers = Dict.fromList [ ( "docket-seq", "7" ) ] } "{}", want = Change.Landed 7 }
@@ -76,7 +76,7 @@ suite =
             )
         , test "a refusal without an error text names the status" <|
             \_ ->
-                case Api.changeResult (Http.BadStatus_ { metadata | statusCode = 404 } "oops") of
+                case Requests.changeResult (Http.BadStatus_ { metadata | statusCode = 404 } "oops") of
                     Change.Refused why ->
                         why |> String.contains "404" |> Expect.equal True
 
@@ -84,7 +84,7 @@ suite =
                         Expect.fail "a 404 should be refused"
         , test "the board request at seq 0 without a tag sends only the page id header" <|
             \_ ->
-                Api.boardRequest "page-1" 0 Nothing
+                Requests.boardRequest "page-1" 0 Nothing
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -94,7 +94,7 @@ suite =
                         }
         , test "the board request with a tag sends it, quotes and all, as If-None-Match" <|
             \_ ->
-                Api.boardRequest "page-1" 0 (Just "\"a1b2c3d4e5f60718\"")
+                Requests.boardRequest "page-1" 0 (Just "\"a1b2c3d4e5f60718\"")
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -104,7 +104,7 @@ suite =
                         }
         , test "the board request at seq 1 asks for the changes since it" <|
             \_ ->
-                Api.boardRequest "page-1" 1 Nothing
+                Requests.boardRequest "page-1" 1 Nothing
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -114,7 +114,7 @@ suite =
                         }
         , test "a changes request with a tag sends it as If-None-Match" <|
             \_ ->
-                Api.boardRequest "page-1" 412 (Just "\"a1b2c3d4e5f60718\"")
+                Requests.boardRequest "page-1" 412 (Just "\"a1b2c3d4e5f60718\"")
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -124,7 +124,7 @@ suite =
                         }
         , test "the send request posts to the session with the page id header and no body" <|
             \_ ->
-                Api.sendRequest "page-1" "page-1:4" "s1"
+                Requests.sendRequest "page-1" "page-1:4" "s1"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
@@ -134,12 +134,12 @@ suite =
                         }
         , test "the send request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Api.sendRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
+                Requests.sendRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
                     |> .url
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/send"
         , test "the close request posts a JSON object to the session with the page and change ids" <|
             \_ ->
-                Api.closeRequest "page-1" "page-1:4" "s1"
+                Requests.closeRequest "page-1" "page-1:4" "s1"
                     |> Expect.equal
                         { method = "POST"
                         , url = "/api/sessions/s1/close"
@@ -149,12 +149,12 @@ suite =
                         }
         , test "the close request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Api.closeRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
+                Requests.closeRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
                     |> .url
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/close"
         , test "the message request posts {text} to the session with the page and change ids" <|
             \_ ->
-                Api.messageRequest "page-1" "page-1:4" "s1" "Continue\nwith the tests"
+                Requests.messageRequest "page-1" "page-1:4" "s1" "Continue\nwith the tests"
                     |> Expect.equal
                         { method = "POST"
                         , url = "/api/sessions/s1/message"
@@ -164,12 +164,12 @@ suite =
                         }
         , test "the message request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Api.messageRequest "page-1" "page-1:1" "x/../../cards/c3/later?" "hi"
+                Requests.messageRequest "page-1" "page-1:1" "x/../../cards/c3/later?" "hi"
                     |> .url
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/message"
         , test "the later request posts to the card with the page id header and no body" <|
             \_ ->
-                Api.laterRequest "page-1" "page-1:2" "c2"
+                Requests.laterRequest "page-1" "page-1:2" "c2"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
@@ -179,7 +179,7 @@ suite =
                         }
         , test "the board request at seq 0 gets the whole board, with no since" <|
             \_ ->
-                Api.boardRequest "page-1" 0 Nothing
+                Requests.boardRequest "page-1" 0 Nothing
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -189,7 +189,7 @@ suite =
                         }
         , test "the report fetch request gets /api/reports/<id> with the page id header and no body" <|
             \_ ->
-                Api.reportFetchRequest "page-1" "r1"
+                Requests.reportFetchRequest "page-1" "r1"
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -199,12 +199,12 @@ suite =
                         }
         , test "the report fetch request percent-encodes the report id" <|
             \_ ->
-                Api.reportFetchRequest "page-1" "r 1/x"
+                Requests.reportFetchRequest "page-1" "r 1/x"
                     |> .url
                     |> Expect.equal "/api/reports/r%201%2Fx"
         , test "the bead request gets /api/beads/<id>?project=<path> with the page id header and no body" <|
             \_ ->
-                Api.beadRequest "page-1" "sh-12" "/work/shop"
+                Requests.beadRequest "page-1" "sh-12" "/work/shop"
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -214,7 +214,7 @@ suite =
                         }
         , test "the earlier card request gets /api/cards/<id> with the page id header and no body" <|
             \_ ->
-                Api.earlierCardRequest "page-1" "c1"
+                Requests.earlierCardRequest "page-1" "c1"
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -237,7 +237,7 @@ suite =
                         , why = "It is free."
                         , whyDoc = []
                         , details = []
-                        , status = Board.Sent
+                        , status = Snapshot.Sent
                         , answer = ""
                         , kind = "story"
                         , follows = Just { card = "c0", question = "Which host?", answer = "" }
@@ -251,23 +251,23 @@ suite =
                     (\( name, response, result ) ->
                         test name <|
                             \_ ->
-                                Api.earlierCardResult response
+                                Requests.earlierCardResult response
                                     |> Expect.equal result
                     )
             )
         , test "the bead request keeps a dotted id whole" <|
             \_ ->
-                Api.beadRequest "page-1" "bl-3.1" "/work/blog"
+                Requests.beadRequest "page-1" "bl-3.1" "/work/blog"
                     |> .url
                     |> Expect.equal "/api/beads/bl-3.1?project=%2Fwork%2Fblog"
         , test "the bead request percent-encodes the id and the project so each stays one piece" <|
             \_ ->
-                Api.beadRequest "page-1" "a/../b?" "/w w/p&q=1#x"
+                Requests.beadRequest "page-1" "a/../b?" "/w w/p&q=1#x"
                     |> .url
                     |> Expect.equal "/api/beads/a%2F..%2Fb%3F?project=%2Fw%20w%2Fp%26q%3D1%23x"
         , test "the file request gets /api/files?session=<id>&path=<path> with the page id header and no body" <|
             \_ ->
-                Api.fileRequest "page-1" "s1" "web/cart.go"
+                Requests.fileRequest "page-1" "s1" "web/cart.go"
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -277,59 +277,59 @@ suite =
                         }
         , test "the file request percent-encodes the session and the path so each stays one piece" <|
             \_ ->
-                Api.fileRequest "page-1" "s 1&x" "../a b/c?d#e.go"
+                Requests.fileRequest "page-1" "s 1&x" "../a b/c?d#e.go"
                     |> .url
                     |> Expect.equal "/api/files?session=s%201%26x&path=..%2Fa%20b%2Fc%3Fd%23e.go"
         , test "a served file is the text field of the body" <|
             \_ ->
-                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"web/cart.go","kind":"text","text":"package cart\\n\\n// Carts.\\n"}""")
+                Requests.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"web/cart.go","kind":"text","text":"package cart\\n\\n// Carts.\\n"}""")
                     |> Expect.equal (Ok (FileContent.FileShown "package cart\n\n// Carts.\n"))
         , test "a served image is its type and base64 data" <|
             \_ ->
-                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png","data":"iVBORw0KGgo="}""")
+                Requests.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png","data":"iVBORw0KGgo="}""")
                     |> Expect.equal (Ok (FileContent.FileImage "image/png" "iVBORw0KGgo="))
         , test "an image answer without data is an Err" <|
             \_ ->
-                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png"}""")
+                Requests.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png"}""")
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         , test "a refused file is the server's error text" <|
             \_ ->
-                Api.fileResult (Http.BadStatus_ { metadata | statusCode = 403 } """{"error":"web/out.txt is a link, and docket does not follow links"}""")
+                Requests.fileResult (Http.BadStatus_ { metadata | statusCode = 403 } """{"error":"web/out.txt is a link, and docket does not follow links"}""")
                     |> Expect.equal (Err "web/out.txt is a link, and docket does not follow links")
         , test "a refused file without an error field names the status" <|
             \_ ->
-                Api.fileResult (Http.BadStatus_ { metadata | statusCode = 500 } "oops")
+                Requests.fileResult (Http.BadStatus_ { metadata | statusCode = 500 } "oops")
                     |> Expect.equal (Err "The server refused the file (status 500)")
         , test "a file answer without a text field is an Err" <|
             \_ ->
-                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"a.go"}""")
+                Requests.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"a.go"}""")
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         , test "a file request that cannot reach the server is an Err" <|
             \_ ->
-                Api.fileResult Http.NetworkError_
+                Requests.fileResult Http.NetworkError_
                     |> Expect.equal (Err "Cannot reach the server")
         , describe "a filing's reply"
             (List.map
                 (\( name, response, expected ) ->
                     test name <|
                         \_ ->
-                            Api.filedResult response
+                            Requests.filedResult response
                                 |> Expect.equal expected
                 )
-                [ ( "with an id is filed", Http.GoodStatus_ { metadata | statusCode = 200 } """{"id":"r1"}""", Outbox.Filed "r1" )
-                , ( "of 200 without an id is failed", Http.GoodStatus_ { metadata | statusCode = 200 } "<html>sign in</html>", Outbox.Failed )
-                , ( "of 400 is refused with the server's error text", bad 400 """{"error":"attachments over 32 MiB"}""", Outbox.Refused "attachments over 32 MiB" )
-                , ( "of 400 for attachment names is refused with the server's error text", bad 400 """{"error":"attachment names must differ and none may be log.jsonl"}""", Outbox.Refused "attachment names must differ and none may be log.jsonl" )
-                , ( "of 499 without an error text is refused naming the status", bad 499 "oops", Outbox.Refused "The server refused the report (status 499)" )
-                , ( "of 409 is conflicted with the server's error text", bad 409 """{"error":"page names thread c2 that docket does not have"}""", Outbox.Conflicted "page names thread c2 that docket does not have" )
-                , ( "of 408 is failed", bad 408 "", Outbox.Failed )
-                , ( "of 429 is failed", bad 429 """{"error":"slow down"}""", Outbox.Failed )
-                , ( "of 500 is failed", bad 500 """{"error":"cannot place the folder of report r1"}""", Outbox.Failed )
-                , ( "of a timeout is failed", Http.Timeout_, Outbox.Failed )
-                , ( "of a network error is failed", Http.NetworkError_, Outbox.Failed )
-                , ( "of a bad url is failed", Http.BadUrl_ "x", Outbox.Failed )
+                [ ( "with an id is filed", Http.GoodStatus_ { metadata | statusCode = 200 } """{"id":"r1"}""", UnsentReports.Filed "r1" )
+                , ( "of 200 without an id is failed", Http.GoodStatus_ { metadata | statusCode = 200 } "<html>sign in</html>", UnsentReports.Failed )
+                , ( "of 400 is refused with the server's error text", bad 400 """{"error":"attachments over 32 MiB"}""", UnsentReports.Refused "attachments over 32 MiB" )
+                , ( "of 400 for attachment names is refused with the server's error text", bad 400 """{"error":"attachment names must differ and none may be log.jsonl"}""", UnsentReports.Refused "attachment names must differ and none may be log.jsonl" )
+                , ( "of 499 without an error text is refused naming the status", bad 499 "oops", UnsentReports.Refused "The server refused the report (status 499)" )
+                , ( "of 409 is conflicted with the server's error text", bad 409 """{"error":"page names thread c2 that docket does not have"}""", UnsentReports.Conflicted "page names thread c2 that docket does not have" )
+                , ( "of 408 is failed", bad 408 "", UnsentReports.Failed )
+                , ( "of 429 is failed", bad 429 """{"error":"slow down"}""", UnsentReports.Failed )
+                , ( "of 500 is failed", bad 500 """{"error":"cannot place the folder of report r1"}""", UnsentReports.Failed )
+                , ( "of a timeout is failed", Http.Timeout_, UnsentReports.Failed )
+                , ( "of a network error is failed", Http.NetworkError_, UnsentReports.Failed )
+                , ( "of a bad url is failed", Http.BadUrl_ "x", UnsentReports.Failed )
                 ]
             )
         ]
@@ -341,7 +341,7 @@ bad code body =
 
 
 asComparable :
-    Api.Request
+    Requests.Request
     -> { method : String, url : String, headers : List ( String, String ), body : Maybe String }
 asComparable r =
     { method = r.method

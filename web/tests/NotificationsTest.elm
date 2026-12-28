@@ -5,15 +5,15 @@ heading, what is asked of the shell, what the shell reports, and the change
 that goes to docket.
 -}
 
-import Api
-import Board
 import Expect exposing (Expectation)
 import Fixtures
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
-import SavedQueue
+import Requests
+import SavedChanges
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
@@ -112,7 +112,7 @@ suite =
                         [ \m -> Main.requestsFor m turnedOn |> Expect.equal []
                         , apply [ turnedOn ]
                             >> (\m -> Main.requestsFor m (landed 1 2))
-                            >> Expect.equal [ notifyRequest "page-1" 2 True, Api.boardRequest "page-1" 1 Nothing ]
+                            >> Expect.equal [ notifyRequest "page-1" 2 True, Requests.boardRequest "page-1" 1 Nothing ]
                         , apply [ turnedOn, landed 1 2, failed 2 ]
                             >> (\m -> Main.requestsFor m Page.RetryTicked)
                             >> Expect.equal [ notifyRequest "page-1" 2 True ]
@@ -124,7 +124,7 @@ suite =
                         \_ ->
                             reloadAfter row.msg (apply row.before TestPage.fresh)
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
+                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Requests.boardRequest "page-2" 0 Nothing, Requests.backlogRequest "page-2" ]
                                     , apply row.after >> button row.label
                                     , apply row.after >> syncLine (Just "Sending 1 change…")
                                     ]
@@ -217,10 +217,10 @@ deviceJson =
     """{"endpoint":"https://push.example/1","expirationTime":null,"keys":{"p256dh":"device-key","auth":"device-secret"}}"""
 
 
-boardOf : Int -> Maybe (List String) -> Board.Board
+boardOf : Int -> Maybe (List String) -> Snapshot.Snapshot
 boardOf seq devices =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             Fixtures.board
     in
@@ -289,7 +289,7 @@ refused why =
     TestPage.replyRefused "page-1:1" why
 
 
-notifyRequest : String -> Int -> Bool -> Api.Request
+notifyRequest : String -> Int -> Bool -> Requests.Request
 notifyRequest page n on =
     { method = "POST"
     , url = "/api/notifications"
@@ -317,7 +317,7 @@ reloadAfter msg model =
     let
         added : List Encode.Value
         added =
-            SavedQueue.writes model.sync (apply [ msg ] model).sync
+            SavedChanges.writes model.sync (apply [ msg ] model).sync
                 |> List.filterMap (Decode.decodeValue (Decode.field "add" Decode.value) >> Result.toMaybe)
     in
     Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity added)) }

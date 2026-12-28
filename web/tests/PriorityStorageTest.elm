@@ -5,8 +5,7 @@ writes update makes to it for a message, each as the shell takes it:
 {"add": change}, {"replace": change} or {"remove": id}.
 -}
 
-import Api
-import BacklogTab
+import BacklogSection
 import Dict
 import Expect
 import Fixtures exposing (emptyBoard)
@@ -16,6 +15,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import Requests
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -41,7 +41,7 @@ suite =
                 Main.requestsFor again Page.Started
                     |> Expect.equal
                         (List.map (\request -> { request | headers = [ ( "Docket-Page", "page-2" ), ( "Docket-Change", changeId request ) ] }) sent
-                            ++ [ Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
+                            ++ [ Requests.boardRequest "page-2" 0 Nothing, Requests.backlogRequest "page-2" ]
                         )
         , test "it shows as not sent on the first read after the reload" <|
             \_ ->
@@ -64,7 +64,7 @@ suite =
                     again =
                         reloaded two
 
-                    next : List Api.Request
+                    next : List Requests.Request
                     next =
                         first
                             |> List.concatMap (\request -> changesSent again (landed (changeId request)))
@@ -214,7 +214,7 @@ reloaded kept =
 
 {-| Sets a bead's priority by tap; the session and the changes sent.
 -}
-choose : String -> String -> Session -> ( Session, List Api.Request )
+choose : String -> String -> Session -> ( Session, List Requests.Request )
 choose beadId digit kept =
     let
         ( opened, _ ) =
@@ -223,7 +223,7 @@ choose beadId digit kept =
     tap (Query.find [ dataPart "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]) opened
 
 
-tap : (Query.Single Page.Msg -> Query.Single Page.Msg) -> Session -> ( Session, List Api.Request )
+tap : (Query.Single Page.Msg -> Query.Single Page.Msg) -> Session -> ( Session, List Requests.Request )
 tap target (( model, _ ) as kept) =
     case viewing model |> target |> Event.simulate Event.click |> Event.toResult of
         Ok msg ->
@@ -235,9 +235,9 @@ tap target (( model, _ ) as kept) =
 
 read : Page.Msg
 read =
-    Page.BacklogTabMsg
-        (BacklogTab.BacklogLoaded
-            (Api.backlogResult
+    Page.BacklogSectionMsg
+        (BacklogSection.BacklogLoaded
+            (Requests.backlogResult
                 (Http.GoodStatus_ (metadata 200)
                     """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[
                     {"id":"al-1","title":"Fix the login","status":"open","priority":2,"type":"task","labels":[],"ready":false},
@@ -274,12 +274,12 @@ url beadId =
     "/api/beads/" ++ beadId ++ "/priority?project=%2Fw%2Falpha"
 
 
-changeId : Api.Request -> String
+changeId : Requests.Request -> String
 changeId request =
     Dict.get "Docket-Change" (Dict.fromList request.headers) |> Maybe.withDefault ""
 
 
-changesSent : Page.Model -> Page.Msg -> List Api.Request
+changesSent : Page.Model -> Page.Msg -> List Requests.Request
 changesSent model msg =
     Main.requestsFor model msg |> List.filter (\request -> changeId request /= "")
 

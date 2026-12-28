@@ -1,6 +1,5 @@
 module StackAndCardTest exposing (suite)
 
-import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail)
@@ -11,6 +10,7 @@ import Main
 import Page
 import PageKeys
 import RichText
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -65,7 +65,7 @@ suite =
         , test "sources are listed in the order their first ask arrived, with their cards" <|
             \_ ->
                 let
-                    cards : List Board.Card
+                    cards : List Snapshot.Card
                     cards =
                         [ { card | id = "c1", source = "story-2" }
                         , { card | id = "c2", source = "story-1" }
@@ -85,7 +85,7 @@ suite =
         , test "each source group holds its own cards and not another source's" <|
             \_ ->
                 let
-                    cards : List Board.Card
+                    cards : List Snapshot.Card
                     cards =
                         [ { card | id = "c1", source = "story-2" }
                         , { card | id = "c2", source = "story-1" }
@@ -340,11 +340,11 @@ suite =
             , test "the empty slots left while c3 was focused are gone after a board update that follows c3's clicked Send landing" <|
                 \_ ->
                     let
-                        answeredC3 : Board.Card
+                        answeredC3 : Snapshot.Card
                         answeredC3 =
                             { answeredC1 | id = "c3" }
 
-                        parkedC4 : Board.Card
+                        parkedC4 : Snapshot.Card
                         parkedC4 =
                             { card | id = "c4", status = Later }
 
@@ -641,19 +641,19 @@ suite =
             [ test "a card of an earlier source drawn below the cards shown shows its own briefing above it" <|
                 \_ ->
                     let
-                        briefed : String -> String -> String -> Board.Card
+                        briefed : String -> String -> String -> Snapshot.Card
                         briefed cardId source briefing =
                             { card | id = cardId, source = source, briefing = briefing, briefingDoc = RichText.fromText briefing }
 
-                        build : Board.Card
+                        build : Snapshot.Card
                         build =
                             briefed "c1" "build" "Before the port."
 
-                        deploy : Board.Card
+                        deploy : Snapshot.Card
                         deploy =
                             briefed "c2" "deploy" "Before the host."
 
-                        laterBuild : Board.Card
+                        laterBuild : Snapshot.Card
                         laterBuild =
                             briefed "c3" "build" "Before the branch."
 
@@ -760,10 +760,10 @@ suite =
 
 {-| Session s1 waiting for this, with these cards.
 -}
-waitingSession : String -> List Board.Card -> Board.Session
+waitingSession : String -> List Snapshot.Card -> Snapshot.Session
 waitingSession waitingFor cards =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             session cards
     in
@@ -775,7 +775,7 @@ page order, and the card the first j goes to.
 -}
 type alias OrderRow =
     { name : String
-    , before : List Board.Session
+    , before : List Snapshot.Session
     , steps : Page.Model -> Page.Model
     , want : List String
     , startsAt : String
@@ -822,13 +822,13 @@ cardsDrawn ids =
             )
 
 
-focusedOnC3 : List Board.Session -> Page.Model
+focusedOnC3 : List Snapshot.Session -> Page.Model
 focusedOnC3 sessions =
     startBoardOf sessions
         |> apply [ Page.ThreadsMsg (Threads.CardFocused "c3") ]
 
 
-flagged : Board.Session -> Board.Session
+flagged : Snapshot.Session -> Snapshot.Session
 flagged base =
     { base | waiting = (waitingSession "permission prompt" []).waiting }
 

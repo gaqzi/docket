@@ -9,10 +9,8 @@ when the board holds its open thread, and a line on the Work tab.
 
 -}
 
-import Api
 import Backlog
-import BacklogTab
-import Board
+import BacklogSection
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog, emptyBoard, emptyItem, emptyProject)
 import Html.Attributes
@@ -22,6 +20,8 @@ import Main
 import Page
 import Removing
 import Rename
+import Requests
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -330,7 +330,7 @@ shownName =
                 twice
                     |> Expect.all
                         [ stackName "Scheduler"
-                        , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ renameRequest 2 "s1" "Scheduler", Api.boardRequest "page-1" 1 Nothing ]
+                        , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ renameRequest 2 "s1" "Scheduler", Requests.boardRequest "page-1" 1 Nothing ]
                         , apply [ landed 1 2, TestPage.boardLoaded (named 2 "Beads order") ]
                             >> Expect.all [ stackName "Scheduler", stack >> Query.has [ dataPart "unsent" ] ]
                         ]
@@ -343,7 +343,7 @@ everywhere =
         [ test "after replaced by, on the stack of the session it took over from" <|
             \_ ->
                 let
-                    old : Board.Session
+                    old : Snapshot.Session
                     old =
                         thread "s0" "Old one"
                 in
@@ -366,7 +366,7 @@ everywhere =
                         , typed "Beads order"
                         , submit
                         , Page.TabOpened "backlog"
-                        , Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/shop", name = "shop", beads = [ bead ] } ] }))
+                        , Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/shop", name = "shop", beads = [ bead ] } ] }))
                         ]
                     |> viewing
                     |> Query.find [ Selector.tag "button", dataPart "session" ]
@@ -401,7 +401,7 @@ newBoards =
         , test "leaves the box's stack where it is in the page when the two stacks before it go, so that the box keeps the cursor" <|
             \_ ->
                 let
-                    three : Board.Board
+                    three : Snapshot.Snapshot
                     three =
                         boardOf 1 [ fonts ] [ thread "s2" "Amy", thread "s3" "Max", thread "s1" "Fix fonts" ] []
                 in
@@ -525,19 +525,19 @@ undoing =
                         , apply [ Page.ThreadsMsg Threads.UndoKeyed ]
                             >> Expect.all
                                 [ stackName "Beads order"
-                                , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ Api.boardRequest "page-1" 1 Nothing ]
+                                , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ Requests.boardRequest "page-1" 1 Nothing ]
                                 ]
                         ]
         , test "passes over a rename docket has taken and takes back the card the board offers" <|
             \_ ->
                 let
-                    offered : Board.Board
+                    offered : Snapshot.Snapshot
                     offered =
                         { threads | undo = Just "card-of-s1" }
                 in
                 apply [ pressStack, typed "Beads order", submit, landed 1 2 ] (loaded offered)
                     |> Expect.all
-                        [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> TestPage.sameRequests [ Api.undoRequest "page-1" (changeId 2) "card-of-s1" ]
+                        [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> TestPage.sameRequests [ Requests.undoRequest "page-1" (changeId 2) "card-of-s1" ]
                         , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> stackName "Beads order"
                         ]
         ]
@@ -600,31 +600,31 @@ keeping =
 -- THE BOARD
 
 
-fonts : Board.Running
+fonts : Snapshot.Running
 fonts =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in
     { base | name = "Fix fonts", project = "shop", takesMessages = True }
 
 
-amy : Board.Running
+amy : Snapshot.Running
 amy =
     { fonts | session = "s2", name = "Amy" }
 
 
 {-| A session with one open thread, whose card has an id of its own.
 -}
-thread : String -> String -> Board.Session
+thread : String -> String -> Snapshot.Session
 thread id name =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
 
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.session [ { card | id = "card-of-" ++ id } ]
     in
@@ -633,39 +633,39 @@ thread id name =
 
 {-| s1 as a board holds it with no card left.
 -}
-cardless : Board.Session
+cardless : Snapshot.Session
 cardless =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             thread "s1" "Fix fonts"
     in
     { base | cards = [] }
 
 
-unit : Board.Unit
+unit : Snapshot.Unit
 unit =
     Fixtures.unitIn "shop" "s1" "dk-1"
 
 
-unitOf : String -> String -> Board.Unit
+unitOf : String -> String -> Snapshot.Unit
 unitOf session name =
     { unit | unit = "dk-" ++ session, session = session, sessionName = name }
 
 
-boardOf : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Board.Board
+boardOf : Int -> List Snapshot.Running -> List Snapshot.Session -> List Snapshot.Unit -> Snapshot.Snapshot
 boardOf seq running sessions units =
     { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
 {-| s1 with its thread, called this.
 -}
-named : Int -> String -> Board.Board
+named : Int -> String -> Snapshot.Snapshot
 named seq name =
     boardOf seq [ { fonts | name = name } ] [ thread "s1" name ] []
 
 
-threads : Board.Board
+threads : Snapshot.Snapshot
 threads =
     named 1 "Fix fonts"
 
@@ -690,14 +690,14 @@ onWork =
     onPage "work"
 
 
-loadedOn : Page.Model -> Board.Board -> Page.Model
+loadedOn : Page.Model -> Snapshot.Snapshot -> Page.Model
 loadedOn model shown =
     apply [ TestPage.boardLoaded shown ] model
 
 
 {-| The Threads tab of a computer showing this board.
 -}
-loaded : Board.Board -> Page.Model
+loaded : Snapshot.Snapshot -> Page.Model
 loaded =
     loadedOn (onThreads False)
 
@@ -772,7 +772,7 @@ changeId n =
     "page-1:" ++ String.fromInt n
 
 
-renameRequest : Int -> String -> String -> Api.Request
+renameRequest : Int -> String -> String -> Requests.Request
 renameRequest n session name =
     { method = "POST"
     , url = "/api/sessions/" ++ session ++ "/name"

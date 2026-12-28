@@ -4,10 +4,10 @@ module Change exposing (About, Action(..), Change, Draft, Ends(..), RefusedOn(..
 description of each, and how one is stored. Every function here is pure.
 -}
 
-import Board exposing (Status(..))
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Push
+import Snapshot exposing (Status(..))
 
 
 {-| How an attempt at a change ended: taken at a log seq (0 when docket named
@@ -588,7 +588,7 @@ encodeAction action =
 
 encodeShown : Shown -> Encode.Value
 encodeShown shown =
-    Encode.object [ ( "status", Board.encodeStatus shown.status ), ( "answer", Encode.string shown.answer ) ]
+    Encode.object [ ( "status", Snapshot.encodeStatus shown.status ), ( "answer", Encode.string shown.answer ) ]
 
 
 changeDecoder : Decoder Change
@@ -673,5 +673,5 @@ actionDecoder =
 shownDecoder : Decoder Shown
 shownDecoder =
     Decode.map2 Shown
-        (Decode.field "status" Board.statusDecoder)
+        (Decode.field "status" Snapshot.statusDecoder)
         (Decode.field "answer" Decode.string)

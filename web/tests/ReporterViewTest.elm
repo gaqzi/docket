@@ -4,13 +4,13 @@ import Expect
 import Html
 import Html.Attributes
 import Json.Encode as Encode
-import Outbox
 import Reporter
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
 import TestQuery exposing (dataPart, dataState)
+import UnsentReports
 import ViewFixtures exposing (keycapLabelled, keydown, keydownWith, noMods)
 
 
@@ -18,7 +18,7 @@ type Msg
     = TypedMsg String
     | SentMsg
     | OpenedMsg
-    | FilesMsg (List Outbox.Attachment)
+    | FilesMsg (List UnsentReports.Attachment)
     | DraggedOverMsg
     | CancelledMsg
 

@@ -22,7 +22,6 @@ title box is drawn. It asks for nothing itself: a request is returned as an
 effect.
 -}
 
-import Api
 import Bead exposing (Bead)
 import Dict exposing (Dict)
 import Effect exposing (Effect(..))
@@ -32,8 +31,9 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Linkify
 import ReportStep
+import Requests
 import RichView exposing (Anchor)
-import Saved exposing (encodeMaybe)
+import SavedFields exposing (encodeMaybe)
 import Set exposing (Set)
 
 
@@ -143,7 +143,7 @@ askNext context state =
 
 ask : String -> String -> String -> Effect Msg
 ask page id project =
-    Ask (Api.beadRequest page id project) (Api.beadResult >> BeadTitled id)
+    Ask (Requests.beadRequest page id project) (Requests.beadResult >> BeadTitled id)
 
 
 {-| The bead id and project of the first source in page order whose title the

@@ -1,6 +1,5 @@
-module WorkTabViewTest exposing (suite)
+module WorkSectionViewTest exposing (suite)
 
-import Board
 import Connection
 import Expect
 import Fixtures exposing (emptyUnit)
@@ -8,13 +7,14 @@ import Html
 import Html.Attributes
 import Json.Encode as Encode
 import RichView
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState)
 import Time
-import WorkTab
+import WorkSection
 
 
 type Msg
@@ -47,7 +47,7 @@ workSuite =
     describe "Piece.work"
         [ test "the work section is a section with id work, data-piece work and data-state default" <|
             \_ ->
-                WorkTab.work { projects = [] }
+                WorkSection.work { projects = [] }
                     |> Query.fromHtml
                     |> Query.has
                         [ tag "section"
@@ -57,7 +57,7 @@ workSuite =
                         ]
         , test "the Work heading comes first, then the projects in the given order" <|
             \_ ->
-                WorkTab.work { projects = [ ( "docket", project "docket" ), ( "shop", project "shop" ) ] }
+                WorkSection.work { projects = [ ( "docket", project "docket" ), ( "shop", project "shop" ) ] }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.children [] >> Query.index 0 >> Query.has [ tag "h2", exactText "Work" ]
@@ -89,10 +89,10 @@ summarySuite : Test
 summarySuite =
     describe "Piece.workSummary"
         [ test "no units give no states" <|
-            \_ -> WorkTab.workSummary [] |> Expect.equal []
+            \_ -> WorkSection.workSummary [] |> Expect.equal []
         , test "states are counted and listed in the fixed order whatever the units' order" <|
             \_ ->
-                WorkTab.workSummary
+                WorkSection.workSummary
                     [ unitIn "working" ""
                     , unitIn "landed" ""
                     , unitIn "blocked" ""
@@ -115,7 +115,7 @@ summarySuite =
                         ]
         , test "only the states present are listed" <|
             \_ ->
-                WorkTab.workSummary [ unitIn "landed" "", unitIn "done" "", unitIn "landed" "" ]
+                WorkSection.workSummary [ unitIn "landed" "", unitIn "done" "", unitIn "landed" "" ]
                     |> Expect.equal [ ( "ready to land", 1 ), ( "landed", 2 ) ]
         ]
 
@@ -227,7 +227,7 @@ foldSuite =
         ]
 
 
-unmarked : String -> List Board.Unit -> Test
+unmarked : String -> List Snapshot.Unit -> Test
 unmarked name units =
     test name <|
         \_ ->
@@ -243,7 +243,7 @@ inTerminalSuite =
             (\row_ ->
                 test row_.name <|
                     \_ ->
-                        WorkTab.workProject { name = "docket", units = [ unitIn "working" "" ], folded = row_.folded, waiting = 0, inTerminal = row_.inTerminal, idle = row_.idle, onToggle = Toggled, sessions = [] }
+                        WorkSection.workProject { name = "docket", units = [ unitIn "working" "" ], folded = row_.folded, waiting = 0, inTerminal = row_.inTerminal, idle = row_.idle, onToggle = Toggled, sessions = [] }
                             |> header
                             |> Expect.all
                                 [ Query.has [ attribute (Html.Attributes.attribute "data-blocked" "true") ]
@@ -292,7 +292,7 @@ sessionSuite =
                     |> Query.has [ exactText "2 threads waiting" ]
         , test "a session with a status and without docket says both" <|
             \_ ->
-                WorkTab.workSession { label = "Fix fonts", status = "waiting: permission prompt", marked = False, about = [], withoutDocket = True, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
+                WorkSection.workSession { label = "Fix fonts", status = "waiting: permission prompt", marked = False, about = [], withoutDocket = True, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.find [ dataPart "status" ] >> Query.has [ exactText "waiting: permission prompt" ]
@@ -300,7 +300,7 @@ sessionSuite =
                         ]
         , test "a landing note stands on the line after the status and \"without docket\", before the threads waiting and Message" <|
             \_ ->
-                WorkTab.workSession { label = "Fix fonts", status = "busy", marked = False, about = [], withoutDocket = True, waiting = 2, units = [], onMessage = Just Toggled, messages = [], box = Nothing, note = Just "landing" }
+                WorkSection.workSession { label = "Fix fonts", status = "busy", marked = False, about = [], withoutDocket = True, waiting = 2, units = [], onMessage = Just Toggled, messages = [], box = Nothing, note = Just "landing" }
                     |> Query.fromHtml
                     |> Query.find [ class "session-line" ]
                     |> Query.children []
@@ -382,7 +382,7 @@ sessionSuite =
             ]
         , test "an identified session with a message and an open box has the id on its outermost element, above the line" <|
             \_ ->
-                WorkTab.identifiedWorkSession "work-line/alpha/S1"
+                WorkSection.identifiedWorkSession "work-line/alpha/S1"
                     { label = "Fix fonts"
                     , status = ""
                     , marked = False
@@ -407,7 +407,7 @@ sessionSuite =
 
 messaging : Maybe Msg -> Query.Single Msg
 messaging onMessage =
-    WorkTab.workSession
+    WorkSection.workSession
         { label = "Fix fonts"
         , status = ""
         , marked = False
@@ -425,7 +425,7 @@ messaging onMessage =
 
 withStatus : Bool -> Query.Single Msg
 withStatus marked =
-    WorkTab.workSession { label = "Fix fonts", status = "idle since 10:42", marked = marked, about = [], withoutDocket = False, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
+    WorkSection.workSession { label = "Fix fonts", status = "idle since 10:42", marked = marked, about = [], withoutDocket = False, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
         |> Query.fromHtml
 
 
@@ -434,7 +434,7 @@ lineSuite =
     describe "a unit's line"
         [ test "a closed unit is a row holding the icon, the id and a toggle button with the title, and no details" <|
             \_ ->
-                WorkTab.unit (unitConfig False) { base | unit = "dk-2", title = "Report drop area", branch = "worktree-dk-2" }
+                WorkSection.unit (unitConfig False) { base | unit = "dk-2", title = "Report drop area", branch = "worktree-dk-2" }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.has [ dataPiece "unit" ]
@@ -457,7 +457,7 @@ lineSuite =
                         ]
         , test "the id and the icon are not inside the toggle button" <|
             \_ ->
-                WorkTab.unit (unitConfig False) base
+                WorkSection.unit (unitConfig False) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Expect.all
@@ -467,7 +467,7 @@ lineSuite =
                         ]
         , test "the line does not show the branch, nor the project" <|
             \_ ->
-                WorkTab.unit (unitConfig False) { base | standing = "done", branch = "worktree-dk-2", land = "Land dk-2?", project = "/work/p" }
+                WorkSection.unit (unitConfig False) { base | standing = "done", branch = "worktree-dk-2", land = "Land dk-2?", project = "/work/p" }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.hasNot [ text "worktree-dk-2" ]
@@ -475,13 +475,13 @@ lineSuite =
                         ]
         , test "a closed line says aria-expanded false" <|
             \_ ->
-                WorkTab.unit (unitConfig False) base
+                WorkSection.unit (unitConfig False) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "false") ]
         , test "an open line says aria-expanded true" <|
             \_ ->
-                WorkTab.unit (unitConfig True) base
+                WorkSection.unit (unitConfig True) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "true") ]
@@ -490,7 +490,7 @@ lineSuite =
                 [ False, True ]
                     |> List.map
                         (\open ->
-                            WorkTab.unit (unitConfig open) base
+                            WorkSection.unit (unitConfig open) base
                                 |> Query.fromHtml
                                 |> Query.find [ class "unit-line" ]
                                 |> Event.simulate Event.click
@@ -499,7 +499,7 @@ lineSuite =
                     |> Expect.equal [ Ok Toggled, Ok Toggled ]
         , test "the toggle button has no click handler of its own, its click bubbles to the row" <|
             \_ ->
-                WorkTab.unit (unitConfig False) base
+                WorkSection.unit (unitConfig False) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Event.simulate Event.click
@@ -528,7 +528,7 @@ idSuite =
                         ]
         , test "with no prefixes known no id is a link" <|
             \_ ->
-                WorkTab.unit { open = False, onToggle = Toggled, prefixes = [], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left, connection = repliedAt 0 (Just (on26 10 10)) } base
+                WorkSection.unit { open = False, onToggle = Toggled, prefixes = [], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left, connection = repliedAt 0 (Just (on26 10 10)) } base
                     |> Query.fromHtml
                     |> Query.hasNot [ dataPart "bead-link" ]
         , test "clicking the id link sends onBead with the id, and not the toggle" <|
@@ -551,7 +551,7 @@ idSuite =
                     |> Event.expect Left
         , test "a bead id in the title stays plain text" <|
             \_ ->
-                WorkTab.unit (unitConfig False) { base | title = "Fix dk-7 first" }
+                WorkSection.unit (unitConfig False) { base | title = "Fix dk-7 first" }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.find [ dataPart "title" ] >> Query.hasNot [ tag "a" ]
@@ -559,7 +559,7 @@ idSuite =
                         ]
         , test "a bead id in the details stays plain text" <|
             \_ ->
-                WorkTab.unit (unitConfig True) { base | step = "after dk-7", why = "see dk-8" }
+                WorkSection.unit (unitConfig True) { base | step = "after dk-7", why = "see dk-8" }
                     |> Query.fromHtml
                     |> Query.find [ dataPart "details" ]
                     |> Query.hasNot [ dataPart "bead-link" ]
@@ -573,7 +573,7 @@ iconSuite =
             (\{ name, given, state, icon, label } ->
                 test name <|
                     \_ ->
-                        WorkTab.unit (unitConfig False) given
+                        WorkSection.unit (unitConfig False) given
                             |> Query.fromHtml
                             |> Expect.all
                                 [ Query.has [ dataPiece "unit", dataState state ]
@@ -666,16 +666,16 @@ detailsSuite =
 
 {-| The details of an open unit.
 -}
-openDetails : Board.Unit -> Query.Single Msg
+openDetails : Snapshot.Unit -> Query.Single Msg
 openDetails given =
-    WorkTab.unit (unitConfig True) given
+    WorkSection.unit (unitConfig True) given
         |> Query.fromHtml
         |> Query.find [ dataPart "details" ]
 
 
 {-| The open unit's parts are the details' direct children, each carrying its data-part, in this order.
 -}
-drawsDetails : List String -> Board.Unit -> Expect.Expectation
+drawsDetails : List String -> Snapshot.Unit -> Expect.Expectation
 drawsDetails names given =
     openDetails given
         |> Query.children []
@@ -707,43 +707,43 @@ on26 hour minute =
     Time.millisToPosix (1798243200000 + (hour * 60 + minute) * 60000)
 
 
-figures : Board.Progress
+figures : Snapshot.Progress
 figures =
     { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = on26 7 0, timedTo = on26 10 0, worked = 7200, waited = 1500, storyTimes = [] }
 
 
 {-| A working unit whose record has the progress group.
 -}
-dispatch : Board.Unit
+dispatch : Snapshot.Unit
 dispatch =
     { base | progress = Just figures }
 
 
 {-| A done dispatch of one story that worked and waited that many seconds.
 -}
-doneAfter : Int -> Int -> Board.Unit
+doneAfter : Int -> Int -> Snapshot.Unit
 doneAfter worked waited =
     { dispatch | standing = "done", progress = Just { figures | stories = 1, storiesDone = 1, worked = worked, waited = waited } }
 
 
 {-| A working unit with that progress and no step or wait to name.
 -}
-timed : { recordedAt : Time.Posix, done : Int, stories : Int, times : List Int, worked : Int } -> Board.Unit
+timed : { recordedAt : Time.Posix, done : Int, stories : Int, times : List Int, worked : Int } -> Snapshot.Unit
 timed record =
     { base | progress = Just { figures | stories = record.stories, storiesDone = record.done, lastStep = "", timedTo = record.recordedAt, worked = record.worked, waited = 0, storyTimes = record.times } }
 
 
-blockedOn : String -> Board.Unit -> Board.Unit
+blockedOn : String -> Snapshot.Unit -> Snapshot.Unit
 blockedOn waitingOn given =
     { given | standing = "blocked", waitingOn = waitingOn }
 
 
-gone : Board.Unit -> Board.Unit
+gone : Snapshot.Unit -> Snapshot.Unit
 gone given =
     { given | stopped = True }
 
 
-lastPart : List { name : String, given : Board.Unit, offset : Int, reply : Maybe Time.Posix, want : String } -> List Test
+lastPart : List { name : String, given : Snapshot.Unit, offset : Int, reply : Maybe Time.Posix, want : String } -> List Test
 lastPart =
     List.map
         (\row_ ->
@@ -754,7 +754,7 @@ lastPart =
                         config =
                             unitConfig False
                     in
-                    WorkTab.unit { config | connection = repliedAt row_.offset row_.reply } row_.given
+                    WorkSection.unit { config | connection = repliedAt row_.offset row_.reply } row_.given
                         |> Query.fromHtml
                         |> Query.find [ dataPart "progress" ]
                         |> Query.has [ exactText row_.want ]
@@ -774,7 +774,7 @@ progressSuite =
                                 config =
                                     unitConfig False
                             in
-                            WorkTab.unit { config | connection = repliedAt 0 row_.reply } row_.given
+                            WorkSection.unit { config | connection = repliedAt 0 row_.reply } row_.given
                                 |> Query.fromHtml
                                 |> Query.find [ dataPart "progress" ]
                                 |> Query.has [ exactText row_.want ]
@@ -847,7 +847,7 @@ progressSuite =
                 (\row_ ->
                     test row_.name <|
                         \_ ->
-                            WorkTab.unit (unitConfig row_.open) dispatch
+                            WorkSection.unit (unitConfig row_.open) dispatch
                                 |> Query.fromHtml
                                 |> Query.children []
                                 |> Expect.all
@@ -861,7 +861,7 @@ progressSuite =
             )
         , test "a press on it does nothing" <|
             \_ ->
-                WorkTab.unit (unitConfig False) dispatch
+                WorkSection.unit (unitConfig False) dispatch
                     |> Query.fromHtml
                     |> Query.find [ dataPart "progress" ]
                     |> Event.simulate Event.click
@@ -872,7 +872,7 @@ progressSuite =
                 (\row_ ->
                     test row_.name <|
                         \_ ->
-                            WorkTab.unit (unitConfig False) row_.given
+                            WorkSection.unit (unitConfig False) row_.given
                                 |> Query.fromHtml
                                 |> Query.hasNot [ dataPart "progress" ]
                 )
@@ -895,7 +895,7 @@ startedSuite =
                             config =
                                 unitConfig True
                         in
-                        WorkTab.unit { config | connection = repliedAt row_.offset (Just row_.reply) } { dispatch | progress = Just { figures | started = row_.started } }
+                        WorkSection.unit { config | connection = repliedAt row_.offset (Just row_.reply) } { dispatch | progress = Just { figures | started = row_.started } }
                             |> Query.fromHtml
                             |> Query.find [ dataPart "details" ]
                             |> Query.find [ dataPart "started" ]
@@ -914,9 +914,9 @@ startedSuite =
         )
 
 
-row : Board.Unit -> Query.Single Msg
+row : Snapshot.Unit -> Query.Single Msg
 row given =
-    WorkTab.unit (unitConfig False) given
+    WorkSection.unit (unitConfig False) given
         |> Query.fromHtml
         |> Query.find [ class "unit-line" ]
 
@@ -934,14 +934,14 @@ enterEvent =
         ]
 
 
-closed : Board.Unit -> Html.Html Msg
+closed : Snapshot.Unit -> Html.Html Msg
 closed given =
-    WorkTab.unit (unitConfig False) given
+    WorkSection.unit (unitConfig False) given
 
 
 session : String -> Int -> List (Html.Html Msg) -> Html.Html Msg
 session label waiting units =
-    WorkTab.workSession { label = label, status = "", marked = False, about = [], withoutDocket = False, waiting = waiting, units = units, onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
+    WorkSection.workSession { label = label, status = "", marked = False, about = [], withoutDocket = False, waiting = waiting, units = units, onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
 
 
 project : String -> Html.Html Msg
@@ -949,12 +949,12 @@ project name =
     projectWith name [] False 0 []
 
 
-projectWith : String -> List Board.Unit -> Bool -> Int -> List ( String, Html.Html Msg ) -> Html.Html Msg
+projectWith : String -> List Snapshot.Unit -> Bool -> Int -> List ( String, Html.Html Msg ) -> Html.Html Msg
 projectWith name units folded waiting sessions =
-    WorkTab.workProject { name = name, units = units, folded = folded, waiting = waiting, inTerminal = False, idle = False, onToggle = Toggled, sessions = sessions }
+    WorkSection.workProject { name = name, units = units, folded = folded, waiting = waiting, inTerminal = False, idle = False, onToggle = Toggled, sessions = sessions }
 
 
-unitIn : String -> String -> Board.Unit
+unitIn : String -> String -> Snapshot.Unit
 unitIn standing waitingOn =
     { base | standing = standing, waitingOn = waitingOn }
 
@@ -964,7 +964,7 @@ header html =
     html |> Query.fromHtml |> Query.find [ dataPart "header" ]
 
 
-base : Board.Unit
+base : Snapshot.Unit
 base =
     { emptyUnit
         | standing = "working"
@@ -978,6 +978,6 @@ base =
     }
 
 
-unit : String -> Board.Unit
+unit : String -> Snapshot.Unit
 unit id =
     { base | unit = id }

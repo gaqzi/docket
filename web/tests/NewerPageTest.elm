@@ -1,7 +1,5 @@
 module NewerPageTest exposing (suite)
 
-import Board
-import BoardReads
 import Dict
 import Expect
 import Fixtures exposing (emptyBoard)
@@ -10,6 +8,8 @@ import Http
 import Json.Decode as Decode
 import Main
 import Page
+import Snapshot
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -32,15 +32,15 @@ suite =
                 )
                 [ ( "a 200 of the whole board carries the name with the board loaded"
                   , Http.GoodStatus_ (served 200) """{"whole":true,"seq":1,"sessions":[]}"""
-                  , Page.BoardReadsMsg (BoardReads.PageServed "build-2" (BoardReads.BoardLoaded Nothing (Ok noCards)))
+                  , Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" (SnapshotReads.BoardLoaded Nothing (Ok noCards)))
                   )
                 , ( "a 200 of the changes carries the name with the board changed"
                   , Http.GoodStatus_ (served 200) """{"seq":1,"sessions":[]}"""
-                  , Page.BoardReadsMsg (BoardReads.PageServed "build-2" (BoardReads.BoardChanged Nothing noCards))
+                  , Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" (SnapshotReads.BoardChanged Nothing noCards))
                   )
                 , ( "a 304 carries the name with the board unchanged"
                   , Http.BadStatus_ (served 304) ""
-                  , Page.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged)
+                  , Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" SnapshotReads.BoardUnchanged)
                   )
                 , ( "a 500 is a failed load, whatever it names"
                   , Http.BadStatus_ (served 500) ""
@@ -58,11 +58,11 @@ suite =
                                 |> Query.findAll [ reloadPiece ]
                                 |> Query.count (Expect.equal bars)
                 )
-                [ ( "a reply naming another page shows it", [ Page.BoardReadsMsg (BoardReads.PageServed "build-2" loadedRead) ], 1 )
-                , ( "a reply naming this page shows none", [ Page.BoardReadsMsg (BoardReads.PageServed "build-1" loadedRead) ], 0 )
-                , ( "an unchanged board naming another page shows it", [ loaded, Page.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) ], 1 )
-                , ( "a later reply naming this page takes it away", [ Page.BoardReadsMsg (BoardReads.PageServed "build-2" loadedRead), Page.BoardReadsMsg (BoardReads.PageServed "build-1" BoardReads.BoardUnchanged) ], 0 )
-                , ( "a later reply naming no page leaves it", [ Page.BoardReadsMsg (BoardReads.PageServed "build-2" loadedRead), Page.BoardReadsMsg BoardReads.BoardUnchanged ], 1 )
+                [ ( "a reply naming another page shows it", [ Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" loadedRead) ], 1 )
+                , ( "a reply naming this page shows none", [ Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-1" loadedRead) ], 0 )
+                , ( "an unchanged board naming another page shows it", [ loaded, Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" SnapshotReads.BoardUnchanged) ], 1 )
+                , ( "a later reply naming this page takes it away", [ Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" loadedRead), Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-1" SnapshotReads.BoardUnchanged) ], 0 )
+                , ( "a later reply naming no page leaves it", [ Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" loadedRead), Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged ], 1 )
                 ]
             )
         , test "the bar warns that unsent text is lost, around a button that reads Reload" <|
@@ -116,7 +116,7 @@ suite =
                     |> Expect.equal ( Fixtures.board, [ "BoardLoaded" ] )
         , test "an unchanged board naming a page is not recorded" <|
             \_ ->
-                apply [ Page.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) ] TestPage.fresh
+                apply [ Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" SnapshotReads.BoardUnchanged) ] TestPage.fresh
                     |> Page.messages
                     |> Expect.equal []
         , test "pressing reload is not recorded" <|
@@ -132,7 +132,7 @@ suite =
                             |> Tuple.first
                             |> apply
                                 [ Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved })
-                                , Page.BoardReadsMsg (BoardReads.PageServed "build-1" loadedRead)
+                                , Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-1" loadedRead)
                                 ]
                             |> viewing
                             |> Query.findAll [ reloadPiece ]
@@ -145,22 +145,22 @@ suite =
 
 loaded : Page.Msg
 loaded =
-    Page.BoardReadsMsg loadedRead
+    Page.SnapshotReadsMsg loadedRead
 
 
-loadedRead : BoardReads.Msg
+loadedRead : SnapshotReads.Msg
 loadedRead =
-    BoardReads.BoardLoaded Nothing (Ok Fixtures.board)
+    SnapshotReads.BoardLoaded Nothing (Ok Fixtures.board)
 
 
 {-| A page that has heard of a newer one.
 -}
 offering : Page.Model
 offering =
-    apply [ Page.BoardReadsMsg (BoardReads.PageServed "build-2" loadedRead) ] TestPage.fresh
+    apply [ Page.SnapshotReadsMsg (SnapshotReads.PageServed "build-2" loadedRead) ] TestPage.fresh
 
 
-noCards : Board.Board
+noCards : Snapshot.Snapshot
 noCards =
     emptyBoard
 

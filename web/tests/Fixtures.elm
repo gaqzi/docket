@@ -1,11 +1,11 @@
 module Fixtures exposing (board, card, cardWithDetail, closable, emptyBacklog, emptyBoard, emptyDetail, emptyItem, emptyProject, emptyRunning, emptySession, emptyUnit, running, session, unitIn)
 
 import Backlog
-import Board exposing (Status(..))
 import RichText
+import Snapshot exposing (Status(..))
 
 
-card : Board.Card
+card : Snapshot.Card
 card =
     { id = "c1"
     , source = "story-1"
@@ -24,12 +24,12 @@ card =
     }
 
 
-cardWithDetail : Board.Card
+cardWithDetail : Snapshot.Card
 cardWithDetail =
     { card | details = [ { emptyDetail | title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747." } ] }
 
 
-emptyDetail : Board.Detail
+emptyDetail : Snapshot.Detail
 emptyDetail =
     { title = "Today"
     , body = "We use 4747."
@@ -38,7 +38,7 @@ emptyDetail =
     }
 
 
-emptySession : Board.Session
+emptySession : Snapshot.Session
 emptySession =
     { session = "s1"
     , project = "/work/p"
@@ -60,7 +60,7 @@ emptySession =
     }
 
 
-emptyRunning : Board.Running
+emptyRunning : Snapshot.Running
 emptyRunning =
     { session = "s1"
     , formerly = []
@@ -73,7 +73,7 @@ emptyRunning =
     }
 
 
-emptyUnit : Board.Unit
+emptyUnit : Snapshot.Unit
 emptyUnit =
     { unit = "dk-1"
     , project = "/work/p"
@@ -93,7 +93,7 @@ emptyUnit =
     }
 
 
-emptyBoard : Board.Board
+emptyBoard : Snapshot.Snapshot
 emptyBoard =
     { seq = 1
     , home = ""
@@ -143,32 +143,32 @@ emptyItem =
     }
 
 
-session : List Board.Card -> Board.Session
+session : List Snapshot.Card -> Snapshot.Session
 session cards =
     { emptySession | session = "s1", project = "/work/p", cards = cards }
 
 
 {-| A session docket started in /work/docket, landed, whose tab can be closed.
 -}
-closable : String -> List Board.Card -> Board.Session
+closable : String -> List Snapshot.Card -> Snapshot.Session
 closable name cards =
     { emptySession | session = name, project = "/work/docket", cards = cards, firstPrompt = Just "fix it", landNote = Just "landed", closable = True }
 
 
 {-| A running session: idle in project "docket" with docket on, and no name.
 -}
-running : String -> Board.Running
+running : String -> Snapshot.Running
 running id =
     { emptyRunning | session = id, name = "", project = "docket", status = "idle", docket = "on", takesMessages = False }
 
 
 {-| A working unit of this id in this project, recorded by this session.
 -}
-unitIn : String -> String -> String -> Board.Unit
+unitIn : String -> String -> String -> Snapshot.Unit
 unitIn project sessionId id =
     { emptyUnit | unit = id, project = project, standing = "working", why = "a why", session = sessionId }
 
 
-board : Board.Board
+board : Snapshot.Snapshot
 board =
     { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] }

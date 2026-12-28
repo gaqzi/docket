@@ -1,9 +1,8 @@
 module ReportSizeTest exposing (suite)
 
-import BacklogTab
+import BacklogSection
 import Bead exposing (Bead)
 import BeadTitles
-import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
@@ -11,19 +10,20 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Layout
 import Main
+import Modals
 import Page
-import Panels
+import PageOrder
 import Reporter
 import RichText
 import Set
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
 import TestPage exposing (apply, flags, update, viewing)
 import Threads
-import WorkTab
+import WorkSection
 
 
 suite : Test
@@ -65,7 +65,7 @@ suite =
         , test "a report restored from its stored page keeps each card's kind" <|
             \_ ->
                 let
-                    card : Board.Card
+                    card : Snapshot.Card
                     card =
                         Fixtures.card
 
@@ -288,19 +288,19 @@ everyField =
 
         withBead : Page.Model
         withBead =
-            update (Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")) base
+            update (Page.ModalsMsg (Modals.BeadOpened "bl-3.1" "/work/blog")) base
 
         withBacklogFold : Page.Model
         withBacklogFold =
-            update (Page.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
+            update (Page.BacklogSectionMsg (BacklogSection.BacklogProjectToggled "/work/shop")) withBead
 
         threads : Threads.State
         threads =
             withBacklogFold.threads
 
-        workTab : WorkTab.State
-        workTab =
-            withBacklogFold.workTab
+        workSection : WorkSection.State
+        workSection =
+            withBacklogFold.workSection
 
         held : Reporter.State
         held =
@@ -315,7 +315,7 @@ everyField =
         , board = boardWith [ Open ]
         , threads =
             { threads
-                | layout = Layout.update (boardWith [ Open ]).sessions Layout.empty
+                | layout = PageOrder.update (boardWith [ Open ]).sessions PageOrder.empty
                 , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
                 , open = Set.singleton ( "c1", "Today" )
                 , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]
@@ -323,7 +323,7 @@ everyField =
                 , typing = Just "c1"
                 , scrollPending = True
             }
-        , workTab = { workTab | openUnits = Set.singleton ( "/work/shop", "dk-9" ), foldedProjects = Set.singleton "shop" }
+        , workSection = { workSection | openUnits = Set.singleton ( "/work/shop", "dk-9" ), foldedProjects = Set.singleton "shop" }
         , keyList = True
         , reporter = { held | reportList = True }
         , beadTitles = { titles | beadTitles = Dict.fromList [ ( "sh-12", "Ship the cart" ) ], beadHover = Just { id = "sh-12", anchor = { left = 110, bottom = 236 }, error = Just "sh-12 was not found" } }
@@ -335,11 +335,11 @@ everyField =
 titledOnScreen : Page.Model
 titledOnScreen =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
 
-        linking : Board.Board
+        linking : Snapshot.Snapshot
         linking =
             { emptyBoard
                 | prefixes = [ "sh" ]
@@ -356,7 +356,7 @@ titledOnScreen =
         |> (\m -> update (Page.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok bead))) m)
 
 
-boardWith : List Status -> Board.Board
+boardWith : List Status -> Snapshot.Snapshot
 boardWith statuses =
     { emptyBoard
         | sessions =
@@ -364,7 +364,7 @@ boardWith statuses =
                 (List.indexedMap
                     (\i status ->
                         let
-                            card : Board.Card
+                            card : Snapshot.Card
                             card =
                                 Fixtures.card
                         in
@@ -497,11 +497,11 @@ referenceRow row =
     test row.name <|
         \_ ->
             let
-                card : Board.Card
+                card : Snapshot.Card
                 card =
                     Fixtures.card
 
-                follows : Maybe Board.Quote
+                follows : Maybe Snapshot.Quote
                 follows =
                     Maybe.map (\answer -> { card = "c9", question = "Which host?", answer = answer }) row.quoted
             in
@@ -520,27 +520,27 @@ secondTag =
     "\"0000000bbbbbbbbb\""
 
 
-boardOf : Int -> List Board.Card -> Board.Board
+boardOf : Int -> List Snapshot.Card -> Snapshot.Snapshot
 boardOf seq cards =
     { emptyBoard | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
-cardOf : String -> Status -> String -> Board.Card
+cardOf : String -> Status -> String -> Snapshot.Card
 cardOf id status answer =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = id, status = status, answer = answer }
 
 
-loadedBoard : Board.Board
+loadedBoard : Snapshot.Snapshot
 loadedBoard =
     boardOf 1 [ cardOf "c1" Open "", cardOf "c2" Answered "db1", cardOf "c3" Answered "8080" ]
 
 
-changedBoard : Board.Board
+changedBoard : Snapshot.Snapshot
 changedBoard =
     boardOf 2 [ cardOf "c2" Sent "db1" ]
 
@@ -576,10 +576,10 @@ fullBoardReport =
         text =
             String.repeat 5000 "b"
 
-        card : Int -> Board.Card
+        card : Int -> Snapshot.Card
         card n =
             let
-                base : Board.Card
+                base : Snapshot.Card
                 base =
                     if n <= 4 then
                         cardOf ("c" ++ String.fromInt n) Open ""
@@ -595,7 +595,7 @@ fullBoardReport =
             in
             { base | briefing = text, briefingDoc = RichText.fromText text }
 
-        session : Int -> Board.Session
+        session : Int -> Snapshot.Session
         session s =
             { emptySession
                 | session = "session-" ++ String.fromInt s
@@ -603,7 +603,7 @@ fullBoardReport =
                 , cards = List.range 1 537 |> List.filter (\n -> modBy 24 n == s) |> List.map card
             }
 
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             { emptyBoard | sessions = List.map session (List.range 0 23) }
     in

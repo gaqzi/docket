@@ -1,7 +1,5 @@
 module IdleRemoveTest exposing (suite)
 
-import Board exposing (Status(..))
-import BoardReads
 import Expect
 import Fixtures
 import Html.Attributes
@@ -11,6 +9,8 @@ import Json.Encode as Encode
 import Main
 import Page
 import Removing
+import Snapshot exposing (Status(..))
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -19,7 +19,7 @@ import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece)
 import ThreadsFixtures exposing (decodedFrom, onWork, sentC1)
 import Time
-import WorkTab
+import WorkSection
 
 
 suite : Test
@@ -163,7 +163,7 @@ idleRemoved =
         , test "a refused remove says why, keeps the mark, the messages and Remove away, and shows Message and the messages not picked up again" <|
             \_ ->
                 let
-                    written : Board.Session
+                    written : Snapshot.Session
                     written =
                         { idleFlagged | messages = [ { batch = "b1", text = "Skip the docs", change = "" } ] }
                 in
@@ -206,7 +206,7 @@ idleRemoved =
             )
         , describe "a refused remove goes once the session, gone on under a new id through /clear, posts a new ask"
             (let
-                cleared : Board.Running
+                cleared : Snapshot.Running
                 cleared =
                     { idleRunning | session = "s2", formerly = [ "s1" ] }
 
@@ -228,7 +228,7 @@ idleRemoved =
                 removedOnStack =
                     apply
                         [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
-                        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+                        , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000))
                         , Page.RemovingMsg (Removing.RemovePressed "s1")
                         , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                         , refused
@@ -286,7 +286,7 @@ idleRemoved =
                 in
                 Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
                     |> Tuple.first
-                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ]
+                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000)) ]
                     |> Expect.all
                         [ statusReads "idle since 10:42" True
                         , idleAbout >> Query.hasNot [ dataPart "removed" ]
@@ -295,7 +295,7 @@ idleRemoved =
         , test "a removed session that goes on under a new id through /clear and goes idle is not marked or counted while the remove is pending, with Removed under its line" <|
             \_ ->
                 let
-                    cleared : Board.Running
+                    cleared : Snapshot.Running
                     cleared =
                         { idleRunning | session = "s2", formerly = [ "s1" ] }
                 in
@@ -365,8 +365,8 @@ idleRemoved =
                     removed =
                         idleStart
                             |> apply
-                                [ Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop")
-                                , Page.WorkTabMsg (WorkTab.MessageTyped "s1" "go on")
+                                [ Page.WorkSectionMsg (WorkSection.MessagePressed "s1" "shop")
+                                , Page.WorkSectionMsg (WorkSection.MessageTyped "s1" "go on")
                                 , Page.RemovingMsg (Removing.RemovePressed "s1")
                                 , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 ]
@@ -425,7 +425,7 @@ as s2 through /clear, flagged idle.
 refusedThenCleared : Test
 refusedThenCleared =
     let
-        cleared : Board.Running
+        cleared : Snapshot.Running
         cleared =
             { idleRunning | session = "s2", formerly = [ "s1" ] }
 
@@ -444,7 +444,7 @@ refusedThenCleared =
         fromStack =
             apply
                 [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
-                , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+                , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000))
                 , Page.RemovingMsg (Removing.RemovePressed "s1")
                 , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                 , Page.TabOpened "work"
@@ -757,35 +757,35 @@ askedOn piece =
 
 {-| s1 flagged idle and with an open thread, so that it has a stack too.
 -}
-idleWithThread : Board.Session
+idleWithThread : Snapshot.Session
 idleWithThread =
     { idleFlagged | cards = [ { sentC1 | status = Open } ] }
 
 
 {-| s1 with an open thread, not idle.
 -}
-busyWithThread : Board.Session
+busyWithThread : Snapshot.Session
 busyWithThread =
     { idleFlagged | idleSince = Nothing, cards = [ { sentC1 | status = Open } ] }
 
 
 {-| s1 not idle: asked for its hand-off.
 -}
-landingAsked : Board.Session
+landingAsked : Snapshot.Session
 landingAsked =
     { idleFlagged | idleSince = Nothing, firstPrompt = Just "fix it", landing = True, landNote = Just "waiting for hand-off" }
 
 
 {-| s1 idle, its restart failed.
 -}
-idleRestartFailed : Board.Session
+idleRestartFailed : Snapshot.Session
 idleRestartFailed =
     { idleFlagged | firstPrompt = Just "fix it", landNote = Just "restart failed: rex could not open the tab: no such folder" }
 
 
 {-| s1 landed, not idle, with its tab left open.
 -}
-landedClosable : Board.Session
+landedClosable : Snapshot.Session
 landedClosable =
     { landingAsked | landing = False, landNote = Just "landed", closable = True }
 

@@ -1,4 +1,4 @@
-module Saved exposing (andMap, encodeFoldedProjects, encodeMaybe, foldedProjectsDecoder)
+module SavedFields exposing (andMap, encodeFoldedProjects, encodeMaybe, foldedProjectsDecoder)
 
 {-| How the page's saved state holds what more than one of its parts keeps.
 -}

@@ -1,12 +1,12 @@
 module CardSuggestionTest exposing (suite)
 
-import Board
 import CardView
 import Expect
 import Fixtures
 import Html.Attributes
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -274,7 +274,7 @@ rest =
         >> Query.find [ dataPart "rich-text" ]
 
 
-withWhy : RichText.Doc -> Board.Card -> Board.Card
+withWhy : RichText.Doc -> Snapshot.Card -> Snapshot.Card
 withWhy doc shown =
     { shown | whyDoc = doc }
 
@@ -327,7 +327,7 @@ goesBelow ( name, first, drawn ) =
                     ]
 
 
-cardOf : (Board.Card -> Board.Card) -> Query.Single Msg
+cardOf : (Snapshot.Card -> Snapshot.Card) -> Query.Single Msg
 cardOf change =
     let
         base : CardView.CardConfig Msg

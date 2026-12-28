@@ -5,7 +5,6 @@ notifications, and the lines that say how the page stands: the sync line, the
 notice of a filed report and the offer to reload.
 -}
 
-import Board exposing (Board, Card, Session, Status(..))
 import Change
 import Connection
 import Controls exposing (plainClick)
@@ -15,12 +14,13 @@ import Html.Attributes exposing (attribute, class, href, id)
 import Html.Events exposing (onClick, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Priorities
 import Push
 import Refusals
 import ReportStep
-import Sync
+import Snapshot exposing (Card, Session, Snapshot, Status(..))
 import SyncLine
+import UnsentChanges
+import UnsentPriorities
 
 
 {-| What the shell reported of web push; nothing before it did.
@@ -37,8 +37,8 @@ initial =
 {-| What the bar reads of the page and does not own.
 -}
 type alias Context =
-    { board : Board
-    , sync : Sync.Queue
+    { board : Snapshot
+    , sync : UnsentChanges.Queue
     }
 
 
@@ -49,7 +49,7 @@ says so.
 type alias Shown msg =
     { screen : String
     , restoring : Maybe String
-    , drawn : Board
+    , drawn : Snapshot
     , ready : Maybe Int
     , unread : Int
     , hinted : Bool
@@ -127,7 +127,7 @@ reportStep msg =
 change the board does not show says, else when docket holds the browser's
 subscription.
 -}
-notificationsOn : Sync.Queue -> Board.Notifications -> Push.Found -> Bool
+notificationsOn : UnsentChanges.Queue -> Snapshot.Notifications -> Push.Found -> Bool
 notificationsOn sync held found =
     case notifying sync of
         Just on ->
@@ -142,9 +142,9 @@ notificationsOn sync held found =
 {-| Whether the newest Notify the board does not show yet turns notifications
 on; Nothing when there is none.
 -}
-notifying : Sync.Queue -> Maybe Bool
+notifying : UnsentChanges.Queue -> Maybe Bool
 notifying queue =
-    Sync.unshown queue
+    UnsentChanges.unshown queue
         |> List.filterMap
             (\c ->
                 case c.action of
@@ -193,7 +193,7 @@ encodePush push =
 an empty node when there is neither, so that the line's coming and going leaves
 the rest of the page in place.
 -}
-viewSync : msg -> { page | sync : Sync.Queue, priorities : Priorities.Queue, connection : Connection.State } -> Html msg
+viewSync : msg -> { page | sync : UnsentChanges.Queue, priorities : UnsentPriorities.Queue, connection : Connection.State } -> Html msg
 viewSync onReload page =
     let
         unsent : { count : Int, wait : Maybe Int }
@@ -225,8 +225,8 @@ viewBar config =
             tabs
                 { current = config.screen
                 , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts config)
-                , blocked = Board.blockedCount config.drawn
-                , idle = Board.idleCount config.drawn
+                , blocked = Snapshot.blockedCount config.drawn
+                , idle = Snapshot.idleCount config.drawn
                 , ready = config.ready
                 , unread = config.unread
                 , onOpen = config.onOpen
@@ -246,7 +246,7 @@ viewBar config =
 {-| The stack counts over the threads, with the page's word on notifications
 where docket and the browser both can; nothing on the other tabs.
 -}
-viewMasthead : (Msg -> msg) -> { screen : String, restoring : Maybe String, drawn : Board, board : Board, sync : Sync.Queue } -> State -> Html msg
+viewMasthead : (Msg -> msg) -> { screen : String, restoring : Maybe String, drawn : Snapshot, board : Snapshot, sync : UnsentChanges.Queue } -> State -> Html msg
 viewMasthead toMsg page state =
     if page.screen /= "board" then
         text ""
@@ -260,7 +260,7 @@ viewMasthead toMsg page state =
                 masthead (mastheadCounts page)
 
 
-notifyingOf : (Msg -> msg) -> Sync.Queue -> Board.Notifications -> Push.Found -> Notifying msg
+notifyingOf : (Msg -> msg) -> UnsentChanges.Queue -> Snapshot.Notifications -> Push.Found -> Notifying msg
 notifyingOf toMsg sync held found =
     if found.blocked then
         Blocked
@@ -268,14 +268,14 @@ notifyingOf toMsg sync held found =
     else
         Offered
             { on = notificationsOn sync held found
-            , refused = Refusals.why Change.OnNotifications (Sync.refusals sync)
+            , refused = Refusals.why Change.OnNotifications (UnsentChanges.refusals sync)
             , onPress = toMsg NotifyPressed
             }
 
 
 {-| The masthead's counts, none while a report restores.
 -}
-mastheadCounts : { page | restoring : Maybe String, drawn : Board } -> Maybe { stacks : Int, open : Int, answered : Int, parked : Int }
+mastheadCounts : { page | restoring : Maybe String, drawn : Snapshot } -> Maybe { stacks : Int, open : Int, answered : Int, parked : Int }
 mastheadCounts page =
     if page.restoring == Nothing then
         Just (countShown page.drawn.sessions)
@@ -291,7 +291,7 @@ countShown sessions =
     let
         counted : List (List Card)
         counted =
-            List.map (\s -> List.filter (not << Board.isGone) s.cards) sessions
+            List.map (\s -> List.filter (not << Snapshot.isGone) s.cards) sessions
                 |> List.filter (not << List.isEmpty)
 
         withStatus : Status -> Int

@@ -4,9 +4,7 @@ module LostThread exposing (LostThread, Msg(..), State, decoder, dialog, encodeL
 the keys it takes, how it is saved and how it is drawn.
 -}
 
-import Board exposing (Board)
 import Dict exposing (Dict)
-import DrawnBoard exposing (cardsOf)
 import Effect exposing (Effect)
 import Html exposing (Html, button, div, p, text)
 import Html.Attributes exposing (attribute, class, tabindex)
@@ -15,7 +13,9 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
 import ReportStep
+import ShownSnapshot exposing (cardsOf)
 import ShownThreads exposing (typedIn)
+import Snapshot exposing (Snapshot)
 
 
 {-| The dialog open since the thread typed in went; nothing while none is.
@@ -81,7 +81,7 @@ reportStep msg =
 when none is typed in. Read before the typing ends and while the page's board
 still holds the card.
 -}
-whenGone : Bool -> { page | board : Board, typing : Maybe String, typed : Dict String String, lost : State } -> State
+whenGone : Bool -> { page | board : Snapshot, typing : Maybe String, typed : Dict String String, lost : State } -> State
 whenGone sent model =
     case model.typing |> Maybe.andThen (\id -> List.head (List.filter (\c -> c.id == id) (cardsOf model.board))) of
         Just card ->

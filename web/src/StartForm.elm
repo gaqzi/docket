@@ -5,7 +5,6 @@ is saved and how it and the button that opens it are drawn. The rules of a
 start are Start.elm's, which other parts use without the form.
 -}
 
-import Api
 import Browser.Dom as Dom
 import Change
 import Controls exposing (unsentLabel)
@@ -17,6 +16,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Ports
 import ReportStep
+import Requests
 import Start
 import Task
 
@@ -166,14 +166,14 @@ needsProjects reply start =
 {-| The request that sends this start. attempt is the page's: what sends a
 request under an id, by which its reply is told.
 -}
-startAsk : (String -> Api.Request -> Effect msg) -> String -> Start.Pending -> Effect msg
+startAsk : (String -> Requests.Request -> Effect msg) -> String -> Start.Pending -> Effect msg
 startAsk attempt page start =
-    attempt start.id (Api.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start })
+    attempt start.id (Requests.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start })
 
 
 askProjects : String -> Effect Msg
 askProjects page =
-    Ask (Api.projectsRequest page) (Api.projectsResult >> ProjectsLoaded)
+    Ask (Requests.projectsRequest page) (Requests.projectsResult >> ProjectsLoaded)
 
 
 {-| Succeeds only when the key event's target is not the start form itself,

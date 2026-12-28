@@ -4,17 +4,17 @@ module SchedulerTest exposing (suite)
 stands, what a press shows and sends, and what docket then says of it.
 -}
 
-import Api
 import Backlog
-import BacklogTab
-import Board
+import BacklogSection
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog, emptyProject)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
-import SavedQueue
+import Requests
+import SavedChanges
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -129,7 +129,7 @@ suite =
                 twice
                     |> Expect.all
                         [ switchShows { on = False, unsent = True, refused = Nothing }
-                        , \m -> Main.requestsFor m (landed 1 2) |> Expect.equal [ schedulerRequest "page-1" 2 False, Api.boardRequest "page-1" 1 Nothing ]
+                        , \m -> Main.requestsFor m (landed 1 2) |> Expect.equal [ schedulerRequest "page-1" 2 False, Requests.boardRequest "page-1" 1 Nothing ]
                         , apply [ landed 1 2 ] >> switchShows { on = False, unsent = True, refused = Nothing }
                         ]
         , describe "another page's switch shows at the next board poll"
@@ -151,7 +151,7 @@ suite =
                         \_ ->
                             reloadAfter (Page.SchedulerPressed row.on) (apply [ board 1 (not row.on) ] TestPage.fresh)
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ schedulerRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
+                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ schedulerRequest "page-2" 1 row.on, Requests.boardRequest "page-2" 0 Nothing, Requests.backlogRequest "page-2" ]
                                     , apply [ board 1 (not row.on), Page.TabOpened "backlog" ] >> switchShows { on = row.on, unsent = True, refused = Nothing }
                                     ]
                 )
@@ -218,7 +218,7 @@ suite =
             \_ ->
                 apply [ board 1 False, Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), landed 1 2, Page.SchedulerPressed True, Page.ThreadsMsg Threads.UndoKeyed ] TestPage.fresh
                     |> (\m -> Main.requestsFor m (landed 2 3))
-                    |> Expect.equal [ Api.undoRequest "page-1" "page-1:3" "c1", Api.boardRequest "page-1" 1 Nothing ]
+                    |> Expect.equal [ Requests.undoRequest "page-1" "page-1:3" "c1", Requests.boardRequest "page-1" 1 Nothing ]
         , describe "on a page restored from a report, the owner's press discards the saved changes and is sent"
             (List.map
                 (\row ->
@@ -252,10 +252,10 @@ suite =
         ]
 
 
-boardOf : Int -> Bool -> Board.Board
+boardOf : Int -> Bool -> Snapshot.Snapshot
 boardOf seq on =
     let
-        base : Board.Board
+        base : Snapshot.Snapshot
         base =
             Fixtures.board
     in
@@ -276,7 +276,7 @@ boardChanged seq on =
 -}
 listed : Page.Msg
 listed =
-    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = [ alpha ] }))
+    Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = [ alpha ] }))
 
 
 alpha : Backlog.Project
@@ -299,7 +299,7 @@ refused why =
     TestPage.replyRefused "page-1:1" why
 
 
-schedulerRequest : String -> Int -> Bool -> Api.Request
+schedulerRequest : String -> Int -> Bool -> Requests.Request
 schedulerRequest page n on =
     { method = "POST"
     , url = "/api/scheduler"
@@ -316,7 +316,7 @@ reloadAfter msg model =
     let
         added : List Encode.Value
         added =
-            SavedQueue.writes model.sync (apply [ msg ] model).sync
+            SavedChanges.writes model.sync (apply [ msg ] model).sync
                 |> List.filterMap (Decode.decodeValue (Decode.field "add" Decode.value) >> Result.toMaybe)
     in
     Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity added)) }

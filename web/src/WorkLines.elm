@@ -1,14 +1,14 @@
-module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, buildKeeping, followBoxes, keptIds, places, sessionOn)
+module WorkLines exposing (Box, Extra, Place, Project, SessionNode, build, buildKeeping, followBoxes, keptIds, places, sessionOn)
 
 {-| The Work section's tree: projects, then the sessions that run, have units
 or have something to show, then those units.
 -}
 
-import Board exposing (Status(..), lineId)
 import Dict exposing (Dict)
 import Refusals
-import Removals
+import RemovedSessions
 import SessionMessages
+import Snapshot exposing (Status(..), lineId)
 
 
 type alias Project =
@@ -21,15 +21,15 @@ type alias SessionNode =
     { id : String
     , label : String
     , waiting : Int
-    , units : List Board.Unit
+    , units : List Snapshot.Unit
     , status : String -- empty for none, and for a session that no longer runs
     , withoutDocket : Bool
     , inTerminal : Bool -- the session waits for the owner in its terminal
     , takesMessages : Bool -- its running line does, and no box of it is open
     , messages : List SessionMessages.SessionMessage
     , box : Maybe Box
-    , idle : Maybe Board.Session -- set when the session counts as idle
-    , removal : Maybe Removals.Removal -- a remove of it pressed on the Work tab
+    , idle : Maybe Snapshot.Session -- set when the session counts as idle
+    , removal : Maybe RemovedSessions.RemovedSession -- a remove of it pressed on the Work tab
     }
 
 
@@ -39,7 +39,7 @@ type alias Extra =
     { messages : List SessionMessages.SessionMessage
     , boxes : List Box
     , places : Dict String Place
-    , removals : List Removals.Removal
+    , removals : List RemovedSessions.RemovedSession
     }
 
 
@@ -86,7 +86,7 @@ sessions with units come first, by where their first unit stands in the board,
 then those with none by label and id, with the "no session" line last; a
 session's units keep the board's order.
 -}
-build : Extra -> Board.Board -> List Project
+build : Extra -> Snapshot.Snapshot -> List Project
 build =
     buildKeeping []
 
@@ -94,7 +94,7 @@ build =
 {-| build, where a session with a refused rename and no stack or line left keeps
 a line too.
 -}
-buildKeeping : List Refusals.RefusedRename -> Extra -> Board.Board -> List Project
+buildKeeping : List Refusals.RefusedRename -> Extra -> Snapshot.Snapshot -> List Project
 buildKeeping refused extra board =
     let
         kept : List KeptLine
@@ -111,12 +111,12 @@ buildKeeping refused extra board =
 having a landing note or a closable tab, or having a message, a box or a removal
 pressed on the Work tab, and those of the refused renames that have no stack.
 -}
-keptIds : List Refusals.RefusedRename -> Extra -> Board.Board -> List String
+keptIds : List Refusals.RefusedRename -> Extra -> Snapshot.Snapshot -> List String
 keptIds refused extra board =
     let
         stacked : String -> Bool
         stacked id =
-            List.any (\s -> s.session == id && Board.hasThreads s) board.sessions
+            List.any (\s -> s.session == id && Snapshot.hasThreads s) board.sessions
 
         lined : List String
         lined =
@@ -124,8 +124,8 @@ keptIds refused extra board =
     in
     (List.map .session extra.boxes
         ++ List.map .session extra.messages
-        ++ List.map .session (Board.idleSessions board)
-        ++ List.map .session (List.filter Removals.followsLanding board.sessions)
+        ++ List.map .session (Snapshot.idleSessions board)
+        ++ List.map .session (List.filter RemovedSessions.followsLanding board.sessions)
         ++ List.map .session (List.filter .onWork extra.removals)
         ++ List.filter (not << stacked) (List.map .session refused)
     )
@@ -134,7 +134,7 @@ keptIds refused extra board =
         |> List.filter (\id -> id /= "" && not (List.member id lined))
 
 
-keptLine : List Refusals.RefusedRename -> Extra -> Board.Board -> String -> KeptLine
+keptLine : List Refusals.RefusedRename -> Extra -> Snapshot.Snapshot -> String -> KeptLine
 keptLine refused extra board id =
     let
         renaming : Maybe Refusals.RefusedRename
@@ -153,11 +153,11 @@ keptLine refused extra board id =
         message =
             List.head (List.filter (\m -> m.session == id) extra.messages)
 
-        session : Maybe Board.Session
+        session : Maybe Snapshot.Session
         session =
             List.head (List.filter (\s -> s.session == id) board.sessions)
 
-        removal : Maybe Removals.Removal
+        removal : Maybe RemovedSessions.RemovedSession
         removal =
             List.head (List.filter (\r -> r.session == id) extra.removals)
     in
@@ -214,18 +214,18 @@ running ones under their former ids too, as this board has them, and the others
 as before. A session that does not run is in its units' projects, and keeps the
 name kept before when its units have none.
 -}
-places : Board.Board -> Dict String Place -> Dict String Place
+places : Snapshot.Snapshot -> Dict String Place -> Dict String Place
 places board before =
     let
-        unitsOf : String -> List Board.Unit
+        unitsOf : String -> List Snapshot.Unit
         unitsOf id =
             List.filter (\u -> lineId board.running u.session == id) board.units
 
-        unitProjects : List Board.Unit -> List String
+        unitProjects : List Snapshot.Unit -> List String
         unitProjects =
             List.map .project >> unique >> List.sort
 
-        running : Board.Running -> List ( String, Place )
+        running : Snapshot.Running -> List ( String, Place )
         running session =
             let
                 projects : List String
@@ -248,7 +248,7 @@ places board before =
         stopped : String -> ( String, Place )
         stopped id =
             let
-                units : List Board.Unit
+                units : List Snapshot.Unit
                 units =
                     unitsOf id
             in
@@ -275,7 +275,7 @@ places board before =
 that then share a session become the first of them, with the texts on a line
 each.
 -}
-followBoxes : List Board.Running -> List Box -> List Box
+followBoxes : List Snapshot.Running -> List Box -> List Box
 followBoxes running boxes =
     let
         moved : List Box
@@ -298,7 +298,7 @@ followBoxes running boxes =
 bead's id in the project, under its current id and labelled as its line is.
 None when there is no such unit or its session does not run.
 -}
-sessionOn : Board.Board -> String -> String -> Maybe { session : String, label : String }
+sessionOn : Snapshot.Snapshot -> String -> String -> Maybe { session : String, label : String }
 sessionOn board project bead =
     board.units
         |> List.filter (\u -> u.project == project && u.unit == bead)
@@ -309,7 +309,7 @@ sessionOn board project bead =
 
 {-| The running sessions that no unit belongs to.
 -}
-withoutUnits : Board.Board -> List Board.Running
+withoutUnits : Snapshot.Snapshot -> List Snapshot.Running
 withoutUnits board =
     let
         withUnits : List String
@@ -319,10 +319,10 @@ withoutUnits board =
     List.filter (\r -> not (List.member r.session withUnits)) board.running
 
 
-projectNode : Extra -> Board.Board -> List KeptLine -> String -> Project
+projectNode : Extra -> Snapshot.Snapshot -> List KeptLine -> String -> Project
 projectNode extra board kept name =
     let
-        units : List Board.Unit
+        units : List Snapshot.Unit
         units =
             List.filter (\u -> u.project == name) board.units
 
@@ -374,7 +374,7 @@ projectNode extra board kept name =
 
 {-| The projects that hold a line of the session, ordered by name.
 -}
-lineProjects : Board.Board -> List KeptLine -> String -> List String
+lineProjects : Snapshot.Snapshot -> List KeptLine -> String -> List String
 lineProjects board kept id =
     let
         unitProjects : List String
@@ -393,14 +393,14 @@ lineProjects board kept id =
 
 {-| The line with no message, box or removal.
 -}
-sessionNode : Board.Board -> List Board.Unit -> String -> SessionNode
+sessionNode : Snapshot.Snapshot -> List Snapshot.Unit -> String -> SessionNode
 sessionNode board projectUnits id =
     let
-        units : List Board.Unit
+        units : List Snapshot.Unit
         units =
             List.filter (\u -> lineId board.running u.session == id) projectUnits
 
-        running : Maybe Board.Running
+        running : Maybe Snapshot.Running
         running =
             runningAs board.running id
     in
@@ -410,23 +410,23 @@ sessionNode board projectUnits id =
     , units = units
     , status = Maybe.withDefault "" (Maybe.map statusText running)
     , withoutDocket = Maybe.map .docket running == Just "off"
-    , inTerminal = Maybe.withDefault False (Maybe.map Board.waitsInTerminal running)
+    , inTerminal = Maybe.withDefault False (Maybe.map Snapshot.waitsInTerminal running)
     , takesMessages = Maybe.withDefault False (Maybe.map .takesMessages running)
     , messages = []
     , box = Nothing
-    , idle = List.head (List.filter (\s -> s.session == id) (Board.idleSessions board))
+    , idle = List.head (List.filter (\s -> s.session == id) (Snapshot.idleSessions board))
     , removal = Nothing
     }
 
 
 {-| The running session of this current id.
 -}
-runningAs : List Board.Running -> String -> Maybe Board.Running
+runningAs : List Snapshot.Running -> String -> Maybe Snapshot.Running
 runningAs running id =
     List.head (List.filter (\r -> r.session == id) running)
 
 
-withMessages : Extra -> Board.Board -> SessionNode -> SessionNode
+withMessages : Extra -> Snapshot.Snapshot -> SessionNode -> SessionNode
 withMessages extra board node =
     { node | messages = List.filter (\m -> lineId board.running m.session == node.id) extra.messages }
 
@@ -434,12 +434,12 @@ withMessages extra board node =
 {-| The line with the session's removal, if pressed on the Work tab, and taking
 no message while docket has not refused a remove of it.
 -}
-withRemoval : Extra -> Board.Board -> SessionNode -> SessionNode
+withRemoval : Extra -> Snapshot.Snapshot -> SessionNode -> SessionNode
 withRemoval extra board node =
     let
-        removals : List Removals.Removal
+        removals : List RemovedSessions.RemovedSession
         removals =
-            Removals.removalsOf board.running extra.removals node.id
+            RemovedSessions.removalsOf board.running extra.removals node.id
     in
     { node
         | takesMessages = node.takesMessages && List.all (\r -> r.refused /= Nothing) removals
@@ -450,7 +450,7 @@ withRemoval extra board node =
 {-| The line in this project with the session's box, if it shows here; an open
 box takes the button off all the session's lines.
 -}
-withBox : Extra -> Board.Board -> List String -> String -> SessionNode -> SessionNode
+withBox : Extra -> Snapshot.Snapshot -> List String -> String -> SessionNode -> SessionNode
 withBox extra board projects project node =
     case List.head (List.filter (\b -> lineId board.running b.session == node.id) extra.boxes) of
         Just box ->
@@ -473,9 +473,9 @@ withBox extra board projects project node =
             node
 
 
-statusText : Board.Running -> String
+statusText : Snapshot.Running -> String
 statusText running =
-    if Board.waitsInTerminal running && running.waitingFor /= "" then
+    if Snapshot.waitsInTerminal running && running.waitingFor /= "" then
         running.status ++ ": " ++ running.waitingFor
 
     else
@@ -484,7 +484,7 @@ statusText running =
 
 {-| A running session is named by its session file, any other by its units.
 -}
-label : String -> Maybe Board.Running -> List Board.Unit -> String
+label : String -> Maybe Snapshot.Running -> List Snapshot.Unit -> String
 label id running units =
     let
         names : List String
@@ -510,7 +510,7 @@ label id running units =
 
 {-| How many asks of these sessions wait on the owner; the empty id has none.
 -}
-waitingFor : Board.Board -> List String -> Int
+waitingFor : Snapshot.Snapshot -> List String -> Int
 waitingFor board ids =
     board.sessions
         |> List.filter (\s -> s.session /= "" && List.member s.session ids)

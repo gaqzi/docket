@@ -4,8 +4,8 @@ module SyncLine exposing (progress, sentence, unsentChanges)
 the next attempt waits.
 -}
 
-import Priorities
-import Sync exposing (Phase(..), Queue(..))
+import UnsentChanges exposing (Phase(..), Queue(..))
+import UnsentPriorities
 
 
 {-| How many changes are not yet taken, and the seconds until the next attempt
@@ -62,7 +62,7 @@ sentence unsent =
 
 {-| The changes of both queues not yet taken, and the shorter of their waits.
 -}
-unsentChanges : { page | sync : Queue, priorities : Priorities.Queue } -> { count : Int, wait : Maybe Int }
+unsentChanges : { page | sync : Queue, priorities : UnsentPriorities.Queue } -> { count : Int, wait : Maybe Int }
 unsentChanges model =
     let
         threads : { count : Int, wait : Maybe Int }
@@ -71,7 +71,7 @@ unsentChanges model =
 
         priorities : { count : Int, wait : Maybe Int }
         priorities =
-            Priorities.progress model.priorities
+            UnsentPriorities.progress model.priorities
     in
     { count = threads.count + priorities.count
     , wait = List.minimum (List.filterMap identity [ threads.wait, priorities.wait ])

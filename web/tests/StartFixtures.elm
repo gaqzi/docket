@@ -4,7 +4,7 @@ module StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjec
 -}
 
 import Backlog
-import BacklogTab
+import BacklogSection
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog, emptyItem, emptyProject)
@@ -43,7 +43,7 @@ ticked =
 -}
 selected : Page.Model
 selected =
-    apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ] ticked
+    apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ] ticked
 
 
 bothProjects : Page.Msg
@@ -53,7 +53,7 @@ bothProjects =
 
 backlogOf : List Backlog.Project -> Page.Msg
 backlogOf projects =
-    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
+    Page.BacklogSectionMsg (BacklogSection.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
 {-| A project of /w a session can be started in.
@@ -75,7 +75,7 @@ bead beadId =
 
 tick : String -> String -> Page.Msg
 tick project beadId =
-    Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/" ++ project, id = beadId })
+    Page.BacklogSectionMsg (BacklogSection.BeadTicked { project = "/w/" ++ project, id = beadId })
 
 
 tickAlpha : String -> Page.Msg

@@ -1,7 +1,7 @@
-module SlotsTest exposing (suite)
+module SeatsTest exposing (suite)
 
 import Expect
-import Slots exposing (Seen(..), Slot(..))
+import Seats exposing (Seat(..), Seen(..))
 import Test exposing (Test, describe, test)
 
 
@@ -16,7 +16,7 @@ suite =
                 , live "h" [] |> keyed "h'"
                 , gone "i"
                 ]
-                    |> Slots.forget
+                    |> Seats.forget
                     |> Expect.equal
                         [ live "b" [ live "c" [ live "e" [] ], live "g" [] ]
                         , live "h" [] |> keyed "h'"
@@ -26,9 +26,9 @@ suite =
 
 type alias UpdateRow =
     { name : String
-    , before : List Slot
+    , before : List Seat
     , seen : List Seen
-    , want : List Slot
+    , want : List Seat
     }
 
 
@@ -36,7 +36,7 @@ updateRow : UpdateRow -> Test
 updateRow row =
     test row.name <|
         \_ ->
-            Slots.update row.seen row.before
+            Seats.update row.seen row.before
                 |> Expect.equal row.want
 
 
@@ -97,18 +97,18 @@ updateRows =
 
 {-| A live slot keyed by its name, with these inside it.
 -}
-live : String -> List Slot -> Slot
+live : String -> List Seat -> Seat
 live name inside =
-    Slot { key = name, name = name, live = True, inside = inside }
+    Seat { key = name, name = name, live = True, inside = inside }
 
 
 {-| The empty slot left by a name, keyed by that name.
 -}
-gone : String -> Slot
+gone : String -> Seat
 gone name =
-    Slot { key = name, name = name, live = False, inside = [] }
+    Seat { key = name, name = name, live = False, inside = [] }
 
 
-keyed : String -> Slot -> Slot
-keyed key (Slot slot) =
-    Slot { slot | key = key }
+keyed : String -> Seat -> Seat
+keyed key (Seat slot) =
+    Seat { slot | key = key }

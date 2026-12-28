@@ -4,10 +4,8 @@ module SourceLineTest exposing (suite)
 line, with the rest folded; and when the page asks for the titles.
 -}
 
-import Api
 import Bead exposing (Bead)
 import BeadTitles
-import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
@@ -15,7 +13,9 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import Requests
 import RichText
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -212,16 +212,16 @@ askingTitles =
                     |> Expect.equal
                         [ [ titleRequest "shop-1" ]
                         , [ titleRequest "shop-3" ]
-                        , [ Api.beadRequest "page-1" "shop-2" "/home/ba/workspace/blog" ]
+                        , [ Requests.beadRequest "page-1" "shop-2" "/home/ba/workspace/blog" ]
                         ]
         , test "a source with no card left to draw is not asked" <|
             \_ ->
                 let
-                    card : Board.Card
+                    card : Snapshot.Card
                     card =
                         cardOf "c1" "shop-1" "x"
                 in
-                asked [ loaded [ { emptySession | session = "a", project = shop, cards = [ { card | status = Board.Sent } ] } ] ]
+                asked [ loaded [ { emptySession | session = "a", project = shop, cards = [ { card | status = Snapshot.Sent } ] } ] ]
                     |> Expect.equal [ [] ]
         , test "a board that changes while a title is on its way asks nothing, and the reply asks the new source" <|
             \_ ->
@@ -285,7 +285,7 @@ hovering =
 -- helpers
 
 
-beadSource : ( String, String, List Api.Request ) -> Test
+beadSource : ( String, String, List Requests.Request ) -> Test
 beadSource ( name, source, requests ) =
     test name <|
         \_ ->
@@ -295,7 +295,7 @@ beadSource ( name, source, requests ) =
 
 {-| What each message asks for, the messages applied in order to a fresh page.
 -}
-asked : List Page.Msg -> List (List Api.Request)
+asked : List Page.Msg -> List (List Requests.Request)
 asked msgs =
     List.foldl
         (\msg ( model, requests ) -> ( update msg model, Main.requestsFor model msg :: requests ))
@@ -334,12 +334,12 @@ viewingAfter msgs =
     viewing (modelAfter msgs)
 
 
-loaded : List Board.Session -> Page.Msg
+loaded : List Snapshot.Session -> Page.Msg
 loaded sessions =
     TestPage.boardLoaded { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
 
-changed : List Board.Session -> Page.Msg
+changed : List Snapshot.Session -> Page.Msg
 changed sessions =
     TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
@@ -367,9 +367,9 @@ bead id title =
     }
 
 
-titleRequest : String -> Api.Request
+titleRequest : String -> Requests.Request
 titleRequest id =
-    Api.beadRequest "page-1" id shop
+    Requests.beadRequest "page-1" id shop
 
 
 shop : String
@@ -377,17 +377,17 @@ shop =
     "/home/ba/workspace/shop"
 
 
-cardOf : String -> String -> String -> Board.Card
+cardOf : String -> String -> String -> Snapshot.Card
 cardOf id source briefing =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in
     { card | id = id, source = source, briefing = briefing, briefingDoc = RichText.fromText briefing }
 
 
-stackOf : String -> String -> String -> Board.Session
+stackOf : String -> String -> String -> Snapshot.Session
 stackOf session source briefing =
     { emptySession | session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ] }
 
@@ -397,12 +397,12 @@ invoiceBriefing =
     "Blocks the invoice endpoint and its tests.\nDone meanwhile: the mailer is stubbed."
 
 
-invoiceFlow : Board.Session
+invoiceFlow : Snapshot.Session
 invoiceFlow =
     stackOf "invoice-flow" "shop-42" invoiceBriefing
 
 
-ormPost : Board.Session
+ormPost : Snapshot.Session
 ormPost =
     { emptySession
         | session = "orm-post"
@@ -411,12 +411,12 @@ ormPost =
     }
 
 
-twoSessionsOneSource : List Board.Session
+twoSessionsOneSource : List Snapshot.Session
 twoSessionsOneSource =
     [ invoiceFlow, stackOf "refunds" "shop-42" invoiceBriefing ]
 
 
-twoSources : Board.Session
+twoSources : Snapshot.Session
 twoSources =
     { emptySession
         | session = "invoice-flow"
@@ -430,7 +430,7 @@ sixNumbers =
     [ "1", "2", "3", "4", "5", "6" ]
 
 
-sixStacks : List Board.Session
+sixStacks : List Snapshot.Session
 sixStacks =
     List.map (\n -> stackOf ("s" ++ n) ("shop-" ++ n) "x") sixNumbers
 

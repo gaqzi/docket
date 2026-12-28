@@ -4,8 +4,6 @@ module SyncQueueTest exposing (suite)
 when, what a card shows meanwhile, and the line at the bottom left of the window.
 -}
 
-import Api
-import Board
 import Change
 import Expect
 import Html.Attributes
@@ -14,7 +12,8 @@ import Json.Decode as Decode
 import Main
 import Page
 import PageView
-import Sync
+import Requests
+import Snapshot
 import SyncFixtures exposing (answer, answered, boardOf, cardShows, changes, close, failed, headerCount, landed, loadedWith, nextBoard, open, pick, pickedOption, ready, refused, reloaded, requestsAlong, restored, savedModel, send, sendRefusals, sendRequest, sendShows, sending, start, status, stored, storedPick, syncLine, twoAnswered, unsentText, whole, withClosable)
 import SyncLine
 import Test exposing (Test, describe, test)
@@ -23,6 +22,7 @@ import Test.Html.Selector as Selector
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (dataPart)
 import Threads
+import UnsentChanges
 
 
 suite : Test
@@ -33,8 +33,8 @@ suite =
                 [ { name = "an option clicked", msgs = [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ], want = answer 1 "c1" "9090", state = "answered, picked" }
                 , { name = "an option keyed", msgs = [ Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090") ], want = answer 1 "c1" "9090", state = "answered, picked" }
                 , { name = "a typed answer used", msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c1" "keep it"), Page.ThreadsMsg (Threads.TypedUsed "c1") ], want = answer 1 "c1" "keep it", state = "answered, typed" }
-                , { name = "Later clicked", msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1") ], want = Api.laterRequest "page-1" "page-1:1" "c1", state = "parked" }
-                , { name = "Park keyed", msgs = [ Page.ThreadsMsg (Threads.ParkKeyed "c1") ], want = Api.laterRequest "page-1" "page-1:1" "c1", state = "parked" }
+                , { name = "Later clicked", msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1") ], want = Requests.laterRequest "page-1" "page-1:1" "c1", state = "parked" }
+                , { name = "Park keyed", msgs = [ Page.ThreadsMsg (Threads.ParkKeyed "c1") ], want = Requests.laterRequest "page-1" "page-1:1" "c1", state = "parked" }
                 ]
             )
         , test "changes go one at a time in the order made, each numbered from 1" <|
@@ -69,7 +69,7 @@ suite =
                         ]
         , test "the wait after the nth failed attempt doubles from 1 s to 10 s" <|
             \_ ->
-                List.map Sync.retryWait [ 1, 2, 3, 4, 5, 6, 9 ]
+                List.map UnsentChanges.retryWait [ 1, 2, 3, 4, 5, 6, 9 ]
                     |> Expect.equal [ 1, 2, 4, 8, 10, 10, 10 ]
         , describe "a failed attempt is sent again, with the same id, once the wait ends"
             (List.map retryRow
@@ -220,7 +220,7 @@ suite =
                 \_ ->
                     elsewhere
                         |> Expect.all
-                            [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [ Api.undoRequest "page-1" "page-1:1" "c3" ]
+                            [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [ Requests.undoRequest "page-1" "page-1:1" "c3" ]
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
                             ]
             , describe "of another tab's pick keeps the card as shown until the reply"
@@ -248,7 +248,7 @@ suite =
                 \_ ->
                     apply [ pick "c1" ] elsewhere
                         |> Expect.all
-                            [ \m -> requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] m |> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:2" "c1", nextBoard ] ]
+                            [ \m -> requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] m |> Expect.equal [ [], [ Requests.undoRequest "page-1" "page-1:2" "c1", nextBoard ] ]
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c1" "open" 1
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "Sending 2 changes…")
                             ]
@@ -298,7 +298,7 @@ suite =
                 \_ ->
                     apply [ pick "c1", landed 1 2 ] elsewhere
                         |> Expect.all
-                            [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [ Api.undoRequest "page-1" "page-1:2" "c1" ]
+                            [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [ Requests.undoRequest "page-1" "page-1:2" "c1" ]
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c1" "open" 1
                             ]
             , test "shows the card as it was before the undone change" <|
@@ -364,7 +364,7 @@ suite =
         , test "a queue saved before Send joined it still decodes" <|
             \_ ->
                 """{"made":1,"pending":[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}],"landed":[],"past":[],"refusals":{},"wait":0,"failures":0,"paused":false}"""
-                    |> Decode.decodeString Sync.decoder
+                    |> Decode.decodeString UnsentChanges.decoder
                     |> Result.map (SyncLine.progress >> SyncLine.sentence)
                     |> Expect.equal (Ok (Just "Sending 1 change…"))
         , test "a model saved before the queue still decodes" <|
@@ -385,12 +385,12 @@ suite =
             , describe "is never sent: the owner's first change discards it and acts as on a fresh page"
                 (List.map firstChangeRow
                     [ { name = "a pick on a saved model", page = restored, msg = pick "c2", want = [ answer 1 "c2" "8080" ], line = Just "Sending 1 change…" }
-                    , { name = "Later on a saved model", page = restored, msg = Page.ThreadsMsg (Threads.LaterPressed "c2"), want = [ Api.laterRequest "page-1" "page-1:1" "c2" ], line = Just "Sending 1 change…" }
+                    , { name = "Later on a saved model", page = restored, msg = Page.ThreadsMsg (Threads.LaterPressed "c2"), want = [ Requests.laterRequest "page-1" "page-1:1" "c2" ], line = Just "Sending 1 change…" }
                     , { name = "Undo on a saved model, with none on the board", page = restored, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [], line = Nothing }
                     , { name = "Undo on a saved model, with one on the board"
                       , page = savedModel [ pick "c1" ] elsewhere
                       , msg = Page.ThreadsMsg Threads.UndoKeyed
-                      , want = [ Api.undoRequest "page-1" "page-1:1" "c3" ]
+                      , want = [ Requests.undoRequest "page-1" "page-1:1" "c3" ]
                       , line = Just "Sending 1 change…"
                       }
                     , { name = "Send on a saved model, with an answer on the board"
@@ -428,7 +428,7 @@ suite =
         ]
 
 
-firstChangeRow : { name : String, page : Page.Model, msg : Page.Msg, want : List Api.Request, line : Maybe String } -> Test
+firstChangeRow : { name : String, page : Page.Model, msg : Page.Msg, want : List Requests.Request, line : Maybe String } -> Test
 firstChangeRow row =
     test row.name <|
         \_ ->
@@ -441,7 +441,7 @@ firstChangeRow row =
                     ]
 
 
-changeRow : { name : String, msgs : List Page.Msg, want : Api.Request, state : String } -> Test
+changeRow : { name : String, msgs : List Page.Msg, want : Requests.Request, state : String } -> Test
 changeRow row =
     test row.name <|
         \_ ->
@@ -458,7 +458,7 @@ retryRow row =
     test ("attempt " ++ String.fromInt row.n ++ " is followed by a wait of " ++ String.fromInt row.wait ++ " s") <|
         \_ ->
             apply [ pick "c1" ] start
-                |> failedAttempts row.n (Api.changeResult row.failure)
+                |> failedAttempts row.n (Requests.changeResult row.failure)
                 |> ticksToSend
                 |> Expect.equal ( row.wait, [ answer 1 "c1" "8080" ] )
 
@@ -471,10 +471,10 @@ thirdFailure =
 {-| The open c2, which follows the card of that id: the board serves its quote
 with this answer.
 -}
-follower : String -> String -> Board.Card
+follower : String -> String -> Snapshot.Card
 follower followed value =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             open "c2"
     in
@@ -507,15 +507,15 @@ elsewhere =
 {-| How many ticks it takes until one sends something, and what it sends; gives
 up after 20.
 -}
-ticksToSend : Page.Model -> ( Int, List Api.Request )
+ticksToSend : Page.Model -> ( Int, List Requests.Request )
 ticksToSend model =
     tickFrom 1 model
 
 
-tickFrom : Int -> Page.Model -> ( Int, List Api.Request )
+tickFrom : Int -> Page.Model -> ( Int, List Requests.Request )
 tickFrom n model =
     let
-        requests : List Api.Request
+        requests : List Requests.Request
         requests =
             Main.requestsFor model Page.RetryTicked
     in

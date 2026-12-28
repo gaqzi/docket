@@ -4,7 +4,6 @@ module ParkedFoldTest exposing (suite)
 that keeps it open while the mouse is down is ParkedHeldTest.elm.
 -}
 
-import Board
 import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
@@ -13,6 +12,7 @@ import Json.Encode as Encode
 import Page
 import RichText
 import RichView
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -243,10 +243,10 @@ takesNoClick shown =
 detail of its own and a detail of the chart option, so that folding has all of
 them to hide.
 -}
-parkedCard : Board.Card
+parkedCard : Snapshot.Card
 parkedCard =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
@@ -261,7 +261,7 @@ parkedCard =
             [ { emptyDetail | title = "Numbers", body = "Ten runs.", bodyDoc = RichText.fromText "Ten runs.", option = Nothing }
             , { emptyDetail | title = "The chart", body = "A bar chart.", bodyDoc = RichText.fromText "A bar chart.", option = Just "chart" }
             ]
-        , status = Board.Later
+        , status = Snapshot.Later
     }
 
 
@@ -270,7 +270,7 @@ drawnCard =
     pieceOf parkedCard
 
 
-pieceOf : Board.Card -> Answer -> Place -> Query.Single Msg
+pieceOf : Snapshot.Card -> Answer -> Place -> Query.Single Msg
 pieceOf card answer place =
     let
         base : CardView.CardConfig Msg
@@ -297,18 +297,18 @@ pieceOf card answer place =
         |> Query.fromHtml
 
 
-sessions : List Board.Session
+sessions : List Snapshot.Session
 sessions =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
 
-        invoice : Board.Card
+        invoice : Snapshot.Card
         invoice =
             { base | source = "shop-42" }
 
-        orm : Board.Card
+        orm : Snapshot.Card
         orm =
             { base | source = "Draft: Why I stopped using an ORM" }
     in
@@ -316,7 +316,7 @@ sessions =
         | session = "invoice-flow"
         , project = "/home/ba/workspace/shop"
         , cards =
-            [ { invoice | id = "c1", status = Board.Answered, answer = "Round each line" }
+            [ { invoice | id = "c1", status = Snapshot.Answered, answer = "Round each line" }
             , { invoice | id = "c2" }
             , { invoice | id = "c3" }
             ]
@@ -325,7 +325,7 @@ sessions =
         | session = "orm-post"
         , project = "/home/ba/workspace/blog"
         , cards =
-            [ { orm | id = "c4", status = Board.Answered, answer = "Five years of hand-written SQL" }
+            [ { orm | id = "c4", status = Snapshot.Answered, answer = "Five years of hand-written SQL" }
             , { parkedCard | source = orm.source }
             ]
       }

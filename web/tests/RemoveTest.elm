@@ -7,9 +7,6 @@ Session s1 has card c1 open and card c2 answered, not sent; s2 has card c5.
 
 -}
 
-import Api
-import Board
-import BoardReads
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptyUnit)
@@ -18,11 +15,14 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
+import Modals
 import Page
 import PageKeys
 import PageView
-import Panels
 import Reporter
+import Requests
+import Snapshot
+import SnapshotReads
 import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -239,10 +239,10 @@ escaping =
                                     )
                 )
                 [ ( "the key list", Page.KeyListMsg KeyList.KeyListToggled, .keyList )
-                , ( "the bead", Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/p"), .panels >> .bead >> (/=) Nothing )
+                , ( "the bead", Page.ModalsMsg (Modals.BeadOpened "sh-12" "/work/p"), .modals >> .bead >> (/=) Nothing )
                 , ( "the start form", Page.StartFormMsg StartForm.StartOpened, .start >> .form >> .shown )
                 , ( "the Report window", Page.ReporterMsg Reporter.ReportOpened, .reporter >> .reporter >> (/=) Nothing )
-                , ( "the file", Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), .panels >> .file >> (/=) Nothing )
+                , ( "the file", Page.ModalsMsg (Modals.FileOpened "s1" "web/cart.go" Nothing), .modals >> .file >> (/=) Nothing )
                 ]
             )
         ]
@@ -305,7 +305,7 @@ saying =
         , test "its waiting flag is not drawn" <|
             \_ ->
                 let
-                    flagged : Board.Session
+                    flagged : Snapshot.Session
                     flagged =
                         { s1 | waiting = Just { waitingFor = "permission", message = "", messageDoc = [] } }
                 in
@@ -428,18 +428,18 @@ inPlace =
         , test "a pick on c5 while the remove is out, then a refusal, keeps the stack's place, and its cards come back in their old order, not the board's" <|
             \_ ->
                 let
-                    inSource : String -> Board.Card -> Board.Card
+                    inSource : String -> Snapshot.Card -> Snapshot.Card
                     inSource source c =
                         { c | source = source }
 
-                    full : Board.Session
+                    full : Snapshot.Session
                     full =
                         { s1 | cards = [ inSource "build" (card "c1"), inSource "deploy" (card "c2"), inSource "build" (card "c3") ] }
 
                     -- The page keeps c3 where the source of c1 stood, above c2.
-                    cut : Board.Session
+                    cut : Snapshot.Session
                     cut =
-                        { full | cards = [ inSource "build" (cardWith Board.Withdrawn "c1"), inSource "deploy" (card "c2"), inSource "build" (card "c3") ] }
+                        { full | cards = [ inSource "build" (cardWith Snapshot.Withdrawn "c1"), inSource "deploy" (card "c2"), inSource "build" (card "c3") ] }
                 in
                 loaded [ full, s2 ]
                     |> steps
@@ -538,7 +538,7 @@ unnamed =
         , test "keeps the line while the board holds no unsent card but the named ones, with an unnamed card already sent" <|
             \_ ->
                 start
-                    |> steps (remove "s1" ++ [ Say (taken 1 5), Say (whole 5 [ { s1 | cards = [ cardWith Board.Withdrawn "c1", cardWith Board.Withdrawn "c2", cardWith Board.Sent "c3" ] }, s2 ]) ])
+                    |> steps (remove "s1" ++ [ Say (taken 1 5), Say (whole 5 [ { s1 | cards = [ cardWith Snapshot.Withdrawn "c1", cardWith Snapshot.Withdrawn "c2", cardWith Snapshot.Sent "c3" ] }, s2 ]) ])
                         (takenLine "s1")
         ]
 
@@ -609,7 +609,7 @@ partial =
                 [ ( "a plain one", s1 )
                 , ( "a waiting one docket started"
                   , let
-                        started : Board.Session
+                        started : Snapshot.Session
                         started =
                             Fixtures.closable "s3" [ card "c7" ]
                     in
@@ -636,7 +636,7 @@ returned =
                             ++ [ Say (taken 1 5)
                                , Say
                                     (changed 6
-                                        [ { s1 | cards = [ cardWith Board.Withdrawn "c1", cardWith Board.Withdrawn "c2", card "c3" ] } ]
+                                        [ { s1 | cards = [ cardWith Snapshot.Withdrawn "c1", cardWith Snapshot.Withdrawn "c2", card "c3" ] } ]
                                     )
                                ]
                         )
@@ -704,7 +704,7 @@ refusals =
                 , ( "over a board redrawn at the seq of the refusal", [ redrawn ] )
                 , ( "over a newer board without the session", [ whole 2 [ s2 ] ] )
                 , ( "over a newer board whose cards of it are sent and withdrawn"
-                  , [ changed 2 [ { s1 | cards = [ cardWith Board.Sent "c1", cardWith Board.Withdrawn "c2" ] } ] ]
+                  , [ changed 2 [ { s1 | cards = [ cardWith Snapshot.Sent "c1", cardWith Snapshot.Withdrawn "c2" ] } ] ]
                   )
                 ]
             )
@@ -748,13 +748,13 @@ reloading =
                                 [ \_ ->
                                     Main.requestsFor m Page.Started
                                         |> TestPage.sameRequests
-                                            [ Api.Request "POST"
+                                            [ Requests.Request "POST"
                                                 "/api/sessions/s1/remove"
                                                 [ ( "Docket-Page", "page-2" ), ( "Docket-Change", "page-1:1" ) ]
                                                 (Just (bodyNaming [ "c1", "c2" ]))
                                                 (Just 10000)
-                                            , Api.boardRequest "page-2" 0 Nothing
-                                            , Api.backlogRequest "page-2"
+                                            , Requests.boardRequest "page-2" 0 Nothing
+                                            , Requests.backlogRequest "page-2"
                                             ]
                                 , \_ -> Main.requestsFor (apply [ taken 1 5 ] m) Page.RetryTicked |> Expect.equal []
                                 ]
@@ -874,7 +874,7 @@ undoing =
                         (\m ->
                             Expect.all
                                 [ \_ -> pendingLine "s1" m
-                                , \_ -> Main.requestsFor m (taken 1 2) |> TestPage.sameRequests [ removeRequest 2 "s1" [ "c1", "c2" ], Api.boardRequest "page-1" 1 Nothing ]
+                                , \_ -> Main.requestsFor m (taken 1 2) |> TestPage.sameRequests [ removeRequest 2 "s1" [ "c1", "c2" ], Requests.boardRequest "page-1" 1 Nothing ]
                                 ]
                                 ()
                         )
@@ -905,15 +905,15 @@ undoing =
                     |> steps (Say (Page.ThreadsMsg (Threads.AnswerPressed "c5" "9090")) :: Say (Page.ThreadsMsg (Threads.SendPressed "s1")) :: remove "s1" ++ [ Say (Page.ThreadsMsg Threads.UndoKeyed) ])
                         (\m ->
                             Main.requestsFor m (taken 1 2)
-                                |> Expect.equal [ Api.sendRequest "page-1" "page-1:2" "s1", Api.boardRequest "page-1" 1 Nothing ]
+                                |> Expect.equal [ Requests.sendRequest "page-1" "page-1:2" "s1", Requests.boardRequest "page-1" 1 Nothing ]
                         )
         , test "takes back nothing on the removed cards while another stack's Send is out" <|
             \_ ->
-                loadedWith (Just "c2") [ s1, { s2 | cards = [ cardWith Board.Answered "c5" ] } ]
+                loadedWith (Just "c2") [ s1, { s2 | cards = [ cardWith Snapshot.Answered "c5" ] } ]
                     |> steps (Say (Page.ThreadsMsg (Threads.SendPressed "s2")) :: remove "s1" ++ [ Say (Page.ThreadsMsg Threads.UndoKeyed), Say (taken 1 2) ])
                         (\m ->
                             Main.requestsFor m (taken 2 3)
-                                |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
+                                |> Expect.equal [ Requests.boardRequest "page-1" 1 Nothing ]
                         )
         , test "still takes back an earlier pick on another stack" <|
             \_ ->
@@ -921,7 +921,7 @@ undoing =
                     |> steps (Say (Page.ThreadsMsg (Threads.AnswerPressed "c5" "9090")) :: Say (taken 1 2) :: remove "s1" ++ [ Say (taken 2 5) ])
                         (\m ->
                             Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed)
-                                |> Expect.equal [ Api.undoRequest "page-1" "page-1:3" "c5" ]
+                                |> Expect.equal [ Requests.undoRequest "page-1" "page-1:3" "c5" ]
                         )
         , test "still takes back the board's undo card of another stack" <|
             \_ ->
@@ -929,7 +929,7 @@ undoing =
                     |> steps (remove "s1" ++ [ Say (taken 1 5) ])
                         (\m ->
                             Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed)
-                                |> Expect.equal [ Api.undoRequest "page-1" "page-1:2" "c5" ]
+                                |> Expect.equal [ Requests.undoRequest "page-1" "page-1:2" "c5" ]
                         )
         ]
 
@@ -1144,56 +1144,56 @@ beforeNames =
 -- THE BOARD
 
 
-s1 : Board.Session
+s1 : Snapshot.Session
 s1 =
-    Fixtures.session [ card "c1", cardWith Board.Answered "c2" ]
+    Fixtures.session [ card "c1", cardWith Snapshot.Answered "c2" ]
 
 
-s2 : Board.Session
+s2 : Snapshot.Session
 s2 =
     { s1 | session = "s2", cards = [ card "c5" ] }
 
 
-s3 : Board.Session
+s3 : Snapshot.Session
 s3 =
     { s1 | session = "s3", cards = [ card "c6" ] }
 
 
 {-| s1 after it posted c3, on a board that has not seen its remove.
 -}
-withNewCard : Board.Session
+withNewCard : Snapshot.Session
 withNewCard =
     { s1 | cards = s1.cards ++ [ card "c3" ] }
 
 
 {-| s1 after its remove named c1 and c2 and it posted c3.
 -}
-withNewCardOnly : Board.Session
+withNewCardOnly : Snapshot.Session
 withNewCardOnly =
-    { s1 | cards = [ cardWith Board.Withdrawn "c1", cardWith Board.Withdrawn "c2", card "c3" ] }
+    { s1 | cards = [ cardWith Snapshot.Withdrawn "c1", cardWith Snapshot.Withdrawn "c2", card "c3" ] }
 
 
-card : String -> Board.Card
+card : String -> Snapshot.Card
 card cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = cardId }
 
 
-cardWith : Board.Status -> String -> Board.Card
+cardWith : Snapshot.Status -> String -> Snapshot.Card
 cardWith status cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             card cardId
     in
     { base
         | status = status
         , answer =
-            if status == Board.Answered then
+            if status == Snapshot.Answered then
                 "8080"
 
             else
@@ -1201,24 +1201,24 @@ cardWith status cardId =
     }
 
 
-boardOf : Int -> Maybe String -> List Board.Session -> Board.Board
+boardOf : Int -> Maybe String -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq undo sessions =
     { emptyBoard | undo = undo, seq = seq, sessions = sessions }
 
 
-whole : Int -> List Board.Session -> Page.Msg
+whole : Int -> List Snapshot.Session -> Page.Msg
 whole seq sessions =
     TestPage.boardLoaded (boardOf seq Nothing sessions)
 
 
 {-| A whole board with docket's ETag, spelled from one letter.
 -}
-wholeTagged : String -> Int -> List Board.Session -> Page.Msg
+wholeTagged : String -> Int -> List Snapshot.Session -> Page.Msg
 wholeTagged tag seq sessions =
     TestPage.boardLoadedWith (Just ("\"" ++ tag ++ "\"")) (Ok (boardOf seq Nothing sessions))
 
 
-changed : Int -> List Board.Session -> Page.Msg
+changed : Int -> List Snapshot.Session -> Page.Msg
 changed seq sessions =
     TestPage.boardChanged (boardOf seq Nothing sessions)
 
@@ -1229,9 +1229,9 @@ the JSON it serves.
 removedReply : Int -> String -> Page.Msg
 removedReply seq session =
     ("{\"seq\":" ++ String.fromInt seq ++ ",\"sessions\":[{\"session\":\"" ++ session ++ "\",\"project\":\"/work/p\",\"cards\":[],\"removed\":true}]}")
-        |> Decode.decodeString Board.decoder
+        |> Decode.decodeString Snapshot.decoder
         |> Result.map TestPage.boardChanged
-        |> Result.withDefault (Page.BoardReadsMsg BoardReads.BoardUnchanged)
+        |> Result.withDefault (Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged)
 
 
 {-| A whole board at the page's first seq that the page draws again, as its home
@@ -1240,19 +1240,19 @@ folder differs.
 redrawn : Page.Msg
 redrawn =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf 1 Nothing [ s1, s2 ]
     in
     TestPage.boardLoaded { board | home = "/home/ba" }
 
 
-loadedWith : Maybe String -> List Board.Session -> Page.Model
+loadedWith : Maybe String -> List Snapshot.Session -> Page.Model
 loadedWith undo sessions =
     apply [ TestPage.boardLoaded (boardOf 1 undo sessions) ] TestPage.fresh
 
 
-loaded : List Board.Session -> Page.Model
+loaded : List Snapshot.Session -> Page.Model
 loaded =
     loadedWith Nothing
 
@@ -1267,11 +1267,11 @@ start =
 unitUnderS1 : Page.Model
 unitUnderS1 =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf 1 Nothing [ s1, s2 ]
 
-        blocked : Board.Unit
+        blocked : Snapshot.Unit
         blocked =
             { emptyUnit
                 | standing = "blocked"
@@ -1302,7 +1302,7 @@ bodyNaming cards =
     Encode.object [ ( "cards", Encode.list Encode.string cards ) ]
 
 
-removeRequest : Int -> String -> List String -> Api.Request
+removeRequest : Int -> String -> List String -> Requests.Request
 removeRequest n session cards =
     { method = "POST"
     , url = "/api/sessions/" ++ session ++ "/remove"
@@ -1325,7 +1325,7 @@ failed n =
 replied : Int -> Int -> String -> Page.Msg
 replied n status why =
     TestPage.changeReplied (changeId n)
-        (Api.changeResult
+        (Requests.changeResult
             (Http.BadStatus_ { url = "", statusCode = status, statusText = "", headers = Dict.empty }
                 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))
             )

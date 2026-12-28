@@ -5,9 +5,6 @@ stack: when the button is offered, what a press posts and shows, and what each
 reply leaves; and how the Work line says the session's landing goes.
 -}
 
-import Api
-import Board
-import BoardReads
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
@@ -17,7 +14,10 @@ import Json.Encode as Encode
 import Main
 import Page
 import Removing
+import Requests
 import RichText
+import Snapshot
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -130,7 +130,7 @@ pressing =
                 restored
                     |> Expect.all
                         [ closing
-                        , \m -> Main.requestsFor m pressOther |> TestPage.sameRequests [ Api.closeRequest "page-1" "page-1:1" "s3" ]
+                        , \m -> Main.requestsFor m pressOther |> TestPage.sameRequests [ Requests.closeRequest "page-1" "page-1:1" "s3" ]
                         , apply [ pressOther ] >> buttons "s2" 1
                         , apply [ pressOther ] >> unmarked "s2"
                         , apply [ pressOther ] >> buttons "s3" 0
@@ -280,9 +280,9 @@ reloading =
             \_ ->
                 Main.requestsFor (reloaded [ press, failed 1 ]) Page.Started
                     |> TestPage.sameRequests
-                        [ Api.closeRequest "page-2" "page-1:1" "s2"
-                        , Api.boardRequest "page-2" 0 Nothing
-                        , Api.backlogRequest "page-2"
+                        [ Requests.closeRequest "page-2" "page-1:1" "s2"
+                        , Requests.boardRequest "page-2" 0 Nothing
+                        , Requests.backlogRequest "page-2"
                         ]
         , test "shows no button and marks the line on the board the new page gets" <|
             \_ ->
@@ -314,62 +314,62 @@ rexFailure =
     "rex could not close the tab: Error: no server"
 
 
-closableSession : Board.Session
+closableSession : Snapshot.Session
 closableSession =
     Fixtures.closable "s2" []
 
 
-notClosable : Board.Session
+notClosable : Snapshot.Session
 notClosable =
     { closableSession | closable = False }
 
 
-landedWithC4 : Board.Session
+landedWithC4 : Snapshot.Session
 landedWithC4 =
     Fixtures.closable "s2" [ card "c4" ]
 
 
-notLandedWithC4 : Board.Session
+notLandedWithC4 : Snapshot.Session
 notLandedWithC4 =
     { landedWithC4 | landNote = Nothing, closable = False }
 
 
-card : String -> Board.Card
+card : String -> Snapshot.Card
 card cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = cardId }
 
 
-answered : String -> Board.Card
+answered : String -> Snapshot.Card
 answered cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             card cardId
     in
-    { base | status = Board.Answered, answer = "8080" }
+    { base | status = Snapshot.Answered, answer = "8080" }
 
 
-cardWith : Board.Status -> String -> Board.Card
+cardWith : Snapshot.Status -> String -> Snapshot.Card
 cardWith status cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             card cardId
     in
     { base | status = status }
 
 
-boardOf : Int -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Page.Model
+loaded : List Snapshot.Session -> Page.Model
 loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
@@ -379,7 +379,7 @@ start =
     loaded [ closableSession ]
 
 
-loadedOnWork : List Board.Session -> Page.Model
+loadedOnWork : List Snapshot.Session -> Page.Model
 loadedOnWork sessions =
     apply [ Page.TabOpened "work" ] (loaded sessions)
 
@@ -415,9 +415,9 @@ press =
     Page.RemovingMsg (Removing.ClosePressed "s2")
 
 
-closeRequest : Int -> Api.Request
+closeRequest : Int -> Requests.Request
 closeRequest n =
-    Api.closeRequest "page-1" ("page-1:" ++ String.fromInt n) "s2"
+    Requests.closeRequest "page-1" ("page-1:" ++ String.fromInt n) "s2"
 
 
 landed : Int -> Int -> Page.Msg
@@ -436,7 +436,7 @@ keeps the number the first page gave it.
 refused : Int -> String -> Page.Msg
 refused n why =
     TestPage.changeReplied ("page-1:" ++ String.fromInt n)
-        (Api.changeResult
+        (Requests.changeResult
             (Http.BadStatus_ { url = "", statusCode = 409, statusText = "", headers = Dict.empty }
                 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))
             )
@@ -609,31 +609,31 @@ workOffers =
               }
             , { name = "the note and Remove for a session with a sent thread that is marked idle"
               , running = [ fontsRunning ]
-              , session = { restartFailed | cards = [ cardWith Board.Sent "c4" ] }
+              , session = { restartFailed | cards = [ cardWith Snapshot.Sent "c4" ] }
               , buttons = [ "Remove" ]
               , notes = 1
               }
             , { name = "Close tab and Remove for a landed session with a sent thread"
               , running = [ fontsRunning ]
-              , session = { landedFonts | cards = [ cardWith Board.Sent "c4" ] }
+              , session = { landedFonts | cards = [ cardWith Snapshot.Sent "c4" ] }
               , buttons = [ "Close tab", "Remove" ]
               , notes = 1
               }
             , { name = "Close tab and Remove for a landed session with a withdrawn thread"
               , running = [ fontsRunning ]
-              , session = { landedFonts | cards = [ cardWith Board.Withdrawn "c4" ] }
+              , session = { landedFonts | cards = [ cardWith Snapshot.Withdrawn "c4" ] }
               , buttons = [ "Close tab", "Remove" ]
               , notes = 1
               }
             , { name = "the note alone for a session with a parked thread"
               , running = [ fontsRunning ]
-              , session = { landedFonts | closable = False, cards = [ cardWith Board.Later "c4" ] }
+              , session = { landedFonts | closable = False, cards = [ cardWith Snapshot.Later "c4" ] }
               , buttons = []
               , notes = 1
               }
             , { name = "the note alone for a session with an answered thread not yet sent"
               , running = [ fontsRunning ]
-              , session = { landedFonts | closable = False, cards = [ cardWith Board.Answered "c4" ] }
+              , session = { landedFonts | closable = False, cards = [ cardWith Snapshot.Answered "c4" ] }
               , buttons = []
               , notes = 1
               }
@@ -850,10 +850,10 @@ workRemoving =
         )
 
 
-fontsRunning : Board.Running
+fontsRunning : Snapshot.Running
 fontsRunning =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in
@@ -862,10 +862,10 @@ fontsRunning =
 
 {-| s1 "Fix fonts", landed, with its tab left open.
 -}
-landedFonts : Board.Session
+landedFonts : Snapshot.Session
 landedFonts =
     let
-        base : Board.Session
+        base : Snapshot.Session
         base =
             Fixtures.closable "s1" []
     in
@@ -875,7 +875,7 @@ landedFonts =
 {-| s1 idle since 10:42 UTC on the day of the page's last reply, its restart
 failed.
 -}
-restartFailed : Board.Session
+restartFailed : Snapshot.Session
 restartFailed =
     { landedFonts
         | landNote = Just "restart failed: rex could not open the tab: no such folder"
@@ -886,16 +886,16 @@ restartFailed =
     }
 
 
-workBoard : Int -> List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
+workBoard : Int -> List Snapshot.Running -> List Snapshot.Unit -> List Snapshot.Session -> Snapshot.Snapshot
 workBoard seq running units sessions =
     { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
-onWork : List Board.Running -> List Board.Session -> Page.Model
+onWork : List Snapshot.Running -> List Snapshot.Session -> Page.Model
 onWork running sessions =
     apply
         [ TestPage.boardLoaded (workBoard 1 running [] sessions)
-        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+        , Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1798207140000))
         , Page.TabOpened "work"
         ]
         TestPage.fresh

@@ -1,6 +1,5 @@
 module CardViewTest exposing (suite)
 
-import Board
 import CardView exposing (Answer(..), Place(..))
 import Controls
 import Expect
@@ -8,6 +7,7 @@ import Fixtures exposing (emptyDetail)
 import Html.Attributes
 import Json.Encode as Encode
 import RichText
+import Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -320,7 +320,7 @@ cardSuite =
                         config =
                             cardConfig NoPlace (\_ -> False) Open
 
-                        card : Board.Card
+                        card : Snapshot.Card
                         card =
                             Fixtures.cardWithDetail
                     in
@@ -600,7 +600,7 @@ cardWithoutDetails place =
 optionDetailsCardAt : Place -> Query.Single Msg
 optionDetailsCardAt place =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
 
@@ -627,7 +627,7 @@ optionDetailsCardAt place =
 optionDetailsOnDCardAt : Place -> Query.Single Msg
 optionDetailsOnDCardAt place =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
 
@@ -655,7 +655,7 @@ optionDetailsOnDCardAt place =
 optionDetailsOnECardAt : Place -> Query.Single Msg
 optionDetailsOnECardAt place =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
 
@@ -746,10 +746,10 @@ optionBoxCard shown =
         |> Query.fromHtml
 
 
-cardWithOptionDetails : Board.Card
+cardWithOptionDetails : Snapshot.Card
 cardWithOptionDetails =
     let
-        card : Board.Card
+        card : Snapshot.Card
         card =
             Fixtures.card
     in

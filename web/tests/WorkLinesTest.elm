@@ -1,15 +1,15 @@
-module WorkTreeTest exposing (suite)
+module WorkLinesTest exposing (suite)
 
-import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
 import Fixtures exposing (card, emptyBoard, emptySession, unitIn)
-import Removals
+import RemovedSessions
 import RichText
 import SessionMessages
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Time
-import WorkTree
+import WorkLines
 
 
 suite : Test
@@ -17,11 +17,11 @@ suite =
     describe "WorkTree"
         [ test "a board with no units has no projects" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [] [])
+                WorkLines.build nothingKept (boardOf [] [])
                     |> Expect.equal []
         , test "one unit makes one project holding one session holding that unit" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "s-1a2b3c4d5e" "dk-1" ] [])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "s-1a2b3c4d5e" "dk-1" ] [])
                     |> Expect.equal
                         [ { name = "docket"
                           , sessions =
@@ -43,30 +43,30 @@ suite =
                         ]
         , test "projects are ordered by name whatever the order of their units" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "shop" "s1" "dk-1", unitIn "blog" "s1" "dk-2", unitIn "docket" "s1" "dk-3" ] [])
+                WorkLines.build nothingKept (boardOf [ unitIn "shop" "s1" "dk-1", unitIn "blog" "s1" "dk-2", unitIn "docket" "s1" "dk-3" ] [])
                     |> List.map .name
                     |> Expect.equal [ "blog", "docket", "shop" ]
         , test "sessions are ordered by where their first unit stands in the board" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "sb" "dk-1", unitIn "docket" "sa" "dk-2", unitIn "docket" "sb" "dk-3" ] [])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "sb" "dk-1", unitIn "docket" "sa" "dk-2", unitIn "docket" "sb" "dk-3" ] [])
                     |> List.concatMap .sessions
                     |> List.map .id
                     |> Expect.equal [ "sb", "sa" ]
         , test "the no session line comes last in its project even when its unit stands first" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "" "dk-1", unitIn "docket" "sa" "dk-2" ] [])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "" "dk-1", unitIn "docket" "sa" "dk-2" ] [])
                     |> List.concatMap .sessions
                     |> List.map .id
                     |> Expect.equal [ "sa", "" ]
         , test "a session's units keep the board's order" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "sa" "dk-2", unitIn "docket" "sb" "dk-9", unitIn "docket" "sa" "dk-1", unitIn "docket" "sa" "dk-3" ] [])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "sa" "dk-2", unitIn "docket" "sb" "dk-9", unitIn "docket" "sa" "dk-1", unitIn "docket" "sa" "dk-3" ] [])
                     |> List.concatMap .sessions
                     |> List.map (.units >> List.map .unit)
                     |> Expect.equal [ [ "dk-2", "dk-1", "dk-3" ], [ "dk-9" ] ]
         , test "the same session id in two projects is two session nodes, one in each" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "sa" "dk-1", unitIn "blog" "sa" "bl-1" ] [])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "sa" "dk-1", unitIn "blog" "sa" "bl-1" ] [])
                     |> List.map (.sessions >> List.map (.units >> List.map .unit))
                     |> Expect.equal [ [ [ "bl-1" ] ], [ [ "dk-1" ] ] ]
         , describe "a session's label"
@@ -74,7 +74,7 @@ suite =
                 (\( name, given, label ) ->
                     test name <|
                         \_ ->
-                            WorkTree.build nothingKept (boardOf [ given ] [])
+                            WorkLines.build nothingKept (boardOf [ given ] [])
                                 |> List.concatMap .sessions
                                 |> List.map .label
                                 |> Expect.equal [ label ]
@@ -87,7 +87,7 @@ suite =
             )
         , test "a session's waiting count is its open and parked cards, and not its answered or sent ones" <|
             \_ ->
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (boardOf [ unitIn "docket" "s1" "dk-1" ]
                         [ sessionWith "s1" [ cardWith "c1" Open, cardWith "c2" Later, cardWith "c3" Answered, cardWith "c4" Sent, cardWith "c5" Open ] ]
                     )
@@ -96,19 +96,19 @@ suite =
                     |> Expect.equal [ 3 ]
         , test "a session with no board session has none waiting" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "s1" "dk-1" ] [ sessionWith "s2" [ cardWith "c1" Open ] ])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "s1" "dk-1" ] [ sessionWith "s2" [ cardWith "c1" Open ] ])
                     |> List.concatMap .sessions
                     |> List.map .waiting
                     |> Expect.equal [ 0 ]
         , test "the no session line has none waiting" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [ unitIn "docket" "" "dk-1" ] [ sessionWith "" [ cardWith "c1" Open ] ])
+                WorkLines.build nothingKept (boardOf [ unitIn "docket" "" "dk-1" ] [ sessionWith "" [ cardWith "c1" Open ] ])
                     |> List.concatMap .sessions
                     |> List.map .waiting
                     |> Expect.equal [ 0 ]
         , test "the cards of every board session with the node's id count together" <|
             \_ ->
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (boardOf [ unitIn "docket" "s1" "dk-1" ]
                         [ sessionWith "s1" [ cardWith "c1" Open ], sessionWith "s1" [ cardWith "c2" Later ] ]
                     )
@@ -134,7 +134,7 @@ sessionOnSuite =
             (\row ->
                 test row.name <|
                     \_ ->
-                        WorkTree.sessionOn (runningBoard row.running row.units []) "alpha" "al-1"
+                        WorkLines.sessionOn (runningBoard row.running row.units []) "alpha" "al-1"
                             |> Expect.equal row.want
             )
             [ { name = "a running session recorded on the bead is given with its name"
@@ -191,17 +191,17 @@ sessionOnSuite =
         )
 
 
-cartDispatch : Board.Running
+cartDispatch : Snapshot.Running
 cartDispatch =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "S1"
     in
     { base | name = "Cart dispatch" }
 
 
-recordedAs : String -> Board.Unit -> Board.Unit
+recordedAs : String -> Snapshot.Unit -> Snapshot.Unit
 recordedAs name u =
     { u | sessionName = name }
 
@@ -212,11 +212,11 @@ runningSuite =
         [ test "a running session with no unit has a line in its project, with its status and waiting threads" <|
             \_ ->
                 let
-                    running : Board.Running
+                    running : Snapshot.Running
                     running =
                         Fixtures.running "s2"
                 in
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (runningBoard [ { running | name = "Plan the backlog" } ]
                         []
                         [ sessionWith "s2" [ cardWith "c1" Open, cardWith "c2" Later ] ]
@@ -246,11 +246,11 @@ runningSuite =
                     test title <|
                         \_ ->
                             let
-                                running : Board.Running
+                                running : Snapshot.Running
                                 running =
                                     Fixtures.running "s-1a2b3c4d5e"
                             in
-                            WorkTree.build nothingKept (runningBoard [ { running | name = name } ] [ named ] [])
+                            WorkLines.build nothingKept (runningBoard [ { running | name = name } ] [ named ] [])
                                 |> List.concatMap .sessions
                                 |> List.map .label
                                 |> Expect.equal [ label ]
@@ -265,11 +265,11 @@ runningSuite =
                     test title <|
                         \_ ->
                             let
-                                running : Board.Running
+                                running : Snapshot.Running
                                 running =
                                     Fixtures.running "s1"
                             in
-                            WorkTree.build nothingKept (runningBoard [ { running | status = status, waitingFor = waitingFor } ] [] [])
+                            WorkLines.build nothingKept (runningBoard [ { running | status = status, waitingFor = waitingFor } ] [] [])
                                 |> List.concatMap .sessions
                                 |> List.map (\s -> ( s.status, s.inTerminal ))
                                 |> Expect.equal [ want ]
@@ -287,11 +287,11 @@ runningSuite =
                     test title <|
                         \_ ->
                             let
-                                running : Board.Running
+                                running : Snapshot.Running
                                 running =
                                     Fixtures.running "s1"
                             in
-                            WorkTree.build nothingKept (runningBoard [ { running | docket = docket } ] [] [])
+                            WorkLines.build nothingKept (runningBoard [ { running | docket = docket } ] [] [])
                                 |> List.concatMap .sessions
                                 |> List.map .withoutDocket
                                 |> Expect.equal [ want ]
@@ -304,11 +304,11 @@ runningSuite =
         , test "units under a running session's id and former id show on its one line, which counts the threads of the ids shown" <|
             \_ ->
                 let
-                    running : Board.Running
+                    running : Snapshot.Running
                     running =
                         Fixtures.running "new"
                 in
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (runningBoard [ { running | formerly = [ "old", "older" ], name = "Docket dispatch" } ]
                         [ unitIn "docket" "old" "dk-1", unitIn "docket" "new" "dk-2" ]
                         [ sessionWith "new" [ cardWith "c1" Open ]
@@ -338,11 +338,11 @@ runningSuite =
         , test "a unit recorded only under a running session's former id shows on its one line" <|
             \_ ->
                 let
-                    running : Board.Running
+                    running : Snapshot.Running
                     running =
                         Fixtures.running "new"
                 in
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (runningBoard [ { running | formerly = [ "old" ], name = "Docket dispatch" } ]
                         [ unitIn "docket" "old" "dk-1" ]
                         []
@@ -369,11 +369,11 @@ runningSuite =
         , test "a session with units in two projects has a line in each, with its state and mark, and none in its running project" <|
             \_ ->
                 let
-                    running : Board.Running
+                    running : Snapshot.Running
                     running =
                         Fixtures.running "s1"
                 in
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (runningBoard [ { running | project = "shop", status = "waiting", docket = "off" } ]
                         [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ]
                         []
@@ -386,31 +386,31 @@ runningSuite =
         , test "projects of units and of running sessions are ordered together by name" <|
             \_ ->
                 let
-                    running : String -> String -> Board.Running
+                    running : String -> String -> Snapshot.Running
                     running id project =
                         let
-                            base : Board.Running
+                            base : Snapshot.Running
                             base =
                                 Fixtures.running id
                         in
                         { base | project = project }
                 in
-                WorkTree.build nothingKept (runningBoard [ running "s1" "shop", running "s2" "blog" ] [ unitIn "docket" "" "dk-1" ] [])
+                WorkLines.build nothingKept (runningBoard [ running "s1" "shop", running "s2" "blog" ] [ unitIn "docket" "" "dk-1" ] [])
                     |> List.map .name
                     |> Expect.equal [ "blog", "docket", "shop" ]
         , test "sessions with units come first in the board's order, then the rest by label and id, then no session" <|
             \_ ->
                 let
-                    running : String -> String -> Board.Running
+                    running : String -> String -> Snapshot.Running
                     running id name =
                         let
-                            base : Board.Running
+                            base : Snapshot.Running
                             base =
                                 Fixtures.running id
                         in
                         { base | name = name }
                 in
-                WorkTree.build nothingKept
+                WorkLines.build nothingKept
                     (runningBoard
                         [ running "i1" "alpha"
                         , running "i4" "alpha"
@@ -428,37 +428,37 @@ runningSuite =
         ]
 
 
-named : Board.Unit
+named : Snapshot.Unit
 named =
     let
-        u : Board.Unit
+        u : Snapshot.Unit
         u =
             unitIn "docket" "s-1a2b3c4d5e" "dk-1"
     in
     { u | sessionName = "Docket dispatch" }
 
 
-runningBoard : List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
+runningBoard : List Snapshot.Running -> List Snapshot.Unit -> List Snapshot.Session -> Snapshot.Snapshot
 runningBoard running units sessions =
     let
-        board : Board.Board
+        board : Snapshot.Snapshot
         board =
             boardOf units sessions
     in
     { board | running = running }
 
 
-boardOf : List Board.Unit -> List Board.Session -> Board.Board
+boardOf : List Snapshot.Unit -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf units sessions =
     { emptyBoard | units = units, sessions = sessions }
 
 
-sessionWith : String -> List Board.Card -> Board.Session
+sessionWith : String -> List Snapshot.Card -> Snapshot.Session
 sessionWith id cards =
     { emptySession | session = id, cards = cards }
 
 
-cardWith : String -> Board.Status -> Board.Card
+cardWith : String -> Snapshot.Status -> Snapshot.Card
 cardWith id status =
     { card
         | id = id
@@ -476,7 +476,7 @@ keptSuite =
                 (\( title, extra, want ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build extra (boardOf [] [])
+                            WorkLines.build extra (boardOf [] [])
                                 |> Expect.equal want
                 )
                 [ ( "for a message only", { nothingKept | messages = [ note ] }, [ { name = "shop", sessions = [ { keptNode | messages = [ note ] } ] } ] )
@@ -492,7 +492,7 @@ keptSuite =
                 (\( title, ( extra, folder ), want ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build extra (boardOf [] [ sessionIn folder ])
+                            WorkLines.build extra (boardOf [] [ sessionIn folder ])
                                 |> List.map .name
                                 |> Expect.equal [ want ]
                 )
@@ -526,13 +526,13 @@ keptSuite =
                         id =
                             "s-1a2b3c4d5e"
 
-                        held : Board.Session
+                        held : Snapshot.Session
                         held =
                             sessionWith id []
                     in
                     test title <|
                         \_ ->
-                            WorkTree.build extra (boardOf [] [ { held | name = name } ])
+                            WorkLines.build extra (boardOf [] [ { held | name = name } ])
                                 |> List.concatMap .sessions
                                 |> List.map .label
                                 |> Expect.equal [ want ]
@@ -562,16 +562,16 @@ keptSuite =
         , test "is sorted among the lines with no units, by label" <|
             \_ ->
                 let
-                    namedRunning : String -> String -> Board.Running
+                    namedRunning : String -> String -> Snapshot.Running
                     namedRunning id name =
                         let
-                            base : Board.Running
+                            base : Snapshot.Running
                             base =
                                 Fixtures.running id
                         in
                         { base | name = name, project = "shop" }
                 in
-                WorkTree.build { nothingKept | messages = [ { note | name = "Middle" } ] }
+                WorkLines.build { nothingKept | messages = [ { note | name = "Middle" } ] }
                     (runningBoard [ namedRunning "s2" "Zed", namedRunning "s3" "Alpha" ] [ unitIn "shop" "" "dk-1", unitIn "shop" "s9" "dk-2" ] [])
                     |> List.concatMap .sessions
                     |> List.map .id
@@ -584,14 +584,14 @@ idleSuite =
     describe "a session's idle flag"
         [ test "gives a session that neither runs nor has units a line, named and placed by the board" <|
             \_ ->
-                WorkTree.build nothingKept (boardOf [] [ idleFonts ])
+                WorkLines.build nothingKept (boardOf [] [ idleFonts ])
                     |> Expect.equal [ { name = "shop", sessions = [ { keptNode | idle = Just idleFonts } ] } ]
         , describe "stands on every line of its session, unless it is not idle"
             (List.map
                 (\( title, board, want ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build nothingKept board
+                            WorkLines.build nothingKept board
                                 |> List.map (\p -> ( p.name, List.map (\s -> ( s.id, s.idle )) p.sessions ))
                                 |> Expect.equal want
                 )
@@ -632,7 +632,7 @@ removedSuite =
                 (\( title, removal ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build { nothingKept | removals = [ removal ] } (boardOf [] [])
+                            WorkLines.build { nothingKept | removals = [ removal ] } (boardOf [] [])
                                 |> Expect.equal [ { name = "shop", sessions = [ { keptNode | removal = Just removal } ] } ]
                 )
                 [ ( "while it is pending", removedOnWork )
@@ -641,14 +641,14 @@ removedSuite =
             )
         , test "pressed on a stack keeps no line" <|
             \_ ->
-                WorkTree.build { nothingKept | removals = [ { removedOnWork | onWork = False } ] } (boardOf [] [])
+                WorkLines.build { nothingKept | removals = [ { removedOnWork | onWork = False } ] } (boardOf [] [])
                     |> Expect.equal []
         , describe "stands where the page last held it, else by the remove's folder and name"
             (List.map
                 (\( title, extra, want ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build { extra | removals = [ { removedOnWork | name = "From remove", project = "/w/from-remove" } ] } (boardOf [] [])
+                            WorkLines.build { extra | removals = [ { removedOnWork | name = "From remove", project = "/w/from-remove" } ] } (boardOf [] [])
                                 |> List.map (\p -> ( p.name, List.map .label p.sessions ))
                                 |> Expect.equal [ want ]
                 )
@@ -665,7 +665,7 @@ removedSuite =
             )
         , test "stands under the repository above .claude/worktrees/ in the remove's folder" <|
             \_ ->
-                WorkTree.build { nothingKept | removals = [ { removedOnWork | project = "/w/shop/.claude/worktrees/agent-1" } ] } (boardOf [] [])
+                WorkLines.build { nothingKept | removals = [ { removedOnWork | project = "/w/shop/.claude/worktrees/agent-1" } ] } (boardOf [] [])
                     |> List.map .name
                     |> Expect.equal [ "shop" ]
         , describe "shows it on its line only when pressed on Work, and takes no message until docket refuses it"
@@ -673,7 +673,7 @@ removedSuite =
                 (\( title, removal, want ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build { nothingKept | removals = [ removal ] }
+                            WorkLines.build { nothingKept | removals = [ removal ] }
                                 (runningBoard [ { fonts | takesMessages = True } ] [] [])
                                 |> List.concatMap .sessions
                                 |> List.map (\s -> ( s.removal, s.takesMessages ))
@@ -697,7 +697,7 @@ removedSuite =
             )
         , test "shows it on both lines of a session in two projects" <|
             \_ ->
-                WorkTree.build { nothingKept | removals = [ removedOnWork ] } (boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [])
+                WorkLines.build { nothingKept | removals = [ removedOnWork ] } (boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [])
                     |> List.map (\p -> ( p.name, List.map .removal p.sessions ))
                     |> Expect.equal [ ( "blog", [ Just removedOnWork ] ), ( "docket", [ Just removedOnWork ] ) ]
         ]
@@ -710,14 +710,14 @@ landingSuite =
             (\( title, session, want ) ->
                 test title <|
                     \_ ->
-                        WorkTree.build nothingKept (boardOf [] [ session ])
+                        WorkLines.build nothingKept (boardOf [] [ session ])
                             |> List.concatMap (\p -> List.map (\s -> ( p.name, s.label )) p.sessions)
                             |> Expect.equal want
             )
             [ ( "gets a line for a land note", { startedFonts | landNote = Just "landed" }, [ ( "shop", "Fix fonts" ) ] )
             , ( "gets a line while landing with no note yet", { startedFonts | landing = True }, [ ( "shop", "Fix fonts" ) ] )
             , ( "gets a line while its tab can be closed", { startedFonts | closable = True }, [ ( "shop", "Fix fonts" ) ] )
-            , ( "gets a line for a note while it has an open thread", { startedFonts | landNote = Just "landed", cards = [ cardWith "c1" Board.Open ] }, [ ( "shop", "Fix fonts" ) ] )
+            , ( "gets a line for a note while it has an open thread", { startedFonts | landNote = Just "landed", cards = [ cardWith "c1" Snapshot.Open ] }, [ ( "shop", "Fix fonts" ) ] )
             , ( "gets none for being ended only", { startedFonts | ended = True }, [] )
             , ( "gets none for being replaced only", { startedFonts | replacedBy = Just "s2" }, [] )
             ]
@@ -730,11 +730,11 @@ attachedSuite =
         [ test "a running line holds its messages beside its status, waiting threads and units" <|
             \_ ->
                 let
-                    base : Board.Running
+                    base : Snapshot.Running
                     base =
                         Fixtures.running "s1"
                 in
-                WorkTree.build { nothingKept | messages = [ note ] }
+                WorkLines.build { nothingKept | messages = [ note ] }
                     (runningBoard [ { base | name = "Fix fonts", status = "waiting", takesMessages = True } ]
                         [ unitIn "docket" "s1" "dk-1" ]
                         [ sessionWith "s1" [ cardWith "c1" Open ] ]
@@ -760,19 +760,19 @@ attachedSuite =
                         ]
         , test "a session with units that no longer runs holds its messages on that line, takes none and gets no other" <|
             \_ ->
-                WorkTree.build { nothingKept | messages = [ note ] } (boardOf [ unitIn "docket" "s1" "dk-1" ] [])
+                WorkLines.build { nothingKept | messages = [ note ] } (boardOf [ unitIn "docket" "s1" "dk-1" ] [])
                     |> List.concatMap .sessions
                     |> List.map (\s -> ( s.id, s.takesMessages, s.messages ))
                     |> Expect.equal [ ( "s1", False, [ note ] ) ]
         , test "a session with lines in two projects shows its messages under both" <|
             \_ ->
-                WorkTree.build { nothingKept | messages = [ note ] } (boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [])
+                WorkLines.build { nothingKept | messages = [ note ] } (boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [])
                     |> List.map (\p -> ( p.name, List.map .messages p.sessions ))
                     |> Expect.equal [ ( "blog", [ [ note ] ] ), ( "docket", [ [ note ] ] ) ]
         , test "a former id's messages stand on the running line, which keeps its status and button" <|
             \_ ->
                 let
-                    base : Board.Running
+                    base : Snapshot.Running
                     base =
                         Fixtures.running "new"
 
@@ -780,7 +780,7 @@ attachedSuite =
                     old =
                         { boardNote | session = "old" }
                 in
-                WorkTree.build { nothingKept | messages = [ old ] }
+                WorkLines.build { nothingKept | messages = [ old ] }
                     (runningBoard [ { base | formerly = [ "old" ], takesMessages = True } ] [] [])
                     |> List.concatMap .sessions
                     |> List.map (\s -> ( ( s.id, s.status ), s.takesMessages, s.messages ))
@@ -790,7 +790,7 @@ attachedSuite =
                 (\( title, project, want ) ->
                     test title <|
                         \_ ->
-                            WorkTree.build { nothingKept | boxes = [ { box | project = project } ] }
+                            WorkLines.build { nothingKept | boxes = [ { box | project = project } ] }
                                 (boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [])
                                 |> List.map (\p -> ( p.name, List.map (.box >> Maybe.map .key) p.sessions ))
                                 |> Expect.equal want
@@ -801,7 +801,7 @@ attachedSuite =
             )
         , test "a box whose project has no line of its session shows on the session's line" <|
             \_ ->
-                WorkTree.build { nothingKept | boxes = [ box ] } (boardOf [ unitIn "docket" "s1" "dk-1" ] [])
+                WorkLines.build { nothingKept | boxes = [ box ] } (boardOf [ unitIn "docket" "s1" "dk-1" ] [])
                     |> List.map (\p -> ( p.name, List.map .box p.sessions ))
                     |> Expect.equal [ ( "docket", [ Just box ] ) ]
         , describe "a line takes messages when its running line does, and not while its box is open"
@@ -810,11 +810,11 @@ attachedSuite =
                     test title <|
                         \_ ->
                             let
-                                base : Board.Running
+                                base : Snapshot.Running
                                 base =
                                     Fixtures.running "s1"
                             in
-                            WorkTree.build { nothingKept | boxes = boxes }
+                            WorkLines.build { nothingKept | boxes = boxes }
                                 (runningBoard [ { base | takesMessages = takesMessages } ] [] [])
                                 |> List.concatMap .sessions
                                 |> List.map .takesMessages
@@ -835,7 +835,7 @@ placesSuite =
             (\( title, ( board, before ), want ) ->
                 test title <|
                     \_ ->
-                        WorkTree.places board before
+                        WorkLines.places board before
                             |> Expect.equal (Dict.fromList want)
             )
             [ ( "a running session is kept under its name and project"
@@ -876,10 +876,10 @@ placesSuite =
 
 {-| A unit of s1 in the project, recorded with the session name.
 -}
-unitNamed : String -> String -> Board.Unit
+unitNamed : String -> String -> Snapshot.Unit
 unitNamed project name =
     let
-        u : Board.Unit
+        u : Snapshot.Unit
         u =
             unitIn project "s1" ("u-" ++ project)
     in
@@ -894,11 +894,11 @@ followBoxesSuite =
                 test title <|
                     \_ ->
                         let
-                            base : Board.Running
+                            base : Snapshot.Running
                             base =
                                 Fixtures.running "new"
                         in
-                        WorkTree.followBoxes [ { base | formerly = [ "old" ] } ] boxes
+                        WorkLines.followBoxes [ { base | formerly = [ "old" ] } ] boxes
                             |> Expect.equal want
             )
             [ ( "a box of a former id goes to the running id, its key unchanged"
@@ -914,7 +914,7 @@ followBoxesSuite =
         )
 
 
-nothingKept : WorkTree.Extra
+nothingKept : WorkLines.Extra
 nothingKept =
     { messages = [], boxes = [], places = Dict.empty, removals = [] }
 
@@ -931,12 +931,12 @@ boardNote =
     { note | name = "", project = "" }
 
 
-box : WorkTree.Box
+box : WorkLines.Box
 box =
     { key = "s1", session = "s1", name = "Fix fonts", project = "shop", text = "half" }
 
 
-keptNode : WorkTree.SessionNode
+keptNode : WorkLines.SessionNode
 keptNode =
     { id = "s1"
     , label = "Fix fonts"
@@ -953,45 +953,45 @@ keptNode =
     }
 
 
-placed : String -> Dict String WorkTree.Place
+placed : String -> Dict String WorkLines.Place
 placed project =
     Dict.singleton "s1" { name = "Fix fonts", projects = [ project ] }
 
 
-sessionIn : String -> Board.Session
+sessionIn : String -> Snapshot.Session
 sessionIn folder =
     let
-        held : Board.Session
+        held : Snapshot.Session
         held =
             sessionWith "s1" []
     in
     { held | project = folder }
 
 
-idleFonts : Board.Session
+idleFonts : Snapshot.Session
 idleFonts =
     let
-        held : Board.Session
+        held : Snapshot.Session
         held =
             sessionIn "/w/shop"
     in
     { held | name = Just "Fix fonts", idleSince = Just (Time.millisToPosix 1798281720000) }
 
 
-startedFonts : Board.Session
+startedFonts : Snapshot.Session
 startedFonts =
     let
-        held : Board.Session
+        held : Snapshot.Session
         held =
             sessionIn "/w/shop"
     in
     { held | name = Just "Fix fonts", firstPrompt = Just "fix it" }
 
 
-blockedUnit : String -> Board.Unit
+blockedUnit : String -> Snapshot.Unit
 blockedUnit session =
     let
-        u : Board.Unit
+        u : Snapshot.Unit
         u =
             unitIn "docket" session "dk-1"
     in
@@ -1000,15 +1000,15 @@ blockedUnit session =
 
 {-| A pending remove of s1, pressed on the Work tab.
 -}
-removedOnWork : Removals.Removal
+removedOnWork : RemovedSessions.RemovedSession
 removedOnWork =
     { session = "s1", name = "Fix fonts", project = "/w/shop", unsent = True, refused = Nothing, onWork = True }
 
 
-fonts : Board.Running
+fonts : Snapshot.Running
 fonts =
     let
-        base : Board.Running
+        base : Snapshot.Running
         base =
             Fixtures.running "s1"
     in

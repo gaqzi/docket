@@ -1,6 +1,5 @@
 module RecordPageTest exposing (suite)
 
-import BoardReads
 import Browser.Events
 import ConnectionRecord exposing (Finding(..))
 import Expect
@@ -10,13 +9,14 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Outbox
 import Page
 import RecordShape exposing (Entry(..), Load, aLoad, aRun, at, loadShape, loadsShape, noTests, outcome)
 import Reporter
+import SnapshotReads
 import Test exposing (Test, describe, test)
 import TestPage exposing (apply, flags)
 import Time
+import UnsentReports
 
 
 suite : Test
@@ -75,7 +75,7 @@ checks =
                 [ ( "a timeout", failed Http.Timeout, "timeout" )
                 , ( "a network error", failed Http.NetworkError, "network-error" )
                 , ( "a status 500", failed (Http.BadStatus 500), "5xx" )
-                , ( "a 502 that names the page served", BoardReads.PageServed "build-2" (failed (Http.BadStatus 502)), "5xx" )
+                , ( "a 502 that names the page served", SnapshotReads.PageServed "build-2" (failed (Http.BadStatus 502)), "5xx" )
                 ]
             )
         , describe "that ends any other way is the load's answer"
@@ -87,16 +87,16 @@ checks =
                                 |> Expect.equal (Just (loadShape { startedLoad | answered = Just (at 300) }))
                 )
                 [ ( "a board", boardLoaded )
-                , ( "changes to the board", BoardReads.BoardChanged Nothing Fixtures.board )
-                , ( "no change", BoardReads.BoardUnchanged )
+                , ( "changes to the board", SnapshotReads.BoardChanged Nothing Fixtures.board )
+                , ( "no change", SnapshotReads.BoardUnchanged )
                 , ( "a status 499", failed (Http.BadStatus 499) )
                 , ( "a body that cannot be read", failed (Http.BadBody "not a board") )
                 ]
             )
         , test "answered after the first writes nothing" <|
             \_ ->
-                apply [ checked 0 300 BoardReads.BoardUnchanged ] TestPage.fresh
-                    |> writtenFor (checked 1500 1800 BoardReads.BoardUnchanged)
+                apply [ checked 0 300 SnapshotReads.BoardUnchanged ] TestPage.fresh
+                    |> writtenFor (checked 1500 1800 SnapshotReads.BoardUnchanged)
                     |> Expect.equal Nothing
         , describe "does to the page what its reply does"
             (List.map
@@ -105,11 +105,11 @@ checks =
                         \_ ->
                             apply (List.map (checked 0 300) replies) TestPage.fresh
                                 |> pageAndHistory
-                                |> Expect.equal (pageAndHistory (apply (List.map Page.BoardReadsMsg replies) TestPage.fresh))
+                                |> Expect.equal (pageAndHistory (apply (List.map Page.SnapshotReadsMsg replies) TestPage.fresh))
                 )
                 [ ( "a board", [ boardLoaded ] )
                 , ( "two failures, which say there is no connection", [ failed Http.NetworkError, failed Http.Timeout ] )
-                , ( "a reply that names a newer page", [ BoardReads.PageServed "build-2" boardLoaded ] )
+                , ( "a reply that names a newer page", [ SnapshotReads.PageServed "build-2" boardLoaded ] )
                 ]
             )
         ]
@@ -139,8 +139,8 @@ events =
                             writtenFor msg TestPage.fresh
                                 |> Expect.equal Nothing
                 )
-                [ ( "the page is hidden", Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Hidden) )
-                , ( "the page is shown", Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible) )
+                [ ( "the page is hidden", Page.SnapshotReadsMsg (SnapshotReads.VisibilityChanged Browser.Events.Hidden) )
+                , ( "the page is shown", Page.SnapshotReadsMsg (SnapshotReads.VisibilityChanged Browser.Events.Visible) )
                 , ( "Reload is pressed", Page.ReloadPressed )
                 ]
             )
@@ -317,7 +317,7 @@ reports =
                                 |> apply
                                     [ listed "too big"
                                     , read page refPage
-                                    , Page.ReporterMsg (Reporter.ReportReplied "page-1:r1" (Outbox.Refused "no"))
+                                    , Page.ReporterMsg (Reporter.ReportReplied "page-1:r1" (UnsentReports.Refused "no"))
                                     , Page.ReporterMsg (Reporter.ReportPutBack "page-1:r1")
                                     , read page refPage
                                     ]
@@ -416,19 +416,19 @@ filedReport =
         |> Result.mapError Decode.errorToString
 
 
-checked : Int -> Int -> BoardReads.Msg -> Page.Msg
+checked : Int -> Int -> SnapshotReads.Msg -> Page.Msg
 checked sent ended reply =
-    Page.BoardReadsMsg (BoardReads.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) } reply)
+    Page.SnapshotReadsMsg (SnapshotReads.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) } reply)
 
 
-failed : Http.Error -> BoardReads.Msg
+failed : Http.Error -> SnapshotReads.Msg
 failed error =
-    BoardReads.BoardLoaded Nothing (Err error)
+    SnapshotReads.BoardLoaded Nothing (Err error)
 
 
-boardLoaded : BoardReads.Msg
+boardLoaded : SnapshotReads.Msg
 boardLoaded =
-    BoardReads.BoardLoaded Nothing (Ok Fixtures.board)
+    SnapshotReads.BoardLoaded Nothing (Ok Fixtures.board)
 
 
 happened : ConnectionRecord.Event -> Int -> Page.Msg
@@ -525,4 +525,4 @@ listed text =
 
 read : String -> String -> Page.Msg
 read page refPage =
-    Page.ReporterMsg (Reporter.ReportRead "page-1:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))
+    Page.ReporterMsg (Reporter.ReportRead "page-1:r1" (UnsentReports.Found { page = page, refPage = Just refPage, files = [] }))

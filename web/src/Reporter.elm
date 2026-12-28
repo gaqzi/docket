@@ -29,9 +29,7 @@ be sent. Their state, what their messages do to it, how it is saved and how they
 are drawn. It stores and sends nothing itself: both are returned as effects.
 -}
 
-import Api
 import Backlog exposing (Backlog)
-import Board exposing (Board)
 import Browser.Dom as Dom
 import Connection
 import Controls exposing (ShiftKey, keycapOf, onPlainEnter)
@@ -43,10 +41,12 @@ import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
-import Outbox
 import ReportStep
+import Requests
 import RichView exposing (Anchor, Links, textLinks)
+import Snapshot exposing (Snapshot)
 import Task
+import UnsentReports
 
 
 {-| The open report box, the queue of the reports filed and not yet confirmed,
@@ -54,21 +54,21 @@ and whether the list of reports is open.
 -}
 type alias State =
     { reporter : Maybe Reporter
-    , reports : Outbox.Queue
+    , reports : UnsentReports.Queue
     , reportList : Bool
     }
 
 
 initial : State
 initial =
-    { reporter = Nothing, reports = Outbox.empty, reportList = False }
+    { reporter = Nothing, reports = UnsentReports.empty, reportList = False }
 
 
 {-| The open report box and what is in it.
 -}
 type alias Reporter =
     { text : String
-    , files : List Outbox.Attachment
+    , files : List UnsentReports.Attachment
     }
 
 
@@ -76,12 +76,12 @@ type Msg
     = ReportOpened
     | ReportClosed
     | ReportTyped String
-    | ReportFilesPicked (List Outbox.Attachment)
+    | ReportFilesPicked (List UnsentReports.Attachment)
     | ReportSubmitted
     | ReportScrolled { x : Float, y : Float }
-    | ReportReplied String Outbox.Reply
-    | ReportsListed (List Outbox.Stored)
-    | ReportRead String Outbox.Record
+    | ReportReplied String UnsentReports.Reply
+    | ReportsListed (List UnsentReports.Stored)
+    | ReportRead String UnsentReports.Record
     | ReportPutBack String
     | ReportDiscarded String
     | ReportListToggled
@@ -107,7 +107,7 @@ update context msg state =
     let
         live : () -> State
         live () =
-            { state | reports = Outbox.discardRestored state.reports }
+            { state | reports = UnsentReports.discardRestored state.reports }
     in
     case msg of
         ReportOpened ->
@@ -148,12 +148,12 @@ update context msg state =
         ReportReplied id reply ->
             let
                 ( reports, store ) =
-                    Outbox.reply id reply state.reports
+                    UnsentReports.reply id reply state.reports
 
                 said : List (Effect Msg)
                 said =
                     case reply of
-                        Outbox.Filed filed ->
+                        UnsentReports.Filed filed ->
                             [ Say (Just ("Filed " ++ filed)) ]
 
                         _ ->
@@ -162,7 +162,7 @@ update context msg state =
             ( { state | reports = reports }, said ++ storing store )
 
         ReportsListed stored ->
-            queued state (Outbox.listed stored state.reports)
+            queued state (UnsentReports.listed stored state.reports)
 
         ReportRead id record ->
             readReport context id record state
@@ -172,10 +172,10 @@ update context msg state =
                 ( live (), [] )
 
             else
-                ( live (), storing (Outbox.putBack id (live ()).reports) )
+                ( live (), storing (UnsentReports.putBack id (live ()).reports) )
 
         ReportDiscarded id ->
-            queued state (Outbox.discard id (live ()).reports)
+            queued state (UnsentReports.discard id (live ()).reports)
 
         ReportListToggled ->
             ( { state | reportList = not state.reportList }, [] )
@@ -191,10 +191,10 @@ update context msg state =
 -}
 secondGone : State -> ( State, List (Effect Msg) )
 secondGone state =
-    queued state (Outbox.tick state.reports)
+    queued state (UnsentReports.tick state.reports)
 
 
-queued : State -> ( Outbox.Queue, List Encode.Value ) -> ( State, List (Effect Msg) )
+queued : State -> ( UnsentReports.Queue, List Encode.Value ) -> ( State, List (Effect Msg) )
 queued state ( reports, store ) =
     ( { state | reports = reports }, storing store )
 
@@ -218,7 +218,7 @@ fileReport context scroll reporter state =
             context.savedPage scroll state
 
         ( reports, store ) =
-            Outbox.file context.page
+            UnsentReports.file context.page
                 { text = reporter.text
                 , files = reporter.files
                 , page = savedPage.page
@@ -231,33 +231,33 @@ fileReport context scroll reporter state =
     )
 
 
-readReport : Context -> String -> Outbox.Record -> State -> ( State, List (Effect Msg) )
+readReport : Context -> String -> UnsentReports.Record -> State -> ( State, List (Effect Msg) )
 readReport context id record state =
     let
         ( reports, store, result ) =
-            Outbox.read id record (not (boxHolds state)) state.reports
+            UnsentReports.read id record (not (boxHolds state)) state.reports
 
         read : State
         read =
             { state | reports = reports }
     in
     case result of
-        Outbox.Upload report ->
+        UnsentReports.Upload report ->
             ( read
             , storing store
                 ++ [ Upload
                         { id = id
-                        , request = Api.reportUpload context.page id { text = report.text, page = report.page, files = List.map .name report.files }
+                        , request = Requests.reportUpload context.page id { text = report.text, page = report.page, files = List.map .name report.files }
                         , files = report.files
                         }
                         (ReportReplied id)
                    ]
             )
 
-        Outbox.PutBack report ->
+        UnsentReports.PutBack report ->
             ( { read | reporter = Just report }, storing store ++ [ focusReportText ] )
 
-        Outbox.Unused ->
+        UnsentReports.Unused ->
             ( read, storing store )
 
 
@@ -374,7 +374,7 @@ paused.
 -}
 restored : State -> State -> State
 restored live saved =
-    closeReporter { saved | reports = Outbox.restored live.reports saved.reports }
+    closeReporter { saved | reports = UnsentReports.restored live.reports saved.reports }
 
 
 {-| Whether the list is open, and the unsent reports; nothing of those when there
@@ -383,7 +383,7 @@ never was one, as a page saved before them.
 encodeReports : State -> List ( String, Encode.Value )
 encodeReports state =
     ( "reportList", Encode.bool state.reportList )
-        :: (Outbox.encode state.reports
+        :: (UnsentReports.encode state.reports
                 |> Maybe.map (\value -> [ ( "reports", value ) ])
                 |> Maybe.withDefault []
            )
@@ -394,7 +394,7 @@ encodeReports state =
 decoder : Decoder State
 decoder =
     Decode.map2 (\queue listOpen -> { reporter = Nothing, reports = queue, reportList = listOpen })
-        (Decode.oneOf [ Decode.field "reports" Outbox.decoder, Decode.succeed Outbox.empty ])
+        (Decode.oneOf [ Decode.field "reports" UnsentReports.decoder, Decode.succeed UnsentReports.empty ])
         (Decode.oneOf [ Decode.field "reportList" Decode.bool, Decode.succeed False ])
 
 
@@ -416,7 +416,7 @@ reportStoredMsg : Decode.Value -> Maybe Msg
 reportStoredMsg answer =
     Decode.decodeValue
         (Decode.oneOf
-            [ Decode.field "listed" (Decode.map ReportsListed (Decode.list Outbox.storedDecoder))
+            [ Decode.field "listed" (Decode.map ReportsListed (Decode.list UnsentReports.storedDecoder))
             , Decode.field "read"
                 (Decode.map2 ReportRead
                     (Decode.field "id" Decode.string)
@@ -426,7 +426,7 @@ reportStoredMsg answer =
                                 (Decode.field "page" Decode.string)
                                 (Decode.maybe (Decode.field "refPage" Decode.string))
                                 (Decode.field "files"
-                                    (Decode.list (Decode.map2 Outbox.Attachment (Decode.field "name" Decode.string) Decode.value))
+                                    (Decode.list (Decode.map2 UnsentReports.Attachment (Decode.field "name" Decode.string) Decode.value))
                                 )
                             )
                         )
@@ -440,12 +440,12 @@ reportStoredMsg answer =
 
 {-| A read's answer, its found record read by the given decoder.
 -}
-recordDecoder : Decoder { page : String, refPage : Maybe String, files : List Outbox.Attachment } -> Decoder Outbox.Record
+recordDecoder : Decoder { page : String, refPage : Maybe String, files : List UnsentReports.Attachment } -> Decoder UnsentReports.Record
 recordDecoder found =
     Decode.oneOf
-        [ Decode.map Outbox.Found found
-        , Decode.field "gone" (Decode.succeed Outbox.Gone)
-        , Decode.field "unread" (Decode.succeed Outbox.Unread)
+        [ Decode.map UnsentReports.Found found
+        , Decode.field "gone" (Decode.succeed UnsentReports.Gone)
+        , Decode.field "unread" (Decode.succeed UnsentReports.Unread)
         ]
 
 
@@ -465,7 +465,7 @@ viewUnsent toMsg state =
 -}
 unsentOf : (Msg -> msg) -> State -> Html msg
 unsentOf toMsg state =
-    case Outbox.entries state.reports of
+    case UnsentReports.entries state.reports of
         [] ->
             text ""
 
@@ -550,7 +550,7 @@ viewReportList :
     , onBeadLeave : msg
     , onFile : String -> Maybe Int -> msg
     }
-    -> { board : Board, connection : Connection.State, backlog : Maybe Backlog }
+    -> { board : Snapshot, connection : Connection.State, backlog : Maybe Backlog }
     -> State
     -> Html msg
 viewReportList config shown state =
@@ -561,7 +561,7 @@ viewReportList config shown state =
                     |> List.sortBy (.id >> reportNumber >> negate)
                     |> List.partition (.bead >> (==) "")
 
-            line : Board.ListedReport -> ReportLine
+            line : Snapshot.ListedReport -> ReportLine
             line =
                 lineOf shown
         in
@@ -591,7 +591,7 @@ reportNumber id =
     Maybe.withDefault 0 (String.toInt (String.dropLeft 1 id))
 
 
-lineOf : { a | connection : Connection.State, backlog : Maybe Backlog } -> Board.ListedReport -> ReportLine
+lineOf : { a | connection : Connection.State, backlog : Maybe Backlog } -> Snapshot.ListedReport -> ReportLine
 lineOf shown report =
     { id = report.id
     , at = report.at |> Maybe.map (Connection.timeOrDate shown.connection)
@@ -778,7 +778,7 @@ reportBox :
     , files : List String
     , unsent : Html msg
     , onType : String -> msg
-    , onFiles : List Outbox.Attachment -> msg
+    , onFiles : List UnsentReports.Attachment -> msg
     , onDragOver : msg
     , onSubmit : msg
     , onCancel : msg
@@ -831,9 +831,9 @@ reportBox config =
         ]
 
 
-attachmentDecoder : Decode.Decoder Outbox.Attachment
+attachmentDecoder : Decode.Decoder UnsentReports.Attachment
 attachmentDecoder =
-    Decode.map2 Outbox.Attachment (Decode.field "name" Decode.string) Decode.value
+    Decode.map2 UnsentReports.Attachment (Decode.field "name" Decode.string) Decode.value
 
 
 {-| The list of reports filed and not yet confirmed, oldest first; one with

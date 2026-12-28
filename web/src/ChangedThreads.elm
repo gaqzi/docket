@@ -1,13 +1,13 @@
-module Marks exposing (Mark, marks)
+module ChangedThreads exposing (Mark, marks)
 
 {-| What the owner's changes and their refusals draw on the cards. Sync.contents
 gives what is read here of the queue.
 -}
 
-import Board exposing (Card, Status(..))
 import Change exposing (Change, Shown)
 import Dict exposing (Dict)
 import Refusals exposing (Refusals)
+import Snapshot exposing (Card, Status(..))
 
 
 {-| A card as the page draws it while a change or a refusal is on it. It is
@@ -81,10 +81,10 @@ marks cards queue =
                 shown =
                     Maybe.withDefault card (Maybe.map (laidOver card) (Dict.get card.id shows))
             in
-            if List.member card.id sent && not (Board.isGone shown) then
+            if List.member card.id sent && not (Snapshot.isGone shown) then
                 { shown | status = Sent }
 
-            else if List.member card.id removed && not (Board.isGone shown) then
+            else if List.member card.id removed && not (Snapshot.isGone shown) then
                 { shown | status = Withdrawn }
 
             else
@@ -94,7 +94,7 @@ marks cards queue =
         held =
             Dict.fromList (List.map (\card -> ( card.id, card )) cards)
 
-        requoted : Card -> Maybe Board.Quote
+        requoted : Card -> Maybe Snapshot.Quote
         requoted card =
             card.follows
                 |> Maybe.andThen (\quote -> Dict.get quote.card held)
@@ -119,7 +119,7 @@ marks cards queue =
                 sendingCard =
                     Dict.get card.id unsent == Just True
 
-                quote : Maybe Board.Quote
+                quote : Maybe Snapshot.Quote
                 quote =
                     requoted card
 
@@ -164,7 +164,7 @@ takesAsSent c =
 
 {-| What a follow-up quotes of the card.
 -}
-quoteOf : Card -> Board.Quote
+quoteOf : Card -> Snapshot.Quote
 quoteOf card =
     { card = card.id
     , question = card.question
@@ -179,7 +179,7 @@ quoteOf card =
 
 laidOver : Card -> Shown -> Card
 laidOver card shown =
-    if Board.isGone card then
+    if Snapshot.isGone card then
         card
 
     else

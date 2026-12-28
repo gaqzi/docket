@@ -1,10 +1,9 @@
-module FeedTab exposing (Msg(..), holdingFeed, reportStep, unreadEntries, update, viewFeed)
+module FeedSection exposing (Msg(..), holdingFeed, reportStep, unreadEntries, update, viewFeed)
 
 {-| The Feed tab: the entries the owner has not read, and what marks one read.
 It has no state of its own.
 -}
 
-import Board exposing (Board)
 import Change exposing (Change)
 import Connection
 import Effect exposing (Effect(..))
@@ -18,7 +17,8 @@ import Refusals
 import ReportStep
 import RichText
 import RichView exposing (LinkEvent, Links, eventLinks, fromLinkEvent, richText)
-import Sync
+import Snapshot exposing (Snapshot)
+import UnsentChanges
 
 
 type Msg
@@ -47,17 +47,17 @@ reportStep (EntryReadPressed _) =
 ReadEntry is pending, or taken and not yet passed by the board, or was refused as
 docket no longer had it.
 -}
-unreadEntries : List Board.Entry -> Sync.Queue -> List Board.Entry
+unreadEntries : List Snapshot.Entry -> UnsentChanges.Queue -> List Snapshot.Entry
 unreadEntries entries queue =
     let
         changes : List Change
         changes =
-            Sync.unshown queue
+            UnsentChanges.unshown queue
 
-        isUnread : Board.Entry -> Bool
+        isUnread : Snapshot.Entry -> Bool
         isUnread entry =
             not (List.any (\c -> c.action == Change.ReadEntry entry.id) changes)
-                && (Refusals.why (Change.OnEntry entry.id) (Sync.refusals queue) /= Just (Refusals.unknownEntry entry.id))
+                && (Refusals.why (Change.OnEntry entry.id) (UnsentChanges.refusals queue) /= Just (Refusals.unknownEntry entry.id))
     in
     List.filter isUnread entries
 
@@ -65,10 +65,10 @@ unreadEntries entries queue =
 {-| The command, after one that has the shell hold the feed's place when the
 entries the page shows as unread are other ones than before.
 -}
-holdingFeed : ( Board, Sync.Queue ) -> ( Board, Sync.Queue ) -> Cmd msg -> Cmd msg
+holdingFeed : ( Snapshot, UnsentChanges.Queue ) -> ( Snapshot, UnsentChanges.Queue ) -> Cmd msg -> Cmd msg
 holdingFeed before after cmd =
     let
-        ids : ( Board, Sync.Queue ) -> List String
+        ids : ( Snapshot, UnsentChanges.Queue ) -> List String
         ids ( board, sync ) =
             List.map .id (unreadEntries board.feed sync)
     in
@@ -88,8 +88,8 @@ viewFeed :
     , onBeadLeave : msg
     , onFile : msg -- what a link to a file sends, which does nothing
     , arrived : Bool
-    , board : Board
-    , sync : Sync.Queue
+    , board : Snapshot
+    , sync : UnsentChanges.Queue
     , connection : Connection.State
     }
     -> Html msg
@@ -116,7 +116,7 @@ viewFeed config =
                             (lazyFeedEntry
                                 links.prefixes
                                 (Connection.timeOrDate config.connection entry.at)
-                                (Refusals.why (Change.OnEntry entry.id) (Sync.refusals config.sync))
+                                (Refusals.why (Change.OnEntry entry.id) (UnsentChanges.refusals config.sync))
                                 entry
                             )
                         )
@@ -137,12 +137,12 @@ fromEntryEvent links onRead event =
             onRead
 
 
-lazyFeedEntry : List String -> String -> Maybe String -> Board.Entry -> Html EntryEvent
+lazyFeedEntry : List String -> String -> Maybe String -> Snapshot.Entry -> Html EntryEvent
 lazyFeedEntry =
     Html.Lazy.lazy4 (\prefixes time refused entry -> viewFeedEntry prefixes time refused entry)
 
 
-viewFeedEntry : List String -> String -> Maybe String -> Board.Entry -> Html EntryEvent
+viewFeedEntry : List String -> String -> Maybe String -> Snapshot.Entry -> Html EntryEvent
 viewFeedEntry prefixes time refused entry =
     let
         links : Links LinkEvent

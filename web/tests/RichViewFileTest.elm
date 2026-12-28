@@ -1,15 +1,15 @@
 module RichViewFileTest exposing (suite)
 
-import Board
 import CardView
 import Expect
 import FileContent exposing (FileContent(..))
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
-import Panels
+import Modals
 import RichText
 import RichView
+import Snapshot
 import StackView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -310,14 +310,14 @@ fileLinesSuite =
     describe "Piece.fileLines"
         [ test "a final break ends the last line without starting another" <|
             \_ ->
-                Panels.fileLines "package cart\n\n// Carts are kept a day.\n"
+                Modals.fileLines "package cart\n\n// Carts are kept a day.\n"
                     |> Expect.equal [ "package cart\n", "\n", "// Carts are kept a day.\n" ]
         , test "no text is no lines" <|
-            \_ -> Panels.fileLines "" |> Expect.equal []
+            \_ -> Modals.fileLines "" |> Expect.equal []
         , test "a last line with no break is kept as it is" <|
-            \_ -> Panels.fileLines "a\nb" |> Expect.equal [ "a\n", "b" ]
+            \_ -> Modals.fileLines "a\nb" |> Expect.equal [ "a\n", "b" ]
         , test "a lone break is one empty line" <|
-            \_ -> Panels.fileLines "\n" |> Expect.equal [ "\n" ]
+            \_ -> Modals.fileLines "\n" |> Expect.equal [ "\n" ]
         ]
 
 
@@ -328,7 +328,7 @@ panel content =
 
 panelAt : Maybe Int -> FileContent -> Query.Single Msg
 panelAt line content =
-    Panels.filePanel { path = "web/cart.go", content = content, line = line, onClose = ClosedMsg }
+    Modals.filePanel { path = "web/cart.go", content = content, line = line, onClose = ClosedMsg }
         |> Query.fromHtml
 
 
@@ -342,7 +342,7 @@ marked =
     attribute (Html.Attributes.attribute "data-marked" "true")
 
 
-cardWith : (Board.Card -> Board.Card) -> Query.Single Msg
+cardWith : (Snapshot.Card -> Snapshot.Card) -> Query.Single Msg
 cardWith change =
     let
         base : CardView.CardConfig Msg

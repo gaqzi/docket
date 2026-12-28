@@ -6,13 +6,13 @@ what the stack shows beside it, and that it comes and goes in a place of its
 own.
 -}
 
-import Board exposing (Status(..))
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptySession)
 import Main
 import Page
 import Removing
 import Scroll
+import Snapshot exposing (Status(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -35,7 +35,7 @@ suite =
 
 type alias MarkRow =
     { name : String
-    , sessions : List Board.Session
+    , sessions : List Snapshot.Session
     , steps : List Page.Msg
     , want : List Child
     , buttons : Int
@@ -184,7 +184,7 @@ beside =
         [ test "a replaced stack still draws its card c1 with its answer a" <|
             \_ ->
                 let
-                    base : Board.Card
+                    base : Snapshot.Card
                     base =
                         answered "c1"
                 in
@@ -196,7 +196,7 @@ beside =
         , test "an ended stack shows ended and the land note together" <|
             \_ ->
                 let
-                    base : Board.Session
+                    base : Snapshot.Session
                     base =
                         ended (startedByDocket "s1" [ card "c1" ])
                 in
@@ -238,7 +238,7 @@ inPlace =
 {-| The parts of s1's stack as the session has them: the mark's place is ahead
 of the source, empty when there is no mark.
 -}
-stackParts : Board.Session -> Page.Model -> Expectation
+stackParts : Snapshot.Session -> Page.Model -> Expectation
 stackParts session =
     let
         started : List Child
@@ -277,55 +277,55 @@ stackParts session =
 -- THE PAGE
 
 
-startedByDocket : String -> List Board.Card -> Board.Session
+startedByDocket : String -> List Snapshot.Card -> Snapshot.Session
 startedByDocket name cards =
     { emptySession | session = name, project = "/work/docket", cards = cards, firstPrompt = Just "fix it" }
 
 
-other : String -> List Board.Card -> Board.Session
+other : String -> List Snapshot.Card -> Snapshot.Session
 other name cards =
     let
-        session : Board.Session
+        session : Snapshot.Session
         session =
             startedByDocket name cards
     in
     { session | firstPrompt = Nothing }
 
 
-ended : Board.Session -> Board.Session
+ended : Snapshot.Session -> Snapshot.Session
 ended session =
     { session | ended = True }
 
 
-replacedBy : String -> Board.Session -> Board.Session
+replacedBy : String -> Snapshot.Session -> Snapshot.Session
 replacedBy successor session =
     { session | replacedBy = Just successor }
 
 
-card : String -> Board.Card
+card : String -> Snapshot.Card
 card cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             Fixtures.card
     in
     { base | id = cardId }
 
 
-answered : String -> Board.Card
+answered : String -> Snapshot.Card
 answered cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             card cardId
     in
     { base | status = Answered, answer = "8080" }
 
 
-sent : String -> Board.Card
+sent : String -> Snapshot.Card
 sent cardId =
     let
-        base : Board.Card
+        base : Snapshot.Card
         base =
             answered cardId
     in
@@ -337,12 +337,12 @@ replacedOnC1 =
     loaded [ replacedBy "s2" (other "s1" [ card "c1" ]), other "s2" [ card "c2" ] ]
 
 
-boardOf : Int -> List Board.Session -> Board.Board
+boardOf : Int -> List Snapshot.Session -> Snapshot.Snapshot
 boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-loaded : List Board.Session -> Page.Model
+loaded : List Snapshot.Session -> Page.Model
 loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 

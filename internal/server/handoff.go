@@ -19,15 +19,8 @@ import (
 	"docket/internal/session/landing"
 )
 
-const (
-	// pollInterval is how often the hand-off files are looked at.
-	pollInterval = 2 * time.Second
-	// reminderGrace is how long after its start docket types no reminder, so
-	// that a session that began to wait, or turned docket off, while docket was
-	// down can say so. It must be longer than the interval the mod sends a state
-	// or off post again at: POLL_MS in mod/hooks/register.tsx.
-	reminderGrace = 10 * time.Second
-)
+// pollInterval is how often the hand-off files are looked at.
+const pollInterval = 2 * time.Second
 
 // removeHandOff removes the hand-off file, if there is one.
 func removeHandOff(path string) error {
@@ -37,12 +30,8 @@ func removeHandOff(path string) error {
 	return nil
 }
 
-// errHandOffTooLarge is a hand-off file of more than request.MaxBody. Its text is
-// the error of the restart.failed line.
-var errHandOffTooLarge = errors.New("the hand-off is larger than 1 MiB")
-
 // readHandOff returns the content of the hand-off file, "" when there is none,
-// and errHandOffTooLarge for one over request.MaxBody, of which it reads no more
+// and landing.ErrTooLarge for one over request.MaxBody, of which it reads no more
 // than one byte beyond that. A path that is no regular file is an error, and is
 // not opened, as opening a named pipe blocks until it has a writer.
 func readHandOff(path string) (string, error) {
@@ -69,7 +58,7 @@ func readHandOff(path string) (string, error) {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
 	}
 	if len(content) > request.MaxBody {
-		return "", errHandOffTooLarge
+		return "", landing.ErrTooLarge
 	}
 	return string(content), nil
 }
@@ -119,7 +108,7 @@ func (s *server) poll(ctx context.Context) {
 	s.pollMu.Lock()
 	defer s.pollMu.Unlock()
 	for _, l := range s.openLandings() {
-		if err := s.follow(ctx, l); err != nil {
+		if err := s.steps.Follow(ctx, l); err != nil {
 			errout.Printf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rex.Text(err))
 		}
 	}
@@ -133,46 +122,6 @@ func (s *server) openLandings() []landing.InProgress {
 	return s.board.Landing.Open()
 }
 
-// follow takes the next steps of the landing.
-func (s *server) follow(ctx context.Context, l landing.InProgress) error {
-	// Stopped since the poll listed it.
-	if s.landStoppedSince(l.Session, l.Seq) {
-		return nil
-	}
-	// Once the tab is closed, a card no longer calls the landing off. A tab
-	// asked for before a docket restart is looked for first, so that an open
-	// one is logged; opening or closing then checks for the card.
-	if !l.Closed && !s.mayHaveUnloggedTab(l) {
-		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
-			return err
-		}
-	}
-	if l.HandOff != "" {
-		return s.restart(ctx, l)
-	}
-	content, err := readHandOff(landing.HandOffPath(s.logDir, l.Session))
-	if errors.Is(err, errHandOffTooLarge) {
-		return s.failHandOff(l, err)
-	}
-	if err != nil {
-		return err
-	}
-	handOff, complete := landing.ParseHandOff(content)
-	switch {
-	case complete:
-		return s.takeHandOff(ctx, l, handOff)
-	case s.reminderDue(l):
-		return s.askAgain(ctx, l)
-	}
-	return nil
-}
-
-// reminderDue reports whether the landing is now to be asked for its missing
-// hand-off.
-func (s *server) reminderDue(l landing.InProgress) bool {
-	return l.ReminderDue(s.clock.Now()) && s.clock.Since(s.started) >= reminderGrace
-}
-
 // mayHaveUnloggedTab says that rex was asked for the successor's tab by a
 // process that logged no start of it, and this one has not looked yet.
 func (s *server) mayHaveUnloggedTab(l landing.InProgress) bool {
@@ -182,115 +131,6 @@ func (s *server) mayHaveUnloggedTab(l landing.InProgress) bool {
 // openStep is the step of opening the successor's tab.
 func openStep(l landing.InProgress) landStep {
 	return landStep{session: l.Session, land: l.Seq, step: "open"}
-}
-
-// callOffIfAsked calls the landing of the session off when it has posted a card
-// since its land, after which it can land again. off says that it had, even if
-// the line could not be logged. It takes mu.
-func (s *server) callOffIfAsked(session string) (off bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.callOffLocked(session)
-}
-
-// callOffLocked is callOffIfAsked with mu held.
-func (s *server) callOffLocked(session string) (off bool, err error) {
-	card := s.board.Landing.NewAsk(session)
-	if card == "" {
-		return false, nil
-	}
-	if _, err := s.record(session, logline.ActionLandCalledOff, logline.CalledOff{Card: card}); err != nil {
-		return true, err
-	}
-	delete(s.landings, session)
-	return true, nil
-}
-
-// takeHandOff records the complete hand-off and, when there is something to
-// hand over, restarts the session from it.
-func (s *server) takeHandOff(ctx context.Context, l landing.InProgress, handOff string) error {
-	held, restart, err := s.recordHandOff(l, handOff)
-	if err != nil || !restart {
-		return err
-	}
-	return s.restart(ctx, held)
-}
-
-// recordHandOff records the complete hand-off of the landing, unless the board
-// holds it already, as after the end of the session. restart says that the
-// landing returned is still open and has something to hand over. It takes mu.
-func (s *server) recordHandOff(l landing.InProgress, handOff string) (held landing.InProgress, restart bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	held, open := s.landingLocked(l.Session)
-	if !open || held.Seq != l.Seq {
-		return landing.InProgress{}, false, nil
-	}
-	if held.HandOff == "" {
-		if _, err := s.record(l.Session, logline.ActionHandOffComplete, logline.HandOffComplete{HandOff: handOff}); err != nil {
-			return landing.InProgress{}, false, err
-		}
-		held.HandOff = handOff
-	}
-	return held, held.HandOff != "", nil
-}
-
-// failHandOff records why the hand-off of the landing cannot be taken, which
-// ends the landing, unless it was stopped, is over or has its hand-off by now. A
-// card posted since the land calls it off instead. It takes mu.
-func (s *server) failHandOff(l landing.InProgress, cause error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	held, open := s.landingLocked(l.Session)
-	if !open || held.Seq != l.Seq || held.HandOff != "" {
-		return nil
-	}
-	if off, err := s.callOffLocked(l.Session); off || err != nil {
-		return err
-	}
-	_, err := s.record(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: cause.Error()})
-	return err
-}
-
-// landingLocked returns the session's entry of landing.Landings.Open, and whether
-// it has one. The caller holds mu.
-func (s *server) landingLocked(session string) (landing.InProgress, bool) {
-	for _, l := range s.board.Landing.Open() {
-		if l.Session == session {
-			return l, true
-		}
-	}
-	return landing.InProgress{}, false
-}
-
-// lookForLastHandOff takes, before the end of the session is recorded, a last
-// look at a landing with no finished hand-off: a card posted since the land
-// calls it off, else a complete hand-off file is recorded, and one that is too
-// large is recorded as a failed restart. A file that cannot be read is written
-// to stderr and counts as not complete. The caller holds mu.
-func (s *server) lookForLastHandOff(session string) error {
-	l, open := s.landingLocked(session)
-	if !open || l.HandOff != "" {
-		return nil
-	}
-	if off, err := s.callOffLocked(session); off || err != nil {
-		return err
-	}
-	content, err := readHandOff(landing.HandOffPath(s.logDir, session))
-	if errors.Is(err, errHandOffTooLarge) {
-		_, err = s.record(session, logline.ActionRestartFailed, logline.RestartFailed{Error: err.Error()})
-		return err
-	}
-	if err != nil {
-		errout.Printf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err)
-		return nil
-	}
-	handOff, complete := landing.ParseHandOff(content)
-	if !complete {
-		return nil
-	}
-	_, err = s.record(session, logline.ActionHandOffComplete, logline.HandOffComplete{HandOff: handOff})
-	return err
 }
 
 // askAgain asks the session's tab for the hand-off, once, and records how that
@@ -311,7 +151,7 @@ func (s *server) askAgain(ctx context.Context, l landing.InProgress) error {
 	if errors.Is(err, session.ErrWaiting) {
 		return s.recordHeldPaste(l, step)
 	}
-	if s.landStoppedSince(l.Session, l.Seq) {
+	if s.steps.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	s.tried[step] = true
@@ -464,7 +304,7 @@ func (s *server) announceOpening(l landing.InProgress, token string) (off bool, 
 	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
 		return true, nil
 	}
-	if off, err := s.callOffLocked(l.Session); off || err != nil {
+	if off, err := s.held().CallOffIfAsked(l.Session); off || err != nil {
 		return off, err
 	}
 	_, err = s.recordStep(l.Session, logline.ActionRestartOpening, logline.RestartOpening{Tab: token})
@@ -488,7 +328,7 @@ func (s *server) failRestart(l landing.InProgress, cause error) error {
 // posted while the successor opened or the tab's blocks were listed calls the
 // landing off instead, and a stopped landing keeps its tab.
 func (s *server) replace(ctx context.Context, l landing.InProgress) error {
-	if s.landStoppedSince(l.Session, l.Seq) {
+	if s.steps.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	step := landStep{session: l.Session, land: l.Seq, step: "close"}
@@ -497,7 +337,7 @@ func (s *server) replace(ctx context.Context, l landing.InProgress) error {
 		if s.tried[step] {
 			return nil
 		}
-		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
+		if off, err := s.steps.CallOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
 	}
@@ -527,10 +367,10 @@ func (s *server) replace(ctx context.Context, l landing.InProgress) error {
 // says that the landing was stopped or called off while rex listed the blocks.
 func (s *server) closeReplaced(ctx context.Context, l landing.InProgress) (closeError string, halted bool, err error) {
 	blocks, listErr := s.rex.BlockCount(ctx, l.Started.Window)
-	if s.landStoppedSince(l.Session, l.Seq) {
+	if s.steps.LandStoppedSince(l.Session, l.Seq) {
 		return "", true, nil
 	}
-	if off, err := s.callOffIfAsked(l.Session); off || err != nil {
+	if off, err := s.steps.CallOffIfAsked(l.Session); off || err != nil {
 		return "", true, err
 	}
 	if listErr != nil {

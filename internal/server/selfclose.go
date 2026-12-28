@@ -10,9 +10,9 @@ import (
 )
 
 // closeLanded makes each close of a landed session's tab that is now due, none
-// within reminderGrace of the server's start, for the reason reminders wait.
+// within landing.ReminderGrace of the server's start, for the reason reminders wait.
 func (s *server) closeLanded(ctx context.Context) {
-	if s.clock.Since(s.started) < reminderGrace {
+	if s.clock.Since(s.started) < landing.ReminderGrace {
 		return
 	}
 	for _, c := range s.dueClosings() {

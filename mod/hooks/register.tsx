@@ -16,7 +16,7 @@ const LAND = 'mcp__docket__land'
 const FEED = 'mcp__docket__feed'
 // How often answers and messages are claimed and an unanswered state or off post
 // is sent again. Docket holds its reminder longer than this after its start:
-// reminderGrace in internal/server/handoff.go.
+// ReminderGrace in internal/session/landing.
 const POLL_MS = 3000
 const RETRIES = 3
 const RETRY_WAIT_SECONDS = 5

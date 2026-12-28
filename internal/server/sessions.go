@@ -357,7 +357,7 @@ func (s *server) seqNow() int {
 // whose hand-off is not finished by now, and returns the line. The caller holds
 // s.mu.
 func (s *server) endSession(session string) (log.Line, error) {
-	if err := s.lookForLastHandOff(session); err != nil {
+	if err := s.steps.LookForLastHandOff(s.held(), session); err != nil {
 		return log.Line{}, err
 	}
 	before := s.board.Seq()

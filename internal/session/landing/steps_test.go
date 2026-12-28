@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/session"
 	"docket/internal/session/landing"
@@ -21,8 +22,11 @@ import (
 type madeUp struct {
 	t     *testing.T
 	state *state
-	// did is each line written and each thing typed, in order.
+	// did is each line written, each thing typed and each other thing a step has
+	// done, in order.
 	did []string
+	// data is that of the last line written of each kind.
+	data map[string]string
 	// whileLooking runs while the block is looked for, and afterPaste between
 	// the paste and Enter.
 	whileLooking, afterPaste func()
@@ -35,7 +39,7 @@ type madeUp struct {
 func newMadeUp(t *testing.T) *madeUp {
 	t.Helper()
 	s := newStateAsking(func(string) string { return "" })
-	m := &madeUp{t: t, state: s, whileLooking: func() {}, afterPaste: func() {}}
+	m := &madeUp{t: t, state: s, data: map[string]string{}, whileLooking: func() {}, afterPaste: func() {}}
 	for _, l := range numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")) {
 		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
@@ -46,12 +50,44 @@ func (m *madeUp) steps() landing.Steps {
 	return landing.Steps{
 		Typist: m,
 		Look: func(f func(landing.Held) error) error {
-			return f(landing.Held{Landings: m.state.Landings, Sessions: m.state.sessions, Record: m.record, RecordBegun: m.write})
+			return f(m.held())
 		},
-		LogDir:        "/made-up/log",
-		RefuseStep:    func() error { return m.stopping },
-		RemoveHandOff: func(string) error { return nil },
+		LogDir:             "/made-up/log",
+		RefuseStep:         func() error { return m.stopping },
+		RemoveHandOff:      func(string) error { return nil },
+		ReadHandOff:        func(string) (string, error) { return "", nil },
+		MayHaveUnloggedTab: func(landing.InProgress) bool { return false },
+		Restart: func(context.Context, landing.InProgress) error {
+			m.did = append(m.did, "restarted")
+			return nil
+		},
+		AskAgain: func(context.Context, landing.InProgress) error {
+			m.did = append(m.did, "asked again")
+			return nil
+		},
 	}
+}
+
+// held is what a look at the made-up docket holds.
+func (m *madeUp) held() landing.Held {
+	return landing.Held{Landings: m.state.Landings, Sessions: m.state.sessions, Record: m.record, RecordBegun: m.write,
+		Release: func(id string) { m.did = append(m.did, "released "+id) }}
+}
+
+// landTyped has s1 ask to land and docket type it, before what a test does, and
+// returns that landing.
+func (m *madeUp) landTyped() landing.InProgress {
+	m.t.Helper()
+	for _, l := range []log.Line{requested(3, "s1"), typed(4, "s1")} {
+		if err := m.state.Apply(l); err != nil {
+			m.t.Errorf("expected line %d to apply: %v", l.Seq, err)
+		}
+	}
+	open := m.state.Open()
+	if !assert.Len(m.t, open, 1, "expected s1 to be landing") {
+		return landing.InProgress{}
+	}
+	return open[0]
 }
 
 // record writes a line unless docket is stopping.
@@ -72,6 +108,7 @@ func (m *madeUp) write(id, kind string, data any) error {
 	assert.NoError(m.t, err, "expected the data of %s to encode", kind)
 	assert.NoError(m.t, m.state.Apply(line(m.state.set.Seq()+1, id, kind, string(encoded))), "expected %s to apply", kind)
 	m.did = append(m.did, "wrote "+kind)
+	m.data[kind] = string(encoded)
 	return nil
 }
 

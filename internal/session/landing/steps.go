@@ -1,5 +1,5 @@
 // The steps docket takes to land a session, in their order, with Rex and the
-// hand-off's file handed in.
+// hand-off's file handed in: what they are made of, and the typing of a land.
 
 package landing
 
@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"time"
 
 	"docket/internal/logline"
 	"docket/internal/session"
@@ -51,6 +53,8 @@ type Held struct {
 	// Record writes a line. RecordBegun writes one of a step that has begun, also
 	// while docket stops.
 	Record, RecordBegun func(session, kind string, data any) error
+	// Release takes the running mark from the session's land.
+	Release func(session string)
 }
 
 // Look runs f with the state locked, and gives it back.
@@ -67,6 +71,22 @@ type Steps struct {
 	RefuseStep func() error
 	// RemoveHandOff removes the hand-off file at path, if there is one.
 	RemoveHandOff func(path string) error
+	// ReadHandOff returns the content of the session's hand-off file, "" when
+	// there is none. It fails with ErrTooLarge for one over its limit.
+	ReadHandOff func(session string) (text string, err error)
+	// Stderr takes what no reply and no line says.
+	Stderr io.Writer
+	// Now is the time, and SinceStart how long ago docket started.
+	Now        func() time.Time
+	SinceStart func() time.Duration
+	// MayHaveUnloggedTab says that rex was asked for the successor's tab by a
+	// process that logged no start of it, and this one has not looked yet.
+	MayHaveUnloggedTab func(l InProgress) bool
+	// Restart opens the successor's tab, unless it is open, and then replaces
+	// the session with it.
+	Restart func(ctx context.Context, l InProgress) error
+	// AskAgain asks the session's tab for its missing hand-off.
+	AskAgain func(ctx context.Context, l InProgress) error
 }
 
 // Land types the land message into the window, for a land of the session begun at
@@ -104,15 +124,27 @@ func (s Steps) Land(ctx context.Context, id, window string, since int) (typed bo
 // each of the two.
 func (s Steps) TypeIntoSession(ctx context.Context, id string, since int, block, line string) (pasted bool, err error) {
 	return s.Typist.TypeUnlessHeld(ctx, block, line, func() error {
-		if err := s.Look(func(held Held) error {
-			if held.Landings.LandStoppedSince(id, since) {
-				return errStopped
-			}
-			return nil
-		}); err != nil {
+		if err := s.checkStopped(id, since); err != nil {
 			return err
 		}
 		return s.Look(func(held Held) error { return held.Sessions.OffLimitsInLanding(id) })
+	})
+}
+
+// LandStoppedSince is Landings.LandStoppedSince, by which a step under way,
+// begun at seq, learns that it is to go no further. It takes a look.
+func (s Steps) LandStoppedSince(id string, seq int) bool {
+	return s.checkStopped(id, seq) != nil
+}
+
+// checkStopped fails with errStopped when the landing of the session was
+// stopped after seq since. It takes a look.
+func (s Steps) checkStopped(id string, since int) error {
+	return s.Look(func(held Held) error {
+		if held.Landings.LandStoppedSince(id, since) {
+			return errStopped
+		}
+		return nil
 	})
 }
 

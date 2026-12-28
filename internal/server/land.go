@@ -14,7 +14,13 @@ import (
 func (s *server) look(f func(landing.Held) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return f(landing.Held{
+	return f(s.held())
+}
+
+// held is what docket holds for the steps of a landing. The caller holds mu, and
+// keeps nothing of it once it gives mu back.
+func (s *server) held() landing.Held {
+	return landing.Held{
 		Landings: s.board.Landing,
 		Sessions: s.board.Session,
 		Record: func(session, kind string, data any) error {
@@ -25,7 +31,8 @@ func (s *server) look(f func(landing.Held) error) error {
 			_, err := s.recordStep(session, kind, data)
 			return err
 		},
-	})
+		Release: func(session string) { delete(s.landings, session) },
+	}
 }
 
 // holdBack is session.Sessions.OffLimitsInLanding. It takes mu.

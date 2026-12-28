@@ -69,11 +69,3 @@ func writeDone(w http.ResponseWriter, seq int) {
 	w.Header().Set("Docket-Seq", strconv.Itoa(seq))
 	request.Answer(w, http.StatusOK, map[string]string{})
 }
-
-// landStoppedSince is landing.Landings.LandStoppedSince, by which a step under way,
-// begun at seq, learns that it is to go no further. It takes mu.
-func (s *server) landStoppedSince(session string, seq int) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.board.Landing.LandStoppedSince(session, seq)
-}

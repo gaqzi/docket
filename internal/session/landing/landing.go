@@ -2,7 +2,8 @@
 // tab is closed or another session has taken over: the stages, when "land the
 // plane" may be typed, asking again for the hand-off, when a landing is called
 // off, when its tab may be closed, the texts docket types and starts the next
-// session with, and the steps of a land in their order, with Rex handed in.
+// session with, and the steps of a land and of the wait for its hand-off in
+// their order, with Rex and the hand-off's file handed in.
 // Running Rex, to type into the tab and to close it, is not of it.
 package landing
 

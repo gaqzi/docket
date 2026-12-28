@@ -128,11 +128,6 @@
   border: 1px solid var(--rule);
 }
 
-.send .refused {
-  font-size: 12px;
-  color: var(--error-ink);
-}
-
 [data-part="started"] {
   padding: 4px 10px 8px;
   overflow-wrap: anywhere;

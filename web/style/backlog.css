@@ -54,11 +54,6 @@ html:has(#selection-bar) {
   padding: 4px 10px;
 }
 
-.scheduler .refused {
-  color: var(--error-ink);
-  overflow-wrap: anywhere;
-}
-
 input[data-part="find"] {
   background: var(--card-ground);
   border: 1px solid var(--rule);

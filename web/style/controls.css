@@ -94,6 +94,56 @@
   margin-left: 8px;
 }
 
+.card .unsent,
+.card .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.card .refused {
+  color: var(--error-ink);
+}
+
+.send .refused {
+  font-size: 12px;
+  color: var(--error-ink);
+}
+
+[data-piece="work-session"] [data-part="about"] > .unsent,
+[data-piece="work-session"] [data-part="about"] > .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+[data-piece="work-session"] [data-part="about"] > .unsent {
+  color: var(--ink-muted);
+}
+
+[data-piece="work-session"] [data-part="about"] > .refused {
+  color: var(--error-ink);
+}
+
+[data-part="removed"] > .unsent,
+[data-part="removed"] > .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+[data-part="removed"] > .refused {
+  color: var(--error-ink);
+}
+
+.scheduler .refused {
+  color: var(--error-ink);
+  overflow-wrap: anywhere;
+}
+
+.start-box .refused {
+  margin-top: 8px;
+  color: var(--error-ink);
+  overflow-wrap: anywhere;
+}
+
 /* The Report button's keycap stands closer in the one-row bar's narrow form. */
 @media (min-width: 801px) and (max-width: 1159px) {
   [data-piece="bar"] .report-button .k {

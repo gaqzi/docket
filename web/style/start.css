@@ -65,12 +65,6 @@
   color: var(--ink-muted);
 }
 
-.start-box .refused {
-  margin-top: 8px;
-  color: var(--error-ink);
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 600px) {
   .start-box {
     left: 8px;

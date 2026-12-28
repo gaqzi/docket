@@ -324,16 +324,6 @@
   outline: 2px solid var(--typing-field-line);
 }
 
-.card .unsent,
-.card .refused {
-  margin-top: 6px;
-  font-size: 12px;
-}
-
-.card .refused {
-  color: var(--error-ink);
-}
-
 .gutter {
   display: flex;
   flex-direction: column;

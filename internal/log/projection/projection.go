@@ -1,6 +1,7 @@
 // Package projection is what makes something a projection of the log: the kinds
 // of line it asks for, what a line changes in it, and what its state file holds.
-// It knows no kind of line and nothing that asks for one.
+// A Set tells each projection the lines it asked for. The package knows no kind
+// of line and nothing that asks for one.
 package projection
 
 import (

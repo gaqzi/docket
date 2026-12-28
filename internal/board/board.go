@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board/internal/cardtext"
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 )
@@ -210,9 +211,8 @@ type State struct {
 	projections
 	current
 
-	// subscribers take each line; see subscribe.
-	subscribers []*subscriber
-	seq         int
+	// told tells each line to the projections that asked for it; see subscribe.
+	told *projection.Set
 	// texts renders the asks.posted lines planned and keeps the last one's
 	// trees, so that Apply of a line Check just planned does not render it
 	// again. Apply drops them.
@@ -245,9 +245,7 @@ func newCurrent() current {
 // New returns an empty state.
 func New() *State {
 	s := &State{projections: newProjections(), current: newCurrent(), texts: cardtext.New(richtext.Markdown), messageDocs: map[string]messageDoc{}, entryDocs: map[string]entryDoc{}}
-	for _, p := range s.subscribe() {
-		s.subscribers = append(s.subscribers, &subscriber{Projection: p})
-	}
+	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }
 
@@ -316,7 +314,7 @@ func (s *State) Project(id string) (string, bool) {
 
 // Seq returns the seq of the last line applied, 0 before any.
 func (s *State) Seq() int {
-	return s.seq
+	return s.told.Seq()
 }
 
 // noLineID is the LineID where the state has applied no line.
@@ -336,7 +334,7 @@ func (s *State) LineID(seq int) string {
 // SetLastLineID replaces the LineID of the last line applied with id, 8 hex
 // digits, so that what was tagged with the former no longer matches.
 func (s *State) SetLastLineID(id string) {
-	s.lineIDs[s.seq] = id
+	s.lineIDs[s.Seq()] = id
 }
 
 // lineID derives a line's LineID from the time it was written.
@@ -350,7 +348,7 @@ func lineID(l log.Line) string {
 // their first state line, each session the board does not hold that is flagged
 // as idle or has a message not claimed. Its Cards and Sessions are never nil.
 func (s *State) Shown() View {
-	v := View{Seq: s.seq, Sessions: []SessionView{}}
+	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
 	for _, sess := range s.Board {
 		if sess.Removed > 0 {
 			continue
@@ -373,7 +371,7 @@ func (s *State) Shown() View {
 // one was added, claimed or dropped after seq. Its Cards and Sessions are never
 // nil.
 func (s *State) ChangedSince(seq int) View {
-	v := View{Seq: s.seq, Sessions: []SessionView{}}
+	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
 	for _, sess := range s.Board {
 		if sess.Removed > 0 {
 			if sess.Removed > seq {
@@ -686,7 +684,7 @@ func (s *State) post(l log.Line, d logline.Posted, docs cardtext.Docs, followed 
 	for i, a := range d.Asks {
 		card := postedCard(d, a, docs.Briefing, docs.Asks[i])
 		card.Status = "open"
-		e := &entry{session: l.Session, changed: s.seq, follows: followed[i], card: card}
+		e := &entry{session: l.Session, changed: s.Seq(), follows: followed[i], card: card}
 		s.asked = append(s.asked, e)
 		s.cards[a.ID] = e
 	}
@@ -708,7 +706,7 @@ func postedCard(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs
 func (s *State) change(e *entry, status, answer string) {
 	s.changes = append(s.changes, change{card: e, status: e.card.Status, answer: e.card.Answer})
 	e.card.Status, e.card.Answer = status, answer
-	e.changed = s.seq
+	e.changed = s.Seq()
 }
 
 // undo restores the card of the last change to what it was before.
@@ -716,7 +714,7 @@ func (s *State) undo() {
 	last := s.changes[len(s.changes)-1]
 	s.changes = s.changes[:len(s.changes)-1]
 	last.card.card.Status, last.card.card.Answer = last.status, last.answer
-	last.card.changed = s.seq
+	last.card.changed = s.Seq()
 }
 
 // settle marks the cards sent or withdrawn and forgets their undo entries.
@@ -724,7 +722,7 @@ func (s *State) settle(cards []*entry, status string) {
 	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = status
-		e.changed = s.seq
+		e.changed = s.Seq()
 	}
 }
 

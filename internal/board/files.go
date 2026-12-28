@@ -43,9 +43,9 @@ func (f StateFile) Text() ([]byte, error) {
 // taken before the next line.
 func (s *State) StateFiles() []StateFile {
 	var files []StateFile
-	for _, sub := range s.subscribers {
-		if sub.Name != "" {
-			files = append(files, StateFile{Name: sub.Name, Seq: sub.seq, format: sub.Format, holds: sub.Holds})
+	for _, p := range s.told.Projections() {
+		if p.Name != "" {
+			files = append(files, StateFile{Name: p.Name, Seq: s.told.SeqOf(p.Name), format: p.Format, holds: p.Holds})
 		}
 	}
 	return files
@@ -71,40 +71,40 @@ var AddedFiles = []string{SchedulerFile, FeedFile}
 func Load(texts map[string][]byte, from, last int) (state *State, damaged []string, err error) {
 	s := New()
 	behind := false
-	for _, sub := range s.subscribers {
-		if sub.Name == "" {
+	for _, p := range s.told.Projections() {
+		if p.Name == "" {
 			continue
 		}
-		text, found := texts[sub.Name]
+		text, found := texts[p.Name]
 		// A docket from before an added file wrote none: beside the others, its
 		// projection starts empty.
-		if !found && len(texts) > 0 && sub.Added {
+		if !found && len(texts) > 0 && p.Added {
 			continue
 		}
 		var e envelope
 		switch {
 		case len(text) == 0:
-			damaged = append(damaged, sub.Name+".json is missing or empty")
+			damaged = append(damaged, p.Name+".json is missing or empty")
 			continue
 		case json.Unmarshal(text, &e) != nil:
-			damaged = append(damaged, sub.Name+".json is not whole JSON")
+			damaged = append(damaged, p.Name+".json is not whole JSON")
 			continue
-		case e.Format < firstFormat || e.Format > sub.Format:
-			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", sub.Name, e.Format)
+		case e.Format < firstFormat || e.Format > p.Format:
+			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", p.Name, e.Format)
 		case e.Seq > last:
-			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", sub.Name, e.Seq, last)
-		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, sub.Holds) != nil:
-			return nil, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", sub.Name)
+			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", p.Name, e.Seq, last)
+		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, p.Holds) != nil:
+			return nil, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", p.Name)
 		}
-		sub.seq = e.Seq
+		s.told.SetSeqOf(p.Name, e.Seq)
 		behind = behind || e.Seq < from || e.Format == firstFormat && from > 0
 	}
-	for _, sub := range s.subscribers {
-		if sub.Whole == nil {
+	for _, p := range s.told.Projections() {
+		if p.Whole == nil {
 			continue
 		}
-		if err := sub.Whole(); err != nil {
-			damaged = append(damaged, sub.Name+".json "+err.Error())
+		if err := p.Whole(); err != nil {
+			damaged = append(damaged, p.Name+".json "+err.Error())
 		}
 	}
 	if behind || len(damaged) > 0 {
@@ -125,9 +125,10 @@ func decodeKnown(text []byte, v any) error {
 // notifications.
 func (s *State) CheckSame(other *State) error {
 	var names []string
-	for i, sub := range s.subscribers {
-		if sub.Name != "" && !reflect.DeepEqual(sub.Holds, other.subscribers[i].Holds) {
-			names = append(names, sub.Name+".json")
+	others := other.told.Projections()
+	for i, p := range s.told.Projections() {
+		if p.Name != "" && !reflect.DeepEqual(p.Holds, others[i].Holds) {
+			names = append(names, p.Name+".json")
 		}
 	}
 	if len(names) > 0 {
@@ -135,9 +136,9 @@ func (s *State) CheckSame(other *State) error {
 	}
 	// What follows from the rest, or how far each projection has come, may differ.
 	want := *s
-	want.subscribers, want.texts = other.subscribers, other.texts
+	want.told, want.texts = other.told, other.texts
 	want.messageDocs, want.entryDocs = other.messageDocs, other.entryDocs
-	if !reflect.DeepEqual(&want, other) {
+	if !reflect.DeepEqual(&want, other) || s.Seq() != other.Seq() {
 		return errors.New("the state files would lose or change something no state file holds")
 	}
 	return nil

@@ -6,15 +6,6 @@ import (
 	"docket/internal/logline"
 )
 
-// subscriber is a projection with the seq of the last line it took. One with a
-// name has a state file. The one with no name is the cards of the current log
-// file, which need none.
-type subscriber struct {
-	projection.Projection
-
-	seq int
-}
-
 // subscribe returns who takes which lines. It is the one place that says so.
 func (s *State) subscribe() []projection.Projection {
 	return []projection.Projection{
@@ -76,61 +67,25 @@ func (s *State) subscribe() []projection.Projection {
 // Check reports the log.RefusalError Apply would give the line, changing
 // nothing.
 func (s *State) Check(l log.Line) error {
-	_, err := s.plan(l)
-	return err
+	return s.told.Check(l)
 }
 
-// Apply publishes the line to each subscriber that has not taken it yet, or
-// returns an error and changes nothing. A refusal is a *log.RefusalError.
+// Apply tells the line to each projection that has not taken it yet, or returns
+// an error and changes nothing. A refusal is a *log.RefusalError.
 func (s *State) Apply(l log.Line) error {
-	// As the time reads back from a file, without the clock's own reading.
-	l.At = l.At.UTC().Round(0)
-	// As the session reads back from a file, one U+FFFD for each invalid byte.
-	l.Session = string([]rune(l.Session))
-	changes, err := s.plan(l)
-	if err != nil {
+	if err := s.told.Apply(l); err != nil {
 		return err
-	}
-	s.seq = l.Seq
-	for _, change := range changes {
-		change()
 	}
 	s.texts.Forget()
 	s.lineIDs[l.Seq] = lineID(l)
 	return nil
 }
 
-// plan checks the line and returns what it changes. A line not logged yet, whose
-// seq is 0, is new to every subscriber.
-func (s *State) plan(l log.Line) ([]func(), error) {
+// checkAndFillIn refuses a line whose mark cannot be read, and returns the line
+// as the projections are to get it, with its answers.
+func (s *State) checkAndFillIn(l log.Line) (log.Line, error) {
 	if _, err := logline.ReadMark(l); err != nil {
-		return nil, err
+		return log.Line{}, err
 	}
-	l, err := s.withAnswers(l)
-	if err != nil {
-		return nil, err
-	}
-	var changes []func()
-	known := false
-	for _, sub := range s.subscribers {
-		planned, takes := sub.Takes[l.Action]
-		known = known || takes
-		if !takes {
-			planned = sub.Every
-		}
-		if planned == nil || l.Seq != 0 && l.Seq <= sub.seq {
-			continue
-		}
-		change, err := planned(l)
-		if err != nil {
-			return nil, err
-		}
-		if change != nil {
-			changes = append(changes, func() { sub.seq = l.Seq; change() })
-		}
-	}
-	if !known {
-		return nil, log.Refuse(log.Invalid, "unknown action %q", l.Action)
-	}
-	return changes, nil
+	return s.withAnswers(l)
 }

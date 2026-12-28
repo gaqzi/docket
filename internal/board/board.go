@@ -172,6 +172,7 @@ type tab struct {
 type State struct {
 	projections
 	current
+	marks
 
 	// Change is which changes have been taken already.
 	Change *change.Seen
@@ -195,28 +196,21 @@ type State struct {
 	messageDocs map[string]messageDoc
 }
 
-// current is what is kept of the lines of the current log file only. No state
-// file holds it: the first projection Holds it, for CheckSame to compare.
+// current is the threads of the current log file. No state file holds it: the
+// first projection Holds it, for CheckSame to compare.
 type current struct {
 	// cards holds the cards posted in it, by id, and asked holds them in the order
 	// they were posted.
 	cards   map[string]*entry
 	asked   []*entry
 	changes []undoStep
-	// lineIDs holds the LineID of each line applied, by seq.
-	lineIDs map[int]string
-	// runMarks holds, by session, the seq of the scheduler.started line that
-	// named it, which changed what is shown of it.
-	runMarks map[string]int
 }
 
-func newCurrent() current {
-	return current{cards: map[string]*entry{}, lineIDs: map[int]string{}, runMarks: map[string]int{}}
-}
+func newCurrent() current { return current{cards: map[string]*entry{}} }
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	s := &State{projections: newProjections(), current: newCurrent(), marks: newMarks(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
 	// All that a session and its landing may ask each other in a plan.
 	s.landings.onBoard, s.landings.started = s.sessions.onBoard, s.sessions.started
 	s.landingTabs = s.tabs
@@ -510,19 +504,6 @@ func (s *State) planCardsRemoved(l log.Line) (func(), error) {
 		withdrawing = slices.DeleteFunc(withdrawing, func(e *entry) bool { return !slices.Contains(d.Cards, e.card.ID) })
 	}
 	return func() { s.settle(withdrawing, "withdrawn") }, nil
-}
-
-// planRunMarked takes a scheduler.started line, which changes what is shown of
-// the session it names.
-func (s *State) planRunMarked(l log.Line) (func(), error) {
-	var d logline.SchedulerStarted
-	if err := logline.Read(l, &d); err != nil {
-		return nil, err
-	}
-	if d.Session == "" {
-		return nil, nil
-	}
-	return func() { s.runMarks[d.Session] = l.Seq }, nil
 }
 
 // planOpened takes a log.opened line, which starts a log file, for the cards.

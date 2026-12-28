@@ -19,8 +19,10 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionPosted: s.planPosted, logline.ActionAnswered: s.planAnswered, logline.ActionLater: s.planLater, logline.ActionUndone: s.planUndone,
 			logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn, logline.ActionRemoved: s.planCardsRemoved,
 			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,
-			logline.ActionSchedulerStarted: s.planRunMarked,
 		}, Open: func() bool { return !s.IsEmpty() }},
+		{Holds: &s.marks, Takes: map[string]projection.Plan{
+			log.ActionOpened: s.marks.planOpened, logline.ActionSchedulerStarted: s.planRunMarked,
+		}},
 		s.Report.Projection(),
 		{Name: "answers", Format: 3, Holds: &s.answers, Takes: map[string]projection.Plan{
 			log.ActionOpened: s.answers.planOpened, log.ActionStarted: s.answers.planLogStarted,

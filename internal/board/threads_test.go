@@ -12,6 +12,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // presence is whether s1 is on the page, and whether it is removed.
@@ -155,4 +156,57 @@ func TestState_Check_counts_the_threads_of_the_first_entry_of_a_session_that_sta
 
 	want := &log.RefusalError{Kind: log.Conflict, Text: "thread c1 was already withdrawn"}
 	require.Equal(t, want, got, "expected the withdrawal of c1 refused by the first entry")
+}
+
+func TestState_CheckSame_tells_apart_boards_that_differ_only_in_what_no_state_file_holds(t *testing.T) {
+	const unheld = "the state files would lose or change something no state file holds"
+	ask := []log.Line{asked(1, "s1", "c1")}
+	picks := func(first string) []log.Line {
+		return []log.Line{asked(1, "s1", "c1"), answered(2, "c1", first), answered(3, "c1", "9090")}
+	}
+	run := func(session string) []log.Line {
+		return []log.Line{asked(1, "s1", "c1"), runStarted(2, "dk-2", "dk-30", session)}
+	}
+	cases := []struct {
+		name string
+		// lines give the state files, and other is told to the second board.
+		lines, other []log.Line
+		want         string
+	}{
+		{"the same lines", ask, ask, ""},
+		{"a line id", []log.Line{at(1, asked(1, "s1", "c1"))}, []log.Line{at(2, asked(1, "s1", "c1"))}, unheld},
+		{"a run mark", run("s9"), run("s8"), unheld},
+		{"the undo", picks("8080"), picks("7070"), unheld},
+		{"the order of the threads", []log.Line{asked(1, "s1", "c1", "c2")}, []log.Line{asked(1, "s1", "c2", "c1")}, unheld},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files := texts(t, apply(t, c.lines...))
+			s, other := begun(t, files, c.lines), begun(t, files, c.other)
+
+			err := s.CheckSame(other)
+
+			require.Equal(t, c.want, errorText(err), "expected what CheckSame tells of the two boards")
+		})
+	}
+}
+
+func TestState_ChangedSince_lists_no_session_for_a_run_that_names_none(t *testing.T) {
+	s := apply(t, asked(1, "", "c1"), runStarted(2, "dk-2", "dk-30", ""))
+
+	got := s.ChangedSince(1)
+
+	require.Equal(t, board.View{Seq: 2, Sessions: []board.SessionView{}}, got, "expected no session changed by the run")
+}
+
+func TestState_Apply_refuses_an_unreadable_run_start_that_scheduler_json_has_come_past(t *testing.T) {
+	up := apply(t, runStarted(1, "dk-2", "dk-30", "s9"))
+	s := loadedWithBoard(t, up, boardText(t, up))
+
+	err := s.Apply(line(1, "scheduler", logline.ActionSchedulerStarted, `{"epic":7}`))
+
+	var refused *log.RefusalError
+	require.ErrorAs(t, err, &refused, "expected Apply to refuse the line")
+	require.Equal(t, log.Invalid, refused.Kind, "expected the kind of the refusal")
+	require.ErrorContains(t, refused, "data of scheduler.started is not valid: ", "expected the reason of the refusal")
 }

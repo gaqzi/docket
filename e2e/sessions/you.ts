@@ -18,3 +18,13 @@ export const renameBox = (within: Page | Locator) => within.locator('[data-part=
 export const renameButtonIn = (place: Locator) => place.locator('[data-part="rename-button"]');
 export const renameField = (box: Locator) => box.locator("input");
 export const renameSave = (box: Locator) => box.locator('[data-part="save"]');
+
+// The question a press on Remove asks, and what says that docket refused one.
+export const removeQuestion = (within: Locator) => within.locator('[data-part="remove-question"]');
+export const refusals = (page: Page) => page.locator('[data-part="refused"]');
+
+// What the line of an idle session shows: your last message, the session's, and
+// Remove.
+export const lastPromptOn = (line: Locator) => line.locator('[data-part="last-prompt"]');
+export const lastResponseOn = (line: Locator) => line.locator('[data-part="last-response"]');
+export const removeOn = (line: Locator) => line.locator('[data-part="remove"]');

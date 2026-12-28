@@ -13,6 +13,9 @@ export const projectHeader = (project: Locator) => project.locator('[data-part="
 export const whileFolded = (project: Locator) => project.and(project.page().locator('[data-state="folded"]'));
 export const whileUnfolded = (project: Locator) => project.and(project.page().locator('[data-state="unfolded"]'));
 
+// The line you press to fold a project, only while the project reads as blocked.
+export const whileBlocked = (header: Locator) => header.and(header.page().locator('[data-blocked="true"]'));
+
 // The line of a session in a project's part, by what it reads.
 export const sessionLine = (project: Locator, name: string) =>
   project.locator('[data-piece="work-session"]', { hasText: name });

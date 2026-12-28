@@ -1,4 +1,6 @@
-package board
+// Package scheduler keeps the slots filled with ready beads: on or off, the
+// runs, and when a run is over. Opening the tab of a run is not of it.
+package scheduler
 
 import (
 	"errors"
@@ -6,19 +8,18 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 )
 
 const (
-	// SchedulerSession tags the lines the scheduler logs.
-	SchedulerSession = "scheduler"
-	// SchedulerFile is the name of the state file of the scheduler.
-	SchedulerFile = "scheduler"
+	// Session tags the lines the scheduler logs.
+	Session = "scheduler"
 	// runKept is how long after its start a run that is over is kept.
 	runKept = 7 * 24 * time.Hour
 )
 
-// Run is a run of the scheduler as the board shows it. Token is that of its last
+// Run is a run of the scheduler as the page shows it. Token is that of its last
 // tab, and StartedAt is in UTC, to the second.
 type Run struct {
 	Epic      string    `json:"epic"`
@@ -38,8 +39,38 @@ type RunFlag struct {
 	Why  string    `json:"why,omitempty"`
 }
 
-// scheduler is what the scheduler has to remember.
-type scheduler struct {
+// Runs is the runs of the scheduler and whether it is on. It changes by a line
+// alone, told to its Projection and its Marks, and is not safe for concurrent
+// use.
+type Runs struct {
+	kept kept
+	// marks holds, by session, the seq of the scheduler.started line that named
+	// it, which changed what is shown of it. No state file holds it: the lines of
+	// Marks are all in the current log file.
+	marks map[string]int
+}
+
+// New returns a scheduler that is off and has started nothing.
+func New() *Runs {
+	return &Runs{marks: map[string]int{}}
+}
+
+// Projection returns what the Runs take of the log, and their state file.
+func (rs *Runs) Projection() projection.Projection {
+	// Its first format is 2, as projection.Set.Load does not use one of format 1 as it stands.
+	return projection.Projection{Name: "scheduler", Format: 2, Holds: &rs.kept, Takes: map[string]projection.Plan{
+		log.ActionOpened: projection.Nothing, logline.ActionStatus: rs.kept.planStatus,
+		logline.ActionStarted: rs.kept.planSuccessor, logline.ActionLinked: rs.kept.planLinked,
+		logline.ActionSchedulerSwitched: rs.kept.planSwitched, logline.ActionSchedulerStarted: rs.kept.planStarted,
+		logline.ActionSchedulerEnded: rs.kept.planEnded, logline.ActionSchedulerLeft: rs.kept.planLeft,
+		logline.ActionSchedulerPasted: rs.kept.planPasted, logline.ActionSchedulerNudged: rs.kept.planNudged,
+		logline.ActionPosted: rs.kept.planPosted,
+	}, Added: true, Whole: rs.kept.whole}
+}
+
+// kept is what the state file of the scheduler holds, under the names of its
+// fields. Each is exported, as encoding/json leaves out any other in silence.
+type kept struct {
 	// On is what the last scheduler.switched line says.
 	On bool
 	// Started holds each bead ever started.
@@ -74,7 +105,7 @@ type run struct {
 
 // whole fails unless each run has an epic, a project and a tab, each of its
 // tabs has a token and a window, and its epic is among those started.
-func (s *scheduler) whole() error {
+func (s *kept) whole() error {
 	broken := slices.ContainsFunc(s.Runs, func(r run) bool {
 		return r.Epic == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Epic) ||
 			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Window == "" })
@@ -114,40 +145,37 @@ type UnfinishedRun struct {
 	Why    string
 }
 
-// MaxRuns is how many runs the scheduler has unfinished at once on a machine
-// with the CPUs: half of them, rounded down, and at least one.
-func MaxRuns(cpus int) int {
-	return max(cpus/2, 1)
-}
-
-// SchedulerOn reports whether the scheduler was last switched on. It is off
-// before any switch.
-func (s *State) SchedulerOn() bool {
-	return s.scheduler.On
+// On reports whether the scheduler was last switched on. It is off before any
+// switch.
+func (rs *Runs) On() bool {
+	return rs.kept.On
 }
 
 // Scheduled reports whether the scheduler has ever started the bead.
-func (s *State) Scheduled(bead string) bool {
-	return slices.Contains(s.scheduler.Started, bead)
+func (rs *Runs) Scheduled(bead string) bool {
+	return slices.Contains(rs.kept.Started, bead)
 }
 
 // ScheduledFor returns the bead of the run the scheduler holds that the tab of
 // token is of, as its first tab or one of a successor, "" for any other tab.
-func (s *State) ScheduledFor(token string) string {
-	return s.scheduler.scheduledFor(token)
+func (rs *Runs) ScheduledFor(token string) string {
+	if r := rs.kept.runOfTab(token); r != nil {
+		return r.Epic
+	}
+	return ""
 }
 
-// HasUnfinishedRun reports whether a run has not ended and has had no status
-// line with the standing done or landed for its unit since it started.
-func (s *State) HasUnfinishedRun() bool {
-	return slices.ContainsFunc(s.scheduler.Runs, run.unfinished)
+// HasUnfinished reports whether a run has not ended and has had no status line
+// with the standing done or landed for its unit since it started.
+func (rs *Runs) HasUnfinished() bool {
+	return slices.ContainsFunc(rs.kept.Runs, run.unfinished)
 }
 
-// UnfinishedRuns returns the runs that HasUnfinishedRun counts, in the order
-// they started.
-func (s *State) UnfinishedRuns() []UnfinishedRun {
+// Unfinished returns the runs that HasUnfinished counts, in the order they
+// started.
+func (rs *Runs) Unfinished() []UnfinishedRun {
 	var runs []UnfinishedRun
-	for _, r := range s.scheduler.Runs {
+	for _, r := range rs.kept.Runs {
 		if r.unfinished() {
 			runs = append(runs, UnfinishedRun{Epic: r.Epic, Window: r.lastTab().Window,
 				Failed: r.Status.State == "failed", Why: r.Status.Why})
@@ -156,17 +184,58 @@ func (s *State) UnfinishedRuns() []UnfinishedRun {
 	return runs
 }
 
-// Runs returns each run the scheduler holds, in the order they started, never
+// List returns each run the scheduler holds, in the order they started, never
 // nil. Only an ended run has a Flag.
-func (s *State) Runs() []Run {
+func (rs *Runs) List() []Run {
 	runs := []Run{}
-	for _, r := range s.scheduler.Runs {
+	for _, r := range rs.kept.Runs {
 		runs = append(runs, r.shown())
 	}
 	return runs
 }
 
-// shown is the run as the board shows it.
+// NotOver is a run that has neither landed nor ended, as what tells whether it
+// sits idle needs it. Token and Window are those of its last tab.
+type NotOver struct {
+	Epic, Project, Token, Window, Block string
+	Nudged                              time.Time
+	// AwaitsNobody reports whether the unit of the run shows no work under way
+	// and nothing that docket or dispatch will take further, given whether the
+	// live scan found the unit and what a blocked one waits on.
+	AwaitsNobody func(found bool, waitingOn string) bool
+}
+
+// NotOver returns each run that has neither landed nor ended, in the order they
+// started.
+func (rs *Runs) NotOver() []NotOver {
+	var runs []NotOver
+	for _, r := range rs.kept.Runs {
+		if r.over() {
+			continue
+		}
+		tab := r.lastTab()
+		runs = append(runs, NotOver{Epic: r.Epic, Project: r.Project, Token: tab.Token, Window: tab.Window,
+			Block: r.Block, Nudged: r.Nudged, AwaitsNobody: r.awaitsNobody})
+	}
+	return runs
+}
+
+// awaitsNobody reports whether the unit of the run shows no work under way and
+// nothing that docket or dispatch will take further: it is absent, done with no
+// card posted since, or blocked waiting on the owner.
+func (r run) awaitsNobody(found bool, waitingOn string) bool {
+	switch {
+	case r.Status.State == "failed":
+		return false
+	case r.Status.Standing == "":
+		return !found
+	case r.Status.Standing == "done":
+		return !r.CardSinceDone
+	}
+	return r.Status.Standing == "blocked" && waitingOn == "human"
+}
+
+// shown is the run as the page shows it.
 func (r run) shown() Run {
 	shown := Run{Epic: r.Epic, Title: r.Title, Project: r.Project, Token: r.lastTab().Token,
 		StartedAt: toSecond(r.StartedAt), Standing: r.standing()}
@@ -176,7 +245,7 @@ func (r run) shown() Run {
 	return shown
 }
 
-// standing is where the run stands, as the board says it.
+// standing is where the run stands, as the page says it.
 func (r run) standing() string {
 	switch {
 	case !r.Ended.IsZero():
@@ -199,13 +268,13 @@ func toSecond(at time.Time) time.Time { return at.UTC().Truncate(time.Second) }
 
 // UnderWay reports whether the session is of a run that has neither ended nor
 // landed.
-func (s *State) UnderWay(session string) bool {
-	return s.scheduler.isUnderWay(session)
+func (rs *Runs) UnderWay(session string) bool {
+	return slices.ContainsFunc(rs.kept.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
 }
 
 // runOfTab returns the run one of whose tabs has the token, nil when there is
 // none.
-func (s *scheduler) runOfTab(token string) *run {
+func (s *kept) runOfTab(token string) *run {
 	for i, r := range s.Runs {
 		if slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == token }) {
 			return &s.Runs[i]
@@ -214,35 +283,20 @@ func (s *scheduler) runOfTab(token string) *run {
 	return nil
 }
 
-// scheduledFor returns the bead the scheduler opened the tab of the token for,
-// "" for any other tab.
-func (s *scheduler) scheduledFor(token string) string {
-	if r := s.runOfTab(token); r != nil {
-		return r.Epic
-	}
-	return ""
-}
-
-// isUnderWay reports whether the session is of a run that has neither ended nor
-// landed.
-func (s *scheduler) isUnderWay(session string) bool {
-	return slices.ContainsFunc(s.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
-}
-
-// longOver returns the line of each run that is over, started more than runKept
-// before now and with no session that onPage reports.
-func (s *scheduler) longOver(now time.Time, onPage func(session string) bool) []log.Entry {
+// LongOver returns the line of each run that is over, started more than seven
+// days before now and with no session that onPage reports.
+func (rs *Runs) LongOver(now time.Time, onPage func(session string) bool) []log.Entry {
 	var lines []log.Entry
-	for _, r := range s.Runs {
+	for _, r := range rs.kept.Runs {
 		if r.over() && now.Sub(r.StartedAt) > runKept && !slices.ContainsFunc(r.Sessions, onPage) {
-			lines = append(lines, log.Entry{Session: SchedulerSession, Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Epic: r.Epic}})
+			lines = append(lines, log.Entry{Session: Session, Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Epic: r.Epic}})
 		}
 	}
 	return lines
 }
 
 // planSwitched takes a scheduler.switched line.
-func (s *scheduler) planSwitched(l log.Line) (func(), error) {
+func (s *kept) planSwitched(l log.Line) (func(), error) {
 	var d logline.SchedulerSwitched
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -251,7 +305,7 @@ func (s *scheduler) planSwitched(l log.Line) (func(), error) {
 }
 
 // planStarted takes a scheduler.started line.
-func (s *scheduler) planStarted(l log.Line) (func(), error) {
+func (s *kept) planStarted(l log.Line) (func(), error) {
 	var d logline.SchedulerStarted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -273,7 +327,7 @@ func (s *scheduler) planStarted(l log.Line) (func(), error) {
 
 // planLinked takes a session.linked line, which puts the session in the run of
 // its tab.
-func (s *scheduler) planLinked(l log.Line) (func(), error) {
+func (s *kept) planLinked(l log.Line) (func(), error) {
 	var d logline.Linked
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -287,7 +341,7 @@ func (s *scheduler) planLinked(l log.Line) (func(), error) {
 
 // planSuccessor takes a session.started line, which under the session of a run
 // is the tab of its successor.
-func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
+func (s *kept) planSuccessor(l log.Line) (func(), error) {
 	var d logline.Started
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -304,7 +358,7 @@ func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
 }
 
 // planStatus takes a status line, which can finish the run of its unit.
-func (s *scheduler) planStatus(l log.Line) (func(), error) {
+func (s *kept) planStatus(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -330,7 +384,7 @@ func (s *scheduler) planStatus(l log.Line) (func(), error) {
 
 // planPosted takes an asks.posted line, which under the session of a run whose
 // unit is done shows that the run has reached the docket since.
-func (s *scheduler) planPosted(l log.Line) (func(), error) {
+func (s *kept) planPosted(l log.Line) (func(), error) {
 	i := slices.IndexFunc(s.Runs, func(r run) bool {
 		return r.Status.Standing == "done" && !r.CardSinceDone && slices.Contains(r.Sessions, l.Session)
 	})
@@ -341,7 +395,7 @@ func (s *scheduler) planPosted(l log.Line) (func(), error) {
 }
 
 // planPasted takes a scheduler.pasted line.
-func (s *scheduler) planPasted(l log.Line) (func(), error) {
+func (s *kept) planPasted(l log.Line) (func(), error) {
 	var d logline.SchedulerPasted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -357,7 +411,7 @@ func (s *scheduler) planPasted(l log.Line) (func(), error) {
 }
 
 // planNudged takes a scheduler.nudged line.
-func (s *scheduler) planNudged(l log.Line) (func(), error) {
+func (s *kept) planNudged(l log.Line) (func(), error) {
 	var d logline.SchedulerNudged
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -373,7 +427,7 @@ func (s *scheduler) planNudged(l log.Line) (func(), error) {
 }
 
 // planEnded takes a scheduler.ended line.
-func (s *scheduler) planEnded(l log.Line) (func(), error) {
+func (s *kept) planEnded(l log.Line) (func(), error) {
 	var d logline.SchedulerEnded
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -386,7 +440,7 @@ func (s *scheduler) planEnded(l log.Line) (func(), error) {
 }
 
 // planLeft takes a scheduler.left line.
-func (s *scheduler) planLeft(l log.Line) (func(), error) {
+func (s *kept) planLeft(l log.Line) (func(), error) {
 	var d logline.SchedulerLeft
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err

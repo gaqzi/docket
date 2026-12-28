@@ -2,6 +2,15 @@ package board
 
 import "time"
 
+// toSecond is the instant in UTC, to the second.
+func toSecond(at time.Time) time.Time { return at.UTC().Truncate(time.Second) }
+
+// MaxRuns is how many runs the scheduler has unfinished at once on a machine
+// with the CPUs: half of them, rounded down, and at least one.
+func MaxRuns(cpus int) int {
+	return max(cpus/2, 1)
+}
+
 // IdleWait is how long a run sits idle before it is nudged, and, after its
 // nudge, before it is flagged.
 const IdleWait = 20 * time.Minute
@@ -50,34 +59,16 @@ func (r IdleRun) FlagDue(now time.Time) (time.Time, bool) {
 // is asked what the live scan says of the unit of a run.
 func (s *State) IdleRuns(unit func(project, epic string) LiveUnit) []IdleRun {
 	var idle []IdleRun
-	for _, r := range s.scheduler.Runs {
-		if r.over() {
-			continue
-		}
-		tab := r.lastTab()
-		session := s.Session.LinkedFrom(tab.Token)
+	for _, r := range s.Scheduler.NotOver() {
+		session := s.Session.LinkedFrom(r.Token)
 		_, waits := s.Prompts.NextBatch(session)
 		since := s.Session.IdleWithNothingDue(session, waits, s.Thread.HasOutstanding, s.hidesIdle)
-		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Epic)) {
+		awaits := func(live LiveUnit) bool { return r.AwaitsNobody(live.Found, live.WaitingOn) }
+		if since.IsZero() || !awaits(unit(r.Project, r.Epic)) {
 			continue
 		}
-		idle = append(idle, IdleRun{Epic: r.Epic, Session: session, Token: tab.Token, Window: tab.Window,
+		idle = append(idle, IdleRun{Epic: r.Epic, Session: session, Token: r.Token, Window: r.Window,
 			Since: since, Nudged: r.Nudged, Block: r.Block})
 	}
 	return idle
-}
-
-// awaitsNobody reports whether the unit of the run shows no work under way and
-// nothing that docket or dispatch will take further: it is absent, done with no
-// card posted since, or blocked waiting on the owner.
-func (r run) awaitsNobody(live LiveUnit) bool {
-	switch {
-	case r.Status.State == "failed":
-		return false
-	case r.Status.Standing == "":
-		return !live.Found
-	case r.Status.Standing == "done":
-		return !r.CardSinceDone
-	}
-	return r.Status.Standing == "blocked" && live.WaitingOn == "human"
 }

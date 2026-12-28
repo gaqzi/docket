@@ -5,7 +5,6 @@ package board_test
 
 import (
 	"encoding/json"
-	"maps"
 	"testing"
 	"time"
 
@@ -170,28 +169,6 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 	}
 }
 
-func TestState_HasUnfinishedRun_counts_no_ended_run(t *testing.T) {
-	t.Parallel()
-	started := runStarted(1, "dk-2", "dk-30", "s9")
-	tests := []struct {
-		name  string
-		lines []log.Line
-		want  bool
-	}{
-		{"its only run ended", []log.Line{started, runEnded(2, "dk-2", "tab gone")}, false},
-		{"one ended and another under way", []log.Line{started, runStarted(2, "dk-8", "dk-31", "s1"), runEnded(3, "dk-2", "tab gone")}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := apply(t, tt.lines...)
-
-			got := s.HasUnfinishedRun()
-
-			require.Equal(t, tt.want, got, "expected HasUnfinishedRun to report only runs still under way")
-		})
-	}
-}
-
 func TestState_Leaving_keeps_the_session_of_a_run_under_way_and_takes_an_old_run_out(t *testing.T) {
 	t.Parallel()
 	began := time.Date(2020, 1, 1, 9, 0, 0, 0, time.UTC)
@@ -255,38 +232,6 @@ func TestMaxRuns_is_half_the_CPUs_rounded_down_and_at_least_one(t *testing.T) {
 			got := board.MaxRuns(tt.cpus)
 
 			require.Equal(t, tt.want, got, "expected this many runs at once on %d CPUs", tt.cpus)
-		})
-	}
-}
-
-func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *testing.T) {
-	t.Parallel()
-	good := texts(t, apply(t, switched(1, "true")))
-	const whole = `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`
-	tests := []struct {
-		name, started, runs string
-	}{
-		{"tabs of null", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":null}`},
-		{"no tab, after a whole run", `["al-e","al-f"]`, whole + `,{"Epic":"al-f","Project":"/work/shop","Tabs":[]}`},
-		{"no epic", `["al-e",""]`, `{"Epic":"","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
-		{"no project", `["al-e"]`, `{"Epic":"al-e","Project":"","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
-		{"a tab of nothing", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{}]}`},
-		{"a tab of null", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[null]}`},
-		{"a tab with an empty token", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"","Window":"window:w1"}]}`},
-		{"a tab with an empty window", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":""}]}`},
-		{"a later tab that is not whole", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"},{"Token":"dk-2","Window":""}]}`},
-		{"an epic that was never started", `["al-f"]`, whole},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			files := maps.Clone(good)
-			files["scheduler"] = []byte(`{"format":2,"seq":1,"state":{"On":true,"Started":` + tt.started + `,"Runs":[` + tt.runs + `]}}`)
-
-			s, damaged, err := loadBoard(files, 0, 1)
-
-			require.NoError(t, err, "expected the file to be built again, not refused")
-			require.Equal(t, []string{"scheduler.json holds a run that is not whole"}, damaged, "expected the file named, and nothing it holds")
-			require.Nil(t, s, "expected no state")
 		})
 	}
 }

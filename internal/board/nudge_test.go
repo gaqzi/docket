@@ -231,32 +231,10 @@ func TestState_Runs_says_of_each_run_where_it_stands(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := apply(t, tt.lines...)
 
-			got, err := json.Marshal(s.Runs())
+			got, err := json.Marshal(s.Scheduler.List())
 
 			require.NoError(t, err, "expected the runs to encode")
 			require.JSONEq(t, tt.want, string(got), "expected these runs")
-		})
-	}
-}
-
-func TestState_Apply_refuses_a_paste_that_does_not_say_what_and_where(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name, data string
-	}{
-		{"no epic", `{"block":"block:b1","text":"continue"}`},
-		{"no block", `{"epic":"dk-2","text":"continue"}`},
-		{"no text", `{"epic":"dk-2","block":"block:b1"}`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := apply(t, runStarted(1, "dk-2", "dk-30", "s9"))
-
-			err := s.Apply(line(2, "scheduler", logline.ActionSchedulerPasted, tt.data))
-
-			var refusal *log.RefusalError
-			require.ErrorAs(t, err, &refusal, "expected the line refused")
-			require.Equal(t, log.Invalid, refusal.Kind, "expected it refused as invalid")
 		})
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"docket/internal/backlog"
-	"docket/internal/board"
+	"docket/internal/backlog/scheduler"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/project"
@@ -43,7 +43,7 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyChange(w, page, logline.ActionSchedulerSwitched, logline.SchedulerSwitched{Mark: mark, On: req.On})
-	if s.board.SchedulerOn() {
+	if s.board.Scheduler.On() {
 		s.askForPass()
 	}
 }
@@ -194,11 +194,11 @@ func (s *server) scanForPass(ctx context.Context) (reports []string) {
 	return reports
 }
 
-// schedulerOn is board.State.SchedulerOn. It takes mu.
+// schedulerOn is scheduler.Runs.On. It takes mu.
 func (s *server) schedulerOn() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.SchedulerOn()
+	return s.board.Scheduler.On()
 }
 
 // endRuns logs the end of each unfinished run that has failed or whose tab rex no
@@ -226,11 +226,11 @@ func (s *server) endRuns(ctx context.Context) error {
 	return s.logEndedRuns(windows)
 }
 
-// hasUnfinishedRun is board.State.HasUnfinishedRun. It takes mu.
+// hasUnfinishedRun is scheduler.Runs.HasUnfinished. It takes mu.
 func (s *server) hasUnfinishedRun() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.HasUnfinishedRun()
+	return s.board.Scheduler.HasUnfinished()
 }
 
 // logEndedRuns logs the end of each unfinished run that has ended, given the
@@ -239,12 +239,12 @@ func (s *server) hasUnfinishedRun() bool {
 func (s *server) logEndedRuns(windows []rex.Window) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range s.board.UnfinishedRuns() {
+	for _, r := range s.board.Scheduler.Unfinished() {
 		why, ended := whyEnded(r, windows)
 		if !ended {
 			continue
 		}
-		if _, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerEnded, logline.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
+		if _, err := s.recordStep(scheduler.Session, logline.ActionSchedulerEnded, logline.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
 			return fmt.Errorf("log the end of the run of %s: %w", r.Epic, err)
 		}
 	}
@@ -253,7 +253,7 @@ func (s *server) logEndedRuns(windows []rex.Window) error {
 
 // whyEnded reports whether the run has ended, its unit failed or its window not
 // among windows, and why.
-func whyEnded(r board.UnfinishedRun, windows []rex.Window) (why string, ended bool) {
+func whyEnded(r scheduler.UnfinishedRun, windows []rex.Window) (why string, ended bool) {
 	if r.Failed {
 		return r.Why, true
 	}
@@ -346,11 +346,11 @@ func candidatesOf(beads []projectBead) []projectBead {
 func (s *server) nextCandidate(candidates []projectBead) (next projectBead, later []projectBead, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.board.UnfinishedRuns()) >= s.maxRuns {
+	if len(s.board.Scheduler.Unfinished()) >= s.maxRuns {
 		return projectBead{}, nil, false
 	}
 	for i, c := range candidates {
-		if !s.board.Scheduled(c.bead.ID) && !s.isWorkedOn(c) {
+		if !s.board.Scheduler.Scheduled(c.bead.ID) && !s.isWorkedOn(c) {
 			return c, candidates[i+1:], true
 		}
 	}
@@ -405,7 +405,7 @@ func (s *server) unscheduled(beads []projectBead) []projectBead {
 	defer s.mu.Unlock()
 	var unscheduled []projectBead
 	for _, b := range beads {
-		if !s.board.Scheduled(b.bead.ID) {
+		if !s.board.Scheduler.Scheduled(b.bead.ID) {
 			unscheduled = append(unscheduled, b)
 		}
 	}
@@ -445,7 +445,7 @@ func (s *server) logRunsOfWindows(beads []projectBead, windows map[string]string
 			continue
 		}
 		started.Window = window
-		if _, err := s.recordStep(board.SchedulerSession, logline.ActionStarted, started); err != nil {
+		if _, err := s.recordStep(scheduler.Session, logline.ActionStarted, started); err != nil {
 			return err
 		}
 		// Before the run's line, so that it carries the session.
@@ -495,7 +495,7 @@ func (s *server) runStart(b projectBead) logline.Started {
 // recordTabAndRun logs the two lines of a run whose tab is open. The caller
 // holds s.mu, and is between rex.Limited and the call of its func.
 func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
-	if _, err := s.recordStep(board.SchedulerSession, logline.ActionStarted, started); err != nil {
+	if _, err := s.recordStep(scheduler.Session, logline.ActionStarted, started); err != nil {
 		return err
 	}
 	return s.recordRun(started, b)
@@ -505,7 +505,7 @@ func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
 // session that has reported in from it by now. The caller holds s.mu, and is
 // between rex.Limited and the call of its func.
 func (s *server) recordRun(started logline.Started, b projectBead) error {
-	_, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerStarted, logline.SchedulerStarted{
+	_, err := s.recordStep(scheduler.Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
 		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,
 		Session: s.board.Session.LinkedFrom(started.Token)})
 	return err

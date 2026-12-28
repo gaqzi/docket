@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"docket/internal/backlog"
+	"docket/internal/backlog/scheduler"
 	"docket/internal/board"
 	"docket/internal/change"
 	"docket/internal/clock"
@@ -669,7 +670,7 @@ func servePNG(image []byte) http.HandlerFunc {
 type schedulerReply struct {
 	On bool `json:"on"`
 	// Runs is never nil in a board reply.
-	Runs []board.Run `json:"runs"`
+	Runs []scheduler.Run `json:"runs"`
 }
 
 // boardReply is the body of GET /api/board.
@@ -783,7 +784,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.Thread.LastChange()
-	body.Scheduler.On = s.board.SchedulerOn()
+	body.Scheduler.On = s.board.Scheduler.On()
 	body.Scheduler.Runs = s.shownRuns()
 	body.Feed = s.board.Feed.Unread()
 	body.Reports = s.board.Report.Listed()
@@ -1017,7 +1018,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	}
 	// A run's unit can be done before the next look; its status is logged first,
 	// so that the card counts as posted since.
-	if s.sessionsDir != "" && s.board.UnderWay(req.Session) {
+	if s.sessionsDir != "" && s.board.Scheduler.UnderWay(req.Session) {
 		reports = s.rescanUnits()
 	}
 	asks, err := s.board.Thread.Number(req.Session, req.posted().Asks)

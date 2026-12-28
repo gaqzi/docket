@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"docket/internal/backlog/scheduler"
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
@@ -53,8 +54,8 @@ func (s *server) raiseIdleFlags(now time.Time) {
 
 // shownRuns is the runs as the board shows them, each with its raised flag while
 // what raised it still holds. The caller holds s.mu.
-func (s *server) shownRuns() []board.Run {
-	runs := s.board.Runs()
+func (s *server) shownRuns() []scheduler.Run {
+	runs := s.board.Scheduler.List()
 	if len(s.idleFlags) == 0 {
 		return runs
 	}
@@ -66,8 +67,8 @@ func (s *server) shownRuns() []board.Run {
 		if !flagged || !at.Equal(raised) {
 			continue
 		}
-		if i := slices.IndexFunc(runs, func(r board.Run) bool { return r.Epic == idle.Epic }); i >= 0 {
-			runs[i].Flag = &board.RunFlag{Kind: "idle after nudge", At: raised}
+		if i := slices.IndexFunc(runs, func(r scheduler.Run) bool { return r.Epic == idle.Epic }); i >= 0 {
+			runs[i].Flag = &scheduler.RunFlag{Kind: "idle after nudge", At: raised}
 		}
 	}
 	return runs
@@ -175,7 +176,7 @@ func (s *server) nudgeStillDue(now time.Time, r board.IdleRun) error {
 // written.
 func (s *server) recordPastedNudge(r board.IdleRun, block string) {
 	s.heldNudges[r.Token] = block
-	err := s.recordSessionStep(board.SchedulerSession, logline.ActionSchedulerPasted,
+	err := s.recordSessionStep(scheduler.Session, logline.ActionSchedulerPasted,
 		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: nudgeText})
 	if err != nil {
 		errout.Printf(s.stderr, "scheduler cannot log the text pasted into block %s for %s: %v\n",
@@ -187,7 +188,7 @@ func (s *server) recordPastedNudge(r board.IdleRun, block string) {
 // is not typed into again.
 func (s *server) recordNudge(r board.IdleRun) {
 	delete(s.heldNudges, r.Token)
-	err := s.recordSessionStep(board.SchedulerSession, logline.ActionSchedulerNudged,
+	err := s.recordSessionStep(scheduler.Session, logline.ActionSchedulerNudged,
 		logline.SchedulerNudged{Epic: r.Epic, Token: r.Token})
 	if err != nil {
 		s.unloggedNudges[r.Token] = true

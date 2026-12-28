@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"docket/internal/backlog/scheduler"
 	"docket/internal/change"
 	"docket/internal/feed"
 	"docket/internal/log"
@@ -96,6 +97,8 @@ type State struct {
 	Work *work.Units
 	// Notification is whom docket may tell, and the key that signs what they get.
 	Notification *notification.Devices
+	// Scheduler is the runs of the beads docket starts by itself.
+	Scheduler *scheduler.Runs
 
 	// told tells each line to the projections that asked for it; see subscribe.
 	told *projection.Set
@@ -103,7 +106,7 @@ type State struct {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	s := &State{projections: newProjections(), marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New(), Scheduler: scheduler.New()}
 	// All that a session and its landing may ask each other in a plan.
 	s.Session = session.New(s.tabs, thread.Names)
 	s.onBoard, s.started = s.Session.Knows, s.Session.Started
@@ -190,7 +193,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.runMarks[sess.ID] > seq {
+		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.Scheduler.MarkedAfter(sess.ID, seq) {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -203,7 +206,7 @@ func (s *State) withMarks(sess *session.Session, sv SessionView) SessionView {
 	sv.Waiting = s.Session.Waiting(sess.ID)
 	sv.ReplacedBy = s.Session.ReplacedBy(sess)
 	sv.IdleSince = s.Session.IdleSince(sess, s.Thread.HasOutstanding, s.hidesIdle)
-	sv.ScheduledFor = s.scheduler.scheduledFor(sess.Tab)
+	sv.ScheduledFor = s.Scheduler.ScheduledFor(sess.Tab)
 	return s.withAbout(sv)
 }
 

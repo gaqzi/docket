@@ -493,7 +493,7 @@ func unattendedEnding(bead string) string {
 func (s *server) successorEnding(token string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if bead := s.board.ScheduledFor(token); bead != "" {
+	if bead := s.board.Scheduler.ScheduledFor(token); bead != "" {
 		return unattendedEnding(bead)
 	}
 	return ""

@@ -41,7 +41,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		land := s.landingOf(id)
 		return land.goesOn(o.Landing(id)) || toClose(id) || land.restartFailed() && !removed
 	}
-	lines := s.Session.Leaving(o.Runs, s.scheduler.isUnderWay, waits, keeps)
+	lines := s.Session.Leaving(o.Runs, s.Scheduler.UnderWay, waits, keeps)
 	left := map[string]bool{}
 	for _, l := range lines {
 		left[l.Session] = true
@@ -50,7 +50,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		sess := s.Session.Find(id)
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
-	lines = append(lines, s.scheduler.longOver(o.Now, onPage)...)
+	lines = append(lines, s.Scheduler.LongOver(o.Now, onPage)...)
 	lines = append(lines, s.Work.Over(o.Found)...)
 	return append(lines, s.Session.NewFolders(o.Projects)...)
 }

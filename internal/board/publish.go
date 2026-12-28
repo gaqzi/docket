@@ -17,10 +17,11 @@ func (s *State) subscribe() []projection.Projection {
 	return []projection.Projection{
 		ofLogFile,
 		{Holds: &s.marks, Takes: map[string]projection.Plan{
-			log.ActionOpened: s.planOpened, logline.ActionSchedulerStarted: s.planRunMarked,
+			log.ActionOpened: s.planOpened,
 			// Nothing of either is held anywhere.
 			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,
 		}},
+		s.Scheduler.Marks(),
 		s.Report.Projection(),
 		s.Prompts.Projection(),
 		s.Session.Projection(sessionsFile),
@@ -36,15 +37,7 @@ func (s *State) subscribe() []projection.Projection {
 		s.Work.Projection(),
 		s.Notification.Projection(),
 		s.Change.Projection(),
-		// Its first format is 2, as projection.Set.Load does not use one of format 1 as it stands.
-		{Name: SchedulerFile, Format: 2, Holds: &s.scheduler, Takes: map[string]projection.Plan{
-			log.ActionOpened: projection.Nothing, logline.ActionStatus: s.scheduler.planStatus,
-			logline.ActionStarted: s.scheduler.planSuccessor, logline.ActionLinked: s.scheduler.planLinked,
-			logline.ActionSchedulerSwitched: s.scheduler.planSwitched, logline.ActionSchedulerStarted: s.scheduler.planStarted,
-			logline.ActionSchedulerEnded: s.scheduler.planEnded, logline.ActionSchedulerLeft: s.scheduler.planLeft,
-			logline.ActionSchedulerPasted: s.scheduler.planPasted, logline.ActionSchedulerNudged: s.scheduler.planNudged,
-			logline.ActionPosted: s.scheduler.planPosted,
-		}, Added: true, Whole: s.scheduler.whole},
+		s.Scheduler.Projection(),
 		s.Feed.Projection(),
 	}
 }

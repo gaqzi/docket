@@ -1,0 +1,150 @@
+// When a run is unfinished, and what is refused of the lines and the state file
+// of the scheduler.
+
+package scheduler_test
+
+import (
+	"encoding/json"
+	"maps"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/backlog/scheduler"
+	"docket/internal/log"
+	"docket/internal/log/projection"
+	"docket/internal/logline"
+)
+
+func line(seq int, session, action, data string) log.Line {
+	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+}
+
+// minute is the time n minutes after ten.
+func minute(n int) time.Time { return time.Date(2026, time.December, 25, 10, n, 0, 0, time.UTC) }
+
+// runStarted is the start of a run of the bead in /work/shop, under session.
+func runStarted(seq int, bead, token, session string) log.Line {
+	l := line(seq, "scheduler", logline.ActionSchedulerStarted,
+		`{"epic":"`+bead+`","title":"Phone app","project":"/work/shop","token":"`+token+`","window":"window:w1","session":"`+session+`"}`)
+	l.At = minute(seq)
+	return l
+}
+
+func switched(seq int, on string) log.Line {
+	return line(seq, "p1", logline.ActionSchedulerSwitched, `{"on":`+on+`}`)
+}
+
+func runEnded(seq int, bead, why string) log.Line {
+	l := line(seq, "scheduler", "scheduler.ended", `{"epic":"`+bead+`","why":"`+why+`"}`)
+	l.At = minute(seq)
+	return l
+}
+
+// newSet returns a scheduler and a Set that tells it its lines, and no other.
+func newSet() (*scheduler.Runs, *projection.Set) {
+	rs := scheduler.New()
+	asLogged := func(l log.Line) (log.Line, error) { return l, nil }
+	return rs, projection.New(asLogged, rs.Marks(), rs.Projection())
+}
+
+// apply returns what newSet does, once told the lines.
+func apply(t *testing.T, lines ...log.Line) (*scheduler.Runs, *projection.Set) {
+	t.Helper()
+	rs, set := newSet()
+	for _, l := range lines {
+		require.NoError(t, set.Apply(l), "expected line %d to apply", l.Seq)
+	}
+	return rs, set
+}
+
+// texts is the text of each state file of the set as it is.
+func texts(t *testing.T, set *projection.Set) map[string][]byte {
+	t.Helper()
+	got := map[string][]byte{}
+	for _, file := range set.Files() {
+		text, err := file.Text()
+		require.NoError(t, err, "expected %s to encode", file.Name)
+		got[file.Name] = text
+	}
+	return got
+}
+
+func TestState_HasUnfinishedRun_counts_no_ended_run(t *testing.T) {
+	t.Parallel()
+	started := runStarted(1, "dk-2", "dk-30", "s9")
+	tests := []struct {
+		name  string
+		lines []log.Line
+		want  bool
+	}{
+		{"its only run ended", []log.Line{started, runEnded(2, "dk-2", "tab gone")}, false},
+		{"one ended and another under way", []log.Line{started, runStarted(2, "dk-8", "dk-31", "s1"), runEnded(3, "dk-2", "tab gone")}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rs, _ := apply(t, tt.lines...)
+
+			got := rs.HasUnfinished()
+
+			require.Equal(t, tt.want, got, "expected HasUnfinished to report only runs still under way")
+		})
+	}
+}
+
+func TestState_Apply_refuses_a_paste_that_does_not_say_what_and_where(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, data string
+	}{
+		{"no epic", `{"block":"block:b1","text":"continue"}`},
+		{"no block", `{"epic":"dk-2","text":"continue"}`},
+		{"no text", `{"epic":"dk-2","block":"block:b1"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, set := apply(t, runStarted(1, "dk-2", "dk-30", "s9"))
+
+			err := set.Apply(line(2, "scheduler", logline.ActionSchedulerPasted, tt.data))
+
+			var refusal *log.RefusalError
+			require.ErrorAs(t, err, &refusal, "expected the line refused")
+			require.Equal(t, log.Invalid, refusal.Kind, "expected it refused as invalid")
+		})
+	}
+}
+
+func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *testing.T) {
+	t.Parallel()
+	_, written := apply(t, switched(1, "true"))
+	good := texts(t, written)
+	const whole = `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`
+	tests := []struct {
+		name, started, runs string
+	}{
+		{"tabs of null", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":null}`},
+		{"no tab, after a whole run", `["al-e","al-f"]`, whole + `,{"Epic":"al-f","Project":"/work/shop","Tabs":[]}`},
+		{"no epic", `["al-e",""]`, `{"Epic":"","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
+		{"no project", `["al-e"]`, `{"Epic":"al-e","Project":"","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
+		{"a tab of nothing", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{}]}`},
+		{"a tab of null", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[null]}`},
+		{"a tab with an empty token", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"","Window":"window:w1"}]}`},
+		{"a tab with an empty window", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":""}]}`},
+		{"a later tab that is not whole", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"},{"Token":"dk-2","Window":""}]}`},
+		{"an epic that was never started", `["al-f"]`, whole},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := maps.Clone(good)
+			files["scheduler"] = []byte(`{"format":2,"seq":1,"state":{"On":true,"Started":` + tt.started + `,"Runs":[` + tt.runs + `]}}`)
+			_, set := newSet()
+
+			usable, damaged, err := set.Load(files, 0, 1)
+
+			require.NoError(t, err, "expected the file to be built again, not refused")
+			require.Equal(t, []string{"scheduler.json holds a run that is not whole"}, damaged, "expected the file named, and nothing it holds")
+			require.False(t, usable, "expected no state")
+		})
+	}
+}

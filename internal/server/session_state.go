@@ -9,6 +9,7 @@ import (
 	"docket/internal/logline"
 	"docket/internal/notification"
 	"docket/internal/request"
+	"docket/internal/session"
 	"docket/internal/sessionfile"
 )
 
@@ -26,38 +27,32 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 		request.RefuseBody(w, err)
 		return
 	}
-	session := r.PathValue("session")
-	if v := firstStateViolation(session, state); v != "" {
+	id := r.PathValue("session")
+	if v := firstStateViolation(id, state); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	held, ok := s.board.Session.SessionState(session)
-	if ok && sameButProject(held, state) && !s.board.Session.StateOff(session) {
-		s.logFileName(session)
+	held, ok := s.board.Session.SessionState(id)
+	if ok && session.SameButProject(held, state) && !s.board.Session.StateOff(id) {
+		s.logFileName(id)
 		request.Answer(w, http.StatusOK, map[string]string{})
 		return
 	}
 	// Read before the line, which changes what the board holds.
-	begins := beginsWait(state, s.board.Session.IsWaiting(session), s.board.Session.StateOff(session))
-	line, err := s.record(session, logline.ActionSessionState, stateLine(held, state))
+	begins := session.BeginsWait(state, s.board.Session.IsWaiting(id), s.board.Session.StateOff(id))
+	line, err := s.record(id, logline.ActionSessionState, session.LoggedState(held, state))
 	if err != nil {
 		s.failures.Write(w, err)
 		return
 	}
-	s.logFileName(session)
+	s.logFileName(id)
 	s.writeChangeReply(w, line)
 	if begins {
 		// The sends outlive the request.
-		s.notifyWaiting(r.Context(), session, state.WaitingFor)
+		s.notifyWaiting(r.Context(), id, state.WaitingFor)
 	}
-}
-
-// beginsWait reports whether state starts a wait, given whether the session was
-// waiting and whether docket was turned off in it since.
-func beginsWait(state logline.SessionState, waiting, off bool) bool {
-	return state.Status == "waiting" && (!waiting || off)
 }
 
 // notifyWaiting tells the devices that the session waits for waitingFor. The
@@ -110,30 +105,4 @@ func firstStateViolation(session string, state logline.SessionState) string {
 		return v
 	}
 	return request.OneLineViolation("waitingFor", state.WaitingFor, 200)
-}
-
-// stateLine is the log data for a state that follows held, the zero value for a
-// session with no state yet. A message equal to the held one is only marked.
-// The format and the marks are docket's own, never the session's.
-func stateLine(held, state logline.SessionState) logline.SessionStateLine {
-	line := logline.SessionStateLine{SessionState: state}
-	if state.LastMessage != "" && state.LastMessage == held.LastMessage {
-		line.LastMessage = ""
-		line.SameMessage = true
-	}
-	if state.LastPrompt != "" {
-		line.Format = logline.FormatPrompt
-	}
-	if state.LastPrompt != "" && state.LastPrompt == held.LastPrompt {
-		line.LastPrompt = ""
-		line.SamePrompt = true
-	}
-	return line
-}
-
-// sameButProject reports whether the two states differ in nothing but their
-// project, which alone is not worth a line in the log.
-func sameButProject(a, b logline.SessionState) bool {
-	a.Project = b.Project
-	return a == b
 }

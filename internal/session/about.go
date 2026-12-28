@@ -63,3 +63,16 @@ func (s *Sessions) KnownSessions() []string {
 func (s *Sessions) NameChangedAfter(id string, seq int) bool {
 	return s.Names[id].Changed > seq
 }
+
+// TakesName reports whether name, which Claude Code's files give the session,
+// counts as its new name. No name counts while the session has a rename still to
+// run. A former name, one it was called until formerUntil, counts only if the
+// session was still called it after the last name it was given, or was given
+// none. formerUntil is zero for the name it is called now.
+func (s *Sessions) TakesName(id, name string, formerUntil time.Time) bool {
+	_, renaming := s.WaitingRename(id)
+	if renaming || name == "" || name == s.Name(id) {
+		return false
+	}
+	return formerUntil.IsZero() || formerUntil.After(s.NamedAt(id))
+}

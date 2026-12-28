@@ -191,3 +191,35 @@ func (s *Sessions) RenderedMessage(id string) []richtext.Block {
 	}
 	return s.messageDocs[id].doc
 }
+
+// BeginsWait reports whether state starts a wait, given whether the session was
+// waiting and whether docket was turned off in it since.
+func BeginsWait(state logline.SessionState, waiting, off bool) bool {
+	return state.Status == "waiting" && (!waiting || off)
+}
+
+// LoggedState is the log data for a state that follows held, the zero value for a
+// session with no state yet. A message equal to the held one is only marked.
+// The format and the marks are docket's own, never the session's.
+func LoggedState(held, state logline.SessionState) logline.SessionStateLine {
+	line := logline.SessionStateLine{SessionState: state}
+	if state.LastMessage != "" && state.LastMessage == held.LastMessage {
+		line.LastMessage = ""
+		line.SameMessage = true
+	}
+	if state.LastPrompt != "" {
+		line.Format = logline.FormatPrompt
+	}
+	if state.LastPrompt != "" && state.LastPrompt == held.LastPrompt {
+		line.LastPrompt = ""
+		line.SamePrompt = true
+	}
+	return line
+}
+
+// SameButProject reports whether the two states differ in nothing but their
+// project, which alone is not worth a line in the log.
+func SameButProject(a, b logline.SessionState) bool {
+	a.Project = b.Project
+	return a == b
+}

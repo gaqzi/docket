@@ -2,7 +2,7 @@ package server
 
 import (
 	"docket/internal/errout"
-	"docket/internal/server/internal/gone"
+	"docket/internal/session"
 	"docket/internal/sessionfile"
 )
 
@@ -14,7 +14,7 @@ import (
 // s.mu.
 func (s *server) endGoneSessions() []string {
 	held, told, unreadable := sessionfile.Held(s.sessionsDir)
-	ended, stillMissed := gone.Sessions(s.board.Flagged(), held, told, s.missed)
+	ended, stillMissed := session.Gone(s.board.Flagged(), held, told, s.missed)
 	for _, session := range ended {
 		if _, err := s.endSession(session); err != nil {
 			errout.Printf(s.stderr, "cannot log the end of session %s, whose process is gone: %v\n", session, err)

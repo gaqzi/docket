@@ -20,6 +20,13 @@ func (s *Sessions) WaitingRename(id string) (Rename, bool) {
 	return Rename{Change: name.Change, Name: name.Name}, true
 }
 
+// Settles reports whether the session, saying that it has run the rename of the
+// change id, has run the one it has still to run.
+func (s *Sessions) Settles(id, change string) bool {
+	waiting, ok := s.WaitingRename(id)
+	return ok && waiting.Change == change
+}
+
 // ChosenName returns the name the owner gave the session on the page, "" when it
 // has none or the session files have named it since.
 func (s *Sessions) ChosenName(id string) string {

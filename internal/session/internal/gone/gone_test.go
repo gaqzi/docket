@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"docket/internal/server/internal/gone"
+	"docket/internal/session/internal/gone"
 
 	"github.com/stretchr/testify/require"
 )

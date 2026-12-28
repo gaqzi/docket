@@ -73,7 +73,7 @@ func nameViolation(name string) string {
 // settleRename logs that the session has run the rename of the change id, when
 // that is the one it has still to run. The caller holds s.mu.
 func (s *server) settleRename(session, change string) error {
-	if waiting, ok := s.board.Session.WaitingRename(session); !ok || waiting.Change != change {
+	if !s.board.Session.Settles(session, change) {
 		return nil
 	}
 	if _, err := s.record(session, logline.ActionRenameSettled, logline.RenameSettled{Change: change}); err != nil {

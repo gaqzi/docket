@@ -11,19 +11,9 @@ import (
 	"docket/internal/board"
 	"docket/internal/clock"
 	"docket/internal/request"
+	"docket/internal/session"
 	"docket/internal/sessionfile"
 )
-
-// What the board says of a running session's use of docket.
-const (
-	docketOn      = "on"
-	docketOff     = "off"
-	docketUnknown = "unknown"
-)
-
-// unclaimedOff is how long after a session is first found running with no claim
-// it is taken to run without docket.
-const unclaimedOff = 30 * time.Second
 
 // docketUse is what is known of each session's use of docket. It is held in
 // memory only and is not safe for concurrent use.
@@ -84,16 +74,13 @@ func (d docketUse) lines(running []sessionfile.Running, clk Clock) []runningLine
 	return lines
 }
 
-// of is what the last claim for the session said, or with no claim heard, off
-// once the session has been found running for unclaimedOff.
-func (d docketUse) of(session string, clk Clock) string {
-	if said, ok := d.claimed[session]; ok {
-		return said
+// of is session.DocketUse of what is held of the session.
+func (d docketUse) of(id string, clk Clock) string {
+	var running time.Duration
+	if found, ok := d.found[id]; ok {
+		running = clk.Since(found)
 	}
-	if found, ok := d.found[session]; ok && clk.Since(found) >= unclaimedOff {
-		return docketOff
-	}
-	return docketUnknown
+	return session.DocketUse(d.claimed[id], running)
 }
 
 // claimWord is what a claim's body says.
@@ -119,7 +106,7 @@ func readClaimWord(w http.ResponseWriter, r *http.Request) (claimWord, error) {
 // parseClaimWord is what a claim's body says: docket unknown for no body or one
 // with no "on".
 func parseClaimWord(body []byte) (claimWord, error) {
-	said := claimWord{docket: docketUnknown}
+	said := claimWord{docket: session.DocketUnknown}
 	if len(body) == 0 {
 		return said, nil
 	}
@@ -132,9 +119,9 @@ func parseClaimWord(body []byte) (claimWord, error) {
 		if !ok {
 			return claimWord{}, errors.New(`"on" must be a boolean`)
 		}
-		said.docket = docketOff
+		said.docket = session.DocketOff
 		if on {
-			said.docket = docketOn
+			said.docket = session.DocketOn
 		}
 	}
 	if value, ok := req["renames"]; ok {

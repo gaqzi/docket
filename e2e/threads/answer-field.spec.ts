@@ -521,7 +521,16 @@ async function timedNewAsk(
       },
     });
     expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(200);
-    await expect(page.getByText(question, { exact: true }), `${question} should be shown within 3 seconds of its post`).toBeVisible({ timeout: 3000 });
+    // Not a locator expect: each unmet try of one snapshots the whole page on the
+    // slowed main thread, which uses up the 3 seconds.
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__watch.shown !== undefined), {
+        message: `${question} should be shown within 3 seconds of its post`,
+        timeout: 3000,
+        intervals: [100],
+      })
+      .toBe(true);
+    expect(await page.getByText(question, { exact: true }).isVisible(), `${question} should be shown`).toBe(true);
     // Long task entries arrive after the task they report.
     await page.waitForTimeout(1000);
   } finally {
@@ -531,7 +540,6 @@ async function timedNewAsk(
 
   const watch: Watch = await page.evaluate(() => (window as any).__watch);
   expect(watch.response, `the page should have received an /api/board reply carrying ${question}`).toBeDefined();
-  expect(watch.shown, `the frame drawing ${question} should be done`).toBeDefined();
   const stalls = watch.tasks
     .filter((t) => t.start + t.duration > watch.response! && t.start < watch.shown!)
     .map((t) => Math.round(t.duration));

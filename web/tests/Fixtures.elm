@@ -1,8 +1,8 @@
 module Fixtures exposing (board, card, cardWithDetail, closable, emptyBacklog, emptyBoard, emptyDetail, emptyItem, emptyProject, emptyRunning, emptySession, emptyUnit, running, session, unitIn)
 
-import Backlog
-import RichText
-import Snapshot exposing (Status(..))
+import Kit.RichText as RichText
+import State.Snapshot as Snapshot exposing (Status(..))
+import State.Snapshot.Backlog as Backlog
 
 
 card : Snapshot.Card

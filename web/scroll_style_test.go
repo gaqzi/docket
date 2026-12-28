@@ -11,7 +11,7 @@ import (
 	"docket/web"
 )
 
-// The page scrolls by numbers that web/src/Scroll.elm repeats from the style.
+// The page scrolls by numbers that web/src/Kit/Scroll.elm repeats from the style.
 // Each number must be found exactly once, so that one which moved, was set
 // again or changed its form fails the test.
 const (
@@ -35,9 +35,9 @@ func TestSyncRoom_MatchesTheStylesSyncRoomWithoutTheReloadBar(t *testing.T) {
 	value := onlyMatch(t, style(), syncRoomProperty, "--sync-room declaration in web.Style")
 	styled := onlyMatch(t, value, syncRoomValue, "px number beside the reload bar's height in --sync-room")
 
-	scrolled := onlyMatch(t, scrollElm(t), syncRoomConstant, "syncRoom number in web/src/Scroll.elm")
+	scrolled := onlyMatch(t, scrollElm(t), syncRoomConstant, "syncRoom number in web/src/Kit/Scroll.elm")
 
-	require.Equal(t, styled, scrolled, "expected syncRoom in web/src/Scroll.elm (actual) to equal the px number of --sync-room in web/style/ (expected)")
+	require.Equal(t, styled, scrolled, "expected syncRoom in web/src/Kit/Scroll.elm (actual) to equal the px number of --sync-room in web/style/ (expected)")
 }
 
 func TestPanelBorder_MatchesTheFilePanelsTopBorder(t *testing.T) {
@@ -46,9 +46,9 @@ func TestPanelBorder_MatchesTheFilePanelsTopBorder(t *testing.T) {
 	styled := onlyMatch(t, value, topBorderValue, "leading px width in .file-panel's top border declaration")
 	onlyMatch(t, filePanelDeclarations(style()), topBorderProperty, "top border declaration in all the rules whose selector ends in .file-panel")
 
-	scrolled := onlyMatch(t, scrollElm(t), panelBorderConstant, "panelBorder number in web/src/Scroll.elm")
+	scrolled := onlyMatch(t, scrollElm(t), panelBorderConstant, "panelBorder number in web/src/Kit/Scroll.elm")
 
-	require.Equal(t, styled, scrolled, "expected panelBorder in web/src/Scroll.elm (actual) to equal the width of .file-panel's top border in web/style/ (expected)")
+	require.Equal(t, styled, scrolled, "expected panelBorder in web/src/Kit/Scroll.elm (actual) to equal the width of .file-panel's top border in web/style/ (expected)")
 }
 
 // style is the served stylesheet without its comments.
@@ -73,8 +73,8 @@ func filePanelDeclarations(css string) string {
 
 func scrollElm(t *testing.T) string {
 	t.Helper()
-	source, err := os.ReadFile("src/Scroll.elm")
-	require.NoError(t, err, "expected to read web/src/Scroll.elm")
+	source, err := os.ReadFile("src/Kit/Scroll.elm")
+	require.NoError(t, err, "expected to read web/src/Kit/Scroll.elm")
 	return string(source)
 }
 

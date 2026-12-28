@@ -6,20 +6,20 @@ it is passed. Beside them stand the helpers that several of the drawing tests
 use.
 -}
 
-import CardView exposing (Answer(..), Place(..))
-import Controls
 import Fixtures
 import Html
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Reporter
-import RichView
-import StackView exposing (Activity(..))
+import Kit.Controls as Controls
+import Kit.RichView as RichView
+import Reports.Reporter as Reporter
+import State.Changes.UnsentReports as UnsentReports
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText)
 import TestQuery exposing (dataPiece)
-import UnsentReports
+import Threads.CardView as CardView exposing (Answer(..), Place(..))
+import Threads.StackView as StackView exposing (Activity(..))
 
 
 cardConfig : msg -> CardView.CardConfig msg

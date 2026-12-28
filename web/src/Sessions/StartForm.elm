@@ -1,0 +1,434 @@
+module Sessions.StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startButton, update, viewStart, withForm)
+
+{-| The form that starts a session: its messages, how they are handled, how it
+is saved and how it and the button that opens it are drawn. The rules of a
+start are Start.elm's, which other parts use without the form.
+-}
+
+import Browser.Dom as Dom
+import Connection.Effect exposing (Effect(..))
+import Connection.Requests as Requests
+import Html exposing (Html, button, div, fieldset, input, label, legend, span, text, textarea)
+import Html.Attributes exposing (attribute, checked, class, disabled, id, name, placeholder, tabindex, type_, value)
+import Html.Events exposing (onClick, onInput)
+import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
+import Kit.Controls exposing (unsentLabel)
+import Kit.Ports as Ports
+import Kit.ReportStep as ReportStep
+import State.Changes.Change as Change
+import State.Changes.Start as Start
+import Task
+
+
+type alias State =
+    { form : Start.State }
+
+
+{-| The start form's state with this form.
+-}
+withForm : Start.State -> State -> State
+withForm form state =
+    { state | form = form }
+
+
+{-| What the form reads of the page.
+-}
+type alias Context =
+    { page : String }
+
+
+type Msg
+    = StartOpened
+    | StartClosed
+    | ProjectsLoaded (Result String (List String))
+    | StartProjectPicked String
+    | StartModePicked String
+    | StartPromptTyped String
+    | StartSubmitted
+
+
+{-| The form as the page's storage holds it.
+-}
+init : String -> State
+init stored =
+    { form = Start.fromStorage stored }
+
+
+{-| The form of a restored page, given the live page's.
+-}
+restored : State -> State -> State
+restored live saved =
+    { saved | form = Start.restored live.form saved.form }
+
+
+update : Context -> Msg -> State -> ( State, List (Effect Msg) )
+update context msg state =
+    let
+        with : Start.State -> State
+        with form =
+            { state | form = form }
+    in
+    case msg of
+        StartOpened ->
+            let
+                opened : Start.State
+                opened =
+                    Start.open state.form
+            in
+            ( with opened, [ askProjects context.page, focusStartForm opened ] )
+
+        StartClosed ->
+            ( with (Start.close state.form), [] )
+
+        ProjectsLoaded projects ->
+            ( with (Start.listed projects state.form), focusFirstListed state.form )
+
+        StartProjectPicked project ->
+            ( with (Start.pickProject project state.form), [] )
+
+        StartModePicked mode ->
+            ( with (Start.pickMode mode state.form), [] )
+
+        StartPromptTyped prompt ->
+            ( with (Start.typePrompt prompt state.form), [] )
+
+        StartSubmitted ->
+            let
+                ( submitted, pending ) =
+                    Start.submit context.page state.form
+            in
+            ( with submitted
+            , pending |> Maybe.map (SendStart >> List.singleton) |> Maybe.withDefault []
+            )
+
+
+reportStep : Msg -> ReportStep.Step
+reportStep msg =
+    case msg of
+        StartOpened ->
+            ReportStep.Listed "StartOpened"
+
+        StartClosed ->
+            ReportStep.Listed "StartClosed"
+
+        ProjectsLoaded _ ->
+            ReportStep.Listed "ProjectsLoaded"
+
+        StartProjectPicked _ ->
+            ReportStep.Listed "StartProjectPicked"
+
+        StartModePicked _ ->
+            ReportStep.Listed "StartModePicked"
+
+        StartPromptTyped _ ->
+            ReportStep.Typing "StartPromptTyped"
+
+        StartSubmitted ->
+            ReportStep.Listed "StartSubmitted"
+
+
+{-| The start form and its start; nothing when it holds nothing.
+-}
+encode : State -> List ( String, Encode.Value )
+encode state =
+    Start.encode state.form
+        |> Maybe.map (\value -> [ ( "start", value ) ])
+        |> Maybe.withDefault []
+
+
+{-| Reads back what encode wrote; a page saved without a start has an empty
+form.
+-}
+decoder : Decoder State
+decoder =
+    Decode.map State (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
+
+
+{-| Whether the reply to a start leaves the form open without its projects: a
+refusal opens it, and a held start given back leaves it shown with none waiting.
+-}
+needsProjects : Change.Reply -> Start.State -> Bool
+needsProjects reply start =
+    let
+        opened : Bool
+        opened =
+            case reply of
+                Change.Refused _ ->
+                    True
+
+                _ ->
+                    start.shown && start.wait == Nothing
+    in
+    opened && Start.unlisted start
+
+
+{-| The request that sends this start. attempt is the page's: what sends a
+request under an id, by which its reply is told.
+-}
+startAsk : (String -> Requests.Request -> Effect msg) -> String -> Start.Pending -> Effect msg
+startAsk attempt page start =
+    attempt start.id (Requests.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start })
+
+
+askProjects : String -> Effect Msg
+askProjects page =
+    Ask (Requests.projectsRequest page) (Requests.projectsResult >> ProjectsLoaded)
+
+
+{-| Succeeds only when the key event's target is not the start form itself,
+which holds the focus while its start waits.
+-}
+outsideStartForm : Decoder ()
+outsideStartForm =
+    Decode.oneOf [ Decode.at [ "target", "id" ] Decode.string, Decode.succeed "" ]
+        |> Decode.andThen
+            (\target ->
+                if target == "start-box" then
+                    Decode.fail "the start form has the focus"
+
+                else
+                    Decode.succeed ()
+            )
+
+
+{-| Focuses the opened start form: its first field, or the form itself while
+its start waits and no field can be changed.
+-}
+focusStartForm : Start.State -> Effect msg
+focusStartForm start =
+    Do
+        (Task.attempt (\_ -> ())
+            (Dom.focus
+                (if start.wait == Nothing then
+                    "start-first-field"
+
+                 else
+                    "start-box"
+                )
+            )
+        )
+
+
+{-| Focuses the first field when the projects arrive for a form that was opened
+without any to choose from. A form that holds a refusal may have opened by
+itself, so its focus is left alone.
+-}
+focusFirstListed : Start.State -> List (Effect msg)
+focusFirstListed before =
+    if before.shown && before.wait == Nothing && before.refused == Nothing && before.beads == Nothing && Start.unlisted before then
+        [ Do (Ports.focusUnmoved "start-first-field") ]
+
+    else
+        []
+
+
+{-| The button that opens the start form, marked while a start waits out of
+sight.
+-}
+startButton : { unsent : Bool, onOpen : msg } -> Html msg
+startButton config =
+    button
+        [ id "start-button"
+        , class "start-button"
+        , attribute "data-piece" "start-button"
+        , attribute "data-state" "default"
+        , onClick config.onOpen
+        ]
+        (text "Start a session"
+            :: (if config.unsent then
+                    [ span [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ] ]
+
+                else
+                    []
+               )
+        )
+
+
+{-| The start form; an empty node while it is hidden.
+-}
+viewStart : (Msg -> msg) -> State -> Html msg
+viewStart toMsg state =
+    let
+        start : Start.State
+        start =
+            state.form
+    in
+    if start.shown then
+        startBox
+            { projects = start.projects
+            , project = start.project
+            , mode = start.mode
+            , prompt = start.prompt
+            , beads = start.beads
+            , waiting = start.wait /= Nothing
+            , refused =
+                if start.blank then
+                    Just "a first prompt is needed"
+
+                else
+                    start.refused
+            , held = List.map (\refusal -> { project = refusal.start.project, why = refusal.why }) start.held
+            , onProject = StartProjectPicked >> toMsg
+            , onMode = StartModePicked >> toMsg
+            , onPrompt = StartPromptTyped >> toMsg
+            , onSubmit = toMsg StartSubmitted
+            , onClose = toMsg StartClosed
+            }
+
+    else
+        text ""
+
+
+{-| The form that starts a session: a project, a mode and a first prompt. While
+its start waits for docket nothing on it can be changed or sent.
+
+A form on beads names their project instead of offering a choice, and with no
+bead left cannot be sent. Each held refused start has a line.
+
+-}
+startBox :
+    { projects : Result String (List String)
+    , project : String
+    , mode : String
+    , prompt : String
+    , beads : Maybe (List String)
+    , waiting : Bool
+    , refused : Maybe String
+    , held : List { project : String, why : String }
+    , onProject : String -> msg
+    , onMode : String -> msg
+    , onPrompt : String -> msg
+    , onSubmit : msg
+    , onClose : msg
+    }
+    -> Html msg
+startBox config =
+    let
+        choice : List (Html.Attribute msg) -> String -> String -> (String -> msg) -> String -> Html msg
+        choice extra group chosen onPick option =
+            label []
+                [ input
+                    ([ type_ "radio"
+                     , name group
+                     , value option
+                     , checked (option == chosen)
+                     , disabled config.waiting
+                     , onClick (onPick option)
+                     ]
+                        ++ extra
+                    )
+                    []
+                , text option
+                ]
+
+        firstField : Bool -> List (Html.Attribute msg)
+        firstField isFirst =
+            if isFirst then
+                [ id "start-first-field" ]
+
+            else
+                []
+    in
+    div
+        [ id "start-box"
+        , class "start-box"
+        , attribute "data-piece" "start-box"
+        , attribute "data-state" "default"
+
+        -- A waiting form has no field to focus and takes the focus itself.
+        , tabindex -1
+        ]
+        ([ fieldset []
+            (legend [] [ text "Project" ]
+                :: (if config.beads == Nothing then
+                        projectChoices (choice (firstField True)) (choice []) config
+
+                    else
+                        [ div [ attribute "data-part" "project" ] [ text config.project ] ]
+                   )
+            )
+         , fieldset []
+            (legend [] [ text "Mode" ]
+                :: List.indexedMap
+                    (\index -> choice (firstField (index == 0 && config.beads /= Nothing)) "start-mode" config.mode config.onMode)
+                    [ "auto", "bypassPermissions" ]
+            )
+         , textarea
+            [ id "start-prompt"
+            , attribute "aria-label" "First prompt"
+            , placeholder "First prompt"
+            , value config.prompt
+            , disabled config.waiting
+            , onInput config.onPrompt
+            ]
+            []
+         , button [ id "start-submit", attribute "data-part" "submit", disabled (config.waiting || config.beads == Just []), onClick config.onSubmit ] [ text "Start" ]
+         , button [ id "start-close", attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
+         , if config.waiting then
+            div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ]
+
+           else
+            text ""
+         , case config.refused of
+            Just why ->
+                div [ attribute "data-part" "refused", class "refused" ] [ text why ]
+
+            Nothing ->
+                text ""
+         ]
+            ++ List.map
+                (\held -> div [ attribute "data-part" "held", class "refused" ] [ text ("A start in " ++ held.project ++ " was refused: " ++ held.why) ])
+                config.held
+        )
+
+
+{-| The start form's project choices, the first drawn by first, and why there are
+none to choose from.
+-}
+projectChoices :
+    (String -> String -> (String -> msg) -> String -> Html msg)
+    -> (String -> String -> (String -> msg) -> String -> Html msg)
+    ->
+        { a
+            | projects : Result String (List String)
+            , project : String
+            , waiting : Bool
+            , onProject : String -> msg
+        }
+    -> List (Html msg)
+projectChoices first rest config =
+    let
+        listed : List String
+        listed =
+            Result.withDefault [] config.projects
+
+        -- A waiting start shows its project even when the list does not.
+        offered : List String
+        offered =
+            if config.waiting && not (List.member config.project listed) then
+                listed ++ [ config.project ]
+
+            else
+                listed
+    in
+    List.indexedMap
+        (\index ->
+            (if index == 0 then
+                first
+
+             else
+                rest
+            )
+                "start-project"
+                config.project
+                config.onProject
+        )
+        offered
+        ++ (case config.projects of
+                Ok _ ->
+                    []
+
+                Err why ->
+                    [ div [ class "refused" ] [ text why ] ]
+           )

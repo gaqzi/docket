@@ -1,50 +1,50 @@
 module Main exposing (backlogInterval, beadClicksHeard, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, effectsOf, init, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update)
 
-import BacklogSection
-import BeadTitles
+import Backlog.BacklogSection as BacklogSection
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Browser.Navigation
-import CarryOut
-import Change
-import Connection
-import ConnectionRecord
-import Effect exposing (Effect(..))
-import FeedSection
-import Flags exposing (Flags)
-import HeldShift
+import Connection.Connection as Connection
+import Connection.ConnectionRecord as ConnectionRecord
+import Connection.Effect as Effect exposing (Effect(..))
+import Connection.Requests as Requests
+import Connection.SnapshotReads as SnapshotReads
+import Feed.FeedSection as FeedSection
 import Json.Decode as Decode
 import Json.Encode as Encode
-import KeyList
-import LastMessages
-import LostThread
-import Modals
-import NewSnapshot exposing (boardReadsStep)
-import OpenSection exposing (openTab, openWorkAt)
-import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
-import PageKeys
-import PageView
-import Ports
-import Press
-import Removing
-import Rename
-import ReportStep
-import Reporter
-import Requests
-import SendingChanges
-import SnapshotReads
-import Start
-import StartForm
+import Kit.Flags exposing (Flags)
+import Kit.HeldShift as HeldShift
+import Kit.Ports as Ports
+import Kit.ReportStep as ReportStep
+import Page.BeadTitles as BeadTitles
+import Page.CarryOut as CarryOut
+import Page.KeyList as KeyList
+import Page.Modals as Modals
+import Page.NewSnapshot exposing (boardReadsStep)
+import Page.OpenSection exposing (openTab, openWorkAt)
+import Page.Page as Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
+import Page.PageKeys as PageKeys
+import Page.PageView as PageView
+import Page.SendingChanges as SendingChanges
+import Page.Tidy as Tidy
+import Page.TopBar as TopBar
+import Reports.Reporter as Reporter
+import Sessions.LastMessages as LastMessages
+import Sessions.Removing as Removing
+import Sessions.Rename as Rename
+import Sessions.StartForm as StartForm
+import State.Changes.Change as Change
+import State.Changes.Start as Start
+import State.Changes.UnsentChanges as UnsentChanges
+import State.Changes.UnsentPriorities as UnsentPriorities
+import State.Changes.UnsentReports as UnsentReports
 import Task
-import Threads
-import Tidy
+import Threads.LostThread as LostThread
+import Threads.Press as Press
+import Threads.Threads as Threads
 import Time
-import TopBar
-import UnsentChanges
-import UnsentPriorities
-import UnsentReports
-import WorkSection
+import Work.WorkSection as WorkSection
 
 
 main : Program Flags Model Msg

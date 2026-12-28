@@ -4,32 +4,32 @@ module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, 
 docket's replies, storage and requests.
 -}
 
-import CardView
-import Change
-import Effect
+import Connection.Effect as Effect
+import Connection.Requests as Requests
+import Connection.SnapshotReads as SnapshotReads
 import Expect
-import Flags
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Kit.Flags as Flags
+import Kit.ReportStep as ReportStep
+import Kit.Scroll as Scroll
 import Main
-import Page
-import PageView
-import Press
-import Refusals
-import RemovedSessions
-import ReportStep
-import Reporter
-import Requests
-import Scroll
-import SessionMessages
-import ShownThreads
-import Snapshot
-import SnapshotReads
+import Page.Page as Page
+import Page.PageView as PageView
+import Reports.Reporter as Reporter
+import State.Changes.Change as Change
+import State.Changes.Refusals as Refusals
+import State.Changes.RemovedSessions as RemovedSessions
+import State.Changes.SessionMessages as SessionMessages
+import State.Changes.UnsentChanges as UnsentChanges
+import State.Snapshot as Snapshot
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (id)
-import UnsentChanges
+import Threads.CardView as CardView
+import Threads.Press as Press
+import Threads.ShownThreads as ShownThreads
 
 
 {-| What the shell says of the connection record at a page's start: nothing

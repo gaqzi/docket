@@ -1,0 +1,710 @@
+module Page.Guide exposing (view)
+
+import Backlog.BacklogSection as BacklogSection
+import Connection.Connection as Connection
+import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
+import Html.Attributes exposing (attribute, class, style)
+import Json.Decode as Decode
+import Kit.Controls as Controls
+import Kit.RichText as RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import Kit.RichView as RichView
+import Page.BeadTitles as BeadTitles
+import Page.KeyList as KeyList
+import Page.Modals as Modals
+import Page.TopBar as TopBar
+import Reports.Reporter as Reporter
+import Sessions.LastMessages as LastMessages
+import Sessions.Removing as Removing
+import Sessions.StartForm as StartForm
+import State.Snapshot as Snapshot
+import State.Snapshot.Bead exposing (Bead)
+import State.Snapshot.FileContent as FileContent
+import Threads.CardView as CardView exposing (Answer(..), Place(..))
+import Threads.LostThread as LostThread
+import Threads.StackView as StackView exposing (Activity(..))
+import Time
+import Work.WorkSection as WorkSection
+
+
+{-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
+-}
+view : msg -> Html msg
+view noop =
+    div [ class "guide" ]
+        [ h1 [] [ text "Style guide" ]
+        , h3 [] [ text "Card" ]
+        , div [ class "samples" ] (List.map (viewSample noop) samples)
+        , h3 [] [ text "Stack" ]
+        , div [ class "samples" ]
+            [ captioned "inactive" (sampleStack noop Inactive Nothing)
+            , captioned "active" (sampleStack noop Active Nothing)
+            , captioned "waiting" (sampleStack noop Inactive (Just sampleWaiting))
+            , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
+            ]
+        , h3 [] [ text "Send" ]
+        , div [ class "samples" ]
+            [ captioned "with answers" (StackView.send { answered = 1, sending = Nothing, refused = Nothing, onSend = noop })
+            , captioned "nothing answered" (StackView.send { answered = 0, sending = Nothing, refused = Nothing, onSend = noop })
+            ]
+        , h3 [] [ text "Board" ]
+        , div [ class "samples-wide" ]
+            [ captioned "default"
+                (StackView.board
+                    { project = "docket"
+                    , stacks = [ ( "a", sampleStack noop Inactive Nothing ), ( "b", sampleStack noop Active Nothing ) ]
+                    }
+                )
+            ]
+        , h3 [] [ text "Lanes" ]
+        , div [ class "samples-wide" ]
+            [ captioned "two projects"
+                (StackView.lanes
+                    [ ( "docket", StackView.board { project = "docket", stacks = [ ( "a", sampleStack noop Active Nothing ) ] } )
+                    , ( "shop", StackView.board { project = "shop", stacks = [ ( "a", sampleStack noop Inactive Nothing ) ] } )
+                    ]
+                )
+            ]
+        , h3 [] [ text "Masthead" ]
+        , div [ class "samples" ]
+            [ captioned "masthead" (TopBar.masthead (Just { stacks = 2, open = 2, answered = 2, parked = 1 })) ]
+        , h3 [] [ text "Bar" ]
+        , div [ class "samples samples-wide" ]
+            [ captioned "bar"
+                (flowing
+                    (TopBar.bar
+                        { tabs = TopBar.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, onOpen = \_ -> noop }
+                        , hint = KeyList.keysHint
+                        , start = StartForm.startButton { unsent = False, onOpen = noop }
+                        , report = Reporter.reportButton { onOpen = noop }
+                        , reports = Reporter.reportsButton { unhandled = 2, onPress = noop }
+                        }
+                    )
+                )
+            ]
+        , h3 [] [ text "Reporter" ]
+        , div [ class "samples" ]
+            [ captioned "Report button" (flowing (Reporter.reportButton { onOpen = noop }))
+            , captioned "keys hint" (flowing KeyList.keysHint)
+            , captioned "empty" (flowing (sampleReportBox noop "" (text "")))
+            , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
+            , captioned "not filed" (flowing (sampleReportBox noop "" (sampleUnsent noop)))
+            , captioned "Filed r1" (flowing (TopBar.notice "Filed r1"))
+            , captioned "newer version" (flowing (TopBar.reloadBar { onReload = noop }))
+            ]
+        , h3 [] [ text "Keycap" ]
+        , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
+        , h3 [] [ text "Key list" ]
+        , div [ class "samples" ] [ captioned "key list" (flowing (KeyList.keyList { onClose = noop })) ]
+        , h3 [] [ text "Bead panel" ]
+        , div [ class "samples" ]
+            [ captioned "bead shown" (flowing (Modals.beadPanel { id = "sh-12", content = Modals.BeadShown sampleBead, onClose = noop }))
+            , captioned "bead error" (flowing (Modals.beadPanel { id = "sh-99", content = Modals.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
+            , captioned "bead title" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleShown sampleBead.title }))
+            , captioned "bead title error" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleFailed "sh-99 was not found in /work/shop" }))
+            , captioned "file shown" (flowing (Modals.filePanel { path = "notes.txt", content = FileContent.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
+            , captioned "file error" (flowing (Modals.filePanel { path = "web/gone.go", content = FileContent.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
+            , captioned "scheduler off" (flowing (BacklogSection.schedulerSwitch { on = False, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "scheduler on" (flowing (BacklogSection.schedulerSwitch { on = True, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "file image" (flowing (Modals.filePanel { path = "img/cart.png", content = FileContent.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
+            , captioned "file coloured" (flowing (Modals.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
+            , captioned "withdrawn while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
+            , captioned "sent while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "", sent = True, onClose = noop }))
+            ]
+        , h3 [] [ text "Started stack" ]
+        , div [ class "samples" ]
+            [ captioned "started, short prompt" (sampleStartedStack noop "Fix the fonts" False)
+            , captioned "started, folded prompt" (sampleStartedStack noop "Fix the fonts\n\nStart with the headings" False)
+            , captioned "started, open prompt" (sampleStartedStack noop "Fix the fonts\n\nStart with the headings" True)
+            ]
+        , h3 [] [ text "Work" ]
+        , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
+        , h3 [] [ text "Rendered text" ]
+        , div [ class "samples" ] [ captioned "markdown" (flowing (RichView.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop, linkFiles = True } renderedSample)) ]
+        , h3 [] [ text "Colours" ]
+        , div [ class "palette" ] (List.map viewSwatch palette)
+        , h3 [] [ text "Connection line" ]
+        , div [ class "samples" ]
+            [ captioned "no connection"
+                (flowing (TopBar.syncLine { message = "No connection since 15:34: the board may be out of date.", onReload = Just noop }))
+            ]
+        ]
+
+
+type alias Sample =
+    { name : String
+    , answer : Answer
+    , place : Place
+    , detailsOpen : Bool
+    , kind : String
+    }
+
+
+samples : List Sample
+samples =
+    [ Sample "open" Open NoPlace False "security"
+    , Sample "answered, picked" (Picked "9090") NoPlace False ""
+    , Sample "answered, typed" (Typed "7070") NoPlace False ""
+    , Sample "parked" Parked NoPlace False ""
+    , Sample "details closed" Open NoPlace False ""
+    , Sample "details open" Open NoPlace True ""
+    , Sample "focused" Open Focused False ""
+    , Sample "typing" Open (Typing "Retry twice, then flag") False ""
+    , Sample "start here" Open StartHere False ""
+    ]
+
+
+sampleCard : Snapshot.Card
+sampleCard =
+    { id = "sample"
+    , source = "story-1"
+    , briefing = ""
+    , briefingDoc = []
+    , question = "Which port?"
+    , options = [ "8080", "9090" ]
+    , recommendation = "Use 8080"
+    , why = "It is free on every machine."
+    , whyDoc = RichText.fromText "It is free on every machine."
+    , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
+    , status = Snapshot.Open
+    , answer = ""
+    , kind = ""
+    , follows = Nothing
+    }
+
+
+sampleBead : Bead
+sampleBead =
+    { id = "sh-12"
+    , title = "Ship the cart"
+    , status = "open"
+    , description = Just "Carts are kept a day.\nA reload keeps the cart."
+    , design = Nothing
+    , acceptanceCriteria = Nothing
+    , notes = Nothing
+    , labels = [ "area:cart", "ready:dispatch", "triage" ]
+    }
+
+
+sampleWaiting : Snapshot.Waiting
+sampleWaiting =
+    { waitingFor = "permission prompt"
+    , message = "I'll run the **migration** now."
+    , messageDoc = [ Paragraph [ Text "I'll run the ", Strong [ Text "migration" ], Text " now." ] ]
+    }
+
+
+sampleLongWaiting : Snapshot.Waiting
+sampleLongWaiting =
+    { waitingFor = "permission prompt"
+    , message = "I'll run the **migration** now.\n\nThen the tests."
+    , messageDoc = sampleWaiting.messageDoc ++ [ Paragraph [ Text "Then the tests." ] ]
+    }
+
+
+sampleStack : msg -> Activity -> Maybe Snapshot.Waiting -> Html msg
+sampleStack noop activity waiting =
+    StackView.stack (sampleStackConfig noop activity waiting)
+
+
+sampleStartedStack : msg -> String -> Bool -> Html msg
+sampleStartedStack noop prompt open =
+    StackView.startedStack { text = prompt, open = open, onToggle = \_ -> noop }
+        Nothing
+        False
+        Nothing
+        { name = "session-a", onRename = Nothing, box = Nothing, unsent = False, refused = Nothing }
+        Nothing
+        { asking = False, onRemove = noop, onYes = noop, onNo = noop }
+        (sampleStackConfig noop Inactive Nothing)
+
+
+sampleStackConfig : msg -> Activity -> Maybe Snapshot.Waiting -> StackView.StackConfig msg
+sampleStackConfig noop activity waiting =
+    { session = "session-a"
+    , activity = activity
+    , sources =
+        [ ( "story-1"
+          , Just
+                { name = "story-1"
+                , title = Nothing
+                , briefing = RichText.fromText "Waiting on the port choice"
+                , open = False
+                , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
+                }
+          )
+        ]
+    , answered = 1
+    , total = 3
+    , sending = Nothing
+    , refused = Nothing
+    , onSend = noop
+    , links = sampleLinks noop
+    , onToggleBriefing = \_ _ -> noop
+    , waiting = waiting
+    , waitingOpen = False
+    , onToggleWaiting = \_ -> noop
+    }
+
+
+sampleLinks : msg -> RichView.Links msg
+sampleLinks noop =
+    { prefixes = []
+    , onBead = \_ -> noop
+    , onBeadHover = \_ _ -> noop
+    , onBeadLeave = noop
+    , project = "/work/shop"
+    , onFile = \_ _ -> noop
+    , linkFiles = True
+    }
+
+
+viewStackCard : msg -> Int -> Answer -> Html msg
+viewStackCard noop index answer =
+    viewSampleCard noop (index + 1) answer NoPlace False ""
+
+
+sampleUnit : String -> String -> String -> Bool -> Snapshot.Unit
+sampleUnit standing waitingOn until stopped =
+    { unit = "dk-12"
+    , project = "/work/shop"
+    , title = "Show the cart total"
+    , standing = standing
+    , step = "writing the view"
+    , waitingOn = waitingOn
+    , until = until
+    , why = "so the owner sees what they pay"
+    , stopped = stopped
+    , branch =
+        if standing == "done" then
+            "dk-12-cart-total"
+
+        else
+            ""
+    , land =
+        if standing == "done" then
+            "Land dk-12 on main?"
+
+        else
+            ""
+    , leftovers =
+        if standing == "landed" then
+            [ "worktree kept" ]
+
+        else
+            []
+    , session = "s-1a2b3c4d5e"
+    , sessionName = "Shop dispatch"
+    , progress = Nothing
+    }
+
+
+flowing : Html msg -> Html msg
+flowing piece =
+    div [ class "guide-flow" ] [ piece ]
+
+
+sampleReportBox : msg -> String -> Html msg -> Html msg
+sampleReportBox noop text_ unsent =
+    Reporter.reportBox
+        { text = text_
+        , files = []
+        , unsent = unsent
+        , onType = \_ -> noop
+        , onFiles = \_ -> noop
+        , onDragOver = noop
+        , onSubmit = noop
+        , onCancel = noop
+        , shift = Nothing
+        }
+
+
+sampleUnsent : msg -> Html msg
+sampleUnsent noop =
+    Reporter.unsentReports
+        [ { name = "The Send button is hidden", state = "Waiting for a connection", actions = Nothing }
+        , { name = "screen.png", state = "Not filed: attachments over 32 MiB", actions = Just { boxHolds = False, onPutBack = noop, onDiscard = noop } }
+        ]
+
+
+captioned : String -> Html msg -> Html msg
+captioned name piece =
+    figure [ attribute "data-sample" name ] [ piece, figcaption [] [ text name ] ]
+
+
+viewSample : msg -> Sample -> Html msg
+viewSample noop sample =
+    captioned sample.name (viewSampleCard noop 1 sample.answer sample.place sample.detailsOpen sample.kind)
+
+
+viewSampleCard : msg -> Int -> Answer -> Place -> Bool -> String -> Html msg
+viewSampleCard noop position answer place detailsOpen kind =
+    CardView.card
+        { position = position
+        , card = { sampleCard | kind = kind }
+        , answer = answer
+        , place = place
+        , details = \_ -> detailsOpen
+        , optionDetails = Nothing
+        , onPick = \_ -> noop
+        , onPark = noop
+        , onType = \_ -> noop
+        , onUse = noop
+        , onEnter = noop
+        , onToggle = \_ _ -> noop
+        , onFocus = noop
+        , onChip = noop
+        , onFieldFocus = noop
+        , onFieldBlur = noop
+        , shift = Nothing
+        , optionKeys = [ "a", "b", "c", "d" ]
+        , typed = ""
+        , links = sampleLinks noop
+        , onPress = Decode.fail "no press is heard"
+        , earlier = { content = CardView.EarlierShort, onPress = noop }
+        , above = ""
+        }
+
+
+viewSwatch : String -> Html msg
+viewSwatch name =
+    div [ class "swatch-row" ]
+        [ span
+            [ class "swatch"
+            , attribute "data-swatch" name
+            , style "background-color" ("var(" ++ name ++ ")")
+            ]
+            []
+        , span [ attribute "data-part" "palette-name" ] [ text name ]
+        ]
+
+
+palette : List String
+palette =
+    [ "--board-ground"
+    , "--card-ground"
+    , "--ink"
+    , "--ink-muted"
+    , "--rule"
+    , "--focused-ground"
+    , "--focused-ink"
+    , "--focused-muted"
+    , "--focused-line"
+    , "--typing-card-line"
+    , "--typing-field-line"
+    , "--field-ground"
+    , "--picked-ground"
+    , "--picked-ink"
+    , "--answered-label"
+    , "--parked-ink"
+    , "--active-bar"
+    , "--inactive-bar"
+    , "--send-ground"
+    , "--send-ink"
+    , "--disabled-ink"
+    , "--error-ink"
+    , "--code-ground"
+    , "--code-marked"
+    , "--code-ink"
+    , "--code-keyword"
+    , "--code-string"
+    , "--code-comment"
+    , "--code-number"
+    , "--code-function"
+    , "--code-type"
+    , "--code-builtin"
+    , "--code-constant"
+    , "--code-operator"
+    ]
+
+
+sampleWorkTree : msg -> Html msg
+sampleWorkTree noop =
+    let
+        shopUnits : List Snapshot.Unit
+        shopUnits =
+            [ sampleUnit "done" "" "" False
+            , sampleUnit "blocked" "human" "" False
+            , sampleUnit "blocked" "" "14:30" False
+            , sampleUnit "blocked" "" "" False
+            , sampleUnit "working" "" "" False
+            , sampleUnit "landed" "" "" False
+            , sampleUnit "working" "" "" True
+            , sampleUnit "paused" "" "" False
+            ]
+    in
+    div [ class "guide-work" ]
+        [ WorkSection.workProject
+            { name = "shop"
+            , units = shopUnits
+            , folded = False
+            , waiting = 2
+            , inTerminal = True
+            , idle = True
+            , onToggle = noop
+            , sessions =
+                List.indexedMap (\index session -> ( String.fromInt index, session ))
+                    [ WorkSection.renamableWorkSession []
+                        { name = "Shop dispatch", onRename = Just noop, box = Nothing, unsent = False, refused = Nothing }
+                        { label = "Shop dispatch"
+                        , status = "busy"
+                        , marked = False
+                        , about = []
+                        , withoutDocket = False
+                        , waiting = 2
+                        , onMessage = Just noop
+                        , messages = []
+                        , box = Nothing
+                        , units =
+                            [ sampleLine noop True (sampleUnit "done" "" "" False)
+                            , sampleLine noop False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
+                            , sampleLine noop False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
+                            , sampleLine noop False (withId "dk-15" (sampleUnit "blocked" "" "" False))
+                            , sampleLine noop False (withId "dk-16" (withProgress (sampleUnit "working" "" "" False)))
+                            , sampleLine noop False (withId "dk-17" (sampleUnit "landed" "" "" False))
+                            , sampleLine noop False (withId "dk-18" (sampleUnit "working" "" "" True))
+                            , sampleLine noop False (withId "dk-19" (sampleUnit "paused" "" "" False))
+                            ]
+                        , note = Nothing
+                        }
+                    , WorkSection.renamableWorkSession []
+                        { name = "Fix fonts"
+                        , onRename = Just noop
+                        , box = Just { text = "Fix the fonts", onType = \_ -> noop, onSave = noop, onCancel = noop, shift = Nothing }
+                        , unsent = False
+                        , refused = Nothing
+                        }
+                        { label = "Fix fonts"
+                        , status = "waiting: permission prompt"
+                        , marked = True
+                        , about = []
+                        , withoutDocket = True
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Nothing
+                        , messages = sampleMessages noop
+                        , box = Just (sampleMessageBox noop)
+                        , note = Nothing
+                        }
+                    , WorkSection.renamableWorkSession []
+                        { name = "Fix footer", onRename = Just noop, box = Nothing, unsent = False, refused = Just { why = "unknown session s1", typed = "Footer links" } }
+                        { label = "Fix footer"
+                        , status = "idle since 10:42"
+                        , marked = True
+                        , about = sampleIdle noop "Fix footer"
+                        , withoutDocket = False
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Just noop
+                        , messages = []
+                        , box = Nothing
+                        , note = Nothing
+                        }
+                    , WorkSection.workSession
+                        { label = "Fix header"
+                        , status = "idle"
+                        , marked = False
+                        , about =
+                            Removing.viewClose { onClose = Just noop, unsent = False, refused = Nothing }
+                                ++ [ ( "remove", sampleRemove noop "Fix header" ) ]
+                        , withoutDocket = False
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Just noop
+                        , messages = []
+                        , box = Nothing
+                        , note = Just "landed"
+                        }
+                    , WorkSection.workSession
+                        { label = "no session"
+                        , status = ""
+                        , marked = False
+                        , about = []
+                        , withoutDocket = False
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Nothing
+                        , messages = []
+                        , box = Nothing
+                        , note = Nothing
+                        }
+                    ]
+            }
+        , WorkSection.workProject
+            { name = "blog"
+            , units = [ withId "dk-21" (sampleUnit "working" "" "" False), withId "dk-22" (sampleUnit "done" "" "" False) ]
+            , folded = True
+            , waiting = 3
+            , inTerminal = False
+            , idle = False
+            , onToggle = noop
+            , sessions = []
+            }
+        , WorkSection.workProject
+            { name = "infra"
+            , units = [ withId "dk-31" (sampleUnit "blocked" "human" "" False) ]
+            , folded = True
+            , waiting = 0
+            , inTerminal = False
+            , idle = False
+            , onToggle = noop
+            , sessions = []
+            }
+        ]
+
+
+{-| What stands under an idle session's line, with both its messages.
+-}
+sampleIdle : msg -> String -> List ( String, Html msg )
+sampleIdle noop name =
+    [ ( "messages"
+      , LastMessages.workIdle
+            { prefixes = []
+            , onBead = \_ -> noop
+            , onBeadHover = \_ _ -> noop
+            , onBeadLeave = noop
+            , project = "shop"
+            , onFile = \_ _ -> noop
+            , linkFiles = True
+            }
+            { lastPrompt = Just "Make the headings smaller"
+            , promptOpen = False
+            , onTogglePrompt = \_ -> noop
+            , response = RichText.fromText "Done: the headings are 20 px now."
+            , responseOpen = False
+            , onToggleResponse = \_ -> noop
+            }
+      )
+    , ( "remove", sampleRemove noop name )
+    ]
+
+
+sampleRemove : msg -> String -> Html msg
+sampleRemove noop name =
+    Removing.viewRemove name { asking = False, onRemove = noop, onYes = noop, onNo = noop }
+
+
+{-| A message in each of its states.
+-}
+sampleMessages : msg -> List (Html msg)
+sampleMessages noop =
+    let
+        waiting : { text : String, state : Maybe String, unsent : Bool, refused : Maybe String, onDismiss : Maybe msg }
+        waiting =
+            { text = "Continue with the tests", state = Just "not picked up yet", unsent = False, refused = Nothing, onDismiss = Nothing }
+    in
+    List.map WorkSection.sessionMessage
+        [ waiting
+        , { waiting | state = Just "not picked up, the session has ended", onDismiss = Just noop }
+        , { waiting | state = Just "not picked up, the session was replaced", onDismiss = Just noop }
+        , { waiting | state = Nothing, unsent = True }
+        , { waiting | state = Nothing, refused = Just "unknown session s1", onDismiss = Just noop }
+        ]
+
+
+sampleMessageBox : msg -> Html msg
+sampleMessageBox noop =
+    WorkSection.messageBox
+        { key = "guide"
+        , label = "Fix fonts"
+        , text = "Skip the docs"
+        , onType = \_ -> noop
+        , onSend = noop
+        , onCancel = noop
+        , shift = Nothing
+        }
+
+
+sampleLine : msg -> Bool -> Snapshot.Unit -> Html msg
+sampleLine noop open given =
+    WorkSection.unit
+        { open = open
+        , onToggle = noop
+        , prefixes = []
+        , onBead = \_ -> noop
+        , onBeadHover = \_ _ -> noop
+        , onBeadLeave = noop
+        , connection = Connection.replyTimed (Time.millisToPosix 1798279800000) Connection.initial
+        }
+        given
+
+
+withProgress : Snapshot.Unit -> Snapshot.Unit
+withProgress given =
+    { given
+        | progress =
+            Just
+                { stories = 4
+                , storiesDone = 1
+                , lastStep = "dk-9.2"
+                , started = Time.millisToPosix 1798268400000
+                , timedTo = Time.millisToPosix 1798279200000
+                , worked = 7200
+                , waited = 1500
+                , storyTimes = [ 3600 ]
+                }
+    }
+
+
+withId : String -> Snapshot.Unit -> Snapshot.Unit
+withId id given =
+    { given | unit = id }
+
+
+{-| One of each kind of text and block a card's longer texts can hold.
+-}
+renderedSample : RichText.Doc
+renderedSample =
+    [ Heading 1 [ Text "Plan" ]
+    , Paragraph
+        [ Text "Read "
+        , Code "go.mod"
+        , Text ", then "
+        , Emphasis [ Text "run" ]
+        , Text " it, "
+        , Strong [ Text "twice" ]
+        , Text ", and drop "
+        , Strike [ Text "the cache" ]
+        , Text ". See "
+        , Text "dk-5lb.59"
+        , Text " and "
+        , Link Web "https://example.com/spec" [ Text "the spec" ]
+        , Text ", or "
+        , Link Path "docs/spec.md" [ Text "docs/spec.md" ]
+        , Text "."
+        , Break
+        , Text "<b>raw html</b> stays as written, and an image shows only its alt text: logo"
+        ]
+    , ListBlock { ordered = False, start = 0, items = [ plainItem "read the file", plainItem "run the tests" ] }
+    , ListBlock { ordered = True, start = 1, items = [ plainItem "first", plainItem "second" ] }
+    , ListBlock
+        { ordered = False
+        , start = 0
+        , items =
+            [ { task = Just True, blocks = [ Paragraph [ Text "done" ] ] }
+            , { task = Just False, blocks = [ Paragraph [ Text "to do" ] ] }
+            ]
+        }
+    , Table
+        { align = [ AlignLeft, AlignRight ]
+        , head = [ [ Text "port" ], [ Text "use" ] ]
+        , rows = [ [ [ Text "8080" ], [ Text "default" ] ], [ [ Text "9090" ], [ Text "spare" ] ] ]
+        }
+    , Quote [ Paragraph [ Text "Every machine has it free." ] ]
+    , CodeBlock
+        { language = "go"
+        , tokens =
+            [ { class = "kd", text = "func" }
+            , { class = "", text = " " }
+            , { class = "nx", text = "main" }
+            , { class = "p", text = "()" }
+            , { class = "", text = " " }
+            , { class = "p", text = "{}" }
+            ]
+        }
+    , CodeBlock { language = "", tokens = [ { class = "", text = "plain text, no language" } ] }
+    ]
+
+
+plainItem : String -> RichText.Item
+plainItem words =
+    { task = Nothing, blocks = [ Paragraph [ Text words ] ] }

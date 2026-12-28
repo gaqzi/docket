@@ -28,7 +28,8 @@
 // what ESC does with only a bead open in web/tests/Page/BeadPanelTest.elm, and
 // ESC in a card's answer field in web/tests/Page/KeyboardTest.elm. The test of
 // a phone alone proves that the panel is 8 pixels inside each edge there and
-// opens below the bar.
+// opens below the bar, and the test of a bead opened on Work or Backlog that a
+// click outside it closes it and still does what it did.
 
 import { test, expect, Page } from "@playwright/test";
 import {
@@ -41,7 +42,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { bdStandIn, writeProject } from "../helpers/project";
+import { bdStandIn, projectKnown, writeProject } from "../helpers/project";
 import { barBottom, box, openOnPhone, sidewaysBy } from "../helpers/screen";
 import { session } from "../helpers/session";
 
@@ -643,6 +644,126 @@ test("the bead panel fits a phone", async ({ browser }) => {
     await expect(panel).toHaveCount(0);
 
     await context.close();
+  } finally {
+    server?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const tabs = (page: Page) => page.locator('[data-piece="tabs"]');
+const threadsTab = (page: Page) =>
+  tabs(page).getByRole("link", { name: /^Threads( \(\d+\))?$/ });
+const backlogTab = (page: Page) =>
+  tabs(page).getByRole("link", { name: /^Backlog( \(\d+ ready\))?$/ });
+const thread = (page: Page) => page.locator("#card-c1");
+const beads = (page: Page) =>
+  page.locator('section[data-piece="backlog-project"]');
+
+// What the page shows of where the owner is.
+const where = async (page: Page) => ({
+  path: new URL(page.url()).pathname + new URL(page.url()).search,
+  current: (
+    await tabs(page).locator('a[aria-current="page"]').allTextContents()
+  ).map((name) => name.replace(/ \(\d+( blocked| ready)?\)$/, "")),
+  threads: await thread(page).isVisible(),
+  work: await page.locator("#work").isVisible(),
+  backlog: await beads(page).isVisible(),
+  feed: await page.locator('[data-piece="feed"]').isVisible(),
+});
+
+const onThreads = {
+  path: "/",
+  current: ["Threads"],
+  threads: true,
+  work: false,
+  backlog: false,
+  feed: false,
+};
+const onBacklog = {
+  path: "/backlog",
+  current: ["Backlog"],
+  threads: false,
+  work: false,
+  backlog: true,
+  feed: false,
+};
+
+const shows = (page: Page, expected: typeof onThreads) =>
+  expect.poll(() => where(page)).toEqual(expected);
+
+test("a click outside a bead opened on Work or Backlog closes it and still does what it did", async ({
+  page,
+  request,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "docket-bd-"));
+  let server: Server | undefined;
+  try {
+    const alpha = join(dir, "alpha");
+    writeProject(
+      alpha,
+      "al",
+      [1, 2, 3].map((n) => ({
+        id: `al-${n}`,
+        title: `Bead ${n}`,
+        status: "open",
+        priority: 2,
+        issue_type: "task",
+      })),
+    );
+    server = await startServer([], undefined, bdStandIn(dir));
+    // The units Work lists, under one running session.
+    writeFileSync(
+      join(server.sessions, `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "s-work", name: "Docket dispatch", cwd: alpha }),
+    );
+    const records = join(alpha, ".dispatch/tabs/work-status");
+    mkdirSync(records, { recursive: true });
+    for (const n of [2, 3]) {
+      writeFileSync(
+        join(records, `al-${n}`),
+        [
+          "version: 1",
+          `project: ${alpha}`,
+          `title: Unit ${n}`,
+          "standing: working",
+          "session: s-work",
+          `session pid: ${process.pid}`,
+          "",
+        ].join("\n"),
+      );
+    }
+    // Its card is what shows that Threads is on the page.
+    await session(server.url, "s1", alpha).asks([
+      { question: "Which port?", options: ["8080", "9090"], why: "It is the simplest." },
+    ]);
+    await projectKnown(request, server.url, "alpha");
+    await page.setViewportSize({ width: 1280, height: 600 });
+
+    const panel = page.locator('[data-piece="bead-panel"]');
+    const unitBead = (id: string) =>
+      page.locator('#work [data-part="id"]').getByText(id, { exact: true });
+    await page.goto(`${server.url}/work`);
+    await unitBead("al-2").click();
+    await expect(panel.locator('[data-part="id"]')).toHaveText("al-2");
+
+    await unitBead("al-3").click();
+    await expect(panel.locator('[data-part="id"]')).toHaveText("al-3");
+
+    await backlogTab(page).click();
+    await shows(page, onBacklog);
+    await expect(panel).toHaveCount(0);
+
+    await page.goto(`${server.url}/backlog`);
+    const bead = (id: string) => beads(page).getByText(id, { exact: true });
+    await bead("al-1").click();
+    await expect(panel.locator('[data-part="id"]')).toHaveText("al-1");
+
+    await bead("al-2").click();
+    await expect(panel.locator('[data-part="id"]')).toHaveText("al-2");
+
+    await threadsTab(page).click();
+    await shows(page, onThreads);
+    await expect(panel).toHaveCount(0);
   } finally {
     server?.stop();
     rmSync(dir, { recursive: true, force: true });

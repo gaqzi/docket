@@ -5,8 +5,7 @@
 // tab's scroll position, kept across a reload, and left alone when a list
 // shorter on return grows again, /feed reached by its tab, reloaded and left
 // with Back, a pick not yet sent kept across a reload of
-// /backlog and sent from there, a click outside a bead opened on Work or
-// Backlog, and a glide left for Backlog.
+// /backlog and sent from there, and a glide left for Backlog.
 //
 // The tabs' links, counts and current mark, which clicks are left to the
 // browser, the keys and the key list on Work and Backlog, what each tab shows,
@@ -418,35 +417,9 @@ test("the owner switches between the threads, Work and the backlog by tab", { ta
     expect(answeredInLog(), "one card.answered line for c1").toEqual(["c1"]);
   });
 
-  await test.step("a click outside a bead opened on Work or Backlog closes it and still does what it did", async () => {
-    const panel = page.locator('[data-piece="bead-panel"]');
-    const unitBead = (id: string) =>
-      page.locator('#work [data-part="id"]').getByText(id, { exact: true });
-    await page.goto(`${server.url}/work`);
-    await unitBead("al-2").click();
-    await expect(panel.locator('[data-part="id"]')).toHaveText("al-2");
-
-    await unitBead("al-3").click();
-    await expect(panel.locator('[data-part="id"]')).toHaveText("al-3");
-
-    await backlogTab(page).click();
-    await shows(page, onBacklog);
-    await expect(panel).toHaveCount(0);
-
-    await page.goto(`${server.url}/backlog`);
-    const bead = (id: string) => beads(page).getByText(id, { exact: true });
-    await bead("al-1").click();
-    await expect(panel.locator('[data-part="id"]')).toHaveText("al-1");
-
-    await bead("al-2").click();
-    await expect(panel.locator('[data-part="id"]')).toHaveText("al-2");
-
+  await test.step("a glide left for Backlog is over there, and Threads returns to where it was left", async () => {
     await threadsTab(page).click();
     await shows(page, onThreads);
-    await expect(panel).toHaveCount(0);
-  });
-
-  await test.step("a glide left for Backlog is over there, and Threads returns to where it was left", async () => {
     await post(request, [ask("Which shell?", long), ask("Which editor?", long)]);
     await expect(page.locator("#card-c6")).toContainText("Which editor?");
     await backlogTab(page).dispatchEvent("click");

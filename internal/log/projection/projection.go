@@ -9,7 +9,8 @@
 // a folder of their own, the same files as they stood when it was started. Start
 // tells the lines again when docket starts: those after the state files, or all
 // of them from the newest log file it can trust. Files goes on in a new log file
-// once the day is over and no projection needs the current one.
+// once the day is over and no projection needs the current one. A Keeper puts
+// these behind the log's Door, for each line written while docket runs.
 package projection
 
 import (

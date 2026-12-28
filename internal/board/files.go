@@ -7,7 +7,8 @@ import (
 )
 
 // Set returns the Set of the state's projections, for what reads and saves their
-// state files. A line is applied by State.Apply alone.
+// state files and what asks whether a line would be refused. A line is applied by
+// State.Apply alone.
 func (s *State) Set() *projection.Set { return s.told }
 
 // CheckSame fails unless other holds the same as s, the cards included, and has

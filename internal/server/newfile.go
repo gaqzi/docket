@@ -10,36 +10,44 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/report"
 	"docket/internal/sessionfile"
 )
 
-// saveState writes each state file that a line changed since it was last written.
-// One that cannot be written is told of on stderr and tried again after the next
-// line; a start takes the lines it misses from the log. The caller holds s.mu.
-func (s *server) saveState() {
-	if err := s.saver.Save(s.board.Set()); err != nil {
-		errout.Printf(s.stderr, "docket could not write its state files: %v\n", err)
+// newKeeper returns what tells the lines to the board that s holds, saves its
+// state files and starts a new log file when one is due, in zone. It is used
+// under s.mu.
+func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*board.State] {
+	return &projection.Keeper[*board.State]{
+		Kept: s.board,
+		Files: &projection.Files[*board.State]{
+			Log: s.log, State: s.stateFiles, Saver: projection.NewSaver(s.stateFiles), Zone: zone, Fresh: board.New,
+		},
+		Now:     s.clock.Now,
+		Applied: s.useBoard,
+		Unsaved: func(err error) {
+			errout.Printf(s.stderr, "docket could not write its state files: %v\n", err)
+		},
+		NotStarted: func(err error) {
+			errout.Printf(s.stderr, "docket could not start a new log file: %v\n", err)
+		},
+		Started: s.goOnInNewFile,
 	}
 }
 
-// startNewFileIfDue starts a new log file when one is due, as Files.Due tells. A
-// failure is written to stderr and the log goes on in the current file. last is
-// the line just written. The caller holds s.mu.
-func (s *server) startNewFileIfDue(last log.Line) {
-	now := s.clock.Now()
-	if !s.newFiles.Due(s.board, now) {
-		return
-	}
-	restarted, err := s.newFiles.StartNew(s.board, now)
-	if err != nil {
-		errout.Printf(s.stderr, "docket could not start a new log file: %v\n", err)
-		return
-	}
-	s.board = restarted
-	s.lastSeq.Store(int64(s.board.Seq()))
-	s.saveState()
+// useBoard makes kept the board, once a line is told to it or a new log file has
+// put it in the old one's place. The caller holds s.mu.
+func (s *server) useBoard(kept *board.State) {
+	s.board = kept
+	s.lastSeq.Store(int64(kept.Seq()))
+	s.beaded.set(kept.Report.InBeads())
+}
+
+// goOnInNewFile does what follows the start of a new log file dated now. last is
+// the line that ended the old one. The caller holds s.mu.
+func (s *server) goOnInNewFile(last log.Line, now time.Time) {
 	if err := s.takeOutWhatIsOver(last, now); err != nil {
 		errout.Printf(s.stderr, "docket could not log what is over: %v\n", err)
 	}

@@ -18,8 +18,9 @@ import (
 var errStopping = errors.New("docket is stopping")
 
 // refuseStep is errStopping once the server is stopping: no rex step begins
-// then. It is called once the step's turn has come, before rex is asked
-// anything.
+// then, and record logs no line. A rex step asks it once the step's turn has
+// come, before rex is asked anything; record gives it to the door as the gate
+// of each line.
 func (s *server) refuseStep() error {
 	if s.stopping.Load() {
 		return errStopping

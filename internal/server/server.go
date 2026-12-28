@@ -33,7 +33,6 @@ import (
 	"docket/internal/errout"
 	"docket/internal/feed"
 	"docket/internal/log"
-	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/metrics"
 	"docket/internal/notification"
@@ -146,16 +145,17 @@ type server struct {
 	clock      Clock
 	reportsDir string
 	build      string
-	log        Log
-	board      *board.State
+	// log is for all but writing a line, which goes through door.
+	log Log
+	// door writes each line and tells it to the board; guarded by mu.
+	door *log.Door
+	// board is what the door's Keeper holds too. A new log file puts a fresh one
+	// in its place, so nothing else keeps a pointer to it.
+	board *board.State
 	// stateFiles is what a start reads beside the current log file; nil for a log
 	// kept in one file.
 	stateFiles StateFiles
-	// saver writes the state files; guarded by mu.
-	saver *projection.Saver
-	// newFiles starts a new log file when one is due; guarded by mu.
-	newFiles projection.Files[*board.State]
-	scans    recorder
+	scans      recorder
 	// stderr is where requests and the landing watcher write; stopping silences
 	// it.
 	stderr io.Writer
@@ -376,7 +376,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		set.stderr = io.Discard
 	}
 	owner := newBackground()
-	saver := projection.NewSaver(set.stateFiles)
 	s := &server{
 		url:        pageURL,
 		clock:      clk,
@@ -389,8 +388,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		},
 		log:              sessionLog,
 		stateFiles:       set.stateFiles,
-		saver:            saver,
-		newFiles:         projection.Files[*board.State]{Log: sessionLog, State: set.stateFiles, Saver: saver, Zone: set.zone, Fresh: board.New},
 		scans:            prom,
 		backgroundStderr: set.stderr,
 		background:       owner,
@@ -440,6 +437,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	if err := s.replayLog(); err != nil {
 		return nil, err
 	}
+	keeper := s.newKeeper(set.zone)
+	s.door = log.NewDoor(sessionLog, keeper)
 	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Projects()))
 	s.beaded.set(s.board.Report.InBeads())
@@ -454,7 +453,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	// take the files for those of a lost log.
 	if s.board.Seq() > 0 {
 		s.mu.Lock()
-		s.saveState()
+		keeper.Save()
 		s.mu.Unlock()
 	}
 	mux := http.NewServeMux()
@@ -1296,60 +1295,16 @@ func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 }
 
 // record checks a line and logs it, and refuses one the board takes with
-// errStopping once the server is stopping. It fails as appendLine does. The line
-// of a rex step already begun goes through recordStep instead. The caller holds
-// s.mu.
+// errStopping once the server is stopping. It fails as Write of a log.Door does.
+// The line of a rex step already begun goes through recordStep instead. The
+// caller holds s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
-	if err := s.checkLine(session, action, data); err != nil {
-		return log.Line{}, err
-	}
-	if s.stopping.Load() {
-		return log.Line{}, errStopping
-	}
-	return s.appendLine(session, action, data)
+	return s.door.Write(session, action, data, s.refuseStep)
 }
 
 // recordStep checks the line of a rex step already begun and logs it, though the
 // server is stopping: Close waits for the step. The caller holds s.mu, and is
 // between rex.Limited and the call of its func.
 func (s *server) recordStep(session, action string, data any) (log.Line, error) {
-	if err := s.checkLine(session, action, data); err != nil {
-		return log.Line{}, err
-	}
-	return s.appendLine(session, action, data)
+	return s.door.Write(session, action, data, nil)
 }
-
-// checkLine tells why the line cannot be logged: data does not encode, or the
-// board refuses it. The caller holds s.mu.
-func (s *server) checkLine(session, action string, data any) error {
-	raw, err := json.Marshal(data)
-	if err != nil {
-		return fmt.Errorf("cannot encode %s data: %w", action, err)
-	}
-	return s.board.Check(log.Line{Session: session, Action: action, Data: raw})
-}
-
-// appendLine appends a line that checkLine passed to the log, and only then
-// publishes it to the board, whose projections each write their state file. No
-// projection writes a line, so each has a line before the next is written. It
-// then starts a new log file when one is due. The caller holds s.mu.
-func (s *server) appendLine(session, action string, data any) (log.Line, error) {
-	line, err := s.log.Append(session, action, data)
-	if err != nil {
-		return log.Line{}, &logWriteError{err}
-	}
-	if err := s.board.Apply(line); err != nil {
-		return log.Line{}, fmt.Errorf("cannot apply logged line %d: %w", line.Seq, err)
-	}
-	s.lastSeq.Store(int64(line.Seq))
-	s.beaded.set(s.board.Report.InBeads())
-	s.saveState()
-	s.startNewFileIfDue(line)
-	return line, nil
-}
-
-// logWriteError marks a failed log write.
-type logWriteError struct{ err error }
-
-func (e *logWriteError) Error() string { return "cannot write the log: " + e.err.Error() }
-func (e *logWriteError) Unwrap() error { return e.err }

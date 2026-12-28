@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"docket/internal/errout"
+	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/process"
 	"docket/internal/project"
@@ -101,7 +102,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	_, err := s.record(page, logline.ActionFileOpened, fileOpened{Session: session, Project: project, Path: path, Status: answer.status, GitError: answer.gitError})
 	s.mu.Unlock()
-	if _, ok := errors.AsType[*logWriteError](err); ok {
+	if _, ok := errors.AsType[*log.WriteError](err); ok {
 		err = &request.PublicError{Text: "cannot write the log", Cause: err}
 	}
 	if err != nil {

@@ -10,8 +10,8 @@ import Fixtures
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Main
 import Page
+import PageKeys
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, id)
@@ -246,7 +246,7 @@ startHereTag =
 
 pressA : Page.Model -> Result Decode.Error Page.Msg
 pressA model =
-    Decode.decodeValue (Main.cardKeyDecoder model)
+    Decode.decodeValue (PageKeys.cardKeyDecoder model)
         (Encode.object
             [ ( "key", Encode.string "a" )
             , ( "ctrlKey", Encode.bool False )

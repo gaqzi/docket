@@ -10,6 +10,7 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Page
+import PageKeys
 import Panels
 import Reporter
 import RichText
@@ -1493,7 +1494,7 @@ pressShifted model k =
 
 decode : Page.Model -> Encode.Value -> Result Decode.Error Page.Msg
 decode model event =
-    Decode.decodeValue (Main.cardKeyDecoder model) event
+    Decode.decodeValue (PageKeys.cardKeyDecoder model) event
 
 
 repeatEvent : String -> Mods -> Bool -> Encode.Value

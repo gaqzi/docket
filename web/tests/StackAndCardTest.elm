@@ -9,6 +9,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import PageKeys
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -800,7 +801,7 @@ the order the keyboard goes.
 -}
 pressedJ : Page.Model -> Result Decode.Error Page.Msg
 pressedJ m =
-    Decode.decodeValue (Main.cardKeyDecoder m)
+    Decode.decodeValue (PageKeys.cardKeyDecoder m)
         (Encode.object
             [ ( "key", Encode.string "j" )
             , ( "ctrlKey", Encode.bool False )

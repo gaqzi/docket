@@ -19,6 +19,7 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Page
+import PageKeys
 import Panels
 import Reporter
 import StartForm
@@ -1347,7 +1348,7 @@ shifted =
 
 pressed : Bool -> String -> Page.Model -> Result Decode.Error Page.Msg
 pressed shift name model =
-    Decode.decodeValue (Main.cardKeyDecoder model)
+    Decode.decodeValue (PageKeys.cardKeyDecoder model)
         (Encode.object
             [ ( "key", Encode.string name )
             , ( "ctrlKey", Encode.bool False )

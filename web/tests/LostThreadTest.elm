@@ -11,6 +11,7 @@ import Json.Encode as Encode
 import LostThread
 import Main
 import Page
+import PageKeys
 import Panels
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -213,7 +214,7 @@ pressed model key =
 
 keyed : List ( String, Encode.Value ) -> Page.Model -> List Page.Msg
 keyed fields model =
-    [ Main.keyDecoder model, Main.cardKeyDecoder model ]
+    [ PageKeys.keyDecoder model, PageKeys.cardKeyDecoder model ]
         |> List.filterMap (\decoder -> Decode.decodeValue decoder (Encode.object fields) |> Result.toMaybe)
 
 

@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page
+import PageKeys
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, tag)
 import TestPage exposing (flags, update)
@@ -337,7 +338,7 @@ pressJ =
 
 pressKey : String -> Page.Model -> Page.Model
 pressKey key model =
-    Decode.decodeValue (Main.cardKeyDecoder model) (keydown key)
+    Decode.decodeValue (PageKeys.cardKeyDecoder model) (keydown key)
         |> Result.map (\msg -> update msg model)
         |> Result.withDefault model
 

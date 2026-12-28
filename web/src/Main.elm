@@ -1,4 +1,4 @@
-module Main exposing (backlogInterval, beadClicksHeard, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, init, keyDecoder, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update, view)
+module Main exposing (backlogInterval, beadClicksHeard, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, init, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update, view)
 
 import Api
 import BacklogTab
@@ -21,16 +21,15 @@ import Flags exposing (Flags)
 import Guide
 import HeldShift
 import Html exposing (Html, div, text)
-import Html.Events
 import Http
-import Json.Decode as Decode exposing (Decoder)
+import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
-import Keys
 import LastMessages
 import LostThread
 import Outbox
 import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, shownThreads, tabContext, threadsContext, titlesContext, workContext)
+import PageKeys
 import Panels
 import Ports
 import Press
@@ -50,7 +49,6 @@ import Start
 import StartForm exposing (withForm)
 import Sync
 import Task
-import ThreadKeys
 import Threads
 import Time
 import Title
@@ -86,8 +84,8 @@ subscriptions model =
         Sub.batch
             [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval (\_ -> tick)) ticks)
             , Browser.Events.onVisibilityChange (BoardReads.VisibilityChanged >> BoardReadsMsg)
-            , Browser.Events.onKeyDown (keyDecoder model)
-            , Browser.Events.onKeyDown (cardKeyDecoder model)
+            , Browser.Events.onKeyDown (PageKeys.keyDecoder model)
+            , Browser.Events.onKeyDown (PageKeys.cardKeyDecoder model)
             , Ports.reportStored storageMsg
             , Ports.pushReported pushHeardMsg
             , Ports.screenAsked TabOpened
@@ -132,97 +130,6 @@ pressStep pressMsg model =
             Press.update (pressContext model) pressMsg model.pressed
     in
     ( { model | pressed = pressed }, List.map (Effect.map PressMsg) effects )
-
-
-{-| Opens the reporter on the key left of 1 (code Backquote, whatever the
-layout) or on a typed ~, and toggles the key list on ?, outside a field and, for
-?, not on a held key; Escape asks to close what is open, except while an answer
-field has the cursor and no report box is open, when the card's Escape only
-leaves the field. An event without a code still decodes by its key. The dialog
-of a lost thread takes every key.
--}
-keyDecoder : Model -> Decoder Msg
-keyDecoder model =
-    case model.lost of
-        Just lost ->
-            Decode.map LostThreadMsg (LostThread.lostThreadKeyDecoder lost)
-
-        Nothing ->
-            unlostKeyDecoder model
-
-
-unlostKeyDecoder : Model -> Decoder Msg
-unlostKeyDecoder model =
-    if model.screen == "backlog" && model.backlogTab.choosing /= Nothing then
-        -- Outside a field and the start form, the open choices take every key.
-        Decode.maybe (StartForm.outsideStartForm |> Decode.andThen (\() -> Keys.outsideFields))
-            |> Decode.andThen
-                (\outside ->
-                    if outside == Nothing then
-                        pageKeyDecoder model
-
-                    else
-                        Decode.fail "the open choices take this key"
-                )
-
-    else
-        pageKeyDecoder model
-
-
-pageKeyDecoder : Model -> Decoder Msg
-pageKeyDecoder model =
-    Keys.event
-        |> Decode.andThen
-            (\named ->
-                case named |> Maybe.andThen (Keys.lookup Keys.Page) of
-                    Just Keys.OpenReport ->
-                        Keys.outsideFields |> Decode.map (\() -> ReporterMsg Reporter.ReportOpened)
-
-                    Just Keys.ToggleKeyList ->
-                        Keys.keyedOnce |> Decode.map (\() -> KeyListMsg KeyList.KeyListToggled)
-
-                    Just Keys.Close ->
-                        if model.threads.typing /= Nothing && model.reporter.reporter == Nothing then
-                            Decode.fail "the card's Escape leaves the field"
-
-                        else
-                            Decode.succeed EscapePressed
-
-                    _ ->
-                        Decode.fail "not a page key"
-            )
-
-
-{-| The decoder for the keys of what has the focus: a card's on the threads, a
-bead's on the backlog. It skips keys typed in fields and keys with Ctrl, Alt or
-Meta held, and keys on the focused start form. The dialog of a lost thread
-leaves it none.
--}
-cardKeyDecoder : Model -> Decoder Msg
-cardKeyDecoder model =
-    StartForm.outsideStartForm
-        |> Decode.andThen
-            (\() ->
-                case ( model.lost, model.screen ) of
-                    ( Just _, _ ) ->
-                        Decode.fail "the dialog takes this key"
-
-                    ( Nothing, "board" ) ->
-                        Decode.map ThreadsMsg (ThreadKeys.shownCardKeyDecoder (threadsContext model) model.threads)
-
-                    ( Nothing, "backlog" ) ->
-                        Decode.map BacklogTabMsg
-                            (case model.backlogTab.choosing of
-                                Just bead ->
-                                    BacklogTab.choiceKeyDecoder bead
-
-                                Nothing ->
-                                    BacklogTab.beadKeyDecoder model.priorities model.backlogTab
-                            )
-
-                    _ ->
-                        Decode.fail "this screen shows no card or bead"
-            )
 
 
 init : Flags -> ( Model, Cmd Msg )
@@ -858,29 +765,7 @@ step msg model =
             lostThreadStep lostThreadMsg model
 
         EscapePressed ->
-            if model.backlogTab.choosing /= Nothing then
-                ( { model | backlogTab = BacklogTab.closeChoices model.backlogTab }, [] )
-
-            else if model.keyList then
-                ( { model | keyList = False }, [] )
-
-            else if model.panels.bead /= Nothing then
-                ( { model | panels = Panels.closeBead model.panels }, [] )
-
-            else if model.start.form.shown then
-                ( { model | start = withForm (Start.close model.start.form) model.start }, [] )
-
-            else if model.reporter.reporter /= Nothing then
-                ( { model | reporter = Reporter.closeReporter model.reporter }, [] )
-
-            else if model.panels.file /= Nothing then
-                ( { model | panels = Panels.closeFile model.panels }, [] )
-
-            else if model.removing /= Nothing then
-                ( { model | removing = Nothing }, [] )
-
-            else
-                ( { model | reporter = Reporter.closeList model.reporter }, [] )
+            ( PageKeys.closeOnEscape model, [] )
 
         PanelsMsg panelsMsg ->
             let
@@ -1348,7 +1233,7 @@ view model =
 -}
 viewApp : Model -> Html Msg
 viewApp model =
-    div (choiceKeyGuard model ++ LostThread.inertBehind model.lost)
+    div (PageKeys.choiceKeyGuard model ++ LostThread.inertBehind model.lost)
         (viewReporter model
             :: Panels.viewBeadPanel PanelsMsg model.panels.bead
             :: BeadTitles.viewBeadTitle model.beadTitles
@@ -1358,31 +1243,6 @@ viewApp model =
             :: TopBar.viewMasthead TopBarMsg { screen = model.screen, restoring = model.restoring, drawn = drawnBoard model, board = model.board, sync = model.sync } model.push
             :: viewScreen model
         )
-
-
-{-| While choices are open, stops Enter and Space outside fields from also
-pressing the button or link that has the browser's focus, which would open the
-choices again after the key closed them.
--}
-choiceKeyGuard : Model -> List (Html.Attribute Msg)
-choiceKeyGuard model =
-    if model.screen == "backlog" && model.backlogTab.choosing /= Nothing then
-        [ Html.Events.preventDefaultOn "keydown"
-            (Keys.outsideFields
-                |> Decode.andThen (\() -> Decode.field "key" Decode.string)
-                |> Decode.andThen
-                    (\pressed ->
-                        if pressed == "Enter" || pressed == " " then
-                            Decode.succeed ( NoOp, True )
-
-                        else
-                            Decode.fail "the key presses nothing"
-                    )
-            )
-        ]
-
-    else
-        []
 
 
 viewScreen : Model -> List (Html Msg)

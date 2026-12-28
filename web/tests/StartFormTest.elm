@@ -15,6 +15,7 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Page
+import PageKeys
 import Panels
 import Reporter
 import StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
@@ -239,7 +240,7 @@ theForm =
                     test name <|
                         \_ ->
                             apply [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.StartFormMsg StartForm.StartOpened, listed ] start
-                                |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) (keyIn key tagName))
+                                |> (\m -> Decode.decodeValue (PageKeys.cardKeyDecoder m) (keyIn key tagName))
                                 |> Result.toMaybe
                                 |> Expect.equal Nothing
                 )

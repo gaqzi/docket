@@ -20,6 +20,7 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Page
+import PageKeys
 import Reporter
 import RichText
 import Test exposing (Test, describe, test)
@@ -532,7 +533,7 @@ keysOn { tab, to, list } =
 
                                 decoded : Page.Model -> Result Decode.Error Page.Msg
                                 decoded model =
-                                    Decode.decodeValue (Main.cardKeyDecoder model) (keydown row.key row.shift)
+                                    Decode.decodeValue (PageKeys.cardKeyDecoder model) (keydown row.key row.shift)
                             in
                             ( Result.toMaybe (decoded threads) /= Nothing
                             , Result.toMaybe (decoded (apply [ to ] threads))
@@ -556,7 +557,7 @@ keysOn { tab, to, list } =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Decode.decodeValue (Main.keyDecoder (apply [ to ] twoStacks)) (keydown row.key False)
+                            Decode.decodeValue (PageKeys.keyDecoder (apply [ to ] twoStacks)) (keydown row.key False)
                                 |> Expect.equal (Ok row.want)
                 )
                 [ { name = "~ opens the report box", key = "~", want = Page.ReporterMsg Reporter.ReportOpened }

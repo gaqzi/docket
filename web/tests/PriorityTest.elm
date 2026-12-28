@@ -17,6 +17,7 @@ import Json.Encode as Encode
 import KeyList
 import Main
 import Page
+import PageKeys
 import Panels
 import Reporter
 import Set
@@ -1166,7 +1167,7 @@ chord heldFlags pressedKey tagName repeat =
 heard : Encode.Value -> Page.Model -> List Page.Msg
 heard event model =
     List.filterMap (\decoder -> Decode.decodeValue (decoder model) event |> Result.toMaybe)
-        [ Main.keyDecoder, Main.cardKeyDecoder ]
+        [ PageKeys.keyDecoder, PageKeys.cardKeyDecoder ]
 
 
 keyed : Encode.Value -> Page.Model -> Page.Model

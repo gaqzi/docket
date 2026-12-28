@@ -8,8 +8,8 @@ import Expect
 import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Main
 import Page
+import PageKeys
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -161,7 +161,7 @@ beside =
                 loaded
                     |> update (TestPage.boardLoaded busyBoard)
                     |> update (Page.ThreadsMsg (Threads.CardFocused "c1"))
-                    |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) keyA)
+                    |> (\m -> Decode.decodeValue (PageKeys.cardKeyDecoder m) keyA)
                     |> Expect.err
         ]
 

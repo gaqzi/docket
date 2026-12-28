@@ -10,8 +10,8 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
-import Main
 import Page
+import PageKeys
 import Panels
 import Removing
 import Reporter
@@ -176,7 +176,7 @@ escape =
                     |> update (TestPage.boardLoaded Fixtures.board)
                     |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
                     |> update (Page.ReporterMsg Reporter.ReportListToggled)
-                    |> (\model -> Decode.decodeValue (Main.keyDecoder model) escapeInField)
+                    |> (\model -> Decode.decodeValue (PageKeys.keyDecoder model) escapeInField)
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         ]

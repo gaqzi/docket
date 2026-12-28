@@ -16,6 +16,7 @@ import KeyList
 import Main
 import Outbox
 import Page
+import PageKeys
 import Panels
 import RecordShape
 import Rename
@@ -999,7 +1000,7 @@ keydown k shift =
 
 key : String -> String -> Bool -> Result Decode.Error Page.Msg
 key k tagName editable =
-    Decode.decodeValue (Main.keyDecoder fresh)
+    Decode.decodeValue (PageKeys.keyDecoder fresh)
         (Encode.object
             [ ( "key", Encode.string k )
             , ( "target"
@@ -1023,7 +1024,7 @@ noMods =
 
 keyWith : String -> String -> String -> Bool -> Mods -> Result Decode.Error Page.Msg
 keyWith k code tagName editable mods =
-    Decode.decodeValue (Main.keyDecoder fresh)
+    Decode.decodeValue (PageKeys.keyDecoder fresh)
         (Encode.object
             [ ( "key", Encode.string k )
             , ( "code", Encode.string code )
@@ -1126,7 +1127,7 @@ changes =
 
 keyIn : Page.Model -> Encode.Value -> Result Decode.Error Page.Msg
 keyIn m json =
-    Decode.decodeValue (Main.keyDecoder m) json
+    Decode.decodeValue (PageKeys.keyDecoder m) json
 
 
 keyJson : String -> String -> Bool -> Mods -> Bool -> Encode.Value

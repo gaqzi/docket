@@ -1,4 +1,4 @@
-package statefile_test
+package projection_test
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/statefile"
+	"docket/internal/log/projection"
 )
 
 func texts(of ...string) map[string][]byte {
@@ -20,7 +20,7 @@ func texts(of ...string) map[string][]byte {
 
 func TestFolder_keeps_each_start_as_it_was_until_it_is_dropped(t *testing.T) {
 	t.Parallel()
-	folder := statefile.Beside(filepath.Join(t.TempDir(), "log.jsonl"))
+	folder := projection.Beside(filepath.Join(t.TempDir(), "log.jsonl"))
 	none, noneErr := folder.Read()
 	require.NoError(t, folder.Write("reports", []byte("one\n")), "expected the first text written")
 	require.NoError(t, folder.KeepStart(41), "expected the start kept")
@@ -49,7 +49,7 @@ func TestFolder_keeps_each_start_as_it_was_until_it_is_dropped(t *testing.T) {
 func TestFolder_names_each_start_after_its_log(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	folder := statefile.Beside(filepath.Join(dir, "docket.jsonl"))
+	folder := projection.Beside(filepath.Join(dir, "docket.jsonl"))
 	require.NoError(t, folder.Write("reports", []byte("one\n")), "expected the text written")
 
 	require.NoError(t, folder.KeepStart(41), "expected the start kept")
@@ -62,7 +62,7 @@ func TestFolder_neither_reads_nor_drops_a_folder_it_did_not_name(t *testing.T) {
 	dir := t.TempDir()
 	others := []string{"log.from-notes", "log.from-+7", "log.from-007"}
 	makeFolders(t, dir, others)
-	folder := statefile.Beside(filepath.Join(dir, "log.jsonl"))
+	folder := projection.Beside(filepath.Join(dir, "log.jsonl"))
 
 	seqs, err := folder.Starts()
 	require.NoError(t, err, "expected the starts listed")
@@ -89,7 +89,7 @@ func requireFolders(t *testing.T, dir string, names []string) {
 func TestFolder_only_its_owner_can_read_it(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "log.jsonl")
-	folder := statefile.Beside(path)
+	folder := projection.Beside(path)
 
 	require.NoError(t, folder.Write("notifications", []byte("key\n")), "expected the text written")
 	require.NoError(t, folder.KeepStart(1), "expected the start kept")

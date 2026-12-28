@@ -22,13 +22,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/server"
-	"docket/internal/statefile"
 )
 
 // steppedFiles are state files that tell of each step before and after it.
 type steppedFiles struct {
-	statefile.Folder
+	projection.Folder
 
 	step func(name string)
 }
@@ -133,7 +133,7 @@ func TestServer_killed_at_any_step_of_a_line_or_a_new_file_starts_again_with_not
 			kill(at, "", "")
 		}
 	}
-	files := steppedFiles{statefile.Beside(path), step}
+	files := steppedFiles{projection.Beside(path), step}
 	e := startDaily(t, path, &testClock{}, server.WithDailyLog(time.UTC, files, os.Remove))
 	e.log.onAppend = func() { step("wrote the line") }
 	e.log.onStart = func() {
@@ -556,7 +556,7 @@ func TestServer_builds_the_whole_folder_again_from_the_newest_log_file_it_can(t 
 // projectionOf is the text of each state file.
 func projectionOf(t *testing.T, folder string) map[string]string {
 	t.Helper()
-	files, err := statefile.Beside(filepath.Join(folder, "log.jsonl")).Read()
+	files, err := projection.Beside(filepath.Join(folder, "log.jsonl")).Read()
 	require.NoError(t, err, "expected the state files read")
 	got := map[string]string{}
 	for name, content := range files {
@@ -595,7 +595,7 @@ func TestServer_stopped_before_its_first_line_starts_again(t *testing.T) {
 // losingFiles are state files that lose something of what they are given until
 // mended.
 type losingFiles struct {
-	statefile.Folder
+	projection.Folder
 
 	old, now string
 	mended   *atomic.Bool
@@ -674,7 +674,7 @@ func TestServer_a_new_file_that_cannot_be_used_leaves_nothing_behind_and_is_trie
 			namedFile(t, sessions, "s1", "Fix fonts")
 			path := filepath.Join(t.TempDir(), "log.jsonl")
 			e := startDaily(t, path, &testClock{}, server.WithStderr(stderr), server.WithSessionsDir(sessions),
-				server.WithDailyLog(time.UTC, losingFiles{statefile.Beside(path), `"Fix fonts"`, `""`, mended}, os.Remove))
+				server.WithDailyLog(time.UTC, losingFiles{projection.Beside(path), `"Fix fonts"`, `""`, mended}, os.Remove))
 			e.requireOK(e.state("s1", askedRed))
 			e.startNewFile()
 			mend := tt.spoil(t, path, mended)

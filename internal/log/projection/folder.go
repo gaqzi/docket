@@ -1,7 +1,4 @@
-// Package statefile keeps the state files of a log: in the folder projection beside
-// it, one JSON file for each kind of thing still open, and beside each log file kept,
-// in a folder of their own, the same files as they stood when it was started.
-package statefile
+package projection
 
 import (
 	"errors"

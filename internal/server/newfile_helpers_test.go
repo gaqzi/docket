@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/server"
-	"docket/internal/statefile"
 )
 
 // aDayOn moves a clock to a later date, whatever the time it shows.
@@ -36,7 +36,7 @@ func heldAt(at time.Time) *testClock {
 
 // daily starts a new log file each day in UTC for the log at path.
 func daily(path string) server.Option {
-	return server.WithDailyLog(time.UTC, statefile.Beside(path), os.Remove)
+	return server.WithDailyLog(time.UTC, projection.Beside(path), os.Remove)
 }
 
 // startDaily starts a server that starts a new log file each day in UTC, told

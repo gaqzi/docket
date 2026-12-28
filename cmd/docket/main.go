@@ -23,8 +23,8 @@ import (
 	"docket/internal/errout"
 	"docket/internal/listen"
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/server"
-	"docket/internal/statefile"
 )
 
 // programLimit ends each run of bd and of git.
@@ -194,7 +194,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
 		server.WithLogDir(filepath.Dir(settings.LogPath)),
-		server.WithDailyLog(time.Local, statefile.Beside(settings.LogPath), os.Remove),
+		server.WithDailyLog(time.Local, projection.Beside(settings.LogPath), os.Remove),
 		// Zero values, which mean the defaults: given here because the go
 		// guards refuse an option that only tests use.
 		server.WithPasses(nil),

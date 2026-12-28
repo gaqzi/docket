@@ -68,7 +68,7 @@ type Log interface {
 
 // StateFiles are the files that hold what is still open, by name, and what they
 // held when each log file was started, by the seq of its first line;
-// statefile.Folder satisfies it.
+// projection.Folder satisfies it.
 type StateFiles interface {
 	Read() (map[string][]byte, error)
 	ReadStart(seq int) (map[string][]byte, error)

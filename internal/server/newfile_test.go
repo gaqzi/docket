@@ -19,8 +19,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/log/projection"
 	"docket/internal/server"
-	"docket/internal/statefile"
 )
 
 // headRow is the first line of a file whose earlier files gave the last ids.
@@ -91,7 +91,7 @@ func TestServer_a_day_of_the_log_ends_at_midnight_in_the_server_s_zone(t *testin
 	// Its one line was written on 03-10 in the zone and on 03-09 in UTC.
 	writeFile(t, path, `{"seq":1,"at":"2026-03-09T23:00:00Z","session":"other","action":"session.docket-off","data":{}}`+"\n")
 	clk := &testClock{}
-	e := startDaily(t, path, clk, server.WithDailyLog(zone, statefile.Beside(path), os.Remove))
+	e := startDaily(t, path, clk, server.WithDailyLog(zone, projection.Beside(path), os.Remove))
 
 	// Each line switches another session off, as a repeat writes none.
 	clk.hold(time.Date(2026, 3, 10, 21, 59, 59, 0, time.UTC))

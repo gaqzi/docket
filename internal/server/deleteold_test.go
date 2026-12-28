@@ -15,8 +15,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/log/projection"
 	"docket/internal/server"
-	"docket/internal/statefile"
 )
 
 // marchFile is the name of the file closed on the nth of March 2026.
@@ -124,7 +124,7 @@ func TestServer_a_file_that_cannot_be_deleted_costs_nothing_and_goes_with_the_ne
 	}
 	stderr := &syncBuffer{}
 	path := marchLog(t, 8, "[]")
-	e := startDaily(t, path, heldAt(onMarch(10)), server.WithStderr(stderr), server.WithDailyLog(time.UTC, statefile.Beside(path), remove))
+	e := startDaily(t, path, heldAt(onMarch(10)), server.WithStderr(stderr), server.WithDailyLog(time.UTC, projection.Beside(path), remove))
 
 	e.trigger()
 	left := e.logFiles()

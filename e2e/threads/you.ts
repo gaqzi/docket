@@ -31,6 +31,9 @@ export const type = (thread: Locator, text: string) => thread.getByRole("textbox
 
 export const use = (thread: Locator) => thread.getByRole("button", { name: "Use", exact: true }).click();
 
+// The button that uses what is in a thread's field.
+export const useButton = (thread: Locator) => thread.getByRole("button", { name: "Use", exact: true });
+
 export const park = (thread: Locator) => thread.getByRole("button", { name: "park", exact: true }).click();
 
 // Presses the button that sends that many answers.
@@ -102,3 +105,10 @@ export const detailToggle = (thread: Locator) => thread.locator("summary");
 
 // A path to a file, named in a thread.
 export const fileLink = (thread: Locator) => thread.locator('[data-part="file-link"]');
+
+// The hints beside a thread's field, and the column its text stands in.
+export const hints = (thread: Locator) => thread.locator('[data-part="hint"]');
+export const textColumn = (thread: Locator) => thread.locator(":scope > div");
+
+// A paragraph of an opened detail, by what it reads.
+export const detailText = (thread: Locator, text: string) => detail(thread).locator("p", { hasText: text });

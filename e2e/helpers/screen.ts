@@ -181,6 +181,9 @@ export const reportField = (page: Page) => page.locator("#report-text");
 export const reportButton = (page: Page) => page.locator("#report-button");
 export const filedLine = (page: Page) => page.locator("#report-notice");
 
+// The bar's button that opens the form to start a session.
+export const startSessionButton = (page: Page) => page.locator('[data-piece="start-button"]');
+
 // The button that opens and closes the list of reports, and the bar's three
 // buttons.
 export const reportsButton = (page: Page) => page.locator('[data-piece="reports-button"]');

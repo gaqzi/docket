@@ -11,9 +11,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { restartServer, Server, startServer } from "../helpers/docket";
+import { buildRestyled, restartServer, Server, startServer } from "../helpers/docket";
 import { barBottom } from "../helpers/bar";
-import { buildRestyled } from "../helpers/restyled";
 
 const offer = "A newer version is ready. Reload (text you have typed but not sent is lost)";
 

@@ -51,8 +51,7 @@ import { createServer, request as send, type IncomingMessage, type ServerRespons
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listenRetried, Server, startServer } from "../helpers/docket";
-import { buildRestyled } from "../helpers/restyled";
+import { buildRestyled, listenRetried, Server, startServer } from "../helpers/docket";
 import { setHidden } from "../helpers/visibility";
 
 // What the proxy does with a request: passes it on, at once or after a wait;

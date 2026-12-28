@@ -1,12 +1,21 @@
 // Starts a docket server from the binary global-setup built, on the port it
-// picks or is given, with its own log in its own temp directory.
+// picks or is given, with its own log in its own temp directory; reads that log,
+// and builds a newer docket to start again with.
 
 import { expect } from "@playwright/test";
-import { ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { ChildProcess, execFile, spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import type { Server as Listener, Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 
 export type Server = {
   url: string;
@@ -179,4 +188,37 @@ export function listenRetried(listener: Listener, port: number): Promise<void> {
         listener.listen(port, "127.0.0.1");
       }),
   );
+}
+
+// The lines of one action in server's log, the oldest first; none while docket
+// has written no log.
+export function linesInLog(
+  server: Server,
+  action: string,
+): { action: string; data: Record<string, unknown> }[] {
+  if (!existsSync(server.log)) return [];
+  return readFileSync(server.log, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line))
+    .filter((line) => line.action === action);
+}
+
+// A newer build of docket, for the specs that restart into one.
+
+// A docket binary, built in dir, that differs from global-setup's only in its
+// stylesheet, which has one more rule at its end. The overlay swaps the file in
+// web/style that is joined last, which go:embed reads.
+export async function buildRestyled(dir: string): Promise<string> {
+  // Not at the top level: node --test loads this file as an ES module, which
+  // has no __dirname.
+  const root = resolve(__dirname, "..", "..");
+  const original = join(root, "web", "style", "Kit", "code.css");
+  const style = join(dir, "code.css");
+  writeFileSync(style, `${readFileSync(original, "utf8")}\nh1 { letter-spacing: 7px !important; }\n`);
+  const overlay = join(dir, "overlay.json");
+  writeFileSync(overlay, JSON.stringify({ Replace: { [original]: style } }));
+  const binary = join(dir, "docket");
+  await promisify(execFile)("go", ["build", "-overlay", overlay, "-o", binary, "./cmd/docket"], { cwd: root });
+  return binary;
 }

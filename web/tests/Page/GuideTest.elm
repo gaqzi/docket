@@ -31,27 +31,8 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        (Query.count (Expect.atLeast 32)
-                            :: List.indexedMap sample
-                                (List.concat
-                                    [ Card.captions
-                                    , Stack.captions
-                                    , Send.captions
-                                    , Board.captions
-                                    , Masthead.captions
-                                    , Bar.captions
-                                    , Reporter.captions
-                                    , StartForm.captions
-                                    , Keys.captions
-                                    , BeadPanel.captions
-                                    , StartedStack.captions
-                                    , Work.captions
-                                    , Feed.captions
-                                    , Backlog.captions
-                                    , RenderedText.captions
-                                    , ConnectionLine.captions
-                                    ]
-                                )
+                        (Query.count (Expect.equal (List.length everyCaption))
+                            :: List.indexedMap sample everyCaption
                         )
         , test "the section headings are Stack, Send, Board and Reporter" <|
             \_ ->
@@ -108,3 +89,27 @@ sectionsAre sections =
                     sections
                 )
         )
+
+
+{-| Every sample of the guide, a section's after another's.
+-}
+everyCaption : List String
+everyCaption =
+    List.concat
+        [ Card.captions
+        , Stack.captions
+        , Send.captions
+        , Board.captions
+        , Masthead.captions
+        , Bar.captions
+        , Reporter.captions
+        , StartForm.captions
+        , Keys.captions
+        , BeadPanel.captions
+        , StartedStack.captions
+        , Work.captions
+        , Feed.captions
+        , Backlog.captions
+        , RenderedText.captions
+        , ConnectionLine.captions
+        ]

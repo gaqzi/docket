@@ -1,7 +1,7 @@
 module Page.Guide.ConnectionLineTest exposing (captions, suite)
 
 import Expect
-import Page.Guide.Samples exposing (sample, shown)
+import Page.Guide.Samples exposing (byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, exactText, tag)
@@ -13,6 +13,7 @@ import TestQuery exposing (dataPiece)
 captions : List String
 captions =
     [ "no connection"
+    , "changes not sent"
     ]
 
 
@@ -24,9 +25,7 @@ suite =
                 shown
                     |> Expect.all
                         [ Query.findAll [ tag "h3" ] >> Query.index -1 >> Query.has [ exactText "Connection line" ]
-                        , Query.findAll [ tag "figure" ] >> sample -1 "no connection"
-                        , Query.findAll [ tag "figure" ]
-                            >> Query.index -1
+                        , byCaption "no connection"
                             >> Query.find [ class "guide-flow" ]
                             >> Query.find [ dataPiece "sync" ]
                             >> Query.children []
@@ -38,4 +37,19 @@ suite =
                                 , Query.index 3 >> Query.has [ exactText " (text you have typed but not sent is lost)" ]
                                 ]
                         ]
+        , test "the Connection line section holds its two samples" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Query.index 38
+                    |> Query.findAll [ tag "figure" ]
+                    |> Query.count (Expect.equal 2)
+        , test "the changes not sent sample is the line saying two changes are on their way, with no Reload" <|
+            \_ ->
+                shown
+                    |> byCaption "changes not sent"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.find [ dataPiece "sync" ]
+                    |> Query.children []
+                    |> linesRead [ "Sending 2 changes…" ]
         ]

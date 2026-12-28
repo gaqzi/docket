@@ -149,6 +149,8 @@ view noop =
         , div [ class "samples" ]
             [ captioned "no connection"
                 (flowing (TopBar.syncLine { message = "No connection since 15:34: the board may be out of date.", onReload = Just noop }))
+            , captioned "changes not sent"
+                (flowing (TopBar.syncLine { message = "Sending 2 changes…", onReload = Nothing }))
             ]
         ]
 

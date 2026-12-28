@@ -514,7 +514,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /api/cards/{id}", s.getCard)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
-	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
+	mux.HandleFunc("POST /api/cards/{id}/later", s.postParked)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
 	mux.HandleFunc("POST /api/scheduler", s.postScheduler)
 	mux.HandleFunc("GET /api/projects", s.getProjects)
@@ -1108,7 +1108,7 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	s.applyChange(w, page, logline.ActionAnswered, logline.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
 }
 
-func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
+func (s *server) postParked(w http.ResponseWriter, r *http.Request) {
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
@@ -1118,7 +1118,7 @@ func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionLater, logline.Later{Mark: mark, Card: r.PathValue("id")})
+	s.applyChange(w, page, logline.ActionParked, logline.Parked{Mark: mark, Card: r.PathValue("id")})
 }
 
 func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {

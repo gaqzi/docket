@@ -156,8 +156,8 @@ func (c *current) planAnswered(l log.Line) (func(), error) {
 	return func() { c.change(e, "answered", d.Answer, l.Seq) }, nil
 }
 
-func (c *current) planLater(l log.Line) (func(), error) {
-	var d logline.Later
+func (c *current) planParked(l log.Line) (func(), error) {
+	var d logline.Parked
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

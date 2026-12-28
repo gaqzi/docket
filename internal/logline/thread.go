@@ -17,7 +17,7 @@ import (
 const (
 	ActionPosted    = "asks.posted"
 	ActionAnswered  = "card.answered"
-	ActionLater     = "card.later"
+	ActionParked    = "card.later"
 	ActionUndone    = "card.undone"
 	ActionSent      = "session.sent"
 	ActionWithdrawn = "cards.withdrawn"
@@ -102,8 +102,8 @@ type Answered struct {
 	Answer string `json:"answer"`
 }
 
-// Later is the data of a card.later line.
-type Later struct {
+// Parked is the data of a card.later line.
+type Parked struct {
 	Mark
 
 	Card string `json:"card"`

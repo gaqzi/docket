@@ -30,7 +30,7 @@ func (t *Threads) Projections(in *projection.File) (ofLogFile, kept projection.P
 	c, k := &t.current, &t.keptThreads
 	ofLogFile = projection.Projection{Holds: &c.currentCards, Takes: map[string]projection.Plan{
 		log.ActionOpened:     c.planOpened,
-		logline.ActionPosted: c.planPosted, logline.ActionAnswered: c.planAnswered, logline.ActionLater: c.planLater, logline.ActionUndone: c.planUndone,
+		logline.ActionPosted: c.planPosted, logline.ActionAnswered: c.planAnswered, logline.ActionParked: c.planParked, logline.ActionUndone: c.planUndone,
 		logline.ActionSent: c.planSent, logline.ActionWithdrawn: c.planWithdrawn, logline.ActionRemoved: c.planCardsRemoved,
 	}, Open: func() bool { return !c.IsEmpty() }}
 	kept = projection.Projection{In: in, Takes: map[string]projection.Plan{

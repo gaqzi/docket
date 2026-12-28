@@ -1,8 +1,9 @@
 // Package session is one Claude Code session, from its start until nothing of it
 // is left: its name, its tab and what it last said; idle, waiting, ended,
-// removed; the prompts waiting for it; and whether it takes a message. Whether
-// docket may type into its tab and the text of its start are of it too, and are
-// still in server. Its landing is not of it, nor is what it asks the owner.
+// removed; the prompts waiting for it; whether it takes a message; and whether
+// its tab is off limits to docket. The rest of whether docket may type into its
+// tab and the text of its start are of it too, and are still in server. Its
+// landing is not of it, nor is what it asks the owner.
 package session
 
 import (

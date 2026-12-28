@@ -10,6 +10,7 @@ import (
 	"docket/internal/logline"
 	"docket/internal/request"
 	"docket/internal/rex"
+	"docket/internal/session"
 )
 
 // The texts a land that rex fails is answered with.
@@ -25,14 +26,6 @@ func landMessage(logDir, session string) string {
 		"a yes to landing on main covers its push unless I said no. When the landing is finished, write your hand-off to " +
 		handOffPath(logDir, session) + handOffRules
 }
-
-// errWaiting is why docket types nothing into a session waiting on the owner.
-var errWaiting = errors.New("the session is waiting on the owner")
-
-// errDocketOff is why docket types nothing into a session when docket was turned
-// off in the session since it last asked to land. It is an errWaiting, as docket
-// cannot go by what such a session last said.
-var errDocketOff = fmt.Errorf("docket was turned off in the session since it last asked to land, so docket cannot tell whether %w", errWaiting)
 
 // errStopped is why docket goes no further with a landing stopped meanwhile.
 var errStopped = errors.New("the session was removed or has ended")
@@ -64,19 +57,11 @@ func (s *server) typeUnlessHeld(ctx context.Context, block, line string, mayType
 	return pasted, err
 }
 
-// holdBack is errDocketOff when docket was turned off in the session since it
-// last asked to land, errWaiting for a session that waits on the owner, else
-// nil. It takes mu.
+// holdBack is session.Sessions.OffLimitsInLanding. It takes mu.
 func (s *server) holdBack(session string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.Session.OffSinceLand(session) {
-		return errDocketOff
-	}
-	if s.board.Session.IsWaiting(session) {
-		return errWaiting
-	}
-	return nil
+	return s.board.Session.OffLimitsInLanding(session)
 }
 
 // postLand types "land the plane" into the tab of the session. A refusal and a
@@ -174,20 +159,20 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 // stopped after seq since, board.State.LandWindow now refuses it or the session is
 // waiting: each can change while rex looks for the tab. It takes mu, so that none
 // changes between check and line.
-func (s *server) recordLandRequest(session string, since int) error {
+func (s *server) recordLandRequest(id string, since int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.LandStoppedSince(session, since) {
+	if s.board.LandStoppedSince(id, since) {
 		return &request.PublicError{Text: cannotTypeText, Cause: errStopped}
 	}
 	// This land's own mark is not another land under way.
-	if _, err := s.board.LandWindow(session, false); err != nil {
+	if _, err := s.board.LandWindow(id, false); err != nil {
 		return err
 	}
-	if s.board.Session.IsWaiting(session) {
-		return &request.PublicError{Text: cannotTypeText, Cause: errWaiting}
+	if s.board.Session.IsWaiting(id) {
+		return &request.PublicError{Text: cannotTypeText, Cause: session.ErrWaiting}
 	}
-	_, err := s.record(session, logline.ActionLandRequested, struct{}{})
+	_, err := s.record(id, logline.ActionLandRequested, struct{}{})
 	return err
 }
 

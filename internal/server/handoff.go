@@ -18,6 +18,7 @@ import (
 	"docket/internal/logline"
 	"docket/internal/request"
 	"docket/internal/rex"
+	"docket/internal/session"
 )
 
 const (
@@ -355,7 +356,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 		return err
 	}
 	err := s.typeRequest(ctx, l, step)
-	if errors.Is(err, errWaiting) {
+	if errors.Is(err, session.ErrWaiting) {
 		return s.recordHeldPaste(l, step)
 	}
 	if s.landStoppedSince(l.Session, l.Seq) {
@@ -399,7 +400,7 @@ func (s *server) typeRequest(ctx context.Context, l board.Landing, step landStep
 		return err
 	}
 	pasted, err := s.typeIntoSession(ctx, l.Session, l.Seq, block, "Write your hand-off to "+handOffPath(s.logDir, l.Session)+handOffRules)
-	if pasted && errors.Is(err, errWaiting) {
+	if pasted && errors.Is(err, session.ErrWaiting) {
 		s.heldEnter[step] = block
 	}
 	return err

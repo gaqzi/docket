@@ -11,6 +11,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/rex"
+	"docket/internal/session"
 )
 
 // nudgeText is what docket types into the tab of an idle run.
@@ -106,7 +107,7 @@ func (s *server) nudge(ctx context.Context, now time.Time, r board.IdleRun) {
 	switch {
 	case err == nil:
 		s.recordNudge(r)
-	case !errors.Is(err, errWaiting) && !errors.Is(err, errNotDue):
+	case !errors.Is(err, session.ErrWaiting) && !errors.Is(err, errNotDue):
 		errout.Printf(s.stderr, "scheduler cannot type into %s: %s\n", errout.OneLine(r.Token), errout.OneLine(rex.Text(err)))
 	}
 }
@@ -139,13 +140,13 @@ func (s *server) typeNudge(ctx context.Context, now time.Time, r board.IdleRun) 
 	return err
 }
 
-// holdNudge is errWaiting when the run's session waits on the owner or has docket
-// turned off, and errNotDue when it is landing or has ended. It takes mu.
+// holdNudge is session.ErrWaiting when the run's session waits on the owner or has
+// docket turned off, and errNotDue when it is landing or has ended. It takes mu.
 func (s *server) holdNudge(r board.IdleRun) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.Session.StateOff(r.Session) || s.board.Session.IsWaiting(r.Session) {
-		return errWaiting
+	if err := s.board.Session.OffLimits(r.Session); err != nil {
+		return err
 	}
 	typedLand := slices.ContainsFunc(s.board.Landings(), func(l board.Landing) bool { return l.Session == r.Session })
 	if s.landings[r.Session] || typedLand || !s.board.Session.IsLinked(r.Session, r.Token) {

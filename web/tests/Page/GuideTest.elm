@@ -2,6 +2,7 @@ module Page.GuideTest exposing (suite)
 
 import Expect
 import Html.Attributes
+import Json.Encode as Encode
 import Page.Guide as Guide
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -44,6 +45,9 @@ suite =
                                 , "active"
                                 , "waiting"
                                 , "waiting, long message"
+                                , "briefing folded"
+                                , "briefing open"
+                                , "waiting, open"
                                 , "with answers"
                                 , "nothing answered"
                                 , "default"
@@ -943,6 +947,66 @@ suite =
                 , ( "option details", firstOption )
                 , ( "parked, focused", Query.find [ class "actions" ] >> Query.findAll [ tag "button" ] >> Query.index 0 )
                 , ( "answered, focused", Query.find [ class "actions" ] >> Query.findAll [ tag "button" ] >> Query.index 1 )
+                ]
+            )
+        , test "the Stack section holds its seven samples, and the Send section follows it" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 4 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 7)
+                        , Query.index 5 >> Query.has [ tag "h3", exactText "Send" ]
+                        ]
+        , describe "a briefing sample is a stack whose source has a title and a briefing that folds after its first paragraph"
+            (List.map
+                (\( caption, openFolds ) ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ dataPiece "stack" ]
+                                |> Query.find [ dataPart "source" ]
+                                |> Expect.all
+                                    [ Query.findAll [ tag "details", openAttribute ] >> Query.count (Expect.equal openFolds)
+                                    , Query.find [ dataPart "briefing" ]
+                                        >> Expect.all
+                                            [ Query.find [ dataPart "source-name" ] >> Query.has [ exactText "story-1: Ship the cart" ]
+                                            , Query.find [ dataPart "first-line" ] >> Query.has [ text "Waiting on the port choice" ]
+                                            , Query.find [ dataPart "rest" ] >> Query.has [ text "The cart cannot start without it." ]
+                                            , Query.has [ tag "summary" ]
+                                            ]
+                                    ]
+                )
+                [ ( "briefing folded", 0 )
+                , ( "briefing open", 1 )
+                ]
+            )
+        , test "the waiting, open sample is the long waiting message with its fold open" <|
+            \_ ->
+                shown
+                    |> byCaption "waiting, open"
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Query.find [ dataPart "waiting" ]
+                    |> Expect.all
+                        [ Query.findAll [ tag "details", openAttribute ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "waiting-for" ] >> Query.has [ text "waiting: ", text "permission prompt" ]
+                        , Query.find [ dataPart "first-line" ] >> Query.has [ text "migration" ]
+                        , Query.find [ dataPart "rest" ] >> Query.has [ text "Then the tests." ]
+                        ]
+        , describe "folding in a new stack sample sends the guide's one message, which changes nothing"
+            (List.map
+                (\( caption, fold ) ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> fold
+                                |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
+                                |> Event.expect ()
+                )
+                [ ( "briefing folded", Query.find [ dataPart "briefing" ] )
+                , ( "briefing open", Query.find [ dataPart "briefing" ] )
+                , ( "waiting, open", Query.find [ dataPart "waiting" ] >> Query.find [ tag "details" ] )
                 ]
             )
         ]

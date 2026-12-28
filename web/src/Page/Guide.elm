@@ -41,12 +41,7 @@ view noop =
         , h3 [] [ text "Card" ]
         , div [ class "samples" ] (cardSamples noop)
         , h3 [] [ text "Stack" ]
-        , div [ class "samples" ]
-            [ captioned "inactive" (sampleStack noop Inactive Nothing)
-            , captioned "active" (sampleStack noop Active Nothing)
-            , captioned "waiting" (sampleStack noop Inactive (Just sampleWaiting))
-            , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
-            ]
+        , div [ class "samples" ] (stackSamples noop)
         , h3 [] [ text "Send" ]
         , div [ class "samples" ]
             [ captioned "with answers" (StackView.send { answered = 1, sending = Nothing, refused = Nothing, onSend = noop })
@@ -184,6 +179,46 @@ cardSamples noop =
     ]
 
 
+stackSamples : msg -> List (Html msg)
+stackSamples noop =
+    let
+        base : StackView.StackConfig msg
+        base =
+            sampleStackConfig noop Inactive Nothing
+
+        source : StackView.Source msg
+        source =
+            sampleSource noop
+
+        briefed : Bool -> Html msg
+        briefed open =
+            StackView.stack
+                { base
+                    | sources =
+                        [ ( "story-1"
+                          , Just
+                                { source
+                                    | title = Just "Ship the cart"
+                                    , briefing =
+                                        [ Paragraph [ Text "Waiting on the port choice" ]
+                                        , Paragraph [ Text "The cart cannot start without it." ]
+                                        ]
+                                    , open = open
+                                }
+                          )
+                        ]
+                }
+    in
+    [ captioned "inactive" (StackView.stack base)
+    , captioned "active" (sampleStack noop Active Nothing)
+    , captioned "waiting" (sampleStack noop Inactive (Just sampleWaiting))
+    , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
+    , captioned "briefing folded" (briefed False)
+    , captioned "briefing open" (briefed True)
+    , captioned "waiting, open" (StackView.stack { base | waiting = Just sampleLongWaiting, waitingOpen = True })
+    ]
+
+
 sampleCard : Snapshot.Card
 sampleCard =
     { id = "sample"
@@ -276,17 +311,7 @@ sampleStackConfig : msg -> Activity -> Maybe Snapshot.Waiting -> StackView.Stack
 sampleStackConfig noop activity waiting =
     { session = "session-a"
     , activity = activity
-    , sources =
-        [ ( "story-1"
-          , Just
-                { name = "story-1"
-                , title = Nothing
-                , briefing = RichText.fromText "Waiting on the port choice"
-                , open = False
-                , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
-                }
-          )
-        ]
+    , sources = [ ( "story-1", Just (sampleSource noop) ) ]
     , answered = 1
     , total = 3
     , sending = Nothing
@@ -297,6 +322,16 @@ sampleStackConfig noop activity waiting =
     , waiting = waiting
     , waitingOpen = False
     , onToggleWaiting = \_ -> noop
+    }
+
+
+sampleSource : msg -> StackView.Source msg
+sampleSource noop =
+    { name = "story-1"
+    , title = Nothing
+    , briefing = RichText.fromText "Waiting on the port choice"
+    , open = False
+    , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
     }
 
 

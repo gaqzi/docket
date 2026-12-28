@@ -1,6 +1,10 @@
 package projection
 
-import "docket/internal/log"
+import (
+	"slices"
+
+	"docket/internal/log"
+)
 
 // Set tells each of its projections the lines it asked for, and holds the seq
 // each has come to and the state files they are kept in. It is not safe for
@@ -158,6 +162,11 @@ func (s *Set) plan(l log.Line) ([]func(), error) {
 		return nil, log.Refuse(log.Invalid, "unknown action %q", l.Action)
 	}
 	return changes, nil
+}
+
+// Open reports whether any projection still needs the current log file.
+func (s *Set) Open() bool {
+	return slices.ContainsFunc(s.told, func(t *told) bool { return t.Open != nil && t.Open() })
 }
 
 // Seq returns the seq of the last line applied, 0 before any.

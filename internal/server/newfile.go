@@ -48,7 +48,7 @@ func (s *server) startNewFileIfDue(last log.Line) {
 	}
 	now := s.clock.Now()
 	first, ok := s.log.First()
-	if !ok || !log.DayPassed(first.At, now, s.zone) || !s.board.IsEmpty() {
+	if !ok || !log.DayPassed(first.At, now, s.zone) || s.board.Set().Open() {
 		return
 	}
 	if err := s.startNewFile(now); err != nil {

@@ -63,6 +63,8 @@ type Projection struct {
 	// Every takes the kinds not in Takes; nil for most. A kind that only an
 	// Every takes is still one nobody takes.
 	Every Plan
+	// Open says that the projection still needs the current log file; nil says no.
+	Open func() bool
 	// Added says that a docket from before its own state file left it out.
 	Added bool
 	// Whole says what is wrong with what was read from its own state file, to

@@ -72,7 +72,12 @@ view noop =
             ]
         , h3 [] [ text "Masthead" ]
         , div [ class "samples" ]
-            [ captioned "masthead" (TopBar.masthead (Just { stacks = 2, open = 2, answered = 2, parked = 1 })) ]
+            [ captioned "masthead" (TopBar.masthead (Just sampleCounts))
+            , captioned "notifications off" (sampleNotifying (TopBar.Offered { on = False, refused = Nothing, onPress = noop }))
+            , captioned "notifications on" (sampleNotifying (TopBar.Offered { on = True, refused = Nothing, onPress = noop }))
+            , captioned "notifications refused" (sampleNotifying (TopBar.Offered { on = False, refused = Just "docket is stopping", onPress = noop }))
+            , captioned "notifications blocked" (sampleNotifying TopBar.Blocked)
+            ]
         , h3 [] [ text "Bar" ]
         , div [ class "samples samples-wide" ]
             [ captioned "bar"
@@ -232,6 +237,16 @@ removedBoard { unsent, refused } =
         { project = "docket"
         , stacks = [ ( "a", Removing.removedLine { name = "session-a", unsent = unsent, refused = refused } ) ]
         }
+
+
+sampleCounts : { stacks : Int, open : Int, answered : Int, parked : Int }
+sampleCounts =
+    { stacks = 2, open = 2, answered = 2, parked = 1 }
+
+
+sampleNotifying : TopBar.Notifying msg -> Html msg
+sampleNotifying word =
+    TopBar.notifyingMasthead (Just sampleCounts) word
 
 
 sampleCard : Snapshot.Card

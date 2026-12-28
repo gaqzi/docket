@@ -1,4 +1,4 @@
-module Page.TopBar exposing (Context, Msg(..), Shown, State, bar, decoder, encodePush, initial, masthead, notice, pushReportedMsg, reloadBar, reportStep, syncLine, tabs, update, viewBar, viewMasthead, viewSync)
+module Page.TopBar exposing (Context, Msg(..), Notifying(..), Shown, State, bar, decoder, encodePush, initial, masthead, notice, notifyingMasthead, pushReportedMsg, reloadBar, reportStep, syncLine, tabs, update, viewBar, viewMasthead, viewSync)
 
 {-| What stays at the top of the window, the bar with its section links, counts
 and notifications, and the lines that say how the page stands: the sync line,

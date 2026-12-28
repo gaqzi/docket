@@ -199,7 +199,7 @@ func TestState_Apply_an_end_with_no_finished_hand_off_calls_the_landing_off(t *t
 			require.True(t, stopped, "expected the end to stop the land")
 			require.Equal(t, []idleMarks{c.atEnd, c.atEnd}, atEnd, "expected the marks of s1, also after a restart")
 			require.Empty(t, landings, "expected no landing left after the end")
-			require.Equal(t, &board.RefusalError{Kind: board.Conflict, Text: "session s1 is not landing"}, refused,
+			require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: "session s1 is not landing"}, refused,
 				"expected a hand-off written after the end to be refused")
 			require.Equal(t, c.back, asks, "expected no label of a landing under way")
 			require.Empty(t, after, "expected no landing left to call off")

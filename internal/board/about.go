@@ -34,7 +34,7 @@ func (s *sessions) planNamed(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Name == "" {
-		return nil, refuse(Invalid, "name of session %s is empty", l.Session)
+		return nil, log.Refuse(log.Invalid, "name of session %s is empty", l.Session)
 	}
 	return func() { s.Names[l.Session] = sessionName{Name: d.Name, Changed: l.Seq, At: l.At} }, nil
 }

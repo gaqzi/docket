@@ -74,7 +74,7 @@ func readReviewedMark(l log.Line) (Mark, error) {
 		return Mark{}, err
 	}
 	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatOutcome) {
-		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	return Mark{}, nil
 }
@@ -225,14 +225,14 @@ func readLeftMark(l log.Line) (Mark, error) {
 		return Mark{}, nil
 	}
 	if string(format) != strconv.Quote(formatRemoved) {
-		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var d SessionLeft
 	if err := decode(l, &d); err != nil {
 		return Mark{}, err
 	}
 	if !d.Removed {
-		return Mark{}, refuse(Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
 	}
 	return Mark{}, nil
 }

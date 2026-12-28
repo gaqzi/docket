@@ -67,7 +67,7 @@ func (n *notifications) planKeys(l log.Line) (func(), error) {
 	var d SigningKey
 	// The decoder's error is left out, as it may quote the key.
 	if decode(l, &d) != nil || d.Private == "" {
-		return nil, refuse(Invalid, "data of %s holds no key", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s holds no key", l.Action)
 	}
 	return func() { n.Key = d.Private }, nil
 }
@@ -78,7 +78,7 @@ func (n *notifications) planOn(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Host == "" || d.Endpoint == "" || d.P256dh == "" || d.Auth == "" {
-		return nil, refuse(Invalid, "data of %s needs a host, an endpoint and both keys", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s needs a host, an endpoint and both keys", l.Action)
 	}
 	return func() {
 		n.remove(d.Endpoint)
@@ -93,7 +93,7 @@ func (n *notifications) planOff(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Endpoint == "" {
-		return nil, refuse(Invalid, "data of %s needs an endpoint", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s needs an endpoint", l.Action)
 	}
 	return func() { n.remove(d.Endpoint) }, nil
 }

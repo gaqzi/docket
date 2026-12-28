@@ -258,7 +258,7 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Token == "" || d.Dir == "" {
-		return nil, refuse(Invalid, "data of %s needs a token and a dir", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s needs a token and a dir", l.Action)
 	}
 	return func() {
 		s.Tabs[d.Token] = tab{Started: d}
@@ -277,7 +277,7 @@ func (s *sessions) planLinked(l log.Line) (func(), error) {
 	}
 	start, ok := s.Tabs[d.Tab]
 	if !ok {
-		return nil, refuse(NotFound, "no session was started as tab %s", d.Tab)
+		return nil, log.Refuse(log.NotFound, "no session was started as tab %s", d.Tab)
 	}
 	return func() { s.link(l.Session, start.Started, l.Seq) }, nil
 }
@@ -382,10 +382,10 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 		return "", refuseNotStarted()
 	}
 	if underWay || sess.Land.Typed > 0 {
-		return "", refuse(Conflict, "Already landing.")
+		return "", log.Refuse(log.Conflict, "Already landing.")
 	}
 	if cards := s.outstanding(id); len(cards) > 0 {
-		return "", refuse(Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
+		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
 	}
 	return s.Tabs[sess.Tab].Started.Window, nil
 }
@@ -399,14 +399,14 @@ func (s *State) CloseWindow(id string) (string, error) {
 	sess := s.session(id)
 	switch {
 	case sess == nil || sess.Tab == "":
-		return "", refuse(Conflict, "%s was not opened by docket", id)
+		return "", log.Refuse(log.Conflict, "%s was not opened by docket", id)
 	case sess.Land.Closed:
-		return "", refuse(Conflict, "%s is already closed", id)
+		return "", log.Refuse(log.Conflict, "%s is already closed", id)
 	case !sess.Land.succeeded():
-		return "", refuse(Conflict, "%s has not landed", id)
+		return "", log.Refuse(log.Conflict, "%s has not landed", id)
 	}
 	if cards := s.outstanding(id); len(cards) > 0 {
-		return "", refuse(Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
+		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
 	}
 	return s.Tabs[sess.Tab].Started.Window, nil
 }
@@ -435,7 +435,7 @@ func (s *sessions) startedSession(id string) (*session, error) {
 
 // refuseNotStarted is the Conflict Refusal of a session docket has no tab of.
 func refuseNotStarted() error {
-	return refuse(Conflict, "Docket did not start this session, so it cannot land it.")
+	return log.Refuse(log.Conflict, "Docket did not start this session, so it cannot land it.")
 }
 
 // outstanding reports whether the card is neither sent nor withdrawn.
@@ -489,7 +489,7 @@ func (s *sessions) planLand(l log.Line) (func(), error) {
 		return func() {}, nil
 	}
 	if sess.Land.Typed == 0 {
-		return nil, refuse(Conflict, "session %s is not landing", l.Session)
+		return nil, log.Refuse(log.Conflict, "session %s is not landing", l.Session)
 	}
 	return s.planAfterLand(l, sess)
 }
@@ -512,7 +512,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		if card := sess.FirstAsk; card != "" {
-			return nil, refuse(Conflict, "session %s posted thread %s since its land", l.Session, card)
+			return nil, log.Refuse(log.Conflict, "session %s posted thread %s since its land", l.Session, card)
 		}
 		return func() {
 			sess.Land.HandOff = d.HandOff
@@ -590,7 +590,7 @@ func (s *sessions) CheckClosing(id string) error {
 		return err
 	}
 	if sess.Land.Typed == 0 {
-		return refuse(Conflict, "session %s is not landing", id)
+		return log.Refuse(log.Conflict, "session %s is not landing", id)
 	}
 	return nil
 }

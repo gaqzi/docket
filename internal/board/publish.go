@@ -92,14 +92,15 @@ func planNothing(l log.Line) (func(), error) {
 	return func() {}, nil
 }
 
-// Check reports the RefusalError Apply would give the line, changing nothing.
+// Check reports the log.RefusalError Apply would give the line, changing
+// nothing.
 func (s *State) Check(l log.Line) error {
 	_, err := s.plan(l)
 	return err
 }
 
 // Apply publishes the line to each subscriber that has not taken it yet, or
-// returns an error and changes nothing. A refusal is a *RefusalError.
+// returns an error and changes nothing. A refusal is a *log.RefusalError.
 func (s *State) Apply(l log.Line) error {
 	// As the time reads back from a file, without the clock's own reading.
 	l.At = l.At.UTC().Round(0)
@@ -148,7 +149,7 @@ func (s *State) plan(l log.Line) ([]func(), error) {
 		}
 	}
 	if !known {
-		return nil, refuse(Invalid, "unknown action %q", l.Action)
+		return nil, log.Refuse(log.Invalid, "unknown action %q", l.Action)
 	}
 	return changes, nil
 }

@@ -62,7 +62,7 @@ func (s *sessions) planRenamed(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Session == "" || d.Name == "" || d.Change == "" {
-		return nil, refuse(Invalid, "data of %s needs a session, a name and a change", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s needs a session, a name and a change", l.Action)
 	}
 	return func() {
 		s.Names[d.Session] = sessionName{Name: d.Name, Changed: l.Seq, At: l.At, Change: d.Change, Unsettled: true}
@@ -76,7 +76,7 @@ func (s *sessions) planRenameSettled(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if waiting, ok := s.WaitingRename(l.Session); !ok || waiting.Change != d.Change {
-		return nil, refuse(Conflict, "session %s has no rename %s to run", l.Session, d.Change)
+		return nil, log.Refuse(log.Conflict, "session %s has no rename %s to run", l.Session, d.Change)
 	}
 	return func() {
 		name := s.Names[l.Session]
@@ -93,7 +93,7 @@ func readRenameSettledMark(l log.Line) (Mark, error) {
 		return Mark{}, err
 	}
 	if format, present := keys["format"]; present {
-		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	return Mark{}, nil
 }

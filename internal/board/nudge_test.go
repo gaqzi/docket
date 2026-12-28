@@ -253,9 +253,9 @@ func TestState_Apply_refuses_a_paste_that_does_not_say_what_and_where(t *testing
 
 			err := s.Apply(line(2, "scheduler", board.ActionSchedulerPasted, tt.data))
 
-			var refusal *board.RefusalError
+			var refusal *log.RefusalError
 			require.ErrorAs(t, err, &refusal, "expected the line refused")
-			require.Equal(t, board.Invalid, refusal.Kind, "expected it refused as invalid")
+			require.Equal(t, log.Invalid, refusal.Kind, "expected it refused as invalid")
 		})
 	}
 }

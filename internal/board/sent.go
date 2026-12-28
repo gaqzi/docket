@@ -58,10 +58,10 @@ func readSent(l log.Line) (Sent, error) {
 	case "", formatChange, formatAnswers:
 	case formatAnswersChange:
 		if d.Change == "" {
-			return Sent{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
+			return Sent{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 		}
 	default:
-		return Sent{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, strconv.Quote(d.Format))
+		return Sent{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, strconv.Quote(d.Format))
 	}
 	return d, nil
 }

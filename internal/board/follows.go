@@ -16,8 +16,8 @@ type CardQuote struct {
 
 // FinalQuote is asked before a session's ask that follows the card is logged.
 // It returns the quote the line holds, nil for a card that is neither sent nor
-// withdrawn, whose quote changes with it. It returns a *RefusalError of kind
-// NotFound for an unknown card, and of kind Conflict for another session's.
+// withdrawn, whose quote changes with it. It returns a *log.RefusalError of
+// kind NotFound for an unknown card, and of kind Conflict for another session's.
 func (s *State) FinalQuote(session, card string) (*Quote, error) {
 	if c := s.settled(session, card); c != nil {
 		return &Quote{Question: c.Question, Answer: c.Answer}, nil

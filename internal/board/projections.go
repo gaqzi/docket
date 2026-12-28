@@ -80,17 +80,17 @@ func (r *reports) planFiled(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.ID == "" {
-		return nil, refuse(Invalid, "report id is empty")
+		return nil, log.Refuse(log.Invalid, "report id is empty")
 	}
 	var keys map[string]json.RawMessage
 	if err := decode(l, &keys); err != nil {
 		return nil, err
 	}
 	if page, present := keys["page"]; present && d.Page != PageFolder {
-		return nil, refuse(Invalid, "report %s has an unknown page format %s", d.ID, page)
+		return nil, log.Refuse(log.Invalid, "report %s has an unknown page format %s", d.ID, page)
 	}
 	if _, held := r.Open[d.ID]; held {
-		return nil, refuse(Conflict, "report %s already filed", d.ID)
+		return nil, log.Refuse(log.Conflict, "report %s already filed", d.ID)
 	}
 	data, err := canonical(l.Data)
 	if err != nil {
@@ -305,7 +305,7 @@ func (a *answers) planClaimed(l log.Line) (func(), error) {
 	}
 	i := slices.IndexFunc(a.Waiting, func(b batch) bool { return b.ID == d.Batch })
 	if i < 0 {
-		return nil, refuse(NotFound, "unknown batch %s", d.Batch)
+		return nil, log.Refuse(log.NotFound, "unknown batch %s", d.Batch)
 	}
 	return func() {
 		if claimed := a.Waiting[i]; claimed.Kind == messageKind {
@@ -421,7 +421,7 @@ func planNumber(l log.Line, prefix string, pick func(log.Started) string, last *
 	}
 	number, ok := idNumber(prefix, id)
 	if !ok {
-		return nil, refuse(Invalid, "data of %s has %q for a %s id", l.Action, id, prefix)
+		return nil, log.Refuse(log.Invalid, "data of %s has %q for a %s id", l.Action, id, prefix)
 	}
 	return func() { *last = number }, nil
 }

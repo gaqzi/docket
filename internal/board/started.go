@@ -27,9 +27,9 @@ func (s *sessions) planLogStarted(l log.Line) (func(), error) {
 // was given before is gone, any other is unknown.
 func (s *State) notHeld(id string) error {
 	if number, ok := idNumber("c", id); ok && number <= s.LastCard {
-		return refuse(Conflict, "thread %s was already sent or withdrawn", id)
+		return log.Refuse(log.Conflict, "thread %s was already sent or withdrawn", id)
 	}
-	return refuse(NotFound, "unknown thread %s", id)
+	return log.Refuse(log.NotFound, "unknown thread %s", id)
 }
 
 // Given reports whether id is a card id that has been given, whether or not the

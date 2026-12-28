@@ -317,7 +317,7 @@ func (s *scheduler) planStarted(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Epic == "" || d.Project == "" || d.Token == "" {
-		return nil, refuse(Invalid, "data of %s needs an epic, a project and a token", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a project and a token", l.Action)
 	}
 	started := run{Epic: d.Epic, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Window}}}
 	if d.Session != "" {
@@ -407,7 +407,7 @@ func (s *scheduler) planPasted(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Epic == "" || d.Block == "" || d.Text == "" {
-		return nil, refuse(Invalid, "data of %s needs an epic, a block and a text", l.Action)
+		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a block and a text", l.Action)
 	}
 	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
 	if i < 0 {

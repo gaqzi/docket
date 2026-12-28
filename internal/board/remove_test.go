@@ -199,7 +199,7 @@ func TestState_Apply_an_undo_after_a_removal_takes_back_only_other_sessions_chan
 	require.True(t, ok, "expected a pick left to undo")
 	require.Equal(t, "c3", last, "expected the pick of s2 to be the last one")
 	require.False(t, more, "expected nothing else to undo")
-	require.Equal(t, &board.RefusalError{Kind: board.Conflict, Text: "nothing to undo"}, refused, "expected an undo of s1's pick refused")
+	require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: "nothing to undo"}, refused, "expected an undo of s1's pick refused")
 	require.Equal(t, []stack{{session: "s2", cards: []string{"c3:open"}}}, shown, "expected no undo to bring s1 back")
 	require.Equal(t, []stack{
 		{session: "s1", cards: []string{"c1:withdrawn", "c2:withdrawn", "c4:open"}},

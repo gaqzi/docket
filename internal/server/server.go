@@ -1554,8 +1554,8 @@ func (s *server) writeFailure(w http.ResponseWriter, err error) {
 			return
 		}
 	}
-	if refusal, ok := errors.AsType[*board.RefusalError](err); ok {
-		status := map[board.Kind]int{board.Invalid: http.StatusBadRequest, board.NotFound: http.StatusNotFound, board.Conflict: http.StatusConflict}[refusal.Kind]
+	if refusal, ok := errors.AsType[*log.RefusalError](err); ok {
+		status := map[log.RefusalKind]int{log.Invalid: http.StatusBadRequest, log.NotFound: http.StatusNotFound, log.Conflict: http.StatusConflict}[refusal.Kind]
 		writeError(w, status, refusal.Text)
 		return
 	}

@@ -31,19 +31,19 @@ type Message struct {
 }
 
 // CheckMessage returns nil when docket takes a message for the session now.
-// Else it returns a *RefusalError, the first that applies: NotFound for a
+// Else it returns a *log.RefusalError, the first that applies: NotFound for a
 // session docket has had no ask and no state from, or that is removed, also one
 // that has since left, Conflict for one a successor replaced, and Conflict for
 // one that has ended or whose tab is closed, with no ask and no state since.
 func (s *sessions) CheckMessage(id string) error {
 	if _, removed := s.RemovedAt(id); removed || s.LeftRemoved[id] || !s.heardFrom(id) {
-		return refuse(NotFound, "unknown session %s", id)
+		return log.Refuse(log.NotFound, "unknown session %s", id)
 	}
 	if sess := s.session(id); sess != nil && sess.ReplacedTab != "" {
-		return refuse(Conflict, "session %s was replaced", id)
+		return log.Refuse(log.Conflict, "session %s was replaced", id)
 	}
 	if s.endedLast(id) {
-		return refuse(Conflict, "session %s has ended", id)
+		return log.Refuse(log.Conflict, "session %s has ended", id)
 	}
 	return nil
 }

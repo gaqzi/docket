@@ -19,6 +19,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/log"
 	"docket/internal/server/internal/attachment"
 )
 
@@ -105,7 +106,7 @@ func (p pageParts) violation() string {
 }
 
 func refused(format string, args ...any) error {
-	return &board.RefusalError{Kind: board.Invalid, Text: fmt.Sprintf(format, args...)}
+	return &log.RefusalError{Kind: log.Invalid, Text: fmt.Sprintf(format, args...)}
 }
 
 func (s *server) postReport(w http.ResponseWriter, r *http.Request) {

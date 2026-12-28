@@ -175,14 +175,14 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 	switch d.Status {
 	case statusBusy, statusIdle, statusWaiting:
 	default:
-		return nil, refuse(Invalid, "status %q is not %s, %s or %s", d.Status, statusBusy, statusIdle, statusWaiting)
+		return nil, log.Refuse(log.Invalid, "status %q is not %s, %s or %s", d.Status, statusBusy, statusIdle, statusWaiting)
 	}
 	held, _ := s.SessionState(l.Session)
 	if d.SameMessage && held.LastMessage == "" {
-		return nil, refuse(NotFound, "session %s holds no message for sameMessage to keep", l.Session)
+		return nil, log.Refuse(log.NotFound, "session %s holds no message for sameMessage to keep", l.Session)
 	}
 	if d.SamePrompt && held.LastPrompt == "" {
-		return nil, refuse(NotFound, "session %s holds no message for samePrompt to keep", l.Session)
+		return nil, log.Refuse(log.NotFound, "session %s holds no message for samePrompt to keep", l.Session)
 	}
 	return func() {
 		state := d.SessionState

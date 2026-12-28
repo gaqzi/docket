@@ -156,22 +156,22 @@ func TestState_a_new_log_file_does_not_keep_a_message_claimed_or_dropped(t *test
 }
 
 // refusalOf is err as a refusal, nil for no error.
-func refusalOf(t *testing.T, err error) *board.RefusalError {
+func refusalOf(t *testing.T, err error) *log.RefusalError {
 	t.Helper()
 	if err == nil {
 		return nil
 	}
-	var refusal *board.RefusalError
+	var refusal *log.RefusalError
 	require.ErrorAs(t, err, &refusal, "expected a RefusalError")
 	return refusal
 }
 
-func unknownSession() *board.RefusalError {
-	return &board.RefusalError{Kind: board.NotFound, Text: "unknown session s1"}
+func unknownSession() *log.RefusalError {
+	return &log.RefusalError{Kind: log.NotFound, Text: "unknown session s1"}
 }
 
-func overSession(how string) *board.RefusalError {
-	return &board.RefusalError{Kind: board.Conflict, Text: "session s1 " + how}
+func overSession(how string) *log.RefusalError {
+	return &log.RefusalError{Kind: log.Conflict, Text: "session s1 " + how}
 }
 
 func TestState_CheckMessage(t *testing.T) {
@@ -185,7 +185,7 @@ func TestState_CheckMessage(t *testing.T) {
 	cases := []struct {
 		name  string
 		lines []log.Line
-		want  *board.RefusalError
+		want  *log.RefusalError
 	}{
 		{"never heard of", nil, unknownSession()},
 		{"never heard of, its end posted", []log.Line{end}, unknownSession()},
@@ -274,7 +274,7 @@ func TestState_CheckMessage_after_a_session_left_and_runs_again(t *testing.T) {
 		// leftAgain is the line of a second leaving, and posted follows it all.
 		leftAgain []string
 		posted    []log.Line
-		want      *board.RefusalError
+		want      *log.RefusalError
 	}{
 		{"removed", []log.Line{dismiss}, leftRemovedData, onTheRunningDocket, nil, nil, unknownSession()},
 		{"removed, after a restart", []log.Line{dismiss}, leftRemovedData, afterARestart, nil, nil, unknownSession()},
@@ -466,7 +466,7 @@ func TestState_a_remove_drops_the_sessions_messages(t *testing.T) {
 		// knows says whether a claim is answered as nothing waiting rather than
 		// as an unknown session.
 		knows bool
-		want  *board.RefusalError
+		want  *log.RefusalError
 	}{
 		{"naming no card, with an open thread", []log.Line{ask, message}, dismiss,
 			[]sessionMessages{{session: "s1"}}, []idleStack{{"s1", 0, []string{"c1:open"}}}, true, nil},

@@ -86,10 +86,10 @@ func (f *feed) planPosted(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.ID == "" {
-		return nil, refuse(Invalid, "entry id is empty")
+		return nil, log.Refuse(log.Invalid, "entry id is empty")
 	}
 	if f.index(d.ID) >= 0 {
-		return nil, refuse(Conflict, "entry %s already posted", d.ID)
+		return nil, log.Refuse(log.Conflict, "entry %s already posted", d.ID)
 	}
 	return func() {
 		f.Entries = append(f.Entries, feedEntry{ID: d.ID, At: l.At, Session: l.Session, Name: d.Name, Project: d.Project, Title: d.Title, Text: d.Text})
@@ -104,7 +104,7 @@ func (f *feed) planRead(l log.Line) (func(), error) {
 	}
 	i := f.index(d.ID)
 	if i < 0 {
-		return nil, refuse(NotFound, "unknown entry %s", d.ID)
+		return nil, log.Refuse(log.NotFound, "unknown entry %s", d.ID)
 	}
 	return func() { f.Entries = slices.Delete(f.Entries, i, i+1) }, nil
 }

@@ -359,32 +359,32 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 	const follows = `,"follows":"c1"`
 	// lacking is a line that lacks what its format says.
 	lacking := func(name, fields, extra, format, missing string) refusedLine {
-		return refusedLine{name, nil, askPosted(2, "c4", fields, extra), board.Invalid,
+		return refusedLine{name, nil, askPosted(2, "c4", fields, extra), log.Invalid,
 			`data of asks.posted has the format "` + format + `" and no ` + missing}
 	}
 	cases := []refusedLine{
-		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`), board.Invalid, `unknown action "card.exploded"`},
+		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`), log.Invalid, `unknown action "card.exploded"`},
 		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", board.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`),
-			board.Invalid, `data of report.reviewed has an unknown format "later"`},
+			log.Invalid, `data of report.reviewed has an unknown format "later"`},
 		{"data of the wrong shape", nil, line(4, "s1", "card.answered", `[1]`),
-			board.Invalid, wrongShape(t, "card.answered")},
-		{"answer for an unknown card", nil, answered(4, "c9", "8080"), board.NotFound, "unknown thread c9"},
-		{"later for an unknown card", nil, later(4, "c9"), board.NotFound, "unknown thread c9"},
+			log.Invalid, wrongShape(t, "card.answered")},
+		{"answer for an unknown card", nil, answered(4, "c9", "8080"), log.NotFound, "unknown thread c9"},
+		{"later for an unknown card", nil, later(4, "c9"), log.NotFound, "unknown thread c9"},
 		{"later with data of the wrong shape", nil, line(4, "s1", "card.later", `[1]`),
-			board.Invalid, wrongShape(t, "card.later")},
-		{"later for a card already sent", sentCard, later(4, "c1"), board.Conflict, "thread c1 already sent"},
-		{"answer for a card already sent", sentCard, answered(4, "c1", "9090"), board.Conflict, "thread c1 already sent"},
-		{"batch for an unknown session", nil, sent(4, "s9", "b1"), board.NotFound, "unknown session s9"},
-		{"a send with nothing ever answered", nil, sent(4, "s1", "b1"), board.Conflict, "nothing to send"},
-		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2"), board.Conflict, "nothing to send"},
+			log.Invalid, wrongShape(t, "card.later")},
+		{"later for a card already sent", sentCard, later(4, "c1"), log.Conflict, "thread c1 already sent"},
+		{"answer for a card already sent", sentCard, answered(4, "c1", "9090"), log.Conflict, "thread c1 already sent"},
+		{"batch for an unknown session", nil, sent(4, "s9", "b1"), log.NotFound, "unknown session s9"},
+		{"a send with nothing ever answered", nil, sent(4, "s1", "b1"), log.Conflict, "nothing to send"},
+		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2"), log.Conflict, "nothing to send"},
 		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", board.ActionHandOffComplete, `{"handoff":"carry on"}`),
-			board.Conflict, "session s1 posted thread c2 since its land"},
+			log.Conflict, "session s1 posted thread c2 since its land"},
 		{"asks of a format of a later docket", nil, askPosted(2, "c3", `"format":"kind-v9","kind":"bug"`, ""),
-			board.Invalid, `unknown asks.posted format "kind-v9"`},
+			log.Invalid, `unknown asks.posted format "kind-v9"`},
 		{"asks of a null format", nil, askPosted(2, "c3", `"format":null,"kind":"bug"`, ""),
-			board.Invalid, "unknown asks.posted format null"},
+			log.Invalid, "unknown asks.posted format null"},
 		{"asks of the format of a page's change", nil, askPosted(2, "c3", `"format":"change","kind":"bug"`, ""),
-			board.Invalid, `unknown asks.posted format "change"`},
+			log.Invalid, `unknown asks.posted format "change"`},
 		lacking("the kind format with no kind", `"format":"kind"`, "", "kind", "kind"),
 		lacking("the kind-change format with no kind", `"format":"kind-change","change":"k1"`, "", "kind-change", "kind"),
 		lacking("the kind-change format with no change", `"format":"kind-change","kind":"bug"`, "", "kind-change", "change"),
@@ -402,7 +402,7 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 			checked := s.Check(c.line)
 			applied := s.Apply(c.line)
 
-			want := &board.RefusalError{Kind: c.kind, Text: c.text}
+			want := &log.RefusalError{Kind: c.kind, Text: c.text}
 			require.Equal(t, want, checked, "expected Check's refusal of %s", c.name)
 			require.Equal(t, want, applied, "expected Apply's refusal of %s", c.name)
 			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
@@ -425,7 +425,7 @@ type refusedLine struct {
 	name  string
 	prior []log.Line
 	line  log.Line
-	kind  board.Kind
+	kind  log.RefusalKind
 	text  string
 }
 
@@ -479,18 +479,18 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 	cases := []struct {
 		name string
 		line log.Line
-		kind board.Kind
+		kind log.RefusalKind
 	}{
-		{"an id already held", reportFiled(2, "r1"), board.Conflict},
-		{"an empty id", line(2, "p1", "report.filed", `{"id":"","text":"look"}`), board.Invalid},
-		{"no id", line(2, "p1", "report.filed", `{"text":"look"}`), board.Invalid},
-		{"data of the wrong shape", line(2, "p1", "report.filed", `[1]`), board.Invalid},
-		{"a tarball page", line(2, "p1", "report.filed", `{"id":"r2","page":"tarball"}`), board.Invalid},
-		{"an empty page", line(2, "p1", "report.filed", `{"id":"r2","page":""}`), board.Invalid},
-		{"a null page", line(2, "p1", "report.filed", `{"id":"r2","page":null}`), board.Invalid},
-		{"the page-commit format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","format":"page-commit"}`), board.Invalid},
-		{"the page-commit-change format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","change":"p1:4","format":"page-commit-change"}`), board.Invalid},
-		{"the page-commit-change format with no change", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","pageCommit":"abc123","format":"page-commit-change"}`), board.Invalid},
+		{"an id already held", reportFiled(2, "r1"), log.Conflict},
+		{"an empty id", line(2, "p1", "report.filed", `{"id":"","text":"look"}`), log.Invalid},
+		{"no id", line(2, "p1", "report.filed", `{"text":"look"}`), log.Invalid},
+		{"data of the wrong shape", line(2, "p1", "report.filed", `[1]`), log.Invalid},
+		{"a tarball page", line(2, "p1", "report.filed", `{"id":"r2","page":"tarball"}`), log.Invalid},
+		{"an empty page", line(2, "p1", "report.filed", `{"id":"r2","page":""}`), log.Invalid},
+		{"a null page", line(2, "p1", "report.filed", `{"id":"r2","page":null}`), log.Invalid},
+		{"the page-commit format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","format":"page-commit"}`), log.Invalid},
+		{"the page-commit-change format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","change":"p1:4","format":"page-commit-change"}`), log.Invalid},
+		{"the page-commit-change format with no change", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","pageCommit":"abc123","format":"page-commit-change"}`), log.Invalid},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -499,7 +499,7 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 			checked := s.Check(c.line)
 			applied := s.Apply(c.line)
 
-			var gotChecked, gotApplied *board.RefusalError
+			var gotChecked, gotApplied *log.RefusalError
 			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
@@ -535,10 +535,10 @@ func TestState_Apply_still_refuses_an_unknown_action_beside_file_opened(t *testi
 	checked := s.Check(unknown)
 	applied := s.Apply(unknown)
 
-	var gotChecked, gotApplied *board.RefusalError
+	var gotChecked, gotApplied *log.RefusalError
 	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, board.Invalid, gotApplied.Kind, "expected the unknown action to be Invalid")
+	require.Equal(t, log.Invalid, gotApplied.Kind, "expected the unknown action to be Invalid")
 }
 
 func undone(seq int, card string) log.Line {
@@ -615,11 +615,11 @@ func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_
 			checked := s.Check(c.undo)
 			applied := s.Apply(c.undo)
 
-			var gotChecked, gotApplied *board.RefusalError
+			var gotChecked, gotApplied *log.RefusalError
 			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, board.Conflict, gotChecked.Kind, "expected Check's refusal kind")
-			require.Equal(t, board.Conflict, gotApplied.Kind, "expected Apply's refusal kind")
+			require.Equal(t, log.Conflict, gotChecked.Kind, "expected Check's refusal kind")
+			require.Equal(t, log.Conflict, gotApplied.Kind, "expected Apply's refusal kind")
 			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
 			require.Equal(t, c.text, gotApplied.Text, "expected Apply's refusal text")
 			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
@@ -699,7 +699,7 @@ func TestState_Apply_a_send_drops_only_the_undo_entries_of_the_cards_it_sent(t *
 	checked := s.Check(undone(6, "c1"))
 	applied := s.Apply(undone(6, "c1"))
 
-	wantRefusal := &board.RefusalError{Kind: board.Conflict, Text: "nothing to undo"}
+	wantRefusal := &log.RefusalError{Kind: log.Conflict, Text: "nothing to undo"}
 	require.Equal(t, wantRefusal, checked, "expected Check's refusal of undoing the sent c1")
 	require.Equal(t, wantRefusal, applied, "expected Apply's refusal of undoing the sent c1")
 	require.Equal(t, view, s.ChangedSince(0), "expected the board unchanged by the refusal")
@@ -730,7 +730,7 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 	checked := s.Check(undone(7, "c1"))
 	applied := s.Apply(undone(7, "c1"))
 
-	wantRefusal := &board.RefusalError{Kind: board.Conflict, Text: "nothing to undo"}
+	wantRefusal := &log.RefusalError{Kind: log.Conflict, Text: "nothing to undo"}
 	require.Equal(t, wantRefusal, checked, "expected Check's refusal of undoing the sent c1")
 	require.Equal(t, wantRefusal, applied, "expected Apply's refusal of undoing the sent c1")
 	require.Equal(t, view, s.ChangedSince(0), "expected the board unchanged by the refusal")
@@ -822,10 +822,10 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdre
 	checked := s.Check(undone(4, "c1"))
 	applied := s.Apply(undone(4, "c1"))
 
-	var gotChecked, gotApplied *board.RefusalError
+	var gotChecked, gotApplied *log.RefusalError
 	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
+	require.Equal(t, log.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
 	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
 	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
 	require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
@@ -843,10 +843,10 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdr
 	checked := s.Check(undone(5, "c2"))
 	applied := s.Apply(undone(5, "c2"))
 
-	var gotChecked, gotApplied *board.RefusalError
+	var gotChecked, gotApplied *log.RefusalError
 	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
+	require.Equal(t, log.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
 	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
 	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
 	require.Equal(t, before, s.ChangedSince(0), "expected both cards still withdrawn, seq included")
@@ -876,20 +876,20 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 	cases := []struct {
 		name string
 		line log.Line
-		kind board.Kind
+		kind log.RefusalKind
 		text string
 	}{
-		{"a card of another session", withdrawn(6, "s1", `["c4"]`), board.Conflict, "thread c4 was posted by another session"},
-		{"a sent card", withdrawn(6, "s1", `["c1"]`), board.Conflict, "thread c1 was already answered: a"},
-		{"a sent card of another session", withdrawn(6, "s2", `["c1"]`), board.Conflict, "thread c1 was posted by another session"},
-		{"a sent card after one that could be withdrawn", withdrawn(6, "s1", `["c2","c1"]`), board.Conflict, "thread c1 was already answered: a"},
-		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), board.Conflict, "thread c3 was already withdrawn"},
-		{"an unknown card", withdrawn(6, "s1", `["c9"]`), board.NotFound, "unknown thread c9"},
-		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), board.Invalid, "thread c2 is named twice"},
-		{"no cards", withdrawn(6, "s1", `[]`), board.Invalid, "withdraw needs at least one thread"},
-		{"one refused card among cards that could be withdrawn", withdrawn(6, "s1", `["c2","c4"]`), board.Conflict, "thread c4 was posted by another session"},
-		{"the first refused card in the order named", withdrawn(6, "s1", `["c2","c9","c4"]`), board.NotFound, "unknown thread c9"},
-		{"the first refused card in the order named, reversed", withdrawn(6, "s1", `["c4","c9"]`), board.Conflict, "thread c4 was posted by another session"},
+		{"a card of another session", withdrawn(6, "s1", `["c4"]`), log.Conflict, "thread c4 was posted by another session"},
+		{"a sent card", withdrawn(6, "s1", `["c1"]`), log.Conflict, "thread c1 was already answered: a"},
+		{"a sent card of another session", withdrawn(6, "s2", `["c1"]`), log.Conflict, "thread c1 was posted by another session"},
+		{"a sent card after one that could be withdrawn", withdrawn(6, "s1", `["c2","c1"]`), log.Conflict, "thread c1 was already answered: a"},
+		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), log.Conflict, "thread c3 was already withdrawn"},
+		{"an unknown card", withdrawn(6, "s1", `["c9"]`), log.NotFound, "unknown thread c9"},
+		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), log.Invalid, "thread c2 is named twice"},
+		{"no cards", withdrawn(6, "s1", `[]`), log.Invalid, "withdraw needs at least one thread"},
+		{"one refused card among cards that could be withdrawn", withdrawn(6, "s1", `["c2","c4"]`), log.Conflict, "thread c4 was posted by another session"},
+		{"the first refused card in the order named", withdrawn(6, "s1", `["c2","c9","c4"]`), log.NotFound, "unknown thread c9"},
+		{"the first refused card in the order named, reversed", withdrawn(6, "s1", `["c4","c9"]`), log.Conflict, "thread c4 was posted by another session"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -899,7 +899,7 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 			checked := s.Check(c.line)
 			applied := s.Apply(c.line)
 
-			var gotChecked, gotApplied *board.RefusalError
+			var gotChecked, gotApplied *log.RefusalError
 			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
@@ -934,9 +934,9 @@ func TestState_Apply_refuses_to_withdraw_a_sent_card_with_its_answer_as_the_sess
 
 			err := s.Apply(withdrawn(5, "s1", `["c1"]`))
 
-			var got *board.RefusalError
+			var got *log.RefusalError
 			require.ErrorAs(t, err, &got, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, &board.RefusalError{Kind: board.Conflict, Text: c.want}, got, "expected the refusal of withdrawing the sent c1")
+			require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: c.want}, got, "expected the refusal of withdrawing the sent c1")
 		})
 	}
 }
@@ -953,9 +953,9 @@ func TestState_Apply_refuses_to_withdraw_several_sent_cards_with_the_answer_of_t
 
 	err := s.Apply(withdrawn(5, "s1", `["c2","c1"]`))
 
-	var got *board.RefusalError
+	var got *log.RefusalError
 	require.ErrorAs(t, err, &got, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, &board.RefusalError{Kind: board.Conflict, Text: "thread c2 was already answered: a"}, got, "expected the refusal to give the answer of c2 alone")
+	require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: "thread c2 was already answered: a"}, got, "expected the refusal to give the answer of c2 alone")
 }
 
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
@@ -990,10 +990,10 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			checked := s.Check(c.next)
 			applied := s.Apply(c.next)
 
-			var gotChecked, gotApplied *board.RefusalError
+			var gotChecked, gotApplied *log.RefusalError
 			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind")
+			require.Equal(t, log.Conflict, gotApplied.Kind, "expected the refusal kind")
 			require.Equal(t, "thread c1 was withdrawn", gotChecked.Text, "expected Check's refusal text")
 			require.Equal(t, "thread c1 was withdrawn", gotApplied.Text, "expected Apply's refusal text")
 			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")

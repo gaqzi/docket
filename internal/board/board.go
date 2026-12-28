@@ -223,29 +223,6 @@ type Filed struct {
 	Scroll      json.RawMessage `json:"scroll,omitempty"`
 }
 
-// Kind says why a line was refused.
-type Kind int
-
-// The reasons a line is refused; the server maps them to 404, 409 and 400.
-const (
-	Invalid Kind = iota + 1
-	NotFound
-	Conflict
-)
-
-// RefusalError is the error for a line that does not fit the state. Its text is
-// the one shown to the caller.
-type RefusalError struct {
-	Kind Kind
-	Text string
-}
-
-func (r *RefusalError) Error() string { return r.Text }
-
-func refuse(kind Kind, format string, args ...any) error {
-	return &RefusalError{Kind: kind, Text: fmt.Sprintf(format, args...)}
-}
-
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
 // Kind is empty for a card from a line written before asks had a kind. Follows
@@ -684,15 +661,15 @@ func (s *State) NextBatch(id string) (Batch, bool) {
 }
 
 // Remember keeps the line for its change id only, so that Marked finds it, and
-// changes nothing else. It refuses, with a *RefusalError, a line it cannot read
-// the change id of or that has none.
+// changes nothing else. It refuses, with a *log.RefusalError, a line it cannot
+// read the change id of or that has none.
 func (s *State) Remember(l log.Line) error {
 	mark, err := markOf(l)
 	if err != nil {
 		return err
 	}
 	if mark.Change == "" {
-		return refuse(Invalid, "data of %s has no change", l.Action)
+		return log.Refuse(log.Invalid, "data of %s has no change", l.Action)
 	}
 	reply, err := onlyReply(l)
 	if err != nil {
@@ -734,7 +711,7 @@ func readMark(l log.Line) (Mark, error) {
 		return Mark{}, err
 	}
 	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatChange) {
-		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var mark Mark
 	if err := decode(l, &mark); err != nil {
@@ -755,14 +732,14 @@ func readClaimedMark(l log.Line) (Mark, error) {
 		return Mark{}, nil
 	}
 	if string(format) != strconv.Quote(formatClaimedKind) {
-		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var d Claimed
 	if err := decode(l, &d); err != nil {
 		return Mark{}, err
 	}
 	if d.Kind != messageKind {
-		return Mark{}, refuse(Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, messageKind)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, messageKind)
 	}
 	return Mark{}, nil
 }
@@ -787,7 +764,7 @@ func (s *State) planAnswered(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if d.Answer == "" {
-		return nil, refuse(Invalid, "answer is empty")
+		return nil, log.Refuse(log.Invalid, "answer is empty")
 	}
 	e, err := s.unsentCard(d.Card)
 	if err != nil {
@@ -815,10 +792,10 @@ func (s *State) planUndone(l log.Line) (func(), error) {
 	}
 	last, ok := s.LastChange()
 	if !ok {
-		return nil, refuse(Conflict, "nothing to undo")
+		return nil, log.Refuse(log.Conflict, "nothing to undo")
 	}
 	if last != d.Card {
-		return nil, refuse(Conflict, "thread %s is not the last change; %s is", d.Card, last)
+		return nil, log.Refuse(log.Conflict, "thread %s is not the last change; %s is", d.Card, last)
 	}
 	return s.undo, nil
 }
@@ -830,10 +807,10 @@ func (s *State) planSent(l log.Line) (func(), error) {
 		return nil, err
 	}
 	if s.session(d.Session) == nil {
-		return nil, refuse(NotFound, "unknown session %s", d.Session)
+		return nil, log.Refuse(log.NotFound, "unknown session %s", d.Session)
 	}
 	if len(d.Answers) == 0 {
-		return nil, refuse(Conflict, "nothing to send")
+		return nil, log.Refuse(log.Conflict, "nothing to send")
 	}
 	return func() { s.settle(s.answered(d.Session), "sent") }, nil
 }
@@ -882,7 +859,7 @@ func (s *State) planRunMarked(l log.Line) (func(), error) {
 // Those of the file before it are all settled, so none is held.
 func (s *State) planOpened(l log.Line) (func(), error) {
 	if !s.IsEmpty() {
-		return nil, refuse(Conflict, "%s with a thread neither sent nor withdrawn", l.Action)
+		return nil, log.Refuse(log.Conflict, "%s with a thread neither sent nor withdrawn", l.Action)
 	}
 	return func() { s.current = newCurrent() }, nil
 }
@@ -905,20 +882,20 @@ func readPosted(l log.Line) (Posted, error) {
 	}
 	known := []string{strconv.Quote(formatKind), strconv.Quote(formatKindChange), strconv.Quote(formatKindFollows), strconv.Quote(formatKindChangeFollows)}
 	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
-		return Posted{}, refuse(Invalid, "unknown %s format %s", l.Action, format)
+		return Posted{}, log.Refuse(log.Invalid, "unknown %s format %s", l.Action, format)
 	}
 	var d Posted
 	if err := decode(l, &d); err != nil {
 		return Posted{}, err
 	}
 	if d.Format != "" && d.Kind == "" {
-		return Posted{}, refuse(Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
+		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
 	}
 	if (d.Format == formatKindChange || d.Format == formatKindChangeFollows) && d.Change == "" {
-		return Posted{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
+		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 	}
 	if (d.Format == formatKindFollows || d.Format == formatKindChangeFollows) && !anyFollows(d.Asks) {
-		return Posted{}, refuse(Invalid, "data of %s has the format %q and no follows", l.Action, d.Format)
+		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no follows", l.Action, d.Format)
 	}
 	return d, nil
 }
@@ -933,17 +910,17 @@ func readFiledMark(l log.Line) (Mark, error) {
 	}
 	known := []string{strconv.Quote(formatChange), strconv.Quote(formatPageCommit), strconv.Quote(formatPageCommitChange)}
 	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
-		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var d Filed
 	if err := decode(l, &d); err != nil {
 		return Mark{}, err
 	}
 	if (d.Format == formatPageCommit || d.Format == formatPageCommitChange) && d.PageCommit == "" {
-		return Mark{}, refuse(Invalid, "data of %s has the format %q and no page commit", l.Action, d.Format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no page commit", l.Action, d.Format)
 	}
 	if d.Format == formatPageCommitChange && d.Change == "" {
-		return Mark{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 	}
 	return d.Mark, nil
 }
@@ -953,7 +930,7 @@ func readFiledMark(l log.Line) (Mark, error) {
 // of a sent card gives its answer as the session was sent it.
 func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 	if len(ids) == 0 {
-		return nil, refuse(Invalid, "withdraw needs at least one thread")
+		return nil, log.Refuse(log.Invalid, "withdraw needs at least one thread")
 	}
 	var cards []*entry
 	for _, id := range ids {
@@ -966,7 +943,7 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 		}
 		switch {
 		case slices.Contains(cards, e):
-			return nil, refuse(Invalid, "thread %s is named twice", id)
+			return nil, log.Refuse(log.Invalid, "thread %s is named twice", id)
 		case !e.outstanding():
 			return nil, refuseSettled(thread{ID: id, Reply: sentAnswer(e.card), Settled: e.card.Status})
 		}
@@ -978,9 +955,9 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 // refuseSettled is the refusal to withdraw a card already sent or withdrawn.
 func refuseSettled(c thread) error {
 	if c.Settled == "withdrawn" {
-		return refuse(Conflict, "thread %s was already withdrawn", c.ID)
+		return log.Refuse(log.Conflict, "thread %s was already withdrawn", c.ID)
 	}
-	return refuse(Conflict, "thread %s was already answered: %s", c.ID, c.Reply)
+	return log.Refuse(log.Conflict, "thread %s was already answered: %s", c.ID, c.Reply)
 }
 
 // ownCard returns the card, or the refusal for one that is unknown or another
@@ -991,7 +968,7 @@ func (s *State) ownCard(session, id string) (*entry, error) {
 	case !ok:
 		return nil, s.notHeld(id)
 	case e.session != session:
-		return nil, refuse(Conflict, "thread %s was posted by another session", id)
+		return nil, log.Refuse(log.Conflict, "thread %s was posted by another session", id)
 	}
 	return e, nil
 }
@@ -1004,16 +981,16 @@ func (s *State) unsentCard(id string) (*entry, error) {
 	case !ok:
 		return nil, s.notHeld(id)
 	case e.card.Status == "sent":
-		return nil, refuse(Conflict, "thread %s already sent", id)
+		return nil, log.Refuse(log.Conflict, "thread %s already sent", id)
 	case e.card.Status == "withdrawn":
-		return nil, refuse(Conflict, "thread %s was withdrawn", id)
+		return nil, log.Refuse(log.Conflict, "thread %s was withdrawn", id)
 	}
 	return e, nil
 }
 
 func decode(l log.Line, into any) error {
 	if err := json.Unmarshal(l.Data, into); err != nil {
-		return refuse(Invalid, "data of %s is not valid: %v", l.Action, err)
+		return log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
 	}
 	return nil
 }

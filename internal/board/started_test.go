@@ -75,23 +75,23 @@ func TestState_Apply_refuses_a_started_line_with_an_id_that_is_not_one(t *testin
 
 			err := s.Apply(startedAt41(c.last))
 
-			var refusal *board.RefusalError
+			var refusal *log.RefusalError
 			require.ErrorAs(t, err, &refusal, "expected Apply to refuse the line")
-			require.Equal(t, board.Invalid, refusal.Kind, "expected the line to be Invalid")
+			require.Equal(t, log.Invalid, refusal.Kind, "expected the line to be Invalid")
 			require.NotContains(t, refusal.Text, "unknown action", "expected the refusal to be about the id")
 		})
 	}
 }
 
 func TestState_Check_of_a_thread_the_board_does_not_hold_tells_a_given_number_from_an_unknown_one(t *testing.T) {
-	gone := func(id string) *board.RefusalError {
-		return &board.RefusalError{Kind: board.Conflict, Text: "thread " + id + " was already sent or withdrawn"}
+	gone := func(id string) *log.RefusalError {
+		return &log.RefusalError{Kind: log.Conflict, Text: "thread " + id + " was already sent or withdrawn"}
 	}
-	unknown := &board.RefusalError{Kind: board.NotFound, Text: "unknown thread c13"}
+	unknown := &log.RefusalError{Kind: log.NotFound, Text: "unknown thread c13"}
 	cases := []struct {
 		name string
 		line log.Line
-		want *board.RefusalError
+		want *log.RefusalError
 	}{
 		{"an answer of the last number given", answered(42, "c12", "8080"), gone("c12")},
 		{"a park of an earlier number", later(42, "c3"), gone("c3")},

@@ -125,19 +125,19 @@ func TestState_FinalQuote_refuses_a_card_that_is_not_one_of_the_session_s(t *tes
 		withdrawn(4, "s2", `["c3"]`),
 		posted(5, "s1", "story-1", `[`+ask("c4", "Which port?")+`]`),
 	}
-	unknown := func(card string) *board.RefusalError {
-		return &board.RefusalError{Kind: board.NotFound, Text: "unknown thread " + card}
+	unknown := func(card string) *log.RefusalError {
+		return &log.RefusalError{Kind: log.NotFound, Text: "unknown thread " + card}
 	}
-	anothers := func(card string) *board.RefusalError {
-		return &board.RefusalError{Kind: board.Conflict, Text: "thread " + card + " was posted by another session"}
+	anothers := func(card string) *log.RefusalError {
+		return &log.RefusalError{Kind: log.Conflict, Text: "thread " + card + " was posted by another session"}
 	}
 	cases := []struct {
 		name  string
 		lines []log.Line
 		card  string
-		want  *board.RefusalError
+		want  *log.RefusalError
 	}{
-		{"a number given before", started, "c3", &board.RefusalError{Kind: board.Conflict, Text: "thread c3 was already sent or withdrawn"}},
+		{"a number given before", started, "c3", &log.RefusalError{Kind: log.Conflict, Text: "thread c3 was already sent or withdrawn"}},
 		{"a number never given", started, "c99", unknown("c99")},
 		{"a card docket does not know", others, "c9", unknown("c9")},
 		{"another session's waiting card", others, "c1", anothers("c1")},

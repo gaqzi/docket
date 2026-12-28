@@ -14,12 +14,12 @@ func TestState_Apply_refuses_a_rename_line_that_does_not_fit_the_state(t *testin
 	cases := []struct {
 		name string
 		line log.Line
-		want board.Kind
+		want log.RefusalKind
 	}{
-		{"a rename with an empty session", renamed(2, "", "k2", "Scheduler"), board.Invalid},
-		{"a rename with an empty name", renamed(2, "s1", "k2", ""), board.Invalid},
-		{"a rename with an empty change", renamed(2, "s1", "", "Scheduler"), board.Invalid},
-		{"a settling of a change that does not wait", renameSettled(2, "s1", "k9"), board.Conflict},
+		{"a rename with an empty session", renamed(2, "", "k2", "Scheduler"), log.Invalid},
+		{"a rename with an empty name", renamed(2, "s1", "k2", ""), log.Invalid},
+		{"a rename with an empty change", renamed(2, "s1", "", "Scheduler"), log.Invalid},
+		{"a settling of a change that does not wait", renameSettled(2, "s1", "k9"), log.Conflict},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -27,7 +27,7 @@ func TestState_Apply_refuses_a_rename_line_that_does_not_fit_the_state(t *testin
 
 			err := s.Apply(c.line)
 
-			var got *board.RefusalError
+			var got *log.RefusalError
 			require.ErrorAs(t, err, &got, "expected Apply to refuse the line")
 			require.Equal(t, c.want, got.Kind, "expected the refusal kind")
 		})

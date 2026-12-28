@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"docket/internal/board"
+	"docket/internal/log"
 )
 
 // The page part of a report may name a card docket holds by a card reference
@@ -33,7 +34,7 @@ type quoteRef struct {
 
 // resolvePage returns the page with each card reference, in the model's board
 // and in those of the messages, replaced by the card held, and without the
-// model's boardTag. It fails with a Conflict *board.RefusalError for a board
+// model's boardTag. It fails with a Conflict *log.RefusalError for a board
 // from another log or a card that is not held, and with an Invalid one for a
 // board whose seq cannot be read or a card reference that does not decode to a
 // card id and a known status.
@@ -156,13 +157,13 @@ func checkSameLog(held *board.State, rawSeq json.RawMessage, tag string) error {
 		return refused("page is not valid: board seq %q: %v", rawSeq, err)
 	}
 	if !strings.HasPrefix(tag, `"`+held.LineID(seq)) {
-		return &board.RefusalError{Kind: board.Conflict, Text: fmt.Sprintf("page holds the board at seq %d from another log", seq)}
+		return &log.RefusalError{Kind: log.Conflict, Text: fmt.Sprintf("page holds the board at seq %d from another log", seq)}
 	}
 	return nil
 }
 
 // decodeCardRef decodes sent, whose members are fields. It fails with an
-// Invalid *board.RefusalError if it does not decode, or unless it names a card
+// Invalid *log.RefusalError if it does not decode, or unless it names a card
 // id and a known status.
 func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 	var ref cardRef
@@ -184,7 +185,7 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
 	card, ok := held.Card(*ref.Ref)
 	if !ok {
-		return nil, &board.RefusalError{Kind: board.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}
+		return nil, &log.RefusalError{Kind: log.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}
 	}
 	card.Status = ref.Status
 	if ref.Status != "sent" && ref.Status != "withdrawn" {

@@ -12,8 +12,9 @@ import (
 // lines asked it, with no status and no answer, and whether one of them did.
 // lines are those of one log file. The card's quote is the one its line holds;
 // without one it has the question of the card it follows and no answer, or is
-// left out when lines do not hold that card. It fails, with a *RefusalError,
-// for an asks.posted line it cannot read before it finds a card.
+// left out when lines do not hold that card. It fails, with a
+// *log.RefusalError, for an asks.posted line it cannot read before it finds a
+// card.
 func CardFromLines(lines []log.Line, id string) (Card, bool, error) {
 	d, i, found, err := findAsk(lines, id)
 	if err != nil || !found {

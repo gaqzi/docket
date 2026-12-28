@@ -61,7 +61,7 @@ func TestState_SessionState(t *testing.T) {
 
 func requireRefusalsNaming(t *testing.T, session string, checked, applied error) {
 	t.Helper()
-	var gotChecked, gotApplied *board.RefusalError
+	var gotChecked, gotApplied *log.RefusalError
 	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 	require.Contains(t, gotChecked.Text, session, "expected the refusal of Check to name the session")
@@ -109,7 +109,7 @@ func TestState_Check_and_Apply_refuse_a_state_line_with_no_status(t *testing.T) 
 	checked := s.Check(l)
 	applied := s.Apply(l)
 
-	want := &board.RefusalError{Kind: board.Invalid, Text: `status "" is not busy, idle or waiting`}
+	want := &log.RefusalError{Kind: log.Invalid, Text: `status "" is not busy, idle or waiting`}
 	require.Equal(t, want, checked, "expected Check to refuse the line")
 	require.Equal(t, want, applied, "expected Apply to refuse the line")
 	_, held := s.SessionState("s1")

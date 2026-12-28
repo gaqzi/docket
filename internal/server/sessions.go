@@ -353,7 +353,7 @@ type earlyReport struct {
 // its tab. The mod takes that answer as final, so a scheduled run whose tab is
 // logged later would otherwise never get its session. The caller holds s.mu.
 func (s *server) rememberIfTabUnknown(err error, token string, report earlyReport) {
-	if refusal, ok := errors.AsType[*board.RefusalError](err); ok && refusal.Kind == board.NotFound {
+	if refusal, ok := errors.AsType[*log.RefusalError](err); ok && refusal.Kind == log.NotFound {
 		s.earlyReports[token] = report
 	}
 }

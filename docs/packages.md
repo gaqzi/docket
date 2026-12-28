@@ -94,15 +94,16 @@ above, under `## Packages`.
   changed.go in `work`. The kinds a log file starts with, and what
   `log.started` holds, stay in `log`, in started.go.
 - `session` holds what docket keeps of a session, but for its landing
-  and its threads, and the prompts that wait for it. Its part of
-  sessions.json is joined with the rest in sessions_file.go in `board`.
-  `board` hands it what it may not know itself, and keeps the views of
-  the page, in board.go and stated.go. `server` keeps the locks, the
-  waits and the looks at the clock and at Claude Code's files, what a
-  claim says in docket_use.go and the checks of a request. `holdNudge`
-  in nudge.go still looks at a landing and at whether the session is
-  still in its tab. Opening a session's tab and the text of its start
-  stay in sessions.go.
+  and its threads, and the prompts that wait for it, and says which
+  sessions the page lists, in what order, with what of each is its own.
+  Its part of sessions.json is joined with the rest in sessions_file.go
+  in `board`. `board` hands it what it may not know itself, and keeps
+  the views of the page, in board.go and stated.go. `server` keeps the
+  locks, the waits and the looks at the clock and at Claude Code's
+  files, what a claim says in docket_use.go and the checks of a request.
+  `holdNudge` in nudge.go still looks at a landing and at whether the
+  session is still in its tab. Opening a session's tab and the text of
+  its start stay in sessions.go.
 - `session/landing` holds what is kept of each landing, its stages, the
   rules between them and the notes the page shows. Its part of
   sessions.json is joined with the rest in sessions_file.go in `board`.

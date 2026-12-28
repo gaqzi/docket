@@ -174,15 +174,7 @@ func lineID(l log.Line) string {
 // their first state line, each session the board does not hold that is flagged
 // as idle or has a message not claimed. Its Cards and Sessions are never nil.
 func (s *State) Shown() View {
-	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
-	for _, sess := range s.Session.Board {
-		if sess.Removed > 0 {
-			continue
-		}
-		v.Sessions = append(v.Sessions, s.withMarks(sess, s.view(sess, s.Thread.Open(sess.ID))))
-	}
-	v.Sessions = append(v.Sessions, s.statedViews(s.shownStated)...)
-	return v
+	return s.joined(s.Session.Shown(s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle), s.Thread.Open)
 }
 
 // ChangedSince returns the cards changed by a line after seq, or quoting a card
@@ -197,46 +189,29 @@ func (s *State) Shown() View {
 // one was added, claimed or dropped after seq. Its Cards and Sessions are never
 // nil.
 func (s *State) ChangedSince(seq int) View {
+	cards := func(id string) []thread.Card { return s.Thread.ChangedSince(id, seq) }
+	parts := s.Session.ChangedSince(seq, s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle, func(sess *session.Session) bool {
+		return len(cards(sess.ID)) > 0 || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq)
+	})
+	return s.joined(parts, cards)
+}
+
+// joined is the board of the sessions' parts, each with what the others show of
+// it. cards returns the cards to show of a session.
+func (s *State) joined(parts []session.Part, cards func(session string) []thread.Card) View {
 	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
-	for _, sess := range s.Session.Board {
-		if sess.Removed > 0 {
-			if sess.Removed > seq {
-				v.Sessions = append(v.Sessions, SessionView{Session: sess.ID, Name: s.Session.Name(sess.ID), Project: sess.Project, Cards: []thread.Card{}, Removed: true})
-			}
-			continue
+	for _, p := range parts {
+		sv := SessionView{Session: p.Session, Name: p.Name, Project: p.Project, Cards: []thread.Card{},
+			Waiting: p.Waiting, IdleSince: p.IdleSince, LastPrompt: p.LastPrompt, LastMessageDoc: p.LastMessageDoc,
+			FirstPrompt: p.FirstPrompt, Ended: p.Ended, ReplacedBy: p.ReplacedBy, Messages: p.Messages, Removed: p.Removed}
+		if p.Held != nil {
+			sv.Cards = cards(p.Session)
+			sv.Landing, sv.LandNote, sv.Closable = s.Landing.Shown(p.Held)
+			sv.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Tab)
 		}
-		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || sess.Changed > seq || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq) {
-			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
-		}
+		v.Sessions = append(v.Sessions, sv)
 	}
-	v.Sessions = append(v.Sessions, s.statedViews(func(st *session.StatedSession) (SessionView, bool) { return s.changedStated(st, seq) })...)
 	return v
-}
-
-// withMarks is the view of the session with what the state adds to it.
-func (s *State) withMarks(sess *session.Session, sv SessionView) SessionView {
-	sv.Waiting = s.Session.Waiting(sess.ID)
-	sv.ReplacedBy = s.Session.ReplacedBy(sess)
-	sv.IdleSince = s.Session.IdleSince(sess, s.Thread.HasOutstanding, s.Landing.HidesIdle)
-	sv.ScheduledFor = s.Scheduler.ScheduledFor(sess.Tab)
-	return s.withAbout(sv)
-}
-
-// withAbout is the view with the session's name, its messages not claimed and,
-// while it is flagged as idle, the last message and the last prompt of its
-// state.
-func (s *State) withAbout(sv SessionView) SessionView {
-	sv.Name = s.Session.Name(sv.Session)
-	sv.Messages = s.Prompts.Messages(sv.Session)
-	if sv.IdleSince == 0 {
-		return sv
-	}
-	held := s.Session.States[sv.Session]
-	sv.LastPrompt = held.State.LastPrompt
-	if held.State.LastMessage != "" {
-		sv.LastMessageDoc = s.Session.RenderedMessage(sv.Session)
-	}
-	return sv
 }
 
 // Removable reports whether a session.removed line of the session has something
@@ -244,16 +219,6 @@ func (s *State) withAbout(sv SessionView) SessionView {
 // message not claimed.
 func (s *State) Removable(id string) bool {
 	return s.Session.Removable(id, s.Prompts.HasMessage(id))
-}
-
-// view is the session with the cards.
-func (s *State) view(sess *session.Session, cards []thread.Card) SessionView {
-	isLanding, note, closable := s.Landing.Shown(sess)
-	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: cards, FirstPrompt: sess.FirstPrompt,
-		Landing: isLanding, LandNote: note,
-		Closable: closable,
-		Ended:    sess.Ended && sess.ReplacedTab == ""}
-	return sv
 }
 
 // Remember keeps the line for its change id only, so that Marked finds it, and

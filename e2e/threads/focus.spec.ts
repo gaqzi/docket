@@ -1,277 +1,228 @@
-// Browser tests of where the owner is on the board: the card with focus is
-// marked focused and its stack active, a click on the board's ground leaves it
-// so, a click on an option moves it on to the next card, and the focused card is
-// drawn in the focused line and ground over its answered or parked state. A
-// click on a folded parked card opens it, and a press below a parked card that
-// would fold still answers, as does one during which a park lands and takes its
-// line with it; a press that gets no release ends at the next mouse move. A
-// press below an answered card whose controls would go still answers, and a
-// detail of an answered card without controls opens at the first click. A card
-// parked again while its answer is on the way folds at once. Once a park, by
-// the button or the key, or the undo of a changed pick has landed, a report
-// records no press for a click on the ground. They alone prove
-// these through a real browser's focus, mouse, drag, layout, requests and
-// computed colours, in the dark scheme.
-//
-// Which message each focus event sends, the place each model gives a card, the
-// stack's activity and that no stack is active before a card is focused are
-// tested in web/tests/Threads/FocusTest.elm. What a folded card shows and which
-// cards fold are tested in web/tests/Threads/ParkedFoldTest.elm, and which
-// cards a press holds open, when the page listens and which mouse events count
-// in web/tests/Threads/ParkedHeldTest.elm. When an answered card shows its
-// controls, what its clicks send and how a press holds it are tested in
-// web/tests/Threads/AnsweredControlsTest.elm. The light scheme's values and the
-// focused rules' variables are tested in internal/server/styleguide_test.go.
-// Typing in a card's field is a step in e2e/threads/move.spec.ts. Drawing a
-// report's saved focus is tested in web/tests/Reports/ReporterTest.elm, and
-// restoring a filed report's focus end to end in e2e/reports/filing.spec.ts.
+// That the thread you are on is marked, with its stack, that it stays yours and
+// keeps its look, and that a press lands where threads move under your mouse.
+// The cases: the Elm and Go tests of threads.
 
 import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
+import { syncLine } from "../helpers/screen";
+import { Ask, session } from "../helpers/session";
+import { reportField, reportForm } from "../reports/you";
+import {
+  activeLabel, buttons, detail, detailToggle, fields, fileLink, firstOption, notSentLine, options, park, parkButton,
+  questionLine, stack, thread, threadIn, whileElsewhere, whileOn, whileParked, whilePickAnswered,
+} from "./you";
 
 let server: Server;
 const servers: Server[] = [];
 // The reports filed on this test's server.
 let filed = 0;
 
-test.beforeEach(async ({ request }) => {
+// Asks of a session, each with the first of its options suggested.
+const ask = (id: string, project: string, source: string, asks: (Ask & { options: string[] })[]) =>
+  session(server.url, id, project).asks(
+    asks.map((ask) => ({ why: "It is the simplest.", ...ask })),
+    { source },
+  );
+
+test.beforeEach(async () => {
   server = await startServer();
   servers.push(server);
   filed = 0;
-  const post = async (
-    session: string,
-    project: string,
-    source: string,
-    asks: { question: string; options: string[] }[],
-  ) => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session,
-        project,
-        source,
-        kind: "story",
-        briefing: "the next step",
-        asks: asks.map(({ question, options }) => ({
-          question,
-          options,
-          recommendation: options[0],
-          why: "It is the simplest.",
-        })),
-      },
-    });
-    expect(posted.status(), `POST /api/asks for ${session} should succeed`).toBe(200);
-  };
-  await post("s1", "/work/shop", "story-1", [
+  await ask("s1", "/work/shop", "story-1", [
     { question: "Which port?", options: ["8080", "9090"] },
     { question: "Which title?", options: ["yes", "no"] },
   ]);
-  await post("s3", "/work/blog", "post-7", [
-    { question: "Keep the flag?", options: ["yes", "no"] },
-  ]);
+  await ask("s3", "/work/blog", "post-7", [{ question: "Keep the flag?", options: ["yes", "no"] }]);
 });
 
 test.afterEach(() => {
   for (const s of servers.splice(0)) s.stop();
 });
 
-function stackOf(page: Page, session: string) {
-  return page.locator('[data-piece="stack"]', {
-    has: page.locator('[data-part="session"]', { hasText: new RegExp(`^${session}$`) }),
-  });
-}
-
-const park = (page: Page, card: string) =>
-  page.locator(`#card-${card}`).getByRole("button", { name: "park", exact: true });
-
-const firstOption = (page: Page, card: string) =>
-  page.locator(`#card-${card} .options button`).first();
-
 // Files a report on the test server and counts the presses its history holds.
 async function pressesReported(page: Page) {
   const id = `r${++filed}`;
   await page.keyboard.press("~");
-  await page.locator("#report-text").fill("presses");
-  await page.locator("#report-text").press("Enter");
-  await expect(page.locator("#report-notice")).toHaveText(`Filed ${id}`);
+  await reportField(page).fill("presses");
+  await reportField(page).press("Enter");
+  await expect(page.getByText(`Filed ${id}`, { exact: true })).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(page.locator("#report-box")).toHaveCount(0);
+  await expect(reportForm(page)).toHaveCount(0);
   const report = readFileSync(join(server.dir, "reports", id, "page.json"), "utf8");
   return report.split('"PressStarted"').length - 1;
 }
 
-// A poll can show an action done before the action's own board reply lands, so
-// this tries again until that has.
+// A poll can show an action done before the action's own reply lands, so this
+// tries again until that has.
 async function expectGroundClickUnrecorded(page: Page) {
   await expect(async () => {
     const before = await pressesReported(page);
     await page.mouse.click(1, 1);
-    expect((await pressesReported(page)) - before, "presses recorded for a click on the ground").toBe(0);
+    expect((await pressesReported(page)) - before, "presses recorded for a click beside the threads").toBe(0);
   }).toPass({ timeout: 5000 });
 }
 
-test("the card the owner tabs into is focused and its stack active", async ({ page }) => {
+test("the thread you Tab into is the one you are on", async ({ page }) => {
+  const title = thread(page, "Which title?");
+  const flag = thread(page, "Keep the flag?");
   await page.goto(`${server.url}/`);
 
-  await park(page, "c2").focus();
+  await parkButton(title).focus();
 
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
-  await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveText("active");
-  await expect(stackOf(page, "s3").locator('[data-part="active-label"]')).toHaveCount(0);
+  await expect(whileOn(title)).toHaveCount(1);
+  await expect(activeLabel(stack(page, "s1"))).toHaveText("active");
+  await expect(activeLabel(stack(page, "s3"))).toHaveCount(0);
 
-  await test.step("focus moves to another stack's card", async () => {
-    await firstOption(page, "c3").focus();
+  await test.step("you move into a thread of another stack, and you are on it", async () => {
+    await firstOption(flag).focus();
 
-    await expect(page.locator("#card-c3")).toHaveAttribute("data-place", "focused");
-    await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "none");
-    await expect(stackOf(page, "s3").locator('[data-part="active-label"]')).toHaveText("active");
-    await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveCount(0);
+    await expect(whileOn(flag)).toHaveCount(1);
+    await expect(whileElsewhere(title)).toHaveCount(1);
+    await expect(activeLabel(stack(page, "s3"))).toHaveText("active");
+    await expect(activeLabel(stack(page, "s1"))).toHaveCount(0);
   });
 });
 
-test("focus stays on the card when the owner clicks the board's ground", async ({ page }) => {
+test("a click beside the threads leaves you where you are", async ({ page }) => {
+  const port = thread(page, "Which port?");
+  const title = thread(page, "Which title?");
+  const flag = thread(page, "Keep the flag?");
   await page.goto(`${server.url}/`);
-  await park(page, "c2").focus();
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
+  await parkButton(title).focus();
+  await expect(whileOn(title)).toHaveCount(1);
 
   await page.mouse.click(1, 1);
 
-  await expect(park(page, "c2")).not.toBeFocused();
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
-  await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveText("active");
+  await expect(parkButton(title)).not.toBeFocused();
+  await expect(whileOn(title)).toHaveCount(1);
+  await expect(activeLabel(stack(page, "s1"))).toHaveText("active");
 
-  await test.step("once a changed pick's undo has landed, a click on the ground is not recorded", async () => {
-    const c1 = page.locator("#card-c1");
-    const other = c1.locator(".options button").nth(1);
-    await firstOption(page, "c1").click();
-    await expect(c1).toHaveAttribute("data-state", "answered, picked");
+  await test.step("once your undo of a changed pick has landed, a click beside the threads is not recorded", async () => {
+    const other = options(port).nth(1);
+    await firstOption(port).click();
+    await expect(whilePickAnswered(port)).toHaveCount(1);
     await other.click();
     await expect(other).toHaveText(/9090 ✓$/);
     await page.keyboard.press("u");
     // u moves the focus back here.
-    await expect(c1).toHaveAttribute("data-place", "focused");
-    await expect(firstOption(page, "c1")).toHaveText(/8080 \(suggested\) ✓$/);
-    await firstOption(page, "c3").focus();
+    await expect(whileOn(port)).toHaveCount(1);
+    await expect(firstOption(port)).toHaveText(/8080 \(suggested\) ✓$/);
+    await firstOption(flag).focus();
 
     await expectGroundClickUnrecorded(page);
   });
 
-  await test.step("once parks have landed, a click on the ground is not recorded", async () => {
-    await park(page, "c2").click();
-    await expect(page.locator("#card-c2")).toHaveAttribute("data-state", "parked");
-    await firstOption(page, "c1").focus();
+  await test.step("once your parks have landed, a click beside the threads is not recorded", async () => {
+    await park(title);
+    await expect(whileParked(title)).toHaveCount(1);
+    await firstOption(port).focus();
     await page.keyboard.press("p");
-    await expect(page.locator("#card-c1")).toHaveAttribute("data-state", "parked");
-    await firstOption(page, "c3").focus();
+    await expect(whileParked(port)).toHaveCount(1);
+    await firstOption(flag).focus();
 
     await expectGroundClickUnrecorded(page);
   });
 });
 
-test("an answered or parked card keeps its state and takes the focused outline", { tag: "@long" }, async ({
-  page,
-  request,
-}) => {
+test("an answered or parked thread keeps its look, and a press in it counts", { tag: "@long" }, async ({ page }) => {
   const line = "rgb(240, 223, 175)";
   const ground = "rgb(79, 79, 79)";
+  const port = thread(page, "Which port?");
+  const title = thread(page, "Which title?");
+  const flag = thread(page, "Keep the flag?");
+  // The dark scheme's values; the light ones are tested in
+  // internal/server/styleguide_test.go.
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`${server.url}/`);
 
-  await test.step("a plain focused card's line and ground", async () => {
-    await park(page, "c2").focus();
+  await test.step("the line and ground of an open thread you are on", async () => {
+    await parkButton(title).focus();
 
-    const c2 = page.locator("#card-c2");
-    await expect(c2).toHaveAttribute("data-place", "focused");
-    await expect(c2).toHaveCSS("outline-color", line);
-    await expect(c2).toHaveCSS("outline-style", "solid");
-    await expect(c2).toHaveCSS("outline-width", "2px");
-    await expect(c2).toHaveCSS("background-color", ground);
+    await expect(whileOn(title)).toHaveCount(1);
+    await expect(title).toHaveCSS("outline-color", line);
+    await expect(title).toHaveCSS("outline-style", "solid");
+    await expect(title).toHaveCSS("outline-width", "2px");
+    await expect(title).toHaveCSS("background-color", ground);
   });
 
-  await page.locator("#card-c1").getByRole("button", { name: "8080 (suggested)" }).click();
-  await expect(page.locator("#card-c1")).toContainText("Answered");
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
-  await park(page, "c2").click();
-  await expect(page.locator("#card-c2")).toContainText("parked");
+  await port.getByRole("button", { name: "8080 (suggested)" }).click();
+  await expect(port).toContainText("Answered");
+  await expect(whileOn(title)).toHaveCount(1);
+  await park(title);
+  await expect(title).toContainText("parked");
 
-  await firstOption(page, "c1").focus();
+  await firstOption(port).focus();
 
-  const c1 = page.locator("#card-c1");
-  await expect(c1).toHaveAttribute("data-state", "answered, picked");
-  await expect(c1).toHaveAttribute("data-place", "focused");
-  await expect(c1).toHaveCSS("outline-color", line);
-  await expect(c1).toHaveCSS("outline-style", "solid");
-  await expect(c1).toHaveCSS("outline-width", "2px");
+  await expect(whilePickAnswered(port)).toHaveCount(1);
+  await expect(whileOn(port)).toHaveCount(1);
+  await expect(port).toHaveCSS("outline-color", line);
+  await expect(port).toHaveCSS("outline-style", "solid");
+  await expect(port).toHaveCSS("outline-width", "2px");
 
-  await test.step("clicking a folded card opens it", async () => {
-    const c2 = page.locator("#card-c2");
-    await expect(c2.locator("button")).toHaveCount(0);
+  await test.step("you click a folded thread, and it opens", async () => {
+    await expect(buttons(title)).toHaveCount(0);
 
-    await c2.locator('[data-part="question"]').click();
+    await questionLine(title).click();
 
-    await expect(c2.locator(".options button")).toHaveCount(2);
-    await expect(c2).toHaveAttribute("data-state", "parked");
-    await expect(c2).toHaveAttribute("data-place", "focused");
-    await expect(c2).toHaveCSS("outline-color", line);
-    await expect(c2).toHaveCSS("outline-style", "solid");
-    await expect(c2).toHaveCSS("outline-width", "2px");
+    await expect(options(title)).toHaveCount(2);
+    await expect(whileParked(title)).toHaveCount(1);
+    await expect(whileOn(title)).toHaveCount(1);
+    await expect(title).toHaveCSS("outline-color", line);
+    await expect(title).toHaveCSS("outline-style", "solid");
+    await expect(title).toHaveCSS("outline-width", "2px");
   });
 
-  await test.step("a card parked again while its answer is on the way folds at once", async () => {
-    const c2 = page.locator("#card-c2");
+  await test.step("you park a thread again while your answer is on the way, and it folds at once", async () => {
     let deliver = () => {};
     const delayed = new Promise<void>((done) => (deliver = done));
-    // The reply is made up, so the server's card stays parked throughout.
+    // The reply is made up, so the server's thread stays parked throughout.
     await page.route("**/api/cards/c2/answer", async (route) => {
       await delayed;
       await route.fulfill({ status: 204 });
     });
     const sent = page.waitForRequest("**/api/cards/c2/answer");
-    await firstOption(page, "c2").click();
+    await firstOption(title).click();
     await sent;
-    await park(page, "c2").click();
-    await firstOption(page, "c3").focus();
-    await expect(c2).toHaveAttribute("data-place", "none");
-    await expect(c2.locator("button")).toHaveCount(0);
+    await park(title);
+    await firstOption(flag).focus();
+    await expect(whileElsewhere(title)).toHaveCount(1);
+    await expect(buttons(title)).toHaveCount(0);
 
     deliver();
 
-    await expect(c2.locator('[data-part="unsent"]')).toHaveCount(0);
-    await expect(c2.locator("button")).toHaveCount(0);
+    await expect(notSentLine(title)).toHaveCount(0);
+    await expect(buttons(title)).toHaveCount(0);
   });
 
-  await test.step("a click below a card that folds still answers", async () => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session: "s4",
-        project: "/work/docs",
-        source: "guide-2",
-        kind: "story",
-        briefing: "the next step",
-        asks: ["Which theme?", "Which font?"].map((question) => ({
-          question,
-          options: ["serif", "sans"],
-          recommendation: "serif",
-          why: "It is the simplest.\n\nIt needs no new file.\n\nIt reads well on paper.",
-        })),
-      },
-    });
-    expect(posted.status(), "POST /api/asks for s4 should succeed").toBe(200);
+  // s4 asks these two here, and s7 asks the same two further down.
+  const theme = threadIn(stack(page, "s4"), "Which theme?");
+  const font = threadIn(stack(page, "s4"), "Which font?");
+
+  await test.step("you click below a thread that folds, and your click still answers", async () => {
+    await ask(
+      "s4",
+      "/work/docs",
+      "guide-2",
+      ["Which theme?", "Which font?"].map((question) => ({
+        question,
+        options: ["serif", "sans"],
+        why: "It is the simplest.\n\nIt needs no new file.\n\nIt reads well on paper.",
+      })),
+    );
     // Tall enough that nothing scrolls: on a scrolled page Chromium's scroll
-    // anchoring would keep p2 still while p1 folds.
+    // anchoring would keep the font still while the theme folds.
     await page.setViewportSize({ width: 1280, height: 2000 });
-    const p1 = page.locator("#card-c4");
-    const p2 = page.locator("#card-c5");
-    await park(page, "c4").click();
-    await expect(p1.locator("button")).toHaveCount(0);
-    await p1.locator('[data-part="question"]').click();
-    await expect(p1.locator(".options button")).toHaveCount(2);
-    await expect(p1).toHaveAttribute("data-place", "focused");
-    const option = firstOption(page, "c5");
-    const full = (await p1.boundingBox())!;
+    await park(theme);
+    await expect(buttons(theme)).toHaveCount(0);
+    await questionLine(theme).click();
+    await expect(options(theme)).toHaveCount(2);
+    await expect(whileOn(theme)).toHaveCount(1);
+    const option = firstOption(font);
+    const full = (await theme.boundingBox())!;
     const box = (await option.boundingBox())!;
-    expect(box.y, "p2's option should be below p1").toBeGreaterThan(full.y + full.height);
+    expect(box.y, "the font's option should be below the theme").toBeGreaterThan(full.y + full.height);
 
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -279,34 +230,30 @@ test("an answered or parked card keeps its state and takes the focused outline",
     await page.waitForTimeout(100);
     await page.mouse.up();
 
-    await expect(p2).toHaveAttribute("data-state", "answered, picked");
+    await expect(whilePickAnswered(font)).toHaveCount(1);
     await expect(option).toHaveText(/serif \(suggested\) ✓$/);
-    await expect(p1.locator("button")).toHaveCount(0);
+    await expect(buttons(theme)).toHaveCount(0);
     const moved = (await option.boundingBox())!;
-    expect(box.y - moved.y, "p1's fold should have moved p2's option off the pressed point").toBeGreaterThan(box.height);
+    expect(box.y - moved.y, "the theme's fold should have moved the font's option off the pressed point").toBeGreaterThan(
+      box.height,
+    );
   });
 
-  const p3 = page.locator("#card-c6");
-  const p4 = page.locator("#card-c7");
+  const size = thread(page, "Which size?");
+  const note = thread(page, "Which note?");
 
-  await test.step("a park that lands during a press does not swallow it", async () => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session: "s5",
-        project: "/work/later",
-        source: "guide-3",
-        kind: "story",
-        briefing: "the next step",
-        asks: ["Which size?", "Which note? See /work/later/notes.md"].map((question) => ({
-          question,
-          options: ["small", "large"],
-          recommendation: "small",
-          why: "It is the simplest.\n\nIt needs no new file.\n\nIt reads well on paper.",
-        })),
-      },
-    });
-    expect(posted.status(), "POST /api/asks for s5 should succeed").toBe(200);
-    await expect(p4.locator(".options button")).toHaveCount(2);
+  await test.step("a park lands while you press, and your press still answers", async () => {
+    await ask(
+      "s5",
+      "/work/later",
+      "guide-3",
+      ["Which size?", "Which note? See /work/later/notes.md"].map((question) => ({
+        question,
+        options: ["small", "large"],
+        why: "It is the simplest.\n\nIt needs no new file.\n\nIt reads well on paper.",
+      })),
+    );
+    await expect(options(note)).toHaveCount(2);
     let deliver = () => {};
     const delayed = new Promise<void>((done) => (deliver = done));
     await page.route("**/api/cards/c6/later", async (route) => {
@@ -314,80 +261,70 @@ test("an answered or parked card keeps its state and takes the focused outline",
       await route.continue();
     });
     const sent = page.waitForRequest("**/api/cards/c6/later");
-    await park(page, "c6").click();
+    await park(size);
     await sent;
-    await expect(p4).toHaveAttribute("data-place", "focused");
-    await expect(p3).toHaveAttribute("data-state", "parked");
-    await expect(p3.locator("button")).toHaveCount(0);
-    const line = p3.locator('[data-part="unsent"]');
+    await expect(whileOn(note)).toHaveCount(1);
+    await expect(whileParked(size)).toHaveCount(1);
+    await expect(buttons(size)).toHaveCount(0);
+    const line = notSentLine(size);
     await expect(line).toBeVisible();
-    const option = firstOption(page, "c7");
+    const option = firstOption(note);
     const box = (await option.boundingBox())!;
 
     // Near the option's foot, so that any move up takes it off the pointer.
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
     await page.mouse.down();
     deliver();
-    await expect(page.locator('[data-piece="sync"]')).toHaveCount(0);
+    await expect(syncLine(page)).toHaveCount(0);
     await expect(line).toBeVisible();
     await page.mouse.up();
 
-    await expect(p4).toHaveAttribute("data-state", "answered, picked");
+    await expect(whilePickAnswered(note)).toHaveCount(1);
     await expect(line).toHaveCount(0);
     const moved = (await option.boundingBox())!;
-    expect(box.y - moved.y, "p3's line going should have moved p4's option off the pressed point").toBeGreaterThan(2);
+    expect(box.y - moved.y, "the size's line going should have moved the note's option off the pressed point").toBeGreaterThan(2);
   });
 
-  await test.step("a press that ends in a drag folds the card at the next mouse move", async () => {
-    await p3.locator('[data-part="question"]').click();
-    await expect(p3.locator(".options button")).toHaveCount(2);
-    const link = (await p4.locator('[data-part="file-link"]').boundingBox())!;
+  await test.step("your press ends in a drag, and the thread folds at your next mouse move", async () => {
+    await questionLine(size).click();
+    await expect(options(size)).toHaveCount(2);
+    const link = (await fileLink(note).boundingBox())!;
 
     await page.mouse.move(link.x + link.width / 2, link.y + link.height / 2);
     await page.mouse.down();
     await page.mouse.move(600, 1900, { steps: 5 });
     await page.mouse.up();
-    await expect(p4).toHaveAttribute("data-place", "focused");
-    await expect(p3.locator(".options button"), "the drag should have left p3 held").toHaveCount(2);
+    await expect(whileOn(note)).toHaveCount(1);
+    await expect(options(size), "the drag should have left the size held").toHaveCount(2);
     await page.mouse.move(620, 1900);
 
-    await expect(p3.locator("button")).toHaveCount(0);
+    await expect(buttons(size)).toHaveCount(0);
   });
 
-  const c8 = page.locator("#card-c8");
-  const c9 = page.locator("#card-c9");
+  const paper = thread(page, "Which paper?");
+  const ink = thread(page, "Which ink?");
 
-  await test.step("a click below an answered card still answers", async () => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session: "s6",
-        project: "/work/notes",
-        source: "guide-4",
-        kind: "story",
-        briefing: "the next step",
-        asks: ["Which paper?", "Which ink?"].map((question) => ({
-          question,
-          options: ["plain", "lined"],
-          recommendation: "plain",
-          why: "It is the simplest.",
-        })),
-      },
-    });
-    expect(posted.status(), "POST /api/asks for s6 should succeed").toBe(200);
-    // Tall enough for every card above, so that nothing scrolls.
+  await test.step("you click below an answered thread, and your click still answers", async () => {
+    await ask(
+      "s6",
+      "/work/notes",
+      "guide-4",
+      ["Which paper?", "Which ink?"].map((question) => ({ question, options: ["plain", "lined"] })),
+    );
+    // Tall enough for every thread above, so that nothing scrolls.
     await page.setViewportSize({ width: 1280, height: 4000 });
-    await firstOption(page, "c8").click();
-    await expect(c8).toHaveAttribute("data-state", "answered, picked");
-    await expect(c9).toHaveAttribute("data-place", "focused");
+    await firstOption(paper).click();
+    await expect(whilePickAnswered(paper)).toHaveCount(1);
+    await expect(whileOn(ink)).toHaveCount(1);
     // The page blurs the clicked button a frame later; focus it again after that.
-    await expect(firstOption(page, "c8")).not.toBeFocused();
-    await firstOption(page, "c8").focus();
-    await expect(c8).toHaveAttribute("data-place", "focused");
-    await expect(park(page, "c8")).toBeVisible();
-    const option = firstOption(page, "c9");
-    const full = (await c8.boundingBox())!;
+    await expect(firstOption(paper)).not.toBeFocused();
+    await firstOption(paper).focus();
+    await expect(whileOn(paper)).toHaveCount(1);
+    await expect(parkButton(paper)).toBeVisible();
+    const option = firstOption(ink);
+    const full = (await paper.boundingBox())!;
     const box = (await option.boundingBox())!;
-    expect(box.y, "c9's option should be below c8").toBeGreaterThan(full.y + full.height);
+    expect(box.y, "the ink's option should be below the paper").toBeGreaterThan(full.y + full.height);
 
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -395,41 +332,33 @@ test("an answered or parked card keeps its state and takes the focused outline",
     await page.waitForTimeout(100);
     await page.mouse.up();
 
-    await expect(c9).toHaveAttribute("data-state", "answered, picked");
+    await expect(whilePickAnswered(ink)).toHaveCount(1);
     await expect(option).toHaveText(/plain \(suggested\) ✓$/);
-    await expect(park(page, "c8")).toHaveCount(0);
-    await expect(c8.locator("textarea")).toHaveCount(0);
-    await expect(c8.locator(".options button")).toHaveCount(2);
+    await expect(parkButton(paper)).toHaveCount(0);
+    await expect(fields(paper)).toHaveCount(0);
+    await expect(options(paper)).toHaveCount(2);
     const moved = (await option.boundingBox())!;
-    expect(box.y - moved.y, "c8's controls going should have moved c9's option off the pressed point").toBeGreaterThan(
-      box.height / 2,
-    );
+    expect(box.y - moved.y, "the paper's controls going should have moved the ink's option off the pressed point")
+      .toBeGreaterThan(box.height / 2);
   });
 
-  await test.step("a detail of an answered card without controls opens at the first click", async () => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session: "s7",
-        project: "/work/themes",
-        source: "guide-5",
-        kind: "story",
-        briefing: "the next step",
-        asks: ["Which theme?", "Which font?"].map((question) => ({
-          question,
-          options: ["serif", "sans"],
-          recommendation: "serif",
-          why: "It is the simplest.",
-          details: [{ title: "Today", body: "We use serif." }],
-        })),
-      },
-    });
-    expect(posted.status(), "POST /api/asks for s7 should succeed").toBe(200);
-    const c10 = page.locator("#card-c10");
-    await firstOption(page, "c10").click();
-    await expect(c10).toHaveAttribute("data-state", "answered, picked");
-    await expect(page.locator("#card-c11")).toHaveAttribute("data-place", "focused");
-    await expect(park(page, "c10")).toHaveCount(0);
-    const summary = c10.locator("summary");
+  await test.step("you click a detail of an answered thread without controls, and it opens at once", async () => {
+    await ask(
+      "s7",
+      "/work/themes",
+      "guide-5",
+      ["Which theme?", "Which font?"].map((question) => ({
+        question,
+        options: ["serif", "sans"],
+        details: [{ title: "Today", body: "We use serif." }],
+      })),
+    );
+    const answered = threadIn(stack(page, "s7"), "Which theme?");
+    await firstOption(answered).click();
+    await expect(whilePickAnswered(answered)).toHaveCount(1);
+    await expect(whileOn(threadIn(stack(page, "s7"), "Which font?"))).toHaveCount(1);
+    await expect(parkButton(answered)).toHaveCount(0);
+    const summary = detailToggle(answered);
     const box = (await summary.boundingBox())!;
 
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -437,9 +366,9 @@ test("an answered or parked card keeps its state and takes the focused outline",
     await page.waitForTimeout(100);
     await page.mouse.up();
 
-    await expect(c10.locator("details")).toHaveAttribute("open", "");
+    await expect(detail(answered)).toHaveAttribute("open", "");
     await expect(summary).toBeFocused();
-    await expect(c10).toHaveAttribute("data-place", "focused");
-    await expect(park(page, "c10")).toBeVisible();
+    await expect(whileOn(answered)).toHaveCount(1);
+    await expect(parkButton(answered)).toBeVisible();
   });
 });

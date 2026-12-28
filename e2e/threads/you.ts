@@ -78,3 +78,27 @@ export const firstOption = (thread: Locator) => thread.locator(".options button"
 export const sessionName = (stack: Locator) => stack.locator('[data-part="session"]');
 export const sessionMark = (stack: Locator) => stack.locator('[data-part="session-mark"]');
 export const activeLabel = (stack: Locator) => stack.locator('[data-part="active-label"]');
+
+// A thread by its question, in one stack only, for a question asked twice.
+export const threadIn = (stack: Locator, question: string) =>
+  thread(stack.page(), question).and(stack.locator('[data-piece="card"]'));
+
+// A thread only while it is parked.
+export const whileParked = (thread: Locator) => thread.and(thread.page().locator('[data-state="parked"]'));
+
+export const parkButton = (thread: Locator) => thread.getByRole("button", { name: "park", exact: true });
+
+// A thread's question, where a click opens a folded thread.
+export const questionLine = (thread: Locator) => thread.locator('[data-part="question"]');
+
+// The option buttons of a thread, all its buttons, and its fields.
+export const options = (thread: Locator) => thread.locator(".options button");
+export const buttons = (thread: Locator) => thread.locator("button");
+export const fields = (thread: Locator) => thread.locator("textarea");
+
+// A detail of a thread, and what you click to open it.
+export const detail = (thread: Locator) => thread.locator("details");
+export const detailToggle = (thread: Locator) => thread.locator("summary");
+
+// A path to a file, named in a thread.
+export const fileLink = (thread: Locator) => thread.locator('[data-part="file-link"]');

@@ -114,3 +114,7 @@ export async function outlineBelow(page: Page, card: string, rows: number) {
 export const sectionLinks = (page: Page) => bar(page).locator('[data-piece="tabs"] a');
 export const stacksLine = (page: Page) => page.locator('[data-piece="masthead"] [data-part="summary"]');
 export const keyList = (page: Page) => page.locator('[data-piece="key-list"]');
+
+// The line at the window's bottom about changes on their way to docket and
+// whether docket can be reached.
+export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');

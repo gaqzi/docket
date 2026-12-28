@@ -41,18 +41,24 @@ func (k *keptThreads) settle(session string, settled keptThread) {
 	}
 }
 
-// settled returns the session's card settled in an earlier log file, nil for any
-// other.
-func (s *State) settled(session, id string) *keptThread {
-	if s.cards[id] != nil {
-		return nil
-	}
-	threads := s.threadsOf[session]
+// settled returns the session's card that is sent or withdrawn, nil for any other.
+func (k *keptThreads) settled(session, id string) *keptThread {
+	threads := k.threadsOf[session]
 	i := slices.IndexFunc(threads, func(t keptThread) bool { return t.ID == id && t.Settled != "" })
 	if i < 0 {
 		return nil
 	}
 	return &threads[i]
+}
+
+// settled returns the session's card settled in an earlier log file, nil for any
+// other. One of the current file is not looked for: after a start sessions.json may
+// hold it settled by a line not told here yet.
+func (c *current) settled(session, id string) *keptThread {
+	if c.cards[id] != nil {
+		return nil
+	}
+	return c.settledEarlier(session, id)
 }
 
 // planPosted takes an asks.posted line.

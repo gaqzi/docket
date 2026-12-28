@@ -41,8 +41,8 @@ func (k *keptThreads) NextCardIDs(n int) []string {
 
 // notHeld is the refusal for a card the board does not hold: one whose number
 // was given before is gone, any other is unknown.
-func (s *State) notHeld(id string) error {
-	if s.Given(id) {
+func (c *current) notHeld(id string) error {
+	if c.given(id) {
 		return log.Refuse(log.Conflict, "thread %s was already sent or withdrawn", id)
 	}
 	return log.Refuse(log.NotFound, "unknown thread %s", id)

@@ -2,7 +2,6 @@ package board
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"slices"
 
@@ -248,32 +247,6 @@ func (s *sessions) onBoard(id string) bool { return s.session(id) != nil }
 func (s *sessions) started(id string) bool {
 	sess := s.session(id)
 	return sess != nil && sess.Tab != ""
-}
-
-// outstanding reports whether the card is neither sent nor withdrawn.
-func (e *entry) outstanding() bool {
-	return e.card.Status != "sent" && e.card.Status != "withdrawn"
-}
-
-// outstandingCards returns, in posting order, the outstanding cards of the
-// session.
-func (s *State) outstandingCards(id string) []*entry {
-	var cards []*entry
-	for _, e := range s.asked {
-		if e.session == id && e.outstanding() {
-			cards = append(cards, e)
-		}
-	}
-	return cards
-}
-
-// outstanding names, as "<id> (<status>)", each card of outstandingCards.
-func (s *State) outstanding(id string) []string {
-	var cards []string
-	for _, e := range s.outstandingCards(id) {
-		cards = append(cards, fmt.Sprintf("%s (%s)", e.card.ID, e.card.Status))
-	}
-	return cards
 }
 
 // planLandRequested takes a land.requested line, with which docket is on in the

@@ -9,11 +9,11 @@ import (
 // It returns the quote the line holds, nil for a card that is neither sent nor
 // withdrawn, whose quote changes with it. It returns a *log.RefusalError of
 // kind NotFound for an unknown card, and of kind Conflict for another session's.
-func (s *State) FinalQuote(session, card string) (*logline.Quote, error) {
-	if c := s.settled(session, card); c != nil {
-		return &logline.Quote{Question: c.Question, Answer: c.Answer}, nil
+func (c *current) FinalQuote(session, card string) (*logline.Quote, error) {
+	if t := c.settled(session, card); t != nil {
+		return &logline.Quote{Question: t.Question, Answer: t.Answer}, nil
 	}
-	e, err := s.ownCard(session, card)
+	e, err := c.ownCard(session, card)
 	if err != nil || e.outstanding() {
 		return nil, err
 	}
@@ -22,13 +22,13 @@ func (s *State) FinalQuote(session, card string) (*logline.Quote, error) {
 
 // followedCards returns, for each ask, the card whose current state its card
 // quotes: nil when it follows none or its line holds the quote.
-func (s *State) followedCards(session string, asks []logline.Ask) ([]*entry, error) {
+func (c *current) followedCards(session string, asks []logline.Ask) ([]*entry, error) {
 	followed := make([]*entry, len(asks))
 	for i, a := range asks {
 		if a.Follows == "" || a.Quoted != nil {
 			continue
 		}
-		e, err := s.ownCard(session, a.Follows)
+		e, err := c.ownCard(session, a.Follows)
 		if err != nil {
 			return nil, err
 		}

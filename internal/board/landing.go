@@ -2,7 +2,6 @@ package board
 
 import (
 	"cmp"
-	"strings"
 	"time"
 
 	"docket/internal/log"
@@ -192,8 +191,8 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	if underWay || s.landingOf(id).Land.Typed > 0 {
 		return "", log.Refuse(log.Conflict, "Already landing.")
 	}
-	if cards := s.outstanding(id); len(cards) > 0 {
-		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
+	if names := s.outstandingNames(id); names != "" {
+		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
 	}
 	return s.Tabs[sess.Tab].Started.Window, nil
 }
@@ -213,8 +212,8 @@ func (s *State) CloseWindow(id string) (string, error) {
 	case !land.succeeded():
 		return "", log.Refuse(log.Conflict, "%s has not landed", id)
 	}
-	if cards := s.outstanding(id); len(cards) > 0 {
-		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
+	if names := s.outstandingNames(id); names != "" {
+		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, names)
 	}
 	return s.Tabs[sess.Tab].Started.Window, nil
 }

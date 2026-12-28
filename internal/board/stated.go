@@ -55,7 +55,7 @@ func (s *sessions) changeState(id string, seq int, change func()) {
 // not replaced, is not landing, landed or waiting for its hand-off, and has no
 // tab open that docket failed to close.
 func (s *State) idleSince(sess *session, sv SessionView) int64 {
-	if len(s.outstandingCards(sess.ID)) > 0 || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote ||
+	if s.hasOutstanding(sess.ID) || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote ||
 		s.landingOf(sess.ID).closeFailed() {
 		return 0
 	}

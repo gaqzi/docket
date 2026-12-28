@@ -5,6 +5,7 @@ package board_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -209,4 +210,100 @@ func TestState_Apply_refuses_an_unreadable_run_start_that_scheduler_json_has_com
 	require.ErrorAs(t, err, &refused, "expected Apply to refuse the line")
 	require.Equal(t, log.Invalid, refused.Kind, "expected the kind of the refusal")
 	require.ErrorContains(t, refused, "data of scheduler.started is not valid: ", "expected the reason of the refusal")
+}
+
+func TestState_Check_and_Apply_refuse_a_new_log_file_while_a_thread_is_open(t *testing.T) {
+	s := apply(t, asked(1, "s1", "c1"))
+	newFile := line(2, "", log.ActionOpened, `{}`)
+
+	checked := s.Check(newFile)
+	applied := s.Apply(newFile)
+
+	want := &log.RefusalError{Kind: log.Conflict, Text: "log.opened with a thread neither sent nor withdrawn"}
+	require.Equal(t, []error{want, want}, []error{checked, applied}, "expected Check and Apply to refuse the line")
+	require.Equal(t, []stack{{session: "s1", cards: []string{"c1:open"}}}, stacks(s.ChangedSince(0)), "expected c1 still there")
+}
+
+func TestState_Apply_a_send_that_holds_its_answers_keeps_those_and_not_the_cards(t *testing.T) {
+	type keptSend struct {
+		threads map[string][]threadKept
+		batch   string
+	}
+	s := apply(t, asked(1, "s1", "c1"), answered(2, "c1", "8080"))
+
+	applyNext(t, s, sentWith(3, "s1", "b1", "c1", "9090", "nine"))
+	batch, _ := s.NextBatch("s1")
+
+	want := keptSend{
+		threads: map[string][]threadKept{"s1": {{ID: "c1", Question: "Which port?", Settled: "sent", Answer: "9090", Reply: "nine"}}},
+		batch:   "c1: nine\n",
+	}
+	require.Equal(t, want, keptSend{threadsKept(t, s), batch.Text}, "expected the answer and reply of the line")
+}
+
+// withdrawal is a session asking to withdraw a card.
+type withdrawal struct{ session, card string }
+
+// refusals is what each withdrawal would be refused with.
+func refusals(s *board.State, asks []withdrawal) []error {
+	var got []error
+	for _, w := range asks {
+		got = append(got, s.Check(withdrawn(s.Seq()+1, w.session, `["`+w.card+`"]`)))
+	}
+	return got
+}
+
+func TestState_a_start_with_sessions_json_at_its_last_line_gives_the_threads_of_the_current_file_as_they_were(t *testing.T) {
+	refusal := func(kind log.RefusalKind, text string) error { return &log.RefusalError{Kind: kind, Text: text} }
+	answeredA := func(card string) error {
+		return refusal(log.Conflict, "thread "+card+" was already answered: a")
+	}
+	withdrawnAlready := func(card string) error {
+		return refusal(log.Conflict, "thread "+card+" was already withdrawn")
+	}
+	goneAlready := func(card string) error {
+		return refusal(log.Conflict, "thread "+card+" was already sent or withdrawn")
+	}
+	unknown := func(card string) error { return refusal(log.NotFound, "unknown thread "+card) }
+	cases := []struct {
+		name string
+		// older is the log file before, and file the current one.
+		older, file []log.Line
+		// asks are of an older, a current settled, a given but gone and a never
+		// given card.
+		asks []withdrawal
+		want []error
+	}{
+		{"a session that first asks in the file, is sent its answer and is removed",
+			[]log.Line{asked(0, "s2", "c1"), answered(0, "c1", "8080"), sentWith(0, "s2", "b1", "c1", "8080", "a")},
+			[]log.Line{line(0, "", log.ActionOpened, `{}`), asked(0, "s1", "c2"), answered(0, "c2", "8080"),
+				sentWith(0, "s1", "b2", "c2", "8080", "a"), removed(0, "s1")},
+			[]withdrawal{{"s2", "c1"}, {"s1", "c2"}, {"s1", "c1"}, {"s1", "c3"}},
+			[]error{answeredA("c1"), answeredA("c2"), goneAlready("c1"), unknown("c3")}},
+		{"a follow-up of a thread sent in an older file",
+			[]log.Line{asked(0, "s1", "c1"), answered(0, "c1", "8080"), sentWith(0, "s1", "b1", "c1", "8080", "a")},
+			[]log.Line{line(0, "", log.ActionOpened, `{}`), quotedFollowUp(0, "c2", "Which host?", "c1", "8080"),
+				withdrawn(0, "s1", `["c2"]`), asked(0, "s1", "c3"), answered(0, "c3", "8080"),
+				sentWith(0, "s1", "b2", "c3", "8080", "a")},
+			[]withdrawal{{"s1", "c1"}, {"s1", "c2"}, {"s2", "c1"}, {"s1", "c4"}},
+			[]error{answeredA("c1"), withdrawnAlready("c2"), goneAlready("c1"), unknown("c4")}},
+		{"a file that starts with the last card given",
+			nil,
+			[]log.Line{line(0, "", log.ActionStarted, `{"closed":"log-2026-03-10.jsonl","seq":40,"card":"c7","apply":[],"repeats":[]}`),
+				asked(0, "s1", "c8"), answered(0, "c8", "8080"), asked(0, "s1", "c9"), withdrawn(0, "s1", `["c9"]`)},
+			[]withdrawal{{"s1", "c1"}, {"s1", "c9"}, {"s1", "c7"}, {"s1", "c10"}},
+			[]error{goneAlready("c1"), withdrawnAlready("c9"), goneAlready("c7"), unknown("c10")}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := numbered(slices.Concat(c.older, c.file)...)
+			live := apply(t, lines...)
+
+			back := begun(t, texts(t, live), lines[len(c.older):])
+
+			requireSameBoard(t, live, back, "after a start")
+			require.Equal(t, [][]error{c.want, c.want}, [][]error{refusals(live, c.asks), refusals(back, c.asks)},
+				"expected the same refusals before and after the start")
+		})
+	}
 }

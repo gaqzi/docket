@@ -14,8 +14,8 @@ func (s *State) subscribe() []projection.Projection {
 		Join: func() any { return joinSessions(&s.sessions, &s.landings, &s.keptThreads) },
 		Deal: func(read any) { dealSessions(read, &s.sessions, &s.landings, &s.keptThreads) }}
 	return []projection.Projection{
-		{Holds: &s.current, Takes: map[string]projection.Plan{
-			log.ActionOpened:     s.planOpened,
+		{Holds: &s.currentCards, Takes: map[string]projection.Plan{
+			log.ActionOpened:     s.current.planOpened,
 			logline.ActionPosted: s.planPosted, logline.ActionAnswered: s.planAnswered, logline.ActionLater: s.planLater, logline.ActionUndone: s.planUndone,
 			logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn, logline.ActionRemoved: s.planCardsRemoved,
 			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,

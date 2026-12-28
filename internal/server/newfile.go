@@ -13,7 +13,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
-	"docket/internal/review"
+	"docket/internal/report"
 	"docket/internal/sessionfile"
 )
 
@@ -21,7 +21,7 @@ import (
 const reviewedName = "reviewed"
 
 // maxReviewedBytes is the most of a reviewed file that is read, its newline
-// included. review.Check takes a "dropped: why" of any length, but `script/reports
+// included. report.CheckOutcome takes a "dropped: why" of any length, but `script/reports
 // done` gets it as one command line argument, which Linux limits to 128 KiB with
 // 4 KiB pages, so no outcome it records there comes near.
 const maxReviewedBytes = 1 << 20
@@ -146,11 +146,11 @@ func (s *server) reviewOf(report string) (bead string, reviewed bool) {
 	return readReview(s.reportsDir, report)
 }
 
-// readReview returns what review.Parse does of the reviewed file in the report's
-// folder. A file that cannot be read, or is longer than maxReviewedBytes, counts
-// as not reviewed.
-func readReview(reportsDir, report string) (bead string, reviewed bool) {
-	file, err := os.Open(filepath.Join(reportsDir, report, reviewedName))
+// readReview returns what report.ParseOutcome does of the reviewed file in the
+// report's folder. A file that cannot be read, or is longer than
+// maxReviewedBytes, counts as not reviewed.
+func readReview(reportsDir, id string) (bead string, reviewed bool) {
+	file, err := os.Open(filepath.Join(reportsDir, id, reviewedName))
 	if err != nil {
 		return "", false
 	}
@@ -160,5 +160,5 @@ func readReview(reportsDir, report string) (bead string, reviewed bool) {
 	if err != nil || len(content) > maxReviewedBytes {
 		return "", false
 	}
-	return review.Parse(string(content))
+	return report.ParseOutcome(string(content))
 }

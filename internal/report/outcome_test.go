@@ -1,23 +1,23 @@
-package review_test
+package report_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/review"
+	"docket/internal/report"
 )
 
-// requireOutcomeError checks that err, from review.Check(outcome), names each
+// requireOutcomeError checks that err, from report.CheckOutcome(outcome), names each
 // of the facts, and that there is no error where there are none.
 func requireOutcomeError(t *testing.T, err error, outcome string, facts []string) {
 	t.Helper()
 	if len(facts) == 0 {
-		require.NoError(t, err, "expected review.Check(%q) to pass", outcome)
+		require.NoError(t, err, "expected report.CheckOutcome(%q) to pass", outcome)
 		return
 	}
 	for _, fact := range facts {
-		require.ErrorContains(t, err, fact, "expected the error of review.Check(%q) to name %q", outcome, fact)
+		require.ErrorContains(t, err, fact, "expected the error of report.CheckOutcome(%q) to name %q", outcome, fact)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestCheck(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := review.Check(tt.outcome)
+			err := report.CheckOutcome(tt.outcome)
 
 			requireOutcomeError(t, err, tt.outcome, tt.names)
 		})

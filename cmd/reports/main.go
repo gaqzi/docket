@@ -23,7 +23,7 @@ import (
 	"unicode/utf8"
 
 	"docket/internal/log"
-	"docket/internal/review"
+	"docket/internal/report"
 )
 
 const (
@@ -51,8 +51,8 @@ type filed struct {
 	Text       string `json:"text"`
 }
 
-// report is a filed report with its position in its log file.
-type report struct {
+// filedReport is a filed report with its position in its log file.
+type filedReport struct {
 	filed
 
 	at    string
@@ -66,7 +66,7 @@ type report struct {
 // logFile is the lines of one log file and the reports filed in it.
 type logFile struct {
 	entries []entry
-	reports []report
+	reports []filedReport
 }
 
 // usageError is a mistake in the command line, which exits with status 2.
@@ -152,7 +152,7 @@ func listing(logPath string, all bool, stdout io.Writer) error {
 // list writes the listing of one report of the file with the entries: its
 // summary line with all, and otherwise its block, or nothing once reviewed. It
 // returns an error when the report cannot be read or the listing not written.
-func list(stdout io.Writer, folder string, r report, entries []entry, all bool) error {
+func list(stdout io.Writer, folder string, r filedReport, entries []entry, all bool) error {
 	outcome, err := readOutcome(folder, r)
 	if err != nil {
 		return err
@@ -179,18 +179,18 @@ func list(stdout io.Writer, folder string, r report, entries []entry, all bool) 
 
 // done records the outcome of the report with the id, filed in any log file.
 func done(logPath, id, result string) error {
-	if err := review.Check(result); err != nil {
+	if err := report.CheckOutcome(result); err != nil {
 		return err
 	}
 	files, err := readLogs(logPath)
 	if err != nil {
 		return err
 	}
-	var reports []report
+	var reports []filedReport
 	for _, file := range files {
 		reports = append(reports, file.reports...)
 	}
-	if !slices.ContainsFunc(reports, func(r report) bool { return r.ID == id }) {
+	if !slices.ContainsFunc(reports, func(r filedReport) bool { return r.ID == id }) {
 		return fmt.Errorf("no report %s", id)
 	}
 	absLog, err := filepath.Abs(logPath)
@@ -213,22 +213,22 @@ func done(logPath, id, result string) error {
 }
 
 // reportWithID returns the first report with the id, which the caller knows exists.
-func reportWithID(reports []report, id string) report {
+func reportWithID(reports []filedReport, id string) filedReport {
 	for _, r := range reports {
 		if r.ID == id {
 			return r
 		}
 	}
-	return report{}
+	return filedReport{}
 }
 
 // hidesReview reports whether an attachment of r is named like the review record.
-func hidesReview(r report) bool {
+func hidesReview(r filedReport) bool {
 	return r.reviewHidden
 }
 
 // summaryLine is the --all line of a report: id, time, outcome, first line of text.
-func summaryLine(r report, outcome string) string {
+func summaryLine(r filedReport, outcome string) string {
 	return fmt.Sprintf("%s %s %s %s", escape(r.ID), escape(r.at), escape(outcome), escape(firstLine(r.Text)))
 }
 
@@ -249,7 +249,7 @@ func pageCommitLine(server, page string) string {
 // block is the listing of one report: a header with the first line of its
 // text, the rest of the text, its page's commit, its connection, its files and
 // the actions before it.
-func block(r report, files []string, entries []entry) string {
+func block(r filedReport, files []string, entries []entry) string {
 	var b strings.Builder
 	first, rest, _ := strings.Cut(r.Text, "\n")
 	fmt.Fprintf(&b, "%s %s %s %s\n", escape(r.ID), escape(r.at), escape(r.Build), escape(first))
@@ -377,8 +377,8 @@ func firstLine(text string) string {
 }
 
 // reportsIn returns the report.filed entries in log order.
-func reportsIn(entries []entry) ([]report, error) {
-	var reports []report
+func reportsIn(entries []entry) ([]filedReport, error) {
+	var reports []filedReport
 	for i, e := range entries {
 		if e.Action != "report.filed" {
 			continue
@@ -391,7 +391,7 @@ func reportsIn(entries []entry) ([]report, error) {
 		if err := json.Unmarshal(e.Data, &f); err != nil {
 			return nil, fmt.Errorf("report.filed on line %d: %w", i+1, err)
 		}
-		reports = append(reports, report{filed: f.filed, at: e.At, index: i, reviewHidden: slices.Contains(f.Attachments, reviewedName)})
+		reports = append(reports, filedReport{filed: f.filed, at: e.At, index: i, reviewHidden: slices.Contains(f.Attachments, reviewedName)})
 	}
 	return reports, nil
 }
@@ -470,7 +470,7 @@ func reportsFolder(absLog string) string {
 
 // readOutcome returns the content of the report's reviewed file, or
 // unreviewed when it has none or when the file is an attachment.
-func readOutcome(folder string, r report) (string, error) {
+func readOutcome(folder string, r filedReport) (string, error) {
 	id := r.ID
 	if hidesReview(r) {
 		return unreviewed, nil
@@ -503,7 +503,7 @@ func writeOutcome(folder, id, outcome string) error {
 
 // listFiles returns the absolute paths of the files in the report's folder,
 // leaving out the reviewed file unless it is an attachment.
-func listFiles(folder string, r report) ([]string, error) {
+func listFiles(folder string, r filedReport) ([]string, error) {
 	id := r.ID
 	dir := filepath.Join(folder, id)
 	items, err := os.ReadDir(dir)

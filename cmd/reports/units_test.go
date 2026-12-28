@@ -26,8 +26,8 @@ func step(seq int, action string) entry {
 	return entry{Seq: seq, At: "T", Session: "s1", Action: action, Data: json.RawMessage(`{"n":1}`)}
 }
 
-func reportAt(index int, text string) report {
-	return report{ID: "r1", Build: "b", Text: text, at: "A", index: index}
+func reportAt(index int, text string) filedReport {
+	return filedReport{ID: "r1", Build: "b", Text: text, at: "A", index: index}
 }
 
 func TestCut(t *testing.T) {
@@ -55,7 +55,7 @@ func TestBlock(t *testing.T) {
 	six := []entry{step(1, "one"), step(2, "two"), step(3, "three"), step(4, "four"), step(5, "five"), step(6, "six")}
 	tests := []struct {
 		name    string
-		r       report
+		r       filedReport
 		files   []string
 		entries []entry
 		want    string
@@ -117,7 +117,7 @@ func TestBlock(t *testing.T) {
 func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *testing.T) {
 	tests := []struct {
 		name    string
-		r       report
+		r       filedReport
 		files   []string
 		entries []entry
 		want    string
@@ -154,13 +154,13 @@ func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *test
 		},
 		{
 			name:    "a build holding a newline is quoted",
-			r:       report{ID: "r1", Build: "b\nr9 forged", Text: "t", at: "A"},
+			r:       filedReport{ID: "r1", Build: "b\nr9 forged", Text: "t", at: "A"},
 			entries: []entry{step(1, "report.filed")},
 			want:    "r1 A \"b\\nr9 forged\" t\npage commit: unknown\nconnection: not recorded\nactions before it:\n",
 		},
 		{
 			name:    "an at holding an escape sequence is quoted",
-			r:       report{ID: "r1", Build: "b", Text: "t", at: "A\x1b[2J"},
+			r:       filedReport{ID: "r1", Build: "b", Text: "t", at: "A\x1b[2J"},
 			entries: []entry{step(1, "report.filed")},
 			want:    "r1 \"A\\x1b[2J\" b t\npage commit: unknown\nconnection: not recorded\nactions before it:\n",
 		},
@@ -202,7 +202,7 @@ func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *test
 func TestSummaryLine(t *testing.T) {
 	tests := []struct {
 		name    string
-		r       report
+		r       filedReport
 		outcome string
 		want    string
 	}{
@@ -211,7 +211,7 @@ func TestSummaryLine(t *testing.T) {
 		{name: "a text holding an escape sequence is quoted", r: reportAt(0, "x\x1b[2J"), outcome: "unreviewed", want: "r1 A unreviewed \"x\\x1b[2J\""},
 		{name: "an outcome holding a newline is quoted", r: reportAt(0, "t"), outcome: "dropped: a\nr9 forged", want: "r1 A \"dropped: a\\nr9 forged\" t"},
 		{name: "an outcome holding a carriage return is quoted", r: reportAt(0, "t"), outcome: "dropped: a\rb", want: "r1 A \"dropped: a\\rb\" t"},
-		{name: "an at holding an escape sequence is quoted", r: report{ID: "r1", Text: "t", at: "A\x1b[2J"}, outcome: "unreviewed", want: "r1 \"A\\x1b[2J\" unreviewed t"},
+		{name: "an at holding an escape sequence is quoted", r: filedReport{ID: "r1", Text: "t", at: "A\x1b[2J"}, outcome: "unreviewed", want: "r1 \"A\\x1b[2J\" unreviewed t"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -233,7 +233,7 @@ func TestReportsIn(t *testing.T) {
 	got, err := reportsIn(entries)
 
 	require.NoError(t, err, "expected the reports of the entries")
-	want := []report{
+	want := []filedReport{
 		{ID: "r2", Build: "b", Text: "text two", at: "T2", index: 1},
 		{ID: "r10", Build: "b", Text: "text ten", at: "T4", index: 3},
 	}

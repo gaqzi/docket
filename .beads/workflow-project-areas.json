@@ -142,7 +142,7 @@
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Reports/", "web/tests/Reports/", "web/style/Reports/", "e2e/reports/"]
+      "dirs": ["web/src/Reports/", "web/tests/Reports/", "web/style/Reports/", "e2e/reports/", "internal/report/"]
     },
     "threads": {
       "about": "What sessions ask you, and what you answer.",

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -185,6 +186,11 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeChangeReply(w, line)
+}
+
+// startedAnswer names the tab of the session started and its window.
+func startedAnswer(d change.Reply) map[string]any {
+	return map[string]any{"token": d.Token, "window": d.Window}
 }
 
 // markOpening records that the start of the token's tab is running, until the

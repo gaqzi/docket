@@ -252,6 +252,8 @@ type server struct {
 	// the board's, as a new log file puts a fresh board in the old one's place;
 	// guarded by mu.
 	unlogged change.Unlogged
+	// answers says what the reply to a change of each kind holds.
+	answers change.Answers
 
 	// startMu lets one start run at a time, so that a resend waits for the
 	// first; it is taken before mu.
@@ -378,10 +380,15 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	owner := newBackground()
 	saver := projection.NewSaver(set.stateFiles)
 	s := &server{
-		url:              pageURL,
-		clock:            clk,
-		reportsDir:       reportsDir,
-		build:            set.build,
+		url:        pageURL,
+		clock:      clk,
+		reportsDir: reportsDir,
+		build:      set.build,
+		answers: change.Answers{
+			logline.ActionPosted: postedAnswer(pageURL), logline.ActionWithdrawn: withdrawnAnswer, logline.ActionUndone: undoneAnswer,
+			logline.ActionSent: sentAnswer, logline.ActionReportFiled: filedAnswer, logline.ActionFeedPosted: feedPostedAnswer,
+			logline.ActionStarted: startedAnswer,
+		},
 		log:              sessionLog,
 		stateFiles:       set.stateFiles,
 		saver:            saver,
@@ -1150,6 +1157,18 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	s.notify(r.Context(), req.Session, "the asks of session", message, s.notifiable())
 }
 
+// postedAnswer says what a session is told of the asks it posted: their ids, and
+// url, the page's address.
+func postedAnswer(url string) func(change.Reply) map[string]any {
+	return func(d change.Reply) map[string]any {
+		ids := make([]string, len(d.Asks))
+		for i, a := range d.Asks {
+			ids[i] = a.ID
+		}
+		return map[string]any{"ids": ids, "url": url}
+	}
+}
+
 // numberedAsks returns the entries of the session's call as the asks to log,
 // under the next card ids, each follow-up with the quote its line holds. It
 // refuses one that follows a card the session cannot name. The caller holds
@@ -1232,6 +1251,9 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 	s.applyChange(w, page, logline.ActionUndone, logline.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
 }
 
+// undoneAnswer names the card the undo restored.
+func undoneAnswer(d change.Reply) map[string]any { return map[string]any{"card": d.Card} }
+
 func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
@@ -1244,6 +1266,9 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	}
 	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
 }
+
+// sentAnswer names the batch the answers were sent as.
+func sentAnswer(d change.Reply) map[string]any { return map[string]any{"batch": d.Batch} }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if !request.IsJSON(r) {
@@ -1268,6 +1293,9 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	}
 	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, logline.Withdrawn{Mark: logline.MarkOf(id), Cards: req.Cards})
 }
+
+// withdrawnAnswer names the cards withdrawn.
+func withdrawnAnswer(d change.Reply) map[string]any { return map[string]any{"withdrawn": d.Cards} }
 
 // postClaim hands the session its next batch, of answers or a message, also
 // when the board does not hold the session, and with none waiting the rename it
@@ -1372,7 +1400,7 @@ func (s *server) applyChange(w http.ResponseWriter, sender, action string, data 
 }
 
 func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
-	reply, err := changeReply(line, s.url)
+	reply, err := s.answers.To(line)
 	if err != nil {
 		s.failures.Write(w, err)
 		return
@@ -1380,35 +1408,6 @@ func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 	// The page keeps the change on its card until its board reaches this seq.
 	w.Header().Set("Docket-Seq", strconv.Itoa(line.Seq))
 	request.Answer(w, http.StatusOK, reply)
-}
-
-// changeReply is the reply to the change the line logged, the same when it is
-// first made and when it is resent. url is the page's address, which the reply
-// to posted asks carries.
-func changeReply(line log.Line, url string) (map[string]any, error) {
-	var d change.Reply
-	if err := json.Unmarshal(line.Data, &d); err != nil {
-		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
-	}
-	switch line.Action {
-	case logline.ActionPosted:
-		ids := make([]string, len(d.Asks))
-		for i, a := range d.Asks {
-			ids[i] = a.ID
-		}
-		return map[string]any{"ids": ids, "url": url}, nil
-	case logline.ActionWithdrawn:
-		return map[string]any{"withdrawn": d.Cards}, nil
-	case logline.ActionUndone:
-		return map[string]any{"card": d.Card}, nil
-	case logline.ActionSent:
-		return map[string]any{"batch": d.Batch}, nil
-	case logline.ActionReportFiled, logline.ActionFeedPosted:
-		return map[string]any{"id": d.ID}, nil
-	case logline.ActionStarted:
-		return map[string]any{"token": d.Token, "window": d.Window}, nil
-	}
-	return map[string]any{}, nil
 }
 
 // record checks a line and logs it, and refuses one the board takes with

@@ -111,11 +111,12 @@ above, under `## Packages`.
   rules about a device's address and keys and the signing key. Reading
   the request, the host names that notify, sending, and writing the line
   of a new key stay in `server`, in notifications.go.
-- `change` holds which changes are taken. It takes in the rest about
-  them: from `server`, `changeReply` in server.go. `Mark` stays in
-  `logline`, in line.go, as part of what a line holds. The id of an open
-  report stays in `board`, in projections.go, as it is looked for among
-  the reports.
+- `change` holds which changes are taken, those that logged no line and
+  the wait for a first send. `Mark` stays in `logline`, in line.go, as
+  part of what a line holds. The id of an open report stays in `board`,
+  in projections.go, as it is looked for among the reports. What each
+  kind answers stays in `server`, beside its handler, and so does
+  `answerResent`, in server.go, which asks `change` and `board`.
 - `work` keeps the units. It takes in the rest about units: from
   `board`, `units` in projections.go; from `server`, the complaints
   about records in server.go.

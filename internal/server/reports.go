@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -175,6 +176,9 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeChangeReply(w, line)
 }
+
+// filedAnswer names the report filed.
+func filedAnswer(d change.Reply) map[string]any { return map[string]any{"id": d.ID} }
 
 // moveAsideOrphan renames folder to "<folder>.orphan-<unix seconds>" when it
 // exists, and writes both paths to stderr. It returns a request.PublicError when the

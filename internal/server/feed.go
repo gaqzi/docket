@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"docket/internal/change"
 	"docket/internal/feed"
 	"docket/internal/logline"
 	"docket/internal/request"
@@ -72,6 +73,9 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeChangeReply(w, line)
 }
+
+// feedPostedAnswer names the entry posted.
+func feedPostedAnswer(d change.Reply) map[string]any { return map[string]any{"id": d.ID} }
 
 // postFeedRead logs that the owner has read an entry of the feed.
 func (s *server) postFeedRead(w http.ResponseWriter, r *http.Request) {

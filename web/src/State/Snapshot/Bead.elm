@@ -1,5 +1,8 @@
 module State.Snapshot.Bead exposing (Bead, decoder, encode)
 
+{-| One bead's texts, as docket sends them when a bead is opened.
+-}
+
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 

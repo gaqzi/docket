@@ -1,5 +1,9 @@
 module Main exposing (backlogInterval, beadClicksHeard, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, effectsOf, init, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update)
 
+{-| Starts the page and hands each message to the component it belongs to. It
+holds no rule of its own.
+-}
+
 import Backlog.BacklogSection as BacklogSection
 import Browser
 import Browser.Dom as Dom

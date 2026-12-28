@@ -8,6 +8,7 @@ recursive update calls and Html.Lazy calls that cannot memoize.
 
 -}
 
+import ModulesSayWhatTheyAreFor
 import NoConfusingPrefixOperator
 import NoDebug.Log
 import NoDebug.TodoOrToString
@@ -61,4 +62,6 @@ config =
     , NoMissingSubscriptionsCall.rule
         |> Rule.ignoreErrorsForDirectories [ "tests/" ]
     , UseMemoizedLazyLambda.rule
+    , ModulesSayWhatTheyAreFor.rule
+        |> Rule.ignoreErrorsForDirectories [ "tests/" ]
     ]

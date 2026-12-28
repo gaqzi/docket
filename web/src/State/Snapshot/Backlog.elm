@@ -1,5 +1,9 @@
 module State.Snapshot.Backlog exposing (Backlog, Found, Group, Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
 
+{-| The beads that are not closed, by project, as docket sends them to the
+page.
+-}
+
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode

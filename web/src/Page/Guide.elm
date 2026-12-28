@@ -1,5 +1,9 @@
 module Page.Guide exposing (view)
 
+{-| The style guide: every component drawn in each of its states, on a page of
+its own.
+-}
+
 import Backlog.BacklogSection as BacklogSection
 import Connection.Connection as Connection
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)

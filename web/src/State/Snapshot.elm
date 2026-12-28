@@ -1,5 +1,9 @@
 module State.Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
+{-| The snapshot: everything open, for all projects, as docket last sent it to
+the page, and how it is read and saved.
+-}
+
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.RichText as RichText

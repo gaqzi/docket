@@ -1,5 +1,8 @@
 module Page.Title exposing (fromBoard)
 
+{-| The words in the browser tab's title.
+-}
+
 import State.Snapshot as Snapshot exposing (Status(..))
 
 

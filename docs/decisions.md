@@ -9,25 +9,25 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-qf3 | The front end is written in Elm | docket |
 | dk-1t5 | Every action is logged as an append-only JSON line tagged with its session | docket |
 | dk-ep5 | Every action is logged as an append-only JSON line tagged with its session | docket |
-| dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | docket |
-| dk-gzc | Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser | docket |
+| dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | server |
+| dk-gzc | Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser | ui |
 | dk-sp8 | The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing | docket |
 | dk-2q5 | Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report | docket |
 | dk-61o | Text a session reads on every call holds only what changes its next move | session-mod |
 | dk-96j | Every action is logged as an append-only JSON line tagged with its session, in a new file each day | docket |
-| dk-8g7 | Docket ends every bd run it started when it stops | docket |
-| dk-feh | Docket finishes and logs the rex step it has begun before it stops | docket |
-| dk-6bb | The log is the source of truth, and what is still open is kept in state files that only its lines change | docket |
-| dk-usb4 | The front end is written in Elm | docket |
-| dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | docket |
+| dk-8g7 | Docket ends every bd run it started when it stops | server |
+| dk-feh | Docket finishes and logs the rex step it has begun before it stops | server |
+| dk-6bb | The log is the source of truth, and what is still open is kept in state files that only its lines change | server |
+| dk-usb4 | The front end is written in Elm | ui |
+| dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | server |
 | dk-xsbp | Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it | docket |
-| dk-py1s | Each component of the page has a module that owns its state, messages, saving and drawing | docket |
+| dk-py1s | Each component of the page has a module that owns its state, messages, saving and drawing | ui |
 
 ## Accepted
 
 ### dk-2c9: A change to the log's line format marks the new lines and keeps reading every older line
 
-Areas: docket
+Areas: server
 
 \## Context
 
@@ -53,7 +53,7 @@ Decided by the owner on 2026-12-20 in a majordomo session: 'Record as worded' (d
 
 ### dk-gzc: Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser
 
-Areas: docket
+Areas: ui
 
 \## Context
 
@@ -229,7 +229,7 @@ Approved by the owner on 2026-12-24, docket c818.
 
 ### dk-8g7: Docket ends every bd run it started when it stops
 
-Areas: docket
+Areas: server
 
 \## Context
 Docket runs bd to read beads and to set a priority. A Ctrl-C, a SIGTERM or a closed terminal stops docket while such a run may still be going. bd runs in a process group of its own, so the terminal's signal does not reach it.
@@ -251,7 +251,7 @@ Proposed by dk-9ps's dispatcher at its close-out; the owner approved the text on
 
 ### dk-feh: Docket finishes and logs the rex step it has begun before it stops
 
-Areas: docket
+Areas: server
 
 \## Context
 Docket runs rex to open, close and type into the tabs its sessions run in. A Ctrl-C, a SIGTERM or a closed terminal can stop docket in the middle of such a step. What rex did cannot be taken back, and docket knows of it only from its log.
@@ -273,7 +273,7 @@ Proposed by dk-mt7's dispatcher at its close-out; the owner approved the text on
 
 ### dk-6bb: The log is the source of truth, and what is still open is kept in state files that only its lines change
 
-Areas: docket
+Areas: server
 
 \## Context
 
@@ -423,7 +423,7 @@ when it is missing (card c1073). Kept from earlier rulings: the cut-off exceptio
 
 ### dk-usb4: The front end is written in Elm
 
-Areas: docket
+Areas: ui
 
 \## Context
 The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
@@ -446,7 +446,7 @@ Replaces dk-qf3, which asked for a JSON encoder and decoder of every message. De
 
 ### dk-i5wj: Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows
 
-Areas: docket
+Areas: server
 
 \## Context
 
@@ -530,7 +530,7 @@ Decided by the owner: docket card c1359 (their words, quoted in Context), and on
 
 ### dk-py1s: Each component of the page has a module that owns its state, messages, saving and drawing
 
-Areas: docket
+Areas: ui
 
 \## Context
 

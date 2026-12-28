@@ -49,7 +49,7 @@ func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Replay takes a rename of any session, so it is refused here.
-	if err := s.board.Session.CheckMessage(session); err != nil {
+	if err := s.board.Session.Reachable(session); err != nil {
 		s.failures.Write(w, err)
 		return
 	}

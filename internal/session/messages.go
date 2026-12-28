@@ -16,7 +16,7 @@ type Message struct {
 }
 
 // planMessaged takes a session.messaged line. It takes one of any session;
-// CheckMessage is to be asked before one is logged.
+// Reachable is to be asked before one is logged.
 func (a *answers) planMessaged(l log.Line) (func(), error) {
 	var d logline.Messaged
 	if err := logline.Read(l, &d); err != nil {

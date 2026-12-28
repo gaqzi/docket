@@ -2,12 +2,12 @@ package session
 
 import "docket/internal/log"
 
-// CheckMessage returns nil when docket takes a message for the session now.
+// Reachable returns nil when docket takes a message for the session now.
 // Else it returns a *log.RefusalError, the first that applies: NotFound for a
 // session docket has had no ask and no state from, or that is removed, also one
 // that has since left, Conflict for one a successor replaced, and Conflict for
 // one that has ended or whose tab is closed, with no ask and no state since.
-func (s *Sessions) CheckMessage(id string) error {
+func (s *Sessions) Reachable(id string) error {
 	if _, removed := s.RemovedAt(id); removed || s.LeftRemoved[id] || !s.heardFrom(id) {
 		return log.Refuse(log.NotFound, "unknown session %s", id)
 	}

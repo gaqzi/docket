@@ -48,5 +48,5 @@ func TestState_NextBatch_gives_a_resumed_session_the_message_from_before_its_end
 
 	require.True(t, waits, "expected a batch for s1")
 	require.Equal(t, session.Batch{ID: "b1", Text: "Continue", Kind: "message"}, got, "expected the message")
-	require.Equal(t, overSession("has ended"), refusalOf(t, s.CheckMessage("s1")), "expected no new message taken")
+	require.Equal(t, overSession("has ended"), refusalOf(t, s.Reachable("s1")), "expected no new message taken")
 }

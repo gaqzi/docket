@@ -51,7 +51,7 @@ type runningLine struct {
 // for.
 func markTakingMessages(lines []runningLine, state *board.State) {
 	for i := range lines {
-		lines[i].TakesMessages = state.Session.CheckMessage(lines[i].Session) == nil
+		lines[i].TakesMessages = state.Session.Reachable(lines[i].Session) == nil
 	}
 }
 

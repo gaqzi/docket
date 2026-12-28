@@ -38,7 +38,7 @@ func messagedLineOf(s *board.State, session string) messagedLine {
 			got.project, got.messages = view.Project, view.Messages
 		}
 	}
-	if err := s.Session.CheckMessage(session); err != nil {
+	if err := s.Session.Reachable(session); err != nil {
 		got.refusal = err.Error()
 	}
 	got.next, _ = s.Prompts.NextBatch(session)
@@ -218,7 +218,7 @@ func TestState_CheckMessage(t *testing.T) {
 			s := apply(t)
 			applyNext(t, s, c.lines...)
 
-			err := s.Session.CheckMessage("s1")
+			err := s.Session.Reachable("s1")
 
 			require.Equal(t, c.want, refusalOf(t, err), "expected whether a message to s1 is taken")
 		})
@@ -300,7 +300,7 @@ func TestState_CheckMessage_after_a_session_left_and_runs_again(t *testing.T) {
 
 			require.Equal(t, []string{c.left}, leftData(file), "expected s1 to leave with the new log file")
 			require.Equal(t, c.leftAgain, leftAgain, "expected what a second leaving says of s1")
-			require.Equal(t, c.want, refusalOf(t, back.Session.CheckMessage("s1")), "expected whether a message to s1 is taken")
+			require.Equal(t, c.want, refusalOf(t, back.Session.Reachable("s1")), "expected whether a message to s1 is taken")
 		})
 	}
 }
@@ -483,7 +483,7 @@ func TestState_a_remove_drops_the_sessions_messages(t *testing.T) {
 			require.Equal(t, c.stacks, idleStacks(s.Shown()), "expected the threads left")
 			require.False(t, waits, "expected no message to claim")
 			require.Equal(t, c.knows, back.Session.Knows("s1"), "expected whether the board holds s1")
-			require.Equal(t, c.want, refusalOf(t, back.Session.CheckMessage("s1")), "expected whether a later message is taken")
+			require.Equal(t, c.want, refusalOf(t, back.Session.Reachable("s1")), "expected whether a later message is taken")
 		})
 	}
 }
@@ -524,7 +524,7 @@ func TestState_NextBatch_gives_an_answer_waiting_in_answers_of_format_2_before_a
 	files["answers"] = []byte(`{"format":2,"seq":` + strconv.Itoa(file[0].Seq) +
 		`,"state":{"Last":1,"Waiting":[{"ID":"b1","Session":"s1","Text":"c1: Port 8080\n"}]}}` + "\n")
 	s := begun(t, files, file)
-	refused := s.Session.CheckMessage("s1")
+	refused := s.Session.Reachable("s1")
 	applyNext(t, s, messaged(0, "s1", s.Prompts.NextBatchID(), "Continue"))
 
 	batches, _ := claimAll(t, s, "s1")

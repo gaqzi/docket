@@ -113,7 +113,7 @@ func (s *server) typeNudge(ctx context.Context, now time.Time, r scheduler.Stuck
 		return err
 	}
 	// Once pasted, the text itself can be why the run is no longer idle.
-	pasted, err := s.typeUnlessHeld(ctx, block, scheduler.NudgeText, func() error { return s.holdNudge(r) })
+	pasted, err := s.rex.TypeUnlessHeld(ctx, block, scheduler.NudgeText, func() error { return s.holdNudge(r) })
 	if pasted && err != nil {
 		s.recordPastedNudge(r, block)
 	}

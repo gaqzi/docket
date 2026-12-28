@@ -136,6 +136,41 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		requireSeen(t, tab.dir, tab.dir, "alpha", pasted("first"), pasted("second"))
 	})
 
+	t.Run("TypeUnlessHeld asks before the paste and again before Enter", func(t *testing.T) {
+		t.Parallel()
+		refused := errors.New("not now")
+		// The PressEnter after the call sends what it left: a line not sent, or
+		// an empty one.
+		for _, tc := range []struct {
+			name       string
+			refusedAsk int
+			wantPasted bool
+			wantErr    error
+			wantRead   []string
+		}{
+			{name: "a refusal before the paste types nothing", refusedAsk: 1, wantPasted: false, wantErr: refused, wantRead: []string{"", pasted("next")}},
+			{name: "a refusal before Enter leaves the line unsent", refusedAsk: 2, wantPasted: true, wantErr: refused, wantRead: []string{pasted("first"), pasted("next")}},
+			{name: "with no refusal the line is sent", refusedAsk: 0, wantPasted: true, wantErr: nil, wantRead: []string{pasted("first"), "", pasted("next")}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				program, ctx := newRex(t), limited(t)
+				require.NoError(t, program.EnsureSession(ctx), "setup: the session")
+				tab := openTab(ctx, t, program, "alpha")
+				block, err := program.FocusedBlock(ctx, tab.id)
+				require.NoError(t, err, "setup: the block of the tab")
+
+				wasPasted, typed := program.TypeUnlessHeld(ctx, block, "first", refusingAsk(tc.refusedAsk, refused))
+				require.NoError(t, program.PressEnter(ctx, block), "expected PressEnter to be no error")
+				require.NoError(t, program.TypeLine(ctx, block, "next", enter), "expected to type the next line")
+
+				require.ErrorIs(t, typed, tc.wantErr, "expected TypeUnlessHeld to fail only with the refusal")
+				require.Equal(t, tc.wantPasted, wasPasted, "expected TypeUnlessHeld to say whether it pasted the line")
+				requireSeen(t, tab.dir, append([]string{tab.dir, "alpha"}, tc.wantRead...)...)
+			})
+		}
+	})
+
 	t.Run("BlockCount is 1 for an opened tab", func(t *testing.T) {
 		t.Parallel()
 		program, ctx := newRex(t), limited(t)
@@ -289,6 +324,19 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 
 // enter lets TypeLine press Enter.
 func enter() error { return nil }
+
+// refusingAsk is a mayType that fails with refusal when asked for the nth time,
+// and never when n is 0.
+func refusingAsk(n int, refusal error) func() error {
+	asked := 0
+	return func() error {
+		asked++
+		if asked == n {
+			return refusal
+		}
+		return nil
+	}
+}
 
 // mayNotBeAsked is a mayEnter that fails the case when TypeLine asks it, which
 // it does only once the line is typed.

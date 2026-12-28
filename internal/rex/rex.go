@@ -212,6 +212,20 @@ func (x Program) TypeLine(ctx context.Context, block, line string, mayEnter func
 	return x.PressEnter(ctx, block)
 }
 
+// TypeUnlessHeld types line into the block, unless mayType fails: before the
+// line is pasted nothing is typed, and after it Enter is not pressed. pasted says
+// that the line was pasted before that.
+func (x Program) TypeUnlessHeld(ctx context.Context, block, line string, mayType func() error) (pasted bool, err error) {
+	if err := mayType(); err != nil {
+		return false, err
+	}
+	err = x.TypeLine(ctx, block, line, func() error {
+		pasted = true
+		return mayType()
+	})
+	return pasted, err
+}
+
 // PressEnter presses Enter in the block.
 func (x Program) PressEnter(ctx context.Context, block string) error {
 	if _, err := x.run(ctx, "send-key", "-s", rexSession, "-b", block, "enter"); err != nil {

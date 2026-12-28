@@ -28,26 +28,12 @@ var errStopped = errors.New("the session was removed or has ended")
 // as holdBack does, in either case without pressing Enter; pasted says that the
 // line was pasted before that. It takes mu.
 func (s *server) typeIntoSession(ctx context.Context, session string, since int, block, line string) (pasted bool, err error) {
-	return s.typeUnlessHeld(ctx, block, line, func() error {
+	return s.rex.TypeUnlessHeld(ctx, block, line, func() error {
 		if s.landStoppedSince(session, since) {
 			return errStopped
 		}
 		return s.holdBack(session)
 	})
-}
-
-// typeUnlessHeld types line into the block, unless mayType fails: before the
-// line is pasted nothing is typed, and after it Enter is not pressed. pasted says
-// that the line was pasted before that.
-func (s *server) typeUnlessHeld(ctx context.Context, block, line string, mayType func() error) (pasted bool, err error) {
-	if err := mayType(); err != nil {
-		return false, err
-	}
-	err = s.rex.TypeLine(ctx, block, line, func() error {
-		pasted = true
-		return mayType()
-	})
-	return pasted, err
 }
 
 // holdBack is session.Sessions.OffLimitsInLanding. It takes mu.

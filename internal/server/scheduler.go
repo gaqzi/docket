@@ -14,6 +14,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
+	"docket/internal/project"
 	"docket/internal/request"
 	"docket/internal/rex"
 )
@@ -318,7 +319,7 @@ func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure str
 // splitByPrefix splits beads into those whose id is of the prefix and the others.
 func splitByPrefix(beads []backlogBead, prefix string) (own, others []backlogBead) {
 	for _, b := range beads {
-		if _, ok := prefixOfID(b.ID, []string{prefix}); ok {
+		if _, ok := project.PrefixOf(b.ID, []string{prefix}); ok {
 			own = append(own, b)
 		} else {
 			others = append(others, b)

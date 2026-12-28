@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
-	"slices"
 	"strings"
 
 	"docket/internal/bd"
@@ -62,58 +61,6 @@ func (s *server) runShowBd(ctx context.Context, project string, args ...string) 
 	return bd.Run(run, s.bd.Path, project, args...)
 }
 
-// sortedPrefixes lists the distinct prefixes of the projects, sorted; never nil.
-func sortedPrefixes(byProject map[string]string) []string {
-	out := []string{}
-	for _, p := range byProject {
-		out = append(out, p)
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
-// prefixOfID returns the known prefix the id is made of: the prefix, "-", then
-// letters and digits, then any number of "." and digits.
-func prefixOfID(id string, prefixes []string) (string, bool) {
-	for _, p := range prefixes {
-		if rest, ok := strings.CutPrefix(id, p+"-"); ok && isIDTail(rest) {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-func isIDTail(s string) bool {
-	head, dotted, _ := strings.Cut(s, ".")
-	if head == "" || strings.Trim(head, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
-		return false
-	}
-	if dotted == "" {
-		return !strings.Contains(s, ".")
-	}
-	for part := range strings.SplitSeq(dotted, ".") {
-		if part == "" || strings.Trim(part, "0123456789") != "" {
-			return false
-		}
-	}
-	return true
-}
-
-// projectForPrefix picks the project that reads an id of the prefix: the
-// asked project when it uses the prefix, else the first by path.
-func projectForPrefix(prefix, asked string, byProject map[string]string) (string, bool) {
-	if byProject[asked] == prefix && asked != "" {
-		return asked, true
-	}
-	found := ""
-	for project, p := range byProject {
-		if p == prefix && (found == "" || project < found) {
-			found = project
-		}
-	}
-	return found, found != ""
-}
-
 // bdReason is what the page reads about a failed bd run: bd's first stderr
 // line that is not a warning, or its first when all are warnings. A run that
 // wrote none is named with its cause, which is also written to stderr.
@@ -147,12 +94,12 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusNotFound, fmt.Sprintf("%s was not found in %s", id, asked))
 	}
 	byProject := s.prefixes.ByProject()
-	prefix, ok := prefixOfID(id, sortedPrefixes(byProject))
+	prefix, ok := project.PrefixOf(id, project.SortedPrefixes(byProject))
 	if !ok {
 		notFound()
 		return
 	}
-	project, _ := projectForPrefix(prefix, asked, byProject)
+	dir, _ := project.ForPrefix(prefix, asked, byProject)
 	select {
 	case s.shows <- struct{}{}:
 		defer func() { <-s.shows }()
@@ -161,7 +108,7 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	args := []string{"show", "--json", "--", id}
-	out, err := s.runShowBd(r.Context(), project, args...)
+	out, err := s.runShowBd(r.Context(), dir, args...)
 	if errors.Is(err, errStopping) {
 		s.failures.Write(w, err)
 		return
@@ -171,7 +118,7 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 			notFound()
 			return
 		}
-		request.Refuse(w, http.StatusBadGateway, bdReason(s.stderr, failed, project, args))
+		request.Refuse(w, http.StatusBadGateway, bdReason(s.stderr, failed, dir, args))
 		return
 	}
 	var beads []bead

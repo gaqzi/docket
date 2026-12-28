@@ -14,7 +14,6 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/logline"
-	"docket/internal/project"
 	"docket/internal/request"
 )
 
@@ -25,8 +24,8 @@ const (
 )
 
 // postPriority sets a bead's priority with bd and then logs it. bd runs only in
-// the project priorityProject confirms; a change it confirms none for is
-// refused. It starts the prefix lookups that are due, the second one of a
+// the project that project.Lookups.Owner confirms; a change it confirms none for
+// is refused. It starts the prefix lookups that are due, the second one of a
 // failed lookup included, and waits for none. s.mu is not held while bd runs,
 // and bd runs on when the client has gone. Once the server is stopping, no new
 // bd update runs, and the change is not logged and gets no answer, so the page
@@ -53,9 +52,13 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	known := s.known.get()
 	s.prefixes.Observe(r.Context(), known)
 	state := s.prefixes.RetryFailed(r.Context(), known)
-	project, refused := priorityProject(id, r.URL.Query().Get("project"), state, unitsScanned)
+	project, refused := state.Owner(id, r.URL.Query().Get("project"), unitsScanned)
 	if refused != nil {
-		request.Refuse(w, refused.status, refused.reason)
+		status := http.StatusBadRequest
+		if refused.NotYet {
+			status = http.StatusServiceUnavailable
+		}
+		request.Refuse(w, status, refused.Text)
 		return
 	}
 	args := []string{"update", "--priority", strconv.Itoa(priority), "--", id}
@@ -102,41 +105,6 @@ func (s *server) updateInTurn(ctx context.Context, project string, args []string
 	return err
 }
 
-// refusal is the answer to a priority change that runs no bd.
-type refusal struct {
-	status int
-	reason string
-}
-
-// priorityProject picks the project whose bd sets the priority of the bead id:
-// the asked one when its prefix fits the id, or, with none asked, the first by
-// path that uses the id's prefix. When there is none it returns a 503, which
-// the page retries, while a lookup that could still supply it is running, or,
-// with no project named or one docket has not seen, the first units scan has
-// not ended, and a 400 otherwise.
-func priorityProject(id, asked string, state project.Lookups, unitsScanned bool) (string, *refusal) {
-	notYet := &refusal{http.StatusServiceUnavailable, fmt.Sprintf("docket does not know the beads of %s yet", unknownPrefix(id))}
-	if asked == "" {
-		if prefix, ok := prefixOfID(id, sortedPrefixes(state.Prefixes)); ok {
-			dir, _ := projectForPrefix(prefix, "", state.Prefixes)
-			return dir, nil
-		}
-		if len(state.Running) > 0 || !unitsScanned {
-			return "", notYet
-		}
-		return "", &refusal{http.StatusBadRequest, "docket does not know the beads of " + unknownPrefix(id)}
-	}
-	if prefix, ok := state.Prefixes[asked]; ok {
-		if _, fits := prefixOfID(id, []string{prefix}); fits {
-			return asked, nil
-		}
-	}
-	if state.Running[asked] > 0 || (!state.Seen[asked] && !unitsScanned) {
-		return "", notYet
-	}
-	return "", &refusal{http.StatusBadRequest, fmt.Sprintf("docket cannot confirm that %s is a bead of %s", id, asked)}
-}
-
 // answerResentUnlocked is answerResent for a caller that does not hold s.mu.
 func (s *server) answerResentUnlocked(w http.ResponseWriter, id string) bool {
 	s.mu.Lock()
@@ -160,15 +128,6 @@ func readPriority(w http.ResponseWriter, r *http.Request) (int, bool) {
 		return 0, false
 	}
 	return priority, true
-}
-
-// unknownPrefix is the part of the id before its last "-", which is its prefix
-// whether or not a project is known to use it.
-func unknownPrefix(id string) string {
-	if i := strings.LastIndex(id, "-"); i >= 0 {
-		return id[:i]
-	}
-	return id
 }
 
 // writePriorityFailure answers a priority bd did not set. A failure of bd is a

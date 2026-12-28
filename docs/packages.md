@@ -116,11 +116,10 @@ above, under `## Packages`.
   `report`, as it is looked for among the reports. What each kind
   answers stays in `server`, beside its handler, and so does
   `answerResent`, in server.go, which asks `change` and `board`.
-- `project` keeps each folder's bead prefix. It takes in the rest from
-  `server`: which project a bead's id belongs to, in beads.go and
-  priority.go, and which folders are known, trusted and can be started
-  in, in sessions.go, backlog.go and `knownProjects` and `trustProjects`
-  in server.go.
+- `project` keeps each folder's bead prefix and which project a bead's
+  id belongs to. It takes in the rest from `server`: which folders are
+  known, trusted and can be started in, in sessions.go, backlog.go and
+  `knownProjects` and `trustProjects` in server.go.
 - `report` holds the reports, what the list shows of them, what one may
   hold, what a review may say and what is made of the older ones.
   Reading an upload and storing it and the saved page, with the checks

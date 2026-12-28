@@ -98,15 +98,15 @@ func newBeadIndex(sections []backlogProject, lookups project.Lookups, scanned bo
 // the project to run it in, and blank otherwise.
 func (x beadIndex) find(id string) (found reportBead, ask string) {
 	found = reportBead{ID: id}
-	prefix, ok := prefixOfID(id, sortedPrefixes(x.prefixes))
+	prefix, ok := project.PrefixOf(id, project.SortedPrefixes(x.prefixes))
 	if !ok {
 		if !x.looking {
 			found.Error = unknownProject
 		}
 		return found, ""
 	}
-	project, _ := projectForPrefix(prefix, "", x.prefixes)
-	listed := x.listed[project]
+	dir, _ := project.ForPrefix(prefix, "", x.prefixes)
+	listed := x.listed[dir]
 	if listed == nil {
 		found.Error = beadUnread
 		return found, ""
@@ -115,7 +115,7 @@ func (x beadIndex) find(id string) (found reportBead, ask string) {
 		found.Title, found.Status = b.Title, b.Status
 		return found, ""
 	}
-	return found, project
+	return found, dir
 }
 
 // readReportBeads returns how far each of the beads is, in their order, asking

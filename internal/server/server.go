@@ -790,7 +790,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.Feed = s.board.Feed.Unread()
 	body.Reports = s.board.Report.Listed()
 	s.refreshProjects(ctx)
-	body.Prefixes = sortedPrefixes(s.prefixes.ByProject())
+	body.Prefixes = project.SortedPrefixes(s.prefixes.ByProject())
 	var err error
 	if named {
 		body.Notifications, err = s.notifications()

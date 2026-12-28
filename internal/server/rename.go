@@ -52,7 +52,7 @@ func (s *server) postName(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	s.applyChange(w, page, logline.ActionRenamed, board.Renamed{Mark: mark, Session: session, Name: name})
+	s.applyChange(w, page, logline.ActionRenamed, logline.Renamed{Mark: mark, Session: session, Name: name})
 }
 
 // nameViolation returns the text of the rule the trimmed name breaks, or "".
@@ -75,7 +75,7 @@ func (s *server) settleRename(session, change string) error {
 	if waiting, ok := s.board.WaitingRename(session); !ok || waiting.Change != change {
 		return nil
 	}
-	if _, err := s.record(session, logline.ActionRenameSettled, board.RenameSettled{Change: change}); err != nil {
+	if _, err := s.record(session, logline.ActionRenameSettled, logline.RenameSettled{Change: change}); err != nil {
 		return fmt.Errorf("cannot settle rename %s of session %s: %w", change, session, err)
 	}
 	return nil

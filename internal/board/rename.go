@@ -1,27 +1,9 @@
 package board
 
 import (
-	"encoding/json"
-
 	"docket/internal/log"
 	"docket/internal/logline"
 )
-
-// Renamed is the data of a session.renamed line: the session renamed and the
-// name the owner gave it. Its Change is what the session names once it has run
-// the rename.
-type Renamed struct {
-	logline.Mark
-
-	Session string `json:"session"`
-	Name    string `json:"name"`
-}
-
-// RenameSettled is the data of a session.rename-settled line, logged under the
-// session: the change id of the rename it ran.
-type RenameSettled struct {
-	Change string `json:"change"`
-}
 
 // Rename is a rename the session has not run.
 type Rename struct {
@@ -49,7 +31,7 @@ func (s *sessions) ChosenName(id string) string {
 
 // planRenamed takes a session.renamed line.
 func (s *sessions) planRenamed(l log.Line) (func(), error) {
-	var d Renamed
+	var d logline.Renamed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -63,7 +45,7 @@ func (s *sessions) planRenamed(l log.Line) (func(), error) {
 
 // planRenameSettled takes a session.rename-settled line.
 func (s *sessions) planRenameSettled(l log.Line) (func(), error) {
-	var d RenameSettled
+	var d logline.RenameSettled
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -75,17 +57,4 @@ func (s *sessions) planRenameSettled(l log.Line) (func(), error) {
 		name.Unsettled = false
 		s.Names[l.Session] = name
 	}, nil
-}
-
-// readRenameSettledMark is logline.ReadPlainMark for a session.rename-settled
-// line. Its change is that of the rename, so the line has no mark of its own.
-func readRenameSettledMark(l log.Line) (logline.Mark, error) {
-	var keys map[string]json.RawMessage
-	if err := logline.Read(l, &keys); err != nil {
-		return logline.Mark{}, err
-	}
-	if format, present := keys["format"]; present {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
-	}
-	return logline.Mark{}, nil
 }

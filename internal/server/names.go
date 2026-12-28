@@ -1,7 +1,6 @@
 package server
 
 import (
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/sessionfile"
@@ -30,7 +29,7 @@ func (s *server) logName(session string, found sessionfile.Name) {
 	if !found.FormerUntil.IsZero() && !found.FormerUntil.After(s.board.NamedAt(session)) {
 		return
 	}
-	if _, err := s.record(session, logline.ActionSessionNamed, board.Named{Name: name}); err != nil {
+	if _, err := s.record(session, logline.ActionSessionNamed, logline.Named{Name: name}); err != nil {
 		errout.Printf(s.stderr, "cannot log name %q of session %s: %v\n", name, session, err)
 	}
 }

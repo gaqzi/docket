@@ -41,7 +41,7 @@ type shown struct {
 	name     string
 	namedAt  time.Time
 	stack    board.SessionView
-	state    board.SessionState
+	state    logline.SessionState
 	hasState bool
 	newAsk   string
 	off      bool

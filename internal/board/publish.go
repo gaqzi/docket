@@ -123,7 +123,7 @@ func (s *State) Apply(l log.Line) error {
 // plan checks the line and returns what it changes. A line not logged yet, whose
 // seq is 0, is new to every subscriber.
 func (s *State) plan(l log.Line) ([]func(), error) {
-	if _, err := markOf(l); err != nil {
+	if _, err := logline.ReadMark(l); err != nil {
 		return nil, err
 	}
 	l, err := s.withAnswers(l)

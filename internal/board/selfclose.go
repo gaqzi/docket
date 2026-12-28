@@ -1,6 +1,10 @@
 package board
 
-import "strings"
+import (
+	"strings"
+
+	"docket/internal/logline"
+)
 
 // CloseFailed is the data of a session.close-failed line.
 type CloseFailed struct {
@@ -34,7 +38,7 @@ func (s *State) DueClosing(id string) (Closing, bool) {
 		return Closing{}, false
 	}
 	held := s.States[id]
-	if _, waits := s.NextBatch(id); waits || held.Off || held.Claimed || held.State.Status != statusIdle {
+	if _, waits := s.NextBatch(id); waits || held.Off || held.Claimed || held.State.Status != logline.StatusIdle {
 		return Closing{}, false
 	}
 	return Closing{Session: id, Window: window, Seq: s.session(id).Land.Typed}, true
@@ -67,7 +71,7 @@ func (s *State) pendingClose(id string) (window string, pending bool) {
 
 // noteWritten marks the session's land when the state line brings a message the
 // owner wrote since it.
-func (s *sessions) noteWritten(id string, line SessionStateLine) {
+func (s *sessions) noteWritten(id string, line logline.SessionStateLine) {
 	sess := s.session(id)
 	if sess == nil || sess.Land.Typed == 0 || line.SamePrompt || line.LastPrompt == "" {
 		return

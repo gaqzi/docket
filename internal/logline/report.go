@@ -74,10 +74,10 @@ type Filed struct {
 	Scroll      json.RawMessage `json:"scroll,omitempty"`
 }
 
-// ReadFiledMark returns the Mark of a report.filed line, refusing a format it
+// readFiledMark returns the Mark of a report.filed line, refusing a format it
 // does not know, a line of the page-commit or page-commit-change format that has
 // no page commit and a line of the page-commit-change format that has no change.
-func ReadFiledMark(l log.Line) (Mark, error) {
+func readFiledMark(l log.Line) (Mark, error) {
 	var keys map[string]json.RawMessage
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
@@ -129,9 +129,9 @@ type ReportRecovered struct {
 	Bead  string     `json:"bead"`
 }
 
-// ReadReviewedMark is ReadPlainMark for a report.reviewed line, which
+// readReviewedMark is ReadPlainMark for a report.reviewed line, which
 // has a format of its own.
-func ReadReviewedMark(l log.Line) (Mark, error) {
+func readReviewedMark(l log.Line) (Mark, error) {
 	var keys map[string]json.RawMessage
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err

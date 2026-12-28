@@ -7,6 +7,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // A new file may not hold what a removal or a close written after it needs.
@@ -28,7 +29,7 @@ func TestState_Apply_a_removal_or_a_close_of_an_unknown_session_only_forgets_wha
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, said(1, "s1", `{"status":"waiting","waitingFor":"input needed"}`))
 			want := shownOf(s, []string{"s1"})["s1"]
-			want.state, want.hasState = board.SessionState{}, false
+			want.state, want.hasState = logline.SessionState{}, false
 			want.removedSeq = c.removedSeq
 
 			err := s.Apply(c.line)
@@ -88,7 +89,7 @@ func TestState_Apply_a_close_with_no_typed_land_ends_a_session_on_the_board(t *t
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, c.lines...)
 			want := shownOf(s, []string{"s1"})["s1"]
-			want.state, want.hasState = board.SessionState{}, false
+			want.state, want.hasState = logline.SessionState{}, false
 			want.stack.Waiting, want.stack.Ended = nil, true
 
 			err := s.Apply(c.line)

@@ -53,3 +53,27 @@ func Read(l log.Line, into any) error {
 // Canonical returns the data as json.Marshal writes it, so that it is the same
 // once it was in a state file.
 func Canonical(data json.RawMessage) (json.RawMessage, error) { return json.Marshal(data) }
+
+// ReadMark returns the Mark of the line's data.
+func ReadMark(l log.Line) (Mark, error) {
+	// These lines have formats of their own.
+	switch l.Action {
+	case ActionPosted:
+		return readPostedMark(l)
+	case ActionSent:
+		return readSentMark(l)
+	case ActionReportFiled:
+		return readFiledMark(l)
+	case ActionSessionState:
+		return readStateMark(l)
+	case ActionSessionLeft:
+		return readLeftMark(l)
+	case ActionReviewed:
+		return readReviewedMark(l)
+	case ActionClaimed:
+		return readClaimedMark(l)
+	case ActionRenameSettled:
+		return readRenameSettledMark(l)
+	}
+	return ReadPlainMark(l)
+}

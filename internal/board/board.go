@@ -27,27 +27,6 @@ type Prioritized struct {
 	Priority int    `json:"priority"`
 }
 
-// formatClaimedKind is the Claimed.Format value of a batch.claimed line that
-// carries the kind of what is claimed.
-const formatClaimedKind = "kind"
-
-// Claimed is the data of a batch.claimed line. The line of a message has Format
-// formatClaimedKind and Kind "message". That of answers has neither, as has every
-// line from before this format.
-type Claimed struct {
-	Batch  string `json:"batch"`
-	Format string `json:"format,omitempty"`
-	Kind   string `json:"kind,omitempty"`
-}
-
-// ClaimedOf returns the data of the line that claims the batch.
-func ClaimedOf(batch Batch) Claimed {
-	if batch.Kind != messageKind {
-		return Claimed{Batch: batch.ID}
-	}
-	return Claimed{Batch: batch.ID, Format: formatClaimedKind, Kind: batch.Kind}
-}
-
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
 // Kind is empty for a card from a line written before asks had a kind. Follows
@@ -218,7 +197,7 @@ type sessions struct {
 
 // tab is a tab docket opened.
 type tab struct {
-	Started Started
+	Started logline.Started
 	// Unused says that no session on the board had used it when the log file
 	// started.
 	Unused bool
@@ -489,7 +468,7 @@ func (s *State) NextBatch(id string) (Batch, bool) {
 // changes nothing else. It refuses, with a *log.RefusalError, a line it cannot
 // read the change id of or that has none.
 func (s *State) Remember(l log.Line) error {
-	mark, err := markOf(l)
+	mark, err := logline.ReadMark(l)
 	if err != nil {
 		return err
 	}
@@ -502,54 +481,6 @@ func (s *State) Remember(l log.Line) error {
 	}
 	s.resends.Last[mark.Change] = reply
 	return nil
-}
-
-// markOf returns the Mark of the line's data.
-func markOf(l log.Line) (logline.Mark, error) {
-	// These lines have formats of their own.
-	switch l.Action {
-	case logline.ActionPosted:
-		return logline.ReadPostedMark(l)
-	case logline.ActionSent:
-		return logline.ReadSentMark(l)
-	case logline.ActionReportFiled:
-		return logline.ReadFiledMark(l)
-	case logline.ActionSessionState:
-		return readStateMark(l)
-	case logline.ActionSessionLeft:
-		return readLeftMark(l)
-	case logline.ActionReviewed:
-		return logline.ReadReviewedMark(l)
-	case logline.ActionClaimed:
-		return readClaimedMark(l)
-	case logline.ActionRenameSettled:
-		return readRenameSettledMark(l)
-	}
-	return logline.ReadPlainMark(l)
-}
-
-// readClaimedMark is logline.ReadPlainMark for a batch.claimed line, which has
-// a format of its own.
-func readClaimedMark(l log.Line) (logline.Mark, error) {
-	var keys map[string]json.RawMessage
-	if err := logline.Read(l, &keys); err != nil {
-		return logline.Mark{}, err
-	}
-	format, present := keys["format"]
-	if !present {
-		return logline.Mark{}, nil
-	}
-	if string(format) != strconv.Quote(formatClaimedKind) {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
-	}
-	var d Claimed
-	if err := logline.Read(l, &d); err != nil {
-		return logline.Mark{}, err
-	}
-	if d.Kind != messageKind {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, messageKind)
-	}
-	return logline.Mark{}, nil
 }
 
 // planPosted takes an asks.posted line for the cards.
@@ -639,7 +570,7 @@ func (s *State) planWithdrawn(l log.Line) (func(), error) {
 // planCardsRemoved takes a session.removed line for the cards: it withdraws those
 // named that are neither sent nor withdrawn, every such card when none is named.
 func (s *State) planCardsRemoved(l log.Line) (func(), error) {
-	var d Removed
+	var d logline.Removed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

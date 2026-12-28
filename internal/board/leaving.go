@@ -1,26 +1,13 @@
 package board
 
 import (
-	"encoding/json"
 	"maps"
 	"slices"
-	"strconv"
 	"time"
 
 	"docket/internal/log"
 	"docket/internal/logline"
 )
-
-// formatRemoved is the SessionLeft.Format of the line of a removed session.
-const formatRemoved = "removed"
-
-// SessionLeft is the data of a session.left line. The line of a session that
-// left while it was removed has Format "removed" and Removed set. That of any
-// other has neither, as has every line from before this format.
-type SessionLeft struct {
-	Format  string `json:"format,omitempty"`
-	Removed bool   `json:"removed,omitempty"`
-}
 
 // UnitLeft is the data of a unit.left line.
 type UnitLeft struct {
@@ -86,11 +73,11 @@ func (s *State) Leaving(o Outside) []log.Entry {
 }
 
 // leftData is the data of the session.left line of the session.
-func (s *sessions) leftData(id string) SessionLeft {
+func (s *sessions) leftData(id string) logline.SessionLeft {
 	if _, removed := s.RemovedAt(id); removed {
-		return SessionLeft{Format: formatRemoved, Removed: true}
+		return logline.SessionLeft{Format: logline.FormatRemoved, Removed: true}
 	}
-	return SessionLeft{}
+	return logline.SessionLeft{}
 }
 
 // everySession returns each session the state files name, each once, except one that
@@ -145,34 +132,10 @@ func (s *State) hasOpen(id string, o Outside) bool {
 	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0
 }
 
-// readLeftMark is logline.ReadPlainMark for a session.left line, which has a
-// format of its own.
-func readLeftMark(l log.Line) (logline.Mark, error) {
-	var keys map[string]json.RawMessage
-	if err := logline.Read(l, &keys); err != nil {
-		return logline.Mark{}, err
-	}
-	format, present := keys["format"]
-	if !present {
-		return logline.Mark{}, nil
-	}
-	if string(format) != strconv.Quote(formatRemoved) {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
-	}
-	var d SessionLeft
-	if err := logline.Read(l, &d); err != nil {
-		return logline.Mark{}, err
-	}
-	if !d.Removed {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
-	}
-	return logline.Mark{}, nil
-}
-
 // planSessionLeft takes a session.left line. Whether the session left removed is
 // read from the line alone, so that a replay marks what the writer marked.
 func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
-	var d SessionLeft
+	var d logline.SessionLeft
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

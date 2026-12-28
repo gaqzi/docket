@@ -1360,7 +1360,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 // giveBatch logs that the session claimed the batch and answers with it. The
 // caller holds s.mu.
 func (s *server) giveBatch(w http.ResponseWriter, session string, batch board.Batch) {
-	if _, err := s.record(session, logline.ActionClaimed, board.ClaimedOf(batch)); err != nil {
+	if _, err := s.record(session, logline.ActionClaimed, logline.ClaimedOf(batch.ID, batch.Kind)); err != nil {
 		s.writeFailure(w, err)
 		return
 	}

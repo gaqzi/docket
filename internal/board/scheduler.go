@@ -315,7 +315,7 @@ func (s *scheduler) planStarted(l log.Line) (func(), error) {
 // planLinked takes a session.linked line, which puts the session in the run of
 // its tab.
 func (s *scheduler) planLinked(l log.Line) (func(), error) {
-	var d Linked
+	var d logline.Linked
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -329,7 +329,7 @@ func (s *scheduler) planLinked(l log.Line) (func(), error) {
 // planSuccessor takes a session.started line, which under the session of a run
 // is the tab of its successor.
 func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
-	var d Started
+	var d logline.Started
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

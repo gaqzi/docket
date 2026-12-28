@@ -317,11 +317,11 @@ func TestState_NextBatch_gives_a_resumed_session_the_message_from_before_its_end
 
 // claimAll claims for the session, as docket does, until no batch waits, and
 // returns each batch and the data of its claim's line.
-func claimAll(t *testing.T, s *board.State, session string) ([]board.Batch, []board.Claimed) {
+func claimAll(t *testing.T, s *board.State, session string) ([]board.Batch, []logline.Claimed) {
 	t.Helper()
-	batches, data := []board.Batch{}, []board.Claimed{}
+	batches, data := []board.Batch{}, []logline.Claimed{}
 	for batch, waits := s.NextBatch(session); waits; batch, waits = s.NextBatch(session) {
-		claim := board.ClaimedOf(batch)
+		claim := logline.ClaimedOf(batch.ID, batch.Kind)
 		text, err := json.Marshal(claim)
 		require.NoError(t, err, "expected the claim to encode")
 		applyNext(t, s, line(0, session, logline.ActionClaimed, string(text)))
@@ -339,7 +339,7 @@ func TestState_NextBatch_gives_messages_and_answers_one_at_a_time_in_the_order_s
 
 	require.Equal(t, []board.Batch{{ID: "b1", Text: "First", Kind: "message"}, {ID: "b2", Text: "c1: a\n"},
 		{ID: "b3", Text: "Second", Kind: "message"}}, batches, "expected each batch in the order sent")
-	require.Equal(t, []board.Claimed{{Batch: "b1", Format: "kind", Kind: "message"}, {Batch: "b2"},
+	require.Equal(t, []logline.Claimed{{Batch: "b1", Format: "kind", Kind: "message"}, {Batch: "b2"},
 		{Batch: "b3", Format: "kind", Kind: "message"}}, data, "expected the claim of a message to name its kind")
 	require.True(t, s.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
 }

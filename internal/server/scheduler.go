@@ -484,14 +484,14 @@ func (s *server) startRun(ctx context.Context, b projectBead) error {
 
 // runStart is the start of the tab of the run of the bead, its window not yet
 // known.
-func (s *server) runStart(b projectBead) board.Started {
-	return board.Started{Token: runToken(b.project, b.bead.ID), Project: filepath.Base(b.project), Dir: b.project,
+func (s *server) runStart(b projectBead) logline.Started {
+	return logline.Started{Token: runToken(b.project, b.bead.ID), Project: filepath.Base(b.project), Dir: b.project,
 		Mode: runMode(s.goos), Prompt: runPrompt(b.bead.ID)}
 }
 
 // recordTabAndRun logs the two lines of a run whose tab is open. The caller
 // holds s.mu, and is between rex.Limited and the call of its func.
-func (s *server) recordTabAndRun(started board.Started, b projectBead) error {
+func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
 	if _, err := s.recordStep(board.SchedulerSession, logline.ActionStarted, started); err != nil {
 		return err
 	}
@@ -501,7 +501,7 @@ func (s *server) recordTabAndRun(started board.Started, b projectBead) error {
 // recordRun logs the start of the run of the bead in the started tab, with the
 // session that has reported in from it by now. The caller holds s.mu, and is
 // between rex.Limited and the call of its func.
-func (s *server) recordRun(started board.Started, b projectBead) error {
+func (s *server) recordRun(started logline.Started, b projectBead) error {
 	_, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerStarted, board.SchedulerStarted{
 		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,
 		Session: s.board.LinkedFrom(started.Token)})

@@ -7,19 +7,6 @@ import (
 	"docket/internal/logline"
 )
 
-// messageKind is the Batch.Kind of a message.
-const messageKind = "message"
-
-// Messaged is the data of a session.messaged line: the session written to, the
-// batch id the message is claimed under and the owner's text.
-type Messaged struct {
-	logline.Mark
-
-	Session string `json:"session"`
-	Batch   string `json:"batch"`
-	Text    string `json:"text"`
-}
-
 // Message is a message not claimed, as the page shows it. Change is the change
 // id it was sent with, "" for one sent without.
 type Message struct {
@@ -74,12 +61,12 @@ func (s *sessions) endedLast(id string) bool {
 // planMessaged takes a session.messaged line. It takes one of any session;
 // CheckMessage is to be asked before one is logged.
 func (a *answers) planMessaged(l log.Line) (func(), error) {
-	var d Messaged
+	var d logline.Messaged
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
-		a.Waiting = append(a.Waiting, batch{ID: d.Batch, Session: d.Session, Text: d.Text, Kind: messageKind, Change: d.Change})
+		a.Waiting = append(a.Waiting, batch{ID: d.Batch, Session: d.Session, Text: d.Text, Kind: logline.MessageKind, Change: d.Change})
 		a.Last++
 		a.MessagesChanged[d.Session] = l.Seq
 	}, nil
@@ -88,7 +75,7 @@ func (a *answers) planMessaged(l log.Line) (func(), error) {
 // planRemoved takes a session.removed line, which drops the session's messages
 // whatever cards it names. Its answers stay.
 func (a *answers) planRemoved(l log.Line) (func(), error) {
-	var d Removed
+	var d logline.Removed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -122,7 +109,7 @@ func (a *answers) messages(session string) []Message {
 func (a *answers) hasMessage(session string) bool { return len(a.messages(session)) > 0 }
 
 func (b batch) isMessageTo(session string) bool {
-	return b.Kind == messageKind && b.Session == session
+	return b.Kind == logline.MessageKind && b.Session == session
 }
 
 func (a *answers) messagesChangedAfter(session string, seq int) bool {

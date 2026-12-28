@@ -300,7 +300,7 @@ func (a *answers) planSent(l log.Line) (func(), error) {
 }
 
 func (a *answers) planClaimed(l log.Line) (func(), error) {
-	var d Claimed
+	var d logline.Claimed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -309,7 +309,7 @@ func (a *answers) planClaimed(l log.Line) (func(), error) {
 		return nil, log.Refuse(log.NotFound, "unknown batch %s", d.Batch)
 	}
 	return func() {
-		if claimed := a.Waiting[i]; claimed.Kind == messageKind {
+		if claimed := a.Waiting[i]; claimed.Kind == logline.MessageKind {
 			a.MessagesChanged[claimed.Session] = l.Seq
 		}
 		a.Waiting = slices.Delete(a.Waiting, i, i+1)
@@ -367,7 +367,7 @@ func (r *resends) planOpened(log.Line) (func(), error) {
 }
 
 func (r *resends) planMarked(l log.Line) (func(), error) {
-	mark, err := markOf(l)
+	mark, err := logline.ReadMark(l)
 	if err != nil || mark.Change == "" {
 		return nil, err
 	}

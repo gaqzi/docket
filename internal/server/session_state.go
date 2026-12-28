@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
 	"docket/internal/sessionfile"
@@ -20,7 +19,7 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	var state board.SessionState
+	var state logline.SessionState
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&state); err != nil {
 		writeBodyError(w, err)
 		return
@@ -55,7 +54,7 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 
 // beginsWait reports whether state starts a wait, given whether the session was
 // waiting and whether docket was turned off in it since.
-func beginsWait(state board.SessionState, waiting, off bool) bool {
+func beginsWait(state logline.SessionState, waiting, off bool) bool {
 	return state.Status == "waiting" && (!waiting || off)
 }
 
@@ -98,7 +97,7 @@ func (s *server) postOff(w http.ResponseWriter, r *http.Request) {
 
 // firstStateViolation returns the text of the first rule the posted state or
 // its session breaks, or "". The status is left to the board.
-func firstStateViolation(session string, state board.SessionState) string {
+func firstStateViolation(session string, state logline.SessionState) string {
 	if v := sessionViolation(session); v != "" {
 		return v
 	}
@@ -122,14 +121,14 @@ func sessionViolation(session string) string {
 // stateLine is the log data for a state that follows held, the zero value for a
 // session with no state yet. A message equal to the held one is only marked.
 // The format and the marks are docket's own, never the session's.
-func stateLine(held, state board.SessionState) board.SessionStateLine {
-	line := board.SessionStateLine{SessionState: state}
+func stateLine(held, state logline.SessionState) logline.SessionStateLine {
+	line := logline.SessionStateLine{SessionState: state}
 	if state.LastMessage != "" && state.LastMessage == held.LastMessage {
 		line.LastMessage = ""
 		line.SameMessage = true
 	}
 	if state.LastPrompt != "" {
-		line.Format = board.FormatPrompt
+		line.Format = logline.FormatPrompt
 	}
 	if state.LastPrompt != "" && state.LastPrompt == held.LastPrompt {
 		line.LastPrompt = ""
@@ -140,7 +139,7 @@ func stateLine(held, state board.SessionState) board.SessionStateLine {
 
 // sameButProject reports whether the two states differ in nothing but their
 // project, which alone is not worth a line in the log.
-func sameButProject(a, b board.SessionState) bool {
+func sameButProject(a, b logline.SessionState) bool {
 	a.Project = b.Project
 	return a == b
 }

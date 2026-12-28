@@ -1,5 +1,12 @@
 package logline
 
+import (
+	"encoding/json"
+	"strconv"
+
+	"docket/internal/log"
+)
+
 // The actions of the sessions docket starts.
 const (
 	// ActionStarted is a tab docket opened for a new session.
@@ -48,3 +55,210 @@ const (
 	// nothing open.
 	ActionSessionLeft = "session.left"
 )
+
+// formatClaimedKind is the Claimed.Format value of a batch.claimed line that
+// carries the kind of what is claimed.
+const formatClaimedKind = "kind"
+
+// Claimed is the data of a batch.claimed line. The line of a message has Format
+// formatClaimedKind and Kind "message". That of answers has neither, as has every
+// line from before this format.
+type Claimed struct {
+	Batch  string `json:"batch"`
+	Format string `json:"format,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+}
+
+// ClaimedOf returns the data of the line that claims the batch of the kind.
+func ClaimedOf(batch, kind string) Claimed {
+	if kind != MessageKind {
+		return Claimed{Batch: batch}
+	}
+	return Claimed{Batch: batch, Format: formatClaimedKind, Kind: kind}
+}
+
+// readClaimedMark is ReadPlainMark for a batch.claimed line, which has
+// a format of its own.
+func readClaimedMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := Read(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	format, present := keys["format"]
+	if !present {
+		return Mark{}, nil
+	}
+	if string(format) != strconv.Quote(formatClaimedKind) {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var d Claimed
+	if err := Read(l, &d); err != nil {
+		return Mark{}, err
+	}
+	if d.Kind != MessageKind {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, MessageKind)
+	}
+	return Mark{}, nil
+}
+
+// MessageKind is the Claimed.Kind of a message, and its board.Batch.Kind.
+const MessageKind = "message"
+
+// Messaged is the data of a session.messaged line: the session written to, the
+// batch id the message is claimed under and the owner's text.
+type Messaged struct {
+	Mark
+
+	Session string `json:"session"`
+	Batch   string `json:"batch"`
+	Text    string `json:"text"`
+}
+
+// Started is the data of a session.started line: the token and window of the
+// tab, the project by name and directory, and how claude was run in it.
+type Started struct {
+	Mark
+
+	Token   string `json:"token"`
+	Window  string `json:"window"`
+	Project string `json:"project"`
+	Dir     string `json:"dir"`
+	Mode    string `json:"mode"`
+	Prompt  string `json:"prompt"`
+}
+
+// Linked is the data of a session.linked line, logged under the Claude session
+// id: the token of the tab the session runs in.
+type Linked struct {
+	Tab string `json:"tab"`
+}
+
+// FormatPrompt is the SessionStateLine.Format of a line that holds the owner's
+// last message.
+const FormatPrompt = "prompt"
+
+// The statuses a session.state line can carry.
+const (
+	StatusBusy    = "busy"
+	StatusIdle    = "idle"
+	StatusWaiting = "waiting"
+)
+
+// SessionState is what a session was last doing, as it posts it. Status is
+// "busy", "idle" or "waiting"; the other fields are empty when the session sent
+// none. The page shows of it what a waiting session waits for, the last message
+// of a session that is waiting or flagged as idle, and the owner's last prompt
+// only of one flagged as idle.
+type SessionState struct {
+	Status      string `json:"status"`
+	WaitingFor  string `json:"waitingFor,omitempty"`
+	LastMessage string `json:"lastMessage,omitempty"`
+	// LastPrompt is the owner's last message to the session.
+	LastPrompt string `json:"lastPrompt,omitempty"`
+	Project    string `json:"project,omitempty"`
+}
+
+// SessionStateLine is the data of a session.state line as the log holds it.
+// SameMessage stands in for a last message that is unchanged from the one the
+// session's previous line left, which the line then does not repeat, and
+// SamePrompt does the same for the owner's message. A line that holds the
+// owner's message, either way, has Format set to FormatPrompt.
+type SessionStateLine struct {
+	SessionState
+
+	Format      string `json:"format,omitempty"`
+	SamePrompt  bool   `json:"samePrompt,omitempty"`
+	SameMessage bool   `json:"sameMessage,omitempty"`
+}
+
+// readStateMark is ReadPlainMark for a session.state line, which has a
+// format of its own.
+func readStateMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := Read(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	if string(keys["format"]) == strconv.Quote(FormatPrompt) {
+		return Mark{}, nil
+	}
+	return ReadPlainMark(l)
+}
+
+// Renamed is the data of a session.renamed line: the session renamed and the
+// name the owner gave it. Its Change is what the session names once it has run
+// the rename.
+type Renamed struct {
+	Mark
+
+	Session string `json:"session"`
+	Name    string `json:"name"`
+}
+
+// RenameSettled is the data of a session.rename-settled line, logged under the
+// session: the change id of the rename it ran.
+type RenameSettled struct {
+	Change string `json:"change"`
+}
+
+// readRenameSettledMark is ReadPlainMark for a session.rename-settled
+// line. Its change is that of the rename, so the line has no mark of its own.
+func readRenameSettledMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := Read(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	if format, present := keys["format"]; present {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	return Mark{}, nil
+}
+
+// Removed is the data of a session.removed line: the session removed, and the
+// cards the owner named. A nil Cards, which the line then leaves out, names
+// every card of the session; an empty one names none.
+type Removed struct {
+	Mark
+
+	Session string   `json:"session"`
+	Cards   []string `json:"cards,omitzero"`
+}
+
+// FormatRemoved is the SessionLeft.Format of the line of a removed session.
+const FormatRemoved = "removed"
+
+// SessionLeft is the data of a session.left line. The line of a session that
+// left while it was removed has Format "removed" and Removed set. That of any
+// other has neither, as has every line from before this format.
+type SessionLeft struct {
+	Format  string `json:"format,omitempty"`
+	Removed bool   `json:"removed,omitempty"`
+}
+
+// readLeftMark is ReadPlainMark for a session.left line, which has a
+// format of its own.
+func readLeftMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := Read(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	format, present := keys["format"]
+	if !present {
+		return Mark{}, nil
+	}
+	if string(format) != strconv.Quote(FormatRemoved) {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var d SessionLeft
+	if err := Read(l, &d); err != nil {
+		return Mark{}, err
+	}
+	if !d.Removed {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
+	}
+	return Mark{}, nil
+}
+
+// Named is the data of a session.named line.
+type Named struct {
+	Name string `json:"name"`
+}

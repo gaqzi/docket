@@ -449,7 +449,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 		return "", s.failRestart(l, err)
 	}
 	old := l.Started
-	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
+	start := logline.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
 		Prompt: successorPrompt(old.Prompt, l.HandOff, handOffPath(s.logDir, l.Session), s.successorEnding(old.Token))}
 	if start.Window == "" {
 		if off, err := s.announceOpening(l, token); off || err != nil {

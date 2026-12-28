@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -171,7 +170,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(token)()
-	started, err := s.openSessionTab(ctx, board.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
+	started, err := s.openSessionTab(ctx, logline.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, rex.Text(err))
 		return
@@ -252,10 +251,10 @@ func (s *server) openingState(token string) (ended <-chan struct{}, pending bool
 // openSessionTab has rex open the tab of a new claude session, as the token,
 // directory, mode and prompt of start say, and returns start with its window. A
 // tab rex already has under the token earlier is returned in place of a new one.
-func (s *server) openSessionTab(ctx context.Context, start board.Started, earlier string) (board.Started, error) {
+func (s *server) openSessionTab(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
 	window, err := s.findTab(ctx, earlier)
 	if err != nil {
-		return board.Started{}, err
+		return logline.Started{}, err
 	}
 	if window != "" {
 		start.Window = window
@@ -272,7 +271,7 @@ const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
 // session known to exist. Its session is called name, or by its token when name
 // is "".
-func (s *server) openTab(ctx context.Context, start board.Started, name string) (board.Started, error) {
+func (s *server) openTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
 	naming := []string{"-n", start.Token}
 	if name != "" {
 		// One argument, so that a leading hyphen is no flag.
@@ -285,7 +284,7 @@ func (s *server) openTab(ctx context.Context, start board.Started, name string) 
 		Command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings}, naming...),
 	})
 	if err != nil {
-		return board.Started{}, err
+		return logline.Started{}, err
 	}
 	start.Window = window
 	return start, nil
@@ -315,7 +314,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	var req board.Linked
+	var req logline.Linked
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
 		writeBodyError(w, err)
 		return
@@ -367,7 +366,7 @@ func (s *server) linkEarlyReport(token string) error {
 	if !found || s.board.EndedSince(report.session, report.arrived) {
 		return nil
 	}
-	_, err := s.recordStep(report.session, logline.ActionLinked, board.Linked{Tab: token})
+	_, err := s.recordStep(report.session, logline.ActionLinked, logline.Linked{Tab: token})
 	return err
 }
 

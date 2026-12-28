@@ -77,7 +77,7 @@ type Landing struct {
 	Seq     int
 	TypedAt time.Time
 	// Started is the start of the session's tab.
-	Started Started
+	Started logline.Started
 	// Asked says that the request for the hand-off was typed or has failed.
 	Asked bool
 	// Pasted is the block the request for the hand-off was pasted into with its
@@ -125,30 +125,11 @@ func (s *session) label(seq int, note string) {
 	s.Changed, s.Land.Note = seq, note
 }
 
-// Started is the data of a session.started line: the token and window of the
-// tab, the project by name and directory, and how claude was run in it.
-type Started struct {
-	logline.Mark
-
-	Token   string `json:"token"`
-	Window  string `json:"window"`
-	Project string `json:"project"`
-	Dir     string `json:"dir"`
-	Mode    string `json:"mode"`
-	Prompt  string `json:"prompt"`
-}
-
 // StartedTab returns the data of the session.started line of the tab, and
 // whether the state holds it.
-func (s *sessions) StartedTab(token string) (Started, bool) {
+func (s *sessions) StartedTab(token string) (logline.Started, bool) {
 	t, ok := s.Tabs[token]
 	return t.Started, ok
-}
-
-// Linked is the data of a session.linked line, logged under the Claude session
-// id: the token of the tab the session runs in.
-type Linked struct {
-	Tab string `json:"tab"`
 }
 
 // ClaimedMessageSinceLand reports whether the session, if the board holds it,
@@ -213,7 +194,7 @@ func (s *sessions) EndedSince(id string, seq int) bool {
 
 // planStarted takes a session.started line.
 func (s *sessions) planStarted(l log.Line) (func(), error) {
-	var d Started
+	var d logline.Started
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -231,7 +212,7 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 
 // planLinked takes a session.linked line.
 func (s *sessions) planLinked(l log.Line) (func(), error) {
-	var d Linked
+	var d logline.Linked
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -244,7 +225,7 @@ func (s *sessions) planLinked(l log.Line) (func(), error) {
 
 // link puts the session of the started tab on the board. A session already
 // there keeps its project. seq is that of the line that links it.
-func (s *sessions) link(sessionID string, start Started, seq int) {
+func (s *sessions) link(sessionID string, start logline.Started, seq int) {
 	sess := s.session(sessionID)
 	if sess == nil {
 		sess = &session{ID: sessionID, Project: start.Dir}

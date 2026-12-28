@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 
-	"docket/internal/board"
 	"docket/internal/logline"
 )
 
@@ -49,7 +48,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	s.applyChange(w, page, logline.ActionMessaged, board.Messaged{Mark: mark, Session: session, Batch: s.board.NextBatchID(), Text: req.Text})
+	s.applyChange(w, page, logline.ActionMessaged, logline.Messaged{Mark: mark, Session: session, Batch: s.board.NextBatchID(), Text: req.Text})
 }
 
 // messageViolation returns the text of the rule the message's text breaks, or

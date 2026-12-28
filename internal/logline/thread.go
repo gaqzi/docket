@@ -120,9 +120,9 @@ type Withdrawn struct {
 	Cards []string `json:"cards"`
 }
 
-// ReadPostedMark returns the Mark of an asks.posted line, refusing what
+// readPostedMark returns the Mark of an asks.posted line, refusing what
 // ReadPosted refuses.
-func ReadPostedMark(l log.Line) (Mark, error) {
+func readPostedMark(l log.Line) (Mark, error) {
 	d, err := ReadPosted(l)
 	return d.Mark, err
 }
@@ -212,9 +212,9 @@ func ReadSent(l log.Line) (Sent, error) {
 	return d, nil
 }
 
-// ReadSentMark returns the Mark of a session.sent line, refusing what ReadSent
+// readSentMark returns the Mark of a session.sent line, refusing what ReadSent
 // refuses.
-func ReadSentMark(l log.Line) (Mark, error) {
+func readSentMark(l log.Line) (Mark, error) {
 	d, err := ReadSent(l)
 	return d.Mark, err
 }

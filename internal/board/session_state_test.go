@@ -20,25 +20,25 @@ func TestState_SessionState(t *testing.T) {
 	waiting := stateLine(1, "s1", `{"status":"waiting","waitingFor":"permission prompt","lastMessage":"I'll run the migration now.","project":"/work/shop"}`)
 	again := waiting
 	again.Seq = 3
-	held := board.SessionState{Status: "waiting", WaitingFor: "permission prompt", LastMessage: "I'll run the migration now.", Project: "/work/shop"}
+	held := logline.SessionState{Status: "waiting", WaitingFor: "permission prompt", LastMessage: "I'll run the migration now.", Project: "/work/shop"}
 	cases := []struct {
 		name   string
 		lines  []log.Line
 		id     string
-		want   board.SessionState
+		want   logline.SessionState
 		wantOK bool
 		// wantOff says that docket was turned off since the state.
 		wantOff bool
 	}{
 		{"holds every field of the session's line", []log.Line{waiting}, "s1", held, true, false},
 		{"is replaced whole, message and all, by a later line with no mark", []log.Line{waiting, stateLine(2, "s1", `{"status":"busy","project":"/work/shop"}`)}, "s1",
-			board.SessionState{Status: "busy", Project: "/work/shop"}, true, false},
+			logline.SessionState{Status: "busy", Project: "/work/shop"}, true, false},
 		{"keeps its message through later lines marked sameMessage", []log.Line{waiting,
 			stateLine(2, "s1", `{"status":"busy","sameMessage":true,"project":"/work/shop"}`),
 			stateLine(3, "s1", `{"status":"idle","sameMessage":true,"project":"/work/shop"}`)}, "s1",
-			board.SessionState{Status: "idle", LastMessage: "I'll run the migration now.", Project: "/work/shop"}, true, false},
+			logline.SessionState{Status: "idle", LastMessage: "I'll run the migration now.", Project: "/work/shop"}, true, false},
 		{"is not found for a session with no line of its own", []log.Line{waiting}, "s2",
-			board.SessionState{}, false, false},
+			logline.SessionState{}, false, false},
 		{"is kept, marked off, once docket is turned off in the session", []log.Line{waiting, turnedOff(2, "s1")}, "s1", held, true, true},
 		{"is not marked off once said again after docket was turned off", []log.Line{waiting, turnedOff(2, "s1"), again}, "s1", held, true, false},
 		{"is not marked off by docket turned off in another session", []log.Line{waiting, turnedOff(2, "s2")}, "s1", held, true, false},

@@ -1,37 +1,12 @@
 package board
 
 import (
-	"encoding/json"
-	"strconv"
 	"time"
 
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 )
-
-// FormatPrompt is the SessionStateLine.Format of a line that holds the owner's
-// last message.
-const FormatPrompt = "prompt"
-
-// The statuses a session.state line can carry.
-const (
-	statusBusy    = "busy"
-	statusIdle    = "idle"
-	statusWaiting = "waiting"
-)
-
-// SessionState is what a session was last doing, as it posts it. Status is
-// "busy", "idle" or "waiting"; the other fields are empty when the session sent
-// none.
-type SessionState struct {
-	Status      string `json:"status"`
-	WaitingFor  string `json:"waitingFor,omitempty"`
-	LastMessage string `json:"lastMessage,omitempty"`
-	// LastPrompt is the owner's last message to the session.
-	LastPrompt string `json:"lastPrompt,omitempty"`
-	Project    string `json:"project,omitempty"`
-}
 
 // Waiting is the flag of a session that is waiting: what it waits for, and its
 // last message with that message parsed as markdown. A message past richtext's
@@ -42,21 +17,8 @@ type Waiting struct {
 	MessageDoc []richtext.Block `json:"messageDoc,omitempty"`
 }
 
-// SessionStateLine is the data of a session.state line as the log holds it.
-// SameMessage stands in for a last message that is unchanged from the one the
-// session's previous line left, which the line then does not repeat, and
-// SamePrompt does the same for the owner's message. A line that holds the
-// owner's message, either way, has Format set to FormatPrompt.
-type SessionStateLine struct {
-	SessionState
-
-	Format      string `json:"format,omitempty"`
-	SamePrompt  bool   `json:"samePrompt,omitempty"`
-	SameMessage bool   `json:"sameMessage,omitempty"`
-}
-
 type heldState struct {
-	State SessionState
+	State logline.SessionState
 	// Changed is the seq of the line that last changed the state.
 	Changed int
 	// IdleSince is the time, in unix ms, of the state line that began the
@@ -76,10 +38,10 @@ type messageDoc struct {
 
 // SessionState returns the state the session's last session.state line left,
 // and whether there is one.
-func (s *sessions) SessionState(id string) (SessionState, bool) {
+func (s *sessions) SessionState(id string) (logline.SessionState, bool) {
 	held, ok := s.States[id]
 	if !ok {
-		return SessionState{}, false
+		return logline.SessionState{}, false
 	}
 	return held.State, true
 }
@@ -87,7 +49,7 @@ func (s *sessions) SessionState(id string) (SessionState, bool) {
 // IsWaiting reports whether the session last said it is waiting.
 func (s *sessions) IsWaiting(id string) bool {
 	state, ok := s.SessionState(id)
-	return ok && state.Status == statusWaiting
+	return ok && state.Status == logline.StatusWaiting
 }
 
 // StateOff reports whether docket was turned off in the session since its last
@@ -125,13 +87,13 @@ func (s *sessions) planDocketOff(l log.Line) (func(), error) {
 // keeps its seq on the session. Whether it is one is read from the line alone.
 // It returns no change when the session has neither to mark.
 func (s *sessions) planClaimed(l log.Line) (func(), error) {
-	var d Claimed
+	var d logline.Claimed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	held, said := s.States[l.Session]
 	sess := s.session(l.Session)
-	marksSession := sess != nil && d.Kind == messageKind
+	marksSession := sess != nil && d.Kind == logline.MessageKind
 	if !said && !marksSession {
 		return nil, nil
 	}
@@ -145,29 +107,16 @@ func (s *sessions) planClaimed(l log.Line) (func(), error) {
 	}, nil
 }
 
-// readStateMark is logline.ReadPlainMark for a session.state line, which has a
-// format of its own.
-func readStateMark(l log.Line) (logline.Mark, error) {
-	var keys map[string]json.RawMessage
-	if err := logline.Read(l, &keys); err != nil {
-		return logline.Mark{}, err
-	}
-	if string(keys["format"]) == strconv.Quote(FormatPrompt) {
-		return logline.Mark{}, nil
-	}
-	return logline.ReadPlainMark(l)
-}
-
 // planSessionState takes a session.state line.
 func (s *sessions) planSessionState(l log.Line) (func(), error) {
-	var d SessionStateLine
+	var d logline.SessionStateLine
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	switch d.Status {
-	case statusBusy, statusIdle, statusWaiting:
+	case logline.StatusBusy, logline.StatusIdle, logline.StatusWaiting:
 	default:
-		return nil, log.Refuse(log.Invalid, "status %q is not %s, %s or %s", d.Status, statusBusy, statusIdle, statusWaiting)
+		return nil, log.Refuse(log.Invalid, "status %q is not %s, %s or %s", d.Status, logline.StatusBusy, logline.StatusIdle, logline.StatusWaiting)
 	}
 	held, _ := s.SessionState(l.Session)
 	if d.SameMessage && held.LastMessage == "" {
@@ -194,7 +143,7 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 // idleRunStart returns the idleSince of a state of the status, said at the
 // time, that follows previous, nil for a session that holds no state.
 func idleRunStart(previous *heldState, status string, at time.Time) int64 {
-	if status != statusIdle {
+	if status != logline.StatusIdle {
 		return 0
 	}
 	if since := previous.idleFlag(); since != 0 {
@@ -221,7 +170,7 @@ func (s *sessions) stateChangedAfter(id string, seq int) bool {
 // waiting returns the session's flag, nil when it is not waiting.
 func (s *State) waiting(id string) *Waiting {
 	held, ok := s.States[id]
-	if !ok || held.State.Status != statusWaiting {
+	if !ok || held.State.Status != logline.StatusWaiting {
 		return nil
 	}
 	w := &Waiting{WaitingFor: held.State.WaitingFor, Message: held.State.LastMessage}

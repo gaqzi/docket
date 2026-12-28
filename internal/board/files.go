@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 )
 
 // firstFormat is the format of the first state files, which lack fields added
@@ -45,8 +44,8 @@ func (f StateFile) Text() ([]byte, error) {
 func (s *State) StateFiles() []StateFile {
 	var files []StateFile
 	for _, sub := range s.subscribers {
-		if sub.name != "" {
-			files = append(files, StateFile{Name: sub.name, Seq: sub.seq, format: sub.format, holds: sub.holds})
+		if sub.Name != "" {
+			files = append(files, StateFile{Name: sub.Name, Seq: sub.seq, format: sub.Format, holds: sub.Holds})
 		}
 	}
 	return files
@@ -63,44 +62,50 @@ var AddedFiles = []string{SchedulerFile, FeedFile}
 // stands unless from is 0, as for the copy from the start of a log file, so that
 // it is built again from the log, which can hold lines whose effect it does not
 // show. One of a later format is used as it stands: no line of the docket that
-// wrote it sets a field added since. Each of AddedFiles may be left out of texts
-// that hold others, and its projection is then empty. A SchedulerFile with a run
-// that is not whole is damaged too. It fails when a text says something this
-// docket or its log, which stops at the line at last, does not know of: a format,
-// a field or a line. Neither damaged nor an error quotes what a file holds.
+// wrote it sets a field added since. The file of an Added projection may be left
+// out of texts that hold others, and that projection is then empty. A file that
+// its projection's Whole finds wrong is damaged too. It fails when a text says
+// something this docket or its log, which stops at the line at last, does not
+// know of: a format, a field or a line. Neither damaged nor an error quotes what
+// a file holds.
 func Load(texts map[string][]byte, from, last int) (state *State, damaged []string, err error) {
 	s := New()
 	behind := false
 	for _, sub := range s.subscribers {
-		if sub.name == "" {
+		if sub.Name == "" {
 			continue
 		}
-		text, found := texts[sub.name]
+		text, found := texts[sub.Name]
 		// A docket from before an added file wrote none: beside the others, its
 		// projection starts empty.
-		if !found && len(texts) > 0 && slices.Contains(AddedFiles, sub.name) {
+		if !found && len(texts) > 0 && sub.Added {
 			continue
 		}
 		var e envelope
 		switch {
 		case len(text) == 0:
-			damaged = append(damaged, sub.name+".json is missing or empty")
+			damaged = append(damaged, sub.Name+".json is missing or empty")
 			continue
 		case json.Unmarshal(text, &e) != nil:
-			damaged = append(damaged, sub.name+".json is not whole JSON")
+			damaged = append(damaged, sub.Name+".json is not whole JSON")
 			continue
-		case e.Format < firstFormat || e.Format > sub.format:
-			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", sub.name, e.Format)
+		case e.Format < firstFormat || e.Format > sub.Format:
+			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", sub.Name, e.Format)
 		case e.Seq > last:
-			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", sub.name, e.Seq, last)
-		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, sub.holds) != nil:
-			return nil, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", sub.name)
+			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", sub.Name, e.Seq, last)
+		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, sub.Holds) != nil:
+			return nil, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", sub.Name)
 		}
 		sub.seq = e.Seq
 		behind = behind || e.Seq < from || e.Format == firstFormat && from > 0
 	}
-	if !s.scheduler.runsAreWhole() {
-		damaged = append(damaged, SchedulerFile+".json holds a run that is not whole")
+	for _, sub := range s.subscribers {
+		if sub.Whole == nil {
+			continue
+		}
+		if err := sub.Whole(); err != nil {
+			damaged = append(damaged, sub.Name+".json "+err.Error())
+		}
 	}
 	if behind || len(damaged) > 0 {
 		return nil, damaged, nil
@@ -121,8 +126,8 @@ func decodeKnown(text []byte, v any) error {
 func (s *State) CheckSame(other *State) error {
 	var names []string
 	for i, sub := range s.subscribers {
-		if sub.name != "" && !reflect.DeepEqual(sub.holds, other.subscribers[i].holds) {
-			names = append(names, sub.name+".json")
+		if sub.Name != "" && !reflect.DeepEqual(sub.Holds, other.subscribers[i].Holds) {
+			names = append(names, sub.Name+".json")
 		}
 	}
 	if len(names) > 0 {

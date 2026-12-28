@@ -1,6 +1,7 @@
 package board
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -71,13 +72,17 @@ type run struct {
 	Why           string
 }
 
-// runsAreWhole reports whether each run has an epic, a project and a tab, each of
-// its tabs has a token and a window, and its epic is among those started.
-func (s *scheduler) runsAreWhole() bool {
-	return !slices.ContainsFunc(s.Runs, func(r run) bool {
+// whole fails unless each run has an epic, a project and a tab, each of its
+// tabs has a token and a window, and its epic is among those started.
+func (s *scheduler) whole() error {
+	broken := slices.ContainsFunc(s.Runs, func(r run) bool {
 		return r.Epic == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Epic) ||
 			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Window == "" })
 	})
+	if broken {
+		return errors.New("holds a run that is not whole")
+	}
+	return nil
 }
 
 type runTab struct {

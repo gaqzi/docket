@@ -245,7 +245,9 @@ func newCurrent() current {
 // New returns an empty state.
 func New() *State {
 	s := &State{projections: newProjections(), current: newCurrent(), texts: cardtext.New(richtext.Markdown), messageDocs: map[string]messageDoc{}, entryDocs: map[string]entryDoc{}}
-	s.subscribers = s.subscribe()
+	for _, p := range s.subscribe() {
+		s.subscribers = append(s.subscribers, &subscriber{Projection: p})
+	}
 	return s
 }
 

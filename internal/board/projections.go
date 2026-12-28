@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 )
 
@@ -142,7 +143,7 @@ func (r *reports) planRecovered(l log.Line) (func(), error) {
 }
 
 func (r *reports) planAllRecovered(l log.Line) (func(), error) {
-	if _, err := planNothing(l); err != nil {
+	if _, err := projection.Nothing(l); err != nil {
 		return nil, err
 	}
 	return func() { r.Recovered = true }, nil

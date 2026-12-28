@@ -2,52 +2,41 @@ package board
 
 import (
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 )
 
-// planner checks a line against what its subscriber holds, changing nothing, and
-// returns the change the line makes there, nil when the line does not concern it.
-type planner func(l log.Line) (func(), error)
-
-// subscriber takes the lines of some actions, in log order. One with a name is a
-// projection: the state file of that name holds what holds points to, and its
-// planners read nothing but the line and that, so that the same lines always give
-// the same file. The one with no name is the cards of the current log file, which
-// need no state file.
+// subscriber is a projection with the seq of the last line it took. One with a
+// name has a state file. The one with no name is the cards of the current log
+// file, which need none.
 type subscriber struct {
-	name string
-	// format is the format its state file is written in; those before it are read too.
-	format int
-	holds  any
-	takes  map[string]planner
-	// every takes the lines of each action not in takes; it may be nil.
-	every planner
-	// seq is that of the last line it took.
+	projection.Projection
+
 	seq int
 }
 
 // subscribe returns who takes which lines. It is the one place that says so.
-func (s *State) subscribe() []*subscriber {
-	return []*subscriber{
-		{takes: map[string]planner{
+func (s *State) subscribe() []projection.Projection {
+	return []projection.Projection{
+		{Takes: map[string]projection.Plan{
 			log.ActionOpened:     s.planOpened,
 			logline.ActionPosted: s.planPosted, logline.ActionAnswered: s.planAnswered, logline.ActionLater: s.planLater, logline.ActionUndone: s.planUndone,
 			logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn, logline.ActionRemoved: s.planCardsRemoved,
-			logline.ActionFileOpened: planNothing, logline.ActionPrioritized: planNothing,
+			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,
 			logline.ActionSchedulerStarted: s.planRunMarked,
 		}},
-		{name: "reports", format: 3, holds: &s.reports, takes: map[string]planner{
-			log.ActionOpened: planNothing, log.ActionStarted: s.reports.planLogStarted,
+		{Name: "reports", Format: 3, Holds: &s.reports, Takes: map[string]projection.Plan{
+			log.ActionOpened: projection.Nothing, log.ActionStarted: s.reports.planLogStarted,
 			logline.ActionReportFiled: s.reports.planFiled, logline.ActionReviewed: s.reports.planReviewed,
 			logline.ActionReportClosed: s.reports.planClosed, logline.ActionReportRecovered: s.reports.planRecovered,
 			logline.ActionReportsRecovered: s.reports.planAllRecovered,
 		}},
-		{name: "answers", format: 3, holds: &s.answers, takes: map[string]planner{
+		{Name: "answers", Format: 3, Holds: &s.answers, Takes: map[string]projection.Plan{
 			log.ActionOpened: s.answers.planOpened, log.ActionStarted: s.answers.planLogStarted,
 			logline.ActionSent: s.answers.planSent, logline.ActionMessaged: s.answers.planMessaged, logline.ActionClaimed: s.answers.planClaimed,
 			logline.ActionRemoved: s.answers.planRemoved,
 		}},
-		{name: "sessions", format: 4, holds: &s.sessions, takes: map[string]planner{
+		{Name: "sessions", Format: 4, Holds: &s.sessions, Takes: map[string]projection.Plan{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			logline.ActionClaimed: s.planClaimed,
 			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.sessions.planSent, logline.ActionWithdrawn: s.sessions.planWithdrawn,
@@ -60,37 +49,28 @@ func (s *State) subscribe() []*subscriber {
 			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
 			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,
 		}},
-		{name: "units", format: 2, holds: &s.units, takes: map[string]planner{
-			log.ActionOpened: planNothing, logline.ActionStatus: s.units.planStatus, logline.ActionUnitLeft: s.units.planLeft,
+		{Name: "units", Format: 2, Holds: &s.units, Takes: map[string]projection.Plan{
+			log.ActionOpened: projection.Nothing, logline.ActionStatus: s.units.planStatus, logline.ActionUnitLeft: s.units.planLeft,
 		}},
-		{name: "notifications", format: 2, holds: &s.notifications, takes: map[string]planner{
-			log.ActionOpened:   planNothing,
+		{Name: "notifications", Format: 2, Holds: &s.notifications, Takes: map[string]projection.Plan{
+			log.ActionOpened:   projection.Nothing,
 			logline.ActionKeys: s.notifications.planKeys, logline.ActionNotifyOn: s.notifications.planOn,
 			logline.ActionNotifyOff: s.notifications.planOff, logline.ActionForgotten: s.notifications.planOff,
 		}},
-		{name: "resends", format: 2, holds: &s.resends, takes: map[string]planner{log.ActionOpened: s.resends.planOpened}, every: s.resends.planMarked},
+		{Name: "resends", Format: 2, Holds: &s.resends, Takes: map[string]projection.Plan{log.ActionOpened: s.resends.planOpened}, Every: s.resends.planMarked},
 		// Its first format is 2, as Load does not use one of firstFormat as it stands.
-		{name: SchedulerFile, format: 2, holds: &s.scheduler, takes: map[string]planner{
-			log.ActionOpened: planNothing, logline.ActionStatus: s.scheduler.planStatus,
+		{Name: SchedulerFile, Format: 2, Holds: &s.scheduler, Takes: map[string]projection.Plan{
+			log.ActionOpened: projection.Nothing, logline.ActionStatus: s.scheduler.planStatus,
 			logline.ActionStarted: s.scheduler.planSuccessor, logline.ActionLinked: s.scheduler.planLinked,
 			logline.ActionSchedulerSwitched: s.scheduler.planSwitched, logline.ActionSchedulerStarted: s.scheduler.planStarted,
 			logline.ActionSchedulerEnded: s.scheduler.planEnded, logline.ActionSchedulerLeft: s.scheduler.planLeft,
 			logline.ActionSchedulerPasted: s.scheduler.planPasted, logline.ActionSchedulerNudged: s.scheduler.planNudged,
 			logline.ActionPosted: s.scheduler.planPosted,
-		}},
-		{name: FeedFile, format: 2, holds: &s.feed, takes: map[string]planner{
-			log.ActionOpened: planNothing, logline.ActionFeedPosted: s.feed.planPosted, logline.ActionFeedRead: s.feed.planRead,
-		}},
+		}, Added: true, Whole: s.scheduler.whole},
+		{Name: FeedFile, Format: 2, Holds: &s.feed, Takes: map[string]projection.Plan{
+			log.ActionOpened: projection.Nothing, logline.ActionFeedPosted: s.feed.planPosted, logline.ActionFeedRead: s.feed.planRead,
+		}, Added: true},
 	}
-}
-
-// planNothing takes a line that changes nothing its subscriber holds.
-func planNothing(l log.Line) (func(), error) {
-	var d map[string]any
-	if err := logline.Read(l, &d); err != nil {
-		return nil, err
-	}
-	return func() {}, nil
 }
 
 // Check reports the log.RefusalError Apply would give the line, changing
@@ -133,10 +113,10 @@ func (s *State) plan(l log.Line) ([]func(), error) {
 	var changes []func()
 	known := false
 	for _, sub := range s.subscribers {
-		planned, takes := sub.takes[l.Action]
+		planned, takes := sub.Takes[l.Action]
 		known = known || takes
 		if !takes {
-			planned = sub.every
+			planned = sub.Every
 		}
 		if planned == nil || l.Seq != 0 && l.Seq <= sub.seq {
 			continue

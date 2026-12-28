@@ -1,6 +1,7 @@
 module Connection.Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
-{-| The requests the page sends docket, and how each reply is read.
+{-| The requests the page sends docket, and how the replies are read, except a
+snapshot's and a report's.
 -}
 
 import Dict

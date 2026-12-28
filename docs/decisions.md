@@ -22,6 +22,8 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-i5wj | Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows | server |
 | dk-xsbp | Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it | docket |
 | dk-py1s | Each component of the page has a module that owns its state, messages, saving and drawing | ui |
+| dk-46uk | Docket reaches each outside program through one small interface, and its stand-in passes the same shared tests as the real program | server, sessions |
+| dk-4k0k | The log is the source of truth, and what is still open is kept in state files that only its lines change | server |
 
 ## Accepted
 
@@ -271,9 +273,457 @@ A step cut off is done but not logged, so docket does it again after a restart: 
 
 Proposed by dk-mt7's dispatcher at its close-out; the owner approved the text on docket card c995, 2026-12-25, saying: "I don't mind it taking a bit longer as long as it consistently works. But if you we can't make it work consistently we should change to the json mode of running sessions instead".
 
-### dk-6bb: The log is the source of truth, and what is still open is kept in state files that only its lines change
+### dk-usb4: The front end is written in Elm
+
+Areas: ui
+
+\## Context
+The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
+\## Decision
+The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, which has a JSON encoder and decoder, and every change is an Elm message. A report carries the model and the names of the last messages, not what they held. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
+\## Rationale
+\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
+\- A report is opened from its saved model, and none of its messages is run again. Restoring a report therefore triggers nothing.
+\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
+\- It is the owner's pick.
+\## Alternatives Considered
+\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
+\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
+\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
+\- **Replaying a report's messages (dk-qf3):** nearly every new message had to be added to code that writes it and code that reads it, and reports already opened from the saved model.
+
+#### How it was decided
+
+Replaces dk-qf3, which asked for a JSON encoder and decoder of every message. Decided by the owner on 2026-12-27 on docket card c1248, which showed the old and new wording side by side.
+
+### dk-i5wj: Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows
 
 Areas: server
+
+\## Context
+
+At ae291932 internal/server has 7,613 lines of code and 32,067 lines of
+tests: 899 test functions, nearly all of which start a server and send it
+requests. Many of the rules they test already sit in a plain package,
+internal/board, and the others are methods of the server type. One run
+left about 2,640 ports waiting, which made other tests fail by chance
+(dk-1ml), and the Go tests run over their 15 s budget (dk-ayuu).
+
+bjornstack's rules already ask for one test of the working path and one of
+the worst failure per feature boundary, and unit tests for the rest. dk-gzc
+says the same for the page, but of the server only that its rules are
+tested in go test.
+
+\## Decision
+
+A rule of docket's server is tested by a unit test of the package that
+holds it. A test that starts the server covers each feature once when it
+works and once at its worst failure, and what only a running server shows:
+locks, requests at the same time, a stop or restart halfway, and bd, git or
+rex failing.
+
+Code that runs bd, git or rex gets them passed in, and the order of its
+steps is tested alone, with a stand-in for each.
+
+This holds for new code. Code and tests that exist stay until a story moves
+them.
+
+\## Rationale
+
+\- Agents read decisions before they write tests; the same rule in
+  bjornstack alone did not keep these tests off the server.
+\- A rule reached as plain values needs no server, no port and no wait.
+\- dk-gzc did the same for the page's browser tests.
+\- The server starts bd, git and rex itself, so a test of the order of its
+  steps has to start a whole server with fake programs. Passed in, each can
+  be replaced by a stand-in. bjornstack asks for this of code that only
+  passes work between others.
+
+\## Alternatives Considered
+
+\- **Try passing them in on the scheduler first, then decide:** the owner
+  chose to have the rule at once.
+\- **Unit tests for rules only:** the order of steps would still be tested
+  through a running server.
+\- **Only the plan to move the tests:** stories already waiting change the
+  server and would add more tests of the old kind meanwhile.
+\- **Only the in-memory test server (dk-1ml):** it frees the ports, but
+  leaves the number of tests that start a server.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-27: yes to the text (docket card c1321). The existing tests move by the plan whose first three parts the owner approved on docket card c1320.
+The line on bd, git and rex was added by the owner on 2026-12-27: 'Yes, add it to the decision' (docket card c1323).
+
+### dk-xsbp: Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it
+
+Areas: docket
+
+\## Context
+
+Reviews kept raising inputs built to be slow. Gherkin was left uncoloured because 8 KiB of made-up text took 224 ms; the slowest real block takes 10 ms. The owner: "those worst case scenarios built to break DON'T MATTER TO A LOCAL APP ONLY USED BY ME as long as we have a timeout" (c1359).
+
+\## Decision
+
+Judge speed on real data. Work that could run away has a time limit, and a text that takes too long to format or colour is served as plain text instead. With that in place, a slow made-up input is no reason to drop or delay a feature, and no review finding.
+
+\## Rationale
+
+Docket has one user, and every caller that reaches it is trusted. The time limit bounds the harm.
+
+\## Alternatives Considered
+
+\- Bound every made-up worst case: costs features and review rounds for inputs nobody sends.
+\- No limits: one runaway text could hold the board.
+
+#### How it was decided
+
+Decided by the owner: docket card c1359 (their words, quoted in Context), and on card c1374, to recording it: "yes, and importantly, the it took too long then serve it plaintext instead".
+
+### dk-py1s: Each component of the page has a module that owns its state, messages, saving and drawing
+
+Areas: ui
+
+\## Context
+
+By 2026-12-27 web/src/Main.elm was over 8,000 lines and nearly every page story met there.
+
+\## Decision
+
+Each component of the docket page (a section, a box, a modal) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another component it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main is the coordinator: it starts the page and hands each message to the component it belongs to. It holds no rule of its own. Every component has the same shape, written in Effect.elm: it is given its message, its state and what it may read of the page, and gives back its new state and what it wants done, but for those that Effect.elm names. A rule that spans components has its own module. A new thing on the page is written in its component's module; a new component gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
+
+\## Rationale
+
+The owner: "the goal is to move code so those things that change together stay together, and make it so more things are open/closed, so they only change when a rule/logic regarding that area changes."
+
+\## Alternatives Considered
+
+\- State in one module and drawing in another: 90 of the 110 commits to the drawing changed the state too.
+\- One module per kind of code (messages, saving, views): every feature changes all of them.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-27: 'File it' (docket card c1457). The text comes from the design of dk-wkkh.
+Changed by the owner on 2026-12-28 (docket card c1465, 'Coordinator only'): the sentence on what Main does. Before: 'Main holds the parts, carries out their effects and keeps the rules between them.' Main.elm meets the new text once dk-kk09 has landed.
+Changed by the owner on 2026-12-28 (docket card c1480): the words component, section and modal, for part, tab and panel.
+
+### dk-46uk: Docket reaches each outside program through one small interface, and its stand-in passes the same shared tests as the real program
+
+Areas: server, sessions
+
+\## Context
+
+Docket works through programs and services it does not own: rex, bd, git and the push services. Its tests use stand-ins for them, and nothing showed that a stand-in behaves as the real one does. The stand-in for rex kept a closed tab in its list. On 2026-12-28 a browser test with no stand-in opened a real Claude session in the owner's checkout.
+
+\## Decision
+
+1\. One package owns each outside program. Its interface holds only what docket uses of the program, in docket's words, and names each way it can fail.
+2\. A test of docket never reaches the owner's own copy: the rex sessions, bd data, repositories or accounts in use. It gets a stand-in unless it is one of the shared tests.
+3\. A stand-in that keeps state, where one call's result depends on an earlier one, passes a shared set of tests that the real program passes too. The tests sit beside the interface and are given a way to make a fresh, separate one for each case.
+4\. The shared tests cover, for each thing docket uses: that it works, each failure the interface names, what a repeated call does, and unusual values. They check what comes back, and a failure by its kind, never by its wording.
+5\. The real program runs in a place made for the test and removed after it. If it cannot run there, the test fails; it is not skipped.
+6\. What only a stand-in can do, such as hang or fail on demand, is tested apart from the shared tests.
+7\. With that in place, tests of more involved behaviour run against the stand-in.
+
+This holds for new code, and for a stand-in when it is changed. The others stay until a story moves them.
+
+\## Rationale
+
+A test against a stand-in proves nothing about the real program unless something shows that the two behave alike. Shown once, in one place, every other test can be fast, leak nothing and still be trusted. When the program changes, the shared tests fail and say what changed.
+
+\## Alternatives Considered
+
+\- **Only the real program, in a throwaway place:** slower, and it cannot be made to hang or fail on demand.
+\- **Only stand-ins:** nothing shows when they and the program part ways.
+\- **The rule in bjornstack alone:** it was there, and docket's rex stand-in still had no shared tests.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-28, docket card c1523: "this looks good, [...] the as written in this thread looks good". It replaced a first draft (c1522), on which the owner said: "look into the bjornstack testing strategies which names this as a case, and see that the decision looks like it, because it's an important aspect of how I want to interact with real external tools/services".
+
+It follows bjornstack's Compliance Test Suites (points 3, 4 and 6), Contract Testing step 2.1 (point 1), Unit Testing step 3.3 (point 3: only a stand-in that keeps state) and Failure Identity (point 4). Point 5, running the real program, goes further than the strategies, at the owner's wish.
+
+It adds to dk-i5wj, which says when a stand-in is passed in; this says when one can be trusted.
+
+### dk-4k0k: The log is the source of truth, and what is still open is kept in state files that only its lines change
+
+Areas: server
+
+\## Context
+
+Docket's record is its log. The owner wants reports that "an agent can
+reproduce without asking me", and a log that is not "an ever-long file",
+so docket keeps daily files (dk-96j).
+
+Under dk-96j a new file pointed to the rows of older files still in use.
+Working out which rows those are took a rule for every kind of line. The
+owner asked instead (2026-12-25) to "maintain the 'unfinished reports' in a
+file until they've been acted on and then ack'd out of the file", "and ditto
+for anything else", and (2026-12-26) for "some kind of minimal pubsub": "that
+way we keep to our design rules and we also get to have one file that's the
+source of truth", "the point being that replaying the log should lead to the
+projection looking the same, since the projection only change based on
+events from the log". They had no strong preference "apart from simplicity
+and reducing accidental issues".
+
+On 2026-12-28 the owner asked to keep all of it: "it feels like the log is
+becoming quite valuable and we shouldn't have it clean anything out. just that
+we don't want to look there all the time." Until then the last 8 files were
+kept (dk-6bb).
+
+\## Decision
+
+The server appends one JSON line for each action to the current log file: a
+session posting asks, the owner answering, setting a card aside or sending,
+a batch claimed, a report filed. Each line is {seq, at, session, action,
+data}:
+
+\- `seq` counts from 1 and runs on from file to file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, the page's id
+  (the `Docket-Page` header) for the owner's. For docket's own it is the
+  session the line is about, a word for the part of docket, or empty.
+
+A line is flushed before its request is answered and is never rewritten.
+
+Whatever must outlive a log file is also in a state file, one for each kind
+of thing, in the folder `projection` beside the log. Cards on the board are in
+none: a new log file waits until there are none. Each is a projection of the log:
+
+\- A line is flushed first, and then handed to every projection that takes
+  its action, in log order and in the same call.
+\- A projection changes by such a line alone, and reads nothing but the line
+  and what it holds itself. No request, timer or look at the disk changes
+  one. What docket has to look up (is the process running, is the report
+  reviewed) it looks up first and writes in a line. A line from before this
+  decision that lacks something gets it on replay from the lines before it.
+\- So the same lines always give the same state files. The state files from
+  the start of a log file and that file's lines give those at its end. A
+  test holds this for every action, and docket checks it before it goes on in
+  a new log file.
+
+One line puts an entry in and a later one takes it out. Something new that
+must outlive a day gets an entry in a state file and, unless it is kept for
+good, a line that takes it out. A log file's first line holds no state and
+points to nothing.
+
+On start the server reads the state files and the current log file, and an
+older one only to build the state files again. A state file holds the seq of the last line that changed it, and
+takes the lines after that. A whole one with no entries means that nothing
+is open. When one is missing, empty (zero bytes) or damaged, the server builds
+them again from the newest kept log file whose copy (below) is whole, or that
+begins at seq 1 or in the old format, and says so. So the folder `projection` can be deleted and
+nothing is lost. With no such log file the server refuses to start, because what
+is older than the kept logs would be lost in silence.
+
+The server refuses to start on a line it cannot read. The one exception is a
+last line cut off while it was written, one that has no newline and is not JSON: the server
+drops it and says so on stderr.
+
+Once a new day has begun in the server's timezone and the board is empty of
+cards, docket starts a new file, checked after each line. When the check
+above fails it stays in the old file and says so.
+
+Docket deletes no log file. With each log file it keeps a copy of the state
+files as they were at its start, beside it in `log.from-&lt;seq of its first
+line>`, so that a file can be replayed without reading all those before it.
+The copies are not deleted either.
+
+A request sent twice is recognised in the log file that holds it and in the
+next, and one that filed a report until the report is reviewed.
+This limits dk-sp8's "applies an action id once", as the owner chose ("One
+more file").
+
+dk-2c9 holds for every line and every state file the server reads. A log
+from before this decision, whose first line points to rows of older files,
+is still read with those rows, and the state files are made from it.
+
+The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl`
+(`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE`
+picks another, in a folder of its own. A report's line carries its id, text,
+build and attachment names. The page's model and Elm messages are kept in the report's folder as
+`page.json`, with the seq of its line. Replaying the log file that holds
+that line, up to and including that seq, on the state files kept from its
+start, recreates the server's state, and `page.json` recreates the page.
+
+\## Rationale
+
+\- There is one source of truth. A state file only saves reading old log files,
+  and can be made again from the kept logs and their copies.
+\- What is open can be read in one place, and the log says when each entry
+  came and went.
+\- A kill between the two writes is harmless: the log is ahead, and the state
+  file catches up from it.
+\- The check before a new log file finds a kind nobody gave a state file
+  while the old log file still has everything.
+\- Older files cost only disk: about 1 to 2.5 MB a day. A start reads the state
+  files and the current file.
+
+\## Alternatives Considered
+
+\- **Pointing to the rows of older files still in use (dk-96j):** a rule for
+  every kind of line, and a missing one loses something or stops docket from
+  starting.
+\- **All state in the first line of each new log file:** one file fewer to
+  read and nothing written between two log files, but the owner asked for
+  separate files, and it does not show what is open now.
+\- **Writing out the whole board after each line and comparing:** nothing
+  shows what put an entry in or took it out, and a change that no line made
+  gets into the files unseen.
+\- **A queue, or publishing in the background:** a reply could then be sent
+  before a state file has its line. No projection writes a line, so a plain
+  call keeps the order.
+\- **Only the state from the start of each log file, none kept up to date:**
+  it would be enough to start docket, as every line since is in the log. It
+  saves a write per line, but nothing would be taken out when its closing
+  line comes, which is what the owner asked for.
+\- **One state file for everything:** each line would rewrite all of it, and
+  the owner asked for several.
+\- **A new file at midnight whatever is on the board:** open cards would
+  need a state file too, and the owner prefers to wait until they have acted
+  on them.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and
+  it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross
+  sessions, so replay would have to merge files to get one order.
+\- **One file that is never trimmed (dk-ep5):** it grows without end.
+\- **Keeping only the last 8 files (dk-6bb):** what happened before them cannot
+  be asked about, and trends of cost and delivery time need it.
+\- **Joining older files into one archive:** it is again a file that grows
+  without end, and it rewrites closed files. Joining them by month can come
+  later.
+
+#### How it was decided
+
+Supersedes dk-6bb. What changed is that no log file is deleted, nor the copies of the state files beside them; the rest is dk-6bb's text. The owner said yes to stop deleting, and approved this text, on 2026-12-28 in a bjornstack session.
+
+## To decide
+
+## Superseded or withdrawn
+
+### dk-qf3: The front end is written in Elm
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-usb4
+
+\## Context
+The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
+\## Decision
+The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, and every change is an Elm message with a JSON encoder and decoder. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
+\## Rationale
+\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
+\- Messages are data and update is pure, so a recorded message list replays into the same model with every command dropped. Restoring a report therefore triggers nothing.
+\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
+\- It is the owner's pick.
+\## Alternatives Considered
+\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
+\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
+\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
+
+### dk-1t5: Every action is logged as an append-only JSON line tagged with its session
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-ep5
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+\## Decision
+The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 across the file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries the page's model and Elm messages. Its excerpt, every line up to and including that line, replayed into a fresh server recreates both the server's state and the page.
+\## Rationale
+\- Any state can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a text file an agent can copy, read and start a server on.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
+
+### dk-ep5: Every action is logged as an append-only JSON line tagged with its session
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-96j
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+\## Decision
+The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 across the file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the main log up to and including that seq into a fresh server recreates the server's state, and page.json recreates the page.
+\## Rationale
+\- Any state can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a folder an agent can read, and the main log up to its seq starts a server on it.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+
+#### How it was decided
+
+Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
+
+### dk-96j: Every action is logged as an append-only JSON line tagged with its session, in a new file each day
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-6bb
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+
+The one file was never trimmed. The owner asked for daily files, "this way we don't keep building an ever-long file", and to "just keep a reference of which rows in the old files to tail" and "whatever is needed to make sure notifications work". This replaces dk-ep5.
+\## Decision
+The server appends one JSON line for each action to the current log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 and runs on from file to file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten.
+
+The first line written after midnight in the server's timezone, while the board is empty, starts a new file. The new file's first line names the rows in older files that are still in use, and holds the last card, batch, report and line numbers and the project folders docket knows. The notification lines are copied into the new file. The last 8 files are kept, the current one included, and an older one for as long as one of those 8 points to it.
+
+The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. The one exception is a last line cut off while it was written, one that has no newline and is not JSON: the server drops it and says so on stderr. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
+\## Rationale
+\- Any state in the kept files can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a folder an agent can read, and the log up to its seq starts a server on it while its files are kept.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+\- **One file that is never trimmed (dk-ep5):** it grows without end.
+\- **Copying all state into each new file:** the owner preferred a reference to the old rows.
+
+#### How it was decided
+
+Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
+The owner approved the exception for a last line cut off while it was written on 2026-12-25 (docket card c944).
+The owner approved adding the project folders docket knows to what the first line holds on 2026-12-25 (docket card c1003).
+
+### dk-6bb: The log is the source of truth, and what is still open is kept in state files that only its lines change
+
+Areas: server  
+Closed: accepted  
+Superseded by: dk-4k0k
 
 \## Context
 
@@ -420,259 +870,3 @@ on 2026-12-26 (card c1070), in a folder `projection` that is built again
 when it is missing (card c1073). Kept from earlier rulings: the cut-off exception
 (c944), every project folder (c1003, dk-sje), resend ids for one more file
 (c884).
-
-### dk-usb4: The front end is written in Elm
-
-Areas: ui
-
-\## Context
-The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
-\## Decision
-The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, which has a JSON encoder and decoder, and every change is an Elm message. A report carries the model and the names of the last messages, not what they held. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
-\## Rationale
-\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
-\- A report is opened from its saved model, and none of its messages is run again. Restoring a report therefore triggers nothing.
-\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
-\- It is the owner's pick.
-\## Alternatives Considered
-\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
-\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
-\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
-\- **Replaying a report's messages (dk-qf3):** nearly every new message had to be added to code that writes it and code that reads it, and reports already opened from the saved model.
-
-#### How it was decided
-
-Replaces dk-qf3, which asked for a JSON encoder and decoder of every message. Decided by the owner on 2026-12-27 on docket card c1248, which showed the old and new wording side by side.
-
-### dk-i5wj: Server rules and the order of its steps are tested in unit tests; a test that starts the server covers only what a running server shows
-
-Areas: server
-
-\## Context
-
-At ae291932 internal/server has 7,613 lines of code and 32,067 lines of
-tests: 899 test functions, nearly all of which start a server and send it
-requests. Many of the rules they test already sit in a plain package,
-internal/board, and the others are methods of the server type. One run
-left about 2,640 ports waiting, which made other tests fail by chance
-(dk-1ml), and the Go tests run over their 15 s budget (dk-ayuu).
-
-bjornstack's rules already ask for one test of the working path and one of
-the worst failure per feature boundary, and unit tests for the rest. dk-gzc
-says the same for the page, but of the server only that its rules are
-tested in go test.
-
-\## Decision
-
-A rule of docket's server is tested by a unit test of the package that
-holds it. A test that starts the server covers each feature once when it
-works and once at its worst failure, and what only a running server shows:
-locks, requests at the same time, a stop or restart halfway, and bd, git or
-rex failing.
-
-Code that runs bd, git or rex gets them passed in, and the order of its
-steps is tested alone, with a stand-in for each.
-
-This holds for new code. Code and tests that exist stay until a story moves
-them.
-
-\## Rationale
-
-\- Agents read decisions before they write tests; the same rule in
-  bjornstack alone did not keep these tests off the server.
-\- A rule reached as plain values needs no server, no port and no wait.
-\- dk-gzc did the same for the page's browser tests.
-\- The server starts bd, git and rex itself, so a test of the order of its
-  steps has to start a whole server with fake programs. Passed in, each can
-  be replaced by a stand-in. bjornstack asks for this of code that only
-  passes work between others.
-
-\## Alternatives Considered
-
-\- **Try passing them in on the scheduler first, then decide:** the owner
-  chose to have the rule at once.
-\- **Unit tests for rules only:** the order of steps would still be tested
-  through a running server.
-\- **Only the plan to move the tests:** stories already waiting change the
-  server and would add more tests of the old kind meanwhile.
-\- **Only the in-memory test server (dk-1ml):** it frees the ports, but
-  leaves the number of tests that start a server.
-
-#### How it was decided
-
-Decided by the owner on 2026-12-27: yes to the text (docket card c1321). The existing tests move by the plan whose first three parts the owner approved on docket card c1320.
-The line on bd, git and rex was added by the owner on 2026-12-27: 'Yes, add it to the decision' (docket card c1323).
-
-### dk-xsbp: Docket is built for its one owner's real use; an input made to be slow counts only if nothing ends it
-
-Areas: docket
-
-\## Context
-
-Reviews kept raising inputs built to be slow. Gherkin was left uncoloured because 8 KiB of made-up text took 224 ms; the slowest real block takes 10 ms. The owner: "those worst case scenarios built to break DON'T MATTER TO A LOCAL APP ONLY USED BY ME as long as we have a timeout" (c1359).
-
-\## Decision
-
-Judge speed on real data. Work that could run away has a time limit, and a text that takes too long to format or colour is served as plain text instead. With that in place, a slow made-up input is no reason to drop or delay a feature, and no review finding.
-
-\## Rationale
-
-Docket has one user, and every caller that reaches it is trusted. The time limit bounds the harm.
-
-\## Alternatives Considered
-
-\- Bound every made-up worst case: costs features and review rounds for inputs nobody sends.
-\- No limits: one runaway text could hold the board.
-
-#### How it was decided
-
-Decided by the owner: docket card c1359 (their words, quoted in Context), and on card c1374, to recording it: "yes, and importantly, the it took too long then serve it plaintext instead".
-
-### dk-py1s: Each component of the page has a module that owns its state, messages, saving and drawing
-
-Areas: ui
-
-\## Context
-
-By 2026-12-27 web/src/Main.elm was over 8,000 lines and nearly every page story met there.
-
-\## Decision
-
-Each component of the docket page (a section, a box, a modal) has one Elm module with its state, its messages, how they are handled, its keys, how it is saved and how it is drawn. It imports neither Main nor another component it does not contain. What it needs from the rest of the page is given to it, and what it needs done elsewhere it returns as an `Effect`. Main is the coordinator: it starts the page and hands each message to the component it belongs to. It holds no rule of its own. Every component has the same shape, written in Effect.elm: it is given its message, its state and what it may read of the page, and gives back its new state and what it wants done, but for those that Effect.elm names. A rule that spans components has its own module. A new thing on the page is written in its component's module; a new component gets a module. The threads are the exception: their handling, the stack's drawing and the card's drawing are modules of their own, as together they would be over 2,900 lines.
-
-\## Rationale
-
-The owner: "the goal is to move code so those things that change together stay together, and make it so more things are open/closed, so they only change when a rule/logic regarding that area changes."
-
-\## Alternatives Considered
-
-\- State in one module and drawing in another: 90 of the 110 commits to the drawing changed the state too.
-\- One module per kind of code (messages, saving, views): every feature changes all of them.
-
-#### How it was decided
-
-Decided by the owner on 2026-12-27: 'File it' (docket card c1457). The text comes from the design of dk-wkkh.
-Changed by the owner on 2026-12-28 (docket card c1465, 'Coordinator only'): the sentence on what Main does. Before: 'Main holds the parts, carries out their effects and keeps the rules between them.' Main.elm meets the new text once dk-kk09 has landed.
-Changed by the owner on 2026-12-28 (docket card c1480): the words component, section and modal, for part, tab and panel.
-
-## To decide
-
-## Superseded or withdrawn
-
-### dk-qf3: The front end is written in Elm
-
-Areas: docket  
-Closed: accepted  
-Superseded by: dk-usb4
-
-\## Context
-The epic (dk-5lb) first said web code is plain JavaScript with web components, and Elm "if we need to do more advanced javascript/html". The spike (wf-e48n) drew its page with an html/template and a small plain-JavaScript script. docs/spikes.md records what that cost: the page could not be rendered from a given state in a test, nothing checked how it rendered, and open details, unsent typed answers and scroll position lived only in the browser. The reporter (dk-5lb.1) needs exactly that state recreated. Asked how the front end is built, the owner answered "elm".
-\## Decision
-The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize` compiles it into one JavaScript file that the Go binary embeds and serves. Everything on screen is held in the Elm model, and every change is an Elm message with a JSON encoder and decoder. Hand-written JavaScript is limited to the HTML shell that starts the app and to ports Elm cannot do without. The Elm tools (elm, elm-test, elm-format) are npm devDependencies.
-\## Rationale
-\- One model value holds what the owner sees, so a report can carry it and a test can draw the page from it.
-\- Messages are data and update is pure, so a recorded message list replays into the same model with every command dropped. Restoring a report therefore triggers nothing.
-\- The page's rules are tested with elm-test, below the browser, which keeps the browser tests to one main path per story.
-\- It is the owner's pick.
-\## Alternatives Considered
-\- **Plain JavaScript with web components (the epic's earlier line):** state is spread across elements, and recreating it needs hand-written serialisation for each component.
-\- **Server-rendered HTML with a small script (the spike):** state that lives only in the browser is lost, and nothing draws from a state value.
-\- **TypeScript with a framework and a store:** replay holds only by convention, not by the language, and it brings more dependencies.
-
-#### How it was decided
-
-Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
-
-### dk-1t5: Every action is logged as an append-only JSON line tagged with its session
-
-Areas: docket  
-Closed: accepted  
-Superseded by: dk-ep5
-
-\## Context
-The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
-\## Decision
-The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
-\- `seq` counts from 1 across the file.
-\- `at` is RFC 3339 UTC.
-\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
-
-A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries the page's model and Elm messages. Its excerpt, every line up to and including that line, replayed into a fresh server recreates both the server's state and the page.
-\## Rationale
-\- Any state can be explained line by line and filtered to one session.
-\- Replaying on start gives persistence and the reproduction harness with one mechanism.
-\- A report is a text file an agent can copy, read and start a server on.
-\## Alternatives Considered
-\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
-\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
-\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
-
-#### How it was decided
-
-Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
-
-### dk-ep5: Every action is logged as an append-only JSON line tagged with its session
-
-Areas: docket  
-Closed: accepted  
-Superseded by: dk-96j
-
-\## Context
-The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
-\## Decision
-The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
-\- `seq` counts from 1 across the file.
-\- `at` is RFC 3339 UTC.
-\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
-
-A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the main log up to and including that seq into a fresh server recreates the server's state, and page.json recreates the page.
-\## Rationale
-\- Any state can be explained line by line and filtered to one session.
-\- Replaying on start gives persistence and the reproduction harness with one mechanism.
-\- A report is a folder an agent can read, and the main log up to its seq starts a server on it.
-\## Alternatives Considered
-\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
-\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
-\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
-
-#### How it was decided
-
-Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
-
-### dk-96j: Every action is logged as an append-only JSON line tagged with its session, in a new file each day
-
-Areas: docket  
-Closed: accepted  
-Superseded by: dk-6bb
-
-\## Context
-The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
-
-The one file was never trimmed. The owner asked for daily files, "this way we don't keep building an ever-long file", and to "just keep a reference of which rows in the old files to tail" and "whatever is needed to make sure notifications work". This replaces dk-ep5.
-\## Decision
-The server appends one JSON line for each action to the current log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
-\- `seq` counts from 1 and runs on from file to file.
-\- `at` is RFC 3339 UTC.
-\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
-
-A line is flushed before its request is answered and is never rewritten.
-
-The first line written after midnight in the server's timezone, while the board is empty, starts a new file. The new file's first line names the rows in older files that are still in use, and holds the last card, batch, report and line numbers and the project folders docket knows. The notification lines are copied into the new file. The last 8 files are kept, the current one included, and an older one for as long as one of those 8 points to it.
-
-The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. The one exception is a last line cut off while it was written, one that has no newline and is not JSON: the server drops it and says so on stderr. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
-\## Rationale
-\- Any state in the kept files can be explained line by line and filtered to one session.
-\- Replaying on start gives persistence and the reproduction harness with one mechanism.
-\- A report is a folder an agent can read, and the log up to its seq starts a server on it while its files are kept.
-\## Alternatives Considered
-\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
-\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
-\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
-\- **One file that is never trimmed (dk-ep5):** it grows without end.
-\- **Copying all state into each new file:** the owner preferred a reference to the old rows.
-
-#### How it was decided
-
-Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
-The owner approved the exception for a last line cut off while it was written on 2026-12-25 (docket card c944).
-The owner approved adding the project folders docket knows to what the first line holds on 2026-12-25 (docket card c1003).

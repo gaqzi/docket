@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -117,24 +116,6 @@ func (f Folder) KeepStart(seq int) error {
 		}
 	}
 	return nil
-}
-
-// DropStarts deletes what KeepStart kept for each seq but those given.
-func (f Folder) DropStarts(kept []int) error {
-	seqs, err := f.Starts()
-	if err != nil {
-		return err
-	}
-	var failed []error
-	for _, seq := range seqs {
-		if slices.Contains(kept, seq) {
-			continue
-		}
-		if err := f.DropStart(seq); err != nil {
-			failed = append(failed, err)
-		}
-	}
-	return errors.Join(failed...)
 }
 
 // DropStart deletes what KeepStart kept for the seq, also when it kept only a

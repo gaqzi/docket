@@ -32,7 +32,7 @@ func TestFolder_keeps_each_start_as_it_was_until_it_is_dropped(t *testing.T) {
 	require.NoError(t, err, "expected the files read")
 	then, err := folder.ReadStart(41)
 	require.NoError(t, err, "expected the start read")
-	require.NoError(t, folder.DropStarts([]int{60}), "expected the first start dropped")
+	require.NoError(t, folder.DropStart(41), "expected the first start dropped")
 	dropped, err := folder.ReadStart(41)
 	require.NoError(t, err, "expected no start to be no failure")
 	left, err := folder.ReadStart(60)
@@ -43,7 +43,7 @@ func TestFolder_keeps_each_start_as_it_was_until_it_is_dropped(t *testing.T) {
 	require.Equal(t, texts("reports", "two\n", "answers", "b5\n"), now, "expected the last text of each")
 	require.Equal(t, texts("reports", "one\n"), then, "expected the start as it was")
 	require.Empty(t, dropped, "expected the start gone")
-	require.Equal(t, now, left, "expected the start still asked for")
+	require.Equal(t, now, left, "expected the other start kept")
 }
 
 func TestFolder_names_each_start_after_its_log(t *testing.T) {
@@ -57,7 +57,7 @@ func TestFolder_names_each_start_after_its_log(t *testing.T) {
 	require.DirExists(t, filepath.Join(dir, "docket.from-41"), "expected the start named as the closed files are")
 }
 
-func TestFolder_neither_reads_nor_drops_a_folder_it_did_not_name(t *testing.T) {
+func TestFolder_does_not_read_a_folder_it_did_not_name(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	others := []string{"log.from-notes", "log.from-+7", "log.from-007"}
@@ -66,23 +66,14 @@ func TestFolder_neither_reads_nor_drops_a_folder_it_did_not_name(t *testing.T) {
 
 	seqs, err := folder.Starts()
 	require.NoError(t, err, "expected the starts listed")
-	require.NoError(t, folder.DropStarts(nil), "expected the starts dropped")
 
 	require.Empty(t, seqs, "expected none of them read as a start")
-	requireFolders(t, dir, others)
 }
 
 func makeFolders(t *testing.T, dir string, names []string) {
 	t.Helper()
 	for _, name := range names {
 		require.NoError(t, os.Mkdir(filepath.Join(dir, name), 0o700), "setup: make %s", name)
-	}
-}
-
-func requireFolders(t *testing.T, dir string, names []string) {
-	t.Helper()
-	for _, name := range names {
-		require.DirExists(t, filepath.Join(dir, name), "expected %s left", name)
 	}
 }
 

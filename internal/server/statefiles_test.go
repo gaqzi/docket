@@ -1,6 +1,5 @@
-// Docket on its state files: killed between any two writes, started on files it
-// cannot use, and told by them which old log files to keep. What each file holds
-// is a rule of internal/board.
+// Docket on its state files: killed between any two writes, and started on files
+// it cannot use. What each file holds is a rule of internal/board.
 
 package server_test
 
@@ -41,12 +40,6 @@ func (f steppedFiles) Write(name string, text []byte) error {
 func (f steppedFiles) KeepStart(seq int) error {
 	defer f.step("kept the start")
 	return f.Folder.KeepStart(seq)
-}
-
-func (f steppedFiles) DropStarts(kept []int) error {
-	f.step("deleted the old log files")
-	defer f.step("dropped the old starts")
-	return f.Folder.DropStarts(kept)
 }
 
 // copyFolder copies the files under from to the folder to.
@@ -134,7 +127,7 @@ func TestServer_killed_at_any_step_of_a_line_or_a_new_file_starts_again_with_not
 		}
 	}
 	files := steppedFiles{projection.Beside(path), step}
-	e := startDaily(t, path, &testClock{}, server.WithDailyLog(time.UTC, files, os.Remove))
+	e := startDaily(t, path, &testClock{}, server.WithDailyLog(time.UTC, files))
 	e.log.onAppend = func() { step("wrote the line") }
 	e.log.onStart = func() {
 		if !record {
@@ -674,7 +667,7 @@ func TestServer_a_new_file_that_cannot_be_used_leaves_nothing_behind_and_is_trie
 			namedFile(t, sessions, "s1", "Fix fonts")
 			path := filepath.Join(t.TempDir(), "log.jsonl")
 			e := startDaily(t, path, &testClock{}, server.WithStderr(stderr), server.WithSessionsDir(sessions),
-				server.WithDailyLog(time.UTC, losingFiles{projection.Beside(path), `"Fix fonts"`, `""`, mended}, os.Remove))
+				server.WithDailyLog(time.UTC, losingFiles{projection.Beside(path), `"Fix fonts"`, `""`, mended}))
 			e.requireOK(e.state("s1", askedRed))
 			e.startNewFile()
 			mend := tt.spoil(t, path, mended)
@@ -707,7 +700,7 @@ func startNames(t *testing.T, folder string) []string {
 	return found
 }
 
-func TestServer_keeps_the_log_file_of_a_report_until_it_is_reviewed_and_docket_starts_on_a_copy_of_it(t *testing.T) {
+func TestServer_docket_starts_on_a_copy_of_the_log_file_of_an_old_report(t *testing.T) {
 	t.Parallel()
 	e := freshDaily(t)
 	e.startNewFile()
@@ -716,7 +709,7 @@ func TestServer_keeps_the_log_file_of_a_report_until_it_is_reviewed_and_docket_s
 	e.requireOK(e.withdraw("s1", `["c1"]`))
 	e.startNewFiles(12)
 	folder := filepath.Dir(e.path)
-	files, starts := e.logFiles(), startNames(t, folder)
+	files := e.logFiles()
 	ofReport := slices.DeleteFunc(slices.Clone(files), func(name string) bool {
 		return !strings.Contains(readText(t, filepath.Join(folder, name)), `"report.filed"`)
 	})
@@ -731,12 +724,6 @@ func TestServer_keeps_the_log_file_of_a_report_until_it_is_reviewed_and_docket_s
 
 	require.NoError(t, err, "expected docket to start on the copy")
 	require.Equal(t, "docket built its state files again from the log: there were none\n", stderr, "expected stderr to say so")
-	require.Len(t, files, 1+7+1, "expected the report's file, 7 more and FILE")
-	require.Len(t, starts, len(files), "expected the state files from the start of each")
-	writeFile(t, filepath.Join(e.reports, "r1", "reviewed"), "dk-7\n")
-	e.startNewFile()
-	require.NotContains(t, e.logFiles(), ofReport[0], "expected the file deleted once r1 was reviewed")
-	require.NotContains(t, startNames(t, folder), start, "expected its state files deleted too")
 }
 
 func TestServer_logs_that_a_report_is_reviewed_at_the_next_look(t *testing.T) {

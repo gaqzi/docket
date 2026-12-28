@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,8 +45,9 @@ func (s *server) startNewFileIfDue(last log.Line) {
 	}
 	// A page that has seen none of the new file is sent the whole board.
 	s.startSeq = uint64(s.board.Seq())
-	if err := s.deleteOld(); err != nil {
-		errout.Printf(s.stderr, "docket could not delete old log files: %v\n", err)
+	// Flushes the new file's name, which no line after it may have done yet.
+	if err := s.log.Mend(); err != nil {
+		errout.Printf(s.stderr, "docket could not flush the new log file: %v\n", err)
 	}
 }
 
@@ -87,16 +87,6 @@ func (s *server) logReviewed() error {
 		}
 	}
 	return nil
-}
-
-// deleteOld deletes the log files that are no longer kept, and the state files from
-// their start. The caller holds s.mu.
-func (s *server) deleteOld() error {
-	kept, err := s.log.DeleteOld(s.removeLog, s.board.Report.OpenSeqs())
-	if kept == nil {
-		return err
-	}
-	return errors.Join(err, s.stateFiles.DropStarts(kept))
 }
 
 // outsideLog returns what Leaving asks of the server, which may be called only

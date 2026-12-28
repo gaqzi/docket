@@ -241,7 +241,7 @@ func TestReportsIn(t *testing.T) {
 }
 
 // A dangling link is listed as a closed file and is gone when opened, as a file
-// is that docket deletes between the two.
+// is that is deleted between the two.
 func TestReadLogs_leaves_out_a_closed_file_deleted_after_it_was_listed(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "log.jsonl")

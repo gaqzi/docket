@@ -64,9 +64,8 @@ type Log interface {
 	// Before returns the closed file that the line with the seq follows, nil for none.
 	Before(seq int) (*log.Log, error)
 	Start(next log.Next) error
-	// DeleteOld deletes the closed files that are no longer kept, and returns the
-	// seq of the first line of those that are.
-	DeleteOld(remove func(path string) error, needed []int) ([]int, error)
+	// Mend flushes a new file's name, unless a line written since has.
+	Mend() error
 	// ClosedFiles returns the closed files, oldest first. It is called without
 	// the server's lock, while other methods run.
 	ClosedFiles() ([]string, error)
@@ -82,7 +81,6 @@ type StateFiles interface {
 	KeepStart(seq int) error
 	Starts() ([]int, error)
 	DropStart(seq int) error
-	DropStarts(kept []int) error
 }
 
 // Clock tells the server the time; clock.System satisfies it. Handlers call it
@@ -158,9 +156,7 @@ type server struct {
 	saver *projection.Saver
 	// newFiles starts a new log file when one is due; guarded by mu.
 	newFiles projection.Files[*board.State]
-	// removeLog deletes an old log file.
-	removeLog func(path string) error
-	scans     recorder
+	scans    recorder
 	// stderr is where requests and the landing watcher write; stopping silences
 	// it.
 	stderr io.Writer
@@ -394,7 +390,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		stateFiles:       set.stateFiles,
 		saver:            saver,
 		newFiles:         projection.Files[*board.State]{Log: sessionLog, State: set.stateFiles, Saver: saver, Zone: set.zone, Fresh: board.New},
-		removeLog:        set.removeLog,
 		scans:            prom,
 		backgroundStderr: set.stderr,
 		reported:         map[[sha256.Size]byte]bool{},

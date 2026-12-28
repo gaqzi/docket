@@ -396,7 +396,7 @@ func reportsIn(entries []entry) ([]filedReport, error) {
 }
 
 // readLogs reads the closed files beside the log and then the log, and returns
-// them in that order. A closed file that is gone once listed, as one docket
+// them in that order. A closed file that is gone once listed, as one
 // deleted meanwhile, is left out. It reads the log before it lists the closed
 // files, so that a new file started meanwhile can list a report twice but never
 // leaves one out.

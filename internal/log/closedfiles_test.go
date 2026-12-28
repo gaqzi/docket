@@ -144,3 +144,51 @@ func TestClosedFiles_fails_when_it_cannot_look(t *testing.T) {
 		})
 	}
 }
+
+func TestLog_Before_fails_when_the_first_line_of_a_closed_file_cannot_be_read(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string
+		// unquoted is text of the line that the error must not hold.
+		unquoted string
+	}{
+		{name: "a line that is not JSON", content: "private ask\n", unquoted: "private"},
+		{name: "JSON of the wrong shape", content: `{"seq":31337.5}` + "\n", unquoted: "31337.5"},
+		{name: "an empty file", content: "", unquoted: "private"},
+		{name: "a started line whose data does not decode", content: `{"seq":9,"action":"log.started","data":"private ask"}` + "\n", unquoted: "private"},
+		{name: "a started line whose seq is not one past the seq it follows", content: startedLine(31337313373, 7, "[]", "[]") + "\n", unquoted: "31337313373"},
+		{name: "another first line whose seq is not 1", content: logLine(31337313373) + "\n", unquoted: "31337313373"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			const unread = "log-2026-02-01.jsonl"
+			folder := t.TempDir()
+			writeFiles(t, folder, map[string]string{
+				unread:                 tt.content,
+				"log-2026-03-01.jsonl": logLine(1) + "\n" + logLine(2) + "\n",
+				"log.jsonl":            startedLine(3, 2, "[]", "[]") + "\n",
+			})
+			l := openLog(t, filepath.Join(folder, "log.jsonl"))
+
+			_, err := l.Before(3)
+
+			require.ErrorContains(t, err, unread, "expected the error to name the file")
+			require.NotContains(t, err.Error(), tt.unquoted, "expected the error not to quote the line")
+		})
+	}
+}
+
+func TestLog_Before_fails_when_a_closed_file_cannot_be_opened(t *testing.T) {
+	t.Parallel()
+	const unread = "log-2026-02-01.jsonl"
+	folder := t.TempDir()
+	writeFiles(t, folder, map[string]string{"log.jsonl": startedLine(3, 2, "[]", "[]") + "\n"})
+	link(t, folder, nil, map[string]string{unread: "gone"})
+	l := openLog(t, filepath.Join(folder, "log.jsonl"))
+
+	_, err := l.Before(3)
+
+	require.ErrorContains(t, err, unread, "expected the error to name the file")
+}

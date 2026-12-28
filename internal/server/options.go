@@ -27,7 +27,6 @@ type options struct {
 	logDir      string
 	zone        *time.Location
 	stateFiles  StateFiles
-	removeLog   func(path string) error
 	passes      <-chan time.Time
 	goos        string
 	maxRuns     int
@@ -109,21 +108,20 @@ func (d logDirOption) apply(o *options) { o.logDir = string(d) }
 func WithLogDir(dir string) Option { return logDirOption(dir) }
 
 type dailyLogOption struct {
-	zone   *time.Location
-	files  StateFiles
-	remove func(path string) error
+	zone  *time.Location
+	files StateFiles
 }
 
 func (d dailyLogOption) apply(o *options) {
-	o.zone, o.stateFiles, o.removeLog = d.zone, d.files, d.remove
+	o.zone, o.stateFiles = d.zone, d.files
 }
 
 // WithDailyLog keeps what is still open in files, and has a new log file started
 // each day in zone: after the first line written since that day ended that leaves
-// the board empty; remove then deletes each old log file. Without this option the
-// log is kept in one file, with no state files.
-func WithDailyLog(zone *time.Location, files StateFiles, remove func(path string) error) Option {
-	return dailyLogOption{zone: zone, files: files, remove: remove}
+// the board empty. It deletes no log file. Without this option the log is kept in
+// one file, with no state files.
+func WithDailyLog(zone *time.Location, files StateFiles) Option {
+	return dailyLogOption{zone: zone, files: files}
 }
 
 type passesOption struct{ passes <-chan time.Time }

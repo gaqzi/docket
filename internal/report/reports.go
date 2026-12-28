@@ -1,7 +1,6 @@
 // Package report is what you file about docket itself: the reports not reviewed
-// and those in a bead not closed, which log files must stay for them, how the
-// list shows them, what a report may hold, what a review of one may say became of
-// it and what is made of the older ones. Reading a request, a report's folder, a
+// and those in a bead not closed, how the list shows them, what a report may hold,
+// what a review of one may say became of it and what is made of the older ones. Reading a request, a report's folder, a
 // bead or the log's files is not of it, nor is storing what was uploaded or
 // checking what the saved page holds.
 package report
@@ -266,13 +265,3 @@ func (r *Reports) Holds(id string) bool {
 
 // AllRecovered reports whether the older reports have been gone through.
 func (r *Reports) AllRecovered() bool { return r.file.Recovered }
-
-// OpenSeqs returns the seq of the line of each report not reviewed: the log file
-// that holds one is needed.
-func (r *Reports) OpenSeqs() []int {
-	var seqs []int
-	for _, l := range r.file.Open {
-		seqs = append(seqs, l.Seq)
-	}
-	return seqs
-}

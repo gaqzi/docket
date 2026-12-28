@@ -8,7 +8,7 @@
 //   - home_test.go: the board's home, taken from HOME
 //   - listen_test.go: no tests, only a stand-in for net.Listen
 //   - machine_interfaces_test.go: IPv4 addresses are reported as IPv4
-//   - newfile_test.go: the daily log's new file, restart and deletion
+//   - newfile_test.go: the daily log's new file and restart
 //   - notifications_test.go: at which Host names the board has the key
 //   - programs_test.go: the 5-second limit on a run of bd and of git
 //   - push_test.go: posted asks reach a device's push service

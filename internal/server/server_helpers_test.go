@@ -44,6 +44,15 @@ type failingLog struct {
 	onAppend func()
 	// onStart, when set, runs before a new file is put in place.
 	onStart func()
+	// mendFails is what Mend returns in place of mending, when set.
+	mendFails error
+}
+
+func (f *failingLog) Mend() error {
+	if f.mendFails != nil {
+		return f.mendFails
+	}
+	return f.Log.Mend()
 }
 
 func (f *failingLog) Start(next log.Next) error {

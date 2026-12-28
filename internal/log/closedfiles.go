@@ -1,9 +1,12 @@
 package log
 
 import (
+	"bufio"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -21,40 +24,6 @@ import (
 // nor is a folder or a file deleted while they were listed. It fails when the
 // log, its folder or a closed file that is there cannot be looked at.
 func ClosedFiles(path string) ([]string, error) {
-	closed, err := closedNames(path)
-	if err != nil {
-		return nil, err
-	}
-	paths := make([]string, len(closed))
-	for i, names := range closed {
-		paths[i] = names[0]
-	}
-	return paths, nil
-}
-
-// ClosedFiles returns ClosedFiles of the log's path, and none for a Log made by
-// New, which has no path. Unlike the other methods it is safe to call while
-// another goroutine uses the Log, as it reads only the path, which never
-// changes.
-func (l *Log) ClosedFiles() ([]string, error) {
-	if l.path == "" {
-		return nil, nil
-	}
-	return ClosedFiles(l.path)
-}
-
-// closedName is one closed name in the log's folder, and what it leads to.
-type closedName struct {
-	path   string
-	day    time.Time
-	number int
-	info   fs.FileInfo
-}
-
-// closedNames returns the paths of every name of each closed file that
-// ClosedFiles tells of: the names of a file by day and then number, and the
-// files by their first name. It fails as ClosedFiles does.
-func closedNames(path string) ([][]string, error) {
 	current, err := leadsTo(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot look at the log %s: %w", path, err)
@@ -85,7 +54,26 @@ func closedNames(path string) ([][]string, error) {
 	slices.SortFunc(found, func(a, b closedName) int {
 		return cmp.Or(a.day.Compare(b.day), cmp.Compare(a.number, b.number))
 	})
-	return groupByFile(found), nil
+	return firstNames(found), nil
+}
+
+// ClosedFiles returns ClosedFiles of the log's path, and none for a Log made by
+// New, which has no path. Unlike the other methods it is safe to call while
+// another goroutine uses the Log, as it reads only the path, which never
+// changes.
+func (l *Log) ClosedFiles() ([]string, error) {
+	if l.path == "" {
+		return nil, nil
+	}
+	return ClosedFiles(l.path)
+}
+
+// closedName is one closed name in the log's folder, and what it leads to.
+type closedName struct {
+	path   string
+	day    time.Time
+	number int
+	info   fs.FileInfo
 }
 
 // leadsTo returns what the name at path leads to, following symlinks, or what
@@ -97,21 +85,19 @@ func leadsTo(path string) (fs.FileInfo, error) {
 	return os.Lstat(path)
 }
 
-// groupByFile returns the paths of names, those of one file together, keeping
-// the order of names.
-func groupByFile(names []closedName) [][]string {
-	var files [][]string
+// firstNames returns the path of the first name of each file, keeping the order of
+// names.
+func firstNames(names []closedName) []string {
+	var paths []string
 	var infos []fs.FileInfo
 	for _, name := range names {
-		i := slices.IndexFunc(infos, func(info fs.FileInfo) bool { return os.SameFile(info, name.info) })
-		if i < 0 {
-			files = append(files, []string{name.path})
-			infos = append(infos, name.info)
+		if slices.ContainsFunc(infos, func(info fs.FileInfo) bool { return os.SameFile(info, name.info) }) {
 			continue
 		}
-		files[i] = append(files[i], name.path)
+		paths = append(paths, name.path)
+		infos = append(infos, name.info)
 	}
-	return files
+	return paths
 }
 
 // Name returns the base name of the log file, "." for a Log made by New.
@@ -136,16 +122,66 @@ func (l *Log) Before(seq int) (*Log, error) {
 	if last == nil {
 		return nil, nil
 	}
-	raw, err := os.ReadFile(last.names[0])
+	raw, err := os.ReadFile(last.path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the closed file: %w", err)
 	}
-	before, err := read(last.names[0], nil, raw, func(int, int) {})
+	before, err := read(last.path, nil, raw, func(int, int) {})
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the closed file %s: %w", filepath.Base(last.names[0]), err)
+		return nil, fmt.Errorf("cannot read the closed file %s: %w", filepath.Base(last.path), err)
 	}
 	if before.nextSeq() != seq {
 		return nil, nil
 	}
 	return before, nil
+}
+
+// closedStart is a closed file, and the seq of its first line.
+type closedStart struct {
+	path string
+	seq  int
+}
+
+// readStarts reads the first line of each closed file beside the log at path, in
+// the order of ClosedFiles. Its error names the file and does not quote the line.
+func readStarts(path string) ([]closedStart, error) {
+	paths, err := ClosedFiles(path)
+	if err != nil {
+		return nil, err
+	}
+	starts := make([]closedStart, 0, len(paths))
+	for _, path := range paths {
+		start, err := readStart(path)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the first line of %s: %w", path, err)
+		}
+		starts = append(starts, start)
+	}
+	return starts, nil
+}
+
+// readStart reads the first line of the closed file at path, and no more of it
+// than a read buffer holds past that line.
+func readStart(path string) (closedStart, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return closedStart{}, err
+	}
+	text, readErr := bufio.NewReader(file).ReadBytes('\n')
+	if errors.Is(readErr, io.EOF) {
+		readErr = nil
+	}
+	if err := cmp.Or(readErr, file.Close()); err != nil {
+		return closedStart{}, err
+	}
+	var first Line
+	// The errors of the decoder and of readStarted are left out, as they may
+	// quote the line.
+	if json.Unmarshal(text, &first) != nil {
+		return closedStart{}, errors.New("it is not a log line")
+	}
+	if _, err := readStarted(first); err != nil {
+		return closedStart{}, errors.New("it cannot start a log file")
+	}
+	return closedStart{path: path, seq: first.Seq}, nil
 }

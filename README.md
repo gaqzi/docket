@@ -140,14 +140,13 @@ You can delete `projection`, or any file in it: at its next start docket
 builds them again from the newest log file whose `log.from-` folder is
 whole, or from one that starts at seq 1, and says so on stderr. A file
 that is empty (zero bytes) counts as missing. Do not delete the
-`log.from-` folders: what they hold may be in no log file any more. Keep
-each log in a folder of its own, as `projection` and `reports` belong to
-one log.
+`log.from-` folders: without them docket has to read every log file to
+build `projection` again. Keep each log in a folder of its own, as
+`projection` and `reports` belong to one log.
 
-Docket keeps the last 8 log files, the current one included, and any
-older one that holds the line of a report not reviewed. The others are
-deleted when a new file is started. (A log file from before `projection`
-points to rows of older files in its first line, and keeps those too.)
+Docket keeps every log file, and the `log.from-` folder of each. (A log
+file from before `projection` points to rows of older files in its first
+line, so it can only be read beside them.)
 
 1. Run the block below with `sh` or `bash` (in fish, start `bash`
    first). In a new folder that only you can enter, it copies the

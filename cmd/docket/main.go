@@ -194,7 +194,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
 		server.WithLogDir(filepath.Dir(settings.LogPath)),
-		server.WithDailyLog(time.Local, projection.Beside(settings.LogPath), os.Remove),
+		server.WithDailyLog(time.Local, projection.Beside(settings.LogPath)),
 		// Zero values, which mean the defaults: given here because the go
 		// guards refuse an option that only tests use.
 		server.WithPasses(nil),

@@ -23,7 +23,7 @@ type presence struct {
 	removed    bool
 }
 
-func presenceOf(s *things.State) presence {
+func presenceOf(s *things.Things) presence {
 	seq, removed := s.Session.RemovedAt("s1")
 	return presence{stacks(s.Shown()), seq, removed}
 }
@@ -95,7 +95,7 @@ type threadKept struct {
 }
 
 // threadsKept is the threads of each session on the Board of sessions.json.
-func threadsKept(t *testing.T, s *things.State) map[string][]threadKept {
+func threadsKept(t *testing.T, s *things.Things) map[string][]threadKept {
 	t.Helper()
 	var sessions []struct {
 		ID      string       `json:"ID"`
@@ -233,7 +233,7 @@ func TestState_Apply_a_send_that_holds_its_answers_keeps_those_and_not_the_cards
 type withdrawal struct{ session, card string }
 
 // refusals is what each withdrawal would be refused with.
-func refusals(s *things.State, asks []withdrawal) []error {
+func refusals(s *things.Things, asks []withdrawal) []error {
 	var got []error
 	for _, w := range asks {
 		got = append(got, s.Check(withdrawn(s.Seq()+1, w.session, `["`+w.card+`"]`)))

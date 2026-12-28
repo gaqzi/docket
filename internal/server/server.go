@@ -188,7 +188,7 @@ type server struct {
 	door *log.Door
 	// board is what the door's Keeper holds too. A new log file puts a fresh one
 	// in its place, so nothing else keeps a pointer to it.
-	board *things.State
+	board *things.Things
 	// stateFiles is what a start reads beside the current log file; nil for a log
 	// kept in one file.
 	stateFiles StateFiles

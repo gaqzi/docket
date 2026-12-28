@@ -130,7 +130,7 @@ func TestState_ChangedSince_carries_the_waiting_flag_of_each_session_changed_aft
 
 // requireWaiting compares the flag of the only stack, as it is encoded for the
 // page, with the JSON wanted.
-func requireWaiting(t *testing.T, want string, s *things.State) {
+func requireWaiting(t *testing.T, want string, s *things.Things) {
 	t.Helper()
 	got := s.Shown().Sessions
 	require.Len(t, got, 1, "expected the stack of one session")

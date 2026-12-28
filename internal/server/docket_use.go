@@ -37,19 +37,18 @@ type runningLine struct {
 	TakesMessages bool `json:"takesMessages,omitempty"`
 }
 
-// markTakingMessages marks each line whose session the state takes a message
-// for.
-func markTakingMessages(lines []runningLine, state *things.State) {
+// markTakingMessages marks each line whose session held takes a message for.
+func markTakingMessages(lines []runningLine, held *things.Things) {
 	for i := range lines {
-		lines[i].TakesMessages = state.Session.Reachable(lines[i].Session) == nil
+		lines[i].TakesMessages = held.Session.Reachable(lines[i].Session) == nil
 	}
 }
 
 // markChosenNames gives each line whose session the owner renamed that name, as
 // the scan the lines come from may be from before the session ran the rename.
-func markChosenNames(lines []runningLine, state *things.State) {
+func markChosenNames(lines []runningLine, held *things.Things) {
 	for i := range lines {
-		if name := state.Session.ChosenName(lines[i].Session); name != "" {
+		if name := held.Session.ChosenName(lines[i].Session); name != "" {
 			lines[i].Name = name
 		}
 	}

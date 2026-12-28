@@ -24,9 +24,9 @@ import (
 	"docket/internal/work"
 )
 
-// State is the board built from log lines, or from the state files and the lines
-// they do not cover. It is not safe for concurrent use.
-type State struct {
+// Things is every thing docket keeps, built from log lines, or from the state
+// files and the lines they do not cover. It is not safe for concurrent use.
+type Things struct {
 	marks
 
 	// Session is each session from its start until nothing of it is left, but
@@ -55,52 +55,52 @@ type State struct {
 	told *projection.Set
 }
 
-// New returns an empty state.
-func New() *State {
-	s := &State{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
-	s.Session = session.New(func() []string { return s.Landing.Tokens() }, thread.Names)
-	s.Thread = thread.New(s.Session.Knows)
-	s.Prompts = session.NewPrompts(thread.TextOf)
-	s.Scheduler = scheduler.New(s.Session.LinkedFrom, s.idleWithNothingDue)
-	s.Landing = landing.New(s.Session, s.Thread.OutstandingNames, s.Thread.HasOutstanding, func(id string) bool {
-		_, waits := s.Prompts.Next(id)
+// New returns Things that have applied no line.
+func New() *Things {
+	t := &Things{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	t.Session = session.New(func() []string { return t.Landing.Tokens() }, thread.Names)
+	t.Thread = thread.New(t.Session.Knows)
+	t.Prompts = session.NewPrompts(thread.TextOf)
+	t.Scheduler = scheduler.New(t.Session.LinkedFrom, t.idleWithNothingDue)
+	t.Landing = landing.New(t.Session, t.Thread.OutstandingNames, t.Thread.HasOutstanding, func(id string) bool {
+		_, waits := t.Prompts.Next(id)
 		return waits
 	})
-	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
-	return s
+	t.told = projection.New(t.checkAndFillIn, t.subscribe()...)
+	return t
 }
 
 // idleWithNothingDue returns since when the session has been flagged as idle
 // with nothing on its way to it, zero when it is not.
-func (s *State) idleWithNothingDue(id string) time.Time {
-	_, waits := s.Prompts.Next(id)
-	return s.Session.IdleWithNothingDue(id, waits, s.Thread.HasOutstanding, s.Landing.HidesIdle)
+func (t *Things) idleWithNothingDue(id string) time.Time {
+	_, waits := t.Prompts.Next(id)
+	return t.Session.IdleWithNothingDue(id, waits, t.Thread.HasOutstanding, t.Landing.HidesIdle)
 }
 
 // Marked returns the line logged for the change id, its data cut down to what
 // the reply takes, and whether one was: in this log file or the one before it,
 // or, for a report, while it is not reviewed.
-func (s *State) Marked(id string) (log.Line, bool) {
-	if l, ok := s.Change.First(id); ok {
+func (t *Things) Marked(id string) (log.Line, bool) {
+	if l, ok := t.Change.First(id); ok {
 		return l, true
 	}
-	return s.Report.FiledWith(id)
+	return t.Report.FiledWith(id)
 }
 
 // Seq returns the seq of the last line applied, 0 before any.
-func (s *State) Seq() int {
-	return s.told.Seq()
+func (t *Things) Seq() int {
+	return t.told.Seq()
 }
 
-// noLineID is the LineID where the state has applied no line.
+// noLineID is the LineID where the Things have applied no line.
 const noLineID = "00000000"
 
 // LineID returns 8 hex digits identifying the line applied at seq, the same
 // after a replay of the same log unless SetLastLineID replaced it, or
 // "00000000" when none was. It tells a seq of this log from the same seq of
 // another.
-func (s *State) LineID(seq int) string {
-	if id, ok := s.lineIDs[seq]; ok {
+func (t *Things) LineID(seq int) string {
+	if id, ok := t.lineIDs[seq]; ok {
 		return id
 	}
 	return noLineID
@@ -108,8 +108,8 @@ func (s *State) LineID(seq int) string {
 
 // SetLastLineID replaces the LineID of the last line applied with id, 8 hex
 // digits, so that what was tagged with the former no longer matches.
-func (s *State) SetLastLineID(id string) {
-	s.lineIDs[s.Seq()] = id
+func (t *Things) SetLastLineID(id string) {
+	t.lineIDs[t.Seq()] = id
 }
 
 // lineID derives a line's LineID from the time it was written.
@@ -121,13 +121,13 @@ func lineID(l log.Line) string {
 // Removable reports whether a session.removed line of the session has something
 // to remove: the board holds the session, the state it last said it is in, or a
 // message not claimed.
-func (s *State) Removable(id string) bool {
-	return s.Session.Removable(id, s.Prompts.HasMessage(id))
+func (t *Things) Removable(id string) bool {
+	return t.Session.Removable(id, t.Prompts.HasMessage(id))
 }
 
 // Remember keeps the line for its change id only, so that Marked finds it, and
 // changes nothing else. It refuses, with a *log.RefusalError, a line it cannot
 // read the change id of or that has none.
-func (s *State) Remember(l log.Line) error {
-	return s.Change.Remember(l)
+func (t *Things) Remember(l log.Line) error {
+	return t.Change.Remember(l)
 }

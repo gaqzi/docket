@@ -25,22 +25,22 @@ type Outside struct {
 // Leaving returns the lines that take out of the state files what is over with,
 // and that keep the folders of o.Projects. A run long over leaves once no session
 // of it stays on the board.
-func (s *State) Leaving(o Outside) []log.Entry {
+func (t *Things) Leaving(o Outside) []log.Entry {
 	waits := func(id string) bool {
-		_, waits := s.Prompts.Next(id)
+		_, waits := t.Prompts.Next(id)
 		return waits
 	}
-	keeps := func(id string, removed bool) bool { return s.Landing.Keeps(id, o.Landing(id), removed) }
-	lines := s.Session.Leaving(o.Runs, s.Scheduler.UnderWay, waits, keeps)
+	keeps := func(id string, removed bool) bool { return t.Landing.Keeps(id, o.Landing(id), removed) }
+	lines := t.Session.Leaving(o.Runs, t.Scheduler.UnderWay, waits, keeps)
 	left := map[string]bool{}
 	for _, l := range lines {
 		left[l.Session] = true
 	}
 	onPage := func(id string) bool {
-		sess := s.Session.Find(id)
+		sess := t.Session.Find(id)
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
-	lines = append(lines, s.Scheduler.LongOver(o.Now, onPage)...)
-	lines = append(lines, s.Work.Over(o.Found)...)
-	return append(lines, s.Session.NewFolders(o.Projects)...)
+	lines = append(lines, t.Scheduler.LongOver(o.Now, onPage)...)
+	lines = append(lines, t.Work.Over(o.Found)...)
+	return append(lines, t.Session.NewFolders(o.Projects)...)
 }

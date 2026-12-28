@@ -83,7 +83,7 @@ func (s *server) roundHeld() scheduler.Held {
 			_, err := s.recordStep(session, kind, data)
 			return err
 		},
-		// Not the methods of s.board.Session, as a new log file can put a new State
+		// Not the methods of s.board.Session, as a new log file can put new Things
 		// in place during a look.
 		StartedTab:      func(token string) (logline.Started, bool) { return s.board.Session.StartedTab(token) },
 		LinkedFrom:      func(token string) string { return s.board.Session.LinkedFrom(token) },

@@ -20,7 +20,7 @@ func line(seq int, session, action, data string) log.Line {
 	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
 }
 
-func apply(t *testing.T, lines ...log.Line) *things.State {
+func apply(t *testing.T, lines ...log.Line) *things.Things {
 	t.Helper()
 	s := things.New()
 	for _, l := range lines {
@@ -84,7 +84,7 @@ func sessionJSON(seq int, cards ...string) string {
 }
 
 // requireView compares the view, as it is encoded for the page, with the JSON wanted.
-func requireView(t *testing.T, want string, s *things.State, msg string) {
+func requireView(t *testing.T, want string, s *things.Things, msg string) {
 	t.Helper()
 	var w, g any
 	require.NoError(t, json.Unmarshal([]byte(want), &w), "expected the wanted view to be JSON")
@@ -811,7 +811,7 @@ func postedLine(t *testing.T, seq int, tag string) log.Line {
 
 // wantTrees asserts that the two cards of the line tagged tag show the trees
 // of that tag's texts.
-func wantTrees(t *testing.T, s *things.State, tag string) {
+func wantTrees(t *testing.T, s *things.Things, tag string) {
 	t.Helper()
 	cards := s.ChangedSince(0).Sessions[0].Threads
 	require.Len(t, cards, 2, "expected the two asks of line %s as cards", tag)

@@ -65,8 +65,8 @@ type Snapshot struct {
 // each with its threads that are neither sent nor withdrawn, then, in the order of
 // their first state line, each session the board does not hold that is flagged
 // as idle or has a message not claimed. Its Threads and Sessions are never nil.
-func (s *State) Shown() Snapshot {
-	return s.joined(s.Session.Shown(s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle), s.Thread.Open)
+func (t *Things) Shown() Snapshot {
+	return t.joined(t.Session.Shown(t.Prompts, t.Thread.HasOutstanding, t.Landing.HidesIdle), t.Thread.Open)
 }
 
 // ChangedSince returns the threads changed by a line after seq, or quoting a thread
@@ -80,26 +80,26 @@ func (s *State) Shown() Snapshot {
 // IdleSince when its flag went after seq, and with what messages it has when
 // one was added, claimed or dropped after seq. Its Threads and Sessions are never
 // nil.
-func (s *State) ChangedSince(seq int) Snapshot {
-	threads := func(id string) []thread.View { return s.Thread.ChangedSince(id, seq) }
-	parts := s.Session.ChangedSince(seq, s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle, func(sess *session.Session) bool {
-		return len(threads(sess.ID)) > 0 || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq)
+func (t *Things) ChangedSince(seq int) Snapshot {
+	threads := func(id string) []thread.View { return t.Thread.ChangedSince(id, seq) }
+	parts := t.Session.ChangedSince(seq, t.Prompts, t.Thread.HasOutstanding, t.Landing.HidesIdle, func(sess *session.Session) bool {
+		return len(threads(sess.ID)) > 0 || t.Landing.ChangedAfter(sess.ID, seq) || t.Scheduler.MarkedAfter(sess.ID, seq)
 	})
-	return s.joined(parts, threads)
+	return t.joined(parts, threads)
 }
 
 // joined is the board of the sessions' parts, each with what the others show of
 // it. threads returns the threads to show of a session.
-func (s *State) joined(parts []session.Part, threads func(session string) []thread.View) Snapshot {
-	snapshot := Snapshot{Seq: s.Seq(), Sessions: []SessionPart{}}
+func (t *Things) joined(parts []session.Part, threads func(session string) []thread.View) Snapshot {
+	snapshot := Snapshot{Seq: t.Seq(), Sessions: []SessionPart{}}
 	for _, p := range parts {
 		sp := SessionPart{Session: p.Session, Name: p.Name, Project: p.Project, Threads: []thread.View{},
 			Waiting: p.Waiting, IdleSince: p.IdleSince, LastPrompt: p.LastPrompt, LastMessageDoc: p.LastMessageDoc,
 			FirstPrompt: p.FirstPrompt, Ended: p.Ended, ReplacedBy: p.ReplacedBy, Messages: p.Messages, Removed: p.Removed}
 		if p.Held != nil {
 			sp.Threads = threads(p.Session)
-			sp.Landing, sp.LandNote, sp.Closable = s.Landing.Shown(p.Held)
-			sp.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Token)
+			sp.Landing, sp.LandNote, sp.Closable = t.Landing.Shown(p.Held)
+			sp.ScheduledFor = t.Scheduler.ScheduledFor(p.Held.Token)
 		}
 		snapshot.Sessions = append(snapshot.Sessions, sp)
 	}
@@ -108,6 +108,6 @@ func (s *State) joined(parts []session.Part, threads func(session string) []thre
 
 // Flagged returns the ids of the sessions that Shown flags as idle, in its
 // order.
-func (s *State) Flagged() []string {
-	return s.Session.Flagged(s.Thread.HasOutstanding, s.Landing.HidesIdle)
+func (t *Things) Flagged() []string {
+	return t.Session.Flagged(t.Thread.HasOutstanding, t.Landing.HidesIdle)
 }

@@ -229,7 +229,7 @@ type idleMarks struct {
 	landNote, replacedBy     string
 }
 
-func idleMarksOf(t *testing.T, s *things.State, session string) idleMarks {
+func idleMarksOf(t *testing.T, s *things.Things, session string) idleMarks {
 	t.Helper()
 	for _, v := range s.Shown().Sessions {
 		if v.Session == session {

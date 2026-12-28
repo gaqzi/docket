@@ -33,8 +33,8 @@ type Typist interface {
 }
 
 // Held is what docket holds, for as long as one look lasts. Nothing of a Held is
-// kept after its look: a new log file gives docket a new State, so a kept pointer
-// would ask the old one.
+// kept after its look: a new log file gives docket new Things, so a kept pointer
+// would ask the old ones.
 type Held struct {
 	Runs *Runs
 	// Unit says what the live scan says of the unit of a run.
@@ -43,7 +43,7 @@ type Held struct {
 	RecordBegun func(session, kind string, data any) error
 	// StartedTab returns what the log holds of the tab of token, and whether it
 	// holds it, and LinkedFrom the session that last reported in from it. Both
-	// ask as of the call, as a line written in the look can put a new State in
+	// ask as of the call, as a line written in the look can put new Things in
 	// place.
 	StartedTab func(token string) (logline.Started, bool)
 	LinkedFrom func(token string) string

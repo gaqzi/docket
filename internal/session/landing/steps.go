@@ -57,8 +57,8 @@ type Closer interface {
 }
 
 // Held is what docket holds, for as long as one look lasts. Nothing of a Held is
-// kept after its look: a new log file gives docket a new State, so a kept pointer
-// would ask the old one.
+// kept after its look: a new log file gives docket new Things, so a kept pointer
+// would ask the old ones.
 type Held struct {
 	Landings *Landings
 	Sessions *session.Sessions

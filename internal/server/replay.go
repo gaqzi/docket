@@ -46,7 +46,7 @@ func (s *server) replayLog() error {
 	return nil
 }
 
-// randomLineID returns 8 random hex digits, in the form of a things.State
+// randomLineID returns 8 random hex digits, in the form of a things.Things
 // LineID.
 func randomLineID() string {
 	var id [4]byte

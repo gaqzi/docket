@@ -23,7 +23,7 @@ import (
 )
 
 // boardText is the list of sessions on the board as sessions.json holds it.
-func boardText(t *testing.T, s *things.State) string {
+func boardText(t *testing.T, s *things.Things) string {
 	t.Helper()
 	var file struct {
 		State struct {
@@ -57,12 +57,12 @@ func TestState_sessions_json_tells_an_emptied_board_from_a_new_one(t *testing.T)
 
 // loadedWithBoard is the board a start gives on the state files of s with list
 // as the Board of sessions.json.
-func loadedWithBoard(t *testing.T, s *things.State, list string) *things.State {
+func loadedWithBoard(t *testing.T, s *things.Things, list string) *things.Things {
 	t.Helper()
 	files := texts(t, s)
 	files["sessions"] = bytes.Replace(files["sessions"], []byte(boardText(t, s)), []byte(list), 1)
 
-	var loaded *things.State
+	var loaded *things.Things
 	var damaged []string
 	var err error
 	require.NotPanics(t, func() { loaded, damaged, err = loadBoard(files, 0, s.Seq()) }, "expected the load not to panic")
@@ -155,7 +155,7 @@ func filled(t *testing.T, typ reflect.Type, n *int) reflect.Value {
 
 // filledSessions is the text of sessions.json as docket would write it for s with
 // every field of what it holds set.
-func filledSessions(t *testing.T, s *things.State) []byte {
+func filledSessions(t *testing.T, s *things.Things) []byte {
 	t.Helper()
 	files := s.Set().Files()
 	i := slices.IndexFunc(files, func(f projection.Contents) bool { return f.Name == "sessions" })
@@ -191,7 +191,7 @@ func zeroFields(of reflect.Value) []string {
 
 // zeroKept names each field that is zero of what s keeps of its sessions, their
 // landings and their threads.
-func zeroKept(s *things.State) []string {
+func zeroKept(s *things.Things) []string {
 	sessions := reflect.ValueOf(s).Elem().FieldByName("Session").Elem().FieldByName("Kept")
 	landings := reflect.ValueOf(s).Elem().FieldByName("Landing").Elem()
 	zero := append(zeroFields(sessions), zeroFields(landings)...)
@@ -358,7 +358,7 @@ func TestState_Apply_an_end_a_remove_and_a_close_of_a_session_never_heard_of_lea
 
 // writtenOf is whether sessions.json holds that the owner wrote to the one
 // session on the board since its land.
-func writtenOf(t *testing.T, s *things.State) bool {
+func writtenOf(t *testing.T, s *things.Things) bool {
 	t.Helper()
 	var sessions []struct {
 		Land struct {

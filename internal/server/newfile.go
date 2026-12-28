@@ -19,10 +19,10 @@ import (
 // newKeeper returns what tells the lines to the board that s holds, saves its
 // state files and starts a new log file when one is due, in zone. It is used
 // under s.mu.
-func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*things.State] {
-	return &projection.Keeper[*things.State]{
+func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*things.Things] {
+	return &projection.Keeper[*things.Things]{
 		Kept: s.board,
-		Files: &projection.Files[*things.State]{
+		Files: &projection.Files[*things.Things]{
 			Log: s.log, State: s.stateFiles, Saver: projection.NewSaver(s.stateFiles), Zone: zone, Fresh: things.New,
 		},
 		Now:     s.clock.Now,
@@ -39,7 +39,7 @@ func (s *server) newKeeper(zone *time.Location) *projection.Keeper[*things.State
 
 // useBoard makes kept the board, once a line is told to it or a new log file has
 // put it in the old one's place. The caller holds s.mu.
-func (s *server) useBoard(kept *things.State) {
+func (s *server) useBoard(kept *things.Things) {
 	s.board = kept
 	s.lastSeq.Store(int64(kept.Seq()))
 	s.beaded.set(kept.Report.InBeads())

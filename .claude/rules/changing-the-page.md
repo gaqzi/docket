@@ -11,6 +11,9 @@ paths: [web/**]
   `web/src/Page/Page.elm`, a line in `web/src/Page/PageView.elm`, and
   its message in `web/src/Main.elm`, twice: what it does and how a
   report lists it.
+- **Every component stands in the style guide,** in each of its states:
+  `web/src/Page/Guide.elm`. Add a new component, state or style there
+  first, then use it on the page.
 - **A component asks for something new of a component it may not use:**
   `web/src/Connection/Effect.elm` names it and
   `web/src/Page/CarryOut.elm` does it.

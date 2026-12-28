@@ -297,15 +297,8 @@ type server struct {
 	passes <-chan time.Time
 	// kick asks for a pass at once; it holds one, so that asking never waits.
 	kick chan struct{}
-	// idleFlags holds, by bead, since when each run flagged as idle after its
-	// nudge has stood so; guarded by mu.
-	idleFlags map[string]time.Time
-	// heldNudges holds, by token, the block a nudge was pasted into and not
-	// submitted in, which covers a scheduler.pasted line that could not be
-	// logged, and unloggedNudges each token typed into whose scheduler.nudged
-	// line could not be. Only the scheduler's loop touches them.
-	heldNudges     map[string]string
-	unloggedNudges map[string]bool
+	// round takes the steps of the scheduler's rounds.
+	round scheduler.Round
 	// goos is the operating system, which sets the mode of a scheduled session.
 	goos string
 	// maxRuns is how many runs the scheduler has unfinished at once.
@@ -432,11 +425,12 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		goos:         cmp.Or(set.goos, runtime.GOOS),
 		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(runtime.NumCPU())),
 	}
-	s.heldNudges, s.unloggedNudges = map[string]string{}, map[string]bool{}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.failures = request.Failures{Stderr: s.stderr, Stopping: errStopping}
 	s.steps = landing.Steps{Typist: s.rex, Look: s.look, LogDir: s.logDir, RefuseStep: s.refuseStep, RemoveHandOff: removeHandOff}
+	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,
+		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr}
 	s.unitsScanned.Store(set.sessionsDir == "")
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true
@@ -789,7 +783,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.Scheduler.On()
-	body.Scheduler.Runs = s.shownRuns()
+	body.Scheduler.Runs = s.round.ShownRuns(s.roundHeld())
 	body.Feed = s.board.Feed.Unread()
 	body.Reports = s.board.Report.Listed()
 	s.refreshProjects(ctx)

@@ -1,7 +1,9 @@
 // Package scheduler keeps the slots filled with ready beads: on or off, the
 // runs, which bead is next, when a run is over or stuck, when it is nudged or
-// flagged, and what is typed or said to its session. Opening the tab of a run is
-// not of it, and neither is telling whether a session is idle.
+// flagged, what is typed or said to its session, and the steps of the flags and
+// the nudges, with Rex handed in. Opening the tab of a run is not of it, and
+// neither is telling whether a session is idle, or whether something else holds
+// back a nudge.
 package scheduler
 
 import (

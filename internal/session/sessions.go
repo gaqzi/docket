@@ -2,7 +2,7 @@
 // is left: its name, its tab and what it last said; idle, waiting, ended, gone,
 // removed; the prompts waiting for it; whether it takes a message; and whether
 // its tab is off limits to docket. The rest of whether docket may type into its
-// tab is of it too for a nudge, which is still in server; for a landing's text
+// tab is of it too for a nudge, which is still asked in server; for a landing's text
 // it is in session/landing. The text of its start is still in server. Its
 // landing is not of it, nor is what it asks the owner.
 package session

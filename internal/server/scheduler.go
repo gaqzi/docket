@@ -86,14 +86,14 @@ func (s *server) schedule(ctx context.Context) {
 func (s *server) pass(ctx context.Context, now time.Time) {
 	s.observeUnits(ctx)
 	// Before rex is asked anything, so that its failures do not stop the flags.
-	s.raiseIdleFlags(now)
+	s.round.RaiseIdleFlags(now)
 	if err := s.endRuns(ctx); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, errStopping) {
 			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", errout.OneLine(rex.Text(err)))
 		}
 		return
 	}
-	s.nudgeStuckRuns(ctx, now)
+	s.round.NudgeStuckRuns(ctx, now)
 	if !s.schedulerOn() {
 		return
 	}
@@ -107,6 +107,26 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 		return
 	}
 	s.startRuns(ctx, beads)
+}
+
+// roundHeld is what docket holds for the scheduler's round. The caller holds
+// s.mu.
+func (s *server) roundHeld() scheduler.Held {
+	return scheduler.Held{
+		Runs: s.board.Scheduler,
+		Unit: s.liveUnit,
+		RecordBegun: func(session, kind string, data any) error {
+			_, err := s.recordStep(session, kind, data)
+			return err
+		},
+	}
+}
+
+// roundLook is the scheduler.Look of the server. It takes mu.
+func (s *server) roundLook(f func(scheduler.Held)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(s.roundHeld())
 }
 
 // startRuns starts runs of the candidates among beads, in their order, until no

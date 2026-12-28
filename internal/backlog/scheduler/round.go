@@ -1,0 +1,214 @@
+// The steps of a round of the scheduler: the flags raised and the nudges typed,
+// with Rex handed in.
+
+package scheduler
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"time"
+
+	"docket/internal/errout"
+	"docket/internal/logline"
+)
+
+// ErrHeld is why docket goes no further with a nudge: it is held back, or is no
+// longer to be made.
+var ErrHeld = errors.New("the nudge is held back")
+
+// Typist is what a nudge has Rex do; rex.Program is one.
+type Typist interface {
+	// FocusedBlock returns the focused block of the window.
+	FocusedBlock(ctx context.Context, window string) (string, error)
+	// TypeUnlessHeld types line into the block, unless mayType fails: before the
+	// line is pasted nothing is typed, and after it Enter is not pressed. pasted
+	// says that the line was pasted before that.
+	TypeUnlessHeld(ctx context.Context, block, line string, mayType func() error) (pasted bool, err error)
+	// PressEnter presses Enter in the block.
+	PressEnter(ctx context.Context, block string) error
+}
+
+// Held is what docket holds, for as long as one look lasts. Nothing of a Held is
+// kept after its look: a new log file gives docket a new State, so a kept pointer
+// would ask the old one.
+type Held struct {
+	Runs *Runs
+	// Unit says what the live scan says of the unit of a run.
+	Unit func(project, epic string) LiveUnit
+	// RecordBegun writes a line of a step that has begun, also while docket stops.
+	RecordBegun func(session, kind string, data any) error
+}
+
+// Look runs f with the state locked, and gives it back.
+type Look func(f func(Held))
+
+// Round takes the steps of the scheduler's rounds. It is made once, with each
+// exported field set, and is not copied after a step, as it remembers what its
+// steps did. No step calls Rex in a look.
+type Round struct {
+	Typist Typist
+	Look   Look
+	// Limited returns a context that ends the runs of Rex of one step.
+	Limited func(ctx context.Context, step string) (context.Context, context.CancelFunc)
+	// RefuseStep fails once docket is stopping, as no step with Rex begins then.
+	RefuseStep func() error
+	// Hold is nil when nothing holds back a nudge into the tab of token, the
+	// session's, and ErrHeld when something does. It is not called in a look.
+	Hold func(session, token string) error
+	// RexText words an error of Rex.
+	RexText func(error) string
+	Stderr  io.Writer
+
+	// idleFlags holds, by bead, since when each run flagged as idle after its
+	// nudge has stood so. It is written and read with the state locked.
+	idleFlags map[string]time.Time
+	// heldNudges holds, by token, the block a nudge was pasted into and not
+	// submitted in, which covers a scheduler.pasted line that could not be
+	// logged, and unloggedNudges each token typed into whose scheduler.nudged
+	// line could not be. Only the scheduler's loop touches them.
+	heldNudges     map[string]string
+	unloggedNudges map[string]bool
+}
+
+// RaiseIdleFlags flags, as of now, each run that stayed idle after its nudge,
+// and drops the other flags. It takes a look.
+func (rd *Round) RaiseIdleFlags(now time.Time) {
+	rd.Look(func(held Held) {
+		rd.idleFlags = Flags(held.Runs.Stuck(held.Unit), now)
+	})
+}
+
+// ShownRuns is the runs as the board shows them, each with its raised flag while
+// what raised it still holds. The caller is in a look, which gave it held.
+func (rd *Round) ShownRuns(held Held) []Run {
+	runs := held.Runs.List()
+	if len(rd.idleFlags) == 0 {
+		return runs
+	}
+	return Shown(runs, rd.idleFlags, held.Runs.Stuck(held.Unit))
+}
+
+// NudgeStuckRuns nudges each run due for it at now.
+func (rd *Round) NudgeStuckRuns(ctx context.Context, now time.Time) {
+	for _, r := range rd.dueNudges(now) {
+		// A nudge that could not be logged was typed all the same.
+		if !rd.unloggedNudges[r.Token] {
+			rd.nudge(ctx, now, r)
+		}
+	}
+}
+
+// dueNudges returns the stuck runs due for their nudge at now. It takes a look.
+func (rd *Round) dueNudges(now time.Time) []StuckRun {
+	var due []StuckRun
+	rd.Look(func(held Held) {
+		due = slices.DeleteFunc(held.Runs.Stuck(held.Unit), func(r StuckRun) bool { return !r.NudgeDue(now) })
+	})
+	return due
+}
+
+// nudge types the nudge of the run and logs what came of it. A failure to type
+// is written to stderr, and the next pass tries again.
+func (rd *Round) nudge(ctx context.Context, now time.Time, r StuckRun) {
+	ctx, cancel := rd.Limited(ctx, "a nudge")
+	defer cancel()
+	if err := rd.RefuseStep(); err != nil {
+		return
+	}
+	var err error
+	if block := cmp.Or(r.Block, rd.heldNudges[r.Token]); block != "" {
+		err = rd.enterNudge(ctx, now, r, block)
+	} else {
+		err = rd.typeNudge(ctx, now, r)
+	}
+	switch {
+	case err == nil:
+		rd.recordNudge(r)
+	case !errors.Is(err, ErrHeld):
+		errout.Printf(rd.Stderr, "scheduler cannot type into %s: %s\n", errout.OneLine(r.Token), errout.OneLine(rd.RexText(err)))
+	}
+}
+
+// enterNudge presses Enter in the block the nudge of the run was pasted into,
+// unless the nudge is no longer to be made.
+func (rd *Round) enterNudge(ctx context.Context, now time.Time, r StuckRun, block string) error {
+	if err := rd.nudgeStillDue(now, r); err != nil {
+		return err
+	}
+	return rd.Typist.PressEnter(ctx, block)
+}
+
+// typeNudge types the nudge into the tab of the run, unless it is no longer to
+// be made before it is pasted, or is held back before Enter. A text it pasted and
+// did not submit, held back or with Enter refused by rex, is logged.
+func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StuckRun) error {
+	block, err := rd.Typist.FocusedBlock(ctx, r.Window)
+	if err != nil {
+		return err
+	}
+	if err := rd.nudgeStillDue(now, r); err != nil {
+		return err
+	}
+	// Once pasted, the text itself can be why the run is no longer idle.
+	pasted, err := rd.Typist.TypeUnlessHeld(ctx, block, NudgeText, func() error { return rd.Hold(r.Session, r.Token) })
+	if pasted && err != nil {
+		rd.recordPastedNudge(r, block)
+	}
+	return err
+}
+
+// nudgeStillDue is Hold, and ErrHeld too when the run is no longer due for its
+// nudge at now. It takes a look after Hold.
+func (rd *Round) nudgeStillDue(now time.Time, r StuckRun) error {
+	if err := rd.Hold(r.Session, r.Token); err != nil {
+		return err
+	}
+	due := func(idle StuckRun) bool { return idle.Token == r.Token && idle.NudgeDue(now) }
+	var still bool
+	rd.Look(func(held Held) { still = slices.ContainsFunc(held.Runs.Stuck(held.Unit), due) })
+	if !still {
+		return ErrHeld
+	}
+	return nil
+}
+
+// recordPastedNudge logs that the nudge of the run sits in the block,
+// pasted and not submitted, and remembers the block in case the line cannot be
+// written.
+func (rd *Round) recordPastedNudge(r StuckRun, block string) {
+	if rd.heldNudges == nil {
+		rd.heldNudges = map[string]string{}
+	}
+	rd.heldNudges[r.Token] = block
+	err := rd.recordBegun(logline.ActionSchedulerPasted,
+		logline.SchedulerPasted{Epic: r.Epic, Block: block, Text: NudgeText})
+	if err != nil {
+		errout.Printf(rd.Stderr, "scheduler cannot log the text pasted into block %s for %s: %v\n",
+			errout.OneLine(block), errout.OneLine(r.Epic), err)
+	}
+}
+
+// recordNudge logs that the run was nudged. A run whose line cannot be written
+// is not typed into again.
+func (rd *Round) recordNudge(r StuckRun) {
+	delete(rd.heldNudges, r.Token)
+	err := rd.recordBegun(logline.ActionSchedulerNudged,
+		logline.SchedulerNudged{Epic: r.Epic, Token: r.Token})
+	if err != nil {
+		if rd.unloggedNudges == nil {
+			rd.unloggedNudges = map[string]bool{}
+		}
+		rd.unloggedNudges[r.Token] = true
+		errout.Printf(rd.Stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", errout.OneLine(r.Epic), err)
+	}
+}
+
+// recordBegun records a line of the scheduler, of a step that has begun. It takes
+// a look.
+func (rd *Round) recordBegun(kind string, data any) (err error) {
+	rd.Look(func(held Held) { err = held.RecordBegun(Session, kind, data) })
+	return err
+}

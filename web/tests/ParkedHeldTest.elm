@@ -34,7 +34,7 @@ suite =
         , answeredWhileParked
         , listening
         , events
-        , snapshots
+        , savedPages
         , keysEndAPress
         ]
 
@@ -273,9 +273,9 @@ events =
         ]
 
 
-snapshots : Test
-snapshots =
-    describe "a snapshot"
+savedPages : Test
+savedPages =
+    describe "a saved page"
         [ test "brings back how the press found the cards, a typed answer included" <|
             \_ ->
                 let

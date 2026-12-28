@@ -65,14 +65,14 @@ filing =
                     |> putField (Decode.field "files" (Decode.list Decode.value))
                     |> Result.map (List.map (Encode.encode 0))
                     |> Expect.equal (Ok [ """{"name":"shot.png","bytes":"BYTES-OF-shot.png"}""" ])
-        , test "stores the page snapshot with the scroll it was filed at" <|
+        , test "stores the saved page with the scroll it was filed at" <|
             \_ ->
                 apply (boxWith "slow on bus" []) TestPage.fresh
                     |> putField (Decode.field "page" Decode.string)
                     |> Result.andThen (Decode.decodeString Page.reportDecoder >> Result.mapError Decode.errorToString)
                     |> Result.map .scroll
                     |> Expect.equal (Ok scroll)
-        , test "a later report's snapshot holds neither the snapshot nor the files of an earlier one" <|
+        , test "a later report's saved page holds neither the saved page nor the files of an earlier one" <|
             \_ ->
                 apply
                     (fileWith "first words" [ "one.png" ]

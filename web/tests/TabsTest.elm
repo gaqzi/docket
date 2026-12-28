@@ -374,7 +374,7 @@ backlogName =
                 , { name = "a failed later read keeps the count", view = "board", msgs = [ threeReady, failedRead ], want = "Backlog (3 ready)" }
                 ]
             )
-        , describe "is restored from a page snapshot"
+        , describe "is restored from a saved page"
             (List.map
                 (\row ->
                     test row.name <|
@@ -384,7 +384,7 @@ backlogName =
                                 |> Page.encodeModel
                                 |> Decode.decodeValue Page.modelDecoder
                                 |> Result.map (viewing >> backlogTabReads row.want)
-                                |> Result.withDefault (Expect.fail "the snapshot did not decode")
+                                |> Result.withDefault (Expect.fail "the saved page did not decode")
                 )
                 [ { name = "with its count", msgs = [ threeReady ], want = "Backlog (3 ready)" }
                 , { name = "with 0 ready after an answer with no project", msgs = [ noProjects ], want = "Backlog (0 ready)" }

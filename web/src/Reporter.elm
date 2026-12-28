@@ -95,7 +95,7 @@ reference. The state is the one filed with it.
 -}
 type alias Context =
     { page : String
-    , snapshot : { x : Float, y : Float } -> State -> { page : String, refPage : String }
+    , savedPage : { x : Float, y : Float } -> State -> { page : String, refPage : String }
     }
 
 
@@ -213,16 +213,16 @@ storing operations =
 fileReport : Context -> { x : Float, y : Float } -> Reporter -> State -> ( State, List (Effect Msg) )
 fileReport context scroll reporter state =
     let
-        snapshot : { page : String, refPage : String }
-        snapshot =
-            context.snapshot scroll state
+        savedPage : { page : String, refPage : String }
+        savedPage =
+            context.savedPage scroll state
 
         ( reports, store ) =
             Outbox.file context.page
                 { text = reporter.text
                 , files = reporter.files
-                , page = snapshot.page
-                , refPage = snapshot.refPage
+                , page = savedPage.page
+                , refPage = savedPage.refPage
                 }
                 state.reports
     in

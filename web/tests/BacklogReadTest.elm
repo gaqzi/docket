@@ -23,7 +23,7 @@ suite =
         [ reading
         , failures
         , recording
-        , snapshots
+        , savedPages
         ]
 
 
@@ -228,8 +228,8 @@ recording =
         )
 
 
-snapshots : Test
-snapshots =
+savedPages : Test
+savedPages =
     describe "the backlog page in a report"
         [ test "an encoded backlog decodes to the same backlog, every field of its projects, beads and report beads kept" <|
             \_ ->
@@ -253,7 +253,7 @@ snapshots =
                 Backlog.encode backlog
                     |> Decode.decodeValue Backlog.decoder
                     |> Expect.equal (Ok backlog)
-        , test "a restored snapshot shows the backlog it held, and sets off no request" <|
+        , test "a restored saved page shows the backlog it held, and sets off no request" <|
             \_ ->
                 let
                     arrival : Page.Msg
@@ -270,7 +270,7 @@ snapshots =
                                 , Query.hasNot [ dataPiece "lanes" ]
                                 ]
                         ]
-        , test "a snapshot saved without the backlog fields is the board page" <|
+        , test "a saved page without the backlog fields is the board page" <|
             \_ ->
                 opened "board" Nothing
                     |> update (TestPage.boardLoaded busyBoard)
@@ -284,7 +284,7 @@ snapshots =
                                 , Query.hasNot [ dataPiece "backlog-project" ]
                                 ]
                         )
-                    |> Result.withDefault (Expect.fail "the snapshot did not decode")
+                    |> Result.withDefault (Expect.fail "the saved page did not decode")
         ]
 
 

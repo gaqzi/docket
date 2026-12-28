@@ -396,7 +396,7 @@ suite =
                     |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "folded" ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
-        , test "the snapshot lists the folded projects only when something is folded" <|
+        , test "the saved page lists the folded projects only when something is folded" <|
             \_ ->
                 let
                     foldedKey : Page.Model -> Result Decode.Error (Maybe (List String))

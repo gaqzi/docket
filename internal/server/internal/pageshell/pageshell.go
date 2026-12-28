@@ -151,7 +151,7 @@ function testConnection(run) {
     })
     .catch((err) => console.warn("no answer on the other route", err));
 }
-// The reports not yet filed, files and page snapshot included, kept for a
+// The reports not yet filed, files and saved page included, kept for a
 // reload. A report that blocked or full storage would not take is held for this
 // load only.
 const reportStoreName = "docket-reports";

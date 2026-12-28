@@ -605,7 +605,7 @@ reporterStep : Reporter.Msg -> Model -> ( Model, List (Effect Msg) )
 reporterStep reporterMsg model =
     let
         ( reporter, effects ) =
-            Reporter.update { page = model.page, snapshot = reportedPage model } reporterMsg model.reporter
+            Reporter.update { page = model.page, savedPage = reportedPage model } reporterMsg model.reporter
     in
     ( { model | reporter = reporter }, List.map (Effect.map ReporterMsg) effects )
 

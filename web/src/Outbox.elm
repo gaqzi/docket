@@ -2,7 +2,7 @@ module Outbox exposing (Attachment, Queue, ReadResult(..), Record(..), Reply(..)
 
 {-| The reports filed and not yet confirmed: sent one at a time, oldest first,
 each until docket files it or refuses it. The queue holds each report's id, text
-and file names; its files and page snapshot live in the page's storage, so every
+and file names; its files and saved page live in the page's storage, so every
 change returns the storage operations the page must make, in order. A queue
 restored from a report is paused and returns none. Every function here is pure.
 -}
@@ -30,7 +30,7 @@ type alias Stored =
 
 
 {-| What a read of one report finds in storage; Unread when storage could not
-be read. page is the whole page snapshot; refPage, when held, is the same page
+be read. page is the whole saved page; refPage, when held, is the same page
 with its cards named by reference.
 -}
 type Record
@@ -67,7 +67,7 @@ type alias Entry =
     }
 
 
-{-| Which page snapshot a report's attempts send: AsStored the reference one if
+{-| Which saved page a report's attempts send: AsStored the reference one if
 the record holds it, ByReference when the last attempt did so, and Whole once
 docket could not rebuild that one.
 -}
@@ -105,8 +105,8 @@ entries (Queue queue) =
         queue.entries
 
 
-{-| Adds a report of this page at the end, to be stored with its files and page
-snapshot.
+{-| Adds a report of this page at the end, to be stored with its files and saved
+page.
 -}
 file : String -> { text : String, files : List Attachment, page : String, refPage : String } -> Queue -> ( Queue, List Encode.Value )
 file pageId report (Queue queue) =

@@ -196,7 +196,7 @@ folding =
                     , \_ -> viewing foldedOnWork |> inSection 0 |> Query.find [ dataPart "header" ] |> Query.has [ ariaExpanded "true" ]
                     ]
                     ()
-        , test "the snapshot lists the folded projects' folders only while something is folded" <|
+        , test "the saved page lists the folded projects' folders only while something is folded" <|
             \_ ->
                 foldable
                     |> Expect.all
@@ -204,7 +204,7 @@ folding =
                         , update toggleAlpha >> foldedKey "foldedBacklogProjects" >> Expect.equal (Ok (Just [ "/w/alpha" ]))
                         , update toggleAlpha >> update toggleAlpha >> foldedKey "foldedBacklogProjects" >> Expect.equal (Ok Nothing)
                         ]
-        , test "a restored report shows the folds its snapshot held" <|
+        , test "a restored report shows the folds its saved page held" <|
             \_ ->
                 restoring
                     |> update (reportArrives (update toggleAlpha foldable))
@@ -212,7 +212,7 @@ folding =
                     |> inSection 0
                     |> Query.find [ dataPart "header" ]
                     |> Query.has [ ariaExpanded "false" ]
-        , test "a snapshot saved without the folds opens with every project unfolded" <|
+        , test "a saved page without the folds opens with every project unfolded" <|
             \_ ->
                 foldable
                     |> update toggleAlpha
@@ -220,7 +220,7 @@ folding =
                     |> without [ "foldedBacklogProjects" ]
                     |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> Query.findAll [ dataPart "bead" ] >> Query.count (Expect.equal 3))
-                    |> Result.withDefault (Expect.fail "the snapshot did not decode")
+                    |> Result.withDefault (Expect.fail "the saved page did not decode")
         ]
 
 

@@ -170,7 +170,7 @@ suite =
                 , { name = "turning them off", msg = turnedOff, on = False }
                 ]
             )
-        , describe "the page's snapshot keeps what the button shows, and neither of the device's keys"
+        , describe "the saved page keeps what the button shows, and neither of the device's keys"
             (List.map
                 (\row ->
                     test row.name <|

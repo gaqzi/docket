@@ -43,7 +43,7 @@ suite =
         , answeredElsewhere
         , typedChip
         , listening
-        , snapshots
+        , savedPages
         ]
 
 
@@ -372,9 +372,9 @@ listening =
         )
 
 
-snapshots : Test
-snapshots =
-    describe "a snapshot"
+savedPages : Test
+savedPages =
+    describe "a saved page"
         [ test "brings back an answer on its way" <|
             \_ ->
                 modelAfter [ Page.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ]

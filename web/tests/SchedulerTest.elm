@@ -231,7 +231,7 @@ suite =
                 , { name = "switching it off", on = False }
                 ]
             )
-        , describe "the page's snapshot keeps what the switch shows"
+        , describe "the saved page keeps what the switch shows"
             (List.map
                 (\row ->
                     test row.name <|

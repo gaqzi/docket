@@ -88,7 +88,7 @@ suite =
                                 |> List.map .kind
                         )
                     |> Expect.equal (Ok [ "security" ])
-        , test "a page's snapshot marks that it restores from its model, beside the model, messages and scroll" <|
+        , test "a saved page marks that it restores from its model, beside the model, messages and scroll" <|
             \_ ->
                 TestPage.filedPage { x = 3, y = 120 } everyField
                     |> Expect.all

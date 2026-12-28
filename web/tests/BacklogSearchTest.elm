@@ -336,15 +336,15 @@ searchState =
                     |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui"))
                     |> Page.messages
                     |> Expect.equal [ "BacklogLoaded", "BacklogLabelsTyped" ]
-        , test "the snapshot holds the field's text only while there is some" <|
+        , test "the saved page holds the field's text only while there is some" <|
             \_ ->
                 searchable
                     |> Expect.all
-                        [ snapshotLabels >> Expect.equal (Ok Nothing)
-                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped " Triage ")) >> snapshotLabels >> Expect.equal (Ok (Just " Triage "))
-                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) >> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "")) >> snapshotLabels >> Expect.equal (Ok Nothing)
+                        [ savedPageLabels >> Expect.equal (Ok Nothing)
+                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped " Triage ")) >> savedPageLabels >> Expect.equal (Ok (Just " Triage "))
+                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) >> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "")) >> savedPageLabels >> Expect.equal (Ok Nothing)
                         ]
-        , test "a restored report shows the search its snapshot held" <|
+        , test "a restored report shows the search its saved page held" <|
             \_ ->
                 restoring
                     |> update (reportArrives (update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) searchable))
@@ -353,7 +353,7 @@ searchState =
                         [ Query.find [ tag "input", findField ] >> Query.has [ attribute (Html.Attributes.value "triage") ]
                         , idsRead [ "al-1", "al-2" ]
                         ]
-        , test "a snapshot saved without them opens with the field empty" <|
+        , test "a saved page without them opens with the field empty" <|
             \_ ->
                 searchable
                     |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
@@ -367,7 +367,7 @@ searchState =
                                 , idsRead [ "al-4", "al-1", "al-2", "al-3", "al-5", "be-1" ]
                                 ]
                         )
-                    |> Result.withDefault (Expect.fail "the snapshot did not decode")
+                    |> Result.withDefault (Expect.fail "the saved page did not decode")
         ]
 
 
@@ -506,6 +506,6 @@ projectsRead projects page =
         ()
 
 
-snapshotLabels : Page.Model -> Result Decode.Error (Maybe String)
-snapshotLabels =
+savedPageLabels : Page.Model -> Result Decode.Error (Maybe String)
+savedPageLabels =
     Page.encodeModel >> Decode.decodeValue (Decode.maybe (Decode.field "backlogLabels" Decode.string))

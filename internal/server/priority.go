@@ -14,7 +14,6 @@ import (
 	"syscall"
 
 	"docket/internal/bd"
-	"docket/internal/board"
 	"docket/internal/logline"
 )
 
@@ -102,7 +101,7 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.applyChange(w, page, logline.ActionPrioritized, board.Prioritized{Mark: mark, ID: id, Project: project, Priority: priority})
+	s.applyChange(w, page, logline.ActionPrioritized, logline.Prioritized{Mark: mark, ID: id, Project: project, Priority: priority})
 }
 
 // runPriorityUpdate runs a priority change's bd update as work of s.background,

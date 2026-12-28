@@ -17,16 +17,6 @@ import (
 	"docket/internal/richtext"
 )
 
-// Prioritized is the data of a bead.prioritized line: the bead, the project bd
-// ran in and the priority it was set to.
-type Prioritized struct {
-	logline.Mark
-
-	ID       string `json:"id"`
-	Project  string `json:"project"`
-	Priority int    `json:"priority"`
-}
-
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
 // Kind is empty for a card from a line written before asks had a kind. Follows

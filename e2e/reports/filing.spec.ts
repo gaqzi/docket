@@ -1,32 +1,8 @@
-// The browser test of the reporter, on two dockets: ~ opens the box, Enter
-// files a report that keeps what was on screen (answer, open detail, scroll,
-// focus) and leaves the box open and empty, Escape closes it, and its folder restores the page on a second
-// docket without a write. It alone proves a report filed and restored end to
-// end, that its upload names cards by reference while the folder holds them
-// whole, that a real 304 poll leaves the report's history alone, and the filed
-// notice's fixed place.
-//
-// Its cases are tested in:
-// - web/tests/Reports/ReporterTest.elm: which keys open the box (the key left
-//   of 1 typing § among them) and that they do nothing in a field; that the
-//   history holds no Tick or BoardUnchanged and a 304 is BoardUnchanged; which
-//   steps are listed, typing as one, and the newest 500 kept; a report too old
-//   to open; a project folded while every card was sent.
-// - web/tests/Reports/ReportQueueTest.elm: a refused report staying listed with
-//   the server's text, and the rest of the queue of unsent reports
-//   (e2e/reports/unsent.spec.ts is its browser test).
-// - web/tests/Reports/ReportSizeTest.elm: the form of an upload that names
-//   cards by reference, and reading a report's page.
-// - web/tests/Page/StepNameTest.elm: the name of each step.
-// - web/tests/Connection/RequestsTest.elm: a refused filing is the server's
-//   error text.
-// - internal/server/report_refs_test.go: what is stored for each card named by
-//   reference, the uploads refused with 409, and a resent report.
-// - internal/server/reports_test.go: a report over 32 MiB is refused, logging
-//   and writing nothing.
-// The report button's and box's fixed places are e2e/reports/look.spec.ts.
+// That you file a report with ~ and Enter, and its saved page opens on a second
+// docket as it was, without a write: filed and restored end to end.
+// The cases: the Elm and Go tests of reports.
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
@@ -36,7 +12,11 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/screen";
+import { barBottom, reportField, filedLine, reportForm } from "../helpers/screen";
+import {
+  activeLabel, activeLabels, answeredLabel, detail, fields, openDetails, stack, thread, whileElsewhere, whileOn,
+} from "../threads/you";
+import { fileInput } from "./you";
 
 const root = resolve(__dirname, "..", "..");
 
@@ -66,18 +46,9 @@ test.afterAll(() => {
   for (const s of servers) s.stop();
 });
 
-const c1Answer = (page: Page) => page.locator("#card-c1 textarea");
-
-const stackOf = (page: Page, session: string) =>
-  page.locator('[data-piece="stack"]', {
-    has: page.locator('[data-part="session"]', {
-      hasText: new RegExp(`^${session}$`),
-    }),
-  });
-
 test.use({ viewport: { width: 800, height: 300 } });
 
-test("a report keeps what was on screen and its folder restores the page", async ({
+test("you file a report, and its saved page opens as it was", async ({
   page,
   browser,
   request,
@@ -157,10 +128,11 @@ test("a report keeps what was on screen and its folder restores the page", async
   });
   await page.clock.install();
   await page.goto(`${first.url}/`);
-  const card = page.locator("#card-c1");
-  await expect(card).toContainText("Which port?");
-  // The page sits idle over 3 polls before the owner touches it, so that the
-  // report filed below is also an idle page's report.
+  const asked = thread(page, "Which port?");
+  await expect(asked).toContainText("Which port?");
+  // The page sits idle over 3 polls before you touch it, so that the report
+  // filed below is also an idle page's report, and these real 304 polls must
+  // leave its history alone.
   for (let polls = 1; polls <= 3; polls++) {
     await page.clock.runFor(1500);
     await expect
@@ -172,18 +144,19 @@ test("a report keeps what was on screen and its folder restores the page", async
   // The native toggle event fires in a queued task after the click opens
   // the details; wait until it and Elm's earlier listener have run, so the
   // typing below cannot be logged before the toggle.
-  const detailSettled = page.evaluate(
-    () =>
+  const today = (await detail(asked).elementHandle())!;
+  const detailSettled = today.evaluate(
+    (el) =>
       new Promise<void>((resolve) => {
-        document.querySelector("#card-c1 details")!.addEventListener(
+        el.addEventListener(
           "toggle",
           () => setTimeout(resolve, 0),
           { once: true },
         );
       }),
   );
-  await card.getByText("Today", { exact: true }).click();
-  await expect(card.locator("details[open]")).toHaveCount(1);
+  await asked.getByText("Today", { exact: true }).click();
+  await expect(openDetails(asked)).toHaveCount(1);
   await detailSettled;
   // Opening the detail has the page jump, a few frames later, until the
   // detail's end is at the end of the reading space: the window's 300 px less
@@ -192,13 +165,13 @@ test("a report keeps what was on screen and its folder restores the page", async
   await expect
     .poll(
       async () => {
-        const box = (await card.locator("details").boundingBox())!;
+        const box = (await detail(asked).boundingBox())!;
         return Math.abs(box.y + box.height - (300 - 142));
       },
       { message: "the page should rest with the detail's end at the reading space's end" },
     )
     .toBeLessThanOrEqual(1);
-  await c1Answer(page).fill("maybe 80");
+  await fields(asked).fill("maybe 80");
   await page.evaluate(() => window.scrollTo(0, 150));
   expect(
     await page.evaluate(() => window.scrollY),
@@ -208,33 +181,34 @@ test("a report keeps what was on screen and its folder restores the page", async
   await page.mouse.click(1, 1);
   await page.keyboard.press("~");
 
-  await expect(page.locator("#report-box")).toBeVisible();
-  await expect(page.locator("#report-text")).toBeFocused();
-  await expect(c1Answer(page)).toHaveValue("maybe 80");
-  // No element on the board carries an inline style.
+  await expect(reportForm(page)).toBeVisible();
+  await expect(reportField(page)).toBeFocused();
+  await expect(fields(asked)).toHaveValue("maybe 80");
+  // No element on the page carries an inline style.
   await expect(page.locator("[style]")).toHaveCount(0);
 
   await page.keyboard.type("the suggested mark is easy to miss");
-  const cardPng = join(state, "card.png");
-  writeFileSync(cardPng, png);
-  await page.locator("#report-files").setInputFiles(cardPng);
+  const picture = join(state, "card.png");
+  writeFileSync(picture, png);
+  await fileInput(page).setInputFiles(picture);
   const scrolledTo = await page.evaluate(() => window.scrollY);
   expect(scrolledTo, "the page is scrolled when Enter is pressed").toBeGreaterThan(0);
-  await page.locator("#report-text").press("Enter");
+  await reportField(page).press("Enter");
 
-  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
-  await expect(page.locator("#report-notice")).toHaveCSS("position", "fixed");
+  await expect(filedLine(page)).toHaveText("Filed r1");
+  // The line that says so has a fixed place, below the bar.
+  await expect(filedLine(page)).toHaveCSS("position", "fixed");
   const bottom = await barBottom(page);
   expect(
-    (await page.locator("#report-notice").boundingBox())!.y,
-    "the notice should open below the bar",
+    (await filedLine(page).boundingBox())!.y,
+    "the line that says it was filed should be below the bar",
   ).toBeGreaterThanOrEqual(bottom);
-  await expect(page.locator("#report-notice")).toHaveCSS("right", "8px");
-  await expect(page.locator("#report-box")).toBeVisible();
-  await expect(page.locator("#report-text")).toHaveValue("");
-  // No element on the board carries an inline style.
+  await expect(filedLine(page)).toHaveCSS("right", "8px");
+  await expect(reportForm(page)).toBeVisible();
+  await expect(reportField(page)).toHaveValue("");
+  // No element on the page carries an inline style.
   await expect(page.locator("[style]")).toHaveCount(0);
-  await expect(card.locator("details[open]")).toHaveCount(1);
+  await expect(openDetails(asked)).toHaveCount(1);
 
   const answered = await request.post(`${first.url}/api/cards/c1/answer`, {
     headers: { "Docket-Page": "reader" },
@@ -298,7 +272,7 @@ test("a report keeps what was on screen and its folder restores the page", async
   expect(kept.scroll.y, "the scroll at filing is kept").toBe(scrolledTo);
   expect(typeof kept.scroll.x).toBe("number");
 
-  await test.step("a page idle across 304 polls files a report with one BoardLoaded and no Tick", async () => {
+  await test.step("you filed after the page sat idle, and the report holds one BoardLoaded and no Tick", async () => {
     const all = (kept.messages as { type: string }[]).map((m) => m.type);
     expect(
       all.filter((t) => t === "BoardLoaded"),
@@ -310,7 +284,7 @@ test("a report keeps what was on screen and its folder restores the page", async
     );
   });
 
-  await test.step("the upload names each card instead of sending its text", async () => {
+  await test.step("the upload names each thread instead of sending its text", async () => {
     const uploaded = await page.evaluate(
       () => (window as unknown as { uploadedPages: string[] }).uploadedPages,
     );
@@ -320,7 +294,7 @@ test("a report keeps what was on screen and its folder restores the page", async
       JSON.parse(part).model.board.sessions.flatMap(
         (s: { cards: unknown[] }) => s.cards,
       ),
-      "the page part names the board's cards by reference",
+      "the page part names the threads by reference",
     ).toEqual(
       ["c1", "c2", "c3", "c4"].map((id) => ({
         cardRef: id,
@@ -340,12 +314,12 @@ test("a report keeps what was on screen and its folder restores the page", async
     }
   });
 
-  await test.step("Escape closes the report box", async () => {
-    await expect(page.locator("#report-text")).toBeFocused();
+  await test.step("you press Escape, and the report box closes", async () => {
+    await expect(reportField(page)).toBeFocused();
 
-    await page.locator("#report-text").press("Escape");
+    await reportField(page).press("Escape");
 
-    await expect(page.locator("#report-box")).toHaveCount(0);
+    await expect(reportForm(page)).toHaveCount(0);
   });
 
   const replay = join(state, "replay");
@@ -365,7 +339,7 @@ test("a report keeps what was on screen and its folder restores the page", async
       requests.push(`${r.method()} ${new URL(r.url()).pathname}`);
     }
   });
-  // The page polls the board again once the report is restored, a poll after
+  // The page polls /api/board again once the report is restored, a poll after
   // however long a loaded machine takes to get here, so what counts as
   // "during the restore" is what came before the report's response.
   const reportLoaded = "RESPONSE /api/reports/r1";
@@ -377,44 +351,42 @@ test("a report keeps what was on screen and its folder restores the page", async
   await agent.clock.install();
   await agent.goto(`${second.url}/?report=r1`);
 
-  const restored = agent.locator("#card-c1");
+  // These checks show that the folder holds the threads whole, though the
+  // upload names them by reference: no poll of /api/board gave the page the
+  // question and the detail it draws.
+  const restored = thread(agent, "Which port?");
   await expect(restored).toContainText("Which port?");
-  await expect(restored.locator("details[open]")).toHaveCount(1);
-  await expect(restored.locator("details[open]")).toContainText("We use 4747.");
-  await expect(c1Answer(agent)).toHaveValue("maybe 80");
+  await expect(openDetails(restored)).toHaveCount(1);
+  await expect(openDetails(restored)).toContainText("We use 4747.");
+  await expect(fields(restored)).toHaveValue("maybe 80");
   await expect(
-    restored.locator(".answered-label"),
+    answeredLabel(restored),
     "the restored page shows c1 as filed, unanswered",
   ).toHaveCount(0);
-  const secondBoard = await (
+  const fromSecond = await (
     await request.get(`${second.url}/api/board`)
   ).json();
   expect(
-    secondBoard.sessions[0].cards[0].answer,
+    fromSecond.sessions[0].cards[0].answer,
     "the second server's log is cut at the report, so c1 is unanswered",
   ).toBe("");
   await expect(
-    agent.locator("#report-box"),
+    reportForm(agent),
     "the restored page should have the reporter box closed",
   ).toHaveCount(0);
 
-  await test.step("the restored page has the focus the report was filed with", async () => {
+  await test.step("you are on the thread you were on when you filed", async () => {
     expect(
       readFileSync(join(folder, "page.json"), "utf8"),
-      "the report records the card focus",
+      "the report records which thread you were on",
     ).toContain("CardFocused");
-    await expect(restored).toHaveAttribute("data-place", "focused");
+    await expect(whileOn(restored)).toHaveCount(1);
+    await expect(activeLabel(stack(agent, "s1"))).toHaveText("active");
     await expect(
-      stackOf(agent, "s1").locator('[data-part="active-label"]'),
-    ).toHaveText("active");
-    await expect(
-      agent.locator('[data-part="active-label"]'),
+      activeLabels(agent),
       "no other stack is active",
     ).toHaveCount(1);
-    await expect(agent.locator("#card-c2")).toHaveAttribute(
-      "data-place",
-      "none",
-    );
+    await expect(whileElsewhere(thread(agent, "Question of story-2?"))).toHaveCount(1);
   });
 
   expect(requests, "the report should have been fetched").toContain(
@@ -427,7 +399,7 @@ test("a report keeps what was on screen and its folder restores the page", async
   ).toEqual([]);
   expect(
     duringRestore.filter((r) => r === "GET /api/board"),
-    "restoring should not poll the board",
+    "restoring should not poll /api/board",
   ).toEqual([]);
   await expect
     .poll(() => agent.evaluate(() => window.scrollY), {
@@ -438,7 +410,7 @@ test("a report keeps what was on screen and its folder restores the page", async
   await agent.clock.runFor(1500);
   await expect
     .poll(() => requests.filter((r) => r === "GET /api/board").length, {
-      message: "the restored page should poll the board again",
+      message: "the restored page should poll /api/board again",
     })
     .toBeGreaterThan(0);
   expect(

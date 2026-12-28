@@ -1,27 +1,15 @@
-// The browser test of the queue of unsent reports: a report whose reply is
-// lost, one filed while reports fail, a reload while they still fail, sends
-// working again, and a report the server refuses. It alone proves that the
-// page's resend reaches the real server and files the report once, that
-// reports and their attached files are kept in IndexedDB "docket-reports"
-// across a reload and leave it once filed, put back or discarded, and what
-// only a browser shows: the box emptying with the cursor in its text, the
-// cursor staying in the next report when an earlier one is confirmed, where the
-// list sits, and the same file being choosable again.
-//
-// Its cases are tested in:
-// - web/tests/Reports/ReportQueueTest.elm: the order of reports, their ids,
-//   headers and timeout, the retry waits, the list's texts and buttons, Put
-//   back and Discard, what is stored, a page restored from a report.
-// - web/tests/Connection/RequestsTest.elm: which replies file, refuse or fail a
-//   report.
-// - internal/server/change_test.go: a resent report is filed once.
-// - e2e/page/style-guide.spec.ts: how the list's entries are painted.
+// That a report you file over a patchy connection reaches docket once, and that it
+// and its files are kept across a reload until filed, put back or discarded.
+// The cases: the Elm and Go tests of reports.
 
 import { test, expect, Page } from "@playwright/test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/screen";
+import { Server, linesInLog, startServer } from "../helpers/docket";
+import { barBottom, box, reportButton, reportField, filedLine, reportForm } from "../helpers/screen";
+import {
+  cancelButton, discardButton, fileReportButton, fileInput, putBackButton, unsentList, unsentReports, unsentState,
+} from "./you";
 
 const servers: Server[] = [];
 
@@ -60,32 +48,21 @@ const storedReports = (page: Page) =>
       }),
   );
 
-const bottomOf = async (page: Page, selector: string) => {
-  const box = (await page.locator(selector).boundingBox())!;
-  return box.y + box.height;
-};
-
-test("a report is filed once over a patchy connection", async ({ page }) => {
+test("a report you file over a patchy connection is filed once", async ({ page }) => {
   test.setTimeout(120_000);
   const server = await startServer();
   servers.push(server);
   const shot = join(server.dir, "shot.png");
   writeFileSync(shot, png);
-  const filedLines = () =>
-    readFileSync(server.log, "utf8")
-      .split("\n")
-      .filter((l) => l !== "")
-      .map((l) => JSON.parse(l))
-      .filter((l) => l.action === "report.filed")
-      .map((l) => l.data.text);
+  const filedTexts = () => linesInLog(server, "report.filed").map((l) => l.data.text);
 
-  const box = page.locator("#report-box");
-  const text = page.locator("#report-text");
-  const files = page.locator("#report-files");
-  const list = page.locator('[data-piece="unsent-reports"]');
-  const entry = list.locator('[data-part="report"]');
-  const state = entry.locator('[data-part="state"]');
-  const notice = page.locator("#report-notice");
+  const form = reportForm(page);
+  const text = reportField(page);
+  const files = fileInput(page);
+  const list = unsentList(page);
+  const entry = unsentReports(page);
+  const state = unsentState(page);
+  const filed = filedLine(page);
 
   let mode: "lose one reply" | "fail" | "send" | "refuse" = "lose one reply";
   const changes: string[] = [];
@@ -112,131 +89,132 @@ test("a report is filed once over a patchy connection", async ({ page }) => {
     return route.continue();
   });
   await page.goto(`${server.url}/`);
-  await page.locator("#report-button").click();
+  await reportButton(page).click();
   await text.fill("slow on bus");
 
-  await page.locator("#report-send").click();
+  await fileReportButton(page).click();
 
-  await test.step("the box empties and stays open with the cursor in its text", async () => {
-    await expect(box).toBeVisible();
+  await test.step("you press File, and the box empties and keeps your cursor", async () => {
+    await expect(form).toBeVisible();
     await expect(text).toHaveValue("");
     await expect(text).toBeFocused();
   });
 
-  await test.step("the list sits below the buttons, and below the bar when the box is closed", async () => {
+  await test.step("your report is listed below the buttons, and below the bar once you close the box", async () => {
     await expect(entry).toContainText("slow on bus");
-    const listed = (await list.boundingBox())!;
-    expect(listed.y, "the list should be below File").toBeGreaterThanOrEqual(
-      await bottomOf(page, "#report-send"),
+    const listed = await box(list);
+    expect(listed.top, "the list should be below File").toBeGreaterThanOrEqual(
+      (await box(fileReportButton(page))).bottom,
     );
-    expect(listed.y, "the list should be below Cancel").toBeGreaterThanOrEqual(
-      await bottomOf(page, "#report-cancel"),
+    expect(listed.top, "the list should be below Cancel").toBeGreaterThanOrEqual(
+      (await box(cancelButton(page))).bottom,
     );
 
-    await page.locator("#report-cancel").click();
+    await cancelButton(page).click();
 
-    await expect(box).toHaveCount(0);
+    await expect(form).toHaveCount(0);
     await expect(list).toHaveCSS("position", "fixed");
     await expect(list).toHaveCSS("right", "8px");
     expect(
-      (await list.boundingBox())!.y,
+      (await box(list)).top,
       "the list should be below the bar",
     ).toBeGreaterThanOrEqual(await barBottom(page));
   });
 
-  await test.step("a report whose reply was lost is filed once", async () => {
+  await test.step("the reply is lost, and your report is filed once", async () => {
+    // The page's resend goes to the real docket, which must file the report once.
     await expect
       .poll(() => changes.length, { message: "the report should be sent again" })
       .toBe(2);
     expect(changes[1], "the resend carries the same change id").toBe(changes[0]);
 
-    await test.step("its confirmation leaves the cursor in the next report", async () => {
-      await page.locator("#report-button").click();
+    await test.step("it is confirmed while you write the next one, and your cursor stays", async () => {
+      await reportButton(page).click();
       await text.fill("the next one");
 
       release();
 
-      await expect(notice).toHaveText("Filed r1");
+      await expect(filed).toHaveText("Filed r1");
       await expect(text).toBeFocused();
       await expect(text).toHaveValue("the next one");
     });
 
     await expect(list).toHaveCount(0);
-    expect(filedLines(), "one report.filed line").toEqual(["slow on bus"]);
+    expect(filedTexts(), "one report.filed line").toEqual(["slow on bus"]);
     expect(readdirSync(join(server.dir, "reports"))).toEqual(["r1"]);
-    await page.locator("#report-cancel").click();
+    await cancelButton(page).click();
   });
 
   mode = "fail";
-  await page.locator("#report-button").click();
+  await reportButton(page).click();
   await text.fill("with a picture");
   await files.setInputFiles(shot);
-  await expect(box.getByText("shot.png", { exact: true })).toBeVisible();
+  await expect(form.getByText("shot.png", { exact: true })).toBeVisible();
 
-  await page.locator("#report-send").click();
+  await fileReportButton(page).click();
 
   await expect(entry).toContainText("with a picture");
   await expect(state).toHaveText("Waiting for a connection");
 
-  await test.step("the same file can be chosen again after filing", async () => {
-    await expect(box.getByText("shot.png", { exact: true })).toHaveCount(0);
+  await test.step("you choose the same file again after filing", async () => {
+    await expect(form.getByText("shot.png", { exact: true })).toHaveCount(0);
     await expect(files).toHaveValue("");
 
     await files.setInputFiles(shot);
 
-    await expect(box.getByText("shot.png", { exact: true })).toBeVisible();
-    await page.locator("#report-cancel").click();
+    await expect(form.getByText("shot.png", { exact: true })).toBeVisible();
+    await cancelButton(page).click();
   });
 
-  await test.step("an unsent report is listed after a reload", async () => {
+  await test.step("you reload, and your unsent report is still listed", async () => {
     await page.reload();
 
     await expect(entry).toHaveCount(1);
     await expect(entry).toContainText("with a picture");
     expect(await storedReports(page), "the report is still stored").toBe(1);
-    expect(filedLines(), "nothing more has been filed").toEqual(["slow on bus"]);
+    expect(filedTexts(), "nothing more has been filed").toEqual(["slow on bus"]);
   });
 
-  await test.step("it is filed, file intact, when sends work again", async () => {
+  await test.step("sends work again, and it is filed with its file", async () => {
     mode = "send";
 
     // The wait before the next attempt may have grown to several seconds.
-    await expect(notice).toHaveText("Filed r2", { timeout: 15_000 });
+    await expect(filed).toHaveText("Filed r2", { timeout: 15_000 });
     await expect(list).toHaveCount(0);
-    expect(filedLines()).toEqual(["slow on bus", "with a picture"]);
+    expect(filedTexts()).toEqual(["slow on bus", "with a picture"]);
     expect(readFileSync(join(server.dir, "reports", "r2", "shot.png"))).toEqual(png);
     await expect
       .poll(() => storedReports(page), { message: "the report should leave storage" })
       .toBe(0);
   });
 
-  await test.step("a refused report put back brings its text and file from storage", async () => {
+  await test.step("docket refuses a report, and Put back brings back its text and file", async () => {
     mode = "refuse";
-    await page.locator("#report-button").click();
+    await reportButton(page).click();
     await text.fill("too big");
     await files.setInputFiles(shot);
-    await expect(box.getByText("shot.png", { exact: true })).toBeVisible();
-    await page.locator("#report-send").click();
+    await expect(form.getByText("shot.png", { exact: true })).toBeVisible();
+    await fileReportButton(page).click();
     await expect(state).toHaveText("Not filed: attachments over 32 MiB");
 
     // After a reload the page holds no file of its own.
     await page.reload();
     await expect(state).toHaveText("Not filed: attachments over 32 MiB");
-    await page.locator('[data-part="put-back"]').click();
+    await putBackButton(page).click();
 
     await expect(text).toHaveValue("too big");
-    await expect(box.getByText("shot.png", { exact: true })).toBeVisible();
+    await expect(form.getByText("shot.png", { exact: true })).toBeVisible();
     await expect(list).toHaveCount(0);
     await expect
       .poll(() => storedReports(page), { message: "the report should leave storage" })
       .toBe(0);
   });
 
-  await test.step("Discard removes a refused report", async () => {
-    await page.locator("#report-send").click();
+  await test.step("you press Discard, and the refused report is gone", async () => {
+    await fileReportButton(page).click();
     await expect(state).toHaveText("Not filed: attachments over 32 MiB");
 
-    await page.locator('[data-part="discard"]').click();
+    await discardButton(page).click();
 
     await expect(list).toHaveCount(0);
     await expect

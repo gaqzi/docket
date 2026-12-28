@@ -160,6 +160,19 @@ export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');
 export const reportForm = (page: Page) => page.locator("#report-box");
 export const reportField = (page: Page) => page.locator("#report-text");
 
+// The button that opens that form, and the line that says a report was filed.
+export const reportButton = (page: Page) => page.locator("#report-button");
+export const filedLine = (page: Page) => page.locator("#report-notice");
+
+// The button that opens and closes the list of reports, and the bar's three
+// buttons.
+export const reportsButton = (page: Page) => page.locator('[data-piece="reports-button"]');
+export const barButtons = (page: Page) => [
+  page.locator('[data-piece="start-button"]'),
+  reportButton(page),
+  reportsButton(page),
+];
+
 export const clockStart = new Date("2030-01-01T00:00:00Z");
 // The held page time at which the page loads, so its poll timer starts.
 export const loadedAt = clockStart.getTime() + 1000;

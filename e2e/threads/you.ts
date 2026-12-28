@@ -303,3 +303,6 @@ export const sendElsewhere = (url: string, session: string) =>
 
 // What the asks of one source stand under in one stack, by the source's name.
 export const sourceIn = (stack: Locator, name: string) => stack.locator('[data-part="source"]', { hasText: name });
+
+// The words that a stack is the one you are on, of all stacks on the page.
+export const activeLabels = (page: Page) => page.locator('[data-part="active-label"]');

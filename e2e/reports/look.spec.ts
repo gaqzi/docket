@@ -1,13 +1,15 @@
-// Browser tests of how the report box and its button look. They alone prove
-// where the box opens and how wide it is, on a phone and in a desktop window,
-// that the button is opaque, as the style guide's sample is, clear of the keys
-// hint, and on top of what scrolls under it.
+// How the report box and its button look: where the box opens and how wide, and
+// that the button is opaque, clear of the keys hint and over what scrolls under it.
 // The cases: the Elm and Go tests of reports.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom, box, fontSize, frames, openAtWidth, openOnPhone, restingY, sidewaysBy } from "../helpers/screen";
+import {
+  barBottom, box, fontSize, frames, openAtWidth, openOnPhone, reportButton, reportField, reportForm, restingY,
+  sidewaysBy,
+} from "../helpers/screen";
 import { session } from "../helpers/session";
+import { thread, typingTag, useButton } from "../threads/you";
 
 const question =
   "Which port should the proxy listen on while the old one is still bound?";
@@ -20,7 +22,7 @@ test.beforeEach(async () => {
 
 test.afterEach(() => server?.stop());
 
-// The one card behind the report box.
+// The one thread behind the report box.
 const askForThePort = () =>
   session(server.url, "s1", "/work/shop").asks([
     { question, options: ["8080", "9090"], why: "Both are free; sh-12 holds the proxy." },
@@ -29,15 +31,15 @@ const askForThePort = () =>
 const expectNoSidewaysScroll = async (page: Page) =>
   expect(await sidewaysBy(page), "the page should not scroll sideways").toBe(0);
 
-test("the report box fits a phone", async ({ browser }) => {
+test("on a phone the report box fits, and its text does not zoom", async ({ browser }) => {
   await askForThePort();
   const { page, context } = await openOnPhone(browser, server.url);
-  await expect(page.locator("#card-c1")).toContainText(question);
+  await expect(thread(page, question)).toContainText(question);
 
-  await test.step("the report box", async () => {
-    await page.locator("#report-button").tap();
+  await test.step("you tap Report, and the box fits", async () => {
+    await reportButton(page).tap();
 
-    const b = await box(page.locator("#report-box"));
+    const b = await box(reportForm(page));
     expect(b.left, "the box should be 8 pixels inside the left edge").toBeCloseTo(
       8,
       1,
@@ -50,20 +52,18 @@ test("the report box fits a phone", async ({ browser }) => {
     expect(b.top, "the box should open below the bar").toBeGreaterThanOrEqual(await barBottom(page));
   });
 
-  const reportText = page.locator('#report-box textarea[data-part="text"]');
-
-  await test.step("the report box's field is big enough not to zoom the phone", async () => {
+  await test.step("its field is big enough not to zoom the phone", async () => {
     expect(
-      await fontSize(reportText),
+      await fontSize(reportField(page)),
       "the report field's font size",
     ).toBeGreaterThanOrEqual(16);
   });
 
-  await test.step("held sideways, the report box's field is big enough not to zoom the phone", async () => {
+  await test.step("you hold the phone sideways, and the field still does not zoom it", async () => {
     await page.setViewportSize({ width: 844, height: 390 });
 
     expect(
-      await fontSize(reportText),
+      await fontSize(reportField(page)),
       "the report field's font size",
     ).toBeGreaterThanOrEqual(16);
   });
@@ -71,18 +71,18 @@ test("the report box fits a phone", async ({ browser }) => {
   await context.close();
 });
 
-test("a desktop window keeps its report box width", async ({ page }) => {
+test("in a wide window the report box keeps its width", async ({ page }) => {
   await askForThePort();
   await openAtWidth(page, server.url, 1280);
-  await expect(page.locator("#card-c1")).toContainText(question);
+  await expect(thread(page, question)).toContainText(question);
 
-  await page.locator("#report-button").click();
+  await reportButton(page).click();
 
-  const b = await box(page.locator("#report-box"));
+  const b = await box(reportForm(page));
   expect(b.right - b.left, "the report box should be 320 pixels wide").toBe(320);
 });
 
-test("the report button stays on top of dimmed options and chips", async ({
+test("the Report button stays on top of what scrolls under it", async ({
   page,
 }) => {
   // Three asks, c1 to c3.
@@ -113,26 +113,24 @@ test("the report button stays on top of dimmed options and chips", async ({
   await page.setViewportSize({ width: 160, height: 250 });
   await page.goto(`${server.url}/`);
   const taken = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
-  await page
-    .locator("#card-c1")
-    .getByRole("button", { name: "8080 (suggested)" })
-    .click();
-  await expect(page.locator("#card-c1")).toContainText("Answered");
-  // The board showing the answer may still scroll the page, and a click on a
-  // moving page can miss.
+  const port = thread(page, "Which port?");
+  await port.getByRole("button", { name: "8080 (suggested)" }).click();
+  await expect(port).toContainText("Answered");
+  // The answer, once shown, may still scroll the page, and a click on a moving
+  // page can miss.
   await taken;
   await page.waitForResponse((r) => r.url().includes("/api/board"));
   await frames(page, 6);
   await restingY(page);
-  const c3 = page.locator("#card-c3");
-  await c3.getByRole("textbox").fill("no, drop it");
+  const flag = thread(page, "Keep the flag?");
+  await flag.getByRole("textbox").fill("no, drop it");
   // Leaving typing mode drops the "Typing" tag, which moves "Use" up at this
   // width, so a press that begins while the box has focus can be lost.
-  await c3.getByRole("textbox").blur();
-  await expect(c3.locator('[data-part="tag"]', { hasText: "Typing" })).toHaveCount(0);
+  await flag.getByRole("textbox").blur();
+  await expect(typingTag(flag)).toHaveCount(0);
   await restingY(page);
-  await c3.getByRole("button", { name: "Use", exact: true }).click();
-  await expect(c3.locator(".chip-name")).toBeVisible();
+  await useButton(flag).click();
+  await expect(flag.locator(".chip-name")).toBeVisible();
 
   for (const target of [".option-dimmed", ".chip-name"]) {
     const topmost = await page.evaluate((selector) => {
@@ -157,7 +155,7 @@ test("the report button stays on top of dimmed options and chips", async ({
   }
 });
 
-test("the report button is opaque and the same on the board and in the guide", async ({
+test("the Report button is opaque, and the same in the style guide", async ({
   page,
 }) => {
   for (const { scheme, background, rule, ink } of [
@@ -177,13 +175,13 @@ test("the report button is opaque and the same on the board and in the guide", a
     await page.emulateMedia({ colorScheme: scheme });
 
     await page.goto(`${server.url}/`);
-    const board = page.locator("#report-button");
-    await expect(board).toHaveCSS("background-color", background);
-    await expect(board).toHaveCSS("opacity", "1");
-    await expect(board).toHaveCSS("border-top-width", "1px");
-    await expect(board).toHaveCSS("border-top-style", "solid");
-    await expect(board).toHaveCSS("border-top-color", rule);
-    await expect(board).toHaveCSS("color", ink);
+    const onPage = reportButton(page);
+    await expect(onPage).toHaveCSS("background-color", background);
+    await expect(onPage).toHaveCSS("opacity", "1");
+    await expect(onPage).toHaveCSS("border-top-width", "1px");
+    await expect(onPage).toHaveCSS("border-top-style", "solid");
+    await expect(onPage).toHaveCSS("border-top-color", rule);
+    await expect(onPage).toHaveCSS("color", ink);
 
     await page.goto(`${server.url}/_internal/style-guide/`);
     const sample = page
@@ -194,26 +192,26 @@ test("the report button is opaque and the same on the board and in the guide", a
     await expect(sample).toHaveCSS("opacity", "1");
   }
 
-  await test.step("the reporter's pieces sit at their fixed places on the board", async () => {
+  await test.step("you press Report, and the box opens at its fixed place", async () => {
     await page.goto(`${server.url}/`);
     const bottom = await barBottom(page);
 
-    await page.locator("#report-button").click();
+    await reportButton(page).click();
 
-    const box = page.locator("#report-box");
-    await expect(box).toHaveCSS("position", "fixed");
-    expect((await box.boundingBox())!.y, "the box should open below the bar").toBeGreaterThanOrEqual(bottom);
-    await expect(box).toHaveCSS("right", "8px");
-    await expect(box).toHaveCSS("width", "320px");
+    const form = reportForm(page);
+    await expect(form).toHaveCSS("position", "fixed");
+    expect((await box(form)).top, "the box should open below the bar").toBeGreaterThanOrEqual(bottom);
+    await expect(form).toHaveCSS("right", "8px");
+    await expect(form).toHaveCSS("width", "320px");
   });
 
-  await test.step("the keys hint and the report button do not overlap", async () => {
+  await test.step("the keys hint and the Report button do not overlap", async () => {
     for (const width of [1280, 390]) {
       await test.step(`${width} wide`, async () => {
         await page.setViewportSize({ width, height: 720 });
         await page.goto(`${server.url}/`);
         const hint = page.locator('[data-part="keys-hint"]');
-        const button = page.locator("#report-button");
+        const button = reportButton(page);
         await expect(hint).toBeVisible();
         await expect(button).toBeVisible();
 

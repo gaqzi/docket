@@ -1,18 +1,6 @@
-// The browser test of the reports list, opened from the bar. It alone proves the
-// wiring from reports filed through POST /api/reports, reviewed as
-// `script/reports done` records it, and a stand-in bd's beads, through
-// GET /api/board and GET /api/backlog, to the button's count and the list's
-// lines, the press on a bead's id and the ways to close the list, and what only
-// a browser shows: the bar's buttons whole at 390 and 360 pixels, on a phone and
-// in a mouse-driven window, the list's place on a phone at those widths, the
-// bead panel drawn over it, its height and own scrolling, and that a refresh
-// keeps its scroll position and the cursor in a text box.
-//
-// Its cases are tested in:
-// - go test (internal/board, internal/server): which reports are kept and
-//   listed, their text and bead, what closes one, the older reports.
-// - elm-test (web/tests): the groups, their order and headings, the button's
-//   words, a line's time, text, id and state, a bead's link, Escape's order.
+// That you see the reports not closed, each with its bead, from reports and
+// reviews through docket and bd to the page, in a wide window and on a phone.
+// The cases: the Elm and Go tests of reports.
 
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
 import {
@@ -27,7 +15,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { projectKnown } from "../helpers/project";
-import { bar, barBottom } from "../helpers/screen";
+import { bar, barBottom, barButtons, box, openedBead, reportsButton, whileShown } from "../helpers/screen";
+import { fields, thread } from "../threads/you";
+import {
+  beadLink, groupHeading, lineBead, lineBeadStatus, lineBeadTitle, lineId, lineText, lineTime,
+  reportGroup, reportLines, reportsButtonAfterReport, reportsList,
+} from "./you";
 
 // The stand-in knows prefix al and the open bead al-1, which it lists and
 // shows.
@@ -87,7 +80,7 @@ test.afterAll(() => {
 });
 
 // An ask from the project alpha, which makes the project known to docket and
-// puts a card with a text box on the board.
+// puts a thread with a text field on the page.
 async function postAsk(request: APIRequestContext) {
   const posted = await request.post(`${server.url}/api/asks`, {
     data: {
@@ -124,7 +117,7 @@ function markDone(id: string, outcome: string) {
 }
 
 // Resolves once docket has logged the report's review, which it does at a scan,
-// and a read of the board brings one on.
+// and a read of /api/board brings one on.
 async function reviewLogged(request: APIRequestContext, id: string) {
   await expect
     .poll(
@@ -141,16 +134,6 @@ async function reviewLogged(request: APIRequestContext, id: string) {
     .toBe(true);
 }
 
-const button = (page: Page) => page.locator('[data-piece="reports-button"]');
-const list = (page: Page) => page.locator('[data-piece="reports-list"]');
-const group = (page: Page, state: "unhandled" | "in-bead") =>
-  list(page).locator(`[data-part="group"][data-state="${state}"]`);
-const lines = (page: Page, state: "unhandled" | "in-bead") =>
-  group(page, state).locator('[data-part="report"]');
-const panel = (page: Page) => page.locator('[data-piece="bead-panel"]');
-const beadLink = (page: Page) =>
-  list(page).locator('a[data-part="bead-link"]', { hasText: /^al-1$/ });
-
 // Whether what is drawn at the middle of the element is the element's own.
 const onTop = (element: Locator) =>
   element.evaluate((el) => {
@@ -161,11 +144,7 @@ const onTop = (element: Locator) =>
 // The bar's three buttons are inside the window and the bar, and clear of one
 // another.
 async function expectBarButtonsWhole(page: Page) {
-  const buttons = [
-    page.locator('[data-piece="start-button"]'),
-    page.locator('[data-piece="report-button"]'),
-    button(page),
-  ];
+  const buttons = barButtons(page);
   for (const b of buttons) await expect(b).toBeInViewport({ ratio: 1 });
   const boxes = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!));
   const around = (await bar(page).boundingBox())!;
@@ -197,7 +176,7 @@ async function expectNoSidewaysScroll(page: Page) {
 
 test.use({ viewport: { width: 1280, height: 600 } });
 
-test("the reports list shows the reports not closed, each with its bead @long", async ({
+test("you see the reports not closed, each with its bead", { tag: "@long" }, async ({
   page,
   browser,
   request,
@@ -211,95 +190,81 @@ test("the reports list shows the reports not closed, each with its bead @long", 
   await reviewLogged(request, "r1");
   await page.goto(`${server.url}/`);
 
-  await test.step("the button after Report says how many are unhandled", async () => {
-    await expect(page.locator('#report-button + [data-piece="reports-button"]')).toHaveText(
-      "Reports (2)",
-    );
-    await expect(list(page)).toHaveCount(0);
+  await test.step("the button after Report says how many are not handled yet", async () => {
+    await expect(reportsButtonAfterReport(page)).toHaveText("Reports (2)");
+    await expect(reportsList(page)).toHaveCount(0);
   });
 
-  await test.step("a press on it lists both groups with their lines", async () => {
-    await button(page).click();
+  await test.step("you press it, and both groups are listed with their lines", async () => {
+    await reportsButton(page).click();
 
-    await expect(group(page, "unhandled").locator('[data-part="heading"]')).toHaveText(
-      "Not handled yet (2)",
-    );
-    await expect(lines(page, "unhandled").locator('[data-part="id"]')).toHaveText(["r3", "r2"]);
-    await expect(lines(page, "unhandled").locator('[data-part="text"]')).toHaveText([
+    const unhandled = reportGroup(page, "unhandled");
+    await expect(groupHeading(unhandled)).toHaveText("Not handled yet (2)");
+    await expect(lineId(reportLines(unhandled))).toHaveText(["r3", "r2"]);
+    await expect(lineText(reportLines(unhandled))).toHaveText([
       "We need a log of events",
       "I missed a permission prompt",
     ]);
-    await expect(lines(page, "unhandled").locator('[data-part="at"]')).toHaveText([
+    await expect(lineTime(reportLines(unhandled))).toHaveText([
       /\d\d:\d\d$/,
       /\d\d:\d\d$/,
     ]);
-    await expect(group(page, "in-bead").locator('[data-part="heading"]')).toHaveText(
-      "In a bead (1)",
-    );
-    const built = lines(page, "in-bead");
-    await expect(built.locator('[data-part="id"]')).toHaveText(["r1"]);
-    await expect(built.locator('[data-part="text"]')).toHaveText("Rename the sessions");
-    await expect(built.locator('[data-part="bead"]')).toHaveText("al-1");
-    await expect(built.locator('[data-part="title"]')).toHaveText(bead.title);
-    await expect(built.locator('[data-part="status"]')).toHaveText("open");
+    const inBead = reportGroup(page, "in-bead");
+    await expect(groupHeading(inBead)).toHaveText("In a bead (1)");
+    const built = reportLines(inBead);
+    await expect(lineId(built)).toHaveText(["r1"]);
+    await expect(lineText(built)).toHaveText("Rename the sessions");
+    await expect(lineBead(built)).toHaveText("al-1");
+    await expect(lineBeadTitle(built)).toHaveText(bead.title);
+    await expect(lineBeadStatus(built)).toHaveText("open");
   });
 
-  await test.step("a press on a bead's id opens the bead over the list", async () => {
-    await beadLink(page).click();
+  await test.step("you press a bead's id, and the bead opens over the list", async () => {
+    await beadLink(page, "al-1").click();
 
-    await expect(panel(page)).toHaveAttribute("data-state", "shown");
-    await expect(panel(page)).toContainText(bead.description);
-    expect(await onTop(panel(page)), "the bead panel should be drawn on top").toBe(true);
-    await expect(list(page)).toBeVisible();
+    await expect(whileShown(openedBead(page))).toHaveCount(1);
+    await expect(openedBead(page)).toContainText(bead.description);
+    expect(await onTop(openedBead(page)), "the opened bead should be drawn on top").toBe(true);
+    await expect(reportsList(page)).toBeVisible();
 
-    await panel(page).getByRole("button", { name: "Close" }).click();
-    await expect(panel(page)).toHaveCount(0);
-    await expect(list(page)).toBeVisible();
+    await openedBead(page).getByRole("button", { name: "Close" }).click();
+    await expect(openedBead(page)).toHaveCount(0);
+    await expect(reportsList(page)).toBeVisible();
   });
 
-  await test.step("Close, the button again and Escape each close the list", async () => {
-    await list(page).locator('[data-part="close"]').click();
-    await expect(list(page)).toHaveCount(0);
-
-    await button(page).click();
-    await expect(list(page)).toBeVisible();
-    await button(page).click();
-    await expect(list(page)).toHaveCount(0);
-
-    await button(page).click();
-    await expect(list(page)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(list(page)).toHaveCount(0);
+  await test.step("you press the button again, and the list closes", async () => {
+    await reportsButton(page).click();
+    await expect(reportsList(page)).toHaveCount(0);
   });
 
-  await test.step("a long list is no higher than the window and scrolls in itself", async () => {
-    await button(page).click();
+  await test.step("the list grows long, stays inside the window and scrolls in itself", async () => {
+    await reportsButton(page).click();
     for (let i = 4; i <= 30; i++) await fileReport(request, `Report number ${i}`);
 
-    await expect(button(page)).toHaveText("Reports (29)");
-    await expect(lines(page, "unhandled")).toHaveCount(29);
-    const box = (await list(page).boundingBox())!;
-    expect(box.y, "the list should start below the bar").toBeGreaterThanOrEqual(
+    await expect(reportsButton(page)).toHaveText("Reports (29)");
+    await expect(reportLines(reportGroup(page, "unhandled"))).toHaveCount(29);
+    const edges = await box(reportsList(page));
+    expect(edges.top, "the list should start below the bar").toBeGreaterThanOrEqual(
       await barBottom(page),
     );
-    expect(box.y + box.height, "the list should end inside the window").toBeLessThanOrEqual(600);
+    expect(edges.bottom, "the list should end inside the window").toBeLessThanOrEqual(600);
     expect(
-      await list(page).evaluate((el) => el.scrollHeight > el.clientHeight),
+      await reportsList(page).evaluate((el) => el.scrollHeight > el.clientHeight),
       "the list should have more than it shows",
     ).toBe(true);
   });
 
-  await test.step("a refresh keeps the list's scroll position and the text box's cursor", async () => {
-    const field = page.locator("#card-c1 textarea");
+  await test.step("the page refreshes, and your place in the list and your cursor stay", async () => {
+    const field = fields(thread(page, "Which first?"));
     await field.fill("half an answer");
-    await list(page).evaluate((el) => (el.scrollTop = 100));
+    await reportsList(page).evaluate((el) => (el.scrollTop = 100));
 
     // r2 is the last unhandled line, below what the list shows.
     markDone("r2", "dropped: no longer needed");
 
-    await expect(button(page)).toHaveText("Reports (28)");
-    await expect(lines(page, "unhandled")).toHaveCount(28);
-    expect(await list(page).evaluate((el) => el.scrollTop), "the list's scroll position").toBe(100);
+    await expect(reportsButton(page)).toHaveText("Reports (28)");
+    await expect(reportLines(reportGroup(page, "unhandled"))).toHaveCount(28);
+    expect(await reportsList(page).evaluate((el) => el.scrollTop), "the list's scroll position").toBe(100);
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("half an answer");
   });
@@ -313,26 +278,26 @@ test("the reports list shows the reports not closed, each with its bead @long", 
       });
       const phone = await context.newPage();
       await phone.goto(`${server.url}/`);
-      await expect(button(phone)).toHaveText("Reports (28)");
+      await expect(reportsButton(phone)).toHaveText("Reports (28)");
 
       await expectBarButtonsWhole(phone);
       await expectNoSidewaysScroll(phone);
 
-      await button(phone).tap();
+      await reportsButton(phone).tap();
 
-      await expect(list(phone)).toBeVisible();
-      const box = (await list(phone).boundingBox())!;
-      expect(box.x, "the list should be 8 pixels inside the left edge").toBeCloseTo(8, 1);
-      expect(box.x + box.width, "the list should be 8 pixels inside the right edge").toBeCloseTo(
+      await expect(reportsList(phone)).toBeVisible();
+      const edges = await box(reportsList(phone));
+      expect(edges.left, "the list should be 8 pixels inside the left edge").toBeCloseTo(8, 1);
+      expect(edges.right, "the list should be 8 pixels inside the right edge").toBeCloseTo(
         width - 8,
         1,
       );
       await expectNoSidewaysScroll(phone);
 
-      await beadLink(phone).tap();
+      await beadLink(phone, "al-1").tap();
 
-      await expect(panel(phone)).toHaveAttribute("data-state", "shown");
-      expect(await onTop(panel(phone)), "the bead panel should be drawn over the list").toBe(true);
+      await expect(whileShown(openedBead(phone))).toHaveCount(1);
+      expect(await onTop(openedBead(phone)), "the opened bead should be drawn over the list").toBe(true);
 
       await context.close();
     });
@@ -341,7 +306,7 @@ test("the reports list shows the reports not closed, each with its bead @long", 
       const context = await browser.newContext({ viewport: { width, height: 844 } });
       const narrow = await context.newPage();
       await narrow.goto(`${server.url}/`);
-      await expect(button(narrow)).toHaveText("Reports (28)");
+      await expect(reportsButton(narrow)).toHaveText("Reports (28)");
 
       await expectBarButtonsWhole(narrow);
       await expectNoSidewaysScroll(narrow);

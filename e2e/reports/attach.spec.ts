@@ -1,18 +1,13 @@
-// Browser tests of the report box's drop area, the dashed area that takes
-// files by drop or by click. A drop, the file chooser and the Tab order are
-// seen only by a browser, so they alone prove that a click, and Tab then
-// Enter from the report text, open the chooser, and that a dropped file is
-// listed below the area and filed with the report.
-//
-// Its cases are tested in web/tests/Reports/ReporterTest.elm (the box's
-// controls), web/tests/Reports/ReportQueueTest.elm (filing),
-// internal/server/reports_test.go (the attachments a report takes and refuses)
-// and e2e/page/style-guide.spec.ts (the area's look and states).
+// That you choose a file for a report by click and by key, and drop one that is
+// then filed with it, which only a browser shows.
+// The cases: the Elm and Go tests of reports.
 
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startServer, Server } from "../helpers/docket";
+import { box, reportField, filedLine, reportForm } from "../helpers/screen";
+import { dropArea, dropFile, fileReportButton, fileInput } from "./you";
 
 const servers: Server[] = [];
 
@@ -22,17 +17,15 @@ test.afterAll(() => {
 
 test.use({ viewport: { width: 800, height: 600 } });
 
-const dropArea = '[data-part="dropzone"]';
-
-test("clicking the drop area opens the file chooser", async ({ page }) => {
+test("you choose a file by click and by key", async ({ page }) => {
   const server = await startServer();
   servers.push(server);
   await page.goto(`${server.url}/`);
   await page.keyboard.press("~");
-  await expect(page.locator("#report-box")).toBeVisible();
-  const area = page.locator(dropArea);
+  await expect(reportForm(page)).toBeVisible();
+  const area = dropArea(page);
   await expect(area).toHaveText("Drop files here, or click to choose");
-  const input = await page.locator("#report-files").boundingBox();
+  const input = await fileInput(page).boundingBox();
   expect(
     input!.width <= 1 && input!.height <= 1,
     "the file input should be visually hidden, its button and text with it",
@@ -43,8 +36,8 @@ test("clicking the drop area opens the file chooser", async ({ page }) => {
 
   expect(await chooser, "a click should open the file chooser").toBeTruthy();
 
-  await test.step("Tab from the report text and Enter open it", async () => {
-    await page.locator("#report-text").focus();
+  await test.step("you press Tab from the report text, then Enter, and the chooser opens", async () => {
+    await reportField(page).focus();
     // Registered first: Playwright switches chooser interception on by a
     // message it does not wait on, so it needs a round trip (Tab, the focus
     // check) before Enter is pressed.
@@ -53,7 +46,7 @@ test("clicking the drop area opens the file chooser", async ({ page }) => {
     await page.keyboard.press("Tab");
 
     await expect(
-      page.locator("#report-files"),
+      fileInput(page),
       "Tab from the report text should land on the file input",
     ).toBeFocused();
     await page.keyboard.press("Enter");
@@ -61,37 +54,32 @@ test("clicking the drop area opens the file chooser", async ({ page }) => {
   });
 });
 
-test("a file dropped on the drop area is filed with the report", async ({
+test("you drop a file, and it is filed with the report", async ({
   page,
 }) => {
   const server = await startServer();
   servers.push(server);
   await page.goto(`${server.url}/`);
   await page.keyboard.press("~");
-  await expect(page.locator("#report-box")).toBeVisible();
-  await page.locator("#report-text").fill("the File button looks odd");
+  await expect(reportForm(page)).toBeVisible();
+  await reportField(page).fill("the File button looks odd");
 
-  const transfer = await page.evaluateHandle(() => {
-    const dt = new DataTransfer();
-    dt.items.add(new File(["png"], "screen.png", { type: "image/png" }));
-    return dt;
-  });
-  await page.locator(dropArea).dispatchEvent("drop", { dataTransfer: transfer });
-  const name = page.locator("#report-box").getByText("screen.png");
+  await dropFile(page, "screen.png");
+  const name = reportForm(page).getByText("screen.png");
   await expect(name).toBeVisible();
-  const areaBox = await page.locator(dropArea).boundingBox();
-  const nameBox = await name.boundingBox();
+  const areaEdges = await box(dropArea(page));
+  const nameEdges = await box(name);
   expect(
-    nameBox!.y,
+    nameEdges.top,
     "the file name should sit below the drop area",
-  ).toBeGreaterThanOrEqual(areaBox!.y + areaBox!.height);
+  ).toBeGreaterThanOrEqual(areaEdges.bottom);
   await expect(
-    page.locator(dropArea).getByText("screen.png"),
+    dropArea(page).getByText("screen.png"),
     "the file name should not be inside the drop area",
   ).toHaveCount(0);
-  await page.locator("#report-send").click();
+  await fileReportButton(page).click();
 
-  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
+  await expect(filedLine(page)).toHaveText("Filed r1");
   const lines = readFileSync(join(server.dir, "log.jsonl"), "utf8")
     .split("\n")
     .filter((l) => l !== "");

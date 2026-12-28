@@ -80,8 +80,9 @@ export function session(url: string, id: string, project: string) {
       await post(`${own}/ended`);
     },
 
-    async putsOnFeed(title: string, text: string) {
-      await post("api/feed", { session: id, project, title, text }, crypto.randomUUID());
+    // Returns docket's answer, the entry's id.
+    async putsOnFeed(title: string, text: string): Promise<{ id: string }> {
+      return JSON.parse(await post("api/feed", { session: id, project, title, text }, crypto.randomUUID()));
     },
 
     // Takes what is waiting for it, or undefined when nothing is. A rename is

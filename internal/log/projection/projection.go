@@ -8,7 +8,8 @@
 // JSON file for each kind of thing still open, and beside each log file kept, in
 // a folder of their own, the same files as they stood when it was started. Start
 // tells the lines again when docket starts: those after the state files, or all
-// of them from the newest log file it can trust.
+// of them from the newest log file it can trust. Files goes on in a new log file
+// once the day is over and no projection needs the current one.
 package projection
 
 import (

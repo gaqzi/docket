@@ -279,3 +279,15 @@ func idleStacks(v board.View) []idleStack {
 	}
 	return stacks
 }
+
+// loadBoard returns the state the texts of the state files hold, to which the
+// lines after them are to be applied. It returns nil when one of them cannot be
+// used. What is taken for that, and when it fails, is told at projection.Set.Load.
+func loadBoard(texts map[string][]byte, from, last int) (state *board.State, damaged []string, err error) {
+	s := board.New()
+	usable, damaged, err := s.Set().Load(texts, from, last)
+	if !usable {
+		return nil, damaged, err
+	}
+	return s, nil, nil
+}

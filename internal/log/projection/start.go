@@ -35,8 +35,8 @@ type starting[T Kept[T]] struct {
 }
 
 // Start returns what the state files and the log hold: the files as they are and
-// the lines after them, or, when one of the files cannot be used, what Rebuild
-// returns. files is nil for a log kept in one file, and fresh makes a T that
+// the lines after them, or, when one of the files cannot be used, what the log
+// alone gives. files is nil for a log kept in one file, and fresh makes a T that
 // knows nothing. rebuilt says why files were built again, for the caller to tell.
 // It fails for a log with no line beside state files.
 func Start[T Kept[T]](from Source, files fileReader, fresh func() T) (kept T, rebuilt []string, err error) {
@@ -46,12 +46,6 @@ func Start[T Kept[T]](from Source, files fileReader, fresh func() T) (kept T, re
 		return fresh(), nil, s.checkNoState()
 	}
 	return s.replay(first)
-}
-
-// Rebuild returns what the log alone gives, as Start does when a state file cannot
-// be used. The log holds a line; files and fresh are as for Start.
-func Rebuild[T Kept[T]](from Source, files fileReader, fresh func() T) (T, error) {
-	return starting[T]{log: from, stateFiles: files, fresh: fresh}.rebuild()
 }
 
 // replay returns the state that the state files and the log file, whose first line

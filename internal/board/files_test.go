@@ -103,7 +103,7 @@ func written(t *testing.T, s *board.State, lines []log.Line) []map[string][]byte
 // begun is the board a start gives on the state files and the lines.
 func begun(t *testing.T, files map[string][]byte, lines []log.Line) *board.State {
 	t.Helper()
-	s, damaged, err := board.Load(files, 0, lines[len(lines)-1].Seq)
+	s, damaged, err := loadBoard(files, 0, lines[len(lines)-1].Seq)
 	require.NoError(t, err, "expected the state files to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	for _, l := range lines {
@@ -477,7 +477,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 			files := maps.Clone(good)
 			files[tt.file] = []byte(tt.text)
 
-			s, damaged, err := board.Load(files, 3, last)
+			s, damaged, err := loadBoard(files, 3, last)
 
 			require.Nil(t, s, "expected no state")
 			require.Equal(t, tt.damaged, damaged, "expected each damaged one named")
@@ -498,7 +498,7 @@ func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 	files := texts(t, apply(t, reportFiled(1, "r1")))
 	files["reports"] = []byte(`{"format":2,"seq":1,"state":{"Last":1,"Open":{}}}`)
 
-	s, damaged, err := board.Load(files, 0, 1)
+	s, damaged, err := loadBoard(files, 0, 1)
 
 	require.NoError(t, err, "expected the files to be read")
 	require.Empty(t, damaged, "expected none damaged")
@@ -515,7 +515,7 @@ func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
 	sample := readSample(t, "testdata/state-1")
 	want := apply(t, beforeTheFeed()...)
 
-	got, _, err := board.Load(sample, 0, want.Seq())
+	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	opened := nextDay()[0]
@@ -545,7 +545,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	sample := readSample(t, "testdata/state-2")
 	want := apply(t, beforeTheFeed()...)
 
-	got, _, err := board.Load(sample, 0, want.Seq())
+	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
@@ -574,7 +574,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	left := leftRemoved(message.Seq+1, "s8")
 	want := apply(t, append(beforeTheFeed(), message, left)...)
 
-	got, _, err := board.Load(sample, 0, want.Seq())
+	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
@@ -601,7 +601,7 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	n := len(beforeTheFeed())
 	want := apply(t, append(beforeTheFeed(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))...)
 
-	got, _, err := board.Load(sample, 0, want.Seq())
+	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
@@ -629,7 +629,7 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	want := apply(t, append(before, timed(renamed(n+4, "s14", "k10", "Dark theme"), renamed(n+5, "s2", "k11", "Port talk"),
 		renameSettled(n+6, "s2", "k11"))...)...)
 
-	got, _, err := board.Load(sample, 0, want.Seq())
+	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
@@ -657,7 +657,7 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 		posting(n+7, "s1", "f1", "", "Landed shop-12 on main"), posting(n+8, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
 		reading(n+9, "f1"))...)...)
 
-	got, damaged, err := board.Load(sample, 0, want.Seq())
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
@@ -689,7 +689,7 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 		line(n+12, "", logline.ActionReportsRecovered, `{}`))
 	want := apply(t, lines...)
 
-	got, damaged, err := board.Load(sample, 0, want.Seq())
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")

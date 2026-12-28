@@ -281,7 +281,7 @@ func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *
 			files := maps.Clone(good)
 			files["scheduler"] = []byte(`{"format":2,"seq":1,"state":{"On":true,"Started":` + tt.started + `,"Runs":[` + tt.runs + `]}}`)
 
-			s, damaged, err := board.Load(files, 0, 1)
+			s, damaged, err := loadBoard(files, 0, 1)
 
 			require.NoError(t, err, "expected the file to be built again, not refused")
 			require.Equal(t, []string{"scheduler.json holds a run that is not whole"}, damaged, "expected the file named, and nothing it holds")

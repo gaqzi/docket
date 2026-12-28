@@ -148,12 +148,13 @@ type server struct {
 	build      string
 	log        Log
 	board      *board.State
-	// zone is where a day of the log ends, and stateFiles what a start reads
-	// beside the current log file; nil for a log kept in one file.
-	zone       *time.Location
+	// stateFiles is what a start reads beside the current log file; nil for a log
+	// kept in one file.
 	stateFiles StateFiles
 	// saver writes the state files; guarded by mu.
 	saver *projection.Saver
+	// newFiles starts a new log file when one is due; guarded by mu.
+	newFiles projection.Files[*board.State]
 	// removeLog deletes an old log file.
 	removeLog func(path string) error
 	scans     recorder
@@ -372,15 +373,16 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		set.stderr = io.Discard
 	}
 	owner := newBackground()
+	saver := projection.NewSaver(set.stateFiles)
 	s := &server{
 		url:              pageURL,
 		clock:            clk,
 		reportsDir:       reportsDir,
 		build:            set.build,
 		log:              sessionLog,
-		zone:             set.zone,
 		stateFiles:       set.stateFiles,
-		saver:            projection.NewSaver(set.stateFiles),
+		saver:            saver,
+		newFiles:         projection.Files[*board.State]{Log: sessionLog, State: set.stateFiles, Saver: saver, Zone: set.zone, Fresh: board.New},
 		removeLog:        set.removeLog,
 		scans:            prom,
 		backgroundStderr: set.stderr,

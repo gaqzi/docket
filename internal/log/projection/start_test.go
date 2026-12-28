@@ -50,14 +50,20 @@ type kept struct {
 	set               *projection.Set
 	bell, gong        heard
 	applied, recalled []int
+	// open is what its bell says to Open, and gongOpen what its gong does.
+	open, gongOpen bool
 }
 
 // freshKept knows nothing. Its gong is from a file added later.
 func freshKept() *kept {
 	k := &kept{}
+	bell := hearing("bell", rung, &k.bell)
+	bell.Open = func() bool { return k.open }
 	gong := hearing("gong", struck, &k.gong)
 	gong.Added = true
-	k.set = projection.New(unchanged, hearing("bell", rung, &k.bell), gong)
+	gong.Open = func() bool { return k.gongOpen }
+	// The last has no Open.
+	k.set = projection.New(unchanged, bell, gong, projection.Projection{})
 	return k
 }
 
@@ -101,7 +107,12 @@ func stateFile(seq int, seqs string) string {
 // log, opened, and the state files beside it.
 func openLog(t *testing.T, files map[string]string) (*log.Log, projection.Folder) {
 	t.Helper()
-	folder := t.TempDir()
+	return openLogIn(t, t.TempDir(), files)
+}
+
+// openLogIn is openLog in the folder given.
+func openLogIn(t *testing.T, folder string, files map[string]string) (*log.Log, projection.Folder) {
+	t.Helper()
 	for name, text := range files {
 		path := filepath.Join(folder, name)
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700), "setup: make the folder of %s", name)
@@ -177,6 +188,11 @@ func TestStart_takes_the_state_files_or_says_why_it_built_them_again(t *testing.
 	}
 }
 
+// noCurrentFiles reads no state file, so that Start builds from the log alone.
+type noCurrentFiles struct{ projection.Folder }
+
+func (noCurrentFiles) Read() (map[string][]byte, error) { return nil, nil }
+
 func TestRebuild_goes_back_to_the_newest_log_file_it_can_trust(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -199,7 +215,7 @@ func TestRebuild_goes_back_to_the_newest_log_file_it_can_trust(t *testing.T) {
 				bellAt5: c.bellAt5, gongAt5: stateFile(3, "[2]"),
 			})
 
-			got, err := projection.Rebuild(from, files, freshKept)
+			got, _, err := projection.Start(from, noCurrentFiles{files}, freshKept)
 
 			require.NoError(t, err, "expected Rebuild to build from the log")
 			require.Equal(t, known{Bell: []int{1, 4}, Gong: []int{2, 6}, Applied: c.applied}, knownOf(got), "expected what Rebuild knows")
@@ -214,7 +230,7 @@ func TestRebuild_names_the_closed_file_of_a_line_it_cannot_read(t *testing.T) {
 		bellAt3: cutShort,
 	})
 
-	_, err := projection.Rebuild(from, files, freshKept)
+	_, _, err := projection.Start(from, noCurrentFiles{files}, freshKept)
 
 	require.ErrorContains(t, err, `in the closed file log-2026-03-10.jsonl: cannot read log line 2: unknown action "drum.beaten"`, "expected the file and the line of Rebuild's failure")
 }
@@ -281,6 +297,39 @@ func TestStart_fails_for_an_empty_log_beside_state_files(t *testing.T) {
 			_, _, err := projection.Start(from, files, freshKept)
 
 			require.ErrorContains(t, err, "the log is empty, but there are state files beside it", "expected Start to fail")
+		})
+	}
+}
+
+func TestStart_refuses_to_start_when_the_log_cannot_give_what_the_state_files_held(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{
+			"a file of the copy covers the first line of its log file",
+			map[string]string{current: entry(3, log.ActionOpened) + entry(4, rung), bellAt3: stateFile(3, "[3]")},
+			"cannot read the copy of the state files from line 3: bell.json covers line 3 and the log stops at line 2",
+		},
+		{
+			"the copy is damaged and the closed file before it is not a log, and both are named",
+			map[string]string{closed: "not a log\n", current: entry(3, log.ActionOpened), bellAt3: cutShort},
+			"in the copy from the start of the log file at line 3, bell.json is not whole JSON\ncannot read the first line of ",
+		},
+		{
+			"two copies are damaged and no older file is kept, and the newest copy is named",
+			map[string]string{closed: entry(3, log.ActionOpened) + entry(4, rung), current: entry(5, log.ActionOpened), bellAt3: cutShort, bellAt5: cutShort},
+			"no log file kept leads up to line 3: in the copy from the start of the log file at line 5, bell.json is not whole JSON",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			from, files := openLog(t, c.files)
+
+			_, _, err := projection.Start(from, files, freshKept)
+
+			require.ErrorContains(t, err, c.want, "expected Start to fail")
 		})
 	}
 }

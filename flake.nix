@@ -50,6 +50,8 @@
               nodejs
               python
               golangci-lint
+              # What Go code means: agents rename and find uses with it.
+              pkgs.gopls
               pkgs.bash
               pkgs.coreutils
               pkgs.gnused

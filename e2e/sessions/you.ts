@@ -8,3 +8,13 @@ import type { Locator, Page } from "@playwright/test";
 export const firstPromptOn = (page: Page, text: string) =>
   page.locator('[data-part="first-prompt"]', { hasText: text });
 export const restOf = (folded: Locator) => folded.locator('[data-part="rest"]');
+
+// What says that a change of yours is not sent yet.
+export const notSent = (within: Page | Locator) => within.locator('[data-part="unsent"]');
+
+// The box a rename is typed in, and on one stack or Work line the button that
+// opens it, the box's field and Save.
+export const renameBox = (within: Page | Locator) => within.locator('[data-part="rename-box"]');
+export const renameButtonIn = (place: Locator) => place.locator('[data-part="rename-button"]');
+export const renameField = (box: Locator) => box.locator("input");
+export const renameSave = (box: Locator) => box.locator('[data-part="save"]');

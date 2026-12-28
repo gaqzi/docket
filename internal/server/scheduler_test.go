@@ -299,7 +299,7 @@ func (e *schedEnv) awaitStarts(n int) {
 type opening struct{ Dir, Mode, Prompt string }
 
 func promptFor(id string) string {
-	return "/workflow:majordomo dispatch " + id + ", run unattended. Expect the build to finish; only a catastrophic stop reaches me before landing. Report the calls taken with the landing thread."
+	return "/workflow:majordomo dispatch " + id + ", run unattended. I approve landing " + id + " on main, pushing it and then pushing the beads tracker with bd dolt push, once its reviews are clean and its checks pass. Do it without asking me, also where the project's instructions want my yes. Ask me only if it would change a story's acceptance, the text of a decision, a permission or a hook, if a serious review finding stays open, or if the checks cannot be made to pass. After the landing, put the calls I might want changed on the feed."
 }
 
 func dispatched(dir, id string) opening {
@@ -1241,8 +1241,11 @@ func TestScheduler_switched_off_logs_no_missing_line(t *testing.T) {
 	require.Empty(t, e.startLines(), "expected nothing logged")
 }
 
-// unattended ends the first prompt of the session that replaces one of a run.
-const unattended = "\n\nRun unattended."
+// unattended ends the first prompt of the session that replaces one of a run of
+// the bead.
+func unattended(id string) string {
+	return "\n\nRun unattended. My yes to landing " + id + " on main, pushing it and then pushing the beads tracker with bd dolt push, all without asking, still holds."
+}
 
 // landedRun is a scheduler whose run of al-e has a session, claude-7, that
 // docket has typed a land into, and the folder of the log.
@@ -1287,9 +1290,9 @@ func TestScheduler_tells_the_successor_of_its_runs_session_to_run_unattended(t *
 		handOff string
 		want    string
 	}{
-		{"after the hand-off", "carry on with al-e.3", "/workflow:majordomo <hand-off>" + unattended},
-		{"102400 bytes with the line hold the hand-off", strings.Repeat("x", 102_363), "/workflow:majordomo <hand-off>" + unattended},
-		{"102401 bytes with the line name its file", strings.Repeat("x", 102_364), "/workflow:majordomo " + fileNotice + unattended},
+		{"after the hand-off", "carry on with al-e.3", "/workflow:majordomo <hand-off>" + unattended("al-e")},
+		{"102400 bytes with the line hold the hand-off", strings.Repeat("x", 102_233), "/workflow:majordomo <hand-off>" + unattended("al-e")},
+		{"102401 bytes with the line name its file", strings.Repeat("x", 102_234), "/workflow:majordomo " + fileNotice + unattended("al-e")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1307,15 +1310,50 @@ func TestScheduler_tells_the_successor_of_its_runs_session_to_run_unattended(t *
 
 func TestScheduler_tells_a_successors_successor_to_run_unattended_once_also_after_a_restart(t *testing.T) {
 	t.Parallel()
-	e, logDir := landedRun(t)
-	e.restartFrom(logDir, "claude-7", "carry on with al-e.3")
+	var logDir string
+	e := startedPhone(t, func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+	})
+	// The session is of the second run, that of al-f.
+	e.record(e.alpha, "al-e", done)
+	e.settle()
+	e.awaitStarts(2)
+	e.requireOK(e.reportIn("claude-7", after(e.windowsAsked()[1], "docket")))
+	e.landed("claude-7")
+	e.restartFrom(logDir, "claude-7", "carry on with al-f.3")
 	e.requireOK(e.reportIn("claude-8", e.openedToken()))
 	e.reboot()
 	e.landed("claude-8")
 
 	e.restartFrom(logDir, "claude-8", "land it")
 
-	require.Equal(t, "/workflow:majordomo land it"+unattended, e.newTabPrompt(), "the new tab's first prompt")
+	require.Equal(t, "/workflow:majordomo land it"+unattended("al-f"), e.newTabPrompt(), "the new tab's first prompt")
+}
+
+func TestScheduler_tells_the_successor_of_a_run_started_with_the_old_prompt_the_yes_to_landing(t *testing.T) {
+	t.Parallel()
+	const oldPrompt = "/workflow:majordomo dispatch al-e, run unattended. Expect the build to finish; only a catastrophic stop reaches me before landing. Report the calls taken with the landing thread."
+	var logDir string
+	e := startedPhone(t, func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+	})
+	token := after(e.windowsAsked()[0], "docket")
+	e.stop()
+	log := strings.ReplaceAll(readText(t, e.path), mustJSONString(promptFor("al-e")), mustJSONString(oldPrompt))
+	require.Contains(t, log, mustJSONString(oldPrompt), "setup: the run logged with the old prompt")
+	writeFile(t, e.path, log)
+	e.reboot()
+	e.requireOK(e.reportIn("claude-7", token))
+	kept := e.onBoard("sessions")
+	e.landed("claude-7")
+
+	e.restartFrom(logDir, "claude-7", "land it")
+
+	require.Equal(t, []any{map[string]any{"session": "claude-7", "project": e.alpha, "cards": []any{}, "firstPrompt": oldPrompt, "scheduledFor": "al-e"}},
+		kept, "expected the run to keep its first prompt")
+	require.Equal(t, "/workflow:majordomo land it"+unattended("al-e"), e.newTabPrompt(), "the new tab's first prompt")
 }
 
 func TestScheduler_adds_no_line_for_the_successor_of_a_session_it_did_not_start(t *testing.T) {

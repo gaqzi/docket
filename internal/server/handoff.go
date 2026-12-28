@@ -33,9 +33,6 @@ const (
 	// maxPromptBytes is the longest first prompt that holds a hand-off: rex is
 	// given it as one argument, and Linux takes at most 128 KiB in one.
 	maxPromptBytes = 102_400
-	// unattendedEnding ends the first prompt of the session that replaces one of
-	// a scheduled run.
-	unattendedEnding = "\n\nRun unattended."
 )
 
 // The lines a hand-off file is read by.
@@ -482,13 +479,20 @@ func (s *server) successorName(session, token string) string {
 	return ""
 }
 
+// unattendedEnding ends the first prompt of the session that replaces one of
+// the run of the bead.
+func unattendedEnding(bead string) string {
+	return "\n\nRun unattended. My yes to landing " + bead + " on main, pushing it and then pushing the beads tracker with bd dolt push, " +
+		"all without asking, still holds."
+}
+
 // successorEnding is what ends the first prompt of the session that replaces
 // the one in the tab of token. It takes mu.
 func (s *server) successorEnding(token string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.ScheduledFor(token) != "" {
-		return unattendedEnding
+	if bead := s.board.ScheduledFor(token); bead != "" {
+		return unattendedEnding(bead)
 	}
 	return ""
 }

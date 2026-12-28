@@ -525,6 +525,10 @@ func runMode(goos string) string {
 
 // runPrompt is the first prompt of the run of the bead.
 func runPrompt(bead string) string {
-	return "/workflow:majordomo dispatch " + bead + ", run unattended. Expect the build to finish; " +
-		"only a catastrophic stop reaches me before landing. Report the calls taken with the landing thread."
+	return "/workflow:majordomo dispatch " + bead + ", run unattended. I approve landing " + bead +
+		" on main, pushing it and then pushing the beads tracker with bd dolt push, once its reviews are clean " +
+		"and its checks pass. Do it without asking me, " +
+		"also where the project's instructions want my yes. Ask me only if it would change a story's acceptance, " +
+		"the text of a decision, a permission or a hook, if a serious review finding stays open, " +
+		"or if the checks cannot be made to pass. After the landing, put the calls I might want changed on the feed."
 }

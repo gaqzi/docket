@@ -32,3 +32,29 @@ export const loseLineById = (page: Page, project: string, session: string) =>
     const find = document.getElementById.bind(document);
     document.getElementById = (id) => (id === gone ? null : find(id));
   }, lineId(project, session));
+
+// Every project's part of Work, and the name on it.
+export const projectsInWork = (page: Page) => page.locator('#work [data-piece="work-project"]');
+export const projectName = (project: Locator) => project.locator('[data-part="name"]');
+
+// The sessions in a project's part, what each reads as its name, and of one of
+// them its status and how many threads wait.
+export const sessionsIn = (project: Locator) => project.locator('[data-piece="work-session"]');
+export const sessionNames = (project: Locator) => sessionsIn(project).locator('[data-part="label"]');
+export const sessionStatus = (session: Locator) => session.locator('[data-part="status"]');
+export const waitingCount = (session: Locator) => session.locator('[data-part="waiting"]');
+
+// The units under a session, the ids listed there, and a unit by its id.
+export const unitsIn = (session: Locator) => session.locator('[data-piece="unit"]');
+export const unitIds = (session: Locator) => unitsIn(session).locator('[data-part="id"]');
+export const unitInWork = (page: Page, id: string) =>
+  page.locator('#work [data-piece="unit"]', {
+    has: page.locator('[data-part="id"]', { hasText: new RegExp(`^${id}$`) }),
+  });
+
+// Where you press a unit, and what it shows once you have.
+export const unitTitle = (unit: Locator) => unit.locator('[data-part="title"]');
+export const unitIcon = (unit: Locator) => unit.locator('[data-part="icon"]');
+export const unitButton = (unit: Locator) => unit.getByRole("button");
+export const beadLink = (unit: Locator) => unit.locator('[data-part="id"] a[data-part="bead-link"]');
+export const unitDetails = (unit: Locator) => unit.locator('[data-part="details"]');

@@ -272,7 +272,7 @@ func block(r report, files []string, entries []entry) string {
 }
 
 // actionLine is "<seq> <at> <action> <session> <data>", the data of a report.filed
-// line without the page snapshot, cut to dataLimit bytes. The data of the line
+// line without the saved page, cut to dataLimit bytes. The data of the line
 // that holds the private key is left out, and of a line about a device only the
 // host is shown.
 func actionLine(e entry) string {
@@ -281,7 +281,7 @@ func actionLine(e entry) string {
 }
 
 // compactData is the entry's data as compact JSON, and, for a
-// report.filed entry, without the page snapshot. Data that is
+// report.filed entry, without the saved page. Data that is
 // not an object is returned compacted as it is. The data of a
 // notifications.keys entry is replaced by a note, and that of a
 // notifications.on, notifications.off or notifications.forgotten entry by a
@@ -300,7 +300,7 @@ func compactData(e entry) string {
 	if e.Action != "report.filed" {
 		return compact.String()
 	}
-	kept, err := withoutSnapshot(compact.Bytes())
+	kept, err := withoutSavedPage(compact.Bytes())
 	if err != nil {
 		return compact.String()
 	}
@@ -319,9 +319,9 @@ func hostOnly(data json.RawMessage) string {
 	return "(host " + device.Host + ")"
 }
 
-// withoutSnapshot rebuilds a JSON object without the page snapshot keys (model,
+// withoutSavedPage rebuilds a JSON object without the saved page's keys (model,
 // messages, scroll), keeping the other keys in the order they had.
-func withoutSnapshot(object []byte) (string, error) {
+func withoutSavedPage(object []byte) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(object))
 	if _, err := dec.Token(); err != nil {
 		return "", err

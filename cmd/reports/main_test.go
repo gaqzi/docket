@@ -108,9 +108,9 @@ const (
 )
 
 // fixtureLines are lines 1 to 8 of the background log: six actions, then
-// reports r1 and r2, each report line carrying the page snapshot.
+// reports r1 and r2, each report line carrying the saved page.
 func fixtureLines() []string {
-	snapshot := `"model":{"a":1},"messages":["m"],"scroll":{"y":3}`
+	savedPage := `"model":{"a":1},"messages":["m"],"scroll":{"y":3}`
 	return []string{
 		logLine(1, "2026-12-20T11:00:01Z", "step.one", `{"n":1}`),
 		logLine(2, "2026-12-20T11:00:02Z", "step.two", `{"n":2}`),
@@ -118,8 +118,8 @@ func fixtureLines() []string {
 		logLine(4, "2026-12-20T11:00:04Z", "step.four", `{"n":4}`),
 		logLine(5, "2026-12-20T11:00:05Z", "step.five", `{"n":5}`),
 		logLine(6, "2026-12-20T11:00:06Z", "step.six", `{"n":6}`),
-		logLine(7, r1At, "report.filed", `{"id":"r1","build":"abc123","text":"`+r1Text+`","attachments":["shot.png"],`+snapshot+`}`),
-		logLine(8, "2026-12-20T11:10:00Z", "report.filed", `{"id":"r2","build":"abc123","text":"`+r2Text+`","attachments":[],`+snapshot+`}`),
+		logLine(7, r1At, "report.filed", `{"id":"r1","build":"abc123","text":"`+r1Text+`","attachments":["shot.png"],`+savedPage+`}`),
+		logLine(8, "2026-12-20T11:10:00Z", "report.filed", `{"id":"r2","build":"abc123","text":"`+r2Text+`","attachments":[],`+savedPage+`}`),
 	}
 }
 

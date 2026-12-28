@@ -96,9 +96,6 @@ above, under `## Packages`.
 
 - `log/projection` tells those who asked of each line; telling all of it
   again is still to come there. Today `server` does that, in replay.go.
-- `log/projection` will also keep on disk all that a projection knows.
-  It keeps the folder of the state files and makes and reads their text;
-  newfile.go in `server` still writes them.
 - `logline` holds what each line holds, but for `file.opened`, whose
   data is in files.go in `server`, and `status`, whose data is in
   changed.go in `work`. The kinds a log file starts with, and what

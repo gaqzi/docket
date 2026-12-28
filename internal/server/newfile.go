@@ -32,31 +32,9 @@ const maxReviewedBytes = 1 << 20
 // One that cannot be written is told of on stderr and tried again after the next
 // line; a start takes the lines it misses from the log. The caller holds s.mu.
 func (s *server) saveState() {
-	if s.stateFiles == nil {
-		return
-	}
-	if err := s.writeState(); err != nil {
+	if err := s.saver.Save(s.board.ProjectionSet()); err != nil {
 		errout.Printf(s.stderr, "docket could not write its state files: %v\n", err)
 	}
-}
-
-func (s *server) writeState() error {
-	var failed []error
-	for _, file := range s.board.StateFiles() {
-		if seq, written := s.saved[file.Name]; written && seq == file.Seq {
-			continue
-		}
-		text, err := file.Text()
-		if err == nil {
-			err = s.stateFiles.Write(file.Name, text)
-		}
-		if err != nil {
-			failed = append(failed, err)
-			continue
-		}
-		s.saved[file.Name] = file.Seq
-	}
-	return errors.Join(failed...)
 }
 
 // startNewFileIfDue starts a new log file when one is due: the day of the
@@ -95,8 +73,8 @@ func (s *server) startNewFile(now time.Time) error {
 		return err
 	}
 	// Every one, as somebody may have deleted or changed what was written.
-	clear(s.saved)
-	if err := s.writeState(); err != nil {
+	s.saver.Forget()
+	if err := s.saver.Save(s.board.ProjectionSet()); err != nil {
 		return err
 	}
 	next, err := s.log.Next(now, closed)

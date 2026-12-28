@@ -34,6 +34,7 @@ import (
 	"docket/internal/clock"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/metrics"
 	"docket/internal/push"
@@ -149,8 +150,8 @@ type server struct {
 	// beside the current log file; nil for a log kept in one file.
 	zone       *time.Location
 	stateFiles StateFiles
-	// saved is the seq each state file was last written at; guarded by mu.
-	saved map[string]int
+	// saver writes the state files; guarded by mu.
+	saver *projection.Saver
 	// removeLog deletes an old log file.
 	removeLog func(path string) error
 	scans     recorder
@@ -376,7 +377,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		board:            board.New(),
 		zone:             set.zone,
 		stateFiles:       set.stateFiles,
-		saved:            map[string]int{},
+		saver:            projection.NewSaver(set.stateFiles),
 		removeLog:        set.removeLog,
 		scans:            prom,
 		backgroundStderr: set.stderr,

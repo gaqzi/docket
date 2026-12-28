@@ -11,6 +11,10 @@ import (
 // taken before the next line.
 func (s *State) StateFiles() []projection.File { return s.told.Files() }
 
+// ProjectionSet returns the Set of the state's projections, for what saves their
+// state files. A line is applied by State.Apply alone.
+func (s *State) ProjectionSet() *projection.Set { return s.told }
+
 // AddedFiles are the state files the first docket did not write. A docket from
 // before one of them leaves it out beside the others.
 var AddedFiles = []string{SchedulerFile, FeedFile}

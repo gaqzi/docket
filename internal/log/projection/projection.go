@@ -2,10 +2,10 @@
 // of line it asks for, what a line changes in it, and what its state file holds.
 // A Set tells each projection the lines it asked for. The package knows no kind
 // of line and nothing that asks for one. A Set also makes and reads the text of
-// its projections' state files. A Folder keeps the state files of a log:
-// in the folder projection beside it, one JSON file for each kind of thing still
-// open, and beside each log file kept, in a folder of their own, the same files
-// as they stood when it was started.
+// its projections' state files, and a Saver writes those a line has changed. A
+// Folder keeps the state files of a log: in the folder projection beside it, one
+// JSON file for each kind of thing still open, and beside each log file kept, in
+// a folder of their own, the same files as they stood when it was started.
 package projection
 
 import (

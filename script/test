@@ -6,7 +6,7 @@
 # Without an argument every check runs. A target runs only its own, in the
 # same order as a full run, after the format check and the Elm compile:
 #
-#   elm      elm-test
+#   elm      elm-test, elm-review test
 #   go       go vet, go guards, go test
 #   node     the mod's tests, the node tests
 #   browser  the browser test
@@ -16,9 +16,10 @@
 #
 # Checks, in order: formatting (script/fmt, which fixes files, and only checks
 # them when CI is set), the Elm compile (web/app.js, which the Go server
-# embeds), go vet, go guards (bs-guards-go check), go test, elm-test, the mod's
-# tests, the node tests (e2e/helpers/*.test.ts and test/script/*.test.ts), and the
-# browser test. Every selected check runs even if an earlier one failed.
+# embeds), go vet, go guards (bs-guards-go check), go test, elm-test, elm-review
+# test (the tests of the review rules in web/review), the mod's tests, the node
+# tests (e2e/helpers/*.test.ts and test/script/*.test.ts), and the browser test.
+# Every selected check runs even if an earlier one failed.
 # Without an executable node_modules/.bin/elm, as in a fresh worktree or one
 # whose node_modules holds only a test cache, script/test runs script/bootstrap
 # first, and exits 2 without running the checks if that fails. No GIT_* variable
@@ -135,6 +136,10 @@ in_web() {
 	(cd web && "$@")
 }
 
+in_review() {
+	(cd web/review && "$@")
+}
+
 # go_test_check times go test and prints the summary script/lib/go-summary.ts
 # makes of its output, read back from the log, and of the load and core count
 # script/lib/machine-load.ts prints before go test starts; no summary fails the
@@ -202,6 +207,7 @@ selected go && check "go vet" go vet ./...
 selected go && check "go guards" go_guards_check
 selected go && go_test_check
 selected elm && check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
+selected elm && check "elm-review test" in_review ../../node_modules/.bin/elm-test --compiler ../../node_modules/.bin/elm
 selected node && check "mod tests" claude plugin test mod
 selected node && check "node test" node --test 'e2e/helpers/*.test.ts' 'test/script/*.test.ts'
 selected browser && browser_check

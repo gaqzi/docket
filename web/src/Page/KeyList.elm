@@ -1,4 +1,4 @@
-module Page.KeyList exposing (Msg(..), State, decoder, encode, initial, keyList, keysHint, reportStep, update, viewKeyList)
+module Page.KeyList exposing (Msg(..), State, decoder, encode, initial, keyList, keysHint, reportStep, threadlessKeyList, update, viewKeyList)
 
 {-| The list of the keys the page takes: whether it is open, how it is saved and
 how it is drawn, and the hint that names its key.

@@ -103,7 +103,11 @@ view noop =
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
         , h3 [] [ text "Key list" ]
-        , div [ class "samples" ] [ captioned "key list" (flowing (KeyList.keyList { onClose = noop })) ]
+        , div [ class "samples" ]
+            [ captioned "key list" (flowing (KeyList.keyList { onClose = noop }))
+            , captioned "key list, no threads" (flowing (KeyList.threadlessKeyList { onClose = noop, beads = False }))
+            , captioned "key list, beads" (flowing (KeyList.threadlessKeyList { onClose = noop, beads = True }))
+            ]
         , h3 [] [ text "Bead panel" ]
         , div [ class "samples" ]
             [ captioned "bead shown" (flowing (Modals.beadPanel { id = "sh-12", content = Modals.BeadShown sampleBead, onClose = noop }))

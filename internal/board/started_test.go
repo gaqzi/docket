@@ -125,14 +125,6 @@ func TestState_Remember_keeps_a_line_for_its_change_id_and_changes_nothing_else(
 	requireView(t, sessionJSON(1, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card and the seq unchanged")
 }
 
-func TestState_Remember_refuses_a_line_with_no_change_id(t *testing.T) {
-	s := board.New()
-
-	err := s.Remember(answered(7, "c1", "8080"))
-
-	require.Error(t, err, "expected Remember to refuse a line with no change id")
-}
-
 func TestState_Remember_refuses_a_posted_line_with_no_change_id_as_invalid(t *testing.T) {
 	s := board.New()
 

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"docket/internal/change"
 	"docket/internal/feed"
 	"docket/internal/log"
 	"docket/internal/log/projection"
@@ -90,9 +91,9 @@ type entry struct {
 	follows *entry
 }
 
-// change is a card's status and answer from before a pick or a park, kept so
+// undoStep is a card's status and answer from before a pick or a park, kept so
 // the change can be undone.
-type change struct {
+type undoStep struct {
 	card   *entry
 	status string
 	answer string
@@ -181,6 +182,8 @@ type State struct {
 	projections
 	current
 
+	// Change is which changes have been taken already.
+	Change *change.Seen
 	// Feed is what you are told that needs no answer.
 	Feed *feed.Feed
 	// Notification is whom docket may tell, and the key that signs what they get.
@@ -204,7 +207,7 @@ type current struct {
 	// they were posted.
 	cards   map[string]*entry
 	asked   []*entry
-	changes []change
+	changes []undoStep
 	// lineIDs holds the LineID of each line applied, by seq.
 	lineIDs map[int]string
 	// runMarks holds, by session, the seq of the scheduler.started line that
@@ -218,7 +221,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Feed: feed.New(), Notification: notification.New()}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Feed: feed.New(), Notification: notification.New()}
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }
@@ -253,10 +256,8 @@ func (s *State) Report(id string) (json.RawMessage, bool) {
 // the reply takes, and whether one was: in this log file or the one before it,
 // or, for a report, while it is not reviewed.
 func (s *State) Marked(id string) (log.Line, bool) {
-	for _, lines := range []map[string]log.Line{s.resends.This, s.resends.Last} {
-		if l, ok := lines[id]; ok {
-			return l, true
-		}
+	if l, ok := s.Change.First(id); ok {
+		return l, true
 	}
 	return s.reports.markedLine(id)
 }
@@ -432,19 +433,7 @@ func (s *State) NextBatch(id string) (Batch, bool) {
 // changes nothing else. It refuses, with a *log.RefusalError, a line it cannot
 // read the change id of or that has none.
 func (s *State) Remember(l log.Line) error {
-	mark, err := logline.ReadMark(l)
-	if err != nil {
-		return err
-	}
-	if mark.Change == "" {
-		return log.Refuse(log.Invalid, "data of %s has no change", l.Action)
-	}
-	reply, err := onlyReply(l)
-	if err != nil {
-		return err
-	}
-	s.resends.Last[mark.Change] = reply
-	return nil
+	return s.Change.Remember(l)
 }
 
 // planPosted takes an asks.posted line for the cards.
@@ -644,7 +633,7 @@ func (s *State) post(l log.Line, d logline.Posted, docs thread.Docs, followed []
 
 // change sets the card's status and answer, remembering what they were.
 func (s *State) change(e *entry, status, answer string) {
-	s.changes = append(s.changes, change{card: e, status: e.card.Status, answer: e.card.Answer})
+	s.changes = append(s.changes, undoStep{card: e, status: e.card.Status, answer: e.card.Answer})
 	e.card.Status, e.card.Answer = status, answer
 	e.changed = s.Seq()
 }
@@ -659,7 +648,7 @@ func (s *State) undo() {
 
 // settle marks the cards sent or withdrawn and forgets their undo entries.
 func (s *State) settle(cards []*entry, status string) {
-	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
+	s.changes = slices.DeleteFunc(s.changes, func(p undoStep) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = status
 		e.changed = s.Seq()

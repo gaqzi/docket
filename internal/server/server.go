@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"docket/internal/board"
+	"docket/internal/change"
 	"docket/internal/clock"
 	"docket/internal/errout"
 	"docket/internal/feed"
@@ -1385,7 +1386,7 @@ func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 // first made and when it is resent. url is the page's address, which the reply
 // to posted asks carries.
 func changeReply(line log.Line, url string) (map[string]any, error) {
-	var d board.Reply
+	var d change.Reply
 	if err := json.Unmarshal(line.Data, &d); err != nil {
 		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
 	}

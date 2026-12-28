@@ -3,7 +3,6 @@ package board
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -26,7 +25,6 @@ type projections struct {
 	reports   reports
 	answers   answers
 	units     units
-	resends   resends
 	scheduler scheduler
 }
 
@@ -37,7 +35,6 @@ func newProjections() projections {
 		EndedAt: map[string]int{}, Tabs: map[string]tab{}, LeftRemoved: map[string]bool{},
 		answers: answers{MessagesChanged: map[string]int{}},
 		units:   units{Statuses: map[string]map[string]json.RawMessage{}},
-		resends: resends{This: map[string]log.Line{}, Last: map[string]log.Line{}},
 	}
 }
 
@@ -367,60 +364,6 @@ func (u *units) leaving(found func(project, unit string) bool) []log.Entry {
 		}
 	}
 	return lines
-}
-
-// resends hold the line of each change id, its data cut down to what the reply
-// takes.
-type resends struct {
-	// This and Last are those of the current log file and of the one before it.
-	This, Last map[string]log.Line
-}
-
-func (r *resends) planOpened(log.Line) (func(), error) {
-	return func() { r.This, r.Last = map[string]log.Line{}, r.This }, nil
-}
-
-func (r *resends) planMarked(l log.Line) (func(), error) {
-	mark, err := logline.ReadMark(l)
-	if err != nil || mark.Change == "" {
-		return nil, err
-	}
-	reply, err := onlyReply(l)
-	if err != nil {
-		return nil, err
-	}
-	return func() { r.This[mark.Change] = reply }, nil
-}
-
-// Reply is what the reply to a change takes from the data of its line.
-type Reply struct {
-	Card  string   `json:"card,omitempty"`
-	Cards []string `json:"cards,omitempty"`
-	Batch string   `json:"batch,omitempty"`
-	ID    string   `json:"id,omitempty"`
-	Asks  []AskID  `json:"asks,omitempty"`
-	// Token and Window are those of a started session.
-	Token  string `json:"token,omitempty"`
-	Window string `json:"window,omitempty"`
-}
-
-// AskID is the id a posted ask was given.
-type AskID struct {
-	ID string `json:"id"`
-}
-
-// onlyReply returns the line with its data cut down to a Reply.
-func onlyReply(l log.Line) (log.Line, error) {
-	var reply Reply
-	if err := logline.Read(l, &reply); err != nil {
-		return log.Line{}, err
-	}
-	data, err := json.Marshal(reply)
-	if err != nil {
-		return log.Line{}, fmt.Errorf("cannot keep the reply to line %d: %w", l.Seq, err)
-	}
-	l.Data = data
-	return l, nil
 }
 
 // planNumber takes a log.started line, which holds the last id given in the files

@@ -13,6 +13,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
+	"docket/internal/notification"
 	"docket/internal/richtext"
 	"docket/internal/thread"
 )
@@ -182,6 +183,8 @@ type State struct {
 
 	// Feed is what you are told that needs no answer.
 	Feed *feed.Feed
+	// Notification is whom docket may tell, and the key that signs what they get.
+	Notification *notification.Devices
 
 	// told tells each line to the projections that asked for it; see subscribe.
 	told *projection.Set
@@ -215,7 +218,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Feed: feed.New()}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Feed: feed.New(), Notification: notification.New()}
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }

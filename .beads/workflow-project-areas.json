@@ -63,7 +63,7 @@
       "loads": ["docket"],
       "rules": [],
       "may_use": ["state", "kit"],
-      "dirs": ["web/src/Connection/", "web/tests/Connection/", "e2e/connection/"]
+      "dirs": ["web/src/Connection/", "web/tests/Connection/", "e2e/connection/", "internal/notification/"]
     },
     "sessions": {
       "about": "One session from its start to its end.",

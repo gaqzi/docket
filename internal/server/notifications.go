@@ -43,7 +43,7 @@ type notificationsReply struct {
 // signingKey returns the key that signs messages: the one the log holds, or a
 // new one written to it. No error quotes the key.
 func (s *server) signingKey() (*ecdsa.PrivateKey, error) {
-	if held := s.board.SigningKey(); held != "" {
+	if held := s.board.Notification.Key(); held != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(held)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read the signing key of the log: %w", err)
@@ -87,7 +87,7 @@ func (s *server) notifications() (*notificationsReply, error) {
 		return nil, fmt.Errorf("cannot encode the public key: %w", err)
 	}
 	reply := &notificationsReply{Key: base64.RawURLEncoding.EncodeToString(public), Devices: []string{}}
-	for _, d := range s.board.Devices() {
+	for _, d := range s.board.Notification.List() {
 		reply.Devices = append(reply.Devices, d.Endpoint)
 	}
 	return reply, nil
@@ -210,7 +210,7 @@ func pushMessage(fields map[string]string) ([]byte, error) {
 // notifiable lists the devices turned on at a name that notifies at this
 // start. The caller holds s.mu.
 func (s *server) notifiable() []logline.Device {
-	return slices.DeleteFunc(s.board.Devices(), func(d logline.Device) bool { return !s.hosts[d.Host] })
+	return slices.DeleteFunc(s.board.Notification.List(), func(d logline.Device) bool { return !s.hosts[d.Host] })
 }
 
 // notify sends the session's message to each device, each on its own goroutine

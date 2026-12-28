@@ -23,12 +23,11 @@ import (
 type projections struct {
 	sessions
 
-	reports       reports
-	answers       answers
-	units         units
-	notifications notifications
-	resends       resends
-	scheduler     scheduler
+	reports   reports
+	answers   answers
+	units     units
+	resends   resends
+	scheduler scheduler
 }
 
 func newProjections() projections {

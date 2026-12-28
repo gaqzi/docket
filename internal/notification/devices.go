@@ -1,18 +1,43 @@
-package board
+// Package notification is which phones and browsers to tell, and in what words.
+// Sending to them is not of it, nor is reading the request that turns one on or
+// off.
+package notification
 
 import (
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 )
 
-// SigningKey returns the private key of the keys line, "" when there is none.
-func (s *State) SigningKey() string { return s.notifications.Key }
+// Devices are the phones and browsers notifications are on for, and the key that
+// signs what they are told. They change by a line alone, told to their
+// Projection, and are not safe for concurrent use.
+type Devices struct {
+	file notifications
+}
 
-// Devices returns a copy of the devices notifications are on for, in the order
-// they were turned on.
-func (s *State) Devices() []logline.Device { return slices.Clone(s.notifications.Devices) }
+// New returns Devices with no device and no key.
+func New() *Devices {
+	return &Devices{}
+}
+
+// Projection returns what the Devices take of the log, and their state file.
+func (d *Devices) Projection() projection.Projection {
+	return projection.Projection{Name: "notifications", Format: 2, Holds: &d.file, Takes: map[string]projection.Plan{
+		log.ActionOpened:   projection.Nothing,
+		logline.ActionKeys: d.file.planKeys, logline.ActionNotifyOn: d.file.planOn,
+		logline.ActionNotifyOff: d.file.planOff, logline.ActionForgotten: d.file.planOff,
+	}}
+}
+
+// Key returns the private key of the keys line, "" when there is none.
+func (d *Devices) Key() string { return d.file.Key }
+
+// List returns a copy of the devices notifications are on for, in the order they
+// were turned on.
+func (d *Devices) List() []logline.Device { return slices.Clone(d.file.Devices) }
 
 // notifications are the signing key and the devices notifications are on for.
 type notifications struct {

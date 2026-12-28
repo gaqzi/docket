@@ -1141,7 +1141,7 @@ beforeNames =
 
 
 
--- THE BOARD
+-- THE SNAPSHOT
 
 
 s1 : Snapshot.Session
@@ -1159,7 +1159,7 @@ s3 =
     { s1 | session = "s3", cards = [ card "c6" ] }
 
 
-{-| s1 after it posted c3, on a board that has not seen its remove.
+{-| s1 after it posted c3, on a snapshot that has not seen its remove.
 -}
 withNewCard : Snapshot.Session
 withNewCard =
@@ -1211,7 +1211,7 @@ whole seq sessions =
     TestPage.boardLoaded (boardOf seq Nothing sessions)
 
 
-{-| A whole board with docket's ETag, spelled from one letter.
+{-| A whole snapshot with docket's ETag, spelled from one letter.
 -}
 wholeTagged : String -> Int -> List Snapshot.Session -> Page.Msg
 wholeTagged tag seq sessions =
@@ -1234,8 +1234,8 @@ removedReply seq session =
         |> Result.withDefault (Page.SnapshotReadsMsg SnapshotReads.BoardUnchanged)
 
 
-{-| A whole board at the page's first seq that the page draws again, as its home
-folder differs.
+{-| A whole snapshot at the page's first seq that the page draws again, as its
+home folder differs.
 -}
 redrawn : Page.Msg
 redrawn =
@@ -1465,7 +1465,7 @@ type Entry
     | Removed String
 
 
-{-| What the lane holds, top to bottom.
+{-| What the project holds, top to bottom.
 -}
 laneReads : Int -> List Entry -> Page.Model -> Expectation
 laneReads index entries =

@@ -94,7 +94,7 @@ idleAbout =
     idleWorkLine >> Query.find [ dataPart "about" ]
 
 
-{-| There are this many lines' about slots, and each passes.
+{-| There are this many lines' about elements, and each passes.
 -}
 eachAbout : Int -> (Query.Single Page.Msg -> Expect.Expectation) -> Page.Model -> Expect.Expectation
 eachAbout count want =

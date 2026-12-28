@@ -385,7 +385,8 @@ flagsKeeping report view kept =
     { flags | page = "page-1", report = report, view = view, connection = { start | kept = kept, at = at -60000 } }
 
 
-{-| A board's page with this id, started when these loads were kept.
+{-| A page on the Threads section with this id, started when these
+loads were kept.
 -}
 pageHolding : String -> List Load -> Page.Model
 pageHolding page kept =

@@ -45,7 +45,7 @@ countReads figure =
             ]
 
 
-{-| What one child of a list on the page is: the empty text node of a slot
+{-| What one child of a list on the page is: the empty text node of a seat
 that holds nothing, or a node the selector finds something in.
 -}
 type Child

@@ -673,7 +673,8 @@ openDetails given =
         |> Query.find [ dataPart "details" ]
 
 
-{-| The open unit's parts are the details' direct children, each carrying its data-part, in this order.
+{-| The open unit's elements are the details' direct children, each carrying its
+data-part, in this order.
 -}
 drawsDetails : List String -> Snapshot.Unit -> Expect.Expectation
 drawsDetails names given =
@@ -690,7 +691,7 @@ unitConfig open =
     { open = open, onToggle = Toggled, prefixes = [ "dk" ], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left, connection = repliedAt 0 (Just (on26 10 10)) }
 
 
-{-| A page whose zone is that many minutes ahead of UTC, its last board reply
+{-| A page whose zone is that many minutes ahead of UTC, its last snapshot reply
 timed at that time.
 -}
 repliedAt : Int -> Maybe Time.Posix -> Connection.State

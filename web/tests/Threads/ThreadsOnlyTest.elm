@@ -1,7 +1,7 @@
 module Threads.ThreadsOnlyTest exposing (suite)
 
-{-| The Threads tab shows only threads: a session has a stack while one of its
-threads is open, parked, or answered and not yet sent, and at no other time.
+{-| The Threads section shows only threads: a session has a stack while one of
+its threads is open, parked, or answered and not yet sent, and at no other time.
 -}
 
 import Connection.Requests as Requests
@@ -267,7 +267,7 @@ saved =
 
 
 
--- THE BOARD
+-- THE SNAPSHOT
 
 
 {-| s1 "Fix fonts" in "/w/shop", without threads.
@@ -378,7 +378,7 @@ afterSend check model =
         |> Result.withDefault (Expect.fail "the stack has no Send 1 answer")
 
 
-{-| The page on its Work tab after the owner removed s1 there.
+{-| The page on its Work section after the owner removed s1 there.
 -}
 removedOnWork : Snapshot.Session -> Page.Model
 removedOnWork session =

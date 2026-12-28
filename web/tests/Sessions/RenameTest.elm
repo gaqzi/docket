@@ -1,11 +1,11 @@
 module Sessions.RenameTest exposing (suite)
 
-{-| Renaming a session from its stack and from its line on the Work tab: the
+{-| Renaming a session from its stack and from its line on the Work section: the
 button, the box in the name's place, what is sent, where the new name shows, and
-what a new board, a refusal, a reload and a restored page leave of it.
+what a new snapshot, a refusal, a reload and a restored page leave of it.
 
 Session s1 "Fix fonts" runs in project "shop", with docket on. It has a stack
-when the board holds its open thread, and a line on the Work tab.
+when the snapshot holds its open thread, and a line on the Work section.
 
 -}
 
@@ -597,7 +597,7 @@ keeping =
 
 
 
--- THE BOARD
+-- THE SNAPSHOT
 
 
 fonts : Snapshot.Running
@@ -631,7 +631,7 @@ thread id name =
     { base | session = id, project = "/w/shop", name = Just name }
 
 
-{-| s1 as a board holds it with no card left.
+{-| s1 as a snapshot holds it with no card left.
 -}
 cardless : Snapshot.Session
 cardless =
@@ -695,21 +695,21 @@ loadedOn model shown =
     apply [ TestPage.boardLoaded shown ] model
 
 
-{-| The Threads tab of a computer showing this board.
+{-| The Threads section on a computer, showing this snapshot.
 -}
 loaded : Snapshot.Snapshot -> Page.Model
 loaded =
     loadedOn (onThreads False)
 
 
-{-| The Work tab with s1's line and no thread.
+{-| The Work section with s1's line and no thread.
 -}
 onLine : Page.Model
 onLine =
     loadedOn (onWork False) (boardOf 1 [ fonts ] [] [])
 
 
-{-| The Threads tab after s1 was renamed to "Beads order" on its stack.
+{-| The Threads section after s1 was renamed to "Beads order" on its stack.
 -}
 renamed : Page.Model
 renamed =

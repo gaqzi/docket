@@ -330,7 +330,8 @@ everyField =
     }
 
 
-{-| A board whose card links sh-12, with the pointer on that link and its title read.
+{-| A page whose card links sh-12, with the pointer on that link and its title
+read.
 -}
 titledOnScreen : Page.Model
 titledOnScreen =
@@ -376,7 +377,7 @@ boardWith statuses =
     }
 
 
-{-| The page part an upload sends, its cards named by reference. The record
+{-| What an upload sends as `page`, its cards named by reference. The record
 filing stores holds it as refPage, beside the whole page.
 -}
 referenceForm : Test
@@ -474,7 +475,8 @@ restoredRow row =
                 |> expectSame
 
 
-{-| A report that carries its model, taken on a board served without an ETag.
+{-| A report that carries its model, taken on a page whose snapshot was served
+without an ETag.
 -}
 modelReport : Result String Page.Report
 modelReport =
@@ -566,8 +568,8 @@ longText =
     String.left 2000 (String.repeat 167 "slow on bus ")
 
 
-{-| A board of 24 sessions and 537 cards, loaded twice, and a report text typed
-one key at a time.
+{-| A page that has loaded a snapshot of 24 sessions and 537 cards twice, and
+had a report text typed into it one key at a time.
 -}
 fullBoardReport : Page.Model
 fullBoardReport =

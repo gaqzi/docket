@@ -1,7 +1,7 @@
 module Page.TabsTest exposing (suite)
 
-{-| The Threads, Work, Backlog and Feed tabs: switching between them, what each shows,
-the Work tab's count, and which one a report restores.
+{-| The Threads, Work, Backlog and Feed sections: switching between them, what
+each shows, the Work section's count, and which one a report restores.
 -}
 
 import Backlog.BacklogSection as BacklogSection
@@ -732,7 +732,7 @@ waitingBlocked =
     TestPage.boardLoaded { board | units = [ blockedUnit ] }
 
 
-{-| The board with every session waiting with a message long enough to fold.
+{-| The snapshot with every session waiting with a message long enough to fold.
 -}
 asWaiting : Snapshot.Snapshot -> Snapshot.Snapshot
 asWaiting board =
@@ -825,7 +825,7 @@ twoStacks =
         |> apply [ loadedBoard [ [ detailed ], [ cardIn "c2" Answered ] ] ]
 
 
-{-| A board with a thread and a unit of work, then two polls that failed.
+{-| A snapshot with a thread and a unit of work, then two polls that failed.
 -}
 busy : List Page.Msg
 busy =
@@ -866,7 +866,7 @@ waitingRunning =
     TestPage.boardLoaded { board | running = [ { running | status = "waiting" } ] }
 
 
-{-| A board with session s1 idle, and beside it these running sessions.
+{-| A snapshot with session s1 idle, and beside it these running sessions.
 -}
 idleBeside : List Snapshot.Running -> Page.Msg
 idleBeside running =
@@ -989,14 +989,14 @@ laterBoard stacks =
     boardAfter 1 (boardOf stacks)
 
 
-{-| The board as loaded that many changes after its first.
+{-| The snapshot as loaded that many changes after its first.
 -}
 boardAfter : Int -> Snapshot.Snapshot -> Page.Msg
 boardAfter changes board =
     TestPage.boardLoaded { board | seq = board.seq + changes }
 
 
-{-| A board with one session for each list of cards.
+{-| A snapshot with one session for each list of cards.
 -}
 boardOf : List (List Snapshot.Card) -> Snapshot.Snapshot
 boardOf stacks =
@@ -1051,7 +1051,8 @@ tabsRead threads work current =
         ]
 
 
-{-| The tab with that address is marked as the current one, and only it.
+{-| The section link with that address is marked as the current one, and
+only it.
 -}
 currentTab : String -> Query.Single msg -> Expectation
 currentTab current =

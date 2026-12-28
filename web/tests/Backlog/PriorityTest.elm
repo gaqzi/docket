@@ -914,7 +914,7 @@ three =
     backlogPage [ ( "alpha", threeBeads ) ]
 
 
-{-| The three beads, on a page whose board has two open threads.
+{-| The three beads, on a page whose snapshot has two open threads.
 -}
 threaded : Page.Model
 threaded =
@@ -1352,7 +1352,8 @@ openChoices count =
     viewing >> Query.findAll [ dataPart "choices" ] >> Query.count (Expect.equal count)
 
 
-{-| The entry holds the five choices in order, the current one only marked so.
+{-| The row or heading `entry` finds holds the five choices in order, only the
+current marked.
 -}
 choicesIn : (Query.Single Page.Msg -> Query.Single Page.Msg) -> String -> Page.Model -> Expect.Expectation
 choicesIn entry current =

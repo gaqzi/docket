@@ -102,7 +102,7 @@ viewing model =
     PageView.view model |> Query.fromHtml
 
 
-{-| What the page makes of the board's answer.
+{-| What the page makes of a snapshot reply.
 -}
 boardResponse : Http.Response String -> Page.Msg
 boardResponse =
@@ -114,7 +114,7 @@ boardLoadedWith tag result =
     Page.SnapshotReadsMsg (SnapshotReads.BoardLoaded tag result)
 
 
-{-| A first read of this board, without a tag.
+{-| A first read of this snapshot, without a tag.
 -}
 boardLoaded : Snapshot.Snapshot -> Page.Msg
 boardLoaded board =
@@ -126,7 +126,7 @@ boardChangedWith tag board =
     Page.SnapshotReadsMsg (SnapshotReads.BoardChanged tag board)
 
 
-{-| A change to this board, without a tag.
+{-| A change to this snapshot, without a tag.
 -}
 boardChanged : Snapshot.Snapshot -> Page.Msg
 boardChanged board =
@@ -272,14 +272,14 @@ switchRefusal queue =
     Refusals.why Change.OnScheduler (UnsentChanges.refusals queue)
 
 
-{-| The messages not picked up of the queue over this board.
+{-| The messages not picked up of the queue over this snapshot.
 -}
 messages : Snapshot.Snapshot -> UnsentChanges.Queue -> List SessionMessages.SessionMessage
 messages board queue =
     SessionMessages.messages board (UnsentChanges.contents queue)
 
 
-{-| The stacks the queue shows as removed on this board.
+{-| The stacks the queue shows as removed on this snapshot.
 -}
 removals : Snapshot.Snapshot -> UnsentChanges.Queue -> List RemovedSessions.RemovedSession
 removals board queue =

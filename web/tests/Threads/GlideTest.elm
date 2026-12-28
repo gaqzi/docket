@@ -303,7 +303,7 @@ openedOnC1 =
     apply [ Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) ] detailOnC1
 
 
-{-| c1 has just been picked: focus is on c2 and a scroll waits for the board.
+{-| c1 has just been picked: focus is on c2 and a scroll waits for the snapshot.
 -}
 answeredC1 : Page.Model
 answeredC1 =
@@ -352,7 +352,7 @@ onOpenCardOfStackToSend =
     onStacks [ answered "c1", card "c3" ] "c3"
 
 
-{-| A board that does not show the send of s1 yet.
+{-| A snapshot that does not show the send of s1 yet.
 -}
 boardBeforeSend : Snapshot.Snapshot
 boardBeforeSend =

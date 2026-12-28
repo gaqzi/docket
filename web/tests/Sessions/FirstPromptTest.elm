@@ -441,7 +441,7 @@ reread =
 
 
 
--- THE BOARD
+-- THE SNAPSHOT
 
 
 twoParagraphs : String

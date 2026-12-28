@@ -338,7 +338,7 @@ between load =
     loadsText [ aLoad "p1", load, aLoad "p2" ]
 
 
-{-| A load holding every kind of entry and every key of a run.
+{-| A load holding every kind of event and a run of failures with all its keys.
 -}
 otherTab : Load
 otherTab =
@@ -492,7 +492,7 @@ testsMade =
     lastTests >> Result.toMaybe >> Maybe.map .made
 
 
-{-| A page with so many entries, shown at each whole second from 14:00:01.
+{-| A page shown so many times, once at each whole second from 14:00:01.
 -}
 shownTimes : Int -> Record
 shownTimes count =

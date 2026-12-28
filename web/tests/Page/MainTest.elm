@@ -186,7 +186,7 @@ summaryReads line view =
         |> Query.has [ exactText line ]
 
 
-{-| The epic's mockup board: two stacks, five cards.
+{-| The epic's mockup snapshot: two stacks, five cards.
 -}
 mockupSessions : List Snapshot.Session
 mockupSessions =

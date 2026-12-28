@@ -1671,7 +1671,7 @@ movedBy before msg =
     }
 
 
-{-| The page with a board whose last change was on this card.
+{-| The page with a snapshot whose last change was on this card.
 -}
 undoable : String -> Page.Model -> Page.Model
 undoable cardId model =

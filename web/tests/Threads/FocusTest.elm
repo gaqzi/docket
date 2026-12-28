@@ -279,7 +279,8 @@ suite =
         ]
 
 
-{-| The board with the given messages applied; a card whose id is c3 is in s3, the others in s1.
+{-| The page, showing these cards, with the given messages applied; a card
+whose id is c3 is in s3, the others in s1.
 -}
 focusView : List Page.Msg -> List Snapshot.Card -> Query.Single Page.Msg
 focusView msgs cards =

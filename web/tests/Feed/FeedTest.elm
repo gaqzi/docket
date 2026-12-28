@@ -1,7 +1,7 @@
 module Feed.FeedTest exposing (suite)
 
-{-| The Feed tab: its count, what it shows of each unread entry, "Mark read" and
-its way to docket, and the feed in the board and in a report.
+{-| The Feed section: its count, what it shows of each unread entry, "Mark read"
+and its way to docket, and the feed in the snapshot and in a report.
 -}
 
 import Connection.Requests as Requests
@@ -46,7 +46,7 @@ suite =
 
 
 
--- THE TAB
+-- THE SECTION
 
 
 tabCount : Test
@@ -686,7 +686,7 @@ feedTabReads name =
         >> Query.has [ exactText name ]
 
 
-{-| The tab draws one entry for each of these titles, in this order.
+{-| The section draws one entry for each of these titles, in this order.
 -}
 entriesRead : List String -> Query.Single msg -> Expectation
 entriesRead titles =

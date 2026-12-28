@@ -50,7 +50,8 @@ at millis =
     1798207200000 + millis
 
 
-{-| A load started a minute before 14:00 that has had no answer and no entry.
+{-| A load started a minute before 14:00 that has had no answer,
+with `entries` empty.
 -}
 aLoad : String -> Load
 aLoad page =

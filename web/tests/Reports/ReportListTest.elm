@@ -514,7 +514,7 @@ dkBoard =
     { emptyBoard | prefixes = [ "dk" ] }
 
 
-{-| The board as read from docket's JSON with these reports.
+{-| The snapshot as read from docket's JSON with these reports.
 -}
 boardRead : List String -> Result Decode.Error Snapshot.Snapshot
 boardRead reports =

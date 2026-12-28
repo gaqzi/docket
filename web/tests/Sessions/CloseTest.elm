@@ -384,7 +384,7 @@ loadedOnWork sessions =
     apply [ Page.TabOpened "work" ] (loaded sessions)
 
 
-{-| `start` on its Work tab.
+{-| `start` on its Work section.
 -}
 startOnWork : Page.Model
 startOnWork =
@@ -444,11 +444,11 @@ refused n why =
 
 
 
--- THE WORK TAB
+-- THE WORK SECTION
 
 
 {-| Docket started session s1 "Fix fonts" in "/w/shop", which runs and has no
-threads; the owner is on the Work tab.
+threads; the owner is on the Work section.
 -}
 workLandings : Test
 workLandings =
@@ -728,8 +728,8 @@ workClosing =
 
 
 {-| The line of s1, which no process holds, with its close not yet taken when a
-board arrives on which s1 has no note and cannot be closed, as when docket has
-closed the tab and the reply is lost.
+snapshot arrives on which s1 has no note and cannot be closed, as when docket
+has closed the tab and the reply is lost.
 -}
 workUnsentWindow : Test
 workUnsentWindow =

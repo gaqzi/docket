@@ -621,7 +621,7 @@ messageSuite =
         ]
 
 
-{-| A queue holding a remove of s1, pressed on the Work tab or on a stack.
+{-| A queue holding a remove of s1, pressed on the Work section or on a stack.
 -}
 removeQueued : Bool -> UnsentChanges.Queue
 removeQueued onWork =
@@ -656,7 +656,7 @@ newMessage state =
     { session = "new", name = "Fix fonts", project = "shop", text = "one", state = state }
 
 
-{-| A message the board holds, as it shows.
+{-| A message the snapshot holds, as it shows.
 -}
 onBoard : String -> String -> SessionMessages.MessageState -> SessionMessages.SessionMessage
 onBoard session text state =

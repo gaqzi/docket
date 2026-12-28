@@ -25,7 +25,8 @@ import TestQuery exposing (dataPart, dataPiece)
 -- SELECTIONS
 
 
-{-| The backlog page over the board, listing alpha and beta.
+{-| A page that has loaded a snapshot and has the Backlog section open, listing
+alpha and beta.
 -}
 selectable : Page.Model
 selectable =
@@ -214,7 +215,7 @@ reload page held =
         |> Tuple.first
 
 
-{-| What the board's page is started with when storage holds this.
+{-| What the Threads section's page is started with when storage holds this.
 -}
 flagsHolding : String -> List Encode.Value -> Flags.Flags
 flagsHolding page held =

@@ -212,7 +212,7 @@ theForm =
                 )
                 [ ( "with Esc", Page.EscapePressed )
 
-                -- The shell reports a click outside the bead panel, the form
+                -- The shell reports a click outside the bead modal, the form
                 -- included, as BeadClosed.
                 , ( "with a click in the form", Page.ModalsMsg Modals.BeadClosed )
                 ]

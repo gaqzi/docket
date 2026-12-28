@@ -1,7 +1,7 @@
 module Work.MessageTest exposing (suite)
 
-{-| Writing to a session from its line on the Work tab: the button, the box,
-what stands under the line once sent, and what a new board, a reload and a
+{-| Writing to a session from its line on the Work section: the button, the box,
+what stands under the line once sent, and what a new snapshot, a reload and a
 restored page leave of it.
 
 Session s1 "Fix fonts" runs in project "shop", with docket on and no threads.
@@ -557,7 +557,7 @@ ordering =
 
 
 
--- THE BOARD
+-- THE SNAPSHOT
 
 
 fonts : Snapshot.Running
@@ -620,7 +620,7 @@ gone seq =
     boardOf seq [] [] []
 
 
-{-| The board with a message docket holds for s1.
+{-| The snapshot with a message docket holds for s1.
 -}
 withMessage : Int -> List Snapshot.Running -> String -> Snapshot.Snapshot
 withMessage =
@@ -864,7 +864,7 @@ projectsAre =
     textsAre [ dataPiece "work-project" ] "name"
 
 
-{-| The pieces, in the page's order, hold these texts in the part.
+{-| The data-piece elements, in page order, hold these texts in the data-part.
 -}
 textsAre : List Selector -> String -> List String -> Page.Model -> Expectation
 textsAre piece part texts =

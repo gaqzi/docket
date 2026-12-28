@@ -95,14 +95,14 @@ updateRows =
     ]
 
 
-{-| A live slot keyed by its name, with these inside it.
+{-| A live seat keyed by its name, with these inside it.
 -}
 live : String -> List Seat -> Seat
 live name inside =
     Seat { key = name, name = name, live = True, inside = inside }
 
 
-{-| The empty slot left by a name, keyed by that name.
+{-| The empty seat left by a name, keyed by that name.
 -}
 gone : String -> Seat
 gone name =

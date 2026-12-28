@@ -39,7 +39,7 @@ keycapOf label =
     Selector.all [ dataPiece "keycap", exactText label ]
 
 
-{-| A board at seq 1 with s1's unit and s2's two open threads, and these
+{-| A snapshot at seq 1 with s1's unit and s2's two open threads, and these
 sessions running.
 -}
 runningLoaded : List Snapshot.Running -> Page.Msg

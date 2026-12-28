@@ -5,7 +5,8 @@ shows them again while the owner is on it. A press holds a card as it was drawn,
 with or without them, until the mouse is released or a card key is used. That a
 real browser delivers the click a change of height would swallow is in e2e/threads/focus.spec.ts.
 
-The mockup board's stack count is read here too, beside its board.
+The count of a stack drawn from the mockup snapshot is read here too, as this
+file has that snapshot.
 
 -}
 
@@ -428,7 +429,7 @@ parkLandsMidPress =
     [ Page.ThreadsMsg (Threads.LaterPressed "c1"), Page.PressMsg Press.PressStarted, landed 1, changed [ parked "c1" ] ]
 
 
-{-| The board names the answered c1 as the one to undo; c1 is drawn without
+{-| The snapshot names the answered c1 as the one to undo; c1 is drawn without
 controls after u once the focus is on c2, and the mouse goes down before docket
 has the undo.
 -}
@@ -442,7 +443,7 @@ undoLands =
     [ landed 1, changed [ reopened ] ]
 
 
-{-| The card c1 as the board shows it once its answer is undone.
+{-| The card c1 as the snapshot shows it once its answer is undone.
 -}
 reopened : Snapshot.Card
 reopened =
@@ -477,7 +478,7 @@ landed number =
 
 
 {-| After a change of c1 that has landed: u, the reply that takes the undo, the
-board showing its work, and the focus then on the open c3.
+snapshot showing its work, and the focus then on the open c3.
 -}
 undone : Snapshot.Card -> List Page.Msg
 undone card =
@@ -588,7 +589,7 @@ c1 =
     }
 
 
-{-| The card as the board shows it once answered.
+{-| The card as the snapshot shows it once answered.
 -}
 answered : String -> String -> Snapshot.Card
 answered cardId answer =
@@ -653,8 +654,8 @@ changed cards =
         }
 
 
-{-| As `changed`, and the board names c1, c2 or c3, the first of the cards, as
-the one an undo takes back.
+{-| As `changed`, and the snapshot names c1, c2 or c3, the first of the cards,
+as the one an undo takes back.
 -}
 undoable : List Snapshot.Card -> Page.Msg
 undoable cards =
@@ -668,8 +669,8 @@ undoable cards =
         }
 
 
-{-| The mockup board: c1 picked, c2 and c3 open, c4 typed, c5 parked; then the
-messages.
+{-| A page that has loaded the mockup snapshot (c1 picked, c2 and c3 open, c4
+typed, c5 parked) and then taken the messages.
 -}
 modelAfter : List Page.Msg -> Page.Model
 modelAfter msgs =

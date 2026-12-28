@@ -709,7 +709,8 @@ failsOnUnreadable ( field, boardWith ) =
         ]
 
 
-{-| A board of one card: the card's leading fields (each ending in a comma), then its one detail's fields.
+{-| A snapshot of one card: the card's leading fields (each ending in a comma),
+then its one detail's fields.
 -}
 cardBoard : String -> String -> String
 cardBoard cardFields detailFields =

@@ -249,7 +249,7 @@ changeAsked action =
         { id = "page-1:1", card = draft.card, action = draft.action, before = draft.shown, shows = draft.shown }
 
 
-{-| The Work tab, where s1 takes messages.
+{-| The Work section, where s1 takes messages.
 -}
 onWork : Page.Model
 onWork =

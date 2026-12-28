@@ -194,7 +194,7 @@ saved =
 -- helpers
 
 
-{-| The page as fresh, open on the Work tab.
+{-| The page as fresh, open on the Work section.
 -}
 onWork : Page.Model
 onWork =

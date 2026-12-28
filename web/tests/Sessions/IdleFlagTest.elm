@@ -195,8 +195,8 @@ stuckTimes =
         )
 
 
-{-| The runs as the page reads them from docket's board: al-e's, flagged idle
-after its nudge since that time. None if the board cannot be read.
+{-| The runs as the page reads them from docket's snapshot: al-e's, flagged idle
+after its nudge since that time. None if the snapshot cannot be read.
 -}
 decodedRuns : String -> List Snapshot.Run
 decodedRuns since =
@@ -255,7 +255,7 @@ runsBoard seq runs running sessions =
     { base | schedulerRuns = runs, running = running }
 
 
-{-| The Work tab as loaded, showing this board.
+{-| The Work section as loaded, showing this snapshot.
 -}
 loadedBoard : Snapshot.Snapshot -> Page.Model
 loadedBoard shown =
@@ -268,7 +268,7 @@ marked =
 
 
 
--- THE BOARD
+-- THE SNAPSHOT
 
 
 {-| The session, idle since 10:42 UTC.
@@ -316,7 +316,7 @@ boardOf seq sessions =
 -- THE PAGE
 
 
-{-| The Work tab of the page in a zone at UTC, showing these sessions, last
+{-| The Work section of the page in a zone at UTC, showing these sessions, last
 replied to at 19:44 on 25 December.
 -}
 loaded : List Snapshot.Session -> Page.Model

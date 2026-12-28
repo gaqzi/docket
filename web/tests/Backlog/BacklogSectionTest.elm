@@ -39,7 +39,7 @@ context =
     { page = "page-1", restoring = False, priorities = UnsentPriorities.empty }
 
 
-{-| The new tab after its timer's tick, and what it asks docket for.
+{-| A new section after its timer's tick, and what it asks docket for.
 -}
 tick : BacklogSection.Context -> ( BacklogSection.State, List Requests.Request )
 tick given =

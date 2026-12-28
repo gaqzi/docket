@@ -1498,7 +1498,7 @@ bullets items =
 
 
 
--- Parts of the page
+-- Elements of the page
 
 
 partOfCard : String -> String -> Page.Model -> Query.Single Page.Msg
@@ -1547,7 +1547,7 @@ detailBody cardId index =
 
 
 
--- Reading what a part reads
+-- Reading what an element reads
 
 
 {-| The whole text of an element, however it is split into text nodes, with a

@@ -310,7 +310,7 @@ answer n card value =
     Requests.answerRequest "page-1" ("page-1:" ++ String.fromInt n) card value
 
 
-{-| The board request of a page whose board is at seq 1.
+{-| The snapshot request of a page whose snapshot is at seq 1.
 -}
 nextBoard : Requests.Request
 nextBoard =

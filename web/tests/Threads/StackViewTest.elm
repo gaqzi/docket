@@ -224,7 +224,7 @@ stackWaitingSuite =
 
 
 {-| The count is worked out in Main from the session's cards, so these rows
-draw the whole page from a board.
+draw the whole page from a snapshot.
 -}
 stackCountSuite : Test
 stackCountSuite =

@@ -924,7 +924,7 @@ note =
     { session = "s1", name = "Fix fonts", project = "shop", text = "Continue", state = SessionMessages.NotPickedUp }
 
 
-{-| A message as the board gives it, with no name or project.
+{-| A message as the snapshot gives it, with no name or project.
 -}
 boardNote : SessionMessages.SessionMessage
 boardNote =
@@ -998,7 +998,7 @@ blockedUnit session =
     { u | standing = "blocked", waitingOn = "human" }
 
 
-{-| A pending remove of s1, pressed on the Work tab.
+{-| A pending remove of s1, pressed on the Work section.
 -}
 removedOnWork : RemovedSessions.RemovedSession
 removedOnWork =

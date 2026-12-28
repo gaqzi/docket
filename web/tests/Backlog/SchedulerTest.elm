@@ -1,7 +1,7 @@
 module Backlog.SchedulerTest exposing (suite)
 
-{-| The scheduler's switch on the Backlog tab, driven through the page: where it
-stands, what a press shows and sends, and what docket then says of it.
+{-| The scheduler's switch on the Backlog section, driven through the page:
+where it stands, what a press shows and sends, and what docket then says of it.
 -}
 
 import Backlog.BacklogSection as BacklogSection

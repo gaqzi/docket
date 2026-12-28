@@ -239,7 +239,7 @@ takesNoClick shown =
         |> Expect.err
 
 
-{-| c5 of the mockup board, with a why that runs past its first paragraph, a
+{-| c5 of the mockup snapshot, with a why that runs past its first paragraph, a
 detail of its own and a detail of the chart option, so that folding has all of
 them to hide.
 -}
@@ -332,7 +332,8 @@ sessions =
     ]
 
 
-{-| The card on the mockup board after the messages that follow its load.
+{-| The card on a page that loaded the mockup snapshot, after the messages that
+follow the load.
 -}
 cardAfter : String -> List Page.Msg -> Query.Single Page.Msg
 cardAfter card msgs =

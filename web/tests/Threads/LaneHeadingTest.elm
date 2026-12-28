@@ -1,6 +1,6 @@
 module Threads.LaneHeadingTest exposing (suite)
 
-{-| A lane's heading: the project's path, read from the home folder.
+{-| A project's heading: the project's path, read from the home folder.
 -}
 
 import Expect

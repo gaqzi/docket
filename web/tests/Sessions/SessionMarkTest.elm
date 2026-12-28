@@ -235,8 +235,8 @@ inPlace =
         )
 
 
-{-| The parts of s1's stack as the session has them: the mark's place is ahead
-of the source, empty when there is no mark.
+{-| The elements of s1's stack as the session has them: the mark's place is
+ahead of the source, empty when there is no mark.
 -}
 stackParts : Snapshot.Session -> Page.Model -> Expectation
 stackParts session =

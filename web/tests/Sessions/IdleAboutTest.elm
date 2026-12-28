@@ -2,8 +2,8 @@ module Sessions.IdleAboutTest exposing (suite)
 
 {-| What the page says a session was about: the session's name as the heading of
 its stack and, while it is flagged idle, the owner's last message and the
-session's last response on its Work line. The boards are read from the JSON docket
-serves.
+session's last response on its Work line. The snapshots are read from the JSON
+docket serves.
 -}
 
 import Connection.SnapshotReads as SnapshotReads
@@ -480,7 +480,7 @@ reread =
 
 
 
--- THE BOARD, AS DOCKET SERVES IT
+-- THE SNAPSHOT, AS DOCKET SERVES IT
 
 
 type alias About =
@@ -580,7 +580,7 @@ boardOf seq sessions =
         |> Result.withDefault { emptyBoard | seq = seq }
 
 
-{-| The session as the board writes it, with what docket adds about it, each
+{-| The session as the snapshot writes it, with what docket adds about it, each
 left out when there is none.
 -}
 sessionJson : ( Snapshot.Session, About ) -> Encode.Value
@@ -613,7 +613,7 @@ sessionJson ( session, about ) =
 -- THE PAGE
 
 
-{-| The page at UTC, its board of these sessions replied at 19:44 on 25
+{-| The page at UTC, its snapshot of these sessions replied at 19:44 on 25
 December.
 -}
 loaded : List ( Snapshot.Session, About ) -> Page.Model

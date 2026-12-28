@@ -1,8 +1,8 @@
 module Connection.ConnectionTest exposing (suite)
 
-{-| What the page says when its board polls fail: the sentence in the sync line,
-the time of the last reply in it, the Reload button beside it, what a report
-keeps of it, and the poll made when the page is brought back.
+{-| What the page says when its snapshot polls fail: the sentence in the sync
+line, the time of the last reply in it, the Reload button beside it, what a
+report keeps of it, and the poll made when the page is brought back.
 -}
 
 import Browser.Events exposing (Visibility(..))
@@ -330,7 +330,7 @@ metadata status =
     { url = "/api/board", statusCode = status, statusText = "", headers = Dict.empty }
 
 
-{-| A board reply's body, marked as the whole board or as changes to it.
+{-| A snapshot reply's body, marked as the whole snapshot or as changes to it.
 -}
 replyBody : Bool -> Snapshot.Snapshot -> String
 replyBody whole board =
@@ -342,7 +342,7 @@ replyBody whole board =
         |> Encode.encode 0
 
 
-{-| A page at offset 0 whose last reply, a board holding c1, came at 15:34.
+{-| A page at offset 0 whose last reply, a snapshot holding c1, came at 15:34.
 -}
 loaded : Page.Model
 loaded =

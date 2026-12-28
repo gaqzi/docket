@@ -133,7 +133,7 @@ firstLineSuite =
         ]
 
 
-{-| More parts than a briefing of 20,000 bytes holds.
+{-| More inlines or tokens than a briefing of 20,000 bytes holds.
 -}
 many : Int
 many =

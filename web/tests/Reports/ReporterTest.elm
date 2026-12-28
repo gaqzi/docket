@@ -841,7 +841,7 @@ lettersIn card count =
         |> List.map (\n -> Page.ThreadsMsg (Threads.TypedChanged card (String.repeat n "a")))
 
 
-{-| The nth whole-board load, which draws card c1.
+{-| The nth whole-snapshot load, which draws card c1.
 -}
 load : Int -> Page.Msg
 load n =
@@ -880,7 +880,7 @@ reportOf model =
         |> Result.mapError Decode.errorToString
 
 
-{-| A report's page as docket kept it before pages saved their state: a board
+{-| A report's page as docket kept it before pages saved their state: a snapshot
 drawing c1 and the typing on it.
 -}
 tooOld : Result String Page.Report
@@ -928,7 +928,7 @@ fieldsNamed =
         (Decode.succeed [])
 
 
-{-| The backlog tab's six fields as a saved state holds them.
+{-| The Backlog section's six fields as a saved state holds them.
 -}
 savedBacklogTab : List ( String, Encode.Value )
 savedBacklogTab =

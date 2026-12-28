@@ -468,7 +468,7 @@ thirdFailure =
     [ pick "c1", failed 1, Page.RetryTicked, failed 1, Page.RetryTicked, Page.RetryTicked, failed 1 ]
 
 
-{-| The open c2, which follows the card of that id: the board serves its quote
+{-| The open c2, which follows the card of that id: the snapshot has its quote
 with this answer.
 -}
 follower : String -> String -> Snapshot.Card
@@ -497,7 +497,7 @@ quoteReads value =
             ]
 
 
-{-| c3 was picked in another tab, and is the card the board would undo.
+{-| c3 was picked in another tab, and is the card the snapshot would undo.
 -}
 elsewhere : Page.Model
 elsewhere =

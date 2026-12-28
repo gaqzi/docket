@@ -121,7 +121,7 @@ func awaitPrefix(t *testing.T, base, prefix string) {
 
 func TestDocket_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
 	t.Parallel()
-	bin, project, sessions := t.TempDir(), t.TempDir(), t.TempDir()
+	bin, project, sessions, workspace := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	testsetup.WriteScript(t, filepath.Join(bin, "bd"), slowBd)
 	testsetup.WriteScript(t, filepath.Join(bin, "git"), slowGit)
 	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")
@@ -134,7 +134,7 @@ func TestDocket_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
 	stderr := &syncBuffer{}
 	logFile := filepath.Join(t.TempDir(), "log.jsonl")
 	r := launch(t, stderr, func(ctx context.Context) error {
-		cmd := exec.CommandContext(ctx, os.Getenv("DOCKET_TEST_BINARY"), "-listen", "127.0.0.1", "-port", "0", "-sessions", sessions, "-log", logFile)
+		cmd := exec.CommandContext(ctx, os.Getenv("DOCKET_TEST_BINARY"), "-listen", "127.0.0.1", "-port", "0", "-sessions", sessions, "-workspace", workspace, "-log", logFile)
 		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		cmd.Stderr = stderr
 		// As a Ctrl-C, so docket ends what it runs before it exits.

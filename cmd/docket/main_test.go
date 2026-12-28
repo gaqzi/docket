@@ -174,7 +174,7 @@ func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 	require.NoError(t, os.WriteFile(logFile, []byte(good+"\nnot json\n"), 0o600), "expected to write the log")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-port", "0", "-log", logFile, "-sessions", t.TempDir())
+	cmd := exec.CommandContext(ctx, bin, "-port", "0", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
@@ -209,7 +209,7 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, bin, "-port", "0")
+			cmd := exec.CommandContext(ctx, bin, "-port", "0", "-sessions", t.TempDir(), "-workspace", t.TempDir())
 			cmd.Env = tt.env
 			startListening(t, cmd)
 
@@ -236,14 +236,14 @@ func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_
 	}{
 		{
 			name:     "a listen flag with a port",
-			args:     []string{"-listen", "127.0.0.1:5000", "-log", logFile},
+			args:     []string{"-listen", "127.0.0.1:5000", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir()},
 			wantExit: 2,
 			wantErr:  "-listen takes a host without a port: 127.0.0.1:5000\n",
 			matches:  func(got, want string) bool { return got == want },
 		},
 		{
 			name:     "an address the machine does not have",
-			args:     []string{"-listen", "203.0.113.9", "-log", logFile},
+			args:     []string{"-listen", "203.0.113.9", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir()},
 			wantExit: 1,
 			wantErr:  "cannot listen on 203.0.113.9:4747: ",
 			matches: func(got, want string) bool {
@@ -336,12 +336,13 @@ func startDocket(t *testing.T, logFile string) string {
 }
 
 // startDocketWithEnv is startDocket with env as the binary's whole environment;
-// nil inherits the test's.
+// nil inherits the test's. Its -sessions and -workspace are temp folders, never
+// the owner's.
 func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-sessions", t.TempDir())
+	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir())
 	cmd.Env = env
 	base := startListening(t, cmd)
 	served := func() bool {

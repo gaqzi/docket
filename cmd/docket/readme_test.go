@@ -277,7 +277,7 @@ func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t 
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			t.Cleanup(cancel)
 			base := startListening(t, exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-rex", "false",
-				"-log", filepath.Join(target, "log.jsonl"), "-sessions", t.TempDir()))
+				"-log", filepath.Join(target, "log.jsonl"), "-sessions", t.TempDir(), "-workspace", t.TempDir()))
 			report := get(t, base+"/api/reports/r1")
 			require.Equal(t, http.StatusOK, report.status, "expected the report, got %q", report.body)
 			require.JSONEq(t, `{"id":"r1","text":"The list jumps","build":"abc123","attachments":[],"page":"folder",`+

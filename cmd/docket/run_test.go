@@ -85,9 +85,11 @@ func startNamedOn(t *testing.T, log string, interfaces func() ([]listen.Interfac
 }
 
 // startThrough is startNamedOn with docket opening its listeners with open.
+// It gives -sessions and -workspace temp folders, never the owner's; args win.
 func startThrough(t *testing.T, open listenFunc, log string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
 	stderr := &syncBuffer{}
+	args = append([]string{"-sessions", t.TempDir(), "-workspace", t.TempDir()}, args...)
 	args = append(args, "-log", log)
 	r := launch(t, stderr, func(ctx context.Context) error {
 		return run(ctx, args, interfaces, lookup, open, stderr)
@@ -646,7 +648,8 @@ func (w *failingStderr) Write(p []byte) (int, error) {
 func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) {
 	t.Parallel()
 	stderr := &failingStderr{}
-	args := []string{"-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl")}
+	args := []string{"-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl"),
+		"-sessions", t.TempDir(), "-workspace", t.TempDir()}
 	r := launch(t, &stderr.written, func(ctx context.Context) error {
 		return run(ctx, args, loopbackOnly, noNames, net.Listen, stderr)
 	})
@@ -676,9 +679,10 @@ func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) 
 }
 
 // startOnLog starts docket on a free loopback port with logFile as its log.
+// Its -sessions and -workspace are temp folders, never the owner's.
 func startOnLog(t *testing.T, logFile string, flags ...string) *running {
 	t.Helper()
-	args := append([]string{"-port", "0", "-log", logFile, "-sessions", t.TempDir()}, flags...)
+	args := append([]string{"-port", "0", "-log", logFile, "-sessions", t.TempDir(), "-workspace", t.TempDir()}, flags...)
 	stderr := &syncBuffer{}
 	return launch(t, stderr, func(ctx context.Context) error {
 		return run(ctx, args, loopbackOnly, noNames, net.Listen, stderr)

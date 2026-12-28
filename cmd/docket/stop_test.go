@@ -109,7 +109,8 @@ func startGroupDocketOn(t *testing.T, log, hangup, script string, flags ...strin
 }
 
 // startGroupDocketWithEnv is startGroupDocketOn with env, each NAME=value,
-// added to the binary's environment.
+// added to the binary's environment. -sessions and -workspace are temp folders,
+// never the owner's; a -workspace in flags wins.
 func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script string, flags ...string) *groupDocket {
 	t.Helper()
 	bin := t.TempDir()
@@ -122,7 +123,7 @@ func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script str
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
 	// env execs the binary, which keeps the process id and the group.
-	args := []string{hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions}
+	args := []string{hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions, "-workspace", t.TempDir()}
 	d.cmd = exec.CommandContext(ctx, "env", append(args, flags...)...)
 	d.cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	d.cmd.Env = append(d.cmd.Env, env...)

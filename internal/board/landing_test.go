@@ -191,9 +191,8 @@ func zeroFields(of reflect.Value) []string {
 // zeroKept names each field that is zero of what s keeps of its sessions, their
 // landings and their threads.
 func zeroKept(s *board.State) []string {
-	kept := reflect.ValueOf(s).Elem().FieldByName("projections")
 	sessions := reflect.ValueOf(s).Elem().FieldByName("Session").Elem().FieldByName("Kept")
-	landings := kept.FieldByName("landings")
+	landings := reflect.ValueOf(s).Elem().FieldByName("Landing").Elem()
 	zero := append(zeroFields(sessions), zeroFields(landings)...)
 	list := sessions.FieldByName("Board")
 	for i := range list.Len() {
@@ -263,32 +262,10 @@ func TestState_DueClosing_leaves_the_tab_of_a_landed_session_whose_landing_a_rem
 
 			window, err := s.CloseWindow("s1")
 			closing, due := s.DueClosing("s1")
-			stopped := s.LandStoppedSince("s1", 6)
+			stopped := s.Landing.LandStoppedSince("s1", 6)
 
 			require.NoError(t, err, "expected s1 to be closable")
 			require.Equal(t, c.want, dueClose{window, stopped, closing, due}, "expected the close of s1")
-		})
-	}
-}
-
-func TestState_RestartPending_holds_until_the_successor_s_tab_is_logged(t *testing.T) {
-	restarting := []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2")}
-	cases := []struct {
-		name string
-		// then follows the typed land of s1.
-		then []log.Line
-		want bool
-	}{
-		{"the token is logged", restarting, true},
-		{"the tab is logged under the session", append(restarting[:2:2], opened(0, "s1", "dk-2")), false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, numbered(append(landing("s1"), c.then...)...)...)
-
-			got := s.RestartPending("dk-2")
-
-			require.Equal(t, c.want, got, "expected whether the restart of dk-2 is pending")
 		})
 	}
 }

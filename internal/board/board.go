@@ -17,6 +17,7 @@ import (
 	"docket/internal/report"
 	"docket/internal/richtext"
 	"docket/internal/session"
+	"docket/internal/session/landing"
 	"docket/internal/thread"
 	"docket/internal/work"
 )
@@ -77,12 +78,13 @@ type View struct {
 // State is the board built from log lines, or from the state files and the lines
 // they do not cover. It is not safe for concurrent use.
 type State struct {
-	projections
 	marks
 
 	// Session is each session from its start until nothing of it is left, but
 	// for its landing.
 	Session *session.Sessions
+	// Landing is how each session finishes.
+	Landing *landing.Landings
 	// Thread is what sessions ask you, and what you answer.
 	Thread *thread.Threads
 	// Prompts are the prompts no session has picked up.
@@ -106,10 +108,9 @@ type State struct {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
-	// All that a session and its landing may ask each other in a plan.
-	s.Session = session.New(s.tabs, thread.Names)
-	s.onBoard, s.started = s.Session.Knows, s.Session.Started
+	s := &State{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	s.Session = session.New(func() []string { return s.Landing.Tabs() }, thread.Names)
+	s.Landing = landing.New(s.Session)
 	s.Thread = thread.New(s.Session.Knows)
 	s.Prompts = session.NewPrompts(thread.TextOf)
 	s.Scheduler = scheduler.New(s.Session.LinkedFrom, s.idleWithNothingDue)
@@ -121,7 +122,7 @@ func New() *State {
 // with nothing on its way to it, zero when it is not.
 func (s *State) idleWithNothingDue(id string) time.Time {
 	_, waits := s.Prompts.NextBatch(id)
-	return s.Session.IdleWithNothingDue(id, waits, s.Thread.HasOutstanding, s.hidesIdle)
+	return s.Session.IdleWithNothingDue(id, waits, s.Thread.HasOutstanding, s.Landing.HidesIdle)
 }
 
 // Marked returns the line logged for the change id, its data cut down to what
@@ -201,7 +202,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.Scheduler.MarkedAfter(sess.ID, seq) {
+		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.Session.StateChangedAfter(sess.ID, seq) || s.Session.NameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.Landing.Of(sess.ID).Changed) > seq || s.Scheduler.MarkedAfter(sess.ID, seq) {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -213,7 +214,7 @@ func (s *State) ChangedSince(seq int) View {
 func (s *State) withMarks(sess *session.Session, sv SessionView) SessionView {
 	sv.Waiting = s.Session.Waiting(sess.ID)
 	sv.ReplacedBy = s.Session.ReplacedBy(sess)
-	sv.IdleSince = s.Session.IdleSince(sess, s.Thread.HasOutstanding, s.hidesIdle)
+	sv.IdleSince = s.Session.IdleSince(sess, s.Thread.HasOutstanding, s.Landing.HidesIdle)
 	sv.ScheduledFor = s.Scheduler.ScheduledFor(sess.Tab)
 	return s.withAbout(sv)
 }
@@ -244,11 +245,11 @@ func (s *State) Removable(id string) bool {
 
 // view is the session with the cards.
 func (s *State) view(sess *session.Session, cards []thread.Card) SessionView {
-	land := s.landingOf(sess.ID).Land
-	landing, note := land.shown(sess.Ended, sess.ReplacedTab != "")
+	land := s.Landing.Of(sess.ID).Land
+	isLanding, note := land.Shown(sess.Ended, sess.ReplacedTab != "")
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: cards, FirstPrompt: sess.FirstPrompt,
-		Landing: landing, LandNote: note,
-		Closable: land.succeeded() && !land.Closed && !s.Thread.HasOutstanding(sess.ID),
+		Landing: isLanding, LandNote: note,
+		Closable: land.Succeeded() && !land.Closed && !s.Thread.HasOutstanding(sess.ID),
 		Ended:    sess.Ended && sess.ReplacedTab == ""}
 	return sv
 }

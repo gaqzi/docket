@@ -244,7 +244,7 @@ func (s *server) callOffIfAsked(session string) (off bool, err error) {
 
 // callOffLocked is callOffIfAsked with mu held.
 func (s *server) callOffLocked(session string) (off bool, err error) {
-	card := s.board.NewAsk(session)
+	card := s.board.Landing.NewAsk(session)
 	if card == "" {
 		return false, nil
 	}
@@ -383,7 +383,7 @@ func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.LandStoppedSince(l.Session, l.Seq) {
+	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	_, err := s.recordStep(l.Session, logline.ActionHandOffPasted, logline.HandOffPasted{Block: block})
@@ -538,7 +538,7 @@ func (s *server) findTab(ctx context.Context, token string) (string, error) {
 func (s *server) announceOpening(l board.Landing, token string) (off bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.LandStoppedSince(l.Session, l.Seq) {
+	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
 		return true, nil
 	}
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
@@ -553,7 +553,7 @@ func (s *server) announceOpening(l board.Landing, token string) (off bool, err e
 func (s *server) failRestart(l board.Landing, cause error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.LandStoppedSince(l.Session, l.Seq) {
+	if s.board.Landing.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	_, err := s.recordStep(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: rex.Text(cause)})
@@ -633,11 +633,11 @@ func (s *server) claimedMessageSinceLand(session string) bool {
 }
 
 // recordOwnClose records that docket closed the session's tab, which was the
-// window, unless board.State.CheckClosing refuses it. It takes mu.
+// window, unless landing.Landings.CheckClosing refuses it. It takes mu.
 func (s *server) recordOwnClose(session, window string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.board.CheckClosing(session); err != nil {
+	if err := s.board.Landing.CheckClosing(session); err != nil {
 		return err
 	}
 	_, err := s.recordStep(session, logline.ActionClosed, logline.Closed{Window: window})

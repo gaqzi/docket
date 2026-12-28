@@ -101,28 +101,3 @@ func TestState_Apply_a_close_with_no_typed_land_ends_a_session_on_the_board(t *t
 		})
 	}
 }
-
-func TestState_CheckClosing(t *testing.T) {
-	t.Parallel()
-	notStarted := &log.RefusalError{Kind: log.Conflict, Text: "Docket did not start this session, so it cannot land it."}
-	tab := []log.Line{opened(1, "p1", "dk-1"), linked(2, "s1", "dk-1")}
-	cases := []struct {
-		name  string
-		lines []log.Line
-		want  error
-	}{
-		{"an unknown session", nil, notStarted},
-		{"a session docket did not start", []log.Line{asked(1, "s1", "c1")}, notStarted},
-		{"a session with no typed land", tab, &log.RefusalError{Kind: log.Conflict, Text: "session s1 is not landing"}},
-		{"a session whose land was typed", append(tab, requested(3, "s1"), typed(4, "s1")), nil},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, c.lines...)
-
-			err := s.CheckClosing("s1")
-
-			require.Equal(t, c.want, err, "expected the answer to closing s1")
-		})
-	}
-}

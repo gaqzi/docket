@@ -187,7 +187,7 @@ func TestState_Apply_an_end_with_no_finished_hand_off_calls_the_landing_off(t *t
 		t.Run(c.name, func(t *testing.T) {
 			lines := landed(append(slices.Clone(c.given), ended(0, "s1"))...)
 			s, back := apply(t, lines...), restarted(t, lines...)
-			stopped := back.LandStoppedSince("s1", len(lines)-1)
+			stopped := back.Landing.LandStoppedSince("s1", len(lines)-1)
 			atEnd := []idleMarks{idleMarksOf(t, s, "s1"), idleMarksOf(t, back, "s1")}
 			landings := append(s.Landings(), back.Landings()...)
 			refused := back.Check(complete(len(lines)+1, "s1", "go on"))

@@ -220,7 +220,7 @@ func dropUnanswered(w http.ResponseWriter) {
 func (s *server) openingState(token string) (ended <-chan struct{}, pending bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.opening[token], s.board.RestartPending(token)
+	return s.opening[token], s.board.Landing.RestartPending(token)
 }
 
 // openSessionTab has rex open the tab of a new claude session, as the token,
@@ -366,7 +366,7 @@ func (s *server) endSession(session string) (log.Line, error) {
 		return log.Line{}, err
 	}
 	// The land the end stopped no longer keeps the session from landing.
-	if s.board.LandStoppedSince(session, before) {
+	if s.board.Landing.LandStoppedSince(session, before) {
 		delete(s.landings, session)
 	}
 	return line, nil

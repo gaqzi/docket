@@ -122,7 +122,7 @@ func (s *server) beginLand(session string) (window string, since int, release fu
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		// After a stop the mark, if any, is a later land's.
-		if !s.board.LandStoppedSince(session, since) {
+		if !s.board.Landing.LandStoppedSince(session, since) {
 			delete(s.landings, session)
 		}
 	}, nil
@@ -162,7 +162,7 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 func (s *server) recordLandRequest(id string, since int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.LandStoppedSince(id, since) {
+	if s.board.Landing.LandStoppedSince(id, since) {
 		return &request.PublicError{Text: cannotTypeText, Cause: errStopped}
 	}
 	// This land's own mark is not another land under way.

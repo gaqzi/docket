@@ -8,7 +8,7 @@ import (
 // Flagged returns the ids of the sessions that Shown flags as idle, in its
 // order.
 func (s *State) Flagged() []string {
-	return s.Session.Flagged(s.Thread.HasOutstanding, s.hidesIdle)
+	return s.Session.Flagged(s.Thread.HasOutstanding, s.Landing.HidesIdle)
 }
 
 // statedViews returns, in the order they were first kept, the views picked of

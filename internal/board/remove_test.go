@@ -168,7 +168,7 @@ func TestState_Apply_a_removal_ends_the_land_in_progress(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			lines := landed(append(c.given[:len(c.given):len(c.given)], c.remove)...)
 			s, back := apply(t, lines...), restarted(t, lines...)
-			stopped := back.LandStoppedSince("s1", len(lines)-1)
+			stopped := back.Landing.LandStoppedSince("s1", len(lines)-1)
 			landings := append(s.Landings(), back.Landings()...)
 			shown := [][]stack{stacks(s.Shown()), stacks(back.Shown())}
 

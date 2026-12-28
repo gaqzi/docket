@@ -46,7 +46,7 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Replay takes any session.closed line, so the board is asked first.
-	if err := s.board.CheckClosing(session); err != nil {
+	if err := s.board.Landing.CheckClosing(session); err != nil {
 		s.failures.Write(w, err)
 		return
 	}

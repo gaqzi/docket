@@ -11,8 +11,8 @@ import (
 // thing it belongs to.
 func (s *State) subscribe() []projection.Projection {
 	sessionsFile := &projection.File{Name: "sessions", Format: 4, Empty: emptySessionsFile,
-		Join: func() any { return joinSessions(s.Session, &s.landings, s.Thread) },
-		Deal: func(read any) { dealSessions(read, s.Session, &s.landings, s.Thread) }}
+		Join: func() any { return joinSessions(s.Session, s.Landing, s.Thread) },
+		Deal: func(read any) { dealSessions(read, s.Session, s.Landing, s.Thread) }}
 	ofLogFile, keptThreads := s.Thread.Projections(sessionsFile)
 	return []projection.Projection{
 		ofLogFile,
@@ -25,14 +25,7 @@ func (s *State) subscribe() []projection.Projection {
 		s.Report.Projection(),
 		s.Prompts.Projection(),
 		s.Session.Projection(sessionsFile),
-		{In: sessionsFile, Takes: map[string]projection.Plan{
-			logline.ActionPosted: s.planPosted, logline.ActionSessionState: s.planWritten,
-			logline.ActionStarted: s.planStarted, logline.ActionClosed: s.planClosed, logline.ActionEnded: s.planEnded,
-			logline.ActionRemoved: s.planRemoved, logline.ActionSessionLeft: s.planLeft,
-			logline.ActionLandRequested: s.planLand, logline.ActionLandTyped: s.planLand, logline.ActionLandFailed: s.planLand, logline.ActionLandCalledOff: s.planLand,
-			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
-			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,
-		}},
+		s.Landing.Projection(sessionsFile),
 		keptThreads,
 		s.Work.Projection(),
 		s.Notification.Projection(),

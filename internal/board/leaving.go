@@ -38,8 +38,8 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	// restart failed and the owner has not removed it, or docket is still to
 	// close its tab.
 	keeps := func(id string, removed bool) bool {
-		land := s.landingOf(id)
-		return land.goesOn(o.Landing(id)) || toClose(id) || land.restartFailed() && !removed
+		land := s.Landing.Of(id)
+		return land.GoesOn(o.Landing(id)) || toClose(id) || land.RestartFailed() && !removed
 	}
 	lines := s.Session.Leaving(o.Runs, s.Scheduler.UnderWay, waits, keeps)
 	left := map[string]bool{}

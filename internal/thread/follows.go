@@ -1,8 +1,7 @@
-package board
+package thread
 
 import (
 	"docket/internal/logline"
-	"docket/internal/thread"
 )
 
 // FinalQuote is asked before a session's ask that follows the card is logged.
@@ -48,10 +47,10 @@ func quoteOf(e *entry) *logline.Quote {
 }
 
 // quote is a copy of what the card quotes, nil when it follows none.
-func (e *entry) quote() *thread.CardQuote {
+func (e *entry) quote() *CardQuote {
 	switch {
 	case e.follows != nil:
-		return &thread.CardQuote{Card: e.follows.card.ID, Quote: *quoteOf(e.follows)}
+		return &CardQuote{Card: e.follows.card.ID, Quote: *quoteOf(e.follows)}
 	case e.card.Follows != nil:
 		q := *e.card.Follows
 		return &q

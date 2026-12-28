@@ -11,16 +11,16 @@ import (
 	"docket/internal/thread"
 )
 
-// posted is an asks.posted line of one ask, given as it is written in JSON.
-func posted(seq int, format, ask string) log.Line {
+// askedInFormat is an asks.posted line of one ask, given as it is written in JSON.
+func askedInFormat(seq int, format, ask string) log.Line {
 	return log.Line{Seq: seq, Session: "s1", Action: logline.ActionPosted,
 		Data: json.RawMessage(`{"format":"` + format + `","kind":"story","project":"/work/shop","source":"story-1","asks":[` + ask + `]}`)}
 }
 
 func TestFromLines_gives_a_follow_up_the_quote_its_line_holds_over_the_card_among_the_lines(t *testing.T) {
 	lines := []log.Line{
-		posted(1, "kind", `{"id":"c1","question":"Which port?"}`),
-		posted(2, "kind-follows", `{"id":"c2","question":"Which host?","follows":"c1","quoted":{"question":"Which port?","answer":"8080"}}`),
+		askedInFormat(1, "kind", `{"id":"c1","question":"Which port?"}`),
+		askedInFormat(2, "kind-follows", `{"id":"c2","question":"Which host?","follows":"c1","quoted":{"question":"Which port?","answer":"8080"}}`),
 	}
 
 	got, found, err := thread.FromLines(lines, "c2")

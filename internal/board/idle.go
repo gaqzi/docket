@@ -1,6 +1,10 @@
 package board
 
-import "time"
+import (
+	"time"
+
+	"docket/internal/thread"
+)
 
 // IdleWait is how long a run sits idle before it is nudged, and, after its
 // nudge, before it is flagged.
@@ -78,7 +82,7 @@ func (s *State) idleWithNothingDue(id string) time.Time {
 	if _, waits := s.NextBatch(id); waits || s.States[id] != nil && s.States[id].Claimed {
 		return time.Time{}
 	}
-	since := s.idleSince(sess, s.view(sess, func(*entry) bool { return false }))
+	since := s.idleSince(sess, s.view(sess, []thread.Card{}))
 	if since == 0 {
 		return time.Time{}
 	}

@@ -13,15 +13,13 @@ func (s *State) subscribe() []projection.Projection {
 	sessionsFile := &projection.File{Name: "sessions", Format: 4, Empty: emptySessionsFile,
 		Join: func() any { return joinSessions(&s.sessions, &s.landings, s.Thread) },
 		Deal: func(read any) { dealSessions(read, &s.sessions, &s.landings, s.Thread) }}
+	ofLogFile, keptThreads := s.Thread.Projections(sessionsFile)
 	return []projection.Projection{
-		{Holds: &s.currentCards, Takes: map[string]projection.Plan{
-			log.ActionOpened:     s.current.planOpened,
-			logline.ActionPosted: s.planPosted, logline.ActionAnswered: s.planAnswered, logline.ActionLater: s.planLater, logline.ActionUndone: s.planUndone,
-			logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn, logline.ActionRemoved: s.planCardsRemoved,
-			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,
-		}, Open: func() bool { return !s.IsEmpty() }},
+		ofLogFile,
 		{Holds: &s.marks, Takes: map[string]projection.Plan{
-			log.ActionOpened: s.marks.planOpened, logline.ActionSchedulerStarted: s.planRunMarked,
+			log.ActionOpened: s.planOpened, logline.ActionSchedulerStarted: s.planRunMarked,
+			// Nothing of either is held anywhere.
+			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,
 		}},
 		s.Report.Projection(),
 		{Name: "answers", Format: 3, Holds: &s.answers, Takes: map[string]projection.Plan{
@@ -32,7 +30,7 @@ func (s *State) subscribe() []projection.Projection {
 		{In: sessionsFile, Takes: map[string]projection.Plan{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			logline.ActionClaimed: s.planClaimed,
-			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.sessions.planSent, logline.ActionWithdrawn: s.sessions.planWithdrawn,
+			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn,
 			logline.ActionRemoved: s.sessions.planRemoved, logline.ActionSessionLeft: s.planSessionLeft,
 			logline.ActionSessionState: s.sessions.planSessionState, logline.ActionDocketOff: s.planDocketOff, logline.ActionSessionNamed: s.planNamed,
 			logline.ActionRenamed: s.planRenamed, logline.ActionRenameSettled: s.planRenameSettled,
@@ -48,7 +46,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
 			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,
 		}},
-		s.Thread.Projections(sessionsFile),
+		keptThreads,
 		s.Work.Projection(),
 		s.Notification.Projection(),
 		s.Change.Projection(),
@@ -77,7 +75,7 @@ func (s *State) Apply(l log.Line) error {
 	if err := s.told.Apply(l); err != nil {
 		return err
 	}
-	s.texts.Forget()
+	s.Thread.ForgetRendered()
 	s.lineIDs[l.Seq] = lineID(l)
 	return nil
 }
@@ -88,5 +86,5 @@ func (s *State) checkAndFillIn(l log.Line) (log.Line, error) {
 	if _, err := logline.ReadMark(l); err != nil {
 		return log.Line{}, err
 	}
-	return s.withAnswers(l)
+	return s.Thread.FillIn(l)
 }

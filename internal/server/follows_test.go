@@ -1,7 +1,7 @@
 // An ask that follows an earlier card of its session: how it is logged, what
 // its card quotes and that a refused call queues nothing. How the quote changes
 // with the card followed, and each refusal of a card, is in
-// internal/board/follows_test.go, and the asks.posted lines the board refuses
+// internal/thread/follows_test.go, and the asks.posted lines the board refuses
 // are in internal/board/board_test.go.
 
 package server_test

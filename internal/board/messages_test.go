@@ -349,7 +349,7 @@ func TestState_LastChange_never_takes_a_message_back(t *testing.T) {
 	t.Parallel()
 	s := apply(t, said(1, "s1", busyState), messaged(2, "s1", "b1", "Continue"))
 
-	_, undoable := s.LastChange()
+	_, undoable := s.Thread.LastChange()
 	got, waits := s.NextBatch("s1")
 
 	require.False(t, undoable, "expected nothing to undo")

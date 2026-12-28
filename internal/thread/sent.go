@@ -1,4 +1,4 @@
-package board
+package thread
 
 import (
 	"encoding/json"
@@ -7,12 +7,11 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logline"
-	"docket/internal/thread"
 )
 
-// withAnswers returns the line with the answers sent in it, taken from the cards
+// FillIn returns the line with the answers sent in it, taken from the cards
 // for a session.sent line from before it held them. It returns any other as it is.
-func (c *current) withAnswers(l log.Line) (log.Line, error) {
+func (c *current) FillIn(l log.Line) (log.Line, error) {
 	if l.Action != logline.ActionSent {
 		return l, nil
 	}
@@ -32,7 +31,7 @@ func (c *current) withAnswers(l log.Line) (log.Line, error) {
 func (c *current) Answers(session string) []logline.SentAnswer {
 	var answers []logline.SentAnswer
 	for _, e := range c.answered(session) {
-		answers = append(answers, logline.SentAnswer{Card: e.card.ID, Answer: e.card.Answer, Reply: thread.Reply(e.card)})
+		answers = append(answers, logline.SentAnswer{Card: e.card.ID, Answer: e.card.Answer, Reply: Reply(e.card)})
 	}
 	return answers
 }

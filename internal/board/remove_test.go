@@ -189,10 +189,10 @@ func TestState_Apply_a_removal_ends_the_land_in_progress(t *testing.T) {
 func TestState_Apply_an_undo_after_a_removal_takes_back_only_other_sessions_changes(t *testing.T) {
 	s := apply(t, numbered(asked(0, "s1", "c1", "c2"), asked(0, "s2", "c3"), answered(0, "c3", "fish"),
 		answered(0, "c1", "8080"), later(0, "c2"), removed(0, "s1"))...)
-	last, ok := s.LastChange()
+	last, ok := s.Thread.LastChange()
 
 	applyNext(t, s, undone(0, "c3"))
-	_, more := s.LastChange()
+	_, more := s.Thread.LastChange()
 	refused := s.Check(undone(s.Seq()+1, "c1"))
 	shown := stacks(s.Shown())
 	applyNext(t, s, asked(0, "s1", "c4"))

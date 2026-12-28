@@ -383,7 +383,7 @@ func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t 
 }
 
 // Withdraw, through the binary over HTTP. The other withdraw cases are in
-// internal/server and internal/board.
+// internal/server, internal/thread and internal/board.
 
 const (
 	askC1 = `{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}`

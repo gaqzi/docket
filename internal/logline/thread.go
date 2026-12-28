@@ -196,7 +196,7 @@ func SentMarkOf(id string) Mark {
 
 // ReadSent returns the data of a session.sent line, refusing a format it does not
 // know and a change format with no change. It returns the answers a line of an
-// earlier format has as they are; board puts those of the cards in their
+// earlier format has as they are; thread puts those of the cards in their
 // place.
 func ReadSent(l log.Line) (Sent, error) {
 	var d Sent

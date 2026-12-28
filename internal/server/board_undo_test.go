@@ -1,6 +1,6 @@
 // A board reply's "undo" is the card an undo would take back. No black-box case
 // of its own: it is one rule, over the whole board and the changes reply. Which
-// card that is, is in internal/board/board_test.go.
+// card that is, is in internal/thread/current_test.go.
 
 package server_test
 

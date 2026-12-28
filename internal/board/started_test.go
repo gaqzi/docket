@@ -83,34 +83,6 @@ func TestState_Apply_refuses_a_started_line_with_an_id_that_is_not_one(t *testin
 	}
 }
 
-func TestState_Check_of_a_thread_the_board_does_not_hold_tells_a_given_number_from_an_unknown_one(t *testing.T) {
-	gone := func(id string) *log.RefusalError {
-		return &log.RefusalError{Kind: log.Conflict, Text: "thread " + id + " was already sent or withdrawn"}
-	}
-	unknown := &log.RefusalError{Kind: log.NotFound, Text: "unknown thread c13"}
-	cases := []struct {
-		name string
-		line log.Line
-		want *log.RefusalError
-	}{
-		{"an answer of the last number given", answered(42, "c12", "8080"), gone("c12")},
-		{"a park of an earlier number", later(42, "c3"), gone("c3")},
-		{"a withdrawal of the last number given", withdrawn(42, "s1", `["c12"]`), gone("c12")},
-		{"an answer above the last number", answered(42, "c13", "8080"), unknown},
-		{"a park above the last number", later(42, "c13"), unknown},
-		{"a withdrawal above the last number", withdrawn(42, "s1", `["c13"]`), unknown},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, startedAt41(lastIDs))
-
-			err := s.Check(c.line)
-
-			require.Equal(t, c.want, err, "expected the refusal of the line")
-		})
-	}
-}
-
 func TestState_Remember_keeps_a_line_for_its_change_id_and_changes_nothing_else(t *testing.T) {
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`))
 	old := line(7, "p1", "card.answered", `{"card":"c1","answer":"8080","change":"k1","format":"change"}`)

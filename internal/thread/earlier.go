@@ -5,6 +5,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/thread/internal/cardtext"
 )
 
 // FromLines returns the card with the id as the asks.posted line among
@@ -19,8 +20,8 @@ func FromLines(lines []log.Line, id string) (Card, bool, error) {
 	if err != nil || !found {
 		return Card{}, false, err
 	}
-	docs := NewRenderer().Render(Line{}, PostedTexts(d))
-	card := PostedCard(d, d.Asks[i], docs.Briefing, docs.Asks[i])
+	docs := newRenderer().Render(cardtext.Line{}, postedTexts(d))
+	card := postedCard(d, d.Asks[i], docs.Briefing, docs.Asks[i])
 	followed := d.Asks[i].Follows
 	if followed == "" || card.Follows != nil {
 		return card, true, nil

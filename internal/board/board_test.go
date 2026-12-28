@@ -127,20 +127,6 @@ func TestState_ChangedSince_shows_a_card_in_full_and_follows_its_status(t *testi
 	}
 }
 
-func TestState_Apply_of_a_log_of_asks_from_before_and_after_kinds_gives_a_kind_to_the_newer_card_only(t *testing.T) {
-	s := apply(t,
-		posted(1, "s1", "story-1", `[`+ask("c1", "q1")+`,`+ask("c2", "q2")+`]`),
-		askPosted(2, "c3", `"format":"kind","kind":"bug"`, ""),
-	)
-
-	cards := s.ChangedSince(0).Sessions[0].Cards
-
-	require.Len(t, cards, 3, "expected the three cards")
-	require.Equal(t, [][2]string{{"c1", ""}, {"c2", ""}, {"c3", "bug"}},
-		[][2]string{{cards[0].ID, cards[0].Kind}, {cards[1].ID, cards[1].Kind}, {cards[2].ID, cards[2].Kind}},
-		"expected no kind on the older cards and bug on the new one")
-}
-
 func TestState_ChangedSince_shows_a_detail_s_option_and_omits_it_from_a_detail_without_one(t *testing.T) {
 	asks := `[{"id":"c1","question":"Which port?","options":["8080","9090","7070"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.",` +
@@ -532,40 +518,6 @@ func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_
 	}
 }
 
-func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_and_change_nothing(t *testing.T) {
-	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
-	cases := []struct {
-		name  string
-		lines []log.Line
-		undo  log.Line
-		text  string
-	}{
-		{"nothing was picked", []log.Line{two}, undone(2, "c1"), "nothing to undo"},
-		{"the card is not the last one picked", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c2", "9090")}, undone(4, "c1"), "thread c1 is not the last change; c2 is"},
-		{"the last pick was already undone", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")}, undone(4, "c1"), "nothing to undo"},
-		{"the pick was sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1")}, undone(4, "c1"), "nothing to undo"},
-		{"an earlier pick was sent and the later one is gone with it", []log.Line{two, answered(2, "c2", "9090"), answered(3, "c1", "8080"), sent(4, "s1", "b1")}, undone(5, "c2"), "nothing to undo"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, c.lines...)
-			before := s.ChangedSince(0)
-
-			checked := s.Check(c.undo)
-			applied := s.Apply(c.undo)
-
-			var gotChecked, gotApplied *log.RefusalError
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, log.Conflict, gotChecked.Kind, "expected Check's refusal kind")
-			require.Equal(t, log.Conflict, gotApplied.Kind, "expected Apply's refusal kind")
-			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
-			require.Equal(t, c.text, gotApplied.Text, "expected Apply's refusal text")
-			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
-		})
-	}
-}
-
 func TestState_Apply_a_refused_undo_leaves_the_last_pick_undoable(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
@@ -579,31 +531,6 @@ func TestState_Apply_a_refused_undo_leaves_the_last_pick_undoable(t *testing.T) 
 	requireView(t, sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 undone and c1 still answered")
 }
 
-func TestState_LastChange_names_the_card_an_undo_would_take_back(t *testing.T) {
-	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
-	cases := []struct {
-		name  string
-		lines []log.Line
-		card  string
-		ok    bool
-	}{
-		{"a card set aside", []log.Line{two, later(2, "c1")}, "c1", true},
-		{"the newest pick, made under another page", []log.Line{two, answered(2, "c1", "8080"),
-			line(3, "p2", logline.ActionAnswered, `{"card":"c2","answer":"8080"}`)}, "c2", true},
-		{"a pick taken back", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")}, "", false},
-		{"a pick that was sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1")}, "", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, c.lines...)
-
-			card, ok := s.LastChange()
-
-			require.Equal(t, []any{c.card, c.ok}, []any{card, ok}, "expected the card an undo would take back")
-		})
-	}
-}
-
 func TestState_Apply_an_undo_after_a_restart_takes_back_the_last_pick_of_a_card_answered_twice(t *testing.T) {
 	lines := []log.Line{
 		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
@@ -611,11 +538,11 @@ func TestState_Apply_an_undo_after_a_restart_takes_back_the_last_pick_of_a_card_
 		answered(3, "c1", "9090"),
 	}
 	s := begun(t, texts(t, apply(t, lines...)), lines)
-	before, beforeOK := s.LastChange()
+	before, beforeOK := s.Thread.LastChange()
 
 	require.NoError(t, s.Apply(undone(4, "c1")), "expected the undo to apply after the restart")
 
-	left, leftOK := s.LastChange()
+	left, leftOK := s.Thread.LastChange()
 	require.Equal(t, []any{"c1", true}, []any{before, beforeOK}, "expected an undo after the restart to name c1")
 	requireView(t, sessionJSON(4, cardJSON("c1", "story-1", "Which port?", "answered", "8080")), s, "c1 back to its first answer")
 	require.Equal(t, []any{"c1", true}, []any{left, leftOK}, "expected the first pick of c1 still to be undone")
@@ -625,10 +552,10 @@ func TestState_Apply_a_send_drops_only_the_undo_entries_of_the_cards_it_sent(t *
 	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
 	s := apply(t, two, answered(2, "c1", "8080"), later(3, "c2"), sent(4, "s1", "b1"))
 
-	before, beforeOK := s.LastChange()
+	before, beforeOK := s.Thread.LastChange()
 
 	require.NoError(t, s.Apply(undone(5, "c2")), "expected undoing the park of c2 to apply after the send")
-	left, leftOK := s.LastChange()
+	left, leftOK := s.Thread.LastChange()
 	require.Equal(t, []any{"c2", true}, []any{before, beforeOK}, "expected an undo after the send to name c2")
 	require.Equal(t, []any{"", false}, []any{left, leftOK}, "expected nothing left to undo")
 	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still sent")
@@ -653,10 +580,10 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 		sent(5, "s1", "b1"),
 	)
 
-	before, beforeOK := s.LastChange()
+	before, beforeOK := s.Thread.LastChange()
 
 	require.NoError(t, s.Apply(undone(6, "c2")), "expected undoing the pick of c2 in s2 to apply after s1 was sent")
-	left, leftOK := s.LastChange()
+	left, leftOK := s.Thread.LastChange()
 	require.Equal(t, []any{"c2", true}, []any{before, beforeOK}, "expected an undo after the send to name c2")
 	require.Equal(t, []any{"", false}, []any{left, leftOK}, "expected nothing left to undo")
 
@@ -726,15 +653,6 @@ func TestState_Apply_of_a_log_with_lines_before_and_after_withdrawal_replays_the
 	), s, "c1 answered and c2 withdrawn")
 }
 
-func TestState_NextCardIDs_counts_a_withdrawn_card_so_its_id_is_not_reused(t *testing.T) {
-	s := apply(t,
-		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
-		withdrawn(2, "s1", `["c1"]`),
-	)
-
-	require.Equal(t, []string{"c2", "c3"}, s.Thread.NextCardIDs(2), "expected ids after the withdrawn c1")
-}
-
 func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
@@ -750,47 +668,6 @@ func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T)
 	require.Equal(t, board.Batch{ID: "b1", Text: "c2: db1\n"}, got, "expected only c2, nothing for the withdrawn c1")
 }
 
-func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdrew(t *testing.T) {
-	s := apply(t,
-		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
-		later(2, "c1"),
-		withdrawn(3, "s1", `["c1"]`),
-	)
-	before := s.ChangedSince(0)
-
-	checked := s.Check(undone(4, "c1"))
-	applied := s.Apply(undone(4, "c1"))
-
-	var gotChecked, gotApplied *log.RefusalError
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, log.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
-	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
-	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
-	require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
-}
-
-func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdrew(t *testing.T) {
-	s := apply(t,
-		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
-		later(2, "c1"),
-		later(3, "c2"),
-		withdrawn(4, "s1", `["c1","c2"]`),
-	)
-	before := s.ChangedSince(0)
-
-	checked := s.Check(undone(5, "c2"))
-	applied := s.Apply(undone(5, "c2"))
-
-	var gotChecked, gotApplied *log.RefusalError
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, log.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
-	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
-	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
-	require.Equal(t, before, s.ChangedSince(0), "expected both cards still withdrawn, seq included")
-}
-
 func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_not_withdraw(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
@@ -802,52 +679,6 @@ func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_no
 	require.NoError(t, s.Apply(undone(5, "c2")), "expected undoing the pick of c2 to apply after c1 was withdrawn")
 
 	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "withdrawn", ""), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still withdrawn")
-}
-
-func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_nothing(t *testing.T) {
-	prior := []log.Line{
-		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`,`+ask("c3", "Q3")+`]`),
-		posted(2, "s2", "story-2", `[`+ask("c4", "Q4")+`]`),
-		answered(3, "c1", "8080"),
-		sent(4, "s1", "b1"),
-		withdrawn(5, "s1", `["c3"]`),
-	}
-	cases := []struct {
-		name string
-		line log.Line
-		kind log.RefusalKind
-		text string
-	}{
-		{"a card of another session", withdrawn(6, "s1", `["c4"]`), log.Conflict, "thread c4 was posted by another session"},
-		{"a sent card", withdrawn(6, "s1", `["c1"]`), log.Conflict, "thread c1 was already answered: a"},
-		{"a sent card of another session", withdrawn(6, "s2", `["c1"]`), log.Conflict, "thread c1 was posted by another session"},
-		{"a sent card after one that could be withdrawn", withdrawn(6, "s1", `["c2","c1"]`), log.Conflict, "thread c1 was already answered: a"},
-		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), log.Conflict, "thread c3 was already withdrawn"},
-		{"an unknown card", withdrawn(6, "s1", `["c9"]`), log.NotFound, "unknown thread c9"},
-		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), log.Invalid, "thread c2 is named twice"},
-		{"no cards", withdrawn(6, "s1", `[]`), log.Invalid, "withdraw needs at least one thread"},
-		{"one refused card among cards that could be withdrawn", withdrawn(6, "s1", `["c2","c4"]`), log.Conflict, "thread c4 was posted by another session"},
-		{"the first refused card in the order named", withdrawn(6, "s1", `["c2","c9","c4"]`), log.NotFound, "unknown thread c9"},
-		{"the first refused card in the order named, reversed", withdrawn(6, "s1", `["c4","c9"]`), log.Conflict, "thread c4 was posted by another session"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, prior...)
-			before := s.ChangedSince(0)
-
-			checked := s.Check(c.line)
-			applied := s.Apply(c.line)
-
-			var gotChecked, gotApplied *log.RefusalError
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
-			require.Equal(t, c.kind, gotApplied.Kind, "expected Apply's refusal kind")
-			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
-			require.Equal(t, c.text, gotApplied.Text, "expected Apply's refusal text")
-			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
-		})
-	}
 }
 
 func TestState_Apply_refuses_to_withdraw_a_sent_card_with_its_answer_as_the_session_was_sent_it(t *testing.T) {
@@ -880,23 +711,6 @@ func TestState_Apply_refuses_to_withdraw_a_sent_card_with_its_answer_as_the_sess
 	}
 }
 
-func TestState_Apply_refuses_to_withdraw_several_sent_cards_with_the_answer_of_the_first_named(t *testing.T) {
-	hosts := `{"id":"c2","question":"Which host?","options":["db1","db2"],` +
-		`"recommendation":"db1","why":"It is near.","details":[]}`
-	s := apply(t,
-		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`,`+hosts+`]`),
-		answered(2, "c1", "9090"),
-		answered(3, "c2", "db1"),
-		sent(4, "s1", "b1"),
-	)
-
-	err := s.Apply(withdrawn(5, "s1", `["c2","c1"]`))
-
-	var got *log.RefusalError
-	require.ErrorAs(t, err, &got, "expected Apply to refuse with a RefusalError")
-	require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: "thread c2 was already answered: a"}, got, "expected the refusal to give the answer of c2 alone")
-}
-
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
 	want := map[string]any{"cards": []any{"c1", "c2"}}
 
@@ -907,37 +721,6 @@ func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *te
 
 	require.Equal(t, want, got, "expected the data of the line")
 	require.Equal(t, "cards.withdrawn", logline.ActionWithdrawn, "expected the action of the line")
-}
-
-func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_changes_nothing(t *testing.T) {
-	cases := []struct {
-		name  string
-		setup []log.Line
-		next  log.Line
-	}{
-		{"an answer", nil, answered(3, "c1", "8080")},
-		{"a parking", nil, later(3, "c1")},
-		{"an answer to a card that was answered before it was withdrawn", []log.Line{answered(2, "c1", "8080")}, answered(4, "c1", "9090")},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			lines := append([]log.Line{posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`)}, c.setup...)
-			lines = append(lines, withdrawn(len(lines)+1, "s1", `["c1"]`))
-			s := apply(t, lines...)
-			before := s.ChangedSince(0)
-
-			checked := s.Check(c.next)
-			applied := s.Apply(c.next)
-
-			var gotChecked, gotApplied *log.RefusalError
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, log.Conflict, gotApplied.Kind, "expected the refusal kind")
-			require.Equal(t, "thread c1 was withdrawn", gotChecked.Text, "expected Check's refusal text")
-			require.Equal(t, "thread c1 was withdrawn", gotApplied.Text, "expected Apply's refusal text")
-			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
-		})
-	}
 }
 
 func TestState_NextBatch_sends_a_pick_as_its_letter_and_a_typed_answer_as_typed_quoting_a_lone_letter(t *testing.T) {
@@ -1006,16 +789,6 @@ func TestState_ChangedSince_gives_the_briefing_the_why_and_each_detail_body_a_tr
 	requireView(t, want, apply(t, post), "each longer text to come with the tree of its markdown, beside the text")
 }
 
-func TestState_ChangedSince_renders_the_briefing_of_a_call_once_for_all_its_cards(t *testing.T) {
-	post := posted(1, "s1", "story-1", `[`+ask("c1", "One?")+`,`+ask("c2", "Two?")+`,`+ask("c3", "Three?")+`]`)
-
-	cards := apply(t, post).ChangedSince(0).Sessions[0].Cards
-
-	require.Len(t, cards, 3, "expected three cards from the one call")
-	require.Same(t, &cards[0].BriefingDoc[0], &cards[1].BriefingDoc[0], "expected the cards of one call to share the one briefing tree rendered for the call")
-	require.Same(t, &cards[0].BriefingDoc[0], &cards[2].BriefingDoc[0], "expected the cards of one call to share the one briefing tree rendered for the call")
-}
-
 // postedLine is an asks.posted line of one briefing and two asks, each with a
 // why and one detail body, all five texts distinct by tag.
 func postedLine(t *testing.T, seq int, tag string) log.Line {
@@ -1048,26 +821,6 @@ func wantTrees(t *testing.T, s *board.State, tag string) {
 	require.Equal(t, md("why two "+tag), cards[1].WhyDoc, "expected the why tree of line %s on card 2", tag)
 	require.Equal(t, md("body one "+tag), cards[0].Details[0].BodyDoc, "expected the body tree of line %s on card 1", tag)
 	require.Equal(t, md("body two "+tag), cards[1].Details[0].BodyDoc, "expected the body tree of line %s on card 2", tag)
-}
-
-func TestState_Apply_after_two_checks_shows_the_trees_of_the_line(t *testing.T) {
-	s := board.New()
-	l := postedLine(t, 1, "x")
-
-	require.NoError(t, s.Check(l), "expected the first Check to accept the line")
-	require.NoError(t, s.Check(l), "expected the second Check to accept the line")
-	require.NoError(t, s.Apply(l), "expected the line to apply")
-
-	wantTrees(t, s, "x")
-}
-
-func TestState_Apply_shows_its_own_trees_after_a_check_of_another_line(t *testing.T) {
-	s := board.New()
-
-	require.NoError(t, s.Check(postedLine(t, 1, "x")), "expected Check to accept the other line")
-	require.NoError(t, s.Apply(postedLine(t, 1, "y")), "expected the line to apply")
-
-	wantTrees(t, s, "y")
 }
 
 // heavyText takes far more allocations to render than its line takes to read,
@@ -1152,4 +905,22 @@ func TestState_Apply_of_a_bead_prioritized_line_leaves_the_board_as_it_was_and_r
 	require.True(t, ok, "expected the line's change id to be remembered")
 	l.Data = []byte(`{"id":"al-1"}`)
 	require.Equal(t, l, marked, "expected the line, with what a resend is answered with, remembered for the change id")
+}
+
+func TestPostedMarkOf_gives_the_format_of_the_change_id_and_of_an_ask_that_follows(t *testing.T) {
+	cases := []struct {
+		name string
+		id   string
+		asks []logline.Ask
+		want logline.Mark
+	}{
+		{"no id and no follows", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
+		{"no id and a follows", "", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
+		{"an id and no follows", "k1", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, logline.PostedMarkOf(c.id, c.asks), "expected the mark of the line")
+		})
+	}
 }

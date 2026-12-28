@@ -40,7 +40,7 @@ type keptSession struct {
 // emptySessionsFile returns what the file holds before any line.
 func emptySessionsFile() any {
 	s, ls := newSessions(), newLandings()
-	return joinSessions(&s, &ls, thread.New())
+	return joinSessions(&s, &ls, thread.New(s.onBoard))
 }
 
 // joinSessions returns what the file is to hold of the three. A list that is nil

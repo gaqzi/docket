@@ -2,7 +2,7 @@
 // follow. What the server logs for a follow-up is in
 // internal/server/follows_test.go.
 
-package board_test
+package thread_test
 
 import (
 	"encoding/json"
@@ -11,7 +11,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
 )
@@ -27,22 +26,14 @@ type shownCard struct {
 	Follows *quote `json:"follows"`
 }
 
-// changedCards is the id and quote of each card changed after seq, as the view
+// changedCards is the id and quote of each card changed after seq, as it
 // is encoded for the page.
-func changedCards(t *testing.T, s *board.State, seq int) []shownCard {
+func changedCards(t *testing.T, s *state, seq int) []shownCard {
 	t.Helper()
-	raw, err := json.Marshal(s.ChangedSince(seq))
-	require.NoError(t, err, "expected the view to encode")
-	var view struct {
-		Sessions []struct {
-			Cards []shownCard `json:"cards"`
-		} `json:"sessions"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &view), "expected the encoded view to be JSON")
+	raw, err := json.Marshal(s.cards(seq))
+	require.NoError(t, err, "expected the cards to encode")
 	var cards []shownCard
-	for _, sess := range view.Sessions {
-		cards = append(cards, sess.Cards...)
-	}
+	require.NoError(t, json.Unmarshal(raw, &cards), "expected the encoded cards to be JSON")
 	return cards
 }
 
@@ -185,24 +176,6 @@ func TestState_FinalQuote_quotes_only_a_card_that_is_sent_or_withdrawn(t *testin
 	}
 }
 
-func TestPostedMarkOf_gives_the_format_of_the_change_id_and_of_an_ask_that_follows(t *testing.T) {
-	cases := []struct {
-		name string
-		id   string
-		asks []logline.Ask
-		want logline.Mark
-	}{
-		{"no id and no follows", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
-		{"no id and a follows", "", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
-		{"an id and no follows", "k1", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, logline.PostedMarkOf(c.id, c.asks), "expected the mark of the line")
-		})
-	}
-}
-
 func TestPostedMarkOf_a_call_with_a_change_id_and_one_follow_up_gives_a_line_that_quotes_on_that_card(t *testing.T) {
 	asks := []logline.Ask{
 		{ID: "c2", Question: "Which disk?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: "It is free on every machine.",
@@ -261,4 +234,19 @@ func TestState_Apply_of_a_log_of_asks_from_before_and_after_follow_ups_quotes_th
 		{ID: "c6", Follows: &quote{Card: "c8", Question: "q8", Answer: ""}},
 	}
 	require.Equal(t, want, got, "expected the quotes of the follow-ups and none on the older cards")
+}
+
+func TestState_a_follow_up_quotes_a_card_settled_in_an_earlier_file(t *testing.T) {
+	t.Parallel()
+	s := apply(t, asked(1, "s1", "c1", "c2"), answered(2, "c1", "8080"), sent(3, "s1", "b1"), withdrawn(4, "s1", `["c2"]`), line(5, "", log.ActionOpened, `{}`))
+
+	settled, err := s.FinalQuote("s1", "c1")
+	require.NoError(t, err, "expected the quote of c1")
+	dropped, err := s.FinalQuote("s1", "c2")
+	require.NoError(t, err, "expected the quote of c2")
+	_, others := s.FinalQuote("s2", "c1")
+
+	require.Equal(t, &logline.Quote{Question: "Which port?", Answer: "8080"}, settled, "expected the answer in the option's words")
+	require.Equal(t, &logline.Quote{Question: "Which port?"}, dropped, "expected no answer of a withdrawn card")
+	require.Error(t, others, "expected another session's card refused")
 }

@@ -781,7 +781,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	}
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
-	body.Undo, _ = s.board.LastChange()
+	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.SchedulerOn()
 	body.Scheduler.Runs = s.shownRuns()
 	body.Feed = s.board.Feed.Unread()
@@ -1067,7 +1067,7 @@ func (s *server) numberedAsks(session string, entries []askEntry) ([]logline.Ask
 		if a.Follows == "" {
 			continue
 		}
-		quoted, err := s.board.FinalQuote(session, a.Follows)
+		quoted, err := s.board.Thread.FinalQuote(session, a.Follows)
 		if err != nil {
 			return nil, fmt.Errorf("cannot follow thread %s for session %s: %w", a.Follows, session, err)
 		}
@@ -1127,7 +1127,7 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	last, ok := s.board.LastChange()
+	last, ok := s.board.Thread.LastChange()
 	if !ok {
 		request.Refuse(w, http.StatusConflict, "nothing to undo")
 		return
@@ -1149,7 +1149,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
+	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
 }
 
 // sentAnswer names the batch the answers were sent as.

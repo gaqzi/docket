@@ -140,7 +140,7 @@ func TestState_a_thread_neither_settled_nor_of_the_current_file_is_refused_as_al
 	s := loadedWithBoard(t, up, boardText(t, up))
 
 	checked := s.Check(withdrawn(2, "s1", `["c1"]`))
-	_, quoted := s.FinalQuote("s1", "c1")
+	_, quoted := s.Thread.FinalQuote("s1", "c1")
 
 	want := &log.RefusalError{Kind: log.Conflict, Text: "thread c1 was already sent or withdrawn"}
 	require.Equal(t, []error{want, want}, []error{checked, quoted}, "expected the withdrawal and the follow-up of c1 refused")
@@ -210,18 +210,6 @@ func TestState_Apply_refuses_an_unreadable_run_start_that_scheduler_json_has_com
 	require.ErrorAs(t, err, &refused, "expected Apply to refuse the line")
 	require.Equal(t, log.Invalid, refused.Kind, "expected the kind of the refusal")
 	require.ErrorContains(t, refused, "data of scheduler.started is not valid: ", "expected the reason of the refusal")
-}
-
-func TestState_Check_and_Apply_refuse_a_new_log_file_while_a_thread_is_open(t *testing.T) {
-	s := apply(t, asked(1, "s1", "c1"))
-	newFile := line(2, "", log.ActionOpened, `{}`)
-
-	checked := s.Check(newFile)
-	applied := s.Apply(newFile)
-
-	want := &log.RefusalError{Kind: log.Conflict, Text: "log.opened with a thread neither sent nor withdrawn"}
-	require.Equal(t, []error{want, want}, []error{checked, applied}, "expected Check and Apply to refuse the line")
-	require.Equal(t, []stack{{session: "s1", cards: []string{"c1:open"}}}, stacks(s.ChangedSince(0)), "expected c1 still there")
 }
 
 func TestState_Apply_a_send_that_holds_its_answers_keeps_those_and_not_the_cards(t *testing.T) {
@@ -306,4 +294,18 @@ func TestState_a_start_with_sessions_json_at_its_last_line_gives_the_threads_of_
 				"expected the same refusals before and after the start")
 		})
 	}
+}
+
+// quotedFollowUp is a followUp whose line holds the quote of "Which port?" with
+// the answer, given as it is written in JSON.
+func quotedFollowUp(seq int, id, question, follows, answer string) log.Line {
+	l := followUp(seq, id, question, follows)
+	l.Data = json.RawMessage(strings.Replace(string(l.Data), `}]}`, `,"quoted":{"question":"Which port?","answer":"`+answer+`"}}]}`, 1))
+	return l
+}
+
+// followUp is an asks.posted line of one card that follows another of s1.
+func followUp(seq int, id, question, follows string) log.Line {
+	return line(seq, "s1", "asks.posted", `{"format":"kind-follows","kind":"story","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+
+		strings.TrimSuffix(ask(id, question), "}")+`,"follows":"`+follows+`"}]}`)
 }

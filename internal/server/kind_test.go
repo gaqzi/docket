@@ -1,8 +1,9 @@
 // The kind of an ask call: how it is logged and shown. The calls refused for
 // their kind are rows of
 // TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing. What
-// the lines on a log give the board, and which asks.posted lines it refuses, is
-// in internal/board/board_test.go.
+// a log of older and newer lines gives is in internal/thread/current_test.go;
+// the other kind cases, and which asks.posted lines the board refuses, are in
+// internal/board/board_test.go.
 
 package server_test
 

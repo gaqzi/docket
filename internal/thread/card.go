@@ -47,29 +47,14 @@ type CardQuote struct {
 	Card string `json:"card"`
 }
 
-// The texts of a posted line's cards and the trees rendered from them.
-type (
-	// Renderer renders the texts of posted lines and keeps the trees of the last
-	// line rendered. It is not safe for concurrent use.
-	Renderer = cardtext.Renderer
-	// Line identifies a posted line.
-	Line = cardtext.Line
-	// Texts holds the texts of one posted line.
-	Texts = cardtext.Texts
-	// Docs holds the trees rendered from a line's Texts.
-	Docs = cardtext.Docs
-	// AskDocs holds the trees rendered from the texts of one ask.
-	AskDocs = cardtext.AskDocs
-)
-
-// NewRenderer returns a Renderer of markdown.
-func NewRenderer() *Renderer {
+// newRenderer returns a Renderer of markdown.
+func newRenderer() *cardtext.Renderer {
 	return cardtext.New(richtext.Markdown)
 }
 
-// PostedTexts returns the texts of the call that are shown as trees.
-func PostedTexts(d logline.Posted) Texts {
-	texts := Texts{Briefing: postedBriefing(d)}
+// postedTexts returns the texts of the call that are shown as trees.
+func postedTexts(d logline.Posted) cardtext.Texts {
+	texts := cardtext.Texts{Briefing: postedBriefing(d)}
 	for _, a := range d.Asks {
 		at := cardtext.AskTexts{Why: a.Why}
 		for _, det := range a.Details {
@@ -89,9 +74,9 @@ func postedBriefing(d logline.Posted) string {
 	return d.Briefing
 }
 
-// PostedCard is the card of an ask of the call, with its trees rendered and no
+// postedCard is the card of an ask of the call, with its trees rendered and no
 // status or answer.
-func PostedCard(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs AskDocs) Card {
+func postedCard(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs cardtext.AskDocs) Card {
 	details := []CardDetail{}
 	for i, det := range a.Details {
 		details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})

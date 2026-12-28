@@ -1,7 +1,7 @@
-// What an asks.posted line of long or hostile texts gives the board: it is
+// What an asks.posted line of long or hostile texts gives the threads: it is
 // applied in good time, and what a page is shown of it stays small and shallow.
 
-package board_test
+package thread_test
 
 import (
 	"encoding/json"
@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/logline"
 )
@@ -36,8 +35,8 @@ func postedCall(t *testing.T, briefingText string, asks ...logline.Ask) log.Line
 	return line(1, "s1", logline.ActionPosted, string(data))
 }
 
-// applyPromptly is the board after the line, which must apply within promptly.
-func applyPromptly(t *testing.T, l log.Line) *board.State {
+// applyPromptly is the state after the line, which must apply within promptly.
+func applyPromptly(t *testing.T, l log.Line) *state {
 	t.Helper()
 	began := time.Now()
 	s := apply(t, l)
@@ -45,9 +44,9 @@ func applyPromptly(t *testing.T, l log.Line) *board.State {
 	return s
 }
 
-// restartPromptly is the board a start gives on the state files of s and the
+// restartPromptly is the state a start gives on the state files of s and the
 // line, which must take less than promptly.
-func restartPromptly(t *testing.T, s *board.State, l log.Line) *board.State {
+func restartPromptly(t *testing.T, s *state, l log.Line) *state {
 	t.Helper()
 	files := texts(t, s)
 	began := time.Now()
@@ -82,26 +81,18 @@ func firstWhyBlock(t *testing.T, c treeCard) whyBlock {
 	return blocks[0]
 }
 
-// treeCards is the trees of each card of the view, as it is encoded for the page.
-func treeCards(t *testing.T, s *board.State) []treeCard {
+// treeCards is the trees of each card, as it is encoded for the page.
+func treeCards(t *testing.T, s *state) []treeCard {
 	t.Helper()
-	raw, err := json.Marshal(s.ChangedSince(0))
-	require.NoError(t, err, "expected the view to encode")
-	var view struct {
-		Sessions []struct {
-			Cards []treeCard `json:"cards"`
-		} `json:"sessions"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &view), "expected the encoded view to be JSON")
+	raw, err := json.Marshal(s.cards(0))
+	require.NoError(t, err, "expected the cards to encode")
 	var cards []treeCard
-	for _, sess := range view.Sessions {
-		cards = append(cards, sess.Cards...)
-	}
+	require.NoError(t, json.Unmarshal(raw, &cards), "expected the encoded cards to be JSON")
 	return cards
 }
 
 // joinedWhy is the text of the tokens of the only card's why.
-func joinedWhy(t *testing.T, s *board.State) string {
+func joinedWhy(t *testing.T, s *state) string {
 	t.Helper()
 	cards := treeCards(t, s)
 	require.Len(t, cards, 1, "expected the card to be on the board")
@@ -132,7 +123,7 @@ func jsonDepth(v any) int {
 
 // requireShallowCard requires one card whose three trees are under 200 levels
 // deep.
-func requireShallowCard(t *testing.T, s *board.State) {
+func requireShallowCard(t *testing.T, s *state) {
 	t.Helper()
 	cards := treeCards(t, s)
 	require.Len(t, cards, 1, "expected the card to be on the board")
@@ -167,11 +158,11 @@ func TestState_ChangedSince_of_a_table_of_many_columns_and_rows_is_small_and_fas
 	s := applyPromptly(t, postedCall(t, briefing, okAsk("c1", "w", body)))
 	began := time.Now()
 
-	raw, err := json.Marshal(s.ChangedSince(0))
+	raw, err := json.Marshal(s.cards(0))
 
-	require.NoError(t, err, "expected the view to encode")
-	require.Less(t, len(raw), 1<<20, "expected the view to be under 1 MB (cells bounded before parsing)")
-	require.Less(t, time.Since(began), 3*time.Second, "expected the view in under 3 seconds")
+	require.NoError(t, err, "expected the cards to encode")
+	require.Less(t, len(raw), 1<<20, "expected the cards to be under 1 MB (cells bounded before parsing)")
+	require.Less(t, time.Since(began), 3*time.Second, "expected the cards in under 3 seconds")
 }
 
 // numberedAsks is n asks, c1 on, each with the why.

@@ -42,8 +42,8 @@ func (k *keptThreads) settle(session string, settled Kept) {
 	}
 }
 
-// Settled returns the session's card that is sent or withdrawn, nil for any other.
-func (k *keptThreads) Settled(session, id string) *Kept {
+// settled returns the session's card that is sent or withdrawn, nil for any other.
+func (k *keptThreads) settled(session, id string) *Kept {
 	threads := k.threadsOf[session]
 	i := slices.IndexFunc(threads, func(t Kept) bool { return t.ID == id && t.Settled != "" })
 	if i < 0 {

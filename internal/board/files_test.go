@@ -121,8 +121,8 @@ func requireSameBoard(t *testing.T, want, got *board.State, how string) {
 	require.Equal(t, want.ChangedSince(0), got.ChangedSince(0), "expected the same cards, sent ones too, %s", how)
 	require.Equal(t, want.Landings(), got.Landings(), "expected the same landings, %s", how)
 	require.Equal(t, want.LineID(want.Seq()), got.LineID(want.Seq()), "expected the same line id, %s", how)
-	wantUndo, _ := want.LastChange()
-	gotUndo, _ := got.LastChange()
+	wantUndo, _ := want.Thread.LastChange()
+	gotUndo, _ := got.Thread.LastChange()
 	require.Equal(t, wantUndo, gotUndo, "expected the same undo, %s", how)
 }
 
@@ -302,41 +302,6 @@ func TestState_Apply_takes_the_session_of_a_line_as_it_reads_back_from_a_file(t 
 	got := apply(t, asked(1, "s1", "c1"), marked)
 
 	require.NoError(t, want.CheckSame(got), "expected the state of the line read back from a file")
-}
-
-func TestState_IsEmpty(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name  string
-		lines []log.Line
-		want  bool
-	}{
-		{"no card", nil, true},
-		{"an open card", []log.Line{asked(1, "s1", "c1")}, false},
-		{"a parked card", []log.Line{asked(1, "s1", "c1"), later(2, "c1")}, false},
-		{"an answered card not sent", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080")}, false},
-		{"a sent card not picked up", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1")}, true},
-		{"a withdrawn card", []log.Line{asked(1, "s1", "c1"), withdrawn(2, "s1", `["c1"]`)}, true},
-		{"one card withdrawn and one open", []log.Line{asked(1, "s1", "c1", "c2"), withdrawn(2, "s1", `["c1"]`)}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, c.lines...)
-
-			got := s.IsEmpty()
-
-			require.Equal(t, c.want, got, "expected IsEmpty")
-		})
-	}
-}
-
-func TestState_an_open_card_holds_the_new_log_file_back(t *testing.T) {
-	t.Parallel()
-	s := apply(t, asked(1, "s1", "c1"))
-
-	got := s.Set().Open()
-
-	require.True(t, got, "expected Open to hold the new file back")
 }
 
 // The error is written to stderr, and one state file holds the key that signs
@@ -889,19 +854,4 @@ func TestState_a_tab_no_session_uses_goes_with_the_second_new_file(t *testing.T)
 
 	require.NoError(t, afterOne, "expected the tab known after one new file")
 	require.Error(t, afterTwo, "expected the tab gone after two")
-}
-
-func TestState_a_follow_up_quotes_a_card_settled_in_an_earlier_file(t *testing.T) {
-	t.Parallel()
-	s := apply(t, asked(1, "s1", "c1", "c2"), answered(2, "c1", "8080"), sent(3, "s1", "b1"), withdrawn(4, "s1", `["c2"]`), line(5, "", log.ActionOpened, `{}`))
-
-	settled, err := s.FinalQuote("s1", "c1")
-	require.NoError(t, err, "expected the quote of c1")
-	dropped, err := s.FinalQuote("s1", "c2")
-	require.NoError(t, err, "expected the quote of c2")
-	_, others := s.FinalQuote("s2", "c1")
-
-	require.Equal(t, &logline.Quote{Question: "Which port?", Answer: "8080"}, settled, "expected the answer in the option's words")
-	require.Equal(t, &logline.Quote{Question: "Which port?"}, dropped, "expected no answer of a withdrawn card")
-	require.Error(t, others, "expected another session's card refused")
 }

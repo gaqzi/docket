@@ -183,7 +183,7 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 // card that has one takes the answer the reference gives for it, whatever the
 // status.
 func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
-	card, ok := held.Card(*ref.Ref)
+	card, ok := held.Thread.Card(*ref.Ref)
 	if !ok {
 		return nil, &log.RefusalError{Kind: log.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}
 	}

@@ -30,7 +30,7 @@ type cardReply struct {
 func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.mu.Lock()
-	card, held := s.board.Card(id)
+	card, held := s.board.Thread.Card(id)
 	given := s.board.Thread.Given(id)
 	s.mu.Unlock()
 	if held {

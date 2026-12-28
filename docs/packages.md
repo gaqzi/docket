@@ -112,10 +112,10 @@ above, under `## Packages`.
   the request, the host names that notify, sending, and writing the line
   of a new key stay in `server`, in notifications.go.
 - `change` holds which changes are taken. It takes in the rest about
-  them: from `server`, `doneUnlogged` and `changeReply` in server.go and
-  `changeGate` in priority.go. `Mark` stays in `logline`, in line.go, as
-  part of what a line holds. The id of an open report stays in `board`,
-  in projections.go, as it is looked for among the reports.
+  them: from `server`, `changeReply` in server.go. `Mark` stays in
+  `logline`, in line.go, as part of what a line holds. The id of an open
+  report stays in `board`, in projections.go, as it is looked for among
+  the reports.
 - `work` keeps the units. It takes in the rest about units: from
   `board`, `units` in projections.go; from `server`, the complaints
   about records in server.go.

@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 
 	"docket/internal/bd"
@@ -23,43 +22,6 @@ const (
 	highestPriority = 0
 	lowestPriority  = 4
 )
-
-// changeGate lets one request at a time work on a change id, so that a resend
-// waits for the first send. It is safe for concurrent use.
-type changeGate struct {
-	mu   sync.Mutex
-	held map[string]chan struct{}
-}
-
-// claim waits until no one holds the change id, takes it and returns the
-// function that gives it back. The id "", a change sent with none, is never
-// held.
-func (g *changeGate) claim(id string) (release func()) {
-	if id == "" {
-		return func() {}
-	}
-	for {
-		g.mu.Lock()
-		busy, taken := g.held[id]
-		if !taken {
-			break
-		}
-		g.mu.Unlock()
-		<-busy
-	}
-	defer g.mu.Unlock()
-	if g.held == nil {
-		g.held = map[string]chan struct{}{}
-	}
-	done := make(chan struct{})
-	g.held[id] = done
-	return func() {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		delete(g.held, id)
-		close(done)
-	}
-}
 
 // postPriority sets a bead's priority with bd and then logs it. bd runs only in
 // the project priorityProject confirms; a change it confirms none for is
@@ -77,7 +39,7 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	release := s.prioritizing.claim(mark.Change)
+	release := s.prioritizing.Claim(mark.Change)
 	defer release()
 	// The send this one waited for may have logged the change.
 	if s.answerResentUnlocked(w, mark.Change) {

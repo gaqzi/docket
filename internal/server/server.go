@@ -180,7 +180,7 @@ type server struct {
 	// without s.mu.
 	lastSeq atomic.Int64
 	// prioritizing holds the priority changes in flight.
-	prioritizing changeGate
+	prioritizing change.Gate
 
 	// background owns the prefix lookups, the bd and rex runs of requests, the
 	// landing watcher and the sends to push devices.
@@ -248,9 +248,10 @@ type server struct {
 	// any other file. See fromBeforeStart.
 	startSeq uint64
 
-	// doneUnlogged holds, by change id, the seq each change that logged no line,
-	// having been done already, was answered with; guarded by mu.
-	doneUnlogged map[string]int
+	// unlogged holds the changes that logged no line. It is the server's and not
+	// the board's, as a new log file puts a fresh board in the old one's place;
+	// guarded by mu.
+	unlogged change.Unlogged
 
 	// startMu lets one start run at a time, so that a resend waits for the
 	// first; it is taken before mu.
@@ -416,7 +417,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		logDir:       logDir,
 		started:      clk.Start(),
 		landings:     map[string]bool{},
-		doneUnlogged: map[string]int{},
 		tried:        map[landStep]bool{},
 		heldEnter:    map[landStep]string{},
 		docket:       newDocketUse(),
@@ -1349,7 +1349,7 @@ func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, log
 // line, and reports whether it did. The caller holds s.mu, and keeps holding it
 // to log a new change.
 func (s *server) answerResent(w http.ResponseWriter, id string) bool {
-	if seq, done := s.doneUnlogged[id]; done {
+	if seq, done := s.unlogged.Seq(id); done {
 		writeDone(w, seq)
 		return true
 	}

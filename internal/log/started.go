@@ -26,8 +26,8 @@ type Started struct {
 	// Closed is the closed file's name, and Seq its last seq.
 	Closed string `json:"closed"`
 	Seq    int    `json:"seq"`
-	// Card, Prompt and Report are the last ids given, "" when none was.
-	Card   string `json:"card,omitempty"`
+	// Thread, Prompt and Report are the last ids given, "" when none was.
+	Thread string `json:"card,omitempty"`
 	Prompt string `json:"batch,omitempty"`
 	Report string `json:"report,omitempty"`
 	// Projects are the project folders docket knew when it closed the file.

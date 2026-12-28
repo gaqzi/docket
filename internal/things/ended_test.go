@@ -28,7 +28,7 @@ func stacks(v things.View) []stack {
 	got := []stack{}
 	for _, s := range v.Sessions {
 		one := stack{session: s.Session, removed: s.Removed, waiting: s.Waiting, cards: []string{}}
-		for _, c := range s.Cards {
+		for _, c := range s.Threads {
 			one.cards = append(one.cards, c.ID+":"+c.Status)
 		}
 		got = append(got, one)
@@ -73,7 +73,7 @@ func TestState_Apply_takes_an_end_of_a_session_it_has_never_seen_and_adds_no_sta
 	applied := s.Apply(lines[4])
 	back := restarted(t, lines...)
 
-	want := []things.SessionView{{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, FirstPrompt: "Build it", Landing: true}}
+	want := []things.SessionView{{Session: "s1", Project: "/work/shop", Threads: []thread.View{}, FirstPrompt: "Build it", Landing: true}}
 	require.NoError(t, checked, "expected Check to take the end of s9")
 	require.NoError(t, applied, "expected Apply to take the end of s9")
 	require.Equal(t, want, s.Shown().Sessions, "expected no stack of s9")
@@ -123,7 +123,7 @@ func TestState_Shown_names_the_session_latest_linked_from_the_tab_of_a_replaced_
 }
 
 func TestState_ChangedSince_carries_a_session_whose_mark_changed_after_the_seq(t *testing.T) {
-	view := things.SessionView{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}, FirstPrompt: "Build it"}
+	view := things.SessionView{Session: "s1", Project: "/work/shop", Threads: []thread.View{}, FirstPrompt: "Build it"}
 	over := view
 	over.Ended = true
 	replaced := view

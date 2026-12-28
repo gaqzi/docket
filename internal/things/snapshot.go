@@ -8,11 +8,11 @@ import (
 	"docket/internal/thread"
 )
 
-// SessionView is one session's cards. FirstPrompt is empty unless docket
+// SessionView is one session's threads. FirstPrompt is empty unless docket
 // started the session; Landing says docket has typed "land the plane" into it,
 // and LandNote, when not empty, says in its place how the land has gone.
 // Closable says that the session has landed with nothing to hand over or been
-// replaced, its tab is still open and each of its cards is sent or withdrawn.
+// replaced, its tab is still open and each of its threads is sent or withdrawn.
 // Ended says that the session has ended or docket has closed its tab, and it has
 // posted no ask since. ReplacedBy, empty unless a successor replaced the
 // session, is the session that last reported in from the successor's tab, else
@@ -21,7 +21,7 @@ import (
 // other ended session shows no Landing, and no LandNote of having landed or of
 // waiting for its hand-off. IdleSince is 0 unless the session is flagged: it
 // last said it is idle, docket has not been turned off in it since, each of its
-// cards is sent or withdrawn, it is not replaced, and it shows neither Landing
+// threads is sent or withdrawn, it is not replaced, and it shows neither Landing
 // nor a LandNote of having landed or of waiting for its hand-off. It is then the
 // time, in unix ms, of the state that began the current run of idle states.
 // Messages are those not claimed, oldest first. A session the board does not
@@ -32,7 +32,7 @@ type SessionView struct {
 	// Name is empty for a session never named.
 	Name    string        `json:"name,omitempty"`
 	Project string        `json:"project"`
-	Cards   []thread.Card `json:"cards"`
+	Threads []thread.View `json:"cards"`
 	// Waiting is nil unless the session is waiting.
 	Waiting   *session.Waiting `json:"waiting,omitempty"`
 	IdleSince int64            `json:"idleSince,omitempty"`
@@ -49,12 +49,12 @@ type SessionView struct {
 	Ended        bool              `json:"ended,omitempty"`
 	ReplacedBy   string            `json:"replacedBy,omitempty"`
 	Messages     []session.Message `json:"messages,omitempty"`
-	// Removed says that the owner removed the session; it then carries no cards
+	// Removed says that the owner removed the session; it then carries no threads
 	// and nothing else but its id, name and project.
 	Removed bool `json:"removed,omitempty"`
 }
 
-// View is the board, whole or a selection of its cards; Seq is the last log
+// View is the board, whole or a selection of its threads; Seq is the last log
 // seq applied.
 type View struct {
 	Seq      int           `json:"seq"`
@@ -62,42 +62,42 @@ type View struct {
 }
 
 // Shown returns the board as the page first loads it: every session not removed,
-// each with its cards that are neither sent nor withdrawn, then, in the order of
+// each with its threads that are neither sent nor withdrawn, then, in the order of
 // their first state line, each session the board does not hold that is flagged
-// as idle or has a message not claimed. Its Cards and Sessions are never nil.
+// as idle or has a message not claimed. Its Threads and Sessions are never nil.
 func (s *State) Shown() View {
 	return s.joined(s.Session.Shown(s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle), s.Thread.Open)
 }
 
-// ChangedSince returns the cards changed by a line after seq, or quoting a card
+// ChangedSince returns the threads changed by a line after seq, or quoting a thread
 // so changed, whatever their status, under their sessions; a session with none
 // is left out unless its state changed, it was linked, or what is shown of its
 // land, its end or its replacement changed after seq, a message of it was added,
 // claimed or dropped after it, or a scheduler.started line after it named it.
-// A removed session is listed, marked Removed and with no cards, only when it
+// A removed session is listed, marked Removed and with no threads, only when it
 // was removed after seq. A session the board does not hold is also listed, after
 // the others: flagged as idle when its state changed after seq, without
 // IdleSince when its flag went after seq, and with what messages it has when
-// one was added, claimed or dropped after seq. Its Cards and Sessions are never
+// one was added, claimed or dropped after seq. Its Threads and Sessions are never
 // nil.
 func (s *State) ChangedSince(seq int) View {
-	cards := func(id string) []thread.Card { return s.Thread.ChangedSince(id, seq) }
+	threads := func(id string) []thread.View { return s.Thread.ChangedSince(id, seq) }
 	parts := s.Session.ChangedSince(seq, s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle, func(sess *session.Session) bool {
-		return len(cards(sess.ID)) > 0 || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq)
+		return len(threads(sess.ID)) > 0 || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq)
 	})
-	return s.joined(parts, cards)
+	return s.joined(parts, threads)
 }
 
 // joined is the board of the sessions' parts, each with what the others show of
-// it. cards returns the cards to show of a session.
-func (s *State) joined(parts []session.Part, cards func(session string) []thread.Card) View {
+// it. threads returns the threads to show of a session.
+func (s *State) joined(parts []session.Part, threads func(session string) []thread.View) View {
 	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
 	for _, p := range parts {
-		sv := SessionView{Session: p.Session, Name: p.Name, Project: p.Project, Cards: []thread.Card{},
+		sv := SessionView{Session: p.Session, Name: p.Name, Project: p.Project, Threads: []thread.View{},
 			Waiting: p.Waiting, IdleSince: p.IdleSince, LastPrompt: p.LastPrompt, LastMessageDoc: p.LastMessageDoc,
 			FirstPrompt: p.FirstPrompt, Ended: p.Ended, ReplacedBy: p.ReplacedBy, Messages: p.Messages, Removed: p.Removed}
 		if p.Held != nil {
-			sv.Cards = cards(p.Session)
+			sv.Threads = threads(p.Session)
 			sv.Landing, sv.LandNote, sv.Closable = s.Landing.Shown(p.Held)
 			sv.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Tab)
 		}

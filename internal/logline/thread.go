@@ -98,7 +98,7 @@ func anyFollows(asks []Ask) bool {
 type Answered struct {
 	Mark
 
-	Card   string `json:"card"`
+	Thread string `json:"card"`
 	Answer string `json:"answer"`
 }
 
@@ -106,21 +106,21 @@ type Answered struct {
 type Parked struct {
 	Mark
 
-	Card string `json:"card"`
+	Thread string `json:"card"`
 }
 
 // Undone is the data of a card.undone line.
 type Undone struct {
 	Mark
 
-	Card string `json:"card"`
+	Thread string `json:"card"`
 }
 
 // Withdrawn is the data of a cards.withdrawn line.
 type Withdrawn struct {
 	Mark
 
-	Cards []string `json:"cards"`
+	Threads []string `json:"cards"`
 }
 
 // readPostedMark returns the Mark of an asks.posted line, refusing what
@@ -181,7 +181,7 @@ type Sent struct {
 // SentAnswer is one answer: in the option's words, and as the session receives
 // it.
 type SentAnswer struct {
-	Card   string `json:"card"`
+	Thread string `json:"card"`
 	Answer string `json:"answer"`
 	Reply  string `json:"reply"`
 }

@@ -62,7 +62,7 @@ func (s Steps) reminderDue(l InProgress) bool {
 	return l.ReminderDue(s.Now()) && s.SinceStart() >= reminderGrace
 }
 
-// callOffIfAsked calls the landing of the session off when it has posted a card
+// callOffIfAsked calls the landing of the session off when it has posted a thread
 // since its land, after which it can land again. off says that it had, even if
 // the line could not be logged. It takes a look.
 func (s Steps) callOffIfAsked(id string) (off bool, err error) {
@@ -75,11 +75,11 @@ func (s Steps) callOffIfAsked(id string) (off bool, err error) {
 
 // callOffIfAsked is Steps.callOffIfAsked inside a look.
 func (h Held) callOffIfAsked(id string) (off bool, err error) {
-	card := h.Landings.NewAsk(id)
-	if card == "" {
+	thread := h.Landings.NewAsk(id)
+	if thread == "" {
 		return false, nil
 	}
-	if err := h.Record(id, logline.ActionLandCalledOff, logline.CalledOff{Card: card}); err != nil {
+	if err := h.Record(id, logline.ActionLandCalledOff, logline.CalledOff{Thread: thread}); err != nil {
 		return true, err
 	}
 	h.Release(id)

@@ -715,7 +715,7 @@ func TestState_Apply_refuses_to_withdraw_a_sent_card_with_its_answer_as_the_sess
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
 	want := map[string]any{"cards": []any{"c1", "c2"}}
 
-	raw, err := json.Marshal(logline.Withdrawn{Cards: []string{"c1", "c2"}})
+	raw, err := json.Marshal(logline.Withdrawn{Threads: []string{"c1", "c2"}})
 	require.NoError(t, err, "expected the Withdrawn data to encode")
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(raw, &got), "expected the data of the line to decode")
@@ -813,7 +813,7 @@ func postedLine(t *testing.T, seq int, tag string) log.Line {
 // of that tag's texts.
 func wantTrees(t *testing.T, s *things.State, tag string) {
 	t.Helper()
-	cards := s.ChangedSince(0).Sessions[0].Cards
+	cards := s.ChangedSince(0).Sessions[0].Threads
 	require.Len(t, cards, 2, "expected the two asks of line %s as cards", tag)
 	md := richtext.Markdown
 	require.Equal(t, md("briefing "+tag), cards[0].BriefingDoc, "expected the briefing tree of line %s on card 1", tag)

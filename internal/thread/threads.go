@@ -28,10 +28,10 @@ func New(onBoard func(session string) bool) *Threads {
 // in.
 func (t *Threads) Projections(in *projection.File) (ofLogFile, kept projection.Projection) {
 	c, k := &t.current, &t.keptThreads
-	ofLogFile = projection.Projection{Holds: &c.currentCards, Takes: map[string]projection.Plan{
+	ofLogFile = projection.Projection{Holds: &c.currentEntries, Takes: map[string]projection.Plan{
 		log.ActionOpened:     c.planOpened,
 		logline.ActionPosted: c.planPosted, logline.ActionAnswered: c.planAnswered, logline.ActionParked: c.planParked, logline.ActionUndone: c.planUndone,
-		logline.ActionSent: c.planSent, logline.ActionWithdrawn: c.planWithdrawn, logline.ActionRemoved: c.planCardsRemoved,
+		logline.ActionSent: c.planSent, logline.ActionWithdrawn: c.planWithdrawn, logline.ActionRemoved: c.planRemoved,
 	}, Open: func() bool { return !c.IsEmpty() }}
 	kept = projection.Projection{In: in, Takes: map[string]projection.Plan{
 		log.ActionStarted:    k.planLogStarted,
@@ -42,12 +42,12 @@ func (t *Threads) Projections(in *projection.File) (ofLogFile, kept projection.P
 }
 
 // Part returns what the Threads hold of their state file: the number of the last
-// card id given, and the kept threads of each session.
+// thread id given, and the kept threads of each session.
 func (t *Threads) Part() (last int, bySession map[string][]Kept) {
-	return t.LastCard, t.threadsOf
+	return t.LastID, t.threadsOf
 }
 
 // SetPart takes what was read of the state file for the Threads.
 func (t *Threads) SetPart(last int, bySession map[string][]Kept) {
-	t.LastCard, t.threadsOf = last, bySession
+	t.LastID, t.threadsOf = last, bySession
 }

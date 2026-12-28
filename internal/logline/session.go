@@ -214,13 +214,13 @@ func readRenameSettledMark(l log.Line) (Mark, error) {
 }
 
 // Removed is the data of a session.removed line: the session removed, and the
-// cards the owner named. A nil Cards, which the line then leaves out, names
-// every card of the session; an empty one names none.
+// threads the owner named. A nil Threads, which the line then leaves out, names
+// every thread of the session; an empty one names none.
 type Removed struct {
 	Mark
 
 	Session string   `json:"session"`
-	Cards   []string `json:"cards,omitzero"`
+	Threads []string `json:"cards,omitzero"`
 }
 
 // FormatRemoved is the SessionLeft.Format of the line of a removed session.

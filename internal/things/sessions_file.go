@@ -11,7 +11,7 @@ import (
 // stand in the order they have in the file, and each is exported, as encoding/json
 // leaves out any other in silence.
 type sessionsFile struct {
-	LastCard    int
+	LastThread  int `json:"LastCard"`
 	Board       []*keptSession
 	States      map[string]*session.HeldState
 	Names       map[string]session.GivenName
@@ -53,7 +53,7 @@ func emptySessionsFile() any {
 func joinSessions(s *session.Sessions, ls *landing.Landings, threads *thread.Threads) *sessionsFile {
 	last, threadsOf := threads.Part()
 	landings := ls.Part()
-	f := &sessionsFile{LastCard: last, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
+	f := &sessionsFile{LastThread: last, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
 		EndedAt: s.EndedAt, Tabs: s.Tabs, Folders: s.Folders, LeftRemoved: s.LeftRemoved}
 	if s.Board != nil {
 		f.Board = make([]*keptSession, 0, len(s.Board))
@@ -106,7 +106,7 @@ func dealSessions(read any, s *session.Sessions, ls *landing.Landings, threads *
 		}
 	}
 	ls.SetPart(landingOf)
-	threads.SetPart(f.LastCard, threadsOf)
+	threads.SetPart(f.LastThread, threadsOf)
 }
 
 // openOf returns the id of each thread neither sent nor withdrawn.

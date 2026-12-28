@@ -339,15 +339,15 @@ func planAfterLand(l log.Line, kept *Kept) (func(), error) {
 		}
 		return func() {
 			kept.Land.Typed = 0
-			kept.label(l.Seq, "landing called off: new thread "+d.Card)
+			kept.label(l.Seq, "landing called off: new thread "+d.Thread)
 		}, nil
 	case logline.ActionHandOffComplete:
 		var d logline.HandOffComplete
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
-		if card := kept.FirstAsk; card != "" {
-			return nil, log.Refuse(log.Conflict, "session %s posted thread %s since its land", l.Session, card)
+		if thread := kept.FirstAsk; thread != "" {
+			return nil, log.Refuse(log.Conflict, "session %s posted thread %s since its land", l.Session, thread)
 		}
 		return func() {
 			kept.Land.HandOff = d.HandOff

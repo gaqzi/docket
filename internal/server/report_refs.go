@@ -109,11 +109,11 @@ func resolveBoard(held *things.State, raw json.RawMessage, tag string) (json.Raw
 	}
 	named := false
 	for _, session := range sessions {
-		var cards []json.RawMessage
-		if !decodes(session["cards"], &cards) {
+		var threads []json.RawMessage
+		if !decodes(session["cards"], &threads) {
 			continue
 		}
-		for i, sent := range cards {
+		for i, sent := range threads {
 			var fields jsonObject
 			if !decodes(sent, &fields) {
 				continue
@@ -125,13 +125,13 @@ func resolveBoard(held *things.State, raw json.RawMessage, tag string) (json.Raw
 			if err != nil {
 				return nil, err
 			}
-			card, err := heldCard(held, ref)
+			thread, err := heldThread(held, ref)
 			if err != nil {
 				return nil, err
 			}
-			cards[i], named = card, true
+			threads[i], named = thread, true
 		}
-		encoded, err := json.Marshal(cards)
+		encoded, err := json.Marshal(threads)
 		if err != nil {
 			return nil, fmt.Errorf("cannot encode the cards: %w", err)
 		}
@@ -178,25 +178,25 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 	return ref, nil
 }
 
-// heldCard encodes the card the reference names under the reference's status
-// and answer; a sent or withdrawn card keeps its own answer. The quote of a
-// card that has one takes the answer the reference gives for it, whatever the
+// heldThread encodes the thread the reference names under the reference's status
+// and answer; a sent or withdrawn thread keeps its own answer. The quote of a
+// thread that has one takes the answer the reference gives for it, whatever the
 // status.
-func heldCard(held *things.State, ref cardRef) (json.RawMessage, error) {
-	card, ok := held.Thread.Card(*ref.Ref)
+func heldThread(held *things.State, ref cardRef) (json.RawMessage, error) {
+	thread, ok := held.Thread.View(*ref.Ref)
 	if !ok {
 		return nil, &log.RefusalError{Kind: log.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}
 	}
-	card.Status = ref.Status
+	thread.Status = ref.Status
 	if ref.Status != "sent" && ref.Status != "withdrawn" {
-		card.Answer = ref.Answer
+		thread.Answer = ref.Answer
 	}
-	if card.Follows != nil && ref.Follows != nil {
-		card.Follows.Answer = ref.Follows.Answer
+	if thread.Follows != nil && ref.Follows != nil {
+		thread.Follows.Answer = ref.Follows.Answer
 	}
-	encoded, err := json.Marshal(card)
+	encoded, err := json.Marshal(thread)
 	if err != nil {
-		return nil, fmt.Errorf("cannot encode card %s: %w", card.ID, err)
+		return nil, fmt.Errorf("cannot encode card %s: %w", thread.ID, err)
 	}
 	return encoded, nil
 }

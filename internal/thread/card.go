@@ -10,11 +10,11 @@ import (
 	"docket/internal/thread/internal/cardtext"
 )
 
-// Card is one ask as the page shows it. Status is "open", "answered", "later",
-// "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
-// Kind is empty for a card from a line written before asks had a kind. Follows
-// is nil for a card that follows none.
-type Card struct {
+// View is one ask as the page shows it. Status is "open", "answered", "later",
+// "sent" or "withdrawn"; Answer is empty unless the thread is answered or sent.
+// Kind is empty for a thread from a line written before asks had a kind. Follows
+// is nil for a thread that follows none.
+type View struct {
 	ID             string           `json:"id"`
 	Source         string           `json:"source"`
 	Briefing       string           `json:"briefing"`
@@ -25,26 +25,26 @@ type Card struct {
 	Recommendation string           `json:"recommendation"`
 	Why            string           `json:"why"`
 	WhyDoc         []richtext.Block `json:"whyDoc"`
-	Details        []CardDetail     `json:"details"`
+	Details        []Detail         `json:"details"`
 	Status         string           `json:"status"`
 	Answer         string           `json:"answer"`
-	Follows        *CardQuote       `json:"follows,omitempty"`
+	Follows        *Quote           `json:"follows,omitempty"`
 }
 
-// CardDetail is a logline.Detail as the page shows it: its body also parsed as
+// Detail is a logline.Detail as the page shows it: its body also parsed as
 // markdown. The parsed body is kept in memory and never written to the log.
-type CardDetail struct {
+type Detail struct {
 	Title   string           `json:"title"`
 	Body    string           `json:"body"`
 	BodyDoc []richtext.Block `json:"bodyDoc"`
 	Option  string           `json:"option,omitempty"`
 }
 
-// CardQuote is a logline.Quote as a card carries it: with the id of the card it quotes.
-type CardQuote struct {
+// Quote is a logline.Quote as a thread carries it: with the id of the thread it quotes.
+type Quote struct {
 	logline.Quote
 
-	Card string `json:"card"`
+	Thread string `json:"card"`
 }
 
 // newRenderer returns a Renderer of markdown.
@@ -74,22 +74,22 @@ func postedBriefing(d logline.Posted) string {
 	return d.Briefing
 }
 
-// postedCard is the card of an ask of the call, with its trees rendered and no
+// postedView is the thread of an ask of the call, with its trees rendered and no
 // status or answer.
-func postedCard(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs cardtext.AskDocs) Card {
-	details := []CardDetail{}
+func postedView(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs cardtext.AskDocs) View {
+	details := []Detail{}
 	for i, det := range a.Details {
-		details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})
+		details = append(details, Detail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})
 	}
-	return Card{ID: a.ID, Source: d.Source, Briefing: postedBriefing(d), BriefingDoc: briefing,
+	return View{ID: a.ID, Source: d.Source, Briefing: postedBriefing(d), BriefingDoc: briefing,
 		Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Why,
 		Details: details, Follows: loggedQuote(a)}
 }
 
 // loggedQuote is the quote the ask's line holds, nil when it holds none.
-func loggedQuote(a logline.Ask) *CardQuote {
+func loggedQuote(a logline.Ask) *Quote {
 	if a.Quoted == nil {
 		return nil
 	}
-	return &CardQuote{Card: a.Follows, Quote: *a.Quoted}
+	return &Quote{Thread: a.Follows, Quote: *a.Quoted}
 }

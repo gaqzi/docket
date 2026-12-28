@@ -16,32 +16,32 @@ import (
 	"docket/internal/thread"
 )
 
-// cardReply is a card as GET /api/cards/{id} answers it: its Status and Answer
-// hide those of the card and are never set, so the reply has neither.
-type cardReply struct {
-	thread.Card
+// threadReply is a thread as GET /api/cards/{id} answers it: its Status and Answer
+// hide those of the thread and are never set, so the reply has neither.
+type threadReply struct {
+	thread.View
 
 	Status string `json:"status,omitempty"`
 	Answer string `json:"answer,omitempty"`
 }
 
-// getCard answers the whole of one card, held by the board or else read from
+// getThread answers the whole of one thread, held by the board or else read from
 // the closed log files. The files are read without s.mu.
-func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
+func (s *server) getThread(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.mu.Lock()
-	card, held := s.board.Thread.Card(id)
+	t, held := s.board.Thread.View(id)
 	given := s.board.Thread.Given(id)
 	s.mu.Unlock()
 	if held {
-		request.Answer(w, http.StatusOK, cardReply{Card: card})
+		request.Answer(w, http.StatusOK, threadReply{View: t})
 		return
 	}
 	if !given {
 		request.Refuse(w, http.StatusNotFound, "unknown thread "+id)
 		return
 	}
-	card, found, err := s.closedCard(id)
+	t, found, err := s.closedThread(id)
 	if err != nil {
 		// Not failures.Write: a line the board refuses is the file's fault, not the
 		// request's.
@@ -52,45 +52,45 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusNotFound, "thread "+id+" is no longer in docket's log files")
 		return
 	}
-	request.Answer(w, http.StatusOK, cardReply{Card: card})
+	request.Answer(w, http.StatusOK, threadReply{View: t})
 }
 
-// closedCard reads the closed files, newest first, until one holds the card. A
+// closedThread reads the closed files, newest first, until one holds the thread. A
 // file deleted since it was listed is passed over.
-func (s *server) closedCard(id string) (thread.Card, bool, error) {
+func (s *server) closedThread(id string) (thread.View, bool, error) {
 	paths, err := s.log.ClosedFiles()
 	if err != nil {
-		return thread.Card{}, false, fmt.Errorf("cannot look for thread %s: %w", id, err)
+		return thread.View{}, false, fmt.Errorf("cannot look for thread %s: %w", id, err)
 	}
 	for _, path := range slices.Backward(paths) {
-		card, found, err := cardInFile(path, id)
+		t, found, err := threadInFile(path, id)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil || found {
-			return card, found, err
+			return t, found, err
 		}
 	}
-	return thread.Card{}, false, nil
+	return thread.View{}, false, nil
 }
 
-// cardInFile returns the card with the id from the log file at path, and
+// threadInFile returns the thread with the id from the log file at path, and
 // whether the file holds it. An error names the file.
-func cardInFile(path, id string) (thread.Card, bool, error) {
+func threadInFile(path, id string) (thread.View, bool, error) {
 	name := filepath.Base(path)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return thread.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
+		return thread.View{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
 	}
 	lines, err := decodeLines(raw)
 	if err != nil {
-		return thread.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
+		return thread.View{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
 	}
-	card, found, err := thread.FromLines(lines, id)
+	t, found, err := thread.FromLines(lines, id)
 	if err != nil {
-		return thread.Card{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
+		return thread.View{}, false, fmt.Errorf("cannot read the closed log file %s: %w", name, err)
 	}
-	return card, found, nil
+	return t, found, nil
 }
 
 // decodeLines returns the log lines of raw, the bytes of a log file.

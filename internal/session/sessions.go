@@ -221,7 +221,7 @@ func (s *Sessions) planSent(l log.Line) (func(), error) {
 	}
 	return func() {
 		for _, a := range d.Answers {
-			s.settle(d.Session, a.Card)
+			s.settle(d.Session, a.Thread)
 		}
 	}, nil
 }
@@ -234,7 +234,7 @@ func (s *Sessions) planWithdrawn(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		for _, id := range d.Cards {
+		for _, id := range d.Threads {
 			s.settle(l.Session, id)
 		}
 	}, nil

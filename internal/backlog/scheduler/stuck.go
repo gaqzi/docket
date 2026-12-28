@@ -68,7 +68,7 @@ func (rs *Runs) Stuck(unit func(project, bead string) LiveUnit) []StuckRun {
 
 // awaitsNobody reports whether the unit of the run shows no work under way and
 // nothing that docket or dispatch will take further: it is absent, done with no
-// card posted since, or blocked waiting on the owner.
+// thread posted since, or blocked waiting on the owner.
 func (r run) awaitsNobody(live LiveUnit) bool {
 	switch {
 	case r.Status.State == "failed":
@@ -76,7 +76,7 @@ func (r run) awaitsNobody(live LiveUnit) bool {
 	case r.Status.Standing == "":
 		return !live.Found
 	case r.Status.Standing == "done":
-		return !r.CardSinceDone
+		return !r.ThreadSinceDone
 	}
 	return r.Status.Standing == "blocked" && live.WaitingOn == "human"
 }

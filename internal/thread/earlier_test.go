@@ -27,6 +27,6 @@ func TestFromLines_gives_a_follow_up_the_quote_its_line_holds_over_the_card_amon
 
 	require.NoError(t, err, "expected the lines to be read")
 	require.True(t, found, "expected c2 to be found")
-	want := &thread.CardQuote{Card: "c1", Question: "Which port?", Answer: "8080"}
+	want := &thread.Quote{Thread: "c1", Question: "Which port?", Answer: "8080"}
 	require.Equal(t, want, got.Follows, "expected the quote with its answer")
 }

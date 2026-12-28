@@ -53,7 +53,7 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}
-	line, err := s.record(page, logline.ActionRemoved, logline.Removed{Mark: mark, Session: session, Cards: req.Cards})
+	line, err := s.record(page, logline.ActionRemoved, logline.Removed{Mark: mark, Session: session, Threads: req.Cards})
 	if err != nil {
 		s.failures.Write(w, err)
 		return

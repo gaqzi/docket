@@ -272,7 +272,7 @@ func idleStacks(v things.View) []idleStack {
 	stacks := []idleStack{}
 	for _, s := range v.Sessions {
 		got := idleStack{session: s.Session, idleSince: s.IdleSince, cards: []string{}}
-		for _, c := range s.Cards {
+		for _, c := range s.Threads {
 			got.cards = append(got.cards, c.ID+":"+c.Status)
 		}
 		stacks = append(stacks, got)

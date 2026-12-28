@@ -22,7 +22,7 @@ const waitingState = `{"status":"waiting","waitingFor":"permission prompt","proj
 
 // stateOnly is the view of s1 while the board does not hold it, not flagged.
 func stateOnly() things.SessionView {
-	return things.SessionView{Session: "s1", Project: "/work/shop", Cards: []thread.Card{}}
+	return things.SessionView{Session: "s1", Project: "/work/shop", Threads: []thread.View{}}
 }
 
 func flagged(view things.SessionView, minutes int) things.SessionView {

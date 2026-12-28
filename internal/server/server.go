@@ -12,7 +12,7 @@
 //     where a session ends, is removed or leaves, in sessions.go, remove.go and
 //     newfile.go; the poll and the hand-off's file, in handoff.go; the owner's
 //     close, in close.go.
-//   - A thread: the lengths and signs of an ask, in this file; reading a card of a
+//   - A thread: the lengths and signs of an ask, in this file; reading a thread of a
 //     closed log file, in earlier.go; putting held threads back into a saved page,
 //     in report_refs.go, as neither may use the other.
 //   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
@@ -511,7 +511,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
-	mux.HandleFunc("GET /api/cards/{id}", s.getCard)
+	mux.HandleFunc("GET /api/cards/{id}", s.getThread)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postParked)
@@ -794,7 +794,7 @@ func taggedAt(values []string, lineID string) bool {
 	})
 }
 
-// boardBody builds the reply to a page at since (see cardsFor), with all the
+// boardBody builds the reply to a page at since (see threadsFor), with all the
 // units and running sessions whatever since says, the LineID of its seq, and
 // the stderr lines the scan it ran owes, for the caller to write. named says
 // the request came to a name that notifies. The prefix lookups it starts
@@ -814,7 +814,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 		markChosenNames(body.Running, s.board)
 	}
 	// After the scan, so that the reply holds what it logged.
-	body.View, body.Whole = s.cardsFor(since, match)
+	body.View, body.Whole = s.threadsFor(since, match)
 	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.Scheduler.On()
 	body.Scheduler.Runs = s.round.ShownRuns(s.roundHeld())
@@ -880,11 +880,11 @@ func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 	return names, unreadable
 }
 
-// cardsFor returns the changes since the page's seq, or the shown board and
+// threadsFor returns the changes since the page's seq, or the shown board and
 // true when there is no seq, the board is behind it, the page may hold the
 // board from before this start, or the page's tags show it came from another
 // log. The caller holds s.mu.
-func (s *server) cardsFor(since *uint64, match []string) (things.View, bool) {
+func (s *server) threadsFor(since *uint64, match []string) (things.View, bool) {
 	if since == nil || *since > uint64(s.board.Seq()) || s.fromBeforeStart(*since, match) || fromOtherLog(match, s.board.LineID(int(*since))) {
 		return s.board.Shown(), true
 	}
@@ -1105,7 +1105,7 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionAnswered, logline.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
+	s.applyChange(w, page, logline.ActionAnswered, logline.Answered{Mark: mark, Thread: r.PathValue("id"), Answer: req.Answer})
 }
 
 func (s *server) postParked(w http.ResponseWriter, r *http.Request) {
@@ -1118,7 +1118,7 @@ func (s *server) postParked(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionParked, logline.Parked{Mark: mark, Card: r.PathValue("id")})
+	s.applyChange(w, page, logline.ActionParked, logline.Parked{Mark: mark, Thread: r.PathValue("id")})
 }
 
 func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
@@ -1145,11 +1145,11 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The board refuses a named card that is not the last change.
-	s.applyChange(w, page, logline.ActionUndone, logline.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
+	s.applyChange(w, page, logline.ActionUndone, logline.Undone{Mark: mark, Thread: cmp.Or(req.Card, last)})
 }
 
 // undoneAnswer names the card the undo restored.
-func undoneAnswer(d change.Reply) map[string]any { return map[string]any{"card": d.Card} }
+func undoneAnswer(d change.Reply) map[string]any { return map[string]any{"card": d.Thread} }
 
 func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	page, mark, ok := s.pageChange(w, r)
@@ -1188,11 +1188,11 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, logline.Withdrawn{Mark: logline.MarkOf(id), Cards: req.Cards})
+	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, logline.Withdrawn{Mark: logline.MarkOf(id), Threads: req.Cards})
 }
 
 // withdrawnAnswer names the cards withdrawn.
-func withdrawnAnswer(d change.Reply) map[string]any { return map[string]any{"withdrawn": d.Cards} }
+func withdrawnAnswer(d change.Reply) map[string]any { return map[string]any{"withdrawn": d.Threads} }
 
 // postClaim hands the session its next prompt, of answers or a message, also
 // when the board does not hold the session, and with none waiting the rename it

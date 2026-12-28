@@ -45,10 +45,10 @@ const ActionCloseFailed = "session.close-failed"
 // is {}.
 const ActionCloseLeft = "session.close-left"
 
-// CalledOff is the data of a land.called-off line: the first card posted since
+// CalledOff is the data of a land.called-off line: the first thread posted since
 // the land.
 type CalledOff struct {
-	Card string `json:"card"`
+	Thread string `json:"card"`
 }
 
 // HandOffComplete is the data of a handoff.complete line: the hand-off, "" when

@@ -79,8 +79,8 @@ func (s *state) sessions() []string {
 }
 
 // cards is the cards changed after seq, session by session.
-func (s *state) cards(seq int) []thread.Card {
-	var cards []thread.Card
+func (s *state) cards(seq int) []thread.View {
+	var cards []thread.View
 	for _, id := range s.sessions() {
 		cards = append(cards, s.ChangedSince(id, seq)...)
 	}
@@ -90,7 +90,7 @@ func (s *state) cards(seq int) []thread.Card {
 // view is the seq of the last line applied and every card.
 type view struct {
 	Seq   int
-	Cards []thread.Card
+	Cards []thread.View
 }
 
 func (s *state) view() view { return view{Seq: s.set.Seq(), Cards: s.cards(0)} }

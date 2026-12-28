@@ -102,16 +102,16 @@ type run struct {
 	// Finished says that a status line after the start gave the run's unit the
 	// standing done or landed.
 	Finished bool
-	// CardSinceDone says that a card was posted since the unit was done, Pasted
+	// ThreadSinceDone says that a thread was posted since the unit was done, Pasted
 	// and Block hold the text pasted and not submitted and the block it is in,
 	// Nudged says when docket nudged the run and Resumed when it resumed it,
 	// which no line sets yet, and Ended and Why say when and why the run ended.
-	CardSinceDone bool
-	Pasted, Block string
-	Nudged        time.Time
-	Resumed       time.Time
-	Ended         time.Time
-	Why           string
+	ThreadSinceDone bool `json:"CardSinceDone"`
+	Pasted, Block   string
+	Nudged          time.Time
+	Resumed         time.Time
+	Ended           time.Time
+	Why             string
 }
 
 // whole fails unless each run has a bead, a project and a tab, each of its
@@ -347,7 +347,7 @@ func (s *kept) planStatus(l log.Line) (func(), error) {
 		s.Runs[i].Status = status
 		s.Runs[i].Finished = s.Runs[i].Finished || status.Standing == "done" || status.Standing == "landed"
 		if status.Standing == "done" {
-			s.Runs[i].CardSinceDone = false
+			s.Runs[i].ThreadSinceDone = false
 		}
 	}, nil
 }
@@ -356,12 +356,12 @@ func (s *kept) planStatus(l log.Line) (func(), error) {
 // unit is done shows that the run has reached the docket since.
 func (s *kept) planPosted(l log.Line) (func(), error) {
 	i := slices.IndexFunc(s.Runs, func(r run) bool {
-		return r.Status.Standing == "done" && !r.CardSinceDone && slices.Contains(r.Sessions, l.Session)
+		return r.Status.Standing == "done" && !r.ThreadSinceDone && slices.Contains(r.Sessions, l.Session)
 	})
 	if i < 0 {
 		return nil, nil
 	}
-	return func() { s.Runs[i].CardSinceDone = true }, nil
+	return func() { s.Runs[i].ThreadSinceDone = true }, nil
 }
 
 // planPasted takes a scheduler.pasted line.

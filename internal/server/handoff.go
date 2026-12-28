@@ -487,7 +487,7 @@ func (s *server) successorName(session, token string) string {
 func (s *server) successorEnding(token string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.IsRunTab(token) {
+	if s.board.ScheduledFor(token) != "" {
 		return unattendedEnding
 	}
 	return ""

@@ -131,10 +131,10 @@ func (s *State) Scheduled(bead string) bool {
 	return slices.Contains(s.scheduler.Started, bead)
 }
 
-// IsRunTab reports whether token is that of a tab of a run the scheduler holds:
-// the run's first tab or one of a successor.
-func (s *State) IsRunTab(token string) bool {
-	return s.scheduler.runOfTab(token) != nil
+// ScheduledFor returns the bead of the run the scheduler holds that the tab of
+// token is of, as its first tab or one of a successor, "" for any other tab.
+func (s *State) ScheduledFor(token string) string {
+	return s.scheduler.scheduledFor(token)
 }
 
 // HasUnfinishedRun reports whether a run has not ended and has had no status

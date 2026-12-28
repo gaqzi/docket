@@ -197,7 +197,7 @@ func TestState_ChangedSince_lists_no_session_for_a_run_that_names_none(t *testin
 
 	got := s.ChangedSince(1)
 
-	require.Equal(t, things.View{Seq: 2, Sessions: []things.SessionView{}}, got, "expected no session changed by the run")
+	require.Equal(t, things.Snapshot{Seq: 2, Sessions: []things.SessionPart{}}, got, "expected no session changed by the run")
 }
 
 func TestState_Apply_refuses_an_unreadable_run_start_that_scheduler_json_has_come_past(t *testing.T) {

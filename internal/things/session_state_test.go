@@ -66,7 +66,7 @@ func TestState_Apply_of_a_state_line_of_a_session_that_never_asked_creates_no_se
 
 	got := s.Shown()
 
-	require.Equal(t, things.View{Seq: 1, Sessions: []things.SessionView{}}, got, "expected a board with no session")
+	require.Equal(t, things.Snapshot{Seq: 1, Sessions: []things.SessionPart{}}, got, "expected a board with no session")
 	require.False(t, s.Session.Knows("s1"), "expected s1 to stay unknown, having asked nothing")
 }
 

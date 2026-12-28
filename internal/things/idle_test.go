@@ -21,16 +21,16 @@ import (
 const waitingState = `{"status":"waiting","waitingFor":"permission prompt","project":"/work/shop"}`
 
 // stateOnly is the view of s1 while the board does not hold it, not flagged.
-func stateOnly() things.SessionView {
-	return things.SessionView{Session: "s1", Project: "/work/shop", Threads: []thread.View{}}
+func stateOnly() things.SessionPart {
+	return things.SessionPart{Session: "s1", Project: "/work/shop", Threads: []thread.View{}}
 }
 
-func flagged(view things.SessionView, minutes int) things.SessionView {
+func flagged(view things.SessionPart, minutes int) things.SessionPart {
 	view.IdleSince = minute(minutes).UnixMilli()
 	return view
 }
 
-func markedEnded(view things.SessionView) things.SessionView {
+func markedEnded(view things.SessionPart) things.SessionPart {
 	view.Ended = true
 	return view
 }
@@ -44,7 +44,7 @@ func TestState_Shown_flags_a_state_only_session_in_the_project_it_last_said(t *t
 
 	want := flagged(stateOnly(), 42)
 	want.Project = "/work/blog"
-	require.Equal(t, []things.SessionView{want}, got, "expected s1 flagged in /work/blog")
+	require.Equal(t, []things.SessionPart{want}, got, "expected s1 flagged in /work/blog")
 }
 
 func TestState_Shown_flags_an_idle_session_only_with_each_card_sent_or_withdrawn(t *testing.T) {
@@ -124,7 +124,7 @@ func TestState_Shown_dates_the_idle_flag_at_the_state_that_began_the_run_of_idle
 		name string
 		// then follows the idle state of 10:42.
 		then []log.Line
-		want things.SessionView
+		want things.SessionPart
 	}{
 		{"nothing since", nil, flagged(stateOnly(), 42)},
 		{"an idle state that changes only the message",
@@ -142,8 +142,8 @@ func TestState_Shown_dates_the_idle_flag_at_the_state_that_began_the_run_of_idle
 
 			live, back := apply(t, lines...), restarted(t, lines...)
 
-			want := []things.SessionView{c.want}
-			require.Equal(t, [][]things.SessionView{want, want}, [][]things.SessionView{live.Shown().Sessions, back.Shown().Sessions},
+			want := []things.SessionPart{c.want}
+			require.Equal(t, [][]things.SessionPart{want, want}, [][]things.SessionPart{live.Shown().Sessions, back.Shown().Sessions},
 				"expected the flag's time, also after a restart")
 		})
 	}
@@ -155,9 +155,9 @@ func TestState_Shown_flags_a_state_only_session_that_ended_beside_ended_once_idl
 
 	live, back := apply(t, lines...), restarted(t, lines...)
 
-	want := []things.SessionView{markedEnded(flagged(stateOnly(), 42))}
-	require.Equal(t, [][]things.SessionView{want, want, want, want},
-		[][]things.SessionView{live.Shown().Sessions, live.ChangedSince(2).Sessions, back.Shown().Sessions, back.ChangedSince(2).Sessions},
+	want := []things.SessionPart{markedEnded(flagged(stateOnly(), 42))}
+	require.Equal(t, [][]things.SessionPart{want, want, want, want},
+		[][]things.SessionPart{live.Shown().Sessions, live.ChangedSince(2).Sessions, back.Shown().Sessions, back.ChangedSince(2).Sessions},
 		"expected s1 flagged and ended, shown and in the changes since its end, also after a restart")
 }
 
@@ -181,9 +181,9 @@ func TestState_ChangedSince_lists_a_state_only_session_once_more_as_its_flag_goe
 
 			applyNext(t, s, next)
 
-			none := []things.SessionView{}
+			none := []things.SessionPart{}
 			require.Equal(t, none, shown, "expected no stack once the flag is gone")
-			require.Equal(t, []things.SessionView{stateOnly()}, changes, "expected s1 once more, unflagged, for the page to drop")
+			require.Equal(t, []things.SessionPart{stateOnly()}, changes, "expected s1 once more, unflagged, for the page to drop")
 			require.Equal(t, none, after, "expected nothing of s1 since its flag went")
 			require.Equal(t, none, s.ChangedSince(2).Sessions, "expected nothing of s1 for a later state with no flag")
 			back := restarted(t, numbered(at(42, said(0, "s1", idleState)), c.act, next)...)
@@ -347,12 +347,12 @@ func TestState_a_removed_session_stays_absent_while_idle_and_is_back_once_it_ask
 			applyNext(t, back, said(0, "s1", busyState), at(50, said(0, "s1", idleState)),
 				answered(0, c.card, "db"), sentWith(0, "s1", "b1", c.card, "db", "db"))
 
-			none := []things.SessionView{}
+			none := []things.SessionPart{}
 			gone := stateOnly()
 			gone.Removed = true
 			require.True(t, removable, "expected s1 to have something to remove")
 			require.Equal(t, none, shown, "expected no stack of the removed session")
-			require.Equal(t, []things.SessionView{gone}, changes, "expected s1 reported removed")
+			require.Equal(t, []things.SessionPart{gone}, changes, "expected s1 reported removed")
 			require.True(t, isRemoved, "expected s1 removed, so that a second remove logs nothing")
 			require.Equal(t, 2, removedAt, "expected s1 removed by the line at seq 2")
 			require.Equal(t, none, idleShown, "expected no stack when it goes idle")
@@ -399,7 +399,7 @@ func TestState_a_removed_state_only_session_stays_removed_when_linked_until_it_a
 
 	applyNext(t, back, asked(0, "s1", "c1"))
 
-	require.Equal(t, []things.SessionView{}, shown, "expected no stack of the removed session once linked")
-	require.Equal(t, []things.SessionView{}, restartedShown, "expected no stack after a restart")
+	require.Equal(t, []things.SessionPart{}, shown, "expected no stack of the removed session once linked")
+	require.Equal(t, []things.SessionPart{}, restartedShown, "expected no stack after a restart")
 	require.Equal(t, []idleStack{{"s1", 0, []string{"c1:open"}}}, idleStacks(back.Shown()), "expected s1 back with its ask")
 }

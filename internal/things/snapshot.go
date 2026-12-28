@@ -1,4 +1,4 @@
-// The page's view of the board: what each thing says of its own part, joined.
+// The page's snapshot: what each thing says of its own part, joined.
 
 package things
 
@@ -8,8 +8,8 @@ import (
 	"docket/internal/thread"
 )
 
-// SessionView is one session's threads. FirstPrompt is empty unless docket
-// started the session; Landing says docket has typed "land the plane" into it,
+// SessionPart is one session's part of a Snapshot, its threads among it.
+// FirstPrompt is empty unless docket started the session; Landing says docket has typed "land the plane" into it,
 // and LandNote, when not empty, says in its place how the land has gone.
 // Closable says that the session has landed with nothing to hand over or been
 // replaced, its tab is still open and each of its threads is sent or withdrawn.
@@ -27,7 +27,7 @@ import (
 // Messages are those not claimed, oldest first. A session the board does not
 // hold has only its id, its name, the project it posted, its Messages and,
 // while flagged, IdleSince, with Ended if it has ever ended or been closed.
-type SessionView struct {
+type SessionPart struct {
 	Session string `json:"session"`
 	// Name is empty for a session never named.
 	Name    string        `json:"name,omitempty"`
@@ -54,18 +54,18 @@ type SessionView struct {
 	Removed bool `json:"removed,omitempty"`
 }
 
-// View is the board, whole or a selection of its threads; Seq is the last log
-// seq applied.
-type View struct {
+// Snapshot is what the page is sent of the sessions, whole or a selection of
+// their threads; Seq is the last log seq applied.
+type Snapshot struct {
 	Seq      int           `json:"seq"`
-	Sessions []SessionView `json:"sessions"`
+	Sessions []SessionPart `json:"sessions"`
 }
 
 // Shown returns the board as the page first loads it: every session not removed,
 // each with its threads that are neither sent nor withdrawn, then, in the order of
 // their first state line, each session the board does not hold that is flagged
 // as idle or has a message not claimed. Its Threads and Sessions are never nil.
-func (s *State) Shown() View {
+func (s *State) Shown() Snapshot {
 	return s.joined(s.Session.Shown(s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle), s.Thread.Open)
 }
 
@@ -80,7 +80,7 @@ func (s *State) Shown() View {
 // IdleSince when its flag went after seq, and with what messages it has when
 // one was added, claimed or dropped after seq. Its Threads and Sessions are never
 // nil.
-func (s *State) ChangedSince(seq int) View {
+func (s *State) ChangedSince(seq int) Snapshot {
 	threads := func(id string) []thread.View { return s.Thread.ChangedSince(id, seq) }
 	parts := s.Session.ChangedSince(seq, s.Prompts, s.Thread.HasOutstanding, s.Landing.HidesIdle, func(sess *session.Session) bool {
 		return len(threads(sess.ID)) > 0 || s.Landing.ChangedAfter(sess.ID, seq) || s.Scheduler.MarkedAfter(sess.ID, seq)
@@ -90,20 +90,20 @@ func (s *State) ChangedSince(seq int) View {
 
 // joined is the board of the sessions' parts, each with what the others show of
 // it. threads returns the threads to show of a session.
-func (s *State) joined(parts []session.Part, threads func(session string) []thread.View) View {
-	v := View{Seq: s.Seq(), Sessions: []SessionView{}}
+func (s *State) joined(parts []session.Part, threads func(session string) []thread.View) Snapshot {
+	snapshot := Snapshot{Seq: s.Seq(), Sessions: []SessionPart{}}
 	for _, p := range parts {
-		sv := SessionView{Session: p.Session, Name: p.Name, Project: p.Project, Threads: []thread.View{},
+		sp := SessionPart{Session: p.Session, Name: p.Name, Project: p.Project, Threads: []thread.View{},
 			Waiting: p.Waiting, IdleSince: p.IdleSince, LastPrompt: p.LastPrompt, LastMessageDoc: p.LastMessageDoc,
 			FirstPrompt: p.FirstPrompt, Ended: p.Ended, ReplacedBy: p.ReplacedBy, Messages: p.Messages, Removed: p.Removed}
 		if p.Held != nil {
-			sv.Threads = threads(p.Session)
-			sv.Landing, sv.LandNote, sv.Closable = s.Landing.Shown(p.Held)
-			sv.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Token)
+			sp.Threads = threads(p.Session)
+			sp.Landing, sp.LandNote, sp.Closable = s.Landing.Shown(p.Held)
+			sp.ScheduledFor = s.Scheduler.ScheduledFor(p.Held.Token)
 		}
-		v.Sessions = append(v.Sessions, sv)
+		snapshot.Sessions = append(snapshot.Sessions, sp)
 	}
-	return v
+	return snapshot
 }
 
 // Flagged returns the ids of the sessions that Shown flags as idle, in its

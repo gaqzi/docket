@@ -504,7 +504,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /icon-180.png", servePNG(web.Icon180))
 	mux.HandleFunc("GET /icon-192.png", servePNG(web.Icon192))
 	mux.HandleFunc("GET /icon-512.png", servePNG(web.Icon512))
-	mux.HandleFunc("GET /api/board", s.getBoard)
+	mux.HandleFunc("GET /api/board", s.getSnapshot)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
 	mux.HandleFunc("GET /api/backlog", s.getBacklog)
 	mux.HandleFunc("POST /api/beads/{id}/priority", s.postPriority)
@@ -705,9 +705,9 @@ type schedulerReply struct {
 	Runs []scheduler.Run `json:"runs"`
 }
 
-// boardReply is the body of GET /api/board.
-type boardReply struct {
-	things.View
+// snapshotReply is the body of GET /api/board.
+type snapshotReply struct {
+	things.Snapshot
 
 	Scheduler schedulerReply `json:"scheduler"`
 	// Reports are the reports not reviewed and those in a bead not closed.
@@ -728,7 +728,7 @@ type boardReply struct {
 	Notifications *notificationsReply `json:"notifications,omitempty"`
 }
 
-func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
+func (s *server) getSnapshot(w http.ResponseWriter, r *http.Request) {
 	since, err := request.SinceSeq(r.URL.Query())
 	if err != nil {
 		request.Refuse(w, http.StatusBadRequest, err.Error())
@@ -736,7 +736,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	match := r.Header.Values("If-None-Match")
 	_, named := s.hostName(r)
-	body, lineID, reports, err := s.boardBody(r.Context(), since, match, named)
+	body, lineID, reports, err := s.snapshotBody(r.Context(), since, match, named)
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
 		errout.Printf(s.stderr, "%s", report)
@@ -745,7 +745,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 		s.failures.Write(w, err)
 		return
 	}
-	etag, err := boardTag(lineID, body)
+	etag, err := snapshotTag(lineID, body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -767,11 +767,11 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
-// boardTag is the ETag of the state a page holds after the reply: lineID, the
+// snapshotTag is the ETag of the state a page holds after the reply: lineID, the
 // log line at the reply's seq, then the hash of the reply with no cards. A load
 // and a changes reply of one state therefore share it.
-func boardTag(lineID string, reply boardReply) (string, error) {
-	reply.Sessions, reply.Whole = []things.SessionView{}, false
+func snapshotTag(lineID string, reply snapshotReply) (string, error) {
+	reply.Sessions, reply.Whole = []things.SessionPart{}, false
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(reply); err != nil {
 		return "", fmt.Errorf("cannot encode the tag of the board at seq %d: %w", reply.Seq, err)
@@ -794,16 +794,16 @@ func taggedAt(values []string, lineID string) bool {
 	})
 }
 
-// boardBody builds the reply to a page at since (see threadsFor), with all the
+// snapshotBody builds the reply to a page at since (see threadsFor), with all the
 // units and running sessions whatever since says, the LineID of its seq, and
 // the stderr lines the scan it ran owes, for the caller to write. named says
 // the request came to a name that notifies. The prefix lookups it starts
 // outlive ctx.
-func (s *server) boardBody(ctx context.Context, since *uint64, match []string, named bool) (boardReply, string, []string, error) {
+func (s *server) snapshotBody(ctx context.Context, since *uint64, match []string, named bool) (snapshotReply, string, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var reports []string
-	body := boardReply{Units: []work.Unit{}, Running: []runningLine{}, Home: s.home}
+	body := snapshotReply{Units: []work.Unit{}, Running: []runningLine{}, Home: s.home}
 	if s.sessionsDir != "" {
 		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
 			reports = s.rescanUnits()
@@ -814,7 +814,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 		markChosenNames(body.Running, s.board)
 	}
 	// After the scan, so that the reply holds what it logged.
-	body.View, body.Whole = s.threadsFor(since, match)
+	body.Snapshot, body.Whole = s.threadsFor(since, match)
 	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.Scheduler.On()
 	body.Scheduler.Runs = s.round.ShownRuns(s.roundHeld())
@@ -884,7 +884,7 @@ func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 // true when there is no seq, the board is behind it, the page may hold the
 // board from before this start, or the page's tags show it came from another
 // log. The caller holds s.mu.
-func (s *server) threadsFor(since *uint64, match []string) (things.View, bool) {
+func (s *server) threadsFor(since *uint64, match []string) (things.Snapshot, bool) {
 	if since == nil || *since > uint64(s.board.Seq()) || s.fromBeforeStart(*since, match) || fromOtherLog(match, s.board.LineID(int(*since))) {
 		return s.board.Shown(), true
 	}

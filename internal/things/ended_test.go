@@ -24,7 +24,7 @@ type stack struct {
 	cards   []string
 }
 
-func stacks(v things.View) []stack {
+func stacks(v things.Snapshot) []stack {
 	got := []stack{}
 	for _, s := range v.Sessions {
 		one := stack{session: s.Session, removed: s.Removed, waiting: s.Waiting, cards: []string{}}
@@ -73,11 +73,11 @@ func TestState_Apply_takes_an_end_of_a_session_it_has_never_seen_and_adds_no_sta
 	applied := s.Apply(lines[4])
 	back := restarted(t, lines...)
 
-	want := []things.SessionView{{Session: "s1", Project: "/work/shop", Threads: []thread.View{}, FirstPrompt: "Build it", Landing: true}}
+	want := []things.SessionPart{{Session: "s1", Project: "/work/shop", Threads: []thread.View{}, FirstPrompt: "Build it", Landing: true}}
 	require.NoError(t, checked, "expected Check to take the end of s9")
 	require.NoError(t, applied, "expected Apply to take the end of s9")
 	require.Equal(t, want, s.Shown().Sessions, "expected no stack of s9")
-	require.Equal(t, []things.SessionView{}, s.ChangedSince(4).Sessions, "expected nothing of s9 in the changes")
+	require.Equal(t, []things.SessionPart{}, s.ChangedSince(4).Sessions, "expected nothing of s9 in the changes")
 	require.Equal(t, want, back.Shown().Sessions, "expected no stack of s9 after a restart")
 }
 
@@ -123,7 +123,7 @@ func TestState_Shown_names_the_session_latest_linked_from_the_tab_of_a_replaced_
 }
 
 func TestState_ChangedSince_carries_a_session_whose_mark_changed_after_the_seq(t *testing.T) {
-	view := things.SessionView{Session: "s1", Project: "/work/shop", Threads: []thread.View{}, FirstPrompt: "Build it"}
+	view := things.SessionPart{Session: "s1", Project: "/work/shop", Threads: []thread.View{}, FirstPrompt: "Build it"}
 	over := view
 	over.Ended = true
 	replaced := view
@@ -138,15 +138,15 @@ func TestState_ChangedSince_carries_a_session_whose_mark_changed_after_the_seq(t
 		name string
 		// given follows the typed land of s1, and ends with the mark's line.
 		given []log.Line
-		want  []things.SessionView
+		want  []things.SessionPart
 	}{
-		{"an end", []log.Line{ended(0, "s1")}, []things.SessionView{over}},
-		{"an end of a waiting session", []log.Line{waits, ended(0, "s1")}, []things.SessionView{over}},
-		{"the owner's close of a waiting session", []log.Line{done, waits, closedByPage(0, "s1")}, []things.SessionView{over}},
-		{"the owner's close", []log.Line{done, closedByPage(0, "s1")}, []things.SessionView{over}},
-		{"docket's close of the old tab", append(restartedUpToOpening("s1"), closedByDocket(0, "s1")), []things.SessionView{over}},
-		{"the replacement", replacement("s1"), []things.SessionView{replaced}},
-		{"the successor linking", append(replacement("s1"), linked(0, "s2", "dk-2")), []things.SessionView{succeeded, successor}},
+		{"an end", []log.Line{ended(0, "s1")}, []things.SessionPart{over}},
+		{"an end of a waiting session", []log.Line{waits, ended(0, "s1")}, []things.SessionPart{over}},
+		{"the owner's close of a waiting session", []log.Line{done, waits, closedByPage(0, "s1")}, []things.SessionPart{over}},
+		{"the owner's close", []log.Line{done, closedByPage(0, "s1")}, []things.SessionPart{over}},
+		{"docket's close of the old tab", append(restartedUpToOpening("s1"), closedByDocket(0, "s1")), []things.SessionPart{over}},
+		{"the replacement", replacement("s1"), []things.SessionPart{replaced}},
+		{"the successor linking", append(replacement("s1"), linked(0, "s2", "dk-2")), []things.SessionPart{succeeded, successor}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestState_ChangedSince_carries_a_session_whose_mark_changed_after_the_seq(t
 			before, at := s.ChangedSince(s.Seq()-1).Sessions, s.ChangedSince(s.Seq()).Sessions
 
 			require.Equal(t, c.want, before, "expected the changes since before the line")
-			require.Equal(t, []things.SessionView{}, at, "expected nothing since the line")
+			require.Equal(t, []things.SessionPart{}, at, "expected nothing since the line")
 		})
 	}
 }

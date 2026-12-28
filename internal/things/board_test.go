@@ -153,7 +153,7 @@ func TestState_Apply_reads_the_blocks_of_a_log_line_written_before_the_rename_as
 }
 
 func TestState_ChangedSince_of_an_empty_state_is_seq_0_with_no_sessions(t *testing.T) {
-	require.Equal(t, things.View{Sessions: []things.SessionView{}}, things.New().ChangedSince(0), "expected an empty view")
+	require.Equal(t, things.Snapshot{Sessions: []things.SessionPart{}}, things.New().ChangedSince(0), "expected an empty view")
 }
 
 func TestState_Apply_a_send_takes_the_answered_cards_and_leaves_the_rest(t *testing.T) {

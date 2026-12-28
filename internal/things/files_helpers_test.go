@@ -40,7 +40,7 @@ func (o outside) board() things.Outside {
 type shown struct {
 	name     string
 	namedAt  time.Time
-	stack    things.SessionView
+	stack    things.SessionPart
 	state    logline.SessionState
 	hasState bool
 	newAsk   string
@@ -268,7 +268,7 @@ type idleStack struct {
 	cards     []string
 }
 
-func idleStacks(v things.View) []idleStack {
+func idleStacks(v things.Snapshot) []idleStack {
 	stacks := []idleStack{}
 	for _, s := range v.Sessions {
 		got := idleStack{session: s.Session, idleSince: s.IdleSince, cards: []string{}}

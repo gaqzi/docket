@@ -105,15 +105,6 @@ suite =
                         , byCaption "typing" >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
                         , byCaption "start here" >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "the Card section holds its twenty samples, and the Stack section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 1 >> Query.has [ tag "h3", exactText "Card" ]
-                        , Query.index 2 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 20)
-                        , Query.index 3 >> Query.has [ tag "h3", exactText "Stack" ]
-                        ]
         , test "the not sent yet and sending samples are open cards with their mark, and only the sending one is disabled" <|
             \_ ->
                 shown

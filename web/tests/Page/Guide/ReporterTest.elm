@@ -114,14 +114,6 @@ suite =
                     |> byCaption "keys hint"
                     |> Query.find [ class "guide-flow" ]
                     |> Query.has [ dataPart "keys-hint" ]
-        , test "the Reporter section holds its eleven samples, and the Start form section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 16 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 11)
-                        , Query.index 17 >> Query.has [ tag "h3", exactText "Start form" ]
-                        ]
         , test "the with files sample is a report box in the flow that names its two chosen files" <|
             \_ ->
                 shown

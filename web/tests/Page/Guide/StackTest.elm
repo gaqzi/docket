@@ -63,14 +63,6 @@ suite =
                         , Query.find [ tag "summary" ] >> Query.has [ dataPart "first-line" ]
                         , Query.find [ dataPart "rest" ] >> Query.has [ dataPart "rich-text" ]
                         ]
-        , test "the Stack section holds its seven samples, and the Send section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 4 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 7)
-                        , Query.index 5 >> Query.has [ tag "h3", exactText "Send" ]
-                        ]
         , describe "a briefing sample is a stack whose source has a title and a briefing that folds after its first paragraph"
             (List.map
                 (\( caption, openFolds ) ->

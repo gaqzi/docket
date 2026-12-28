@@ -28,15 +28,7 @@ captions =
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the Start form section holds its eight samples, and the Keycap section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 18 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 8)
-                        , Query.index 19 >> Query.has [ tag "h3", exactText "Keycap" ]
-                        ]
-        , test "the start button, not sent yet sample is the start button marked as not sent yet" <|
+        [ test "the start button, not sent yet sample is the start button marked as not sent yet" <|
             \_ ->
                 shown
                     |> byCaption "start button, not sent yet"

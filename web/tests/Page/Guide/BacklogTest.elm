@@ -32,15 +32,7 @@ captions =
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the Backlog section holds its thirteen samples, and the Rendered text section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 32 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 13)
-                        , Query.index 33 >> Query.has [ tag "h3", exactText "Rendered text" ]
-                        ]
-        , test "the scheduler, not sent yet sample is the scheduler switch marked as not sent yet" <|
+        [ test "the scheduler, not sent yet sample is the scheduler switch marked as not sent yet" <|
             \_ ->
                 shown
                     |> byCaption "scheduler, not sent yet"

@@ -1,4 +1,4 @@
-module Page.Guide.KeysTest exposing (captions, suite)
+module Page.Guide.KeysTest exposing (captions, keycapCaptions, suite)
 
 import Expect
 import Page.Guide.Samples exposing (byCaption, shown)
@@ -8,12 +8,19 @@ import Test.Html.Selector exposing (class, exactText, tag)
 import TestQuery exposing (dataPart, dataPiece, dataState)
 
 
-{-| The section's samples, in the order the guide draws them.
+{-| The Keycap section's samples, in the order the guide draws them.
+-}
+keycapCaptions : List String
+keycapCaptions =
+    [ "keycap"
+    ]
+
+
+{-| The Key list section's samples, in the order the guide draws them.
 -}
 captions : List String
 captions =
-    [ "keycap"
-    , "key list"
+    [ "key list"
     , "key list, no threads"
     , "key list, beads"
     ]
@@ -47,14 +54,6 @@ suite =
                     |> byCaption "key list"
                     |> Query.find [ class "guide-flow" ]
                     |> Query.has [ dataPiece "key-list" ]
-        , test "the Key list section holds its three samples, and the Bead panel section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 22 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 3)
-                        , Query.index 23 >> Query.has [ tag "h3", exactText "Bead panel" ]
-                        ]
         , describe "a threadless key list sample is the list in the flow with only the keys that work there"
             (List.map
                 (\( caption, groups ) ->

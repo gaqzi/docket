@@ -161,14 +161,6 @@ suite =
                 , ( "scheduler on", "Scheduler on", "Stop the scheduler" )
                 ]
             )
-        , test "the Bead panel section holds its fifteen samples, and the Started stack section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 24 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 15)
-                        , Query.index 25 >> Query.has [ tag "h3", exactText "Started stack" ]
-                        ]
         , describe "a loading sample is a panel in the flow holding what was asked for and Close, nothing else"
             (List.map
                 (\( caption, ( piece, part ), asked ) ->

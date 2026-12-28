@@ -135,14 +135,6 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Query.keep (exactText "Work")
                     |> Query.count (Expect.equal 1)
-        , test "the Work section holds its twelve samples, and the Feed section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 28 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 12)
-                        , Query.index 29 >> Query.has [ tag "h3", exactText "Feed" ]
-                        ]
         , describe "a Work sample beside the tree is one session's line of its own"
             (List.map
                 (\caption ->

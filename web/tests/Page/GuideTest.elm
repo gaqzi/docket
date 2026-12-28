@@ -12,7 +12,7 @@ import Page.Guide.KeysTest as Keys
 import Page.Guide.MastheadTest as Masthead
 import Page.Guide.RenderedTextTest as RenderedText
 import Page.Guide.ReporterTest as Reporter
-import Page.Guide.Samples exposing (sample, sampleNamed, shown)
+import Page.Guide.Samples exposing (sample, shown)
 import Page.Guide.SendTest as Send
 import Page.Guide.StackTest as Stack
 import Page.Guide.StartFormTest as StartForm
@@ -26,15 +26,7 @@ import Test.Html.Selector exposing (class, exactText, tag)
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the samples are drawn in order, each in a figure named for its caption" <|
-            \_ ->
-                shown
-                    |> Query.findAll [ tag "figure" ]
-                    |> Expect.all
-                        (Query.count (Expect.equal (List.length everyCaption))
-                            :: List.indexedMap sample everyCaption
-                        )
-        , test "the section headings are Stack, Send, Board and Reporter" <|
+        [ test "the section headings are Stack, Send, Board and Reporter" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "h3" ]
@@ -49,41 +41,41 @@ suite =
                 shown
                     |> Query.children []
                     |> sectionsAre
-                        [ ( "Card", sampleNamed "open" )
-                        , ( "Stack", sampleNamed "inactive" )
-                        , ( "Send", sampleNamed "with answers" )
-                        , ( "Board", sampleNamed "default" )
-                        , ( "Lanes", sampleNamed "two projects" )
-                        , ( "Masthead", sampleNamed "masthead" )
-                        , ( "Bar", sampleNamed "bar" )
-                        , ( "Reporter", sampleNamed "Report button" )
-                        , ( "Start form", sampleNamed "start button, not sent yet" )
-                        , ( "Keycap", sampleNamed "keycap" )
-                        , ( "Key list", sampleNamed "key list" )
-                        , ( "Bead panel", sampleNamed "bead shown" )
-                        , ( "Started stack", sampleNamed "started, short prompt" )
-                        , ( "Work", sampleNamed "tree" )
-                        , ( "Feed", sampleNamed "feed" )
-                        , ( "Backlog", sampleNamed "scheduler, not sent yet" )
-                        , ( "Rendered text", sampleNamed "markdown" )
-                        , ( "Colours", class "swatch-row" )
-                        , ( "Connection line", sampleNamed "no connection" )
+                        [ ( "Card", holdsSamples Card.captions )
+                        , ( "Stack", holdsSamples Stack.captions )
+                        , ( "Send", holdsSamples Send.captions )
+                        , ( "Board", holdsSamples Board.captions )
+                        , ( "Lanes", holdsSamples Board.lanesCaptions )
+                        , ( "Masthead", holdsSamples Masthead.captions )
+                        , ( "Bar", holdsSamples Bar.captions )
+                        , ( "Reporter", holdsSamples Reporter.captions )
+                        , ( "Start form", holdsSamples StartForm.captions )
+                        , ( "Keycap", holdsSamples Keys.keycapCaptions )
+                        , ( "Key list", holdsSamples Keys.captions )
+                        , ( "Bead panel", holdsSamples BeadPanel.captions )
+                        , ( "Started stack", holdsSamples StartedStack.captions )
+                        , ( "Work", holdsSamples Work.captions )
+                        , ( "Feed", holdsSamples Feed.captions )
+                        , ( "Backlog", holdsSamples Backlog.captions )
+                        , ( "Rendered text", holdsSamples RenderedText.captions )
+                        , ( "Colours", Query.has [ class "swatch-row" ] )
+                        , ( "Connection line", holdsSamples ConnectionLine.captions )
                         ]
         ]
 
 
 {-| The guide's children after its title: for each section its heading, then
-the block under it, known by something it holds.
+the block under it, with the check of what that block holds.
 -}
-sectionsAre : List ( String, Test.Html.Selector.Selector ) -> Query.Multiple msg -> Expect.Expectation
+sectionsAre : List ( String, Query.Single () -> Expect.Expectation ) -> Query.Multiple () -> Expect.Expectation
 sectionsAre sections =
     Expect.all
         (Query.count (Expect.equal (1 + 2 * List.length sections))
             :: List.concat
                 (List.indexedMap
-                    (\index ( heading, held ) ->
+                    (\index ( heading, holds ) ->
                         [ Query.index (1 + 2 * index) >> Query.has [ tag "h3", exactText heading ]
-                        , Query.index (2 + 2 * index) >> Query.has [ held ]
+                        , Query.index (2 + 2 * index) >> holds
                         ]
                     )
                     sections
@@ -91,25 +83,12 @@ sectionsAre sections =
         )
 
 
-{-| Every sample of the guide, a section's after another's.
+{-| A figure for each of these samples, in this order, and no other.
 -}
-everyCaption : List String
-everyCaption =
-    List.concat
-        [ Card.captions
-        , Stack.captions
-        , Send.captions
-        , Board.captions
-        , Masthead.captions
-        , Bar.captions
-        , Reporter.captions
-        , StartForm.captions
-        , Keys.captions
-        , BeadPanel.captions
-        , StartedStack.captions
-        , Work.captions
-        , Feed.captions
-        , Backlog.captions
-        , RenderedText.captions
-        , ConnectionLine.captions
-        ]
+holdsSamples : List String -> Query.Single () -> Expect.Expectation
+holdsSamples captions =
+    Query.findAll [ tag "figure" ]
+        >> Expect.all
+            (Query.count (Expect.equal (List.length captions))
+                :: List.indexedMap sample captions
+            )

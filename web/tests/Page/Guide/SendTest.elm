@@ -31,14 +31,6 @@ suite =
                         , byCaption "nothing answered" >> Query.find [ dataPiece "send" ] >> Query.has [ dataState "nothing answered" ]
                         , byCaption "nothing answered" >> Query.find [ tag "button" ] >> Expect.all [ Query.has [ exactText "Send 0 answers" ], Query.has [ disabledAttribute ] ]
                         ]
-        , test "the Send section holds its four samples, and the Board section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 6 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 4)
-                        , Query.index 7 >> Query.has [ tag "h3", exactText "Board" ]
-                        ]
         , test "the sending answers sample is a disabled send button with the spinner, sending two answers" <|
             \_ ->
                 shown

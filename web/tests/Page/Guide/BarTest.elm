@@ -31,14 +31,6 @@ suite =
                         , Query.has [ dataPart "keys-hint" ]
                         , Query.has [ dataPiece "report-button" ]
                         ]
-        , test "the Bar section holds its two samples, and the Reporter section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 14 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 2)
-                        , Query.index 15 >> Query.has [ tag "h3", exactText "Reporter" ]
-                        ]
         , test "the bar, no counts sample is the whole bar in the flow, its sections and Reports named with no number" <|
             \_ ->
                 shown

@@ -37,13 +37,6 @@ suite =
                                 , Query.index 3 >> Query.has [ exactText " (text you have typed but not sent is lost)" ]
                                 ]
                         ]
-        , test "the Connection line section holds its two samples" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Query.index 38
-                    |> Query.findAll [ tag "figure" ]
-                    |> Query.count (Expect.equal 2)
         , test "the changes not sent sample is the line saying two changes are on their way, with no Reload" <|
             \_ ->
                 shown

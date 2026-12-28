@@ -51,14 +51,6 @@ suite =
                 , ( "started, open prompt", 1, 1 )
                 ]
             )
-        , test "the Started stack section holds its nine samples, and the Work section follows it" <|
-            \_ ->
-                shown
-                    |> Query.children []
-                    |> Expect.all
-                        [ Query.index 26 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 9)
-                        , Query.index 27 >> Query.has [ tag "h3", exactText "Work" ]
-                        ]
         , test "the started by the scheduler sample is a started stack that names the bead it was started for" <|
             \_ ->
                 shown

@@ -201,7 +201,7 @@ func ReadSent(l log.Line) (Sent, error) {
 		return Sent{}, err
 	}
 	switch d.Format {
-	case "", FormatChange, FormatAnswers:
+	case "", formatChange, FormatAnswers:
 	case FormatAnswersChange:
 		if d.Change == "" {
 			return Sent{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)

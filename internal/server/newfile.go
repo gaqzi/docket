@@ -191,7 +191,7 @@ func (s *server) logReviewed() error {
 		if !reviewed {
 			continue
 		}
-		if _, err := s.record("", logline.ActionReviewed, board.Reviewed{ID: report, Format: board.FormatOutcome, Bead: bead}); err != nil {
+		if _, err := s.record("", logline.ActionReviewed, logline.Reviewed{ID: report, Format: logline.FormatOutcome, Bead: bead}); err != nil {
 			return err
 		}
 	}
@@ -238,7 +238,7 @@ func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 // reading, when the reviewed file is an attachment of it. The caller holds s.mu.
 func (s *server) reviewOf(report string) (bead string, reviewed bool) {
 	data, ok := s.board.Report(report)
-	var filed board.Filed
+	var filed logline.Filed
 	if !ok || json.Unmarshal(data, &filed) != nil || slices.Contains(filed.Attachments, reviewedName) {
 		return "", false
 	}

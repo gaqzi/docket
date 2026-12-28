@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"docket/internal/bd"
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -260,7 +259,7 @@ func (s *server) logClosedReports(closed map[string]bool) error {
 		if !closed[beaded[report]] {
 			continue
 		}
-		if _, err := s.record("", logline.ActionReportClosed, board.ReportClosed{ID: report, Bead: beaded[report]}); err != nil {
+		if _, err := s.record("", logline.ActionReportClosed, logline.ReportClosed{ID: report, Bead: beaded[report]}); err != nil {
 			return fmt.Errorf("report %s, bead %s: %w", report, beaded[report], err)
 		}
 	}
@@ -407,7 +406,7 @@ func addFiledLines(filed map[string]log.Line, lines []log.Line, wanted map[strin
 		if line.Action != logline.ActionReportFiled {
 			continue
 		}
-		var d board.Filed
+		var d logline.Filed
 		if err := json.Unmarshal(line.Data, &d); err != nil {
 			return fmt.Errorf("line %d: %w", line.Seq, err)
 		}
@@ -420,15 +419,15 @@ func addFiledLines(filed map[string]log.Line, lines []log.Line, wanted map[strin
 
 // recoveredReports returns what to log of the older reports, by id, leaving out
 // those in a closed bead and those whose reviewed file is an attachment.
-func recoveredReports(older map[string]string, filed map[string]log.Line, closed map[string]bool) ([]board.ReportRecovered, error) {
-	var out []board.ReportRecovered
+func recoveredReports(older map[string]string, filed map[string]log.Line, closed map[string]bool) ([]logline.ReportRecovered, error) {
+	var out []logline.ReportRecovered
 	for _, id := range slices.Sorted(maps.Keys(older)) {
 		if closed[older[id]] {
 			continue
 		}
-		recovered := board.ReportRecovered{ID: id, Bead: older[id]}
+		recovered := logline.ReportRecovered{ID: id, Bead: older[id]}
 		if line, found := filed[id]; found {
-			var d board.Filed
+			var d logline.Filed
 			if err := json.Unmarshal(line.Data, &d); err != nil {
 				return nil, fmt.Errorf("the line of report %s: %w", id, err)
 			}
@@ -444,7 +443,7 @@ func recoveredReports(older map[string]string, filed map[string]log.Line, closed
 
 // logRecovered logs a line for each recovered report the board does not hold by
 // now, and then that all have been gone through.
-func (s *server) logRecovered(recovered []board.ReportRecovered) error {
+func (s *server) logRecovered(recovered []logline.ReportRecovered) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, report := range recovered {

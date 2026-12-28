@@ -17,24 +17,6 @@ import (
 	"docket/internal/richtext"
 )
 
-// The Mark.Format values of a report.filed line: formatPageCommit says the line
-// carries the commit of the page it was filed from, formatPageCommitChange that
-// it carries a change id too.
-const (
-	formatPageCommit       = "page-commit"
-	formatPageCommitChange = "page-commit-change"
-)
-
-// FiledMarkOf returns the Format and Change of the report.filed line for the
-// change id. For "", a report sent with no id, that is formatPageCommit and no
-// Change.
-func FiledMarkOf(id string) logline.Mark {
-	if id == "" {
-		return logline.Mark{Format: formatPageCommit}
-	}
-	return logline.Mark{Change: id, Format: formatPageCommitChange}
-}
-
 // Prioritized is the data of a bead.prioritized line: the bead, the project bd
 // ran in and the priority it was set to.
 type Prioritized struct {
@@ -64,31 +46,6 @@ func ClaimedOf(batch Batch) Claimed {
 		return Claimed{Batch: batch.ID}
 	}
 	return Claimed{Batch: batch.ID, Format: formatClaimedKind, Kind: batch.Kind}
-}
-
-// PageFolder is the Filed.Page value that says the page as it stood is kept in
-// the report's folder, in page.json, and not in the line.
-const PageFolder = "folder"
-
-// Filed is the data of a report.filed line: what the owner wrote, the build
-// that served the page, and the names of the attachments. A line in the folder
-// format has Page set to PageFolder and holds the page (its model, the messages
-// since it loaded, and its scroll) in the report's folder; a line from before
-// that format holds the page itself in Model, Messages and Scroll. A line of the
-// page-commit or page-commit-change format has a PageCommit, the commit of the
-// page the report was filed from; a line from before these formats has none.
-type Filed struct {
-	logline.Mark
-
-	ID          string          `json:"id"`
-	Text        string          `json:"text"`
-	Build       string          `json:"build"`
-	PageCommit  string          `json:"pageCommit,omitempty"`
-	Attachments []string        `json:"attachments"`
-	Page        string          `json:"page,omitempty"`
-	Model       json.RawMessage `json:"model,omitempty"`
-	Messages    json.RawMessage `json:"messages,omitempty"`
-	Scroll      json.RawMessage `json:"scroll,omitempty"`
 }
 
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
@@ -556,13 +513,13 @@ func markOf(l log.Line) (logline.Mark, error) {
 	case logline.ActionSent:
 		return logline.ReadSentMark(l)
 	case logline.ActionReportFiled:
-		return readFiledMark(l)
+		return logline.ReadFiledMark(l)
 	case logline.ActionSessionState:
 		return readStateMark(l)
 	case logline.ActionSessionLeft:
 		return readLeftMark(l)
 	case logline.ActionReviewed:
-		return readReviewedMark(l)
+		return logline.ReadReviewedMark(l)
 	case logline.ActionClaimed:
 		return readClaimedMark(l)
 	case logline.ActionRenameSettled:
@@ -713,31 +670,6 @@ func (s *State) planOpened(l log.Line) (func(), error) {
 		return nil, log.Refuse(log.Conflict, "%s with a thread neither sent nor withdrawn", l.Action)
 	}
 	return func() { s.current = newCurrent() }, nil
-}
-
-// readFiledMark returns the Mark of a report.filed line, refusing a format it
-// does not know, a line of the page-commit or page-commit-change format that has
-// no page commit and a line of the page-commit-change format that has no change.
-func readFiledMark(l log.Line) (logline.Mark, error) {
-	var keys map[string]json.RawMessage
-	if err := logline.Read(l, &keys); err != nil {
-		return logline.Mark{}, err
-	}
-	known := []string{strconv.Quote(logline.FormatChange), strconv.Quote(formatPageCommit), strconv.Quote(formatPageCommitChange)}
-	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
-	}
-	var d Filed
-	if err := logline.Read(l, &d); err != nil {
-		return logline.Mark{}, err
-	}
-	if (d.Format == formatPageCommit || d.Format == formatPageCommitChange) && d.PageCommit == "" {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no page commit", l.Action, d.Format)
-	}
-	if d.Format == formatPageCommitChange && d.Change == "" {
-		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
-	}
-	return d.Mark, nil
 }
 
 // withdrawable returns the cards named, or the refusal for the first one that

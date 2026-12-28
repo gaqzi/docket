@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 
-	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -136,9 +135,9 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	filed := board.Filed{
-		Mark: board.FiledMarkOf(mark.Change), ID: s.board.NextReportID(), Text: up.text,
-		Build: s.build, PageCommit: up.pageCommit, Attachments: up.names, Page: board.PageFolder,
+	filed := logline.Filed{
+		Mark: logline.FiledMarkOf(mark.Change), ID: s.board.NextReportID(), Text: up.text,
+		Build: s.build, PageCommit: up.pageCommit, Attachments: up.names, Page: logline.PageFolder,
 	}
 	// Once stopping, the line would be refused, so no folder is moved or placed:
 	// docket may exit before the placed one is removed.
@@ -333,7 +332,7 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var line map[string]json.RawMessage
-	var d board.Filed
+	var d logline.Filed
 	if err := json.Unmarshal(data, &line); err != nil {
 		s.writeFailure(w, &publicError{text: "cannot read report " + id, cause: err})
 		return
@@ -342,7 +341,7 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, &publicError{text: "cannot read report " + id, cause: err})
 		return
 	}
-	if d.Page != board.PageFolder {
+	if d.Page != logline.PageFolder {
 		writeJSON(w, http.StatusOK, data)
 		return
 	}

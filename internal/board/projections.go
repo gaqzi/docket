@@ -76,7 +76,7 @@ func (r *reports) planLogStarted(l log.Line) (func(), error) {
 }
 
 func (r *reports) planFiled(l log.Line) (func(), error) {
-	var d Filed
+	var d logline.Filed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func (r *reports) planFiled(l log.Line) (func(), error) {
 	if err := logline.Read(l, &keys); err != nil {
 		return nil, err
 	}
-	if page, present := keys["page"]; present && d.Page != PageFolder {
+	if page, present := keys["page"]; present && d.Page != logline.PageFolder {
 		return nil, log.Refuse(log.Invalid, "report %s has an unknown page format %s", d.ID, page)
 	}
 	if _, held := r.Open[d.ID]; held {
@@ -105,7 +105,7 @@ func (r *reports) planFiled(l log.Line) (func(), error) {
 }
 
 func (r *reports) planReviewed(l log.Line) (func(), error) {
-	var d Reviewed
+	var d logline.Reviewed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (r *reports) planReviewed(l log.Line) (func(), error) {
 	if d.Bead == "" || !open {
 		return func() { delete(r.Open, d.ID) }, nil
 	}
-	var filed Filed
+	var filed logline.Filed
 	if err := logline.Read(filedLine, &filed); err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (r *reports) planReviewed(l log.Line) (func(), error) {
 }
 
 func (r *reports) planClosed(l log.Line) (func(), error) {
-	var d ReportClosed
+	var d logline.ReportClosed
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ func (r *reports) planClosed(l log.Line) (func(), error) {
 }
 
 func (r *reports) planRecovered(l log.Line) (func(), error) {
-	var d ReportRecovered
+	var d logline.ReportRecovered
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func listedText(text string) string {
 func (s *State) ListedReports() []ListedReport {
 	out := []ListedReport{}
 	for id, l := range s.reports.Open {
-		var filed Filed
+		var filed logline.Filed
 		// planFiled has decoded the data of every line kept.
 		if logline.Read(l, &filed) != nil {
 			panic("invariant: the data of each open report's line decodes")

@@ -7,8 +7,8 @@ import (
 	"docket/internal/log"
 )
 
-// FormatChange is the Mark.Format of a line that carries a change id.
-const FormatChange = "change"
+// formatChange is the Mark.Format of a line that carries a change id.
+const formatChange = "change"
 
 // Mark is the part of a line's data that names the change the page or a session
 // sent, so that a resend is known. It is empty for a change sent with no id.
@@ -22,7 +22,7 @@ func MarkOf(id string) Mark {
 	if id == "" {
 		return Mark{}
 	}
-	return Mark{Change: id, Format: FormatChange}
+	return Mark{Change: id, Format: formatChange}
 }
 
 // ReadPlainMark returns the Mark of the line's data, refusing a format it does not
@@ -32,7 +32,7 @@ func ReadPlainMark(l log.Line) (Mark, error) {
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}
-	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatChange) {
+	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatChange) {
 		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var mark Mark

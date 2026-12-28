@@ -66,7 +66,7 @@ type Snapshot struct {
 // their first state line, each session the board does not hold that is flagged
 // as idle or has a message not claimed. Its Threads and Sessions are never nil.
 func (t *Things) Shown() Snapshot {
-	return t.joined(t.Session.Shown(t.Prompts, t.Thread.HasOutstanding, t.Landing.HidesIdle), t.Thread.Open)
+	return t.joined(t.Session.Shown(t.Prompts, t.Thread.HasOutstanding, t.Landing.HidesIdle), t.Thread.Stack)
 }
 
 // ChangedSince returns the threads changed by a line after seq, or quoting a thread

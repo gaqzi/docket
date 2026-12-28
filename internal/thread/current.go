@@ -80,9 +80,9 @@ func (c *current) LastChange() (string, bool) {
 	return c.changes[len(c.changes)-1].entry.view.ID, true
 }
 
-// Open returns copies of the session's threads that are neither sent nor
+// Stack returns copies of the session's threads that are neither sent nor
 // withdrawn, in the order they were posted, never nil.
-func (c *current) Open(session string) []View {
+func (c *current) Stack(session string) []View {
 	return c.viewsOf(session, (*entry).outstanding)
 }
 

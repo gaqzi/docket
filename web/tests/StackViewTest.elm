@@ -5,7 +5,7 @@ import Expect
 import Fixtures exposing (emptyBoard)
 import Html
 import Html.Attributes
-import Main
+import Page
 import RichText
 import RichView
 import StackView exposing (Activity(..))
@@ -470,7 +470,7 @@ stackWaiting waiting =
 
 {-| The page's one stack: c1 in the given status, c2 and c3 open.
 -}
-stackOfThreeWith : Board.Status -> Query.Single Main.Msg
+stackOfThreeWith : Board.Status -> Query.Single Page.Msg
 stackOfThreeWith status =
     let
         card : Board.Card

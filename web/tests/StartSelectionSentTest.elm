@@ -51,29 +51,29 @@ selectionStarts =
                         \_ ->
                             apply msgs submitted
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m (Main.BacklogTabMsg BacklogTab.SelectionStartPressed) |> Expect.equal []
-                                    , writesOf (Main.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
-                                    , apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] >> frozenSelection
+                                    [ \m -> Main.requestsFor m (Page.BacklogTabMsg BacklogTab.SelectionStartPressed) |> Expect.equal []
+                                    , writesOf (Page.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
+                                    , apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] >> frozenSelection
                                     ]
                 )
                 [ ( "with the form shown", [] )
-                , ( "with the form hidden", [ Main.EscapePressed ] )
+                , ( "with the form hidden", [ Page.EscapePressed ] )
                 , ( "with other beads ticked meanwhile", [ tickAlpha "al-1", tickAlpha "al-2", tick "beta" "be-1" ] )
                 ]
             )
         , test "Start work on selected shows a waiting plain start as it is" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted, Main.EscapePressed, Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed, listed ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed, Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.BacklogTabMsg BacklogTab.SelectionStartPressed, listed ] filled
                     |> frozenHolding "docket" "auto" prompt
         , test "Start work on selected on a plain start still waiting after a reload asks for the projects, and posts and stores nothing" <|
             \_ ->
-                apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1" ] reloaded
+                apply [ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1" ] reloaded
                     |> Expect.all
                         [ \m ->
-                            Main.requestsFor m (Main.BacklogTabMsg BacklogTab.SelectionStartPressed)
+                            Main.requestsFor m (Page.BacklogTabMsg BacklogTab.SelectionStartPressed)
                                 |> List.map (\r -> ( ( r.method, r.url ), ( r.headers, r.body ) ))
                                 |> Expect.equal [ ( ( "GET", "/api/projects" ), ( [ ( "Docket-Page", "page-2" ) ], Nothing ) ) ]
-                        , writesOf (Main.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
+                        , writesOf (Page.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
                         ]
         , test "once confirmed, unticks the beads it sent and leaves one ticked since" <|
             \_ ->
@@ -86,7 +86,7 @@ selectionStarts =
                         ]
         , test "a confirmed plain start leaves the ticks" <|
             \_ ->
-                apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.StartFormMsg StartForm.StartSubmitted, landed ] filled
+                apply [ Page.TabOpened "backlog", bothProjects, tickAlpha "al-1", Page.StartFormMsg StartForm.StartSubmitted, landed ] filled
                     |> buttonReads "Start work on selected (1)" False
         ]
 
@@ -118,7 +118,7 @@ selectionRefused =
                 , ( "with a bead unticked", [ refused, tickAlpha "al-1" ] )
                 , ( "with the ticks moved to another project", [ refused, tickAlpha "al-1", tickAlpha "al-2", tick "beta" "be-1" ] )
                 , ( "with its beads no longer listed", [ refused, backlogOf [ listedProject "alpha" [ "al-3" ] ] ] )
-                , ( "closed and opened by Start a session", [ refused, tickAlpha "al-3", Main.StartFormMsg StartForm.StartClosed, Main.StartFormMsg StartForm.StartOpened, listed ] )
+                , ( "closed and opened by Start a session", [ refused, tickAlpha "al-3", Page.StartFormMsg StartForm.StartClosed, Page.StartFormMsg StartForm.StartOpened, listed ] )
                 ]
             )
         , describe "Start work on selected puts the beads ticked now on the form, drops the refusal and keeps text and mode"
@@ -126,7 +126,7 @@ selectionRefused =
                 (\( name, model ) ->
                     test name <|
                         \_ ->
-                            apply [ tick "beta" "be-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] model
+                            apply [ tick "beta" "be-1", Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] model
                                 |> Expect.all
                                     [ selectionHolding "beta" prompt
                                     , form >> Query.find [ valued "auto" ] >> Query.has [ checked True ]
@@ -135,7 +135,7 @@ selectionRefused =
                                     ]
                 )
                 [ ( "over a refused selection", apply [ tickAlpha "al-1", tickAlpha "al-2" ] refusedSelection )
-                , ( "over a refused plain start", apply [ Main.StartFormMsg StartForm.StartSubmitted, refused, Main.TabOpened "backlog", bothProjects ] filled )
+                , ( "over a refused plain start", apply [ Page.StartFormMsg StartForm.StartSubmitted, refused, Page.TabOpened "backlog", bothProjects ] filled )
                 ]
             )
         ]
@@ -149,7 +149,7 @@ selectionStored =
                 (\( name, model, fields ) ->
                     test name <|
                         \_ ->
-                            Main.unsentWritesFor model (Main.StartFormMsg StartForm.StartSubmitted)
+                            Main.unsentWritesFor model (Page.StartFormMsg StartForm.StartSubmitted)
                                 |> List.map (Decode.decodeValue addedStart)
                                 |> Expect.equal [ Ok ( "page-1:s1", Dict.fromList fields ) ]
                 )
@@ -165,15 +165,15 @@ selectionStored =
             )
         , test "after a reload while waiting, posts the ids again and shows the form without the Beads line" <|
             \_ ->
-                reload "page-2" (storageAfter [ Main.StartFormMsg StartForm.StartSubmitted ] selected [])
+                reload "page-2" (storageAfter [ Page.StartFormMsg StartForm.StartSubmitted ] selected [])
                     |> Expect.all
-                        [ \m -> starts m Main.Started |> Expect.equal [ postOf "page-2" "page-1:s1" "alpha" promptWithBoth ]
-                        , apply [ Main.StartFormMsg StartForm.StartOpened, listed ] >> frozenSelection
+                        [ \m -> starts m Page.Started |> Expect.equal [ postOf "page-2" "page-1:s1" "alpha" promptWithBoth ]
+                        , apply [ Page.StartFormMsg StartForm.StartOpened, listed ] >> frozenSelection
                         ]
         , test "after a reload, a refusal keeps the ids, whatever is ticked since" <|
             \_ ->
-                reload "page-2" (storageAfter [ Main.StartFormMsg StartForm.StartSubmitted ] selected [])
-                    |> apply [ refused, listed, Main.TabOpened "backlog", bothProjects, tickAlpha "al-3" ]
+                reload "page-2" (storageAfter [ Page.StartFormMsg StartForm.StartSubmitted ] selected [])
+                    |> apply [ refused, listed, Page.TabOpened "backlog", bothProjects, tickAlpha "al-3" ]
                     |> Expect.all
                         [ refusedHolding
                         , posted "page-2" "alpha" promptWithBoth
@@ -215,7 +215,7 @@ selectionStored =
                                 |> Expect.all
                                     [ refusedHolding
                                     , posted page "alpha" promptWithBoth
-                                    , \m -> starts m Main.Started |> Expect.equal []
+                                    , \m -> starts m Page.Started |> Expect.equal []
                                     , ticksToStart >> Tuple.second >> Expect.equal []
                                     , \_ -> Page.unsentWritesAtStart (flagsHolding page held) |> Expect.equal []
                                     ]
@@ -224,7 +224,7 @@ selectionStored =
                 , ( "a second reload", "page-3", storageAtLoad "page-2" refusedStorage )
                 , ( "text typed and a mode picked since, neither submitted"
                   , "page-2"
-                  , storageAfter [ Main.StartFormMsg (StartForm.StartPromptTyped "try again"), Main.StartFormMsg (StartForm.StartModePicked "bypassPermissions") ] refusedSelection refusedStorage
+                  , storageAfter [ Page.StartFormMsg (StartForm.StartPromptTyped "try again"), Page.StartFormMsg (StartForm.StartModePicked "bypassPermissions") ] refusedSelection refusedStorage
                   )
                 , ( "other beads ticked and its own no longer listed since"
                   , "page-2"
@@ -232,7 +232,7 @@ selectionStored =
                   )
                 , ( "closed and opened by Start a session since"
                   , "page-2"
-                  , storageAfter [ Main.StartFormMsg StartForm.StartClosed, Main.StartFormMsg StartForm.StartOpened, listed ] refusedSelection refusedStorage
+                  , storageAfter [ Page.StartFormMsg StartForm.StartClosed, Page.StartFormMsg StartForm.StartOpened, listed ] refusedSelection refusedStorage
                   )
                 ]
             )
@@ -245,10 +245,10 @@ selectionStored =
                                 |> List.sort
                                 |> Expect.equal written
                 )
-                [ ( "pressed on the page that was refused", ( refusedSelection, Main.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
-                , ( "pressed after a reload", ( refusedReloaded, Main.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
-                , ( "submitted on the page that was refused", ( refusedSelection, Main.StartFormMsg StartForm.StartSubmitted ), [ "add page-1:s2", "remove page-1:s1" ] )
-                , ( "submitted after a reload", ( refusedReloaded, Main.StartFormMsg StartForm.StartSubmitted ), [ "add page-2:s1", "remove page-1:s1" ] )
+                [ ( "pressed on the page that was refused", ( refusedSelection, Page.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
+                , ( "pressed after a reload", ( refusedReloaded, Page.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
+                , ( "submitted on the page that was refused", ( refusedSelection, Page.StartFormMsg StartForm.StartSubmitted ), [ "add page-1:s2", "remove page-1:s1" ] )
+                , ( "submitted after a reload", ( refusedReloaded, Page.StartFormMsg StartForm.StartSubmitted ), [ "add page-2:s1", "remove page-1:s1" ] )
                 ]
             )
         , test "a refused form closed on a blank prompt while another start is held makes way for that one, stays stored and comes back in its turn" <|
@@ -256,20 +256,20 @@ selectionStored =
                 selectionOverHeld
                     |> Expect.all
                         [ \m ->
-                            storageAfter [ emptied, Main.EscapePressed ] m selectionOverHeldStorage
+                            storageAfter [ emptied, Page.EscapePressed ] m selectionOverHeldStorage
                                 |> reload "page-4"
                                 |> selectionGivenBack "page-4"
-                        , apply [ emptied, Main.EscapePressed ] >> writesOf (Main.StartFormMsg StartForm.StartOpened) >> Expect.equal [ "remove page-1:s1" ]
-                        , apply [ emptied, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed ] >> editableWith refusal
-                        , apply [ emptied, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed, emptied, Main.EscapePressed ]
-                            >> writesOf (Main.StartFormMsg StartForm.StartOpened)
+                        , apply [ emptied, Page.EscapePressed ] >> writesOf (Page.StartFormMsg StartForm.StartOpened) >> Expect.equal [ "remove page-1:s1" ]
+                        , apply [ emptied, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listed ] >> editableWith refusal
+                        , apply [ emptied, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listed, emptied, Page.EscapePressed ]
+                            >> writesOf (Page.StartFormMsg StartForm.StartOpened)
                             >> Expect.equal []
-                        , apply ([ emptied, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed ] ++ movedOn) >> selectionGivenBack "page-2"
+                        , apply ([ emptied, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listed ] ++ movedOn) >> selectionGivenBack "page-2"
                         ]
         , test "a report's page brings a refused form back in its turn too" <|
             \_ ->
                 restoredFrom selectionOverHeld
-                    |> apply ([ emptied, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed ] ++ movedOn)
+                    |> apply ([ emptied, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listed ] ++ movedOn)
                     |> selectionGivenBack "page-2"
         , describe "a report's page leaves the live page's refused form in storage"
             (List.map
@@ -280,8 +280,8 @@ selectionStored =
                                 |> writesOf msg
                                 |> Expect.equal written
                 )
-                [ ( "when Start work on selected is pressed", Main.BacklogTabMsg BacklogTab.SelectionStartPressed, [] )
-                , ( "when it is submitted again", Main.StartFormMsg StartForm.StartSubmitted, [ "add page-2:s1" ] )
+                [ ( "when Start work on selected is pressed", Page.BacklogTabMsg BacklogTab.SelectionStartPressed, [] )
+                , ( "when it is submitted again", Page.StartFormMsg StartForm.StartSubmitted, [ "add page-2:s1" ] )
                 ]
             )
         ]
@@ -293,7 +293,7 @@ selectionStored =
 
 submitted : Page.Model
 submitted =
-    apply [ Main.StartFormMsg StartForm.StartSubmitted ] selected
+    apply [ Page.StartFormMsg StartForm.StartSubmitted ] selected
 
 
 refusedSelection : Page.Model
@@ -315,12 +315,12 @@ plainThenSelection =
                     [ bothProjects
                     , tickAlpha "al-1"
                     , tickAlpha "al-2"
-                    , Main.BacklogTabMsg BacklogTab.SelectionStartPressed
-                    , Main.StartFormMsg (StartForm.StartModePicked "auto")
-                    , Main.StartFormMsg (StartForm.StartPromptTyped prompt)
+                    , Page.BacklogTabMsg BacklogTab.SelectionStartPressed
+                    , Page.StartFormMsg (StartForm.StartModePicked "auto")
+                    , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
                     ]
     in
-    (Main.unsentWritesFor filled (Main.StartFormMsg StartForm.StartSubmitted) ++ Main.unsentWritesFor tab (Main.StartFormMsg StartForm.StartSubmitted))
+    (Main.unsentWritesFor filled (Page.StartFormMsg StartForm.StartSubmitted) ++ Main.unsentWritesFor tab (Page.StartFormMsg StartForm.StartSubmitted))
         |> List.foldl TestPage.storageWrite []
 
 
@@ -328,7 +328,7 @@ plainThenSelection =
 -}
 refusedStorage : List Encode.Value
 refusedStorage =
-    storageAfter [ Main.StartFormMsg StartForm.StartSubmitted, refused ] selected []
+    storageAfter [ Page.StartFormMsg StartForm.StartSubmitted, refused ] selected []
 
 
 {-| The page reloaded on the refused selection form, with al-3 ticked anew.
@@ -336,7 +336,7 @@ refusedStorage =
 refusedReloaded : Page.Model
 refusedReloaded =
     reload "page-2" refusedStorage
-        |> apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-3" ]
+        |> apply [ Page.TabOpened "backlog", bothProjects, tickAlpha "al-3" ]
 
 
 {-| Both starts of plainThenSelection refused, the selection's first: its form is

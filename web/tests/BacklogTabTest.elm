@@ -27,7 +27,7 @@ suite =
             [ test "a tick of the backlog's timer is left out" <|
                 \_ ->
                     loaded
-                        |> update (Main.BacklogTabMsg BacklogTab.BacklogTick)
+                        |> update (Page.BacklogTabMsg BacklogTab.BacklogTick)
                         |> Page.messages
                         |> Expect.equal [ "BacklogLoaded" ]
             ]
@@ -56,4 +56,4 @@ loaded : Page.Model
 loaded =
     Main.init { flags | view = "backlog" }
         |> Tuple.first
-        |> update (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog)))
+        |> update (Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog)))

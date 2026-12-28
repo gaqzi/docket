@@ -132,14 +132,14 @@ filedByReference page =
     let
         box : Maybe Reporter.Reporter
         box =
-            (Main.update (Main.ReporterMsg Reporter.ReportOpened) page |> Tuple.first).reporter.reporter
+            (Main.update (Page.ReporterMsg Reporter.ReportOpened) page |> Tuple.first).reporter.reporter
                 |> Maybe.map (\reporter -> { reporter | text = "filed" })
 
         held : Reporter.State
         held =
             page.reporter
     in
-    TestPage.reportStoreFor { page | reporter = { held | reporter = box }, boardTag = Just "\"0000000aaaaaaaaa\"", boardRestored = False } (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
+    TestPage.reportStoreFor { page | reporter = { held | reporter = box }, boardTag = Just "\"0000000aaaaaaaaa\"", boardRestored = False } (Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
         |> List.head
         |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "refPage" ] Decode.string) >> Result.toMaybe)
         |> Result.fromMaybe "no report was stored"

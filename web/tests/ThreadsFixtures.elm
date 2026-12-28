@@ -31,7 +31,7 @@ changed sessions m =
 
 typed : String -> String -> Page.Model
 typed cardId text =
-    update (Main.ThreadsMsg (Threads.TypedChanged cardId text)) withBoard
+    update (Page.ThreadsMsg (Threads.TypedChanged cardId text)) withBoard
 
 
 keycapOf : String -> Selector
@@ -42,7 +42,7 @@ keycapOf label =
 {-| A board at seq 1 with s1's unit and s2's two open threads, and these
 sessions running.
 -}
-runningLoaded : List Board.Running -> Main.Msg
+runningLoaded : List Board.Running -> Page.Msg
 runningLoaded running =
     TestPage.boardLoaded
         { emptyBoard
@@ -73,7 +73,7 @@ workUnit unitId =
     }
 
 
-viewingSessions : List Board.Session -> Query.Single Main.Msg
+viewingSessions : List Board.Session -> Query.Single Page.Msg
 viewingSessions sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) (Main.init { flags | view = "board" } |> Tuple.first)
         |> viewing
@@ -122,7 +122,7 @@ decodedFrom m =
         |> Result.withDefault TestPage.fresh
 
 
-boardAt : Int -> List Board.Session -> Main.Msg
+boardAt : Int -> List Board.Session -> Page.Msg
 boardAt seq sessions =
     TestPage.boardLoaded { emptyBoard | seq = seq, sessions = sessions }
 
@@ -152,7 +152,7 @@ cardNamed cardId =
     { card | id = cardId }
 
 
-appliedTo : List Main.Msg -> Page.Model
+appliedTo : List Page.Msg -> Page.Model
 appliedTo msgs =
     apply msgs withBoard
 
@@ -186,7 +186,7 @@ startBoardOf sessions =
     update (TestPage.boardLoaded { emptyBoard | sessions = sessions }) TestPage.fresh
 
 
-viewAfter : List Main.Msg -> Query.Single Main.Msg
+viewAfter : List Page.Msg -> Query.Single Page.Msg
 viewAfter msgs =
     apply msgs TestPage.fresh
         |> viewing

@@ -304,7 +304,7 @@ later =
 
 {-| The line is absent for no words, and else holds each of them.
 -}
-lineReads : String -> List String -> List (Query.Single Main.Msg -> Expectation)
+lineReads : String -> List String -> List (Query.Single Page.Msg -> Expectation)
 lineReads part words =
     (Query.findAll [ dataPart part ] >> Query.count (Expect.equal (min 1 (List.length words))))
         :: List.map (\word -> Query.find [ dataPart part ] >> Query.has [ Selector.text word ]) words
@@ -318,7 +318,7 @@ removing =
                 let
                     asked : Page.Model
                     asked =
-                        apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
+                        apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
                 in
                 asked
                     |> stack "s1"
@@ -342,7 +342,7 @@ removing =
                             let
                                 asked : Page.Model
                                 asked =
-                                    apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
+                                    apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
                             in
                             case yes "s1" asked of
                                 Ok msg ->
@@ -369,14 +369,14 @@ removing =
         ]
 
 
-refusal : Main.Msg
+refusal : Page.Msg
 refusal =
     TestPage.replyRefused "page-1:1" "unknown session s1"
 
 
 {-| A page loaded anew, finding what the message left in storage.
 -}
-reloaded : Main.Msg -> Page.Model -> Page.Model
+reloaded : Page.Msg -> Page.Model -> Page.Model
 reloaded msg model =
     let
         held : List Encode.Value
@@ -395,7 +395,7 @@ restored filed =
     Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
         |> apply
-            [ Main.ReportLoaded
+            [ Page.ReportLoaded
                 (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Result.toMaybe (reread filed) })
             ]
 
@@ -437,7 +437,7 @@ replaced =
                     |> Query.find [ Selector.tag "button", dataPart "successor" ]
                     |> Expect.all
                         [ Query.has [ Selector.exactText "Plan" ]
-                        , Event.simulate Event.click >> Event.expect (Main.ThreadsMsg (Threads.SuccessorPressed "s2"))
+                        , Event.simulate Event.click >> Event.expect (Page.ThreadsMsg (Threads.SuccessorPressed "s2"))
                         ]
         ]
 
@@ -618,32 +618,32 @@ December.
 -}
 loaded : List ( Board.Session, About ) -> Page.Model
 loaded sessions =
-    apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)) ] TestPage.fresh
+    apply [ Page.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Page.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)) ] TestPage.fresh
 
 
-changed : List ( Board.Session, About ) -> Main.Msg
+changed : List ( Board.Session, About ) -> Page.Msg
 changed sessions =
     TestPage.boardChanged (boardOf 2 sessions)
 
 
-stack : String -> Page.Model -> Query.Single Main.Msg
+stack : String -> Page.Model -> Query.Single Page.Msg
 stack session =
     viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
 onWork : List ( Board.Session, About ) -> Page.Model
 onWork sessions =
-    apply [ Main.TabOpened "work" ] (loaded sessions)
+    apply [ Page.TabOpened "work" ] (loaded sessions)
 
 
 {-| The Work line that calls its session that.
 -}
-line : String -> Page.Model -> Query.Single Main.Msg
+line : String -> Page.Model -> Query.Single Page.Msg
 line name =
     viewing >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "work-session"), Selector.containing [ dataPart "label", Selector.exactText name ] ]
 
 
-yes : String -> Page.Model -> Result String Main.Msg
+yes : String -> Page.Model -> Result String Page.Msg
 yes session =
     stack session
         >> Query.find [ Selector.tag "button", Selector.containing [ Selector.exactText "Yes" ] ]
@@ -658,7 +658,7 @@ remove session model =
     let
         asked : Page.Model
         asked =
-            apply [ Main.RemovingMsg (Removing.RemovePressed session) ] model
+            apply [ Page.RemovingMsg (Removing.RemovePressed session) ] model
     in
     yes session asked
         |> Result.map (\msg -> apply [ msg ] asked)
@@ -667,7 +667,7 @@ remove session model =
 
 {-| What the drawn message sends when its fold is opened or closed.
 -}
-toggle : Bool -> String -> String -> Page.Model -> Result String Main.Msg
+toggle : Bool -> String -> String -> Page.Model -> Result String Page.Msg
 toggle open name part =
     line name
         >> Query.find [ dataPart part ]

@@ -1,17 +1,20 @@
-module Page exposing (Model, Report, Scroll, encodeModel, messages, modelDecoder, referencePage, removingContext, reportDecoder, reportResult, restoreReport, settleWorkTab, starting, threadsContext, unsentWritesAtStart, wholePage, withThreads, workContext, workLineName)
+module Page exposing (Model, Msg(..), Report, Scroll, beadTitlesStep, encodeModel, messages, modelDecoder, pressContext, removingContext, renameContext, reportDecoder, reportResult, reportedPage, restoreReport, settleWorkTab, shownThreads, starting, tabContext, threadsContext, titlesContext, unsentWritesAtStart, withThreads, workContext)
 
-{-| What the page holds: how it starts, how it is saved and how a saved page is
-opened again, with what a part of it is given where opening one needs that too.
+{-| What the page holds, how it starts, how it is saved and how a saved page is
+opened again, with `Msg`, what can happen to it, and what a part of it is given.
 -}
 
 import BacklogTab
 import BeadTitles
 import Board exposing (Board)
 import BoardReads
+import Change
 import Connection
 import ConnectionRecord
 import Dict exposing (Dict)
 import DrawnBoard exposing (drawnBoard, markCards)
+import Effect exposing (Effect)
+import FeedTab
 import Flags exposing (Flags, startsFromStorage)
 import HeldShift
 import Http
@@ -30,6 +33,7 @@ import ReportStep
 import Reporter
 import Saved exposing (andMap)
 import SavedQueue
+import ShownThreads exposing (shownSources)
 import Start
 import StartForm
 import Sync
@@ -75,6 +79,40 @@ type alias Model =
     -- Nothing on a page that restores a report or shows the style guide.
     , connectionRecord : Maybe ConnectionRecord.Record
     }
+
+
+{-| What can happen to the page: a message for each part of it, and those of the
+page itself.
+-}
+type Msg
+    = Started
+    | BoardReadsMsg BoardReads.Msg
+    | ThreadsMsg Threads.Msg
+    | RemovingMsg Removing.Msg
+    | BacklogTabMsg BacklogTab.Msg
+    | TabOpened String
+    | LastMessagesMsg LastMessages.Msg
+    | WorkTabMsg WorkTab.Msg
+    | WorkSessionPressed String String
+    | FeedTabMsg FeedTab.Msg
+    | RenameMsg Rename.Msg
+    | ChangeReplied String Change.Reply
+    | RetryTicked
+    | ReporterMsg Reporter.Msg
+    | HeldShiftMsg HeldShift.Msg
+    | ReportLoaded (Result String Report)
+    | PanelsMsg Panels.Msg
+    | BeadTitlesMsg BeadTitles.Msg
+    | KeyListMsg KeyList.Msg
+    | EscapePressed
+    | LostThreadMsg LostThread.Msg
+    | PressMsg Press.Msg
+    | TopBarMsg TopBar.Msg
+    | SchedulerPressed Bool
+    | ReloadPressed
+    | StartFormMsg StartForm.Msg
+    | ConnectionRecordMsg ConnectionRecord.Msg
+    | NoOp
 
 
 type alias Scroll =
@@ -217,6 +255,56 @@ removingContext model =
     { board = model.board, sync = model.sync, marks = model.marks, screen = model.screen, workLabel = workLineName model }
 
 
+{-| The threads as the page shows them, with the press under way.
+-}
+shownThreads : Model -> Threads.Shown Press.State
+shownThreads model =
+    Threads.shown (threadsContext model) model.threads model.pressed
+
+
+{-| What a press is given of the page.
+-}
+pressContext : Model -> Press.Context
+pressContext model =
+    { board = model.board
+    , sync = model.sync
+    , marks = model.marks
+    , layout = model.threads.layout
+    , focused = model.threads.focused
+    , typing = model.threads.typing
+    , typed = model.threads.typed
+    , unsettled = Sync.unsettled model.sync
+    }
+
+
+{-| What renaming is given of the page.
+-}
+renameContext : Model -> Rename.Context
+renameContext model =
+    { board = model.board, sync = model.sync, workLabel = workLineName model }
+
+
+tabContext : Model -> BacklogTab.Context
+tabContext model =
+    { page = model.page, restoring = model.restoring /= Nothing, priorities = model.priorities }
+
+
+titlesContext : Model -> BeadTitles.Context
+titlesContext model =
+    { page = model.page, prefixes = model.board.prefixes, sources = shownSources (shownThreads model) }
+
+
+{-| Hands the bead titles one of their steps.
+-}
+beadTitlesStep : (BeadTitles.State -> ( BeadTitles.State, List (Effect BeadTitles.Msg) )) -> Model -> ( Model, List (Effect Msg) )
+beadTitlesStep change model =
+    let
+        ( titles, effects ) =
+            change model.beadTitles
+    in
+    ( { model | beadTitles = titles }, List.map (Effect.map BeadTitlesMsg) effects )
+
+
 {-| The model with the saved question, read against its drawn board.
 -}
 withQuestion : Maybe (Board -> Removing.Removing) -> Model -> Model
@@ -263,6 +351,25 @@ reference.
 referencePage : List String -> Model -> Scroll -> Encode.Value
 referencePage kept model scroll =
     pageObject model (encodeReferenceModel model) kept scroll
+
+
+{-| The page as a report filed at this scroll holds it, whole and by reference,
+with the reporter's state as given.
+-}
+reportedPage : Model -> Scroll -> Reporter.State -> { page : String, refPage : String }
+reportedPage model scroll reporter =
+    let
+        kept : List String
+        kept =
+            messages model
+
+        filed : Model
+        filed =
+            { model | reporter = reporter }
+    in
+    { page = Encode.encode 0 (wholePage kept filed scroll)
+    , refPage = Encode.encode 0 (referencePage kept filed scroll)
+    }
 
 
 {-| A report's page: the page's commit and record, with its model as given in

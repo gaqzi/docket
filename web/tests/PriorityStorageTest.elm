@@ -38,7 +38,7 @@ suite =
                     again =
                         reloaded kept
                 in
-                Main.requestsFor again Main.Started
+                Main.requestsFor again Page.Started
                     |> Expect.equal
                         (List.map (\request -> { request | headers = [ ( "Docket-Page", "page-2" ), ( "Docket-Change", changeId request ) ] }) sent
                             ++ [ Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
@@ -69,7 +69,7 @@ suite =
                         first
                             |> List.concatMap (\request -> changesSent again (landed (changeId request)))
                 in
-                ( List.map .url (changesSent again Main.Started), List.map .url next )
+                ( List.map .url (changesSent again Page.Started), List.map .url next )
                     |> Expect.equal ( [ url "al-1" ], [ url "al-2" ] )
         , describe "a change docket has answered is gone from storage"
             (List.map
@@ -84,7 +84,7 @@ suite =
                                 answered =
                                     List.foldl (\request -> doing (answer.reply (changeId request))) kept sent
                             in
-                            ( List.length sent, changesSent (reloaded answered) Main.Started )
+                            ( List.length sent, changesSent (reloaded answered) Page.Started )
                                 |> Expect.equal ( 1, [] )
                 )
                 [ { name = "once it is taken", reply = landed }
@@ -109,7 +109,7 @@ suite =
                     ( kept, _ ) =
                         session
                             |> Tuple.mapFirst (apply [ boarded ])
-                            |> doing (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
+                            |> doing (Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
                             |> choose "al-1" "0"
 
                     again : Page.Model
@@ -118,7 +118,7 @@ suite =
                 in
                 again
                     |> Expect.all
-                        [ \m -> changesSent m Main.Started |> List.map .url |> List.sort |> Expect.equal [ url "al-1", "/api/cards/c1/answer" ]
+                        [ \m -> changesSent m Page.Started |> List.map .url |> List.sort |> Expect.equal [ url "al-1", "/api/cards/c1/answer" ]
                         , viewing >> Query.find [ attribute (Html.Attributes.attribute "data-piece" "sync") ] >> Query.has [ exactText "Sending 2 changes…" ]
                         ]
         , test "a page restored from a report writes nothing to storage" <|
@@ -131,9 +131,9 @@ suite =
                     restoring =
                         Main.init { flags | page = "page-2", report = Just "r1", view = "backlog", unsent = stored kept } |> Tuple.first
 
-                    arrives : Main.Msg
+                    arrives : Page.Msg
                     arrives =
-                        Main.ReportLoaded
+                        Page.ReportLoaded
                             (Ok
                                 { messages = []
                                 , scroll = { x = 0, y = 0 }
@@ -141,7 +141,7 @@ suite =
                                 }
                             )
                 in
-                ( changesSent restoring Main.Started, Main.unsentWritesFor restoring arrives )
+                ( changesSent restoring Page.Started, Main.unsentWritesFor restoring arrives )
                     |> Expect.equal ( [], [] )
         ]
 
@@ -161,7 +161,7 @@ session =
     )
 
 
-doing : Main.Msg -> Session -> Session
+doing : Page.Msg -> Session -> Session
 doing msg ( model, held ) =
     ( apply [ msg ] model, List.foldl write held (Main.unsentWritesFor model msg) )
 
@@ -223,7 +223,7 @@ choose beadId digit kept =
     tap (Query.find [ dataPart "choices" ] >> Query.find [ tag "button", containing [ exactText digit ] ]) opened
 
 
-tap : (Query.Single Main.Msg -> Query.Single Main.Msg) -> Session -> ( Session, List Api.Request )
+tap : (Query.Single Page.Msg -> Query.Single Page.Msg) -> Session -> ( Session, List Api.Request )
 tap target (( model, _ ) as kept) =
     case viewing model |> target |> Event.simulate Event.click |> Event.toResult of
         Ok msg ->
@@ -233,9 +233,9 @@ tap target (( model, _ ) as kept) =
             ( kept, [] )
 
 
-read : Main.Msg
+read : Page.Msg
 read =
-    Main.BacklogTabMsg
+    Page.BacklogTabMsg
         (BacklogTab.BacklogLoaded
             (Api.backlogResult
                 (Http.GoodStatus_ (metadata 200)
@@ -248,7 +248,7 @@ read =
         )
 
 
-boarded : Main.Msg
+boarded : Page.Msg
 boarded =
     TestPage.boardLoaded
         { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
@@ -259,12 +259,12 @@ metadata code =
     { url = "", statusCode = code, statusText = "", headers = Dict.fromList [ ( "docket-seq", "1" ) ] }
 
 
-landed : String -> Main.Msg
+landed : String -> Page.Msg
 landed change =
     TestPage.replyLanded change 5
 
 
-refused : String -> Main.Msg
+refused : String -> Page.Msg
 refused change =
     TestPage.replyRefused change "database is locked"
 
@@ -279,7 +279,7 @@ changeId request =
     Dict.get "Docket-Change" (Dict.fromList request.headers) |> Maybe.withDefault ""
 
 
-changesSent : Page.Model -> Main.Msg -> List Api.Request
+changesSent : Page.Model -> Page.Msg -> List Api.Request
 changesSent model msg =
     Main.requestsFor model msg |> List.filter (\request -> changeId request /= "")
 

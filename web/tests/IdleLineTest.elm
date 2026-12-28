@@ -110,7 +110,7 @@ idleLine =
                     linked =
                         { idleFlagged | lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Fixed dk-9 in /w/shop/web/cart.go:12" ] ] }
 
-                    response : Page.Model -> Query.Single Main.Msg
+                    response : Page.Model -> Query.Single Page.Msg
                     response =
                         idleAbout >> Query.find [ dataPart "last-response" ]
                 in
@@ -119,15 +119,15 @@ idleLine =
                         [ response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.PanelsMsg (Panels.BeadOpened "dk-9" "/w/shop"))
+                            >> Event.expect (Page.PanelsMsg (Panels.BeadOpened "dk-9" "/w/shop"))
                         , response
                             >> Query.find [ dataPart "bead-link" ]
                             >> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
-                            >> Event.expect (Main.BeadTitlesMsg (BeadTitles.BeadHovered "dk-9" "/w/shop" { left = 10, bottom = 36 }))
+                            >> Event.expect (Page.BeadTitlesMsg (BeadTitles.BeadHovered "dk-9" "/w/shop" { left = 10, bottom = 36 }))
                         , response
                             >> Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.PanelsMsg (Panels.FileOpened "s1" "/w/shop/web/cart.go" (Just 12)))
+                            >> Event.expect (Page.PanelsMsg (Panels.FileOpened "s1" "/w/shop/web/cart.go" (Just 12)))
                         ]
         , test "the browser's title does not count an idle session" <|
             \_ ->

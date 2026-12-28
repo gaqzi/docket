@@ -130,7 +130,7 @@ removing =
                     test name <|
                         \_ ->
                             removedOnWork idle
-                                |> apply (after ++ [ Main.TabOpened "board" ])
+                                |> apply (after ++ [ Page.TabOpened "board" ])
                                 |> viewing
                                 |> Query.findAll [ dataPart "removed" ]
                                 |> Query.count (Expect.equal 0)
@@ -145,14 +145,14 @@ removing =
                     asked : Page.Model
                     asked =
                         loaded [ fontsRunning ] [ idle ]
-                            |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1") ]
+                            |> apply [ Page.TabOpened "work", Page.RemovingMsg (Removing.RemovePressed "s1") ]
                 in
-                Main.requestsFor asked (Main.RemovingMsg (Removing.RemoveConfirmed "s1"))
+                Main.requestsFor asked (Page.RemovingMsg (Removing.RemoveConfirmed "s1"))
                     |> TestPage.sameRequests [ Api.removeRequest "page-1" "page-1:1" "s1" [] ]
         , test "with a thread gets its Removed line on Threads in the stack's place" <|
             \_ ->
                 removedOnWork { idle | idleSince = Nothing, cards = [ card Open "c1" ] }
-                    |> apply [ Main.TabOpened "board" ]
+                    |> apply [ Page.TabOpened "board" ]
                     |> Expect.all
                         [ viewing >> Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 0)
                         , viewing >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts", Selector.exactText "Not sent yet" ]
@@ -161,7 +161,7 @@ removing =
             \_ ->
                 loaded [ fontsRunning ] [ { started | landNote = Just "restart failed: rex could not open the tab", cards = [ card Answered "c1" ] } ]
                     |> afterSend
-                        (apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1"), Main.TabOpened "board" ]
+                        (apply [ Page.TabOpened "work", Page.RemovingMsg (Removing.RemovePressed "s1"), Page.RemovingMsg (Removing.RemoveConfirmed "s1"), Page.TabOpened "board" ]
                             >> Expect.all
                                 [ viewing >> Query.findAll [ dataPart "removed" ] >> Query.count (Expect.equal 0)
                                 , viewing >> Query.findAll [ dataPart "project" ] >> Query.count (Expect.equal 0)
@@ -176,7 +176,7 @@ questions =
         [ test "asked on a stack is not on the Work line once the last thread is withdrawn and the session flagged idle" <|
             \_ ->
                 askedThenWithdrawn
-                    |> apply [ TestPage.boardChanged (boardOf 3 [ fontsRunning ] [ idle ]), Main.TabOpened "work" ]
+                    |> apply [ TestPage.boardChanged (boardOf 3 [ fontsRunning ] [ idle ]), Page.TabOpened "work" ]
                     |> viewing
                     |> Query.findAll [ dataPart "remove-question" ]
                     |> Query.count (Expect.equal 0)
@@ -193,7 +193,7 @@ questions =
         , test "asked on a stack is not on the next stack after the owner's Send took the last thread" <|
             \_ ->
                 loaded [ fontsRunning ] [ { quiet | cards = [ card Answered "c1" ] } ]
-                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
+                    |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ]
                     |> afterSend
                         (apply [ TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Sent "c1", card Open "c2" ] } ]) ]
                             >> viewing
@@ -206,7 +206,7 @@ questions =
         , test "asked on the Work line of a session without threads stays over a changes reply" <|
             \_ ->
                 loaded [ fontsRunning ] [ idle ]
-                    |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ idle ]) ]
+                    |> apply [ Page.TabOpened "work", Page.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ idle ]) ]
                     |> viewing
                     |> Query.find [ dataPart "remove-question" ]
                     |> Query.has [ Selector.exactText "Remove Fix fonts from the docket?" ]
@@ -255,7 +255,7 @@ saved =
                 Ok model ->
                     Main.init { flags | page = "page-2", report = Just "r1" }
                         |> Tuple.first
-                        |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just model }) ]
+                        |> apply [ Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just model }) ]
                         |> Expect.all
                             [ viewing >> Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
                             , viewing >> Query.find [ dataPiece "stack" ] >> Query.has [ Selector.id "card-c9" ]
@@ -347,9 +347,9 @@ boardOf seq running sessions =
 loaded : List Board.Running -> List Board.Session -> Page.Model
 loaded running sessions =
     apply
-        [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
+        [ Page.BoardReadsMsg (BoardReads.ClockRead 0)
         , TestPage.boardLoaded (boardOf 1 running sessions)
-        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
         ]
         TestPage.fresh
 
@@ -360,7 +360,7 @@ thread c1 was then withdrawn.
 askedThenWithdrawn : Page.Model
 askedThenWithdrawn =
     loaded [ fontsRunning ] [ { quiet | cards = [ card Open "c1" ] } ]
-        |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Withdrawn "c1" ] } ]) ]
+        |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Withdrawn "c1" ] } ]) ]
 
 
 {-| Checks the page once the owner pressed "Send 1 answer" on its stack and
@@ -383,7 +383,7 @@ afterSend check model =
 removedOnWork : Board.Session -> Page.Model
 removedOnWork session =
     loaded [ fontsRunning ] [ session ]
-        |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
+        |> apply [ Page.TabOpened "work", Page.RemovingMsg (Removing.RemovePressed "s1"), Page.RemovingMsg (Removing.RemoveConfirmed "s1") ]
 
 
 summaryReads : String -> Page.Model -> Expectation

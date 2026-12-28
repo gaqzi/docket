@@ -239,8 +239,8 @@ staying =
             , ( "when the session starts waiting and goes on", [ changed 2 [ waiting (prompted twoParagraphs) ], changed 3 [ prompted twoParagraphs ] ] )
             , ( "with its only thread parked", [ changed 2 [ withCards [ card Later "c1" ] (prompted twoParagraphs) ] ] )
             , ( "with its only thread answered and not sent", [ changed 2 [ withCards [ card Answered "c1" ] (prompted twoParagraphs) ] ] )
-            , ( "while the owner goes to another tab and back", [ Main.TabOpened "work", Main.TabOpened "board" ] )
-            , ( "over a board read while the owner is on another tab", [ Main.TabOpened "work", changed 2 [ prompted twoParagraphs ], Main.TabOpened "board" ] )
+            , ( "while the owner goes to another tab and back", [ Page.TabOpened "work", Page.TabOpened "board" ] )
+            , ( "over a board read while the owner is on another tab", [ Page.TabOpened "work", changed 2 [ prompted twoParagraphs ], Page.TabOpened "board" ] )
             ]
         )
 
@@ -296,7 +296,7 @@ forgotten =
                             asked =
                                 loaded [ prompted twoParagraphs ]
                                     |> press True "s1"
-                                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
+                                    |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ]
                         in
                         asked
                             |> stack "s1"
@@ -351,11 +351,11 @@ others =
                 model
                     |> Expect.all
                         [ firstPrompt "s1" >> isOpen
-                        , apply [ Main.TabOpened "work" ]
+                        , apply [ Page.TabOpened "work" ]
                             >> viewing
                             >> Query.find [ dataPart "last-prompt" ]
                             >> isClosed
-                        , apply [ Main.TabOpened "work" ]
+                        , apply [ Page.TabOpened "work" ]
                             >> viewing
                             >> Query.find [ dataPart "last-response" ]
                             >> isClosed
@@ -364,10 +364,10 @@ others =
             \_ ->
                 loaded [ idleWithMessages ]
                     |> apply
-                        [ Main.TabOpened "work"
-                        , Main.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-prompt" True)
-                        , Main.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-response" True)
-                        , Main.TabOpened "board"
+                        [ Page.TabOpened "work"
+                        , Page.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-prompt" True)
+                        , Page.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-response" True)
+                        , Page.TabOpened "board"
                         ]
                     |> press True "s1"
                     |> Expect.all
@@ -375,11 +375,11 @@ others =
                         , press False "s1"
                             >> Expect.all
                                 [ firstPrompt "s1" >> isClosed
-                                , apply [ Main.TabOpened "work" ]
+                                , apply [ Page.TabOpened "work" ]
                                     >> viewing
                                     >> Query.find [ dataPart "last-prompt" ]
                                     >> isOpen
-                                , apply [ Main.TabOpened "work" ]
+                                , apply [ Page.TabOpened "work" ]
                                     >> viewing
                                     >> Query.find [ dataPart "last-response" ]
                                     >> isOpen
@@ -527,7 +527,7 @@ boardOf seq sessions =
     { emptyBoard | seq = seq, sessions = sessions }
 
 
-changed : Int -> List Board.Session -> Main.Msg
+changed : Int -> List Board.Session -> Page.Msg
 changed seq sessions =
     TestPage.boardChanged (boardOf seq sessions)
 
@@ -539,38 +539,38 @@ changed seq sessions =
 loaded : List Board.Session -> Page.Model
 loaded sessions =
     apply
-        [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
+        [ Page.BoardReadsMsg (BoardReads.ClockRead 0)
         , TestPage.boardLoaded (boardOf 1 sessions)
-        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
         ]
         TestPage.fresh
 
 
-stack : String -> Page.Model -> Query.Single Main.Msg
+stack : String -> Page.Model -> Query.Single Page.Msg
 stack session =
     viewing >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
 {-| What s1's stack says of its start.
 -}
-startedPart : Page.Model -> Query.Single Main.Msg
+startedPart : Page.Model -> Query.Single Page.Msg
 startedPart =
     stack "s1" >> Query.find [ dataPart "started" ]
 
 
-firstPrompt : String -> Page.Model -> Query.Single Main.Msg
+firstPrompt : String -> Page.Model -> Query.Single Page.Msg
 firstPrompt session =
     stack session >> Query.find [ dataPart "first-prompt" ]
 
 
-summary : Page.Model -> Query.Single Main.Msg
+summary : Page.Model -> Query.Single Page.Msg
 summary =
     firstPrompt "s1" >> Query.find [ Selector.tag "summary" ]
 
 
 {-| What the first prompt's fold sends when it is opened or closed.
 -}
-toggle : Bool -> String -> Page.Model -> Result String Main.Msg
+toggle : Bool -> String -> Page.Model -> Result String Page.Msg
 toggle open session =
     firstPrompt session
         >> Query.find [ Selector.tag "details" ]

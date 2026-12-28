@@ -79,7 +79,7 @@ hover =
                 opened =
                     cardsPage [ card "c1" |> asks "Is dk-1 (Fix the fonts) done, and dk-1 (Fix the fonts) tested?" ]
 
-                pointed : Result String Main.Msg
+                pointed : Result String Page.Msg
                 pointed =
                     opened
                         |> question "c1"
@@ -306,7 +306,7 @@ standsAbove =
               }
             , { name = "the question counts for the body of a detail in an option's opened box"
               , cards = [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> offers [ "Do it" ] |> detailed [ optionDetail "Do it" "Cost" [ para "dk-1 (Fix the fonts) is small." ] ] ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , find = optionBox "c1" >> Query.find [ dataPart "rich-text" ]
               , want = "dk-1 is small."
               }
@@ -316,7 +316,7 @@ standsAbove =
                         |> offers [ "Do it" ]
                         |> detailed [ optionDetail "Do it" "Cost" [ para "dk-1 (Fix the fonts) is small." ], detail "dk-1 (Fix the fonts) today" [ para "x" ] ]
                     ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , find = detailTitle "c1" 1
               , want = "dk-1 (Fix the fonts) today"
               }
@@ -332,13 +332,13 @@ standsAbove =
                         |> offers [ "Do it" ]
                         |> detailed [ optionDetail "Do it" "Cost" [ para "dk-1 (Fix the fonts) is small." ], detail "dk-1 (Fix the fonts) today" [ para "x" ] ]
                     ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , find = optionBox "c1" >> Query.find [ dataPart "rich-text" ]
               , want = "dk-1 (Fix the fonts) is small."
               }
             , { name = "the question counts for the title of a detail in an option's opened box"
               , cards = [ card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> offers [ "Do it" ] |> detailed [ optionDetail "Do it" "dk-1 (Fix the fonts) cost" [ para "x" ] ] ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , find = optionBox "c1" >> Query.find [ class "detail-title" ]
               , want = "dk-1 cost"
               }
@@ -422,7 +422,7 @@ standsAbove =
               }
             , { name = "the heading of an option's opened box loses the title the option has"
               , cards = [ card "c1" |> offers [ "dk-1 (Fix the fonts)" ] ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "dk-1 (Fix the fonts)") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "dk-1 (Fix the fonts)") ]
               , find = optionBox "c1" >> Query.find [ tag "h3" ]
               , want = "dk-1"
               }
@@ -438,7 +438,7 @@ standsAbove =
                         |> offers [ "Do it" ]
                         |> detailed [ optionDetail "Do it" "Cost" [ para "dk-1 (Fix the fonts) is small." ], optionDetail "Do it" "dk-1 (Fix the fonts) risk" [ para "x" ] ]
                     ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , find = optionBox "c1" >> Query.findAll [ class "detail-title" ] >> Query.index 1
               , want = "dk-1 risk"
               }
@@ -466,8 +466,8 @@ underBriefing =
 partReads :
     { name : String
     , cards : List Board.Card
-    , open : List Main.Msg
-    , find : Page.Model -> Query.Single Main.Msg
+    , open : List Page.Msg
+    , find : Page.Model -> Query.Single Page.Msg
     , want : String
     }
     -> Test
@@ -486,7 +486,7 @@ heading =
         [ test "a title docket cannot read leaves the heading out of what stands above" <|
             \_ ->
                 builtFromDk1
-                    |> apply [ Main.BeadTitlesMsg (BeadTitles.BeadTitled "dk-1" (Err "dk-1 was not found")) ]
+                    |> apply [ Page.BeadTitlesMsg (BeadTitles.BeadTitled "dk-1" (Err "dk-1 was not found")) ]
                     |> Expect.all
                         [ sourceName >> reads "dk-1"
                         , firstLine >> reads "dk-1 (Fix the fonts) is built."
@@ -570,7 +570,7 @@ heading =
         , test "the id in the heading of an option's opened box is plain text" <|
             \_ ->
                 cardsPage [ card "c1" |> offers [ "dk-1 (Fix the fonts)" ] ]
-                    |> apply [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "dk-1 (Fix the fonts)") ]
+                    |> apply [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "dk-1 (Fix the fonts)") ]
                     |> optionBox "c1"
                     |> Query.find [ tag "h3" ]
                     |> Query.hasNot [ dataPart "bead-link" ]
@@ -843,7 +843,7 @@ sameLookingOptions =
                         |> offers [ "Do it", "Wait" ]
                         |> detailed [ optionDetail "Do it" "dk-1 (with the migration) cost" [ para "x" ], optionDetail "Wait" "dk-1 cost" [ para "x" ] ]
                     ]
-              , open = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , open = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , want =
                     [ ( optionBox "c1" >> Query.find [ class "detail-title" ], "dk-1 (with the migration) cost" )
                     ]
@@ -903,8 +903,8 @@ sameLookingOptions =
 placesRead :
     { name : String
     , cards : List Board.Card
-    , open : List Main.Msg
-    , want : List ( Page.Model -> Query.Single Main.Msg, String )
+    , open : List Page.Msg
+    , want : List ( Page.Model -> Query.Single Page.Msg, String )
     }
     -> Test
 placesRead row =
@@ -917,19 +917,19 @@ placesRead row =
 
 {-| The heading of the box with an option's details, the box opened.
 -}
-boxHeading : String -> Page.Model -> Query.Single Main.Msg
+boxHeading : String -> Page.Model -> Query.Single Page.Msg
 boxHeading optionName =
-    apply [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" optionName) ] >> optionBox "c1" >> Query.find [ tag "h3" ]
+    apply [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" optionName) ] >> optionBox "c1" >> Query.find [ tag "h3" ]
 
 
-earlierOption : Int -> Page.Model -> Query.Single Main.Msg
+earlierOption : Int -> Page.Model -> Query.Single Page.Msg
 earlierOption index =
     viewing >> Query.findAll [ dataPart "follows-option" ] >> Query.index index
 
 
 {-| The title of an opened earlier card's detail that is under no option.
 -}
-earlierDetail : Int -> Page.Model -> Query.Single Main.Msg
+earlierDetail : Int -> Page.Model -> Query.Single Page.Msg
 earlierDetail index =
     viewing >> Query.findAll [ dataPart "follows-detail" ] >> Query.index index >> Query.find [ class "detail-title" ]
 
@@ -1166,9 +1166,9 @@ sentWhole =
                                 |> offers [ "dk-1 (Fix the fonts)", "Neither" ]
                             ]
 
-                    pick : Main.Msg
+                    pick : Page.Msg
                     pick =
-                        Main.ThreadsMsg (Threads.AnswerPressed "c1" "dk-1 (Fix the fonts)")
+                        Page.ThreadsMsg (Threads.AnswerPressed "c1" "dk-1 (Fix the fonts)")
                 in
                 opening
                     |> Expect.all
@@ -1188,7 +1188,7 @@ sentWhole =
                         , viewing
                             >> Query.find [ id "detail-c1-0" ]
                             >> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
-                            >> Event.expect (Main.ThreadsMsg (Threads.DetailToggled "c1" "dk-1 (Fix the fonts) today" True))
+                            >> Event.expect (Page.ThreadsMsg (Threads.DetailToggled "c1" "dk-1 (Fix the fonts) today" True))
                         ]
         , test "the earlier card's option that was the answer is marked though it reads short" <|
             \_ ->
@@ -1207,7 +1207,7 @@ sentWhole =
                         |> offers [ "Land dk-1 (Fix the fonts)" ]
                         |> detailed [ optionDetail "Land dk-1 (Fix the fonts)" "Cost" [ para "x" ] ]
                     ]
-                    |> apply [ Main.ThreadsMsg (Threads.CardFocused "c1") ]
+                    |> apply [ Page.ThreadsMsg (Threads.CardFocused "c1") ]
                     |> option "c1" 0
                     |> reads "aS-aLand dk-1 (suggested)"
         ]
@@ -1237,17 +1237,17 @@ openingParts =
                             |> reads row.want
             )
             [ { name = "the rest of the briefing opened"
-              , steps = [ Main.ThreadsMsg (Threads.BriefingToggled "s1" "review" True) ]
+              , steps = [ Page.ThreadsMsg (Threads.BriefingToggled "s1" "review" True) ]
               , find = question "c1"
               , want = "Ship dk-1 (Fix the fonts)?"
               }
             , { name = "a detail opened"
-              , steps = [ Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) ]
+              , steps = [ Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) ]
               , find = detailTitle "c1" 2
               , want = "dk-2 (Add a key) later"
               }
             , { name = "an option's details opened"
-              , steps = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
+              , steps = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "Do it") ]
               , find = detailTitle "c1" 2
               , want = "dk-2 (Add a key) later"
               }
@@ -1341,9 +1341,9 @@ cardsPage cards =
         TestPage.fresh
 
 
-titled : String -> String -> Main.Msg
+titled : String -> String -> Page.Msg
 titled beadId title =
-    Main.BeadTitlesMsg (BeadTitles.BeadTitled beadId (Ok (bead beadId title)))
+    Page.BeadTitlesMsg (BeadTitles.BeadTitled beadId (Ok (bead beadId title)))
 
 
 bead : String -> String -> Bead
@@ -1361,9 +1361,9 @@ bead beadId title =
 
 {-| The steps that open the earlier card of c1's quote.
 -}
-earlierOpened : Board.Card -> List Main.Msg
+earlierOpened : Board.Card -> List Page.Msg
 earlierOpened shown =
-    [ Main.ThreadsMsg (Threads.EarlierPressed "c1" "c0"), Main.ThreadsMsg (Threads.EarlierLoaded "c1" (Ok shown)) ]
+    [ Page.ThreadsMsg (Threads.EarlierPressed "c1" "c0"), Page.ThreadsMsg (Threads.EarlierLoaded "c1" (Ok shown)) ]
 
 
 mouseenter : ( String, Encode.Value )
@@ -1501,47 +1501,47 @@ bullets items =
 -- Parts of the page
 
 
-partOfCard : String -> String -> Page.Model -> Query.Single Main.Msg
+partOfCard : String -> String -> Page.Model -> Query.Single Page.Msg
 partOfCard cardId name =
     viewing >> Query.find [ id ("card-" ++ cardId) ] >> Query.find [ dataPart name ]
 
 
-question : String -> Page.Model -> Query.Single Main.Msg
+question : String -> Page.Model -> Query.Single Page.Msg
 question cardId =
     partOfCard cardId "question"
 
 
-sourceName : Page.Model -> Query.Single Main.Msg
+sourceName : Page.Model -> Query.Single Page.Msg
 sourceName =
     viewing >> Query.find [ dataPart "source-name" ]
 
 
-firstLine : Page.Model -> Query.Single Main.Msg
+firstLine : Page.Model -> Query.Single Page.Msg
 firstLine =
     viewing >> Query.find [ dataPart "first-line" ]
 
 
-rest : Page.Model -> Query.Single Main.Msg
+rest : Page.Model -> Query.Single Page.Msg
 rest =
     viewing >> Query.find [ dataPart "briefing" ] >> Query.find [ dataPart "rest" ]
 
 
-option : String -> Int -> Page.Model -> Query.Single Main.Msg
+option : String -> Int -> Page.Model -> Query.Single Page.Msg
 option cardId index =
     viewing >> Query.find [ id ("option-" ++ cardId ++ "-" ++ String.fromInt index) ]
 
 
-optionBox : String -> Page.Model -> Query.Single Main.Msg
+optionBox : String -> Page.Model -> Query.Single Page.Msg
 optionBox cardId =
     viewing >> Query.find [ id ("option-details-" ++ cardId) ]
 
 
-detailTitle : String -> Int -> Page.Model -> Query.Single Main.Msg
+detailTitle : String -> Int -> Page.Model -> Query.Single Page.Msg
 detailTitle cardId index =
     viewing >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ tag "summary" ]
 
 
-detailBody : String -> Int -> Page.Model -> Query.Single Main.Msg
+detailBody : String -> Int -> Page.Model -> Query.Single Page.Msg
 detailBody cardId index =
     viewing >> Query.find [ id ("detail-" ++ cardId ++ "-" ++ String.fromInt index) ] >> Query.find [ dataPart "rich-text" ]
 

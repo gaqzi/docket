@@ -57,7 +57,7 @@ selecting =
                     |> viewing
                     |> Query.find [ id "start-selected" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.BacklogTabMsg BacklogTab.SelectionStartPressed)
+                    |> Event.expect (Page.BacklogTabMsg BacklogTab.SelectionStartPressed)
         , describe "a checkbox ticks its own bead"
             (List.map
                 (\( name, beadId ) ->
@@ -101,8 +101,8 @@ selecting =
                     test name <|
                         \_ ->
                             apply
-                                [ Main.TabOpened "backlog"
-                                , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
+                                [ Page.TabOpened "backlog"
+                                , Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
                                 ]
                                 start
                                 |> Expect.all
@@ -149,7 +149,7 @@ selecting =
                     |> Expect.all
                         [ buttonReads "Start work on selected (2)" False
                         , apply [ bothProjects ] >> box "alpha" "al-1" >> boxIs True False
-                        , apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt) ]
+                        , apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
                             >> posted "page-1" "alpha" promptWithBoth
                         ]
         ]
@@ -160,7 +160,7 @@ selectionForm =
     describe "the form opened from a selection"
         [ test "names the project with no picker, offers the modes and an empty prompt, and focuses on the mode" <|
             \_ ->
-                apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
+                apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
                     |> form
                     |> Expect.all
                         [ choices "start-project" >> Query.count (Expect.equal 0)
@@ -183,7 +183,7 @@ selectionForm =
         , test "orders the ids as drawn, epics among them: ready beads first, then each epic ahead of its beads" <|
             \_ ->
                 apply
-                    [ Main.TabOpened "backlog"
+                    [ Page.TabOpened "backlog"
                     , backlogOf
                         [ projectOf "alpha"
                             [ bead "al-9"
@@ -196,16 +196,16 @@ selectionForm =
                     , tickAlpha "al-e"
                     , tickAlpha "al-9"
                     , tickAlpha "al-3"
-                    , Main.BacklogTabMsg BacklogTab.SelectionStartPressed
-                    , Main.StartFormMsg (StartForm.StartModePicked "auto")
-                    , Main.StartFormMsg (StartForm.StartPromptTyped prompt)
+                    , Page.BacklogTabMsg BacklogTab.SelectionStartPressed
+                    , Page.StartFormMsg (StartForm.StartModePicked "auto")
+                    , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
                     ]
                     start
                     |> posted "page-1" "alpha" (prompt ++ "\n\nBeads: al-3, al-9, al-e, al-e.1")
         , test "orders the ids as the tree is drawn: a bead's children ahead of its next sibling" <|
             \_ ->
                 apply
-                    [ Main.TabOpened "backlog"
+                    [ Page.TabOpened "backlog"
                     , backlogOf
                         [ projectOf "alpha"
                             [ epicBead "al-e"
@@ -217,9 +217,9 @@ selectionForm =
                     , tickAlpha "al-e.2"
                     , tickAlpha "al-e.1.1"
                     , tickAlpha "al-e.1"
-                    , Main.BacklogTabMsg BacklogTab.SelectionStartPressed
-                    , Main.StartFormMsg (StartForm.StartModePicked "auto")
-                    , Main.StartFormMsg (StartForm.StartPromptTyped prompt)
+                    , Page.BacklogTabMsg BacklogTab.SelectionStartPressed
+                    , Page.StartFormMsg (StartForm.StartModePicked "auto")
+                    , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
                     ]
                     start
                     |> posted "page-1" "alpha" (prompt ++ "\n\nBeads: al-e.1, al-e.1.1, al-e.2")
@@ -228,11 +228,11 @@ selectionForm =
                 (\( name, typed ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.StartFormMsg (StartForm.StartPromptTyped typed) ] selected
+                            apply [ Page.StartFormMsg (StartForm.StartPromptTyped typed) ] selected
                                 |> Expect.all
-                                    [ \m -> starts m (Main.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
-                                    , writesOf (Main.StartFormMsg StartForm.StartSubmitted) >> Expect.equal []
-                                    , apply [ Main.StartFormMsg StartForm.StartSubmitted ] >> form >> Query.find [ dataPart "refused" ] >> Query.has [ exactText "a first prompt is needed" ]
+                                    [ \m -> starts m (Page.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
+                                    , writesOf (Page.StartFormMsg StartForm.StartSubmitted) >> Expect.equal []
+                                    , apply [ Page.StartFormMsg StartForm.StartSubmitted ] >> form >> Query.find [ dataPart "refused" ] >> Query.has [ exactText "a first prompt is needed" ]
                                     ]
                 )
                 [ ( "empty", "" ), ( "blank", "  " ) ]
@@ -242,13 +242,13 @@ selectionForm =
                 (\( name, msg ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.StartFormMsg (StartForm.StartPromptTyped ""), Main.StartFormMsg StartForm.StartSubmitted, msg ] selected
+                            apply [ Page.StartFormMsg (StartForm.StartPromptTyped ""), Page.StartFormMsg StartForm.StartSubmitted, msg ] selected
                                 |> form
                                 |> Query.hasNot [ dataPart "refused" ]
                 )
-                [ ( "once something is typed", Main.StartFormMsg (StartForm.StartPromptTyped "x") )
-                , ( "on Start a session", Main.StartFormMsg StartForm.StartOpened )
-                , ( "on Start work on selected", Main.BacklogTabMsg BacklogTab.SelectionStartPressed )
+                [ ( "once something is typed", Page.StartFormMsg (StartForm.StartPromptTyped "x") )
+                , ( "on Start a session", Page.StartFormMsg StartForm.StartOpened )
+                , ( "on Start work on selected", Page.BacklogTabMsg BacklogTab.SelectionStartPressed )
                 ]
             )
         , describe "follows the ticks while docket has not refused it"
@@ -267,7 +267,7 @@ selectionForm =
                 , ( "the ticks moved to another project", [ tickAlpha "al-1", tickAlpha "al-2", tick "beta" "be-1" ], ( "beta", prompt ++ "\n\nBeads: be-1" ) )
                 , ( "a bead a read no longer lists", [ backlogOf [ listedProject "alpha" [ "al-2", "al-3" ] ] ], ( "alpha", prompt ++ "\n\nBeads: al-2" ) )
                 , ( "a tick after the page's own refusal of a blank prompt"
-                  , [ Main.StartFormMsg (StartForm.StartPromptTyped ""), Main.StartFormMsg StartForm.StartSubmitted, tickAlpha "al-3", Main.StartFormMsg (StartForm.StartPromptTyped prompt) ]
+                  , [ Page.StartFormMsg (StartForm.StartPromptTyped ""), Page.StartFormMsg StartForm.StartSubmitted, tickAlpha "al-3", Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
                   , ( "alpha", prompt ++ "\n\nBeads: al-1, al-2, al-3" )
                   )
                 ]
@@ -281,7 +281,7 @@ selectionForm =
                                 |> Expect.all
                                     [ selectionHolding "alpha" prompt
                                     , form >> Query.find [ id "start-submit" ] >> Query.has [ disabled True ]
-                                    , \m -> starts m (Main.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
+                                    , \m -> starts m (Page.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
                                     ]
                 )
                 [ ( "all unticked", [ tickAlpha "al-1", tickAlpha "al-2" ] )
@@ -290,7 +290,7 @@ selectionForm =
             )
         , test "keeps the text and mode of a plain draft" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartOpened, listed, Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt), Main.StartFormMsg StartForm.StartClosed, Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
+                apply [ Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt), Page.StartFormMsg StartForm.StartClosed, Page.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
                     |> Expect.all
                         [ selectionHolding "alpha" prompt
                         , form >> Query.find [ valued "auto" ] >> Query.has [ checked True ]
@@ -300,14 +300,14 @@ selectionForm =
                 (\( name, msgs ) ->
                     test name <|
                         \_ ->
-                            apply (msgs ++ [ Main.StartFormMsg StartForm.StartOpened, listed ]) selected
+                            apply (msgs ++ [ Page.StartFormMsg StartForm.StartOpened, listed ]) selected
                                 |> Expect.all
                                     [ offersPicker prompt "auto"
-                                    , apply [ Main.StartFormMsg (StartForm.StartProjectPicked "docket") ]
+                                    , apply [ Page.StartFormMsg (StartForm.StartProjectPicked "docket") ]
                                         >> posted "page-1" "docket" prompt
                                     ]
                 )
-                [ ( "over the open form", [] ), ( "after the form was closed", [ Main.StartFormMsg StartForm.StartClosed ] ) ]
+                [ ( "over the open form", [] ), ( "after the form was closed", [ Page.StartFormMsg StartForm.StartClosed ] ) ]
             )
         ]
 
@@ -320,7 +320,7 @@ idShapes =
                 (\( name, ( msgs, ( project, beadId ) ), ( isDisabled, saysWhy ) ) ->
                     test name <|
                         \_ ->
-                            apply (Main.TabOpened "backlog" :: msgs) start
+                            apply (Page.TabOpened "backlog" :: msgs) start
                                 |> box project beadId
                                 |> Expect.all
                                     [ boxIs False isDisabled
@@ -353,16 +353,16 @@ idShapes =
                             model
                                 |> Expect.all
                                     [ buttonReads "Start work on selected (1)" False
-                                    , apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt) ]
+                                    , apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ]
                                         >> posted page "alpha" (prompt ++ "\n\nBeads: al-1")
                                     ]
                 )
                 [ ( "ticked by the message"
-                  , apply [ Main.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", brokenId ] ], tickAlpha brokenId, tickAlpha "al-1" ] start
+                  , apply [ Page.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", brokenId ] ], tickAlpha brokenId, tickAlpha "al-1" ] start
                   , "page-1"
                   )
                 , ( "ticked by the message before a read that gives the project an error"
-                  , apply [ Main.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", brokenId ] ], tickAlpha brokenId, tickAlpha "al-1", backlogOf [ failedProject "alpha" ] ] start
+                  , apply [ Page.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", brokenId ] ], tickAlpha brokenId, tickAlpha "al-1", backlogOf [ failedProject "alpha" ] ] start
                   , "page-1"
                   )
                 , ( "ticked by the message while the read gives the project an error"
@@ -390,7 +390,7 @@ idShapes =
                                 |> Expect.equal [ expected ]
                 )
                 [ ( "a waiting start sent after a reload"
-                  , ( reload "page-2" [ waitingEntry "page-1:s1" mixedIds ], Main.Started )
+                  , ( reload "page-2" [ waitingEntry "page-1:s1" mixedIds ], Page.Started )
                   , postOf "page-2" "page-1:s1" "alpha" promptWithBoth
                   )
                 , ( "a queued start sent once the one ahead of it lands"
@@ -398,23 +398,23 @@ idShapes =
                   , postOf "page-2" "page-3:s1" "alpha" promptWithBoth
                   )
                 , ( "a refused form submitted again after a reload"
-                  , ( reload "page-2" [ refusedEntry "page-1:s1" mixedIds ], Main.StartFormMsg StartForm.StartSubmitted )
+                  , ( reload "page-2" [ refusedEntry "page-1:s1" mixedIds ], Page.StartFormMsg StartForm.StartSubmitted )
                   , postOf "page-2" "page-2:s1" "alpha" promptWithBoth
                   )
                 , ( "a refused form submitted again after a second reload"
-                  , ( reload "page-3" (storageAtLoad "page-2" [ refusedEntry "page-1:s1" mixedIds ]), Main.StartFormMsg StartForm.StartSubmitted )
+                  , ( reload "page-3" (storageAtLoad "page-2" [ refusedEntry "page-1:s1" mixedIds ]), Page.StartFormMsg StartForm.StartSubmitted )
                   , postOf "page-3" "page-3:s1" "alpha" promptWithBoth
                   )
                 , ( "a held start the form takes back once the waiting one lands"
-                  , ( reload "page-2" (plainStored ++ [ refusedEntry "page-3:s1" mixedIds ]) |> apply [ landed ], Main.StartFormMsg StartForm.StartSubmitted )
+                  , ( reload "page-2" (plainStored ++ [ refusedEntry "page-3:s1" mixedIds ]) |> apply [ landed ], Page.StartFormMsg StartForm.StartSubmitted )
                   , postOf "page-2" "page-2:s1" "alpha" promptWithBoth
                   )
                 , ( "a report's refused form submitted again"
-                  , ( apply [ tickAlpha "al-3", Main.StartFormMsg StartForm.StartSubmitted, refused ] selected |> restoredWithId brokenId, Main.StartFormMsg StartForm.StartSubmitted )
+                  , ( apply [ tickAlpha "al-3", Page.StartFormMsg StartForm.StartSubmitted, refused ] selected |> restoredWithId brokenId, Page.StartFormMsg StartForm.StartSubmitted )
                   , postOf "page-2" "page-2:s1" "alpha" promptWithBoth
                   )
                 , ( "a report's form not yet submitted"
-                  , ( apply [ tickAlpha "al-3" ] selected |> restoredWithId brokenId, Main.StartFormMsg StartForm.StartSubmitted )
+                  , ( apply [ tickAlpha "al-3" ] selected |> restoredWithId brokenId, Page.StartFormMsg StartForm.StartSubmitted )
                   , postOf "page-2" "page-2:s1" "alpha" promptWithBoth
                   )
                 , ( "a report's held start the form takes back"
@@ -422,12 +422,12 @@ idShapes =
                         |> apply [ refused, listed, secondRefused ]
                         |> restoredWithId brokenId
                         |> apply movedOn
-                    , Main.StartFormMsg StartForm.StartSubmitted
+                    , Page.StartFormMsg StartForm.StartSubmitted
                     )
                   , postOf "page-2" "page-2:s1" "alpha" promptWithBoth
                   )
                 , ( "a waiting start with no plain id left is posted with the text alone"
-                  , ( reload "page-2" [ waitingEntry "page-1:s1" [ brokenId, commaId ] ], Main.Started )
+                  , ( reload "page-2" [ waitingEntry "page-1:s1" [ brokenId, commaId ] ], Page.Started )
                   , postOf "page-2" "page-1:s1" "alpha" prompt
                   )
                 , ( "a queued start with no plain id left is posted with the text alone"
@@ -445,13 +445,13 @@ idShapes =
                                 |> Expect.all
                                     [ selectionHolding "alpha" prompt
                                     , form >> Query.find [ id "start-submit" ] >> Query.has [ disabled True ]
-                                    , \m -> starts m (Main.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
-                                    , writesOf (Main.StartFormMsg StartForm.StartSubmitted) >> Expect.equal []
+                                    , \m -> starts m (Page.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
+                                    , writesOf (Page.StartFormMsg StartForm.StartSubmitted) >> Expect.equal []
                                     ]
                 )
                 [ ( "kept in storage, after a reload", reload "page-2" [ refusedEntry "page-1:s1" [ brokenId, commaId ] ] )
                 , ( "restored from a report"
-                  , apply [ tickAlpha "al-1", tickAlpha "al-2", tickAlpha "al-3", Main.StartFormMsg StartForm.StartSubmitted, refused ] selected
+                  , apply [ tickAlpha "al-1", tickAlpha "al-2", tickAlpha "al-3", Page.StartFormMsg StartForm.StartSubmitted, refused ] selected
                         |> restoredWithId brokenId
                   )
                 ]
@@ -465,14 +465,14 @@ idShapes =
 
 withEpic : Page.Model
 withEpic =
-    apply [ Main.TabOpened "backlog", backlogOf [ projectOf "alpha" [ epicBead "al-e", underEpic "al-e" "al-e.1" ] ] ] start
+    apply [ Page.TabOpened "backlog", backlogOf [ projectOf "alpha" [ epicBead "al-e", underEpic "al-e" "al-e.1" ] ] ] start
 
 
 {-| beta lists a bead under an id alpha has too.
 -}
 twinIds : Page.Model
 twinIds =
-    apply [ Main.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", "al-2" ], listedProject "beta" [ "al-1", "be-2" ] ] ] start
+    apply [ Page.TabOpened "backlog", backlogOf [ listedProject "alpha" [ "al-1", "al-2" ], listedProject "beta" [ "al-1", "be-2" ] ] ] start
 
 
 failedProject : String -> Backlog.Project
@@ -542,7 +542,7 @@ offersPicker firstPrompt mode =
 
 {-| A read of alpha listing this bead alone, and the box of its checkbox.
 -}
-listing : Backlog.Item -> ( List Main.Msg, ( String, String ) )
+listing : Backlog.Item -> ( List Page.Msg, ( String, String ) )
 listing item =
     ( [ backlogOf [ projectOf "alpha" [ item ] ] ], ( "alpha", item.id ) )
 
@@ -596,7 +596,7 @@ entryFields change ids =
 -}
 plainStored : List Encode.Value
 plainStored =
-    Main.unsentWritesFor filled (Main.StartFormMsg StartForm.StartSubmitted)
+    Main.unsentWritesFor filled (Page.StartFormMsg StartForm.StartSubmitted)
         |> List.foldl TestPage.storageWrite []
 
 
@@ -620,4 +620,4 @@ restoredWithId beadId live =
     in
     Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
-        |> apply [ Main.ReportLoaded report ]
+        |> apply [ Page.ReportLoaded report ]

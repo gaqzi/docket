@@ -31,7 +31,7 @@ suite =
                     test name <|
                         \_ ->
                             press (focusedOn focus) key
-                                |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved want)))
+                                |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved want)))
                 )
                 [ { name = "j moves to the next card, a parked one too", focus = "c1", key = "j", want = "c2" }
                 , { name = "k moves to the previous card", focus = "c2", key = "k", want = "c1" }
@@ -47,29 +47,29 @@ suite =
             [ test "j on the last card of the first source moves to the next source's card" <|
                 \_ ->
                     press (focusedIn twoSources "c2") "j"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c3")))
             , test "k on the first card of the second source moves back to the first source's card" <|
                 \_ ->
                     press (focusedIn twoSources "c3") "k"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c2")))
             ]
         , describe "with a focused card that is not shown either key gives the Start here card"
             [ test "j from a sent card" <|
                 \_ ->
                     press (focusedOn "c3") "j"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c1")))
             , test "k from a sent card" <|
                 \_ ->
                     press (focusedOn "c3") "k"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c1")))
             , test "j from a card whose session is gone" <|
                 \_ ->
                     press (focusedOn "gone") "j"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c1")))
             , test "k from a card whose session is gone" <|
                 \_ ->
                     press (focusedOn "gone") "k"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c1")))
             ]
         , describe "scrollTarget"
             [ test "an element below the viewport aligns its bottom edge" <|
@@ -105,11 +105,11 @@ suite =
             [ test "j" <|
                 \_ ->
                     press (withCards [ answered "c1", open "c2" ]) "j"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c2")))
             , test "k" <|
                 \_ ->
                     press (withCards [ answered "c1", open "c2" ]) "k"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c2")))
             ]
         , describe "the key is ignored"
             (List.map
@@ -141,7 +141,7 @@ suite =
                     test name <|
                         \_ ->
                             press (focusedIn (withCards [ withOptions nineOptions "c1" ]) "c1") key
-                                |> Expect.equal (Ok (Main.ThreadsMsg (Threads.OptionKeyed "c1" want)))
+                                |> Expect.equal (Ok (Page.ThreadsMsg (Threads.OptionKeyed "c1" want)))
                 )
                 [ { name = "a is the first option", key = "a", want = "o1" }
                 , { name = "b is the second option", key = "b", want = "o2" }
@@ -192,11 +192,11 @@ suite =
             [ test "gives ParkKeyed for the focused card" <|
                 \_ ->
                     press (focusedOn "c1") "p"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.ParkKeyed "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.ParkKeyed "c1")))
             , test "gives ParkKeyed for an answered focused card" <|
                 \_ ->
                     press (focusedOn "c4") "p"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.ParkKeyed "c4")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.ParkKeyed "c4")))
             , test "does nothing when nothing is focused" <|
                 \_ ->
                     press boarded "p"
@@ -223,32 +223,32 @@ suite =
         , describe "ParkKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.ParkKeyed "c1")) (focusedOn "c1")
+                    update (Page.ThreadsMsg (Threads.ParkKeyed "c1")) (focusedOn "c1")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
             , test "keeps focus on the stack's last card" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.ParkKeyed "c4")) (focusedOn "c4")
+                    update (Page.ThreadsMsg (Threads.ParkKeyed "c4")) (focusedOn "c4")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c4"))
             , test "makes the request for putting the card off" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.ParkKeyed "c1"))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.ParkKeyed "c1"))
                         |> Expect.equal [ Api.laterRequest (focusedOn "c1").page "page-1:1" "c1" ]
             , test "makes the request for putting an answered card off" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c4") (Main.ThreadsMsg (Threads.ParkKeyed "c4"))
+                    Main.requestsFor (focusedOn "c4") (Page.ThreadsMsg (Threads.ParkKeyed "c4"))
                         |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "page-1:1" "c4" ]
             ]
         , describe "u undoes the last change"
             [ test "gives UndoKeyed for a focused card" <|
                 \_ ->
                     press (focusedOn "c1") "u"
-                        |> Expect.equal (Ok (Main.ThreadsMsg Threads.UndoKeyed))
+                        |> Expect.equal (Ok (Page.ThreadsMsg Threads.UndoKeyed))
             , test "gives UndoKeyed when nothing is focused" <|
                 \_ ->
                     press boarded "u"
-                        |> Expect.equal (Ok (Main.ThreadsMsg Threads.UndoKeyed))
+                        |> Expect.equal (Ok (Page.ThreadsMsg Threads.UndoKeyed))
             , describe "is ignored"
                 (List.map
                     (\{ name, event } ->
@@ -270,16 +270,16 @@ suite =
         , describe "UndoKeyed"
             [ test "makes the request for undoing the board's last change" <|
                 \_ ->
-                    Main.requestsFor (undoable "c2" (focusedOn "c1")) (Main.ThreadsMsg Threads.UndoKeyed)
+                    Main.requestsFor (undoable "c2" (focusedOn "c1")) (Page.ThreadsMsg Threads.UndoKeyed)
                         |> Expect.equal [ Api.undoRequest "page-1" "page-1:1" "c2" ]
             , test "keeps the focus where it is with nothing to undo" <|
                 \_ ->
-                    update (Main.ThreadsMsg Threads.UndoKeyed) (focusedOn "c2")
+                    update (Page.ThreadsMsg Threads.UndoKeyed) (focusedOn "c2")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
             , test "focuses the card undone and ends typing" <|
                 \_ ->
-                    update (Main.ThreadsMsg Threads.UndoKeyed) (undoable "c2" (typingIn "c1"))
+                    update (Page.ThreadsMsg Threads.UndoKeyed) (undoable "c2" (typingIn "c1"))
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c2", Nothing ))
             ]
@@ -287,23 +287,23 @@ suite =
             [ test "gives SendKeyed with the session of a focused card whose stack has an answered card" <|
                 \_ ->
                     pressShifted (focusedOn "c1") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s1")))
             , test "gives SendKeyed when the focused card is itself the answered one" <|
                 \_ ->
                     pressShifted (focusedOn "c4") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s1")))
             , test "gives SendKeyed when the focused card is parked and another in its stack is answered" <|
                 \_ ->
                     pressShifted (focusedIn stacked "c5") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s3")))
             , test "gives SendKeyed for a stack of two sources" <|
                 \_ ->
                     pressShifted (focusedIn answeredTwoSources "c2") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s1")))
             , test "gives SendKeyed for the focused card's stack, not another stack's" <|
                 \_ ->
                     pressShifted (focusedIn stacked "c4") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s3")))
             , test "does nothing when the focused card's stack has nothing answered" <|
                 \_ ->
                     pressShifted (focusedOn "c5") "S"
@@ -316,21 +316,21 @@ suite =
                         |> Expect.equal Nothing
             , test "gives SendKeyed for a stack whose only answer is still queued" <|
                 \_ ->
-                    pressShifted (focusedIn (apply [ Main.ThreadsMsg (Threads.AnswerPressed "c5" "8080") ] boarded) "c5") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s2")))
+                    pressShifted (focusedIn (apply [ Page.ThreadsMsg (Threads.AnswerPressed "c5" "8080") ] boarded) "c5") "S"
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s2")))
             , test "does nothing when the stack's only answer has a queued Later" <|
                 \_ ->
-                    pressShifted (focusedIn (apply [ Main.ThreadsMsg (Threads.LaterPressed "c4") ] boarded) "c1") "S"
+                    pressShifted (focusedIn (apply [ Page.ThreadsMsg (Threads.LaterPressed "c4") ] boarded) "c1") "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing while the stack's Send is pending" <|
                 \_ ->
-                    pressShifted (apply [ Main.ThreadsMsg (Threads.SendPressed "s1") ] (focusedOn "c1")) "S"
+                    pressShifted (apply [ Page.ThreadsMsg (Threads.SendPressed "s1") ] (focusedOn "c1")) "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing once the stack's Send has landed and left nothing answered" <|
                 \_ ->
-                    pressShifted (focusedIn (apply [ Main.ThreadsMsg (Threads.SendPressed "s1"), TestPage.replyLanded "page-1:1" 2 ] boarded) "c1") "S"
+                    pressShifted (focusedIn (apply [ Page.ThreadsMsg (Threads.SendPressed "s1"), TestPage.replyLanded "page-1:1" 2 ] boarded) "c1") "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing when nothing is focused" <|
@@ -346,11 +346,11 @@ suite =
             , test "gives SendKeyed for the session of the focused card when two sessions have answered cards" <|
                 \_ ->
                     pressShifted (focusedIn answeredInTwoSessions "c3") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s2")))
             , test "gives SendKeyed for the first session when focused there with two answered" <|
                 \_ ->
                     pressShifted (focusedIn answeredInTwoSessions "c1") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s1")))
             , test "S without Shift held, as a bare s under Caps Lock, does nothing" <|
                 \_ ->
                     press (focusedOn "c1") "S"
@@ -359,7 +359,7 @@ suite =
             , test "s with Shift held, as Shift+S under Caps Lock, sends" <|
                 \_ ->
                     pressShifted (focusedOn "c1") "s"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s1")))
             , test "s without Shift does nothing" <|
                 \_ ->
                     press (focusedOn "c1") "s"
@@ -391,15 +391,15 @@ suite =
         , describe "SendKeyed"
             [ test "makes the same request as the Send button" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.SendKeyed "s1"))
-                        |> Expect.equal (Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.SendPressed "s1")))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.SendKeyed "s1"))
+                        |> Expect.equal (Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.SendPressed "s1")))
             , test "makes the request for sending the session" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.SendKeyed "s1"))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.SendKeyed "s1"))
                         |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "page-1:1" "s1" ]
             , test "ends typing in an answered card it moves on from" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.SendKeyed "s1")) (typingIn "c4")
+                    update (Page.ThreadsMsg (Threads.SendKeyed "s1")) (typingIn "c4")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Nothing ))
             ]
@@ -407,19 +407,19 @@ suite =
             [ test "gives DetailsKeyed for a focused card with details" <|
                 \_ ->
                     pressShifted (focusedIn detailed "c1") "D"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.DetailsKeyed "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.DetailsKeyed "c1")))
             , test "gives DetailsKeyed for a parked focused card with details" <|
                 \_ ->
                     pressShifted (focusedIn detailed "c2") "D"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.DetailsKeyed "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.DetailsKeyed "c2")))
             , test "gives DetailsKeyed for an answered focused card with details" <|
                 \_ ->
                     pressShifted (focusedIn detailed "c4") "D"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.DetailsKeyed "c4")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.DetailsKeyed "c4")))
             , test "gives DetailsKeyed for a focused card in a session of two sources" <|
                 \_ ->
                     pressShifted (focusedIn detailedTwoSources "c3") "D"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.DetailsKeyed "c3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.DetailsKeyed "c3")))
             , test "does nothing when nothing is focused" <|
                 \_ ->
                     pressShifted detailed "D"
@@ -438,11 +438,11 @@ suite =
             , test "gives DetailsKeyed for a lower case d with Shift held, as under Caps Lock" <|
                 \_ ->
                     pressShifted (focusedIn detailed "c1") "d"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.DetailsKeyed "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.DetailsKeyed "c1")))
             , test "plain d gives no DetailsKeyed" <|
                 \_ ->
                     press (focusedIn detailed "c1") "d"
-                        |> Expect.notEqual (Ok (Main.ThreadsMsg (Threads.DetailsKeyed "c1")))
+                        |> Expect.notEqual (Ok (Page.ThreadsMsg (Threads.DetailsKeyed "c1")))
             , describe "is ignored"
                 (List.map
                     (\{ name, event } ->
@@ -475,42 +475,42 @@ suite =
                   , focus = "c1"
                   , key = "C"
                   , mods = shifted
-                  , want = Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3"))
+                  , want = Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3"))
                   }
                 , { name = "Shift+A gives it for the first option"
                   , model = optionDetailed
                   , focus = "c1"
                   , key = "A"
                   , mods = shifted
-                  , want = Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o1"))
+                  , want = Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o1"))
                   }
                 , { name = "a lower case c with Shift held, as under Caps Lock, gives it"
                   , model = optionDetailed
                   , focus = "c1"
                   , key = "c"
                   , mods = shifted
-                  , want = Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3"))
+                  , want = Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3"))
                   }
                 , { name = "an answered focused card gives it"
                   , model = optionDetailed
                   , focus = "c4"
                   , key = "C"
                   , mods = shifted
-                  , want = Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c4" "o3"))
+                  , want = Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c4" "o3"))
                   }
                 , { name = "a parked focused card gives it"
                   , model = optionDetailed
                   , focus = "c2"
                   , key = "C"
                   , mods = shifted
-                  , want = Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c2" "o3"))
+                  , want = Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c2" "o3"))
                   }
                 , { name = "a focused card in a session of two sources gives it"
                   , model = optionDetailedTwoSources
                   , focus = "c3"
                   , key = "C"
                   , mods = shifted
-                  , want = Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c3" "o3"))
+                  , want = Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c3" "o3"))
                   }
                 ]
             )
@@ -539,7 +539,7 @@ suite =
             [ test "Shift+C is no OptionKeyed" <|
                 \_ ->
                     pressShifted (focusedIn optionDetailed "c1") "C"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")))
             , test "Shift+B on an option without details picks nothing either" <|
                 \_ ->
                     pressShifted (focusedIn optionDetailed "c1") "B"
@@ -548,11 +548,11 @@ suite =
             , test "c alone still picks" <|
                 \_ ->
                     press (focusedIn optionDetailed "c1") "c"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.OptionKeyed "c1" "o3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.OptionKeyed "c1" "o3")))
             , test "Shift+S still sends, though a card option's detail exists" <|
                 \_ ->
                     pressShifted (focusedIn optionDetailed "c1") "S"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.SendKeyed "s1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.SendKeyed "s1")))
             , test "does nothing when nothing is focused" <|
                 \_ ->
                     pressShifted optionDetailed "C"
@@ -587,31 +587,31 @@ suite =
                                 |> Expect.equal ( c.optionDetails, c.scrolls )
                 )
                 [ { name = "shows the option's details on the card and scrolls to it"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
                   , model = focusedIn optionDetailed "c1"
                   , optionDetails = Dict.fromList [ ( "c1", "o3" ) ]
                   , scrolls = True
                   }
                 , { name = "the same option again closes the box and does not scroll"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
                   , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
                   , optionDetails = Dict.empty
                   , scrolls = False
                   }
                 , { name = "another option switches the box to it and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o1")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o1")
                   , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
                   , optionDetails = Dict.fromList [ ( "c1", "o1" ) ]
                   , scrolls = True
                   }
                 , { name = "opening leaves another card's box alone"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c2" "o3")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c2" "o3")
                   , model = optionShown "c1" "o3" (focusedIn optionDetailed "c2")
                   , optionDetails = Dict.fromList [ ( "c1", "o3" ), ( "c2", "o3" ) ]
                   , scrolls = True
                   }
                 , { name = "closing leaves another card's box alone"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
                   , model = optionShown "c2" "o1" (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
                   , optionDetails = Dict.fromList [ ( "c2", "o1" ) ]
                   , scrolls = False
@@ -621,15 +621,15 @@ suite =
         , describe "OptionDetailsKeyed leaves the rest alone"
             [ test "keeps the focus where it was and picks nothing" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")) (focusedIn optionDetailed "c1")
+                    update (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")) (focusedIn optionDetailed "c1")
                         |> Expect.all
                             [ focusedCard >> Expect.equal (Ok (Just "c1"))
-                            , \m -> Main.requestsFor m (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")) |> Expect.equal []
+                            , \m -> Main.requestsFor m (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")) |> Expect.equal []
                             , .board >> Expect.equal (focusedIn optionDetailed "c1").board
                             ]
             , test "leaves the card's details open state alone" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")) (opened [ ( "c1", "Plain" ) ] (focusedIn optionDetailed "c1"))
+                    update (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")) (opened [ ( "c1", "Plain" ) ] (focusedIn optionDetailed "c1"))
                         |> .threads
                         |> .open
                         |> Expect.equal (Set.singleton ( "c1", "Plain" ))
@@ -644,25 +644,25 @@ suite =
                                 |> Expect.equal ( c.open, c.scrolls )
                 )
                 [ { name = "a section the model did not hold open is held open and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = focusedIn detailed "c1"
                   , open = Set.singleton ( "c1", "Today" )
                   , scrolls = True
                   }
                 , { name = "a second section of the card is held open too and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = opened [ ( "c1", "Later" ) ] (focusedIn detailed "c1")
                   , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
                   , scrolls = True
                   }
                 , { name = "a section the model already held open, as drawn after S-d, a redraw or a restored report, does not scroll"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.singleton ( "c1", "Today" )
                   , scrolls = False
                   }
                 , { name = "a closed section is no longer held open and does not scroll"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" False)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" False)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.empty
                   , scrolls = False
@@ -679,55 +679,55 @@ suite =
                                 |> Expect.equal ( c.open, c.scrolls )
                 )
                 [ { name = "opens all of the card's details when none is open, and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = focusedIn detailed "c1"
                   , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
                   , scrolls = True
                   }
                 , { name = "opens the details of every option and the plain ones, and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = focusedIn optionDetailed "c1"
                   , open = Set.fromList [ ( "c1", "Why o3" ), ( "c1", "Why o1" ), ( "c1", "Plain" ) ]
                   , scrolls = True
                   }
                 , { name = "opens the rest when some are open, and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
                   , scrolls = True
                   }
                 , { name = "closes all of the card's details when all are open, and does not scroll"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = opened [ ( "c1", "Today" ), ( "c1", "Later" ) ] (focusedIn detailed "c1")
                   , open = Set.empty
                   , scrolls = False
                   }
                 , { name = "leaves another card's open details alone when opening"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = opened [ ( "c2", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ]
                   , scrolls = True
                   }
                 , { name = "leaves another card's open details alone when closing"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = opened [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ] (focusedIn detailed "c1")
                   , open = Set.singleton ( "c2", "Today" )
                   , scrolls = False
                   }
                 , { name = "opens the details of a parked card, and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c2")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c2")
                   , model = focusedIn detailed "c2"
                   , open = Set.singleton ( "c2", "Today" )
                   , scrolls = True
                   }
                 , { name = "opens the details of an answered card, and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c4")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c4")
                   , model = focusedIn detailed "c4"
                   , open = Set.singleton ( "c4", "Today" )
                   , scrolls = True
                   }
                 , { name = "opens the details of a card in a session of two sources, and scrolls"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c3")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c3")
                   , model = focusedIn detailedTwoSources "c3"
                   , open = Set.singleton ( "c3", "Today" )
                   , scrolls = True
@@ -737,12 +737,12 @@ suite =
         , describe "DetailsKeyed"
             [ test "keeps the focus where it was" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.DetailsKeyed "c1")) (focusedIn detailed "c1")
+                    update (Page.ThreadsMsg (Threads.DetailsKeyed "c1")) (focusedIn detailed "c1")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c1"))
             , test "makes no request" <|
                 \_ ->
-                    Main.requestsFor (focusedIn detailed "c1") (Main.ThreadsMsg (Threads.DetailsKeyed "c1"))
+                    Main.requestsFor (focusedIn detailed "c1") (Page.ThreadsMsg (Threads.DetailsKeyed "c1"))
                         |> Expect.equal []
             ]
         , describe "openedSections gives the element ids of the sections a message opened"
@@ -754,52 +754,52 @@ suite =
                                 |> Expect.equal c.want
                 )
                 [ { name = "a click on a summary opens that detail"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Later" True)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Later" True)
                   , model = focusedIn detailed "c1"
                   , want = [ "detail-c1-1" ]
                   }
                 , { name = "a section drawn open, which the model already held open, opens none"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , want = []
                   }
                 , { name = "a click that closes a detail opens none"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" False)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" False)
                   , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
                   , want = []
                   }
                 , { name = "details opened by key are all given, in the page's order"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = focusedIn optionDetailed "c1"
                   , want = [ "detail-c1-0", "detail-c1-1", "detail-c1-2" ]
                   }
                 , { name = "details opened by key leave out the one already open"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = opened [ ( "c1", "Why o3" ) ] (focusedIn optionDetailed "c1")
                   , want = [ "detail-c1-1", "detail-c1-2" ]
                   }
                 , { name = "details closed by key open none"
-                  , msg = Main.ThreadsMsg (Threads.DetailsKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.DetailsKeyed "c1")
                   , model = opened [ ( "c1", "Today" ), ( "c1", "Later" ) ] (focusedIn detailed "c1")
                   , want = []
                   }
                 , { name = "two details with the same title open together"
-                  , msg = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+                  , msg = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
                   , model = focusedIn sameTitled "c1"
                   , want = [ "detail-c1-0", "detail-c1-1" ]
                   }
                 , { name = "an option's details opened by key are its box"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
                   , model = focusedIn optionDetailed "c1"
                   , want = [ "option-details-c1" ]
                   }
                 , { name = "another option's key, while a box is open, opens that option's box"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o1")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o1")
                   , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
                   , want = [ "option-details-c1" ]
                   }
                 , { name = "an option's details closed by key open none"
-                  , msg = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
+                  , msg = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3")
                   , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
                   , want = []
                   }
@@ -878,26 +878,26 @@ suite =
         , describe "OptionKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080")) (focusedOn "c1")
+                    update (Page.ThreadsMsg (Threads.OptionKeyed "c1" "8080")) (focusedOn "c1")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
             , test "keeps focus on the stack's last card" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.OptionKeyed "c4" "8080")) (focusedOn "c4")
+                    update (Page.ThreadsMsg (Threads.OptionKeyed "c4" "8080")) (focusedOn "c4")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c4"))
             , test "moves focus past a card that is not shown" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.OptionKeyed "c2" "8080")) (focusedOn "c2")
+                    update (Page.ThreadsMsg (Threads.OptionKeyed "c2" "8080")) (focusedOn "c2")
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c4"))
             , test "makes the request AnswerPressed makes" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090"))
-                        |> Expect.equal (Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090")))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090"))
+                        |> Expect.equal (Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090")))
             , test "makes a request" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090"))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090"))
                         |> List.length
                         |> Expect.equal 1
             ]
@@ -911,37 +911,37 @@ suite =
                 )
                 [ { name = "an option on the focused card moves focus to the next card"
                   , before = focusedIn threeOpen "c1"
-                  , msg = Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round each line")
+                  , msg = Page.ThreadsMsg (Threads.AnswerPressed "c1" "Round each line")
                   , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" "Round each line" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "park on the focused card moves focus to the next card"
                   , before = focusedIn threeOpen "c1"
-                  , msg = Main.ThreadsMsg (Threads.LaterPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.LaterPressed "c1")
                   , want = { sent = [ Api.laterRequest "page-1" "page-1:1" "c1" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "Use with typed text moves focus to the next card and empties the field"
                   , before = typedOnThreeOpen "c1" "Five years of hand-written SQL"
-                  , msg = Main.ThreadsMsg (Threads.TypedUsed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
                   , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "Use with an empty field leaves focus where it is"
                   , before = typedOnThreeOpen "c1" ""
-                  , msg = Main.ThreadsMsg (Threads.TypedUsed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
                   , want = { sent = [], focused = Just "c1", typing = Just "c1", typed = "" }
                   }
                 , { name = "Use with a field of spaces leaves focus where it is"
                   , before = typedOnThreeOpen "c1" "   "
-                  , msg = Main.ThreadsMsg (Threads.TypedUsed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
                   , want = { sent = [], focused = Just "c1", typing = Just "c1", typed = "" }
                   }
                 , { name = "an option on the stack's last card keeps focus there"
                   , before = focusedIn threeOpen "c3"
-                  , msg = Main.ThreadsMsg (Threads.AnswerPressed "c3" "Retry 3 times, then flag")
+                  , msg = Page.ThreadsMsg (Threads.AnswerPressed "c3" "Retry 3 times, then flag")
                   , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c3" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
                   }
                 , { name = "an option on a card that is not focused moves on from the card clicked"
                   , before = focusedIn threeOpen "c1"
-                  , msg = Main.ThreadsMsg (Threads.AnswerPressed "c2" "Retry 3 times, then flag")
+                  , msg = Page.ThreadsMsg (Threads.AnswerPressed "c2" "Retry 3 times, then flag")
                   , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
                   }
                 ]
@@ -956,23 +956,23 @@ suite =
                 )
                 [ { name = "an option, as its number key"
                   , before = focusedIn threeOpen "c1"
-                  , click = Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
-                  , key = Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080")
+                  , click = Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
+                  , key = Page.ThreadsMsg (Threads.OptionKeyed "c1" "8080")
                   }
                 , { name = "park, as its key"
                   , before = focusedIn threeOpen "c1"
-                  , click = Main.ThreadsMsg (Threads.LaterPressed "c1")
-                  , key = Main.ThreadsMsg (Threads.ParkKeyed "c1")
+                  , click = Page.ThreadsMsg (Threads.LaterPressed "c1")
+                  , key = Page.ThreadsMsg (Threads.ParkKeyed "c1")
                   }
                 , { name = "Use, as Enter in the field"
                   , before = typedOnThreeOpen "c1" "Ledger"
-                  , click = Main.ThreadsMsg (Threads.TypedUsed "c1")
-                  , key = Main.ThreadsMsg (Threads.TypedKeyed "c1")
+                  , click = Page.ThreadsMsg (Threads.TypedUsed "c1")
+                  , key = Page.ThreadsMsg (Threads.TypedKeyed "c1")
                   }
                 , { name = "Use on the stack's last card, as Enter in the field"
                   , before = typedOnThreeOpen "c3" "Ledger"
-                  , click = Main.ThreadsMsg (Threads.TypedUsed "c3")
-                  , key = Main.ThreadsMsg (Threads.TypedKeyed "c3")
+                  , click = Page.ThreadsMsg (Threads.TypedUsed "c3")
+                  , key = Page.ThreadsMsg (Threads.TypedKeyed "c3")
                   }
                 ]
             )
@@ -980,19 +980,19 @@ suite =
             [ test "gives TypeKeyed for the focused card" <|
                 \_ ->
                     press (focusedOn "c1") "t"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.TypeKeyed "c1")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.TypeKeyed "c1")))
             , test "gives TypeKeyed for an answered focused card" <|
                 \_ ->
                     press (focusedOn "c4") "t"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.TypeKeyed "c4")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.TypeKeyed "c4")))
             , test "gives TypeKeyed for a parked focused card" <|
                 \_ ->
                     press (focusedOn "c2") "t"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.TypeKeyed "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.TypeKeyed "c2")))
             , test "gives TypeKeyed for a card in a session's second source" <|
                 \_ ->
                     press (focusedIn twoSources "c3") "t"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.TypeKeyed "c3")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.TypeKeyed "c3")))
             , test "does nothing when nothing is focused" <|
                 \_ ->
                     press boarded "t"
@@ -1026,10 +1026,10 @@ suite =
                                 |> Result.toMaybe
                                 |> Expect.equal expected
                 )
-                [ { name = "gives TypingLeft for the card being typed in", model = typingIn "c1", tagName = "BODY", mods = noMods, expected = Just (Main.ThreadsMsg (Threads.TypingLeft "c1")) }
+                [ { name = "gives TypingLeft for the card being typed in", model = typingIn "c1", tagName = "BODY", mods = noMods, expected = Just (Page.ThreadsMsg (Threads.TypingLeft "c1")) }
                 , { name = "gives nothing when no field is being typed in", model = focusedOn "c1", tagName = "BODY", mods = noMods, expected = Nothing }
-                , { name = "gives TypingLeft although the event comes from the field", model = typingIn "c1", tagName = "INPUT", mods = noMods, expected = Just (Main.ThreadsMsg (Threads.TypingLeft "c1")) }
-                , { name = "gives TypingLeft with a bead and the Report window open", model = typingWithBeadAndReport "c1", tagName = "TEXTAREA", mods = noMods, expected = Just (Main.ThreadsMsg (Threads.TypingLeft "c1")) }
+                , { name = "gives TypingLeft although the event comes from the field", model = typingIn "c1", tagName = "INPUT", mods = noMods, expected = Just (Page.ThreadsMsg (Threads.TypingLeft "c1")) }
+                , { name = "gives TypingLeft with a bead and the Report window open", model = typingWithBeadAndReport "c1", tagName = "TEXTAREA", mods = noMods, expected = Just (Page.ThreadsMsg (Threads.TypingLeft "c1")) }
                 , { name = "gives nothing with Ctrl held", model = typingIn "c1", tagName = "INPUT", mods = { noMods | ctrl = True }, expected = Nothing }
                 , { name = "gives nothing with Alt held", model = typingIn "c1", tagName = "INPUT", mods = { noMods | alt = True }, expected = Nothing }
                 , { name = "gives nothing with Meta held", model = typingIn "c1", tagName = "INPUT", mods = { noMods | meta = True }, expected = Nothing }
@@ -1038,22 +1038,22 @@ suite =
         , describe "TypeKeyed"
             [ test "focuses the card and starts typing in it" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypeKeyed "c1")) (focusedOn "c1")
+                    update (Page.ThreadsMsg (Threads.TypeKeyed "c1")) (focusedOn "c1")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Just "c1" ))
             , test "starts typing in an answered card" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypeKeyed "c4")) (focusedOn "c4")
+                    update (Page.ThreadsMsg (Threads.TypeKeyed "c4")) (focusedOn "c4")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c4", Just "c4" ))
             , test "starts typing in a card of a second source" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypeKeyed "c3")) (focusedIn twoSources "c3")
+                    update (Page.ThreadsMsg (Threads.TypeKeyed "c3")) (focusedIn twoSources "c3")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c3", Just "c3" ))
             , test "makes no request" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.TypeKeyed "c1"))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.TypeKeyed "c1"))
                         |> Expect.equal []
             ]
         , describe "what t, the chip and the box taking the cursor put in the box, and where the cursor is"
@@ -1071,97 +1071,97 @@ suite =
                 )
                 [ { name = "t puts the typed answer in a box with nothing typed"
                   , before = ledgerAnswered
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
                 , { name = "the box taking the cursor puts the typed answer in it"
                   , before = ledgerAnswered
-                  , msg = Main.ThreadsMsg (Threads.FieldFocused "c1")
+                  , msg = Page.ThreadsMsg (Threads.FieldFocused "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
                 , { name = "a tap on the chip puts the typed answer in the box"
                   , before = ledgerAnswered
-                  , msg = Main.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
                 , { name = "t puts in an answer still waiting to be sent, over the board's"
-                  , before = apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "Port 8080"), Main.ThreadsMsg (Threads.TypedKeyed "c1") ] ledgerAnswered
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , before = apply [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" "Port 8080"), Page.ThreadsMsg (Threads.TypedKeyed "c1") ] ledgerAnswered
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = [ ( "c1", "Port 8080" ) ]
                   , typing = Just "c1"
                   }
                 , { name = "t keeps the text the box holds"
                   , before = neitherInBox
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = [ ( "c1", "Neither" ) ]
                   , typing = Just "c1"
                   }
                 , { name = "the box taking the cursor keeps the text it holds"
                   , before = neitherInBox
-                  , msg = Main.ThreadsMsg (Threads.FieldFocused "c1")
+                  , msg = Page.ThreadsMsg (Threads.FieldFocused "c1")
                   , want = [ ( "c1", "Neither" ) ]
                   , typing = Just "c1"
                   }
                 , { name = "a tap on the chip keeps the text the box holds"
                   , before = neitherInBox
-                  , msg = Main.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
                   , want = [ ( "c1", "Neither" ) ]
                   , typing = Just "c1"
                   }
                 , { name = "the box taking the cursor leaves an emptied box empty"
                   , before = emptiedBox
-                  , msg = Main.ThreadsMsg (Threads.FieldFocused "c1")
+                  , msg = Page.ThreadsMsg (Threads.FieldFocused "c1")
                   , want = [ ( "c1", "" ) ]
                   , typing = Just "c1"
                   }
                 , { name = "t fills an emptied box again"
                   , before = emptiedBox
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
                 , { name = "a tap on the chip fills an emptied box again"
                   , before = emptiedBox
-                  , msg = Main.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
                 , { name = "after Enter on an emptied box, the box taking the cursor fills it again"
-                  , before = apply [ Main.ThreadsMsg (Threads.TypedKeyed "c1"), Main.ThreadsMsg (Threads.TypingLeft "c1") ] emptiedBox
-                  , msg = Main.ThreadsMsg (Threads.FieldFocused "c1")
+                  , before = apply [ Page.ThreadsMsg (Threads.TypedKeyed "c1"), Page.ThreadsMsg (Threads.TypingLeft "c1") ] emptiedBox
+                  , msg = Page.ThreadsMsg (Threads.FieldFocused "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
                 , { name = "t leaves a locked card's box empty, with the cursor not in it"
                   , before = ledgerLocked
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = []
                   , typing = Nothing
                   }
                 , { name = "a tap on the chip leaves a locked card's box empty, with the cursor not in it"
                   , before = ledgerLocked
-                  , msg = Main.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
                   , want = []
                   , typing = Nothing
                   }
                 , { name = "t puts nothing in an open card's box"
                   , before = threeOpen
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = []
                   , typing = Just "c1"
                   }
                 , { name = "t puts nothing in the box of a card answered with an option"
                   , before = withCards [ answered "c1" ]
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = []
                   , typing = Just "c1"
                   }
                 , { name = "t puts nothing in a parked card's box"
                   , before = withCards [ later "c1" ]
-                  , msg = Main.ThreadsMsg (Threads.TypeKeyed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypeKeyed "c1")
                   , want = []
                   , typing = Just "c1"
                   }
@@ -1169,16 +1169,16 @@ suite =
             )
         , test "a tap on the chip of another card focuses it and takes the cursor" <|
             \_ ->
-                apply [ Main.ThreadsMsg (Threads.CardFocused "c2"), Main.ThreadsMsg (Threads.ChipPressed "c1"), Main.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
+                apply [ Page.ThreadsMsg (Threads.CardFocused "c2"), Page.ThreadsMsg (Threads.ChipPressed "c1"), Page.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
                     |> focusAndTyping
                     |> Expect.equal (Ok ( Just "c1", Just "c1" ))
         , test "Enter on the text t put back answers with it again and moves on" <|
             \_ ->
-                clicked (apply [ Main.ThreadsMsg (Threads.TypeKeyed "c1") ] ledgerAnswered) (Main.ThreadsMsg (Threads.TypedKeyed "c1"))
+                clicked (apply [ Page.ThreadsMsg (Threads.TypeKeyed "c1") ] ledgerAnswered) (Page.ThreadsMsg (Threads.TypedKeyed "c1"))
                     |> Expect.equal { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" ledger ], focused = Just "c2", typing = Nothing, typed = "" }
         , test "leaving the box after an edit keeps the answer as it was, and the edited text in the box" <|
             \_ ->
-                apply [ Main.ThreadsMsg (Threads.TypeKeyed "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" (ledger ++ " (or both)")), Main.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
+                apply [ Page.ThreadsMsg (Threads.TypeKeyed "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" (ledger ++ " (or both)")), Page.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
                     |> Expect.all
                         [ viewing
                             >> Query.find [ id "card-c1" ]
@@ -1189,69 +1189,69 @@ suite =
         , describe "TypingLeft"
             [ test "ends typing and keeps focus" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypingLeft "c1")) (typingIn "c1")
+                    update (Page.ThreadsMsg (Threads.TypingLeft "c1")) (typingIn "c1")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Nothing ))
             , test "keeps the typed text" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypingLeft "c1")) (typedIn "c1" "Ledg")
+                    update (Page.ThreadsMsg (Threads.TypingLeft "c1")) (typedIn "c1" "Ledg")
                         |> typedOf "c1"
                         |> Expect.equal "Ledg"
             , test "makes no request" <|
                 \_ ->
-                    Main.requestsFor (typedIn "c1" "Ledg") (Main.ThreadsMsg (Threads.TypingLeft "c1"))
+                    Main.requestsFor (typedIn "c1" "Ledg") (Page.ThreadsMsg (Threads.TypingLeft "c1"))
                         |> Expect.equal []
             ]
         , describe "TypedKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c1")) (typedIn "c1" "Ledger")
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c1")) (typedIn "c1" "Ledger")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c2", Nothing ))
             , test "keeps focus on the stack's last card" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c4")) (typedIn "c4" "Ledger")
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c4")) (typedIn "c4" "Ledger")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c4", Nothing ))
             , test "moves focus past a card that is not shown" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c2")) (typedIn "c2" "Ledger")
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c2")) (typedIn "c2" "Ledger")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c4", Nothing ))
             , test "moves focus to the next source's card" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c2")) (typedIn "c2" "Ledger" |> withBoardOf twoSources)
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c2")) (typedIn "c2" "Ledger" |> withBoardOf twoSources)
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c3", Nothing ))
             , test "moves nothing when the text is blank" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c1")) (typedIn "c1" "   ")
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c1")) (typedIn "c1" "   ")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Just "c1" ))
             , test "moves nothing when nothing was typed" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c1")) (typingIn "c1")
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c1")) (typingIn "c1")
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c1", Just "c1" ))
             , test "clears the typed text" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedKeyed "c1")) (typedIn "c1" "Ledger")
+                    update (Page.ThreadsMsg (Threads.TypedKeyed "c1")) (typedIn "c1" "Ledger")
                         |> typedOf "c1"
                         |> Expect.equal ""
             , test "makes the answer request for the typed text" <|
                 \_ ->
-                    Main.requestsFor (typedIn "c1" "Ledger") (Main.ThreadsMsg (Threads.TypedKeyed "c1"))
+                    Main.requestsFor (typedIn "c1" "Ledger") (Page.ThreadsMsg (Threads.TypedKeyed "c1"))
                         |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
             ]
         , describe "TypedUsed"
             [ test "clears the typed text" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.TypedUsed "c1")) (typedIn "c1" "Ledger")
+                    update (Page.ThreadsMsg (Threads.TypedUsed "c1")) (typedIn "c1" "Ledger")
                         |> typedOf "c1"
                         |> Expect.equal ""
             , test "makes the answer request for the typed text" <|
                 \_ ->
-                    Main.requestsFor (typedIn "c1" "Ledger") (Main.ThreadsMsg (Threads.TypedUsed "c1"))
+                    Main.requestsFor (typedIn "c1" "Ledger") (Page.ThreadsMsg (Threads.TypedUsed "c1"))
                         |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
             ]
         , describe "l and h land on the first shown card of the next or previous stack"
@@ -1260,7 +1260,7 @@ suite =
                     test name <|
                         \_ ->
                             press (focusedIn stacked focus) key
-                                |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved want)))
+                                |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved want)))
                 )
                 [ { name = "l from the first card skips a sent card to the next stack's first shown card", focus = "c2", key = "l", want = "c4" }
                 , { name = "l from a later card of a stack still lands on the next stack's first card", focus = "c5", key = "l", want = "c6" }
@@ -1280,7 +1280,7 @@ suite =
                     test name <|
                         \_ ->
                             press model key
-                                |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c1")))
+                                |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c1")))
                 )
                 [ { name = "l from a sent card", model = focusedOn "c3", key = "l" }
                 , { name = "h from a sent card", model = focusedOn "c3", key = "h" }
@@ -1292,11 +1292,11 @@ suite =
             [ test "l" <|
                 \_ ->
                     press (withCards [ answered "c1", open "c2" ]) "l"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c2")))
             , test "h" <|
                 \_ ->
                     press (withCards [ answered "c1", open "c2" ]) "h"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c2")))
             ]
         , describe "l and h are ignored"
             (List.map
@@ -1330,12 +1330,12 @@ suite =
                                 |> Expect.equal Nothing
                     ]
                 )
-                [ { name = "an option letter", model = focusedIn optionDetailed "c1", key = "a", mods = noMods, want = Main.ThreadsMsg (Threads.OptionKeyed "c1" "o1") }
-                , { name = "Shift and an option letter", model = focusedIn optionDetailed "c1", key = "C", mods = shifted, want = Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3") }
-                , { name = "p", model = focusedOn "c1", key = "p", mods = noMods, want = Main.ThreadsMsg (Threads.ParkKeyed "c1") }
-                , { name = "Shift+D", model = focusedIn detailed "c1", key = "D", mods = shifted, want = Main.ThreadsMsg (Threads.DetailsKeyed "c1") }
-                , { name = "u", model = focusedOn "c1", key = "u", mods = noMods, want = Main.ThreadsMsg Threads.UndoKeyed }
-                , { name = "Shift+S", model = focusedOn "c1", key = "S", mods = shifted, want = Main.ThreadsMsg (Threads.SendKeyed "s1") }
+                [ { name = "an option letter", model = focusedIn optionDetailed "c1", key = "a", mods = noMods, want = Page.ThreadsMsg (Threads.OptionKeyed "c1" "o1") }
+                , { name = "Shift and an option letter", model = focusedIn optionDetailed "c1", key = "C", mods = shifted, want = Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "o3") }
+                , { name = "p", model = focusedOn "c1", key = "p", mods = noMods, want = Page.ThreadsMsg (Threads.ParkKeyed "c1") }
+                , { name = "Shift+D", model = focusedIn detailed "c1", key = "D", mods = shifted, want = Page.ThreadsMsg (Threads.DetailsKeyed "c1") }
+                , { name = "u", model = focusedOn "c1", key = "u", mods = noMods, want = Page.ThreadsMsg Threads.UndoKeyed }
+                , { name = "Shift+S", model = focusedOn "c1", key = "S", mods = shifted, want = Page.ThreadsMsg (Threads.SendKeyed "s1") }
                 ]
             )
         , describe "a held move key keeps moving"
@@ -1344,7 +1344,7 @@ suite =
                     test name <|
                         \_ ->
                             decode (focusedIn stacked focus) (repeatEvent key noMods True)
-                                |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved want)))
+                                |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved want)))
                 )
                 [ { name = "j on a repeat moves to the next card", focus = "c4", key = "j", want = "c5" }
                 , { name = "k on a repeat moves to the previous card", focus = "c5", key = "k", want = "c4" }
@@ -1355,7 +1355,7 @@ suite =
         , describe "CardMoved"
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.CardMoved "c2")) (typingIn "c1")
+                    update (Page.ThreadsMsg (Threads.CardMoved "c2")) (typingIn "c1")
                         |> Page.encodeModel
                         |> Decode.decodeValue
                             (Decode.map2 Tuple.pair
@@ -1365,35 +1365,35 @@ suite =
                         |> Expect.equal (Ok ( Just "c2", Nothing ))
             , test "makes no request" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.ThreadsMsg (Threads.CardMoved "c2"))
+                    Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.CardMoved "c2"))
                         |> Expect.equal []
             ]
         , describe "key rules no browser test runs"
             [ test "b on a focused answered card picks its second option again" <|
                 \_ ->
                     press answeredWithNine "b"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.OptionKeyed "c1" "o2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.OptionKeyed "c1" "o2")))
             , test "a re-pick by letter makes the answer request" <|
                 \_ ->
-                    Main.requestsFor answeredWithNine (Main.ThreadsMsg (Threads.OptionKeyed "c1" "o2"))
+                    Main.requestsFor answeredWithNine (Page.ThreadsMsg (Threads.OptionKeyed "c1" "o2"))
                         |> Expect.equal [ Api.answerRequest answeredWithNine.page "page-1:1" "c1" "o2" ]
             , test "CardMoved leaves an open option details box on the card focus left" <|
                 \_ ->
-                    update (Main.ThreadsMsg (Threads.CardMoved "c2")) (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
+                    update (Page.ThreadsMsg (Threads.CardMoved "c2")) (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
                         |> .threads
                         |> .optionDetails
                         |> Expect.equal (Dict.fromList [ ( "c1", "o3" ) ])
             , test "with the key list open, j still moves to the next card" <|
                 \_ ->
                     press (keyListOpen (focusedOn "c1")) "j"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c2")))
             , test "with the key list open, b still picks the second option" <|
                 \_ ->
                     press (keyListOpen (focusedOn "c1")) "b"
-                        |> Expect.equal (Ok (Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090")))
+                        |> Expect.equal (Ok (Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090")))
             , test "Enter on a blank typed answer makes no request" <|
                 \_ ->
-                    Main.requestsFor (typedIn "c1" "   ") (Main.ThreadsMsg (Threads.TypedKeyed "c1"))
+                    Main.requestsFor (typedIn "c1" "   ") (Page.ThreadsMsg (Threads.TypedKeyed "c1"))
                         |> Expect.equal []
             , describe "l walks a project's stacks before the next project's"
                 (List.map
@@ -1401,7 +1401,7 @@ suite =
                         test name <|
                             \_ ->
                                 press (focusedIn sharedProject focus) "l"
-                                    |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved want)))
+                                    |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved want)))
                     )
                     [ { name = "l goes to the same project's next stack, past a session posted in between", focus = "c1", want = "c3" }
                     , { name = "l from a project's last stack goes to the next project", focus = "c3", want = "c2" }
@@ -1424,7 +1424,7 @@ suite =
                                 arrivedAfter [ shop ] [ cafe, shop ]
                         in
                         press (focusedIn arrived "c2") "l"
-                            |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c3")))
+                            |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c3")))
                 , test "j from the last shown card goes to a card of an earlier source drawn below it, though the board lists it higher" <|
                     \_ ->
                         let
@@ -1447,7 +1447,7 @@ suite =
                                     [ { emptySession | project = "/work/shop", cards = [ build, laterBuild, deploy ] } ]
                         in
                         press (focusedIn arrived "c2") "j"
-                            |> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c3")))
+                            |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c3")))
                 ]
             ]
         ]
@@ -1464,7 +1464,7 @@ sharedProject =
 
 keyListOpen : Page.Model -> Page.Model
 keyListOpen model =
-    update (Main.KeyListMsg KeyList.KeyListToggled) model
+    update (Page.KeyListMsg KeyList.KeyListToggled) model
 
 
 answeredWithNine : Page.Model
@@ -1481,17 +1481,17 @@ noMods =
     { ctrl = False, alt = False, meta = False, shift = False }
 
 
-press : Page.Model -> String -> Result Decode.Error Main.Msg
+press : Page.Model -> String -> Result Decode.Error Page.Msg
 press model k =
     decode model (keyEvent k "BODY" False noMods)
 
 
-pressShifted : Page.Model -> String -> Result Decode.Error Main.Msg
+pressShifted : Page.Model -> String -> Result Decode.Error Page.Msg
 pressShifted model k =
     decode model (keyEvent k "BODY" False { noMods | shift = True })
 
 
-decode : Page.Model -> Encode.Value -> Result Decode.Error Main.Msg
+decode : Page.Model -> Encode.Value -> Result Decode.Error Page.Msg
 decode model event =
     Decode.decodeValue (Main.cardKeyDecoder model) event
 
@@ -1531,12 +1531,12 @@ keyEvent k tagName editable mods =
         ]
 
 
-openAndScrolls : ( Page.Model, Cmd Main.Msg ) -> ( Set.Set ( String, String ), Bool )
+openAndScrolls : ( Page.Model, Cmd Page.Msg ) -> ( Set.Set ( String, String ), Bool )
 openAndScrolls ( model, cmd ) =
     ( model.threads.open, cmd /= Cmd.none )
 
 
-optionDetailsAndScrolls : ( Page.Model, Cmd Main.Msg ) -> ( Dict.Dict String String, Bool )
+optionDetailsAndScrolls : ( Page.Model, Cmd Page.Msg ) -> ( Dict.Dict String String, Bool )
 optionDetailsAndScrolls ( model, cmd ) =
     ( model.threads.optionDetails, cmd /= Cmd.none )
 
@@ -1553,32 +1553,32 @@ ledgerAnswered =
 
 neitherInBox : Page.Model
 neitherInBox =
-    apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "Neither"), Main.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
+    apply [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" "Neither"), Page.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
 
 
 emptiedBox : Page.Model
 emptiedBox =
-    apply [ Main.ThreadsMsg (Threads.TypeKeyed "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" ""), Main.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
+    apply [ Page.ThreadsMsg (Threads.TypeKeyed "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" ""), Page.ThreadsMsg (Threads.TypingLeft "c1") ] ledgerAnswered
 
 
 ledgerLocked : Page.Model
 ledgerLocked =
-    apply [ Main.ThreadsMsg (Threads.SendPressed "s1"), Main.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
+    apply [ Page.ThreadsMsg (Threads.SendPressed "s1"), Page.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
 
 
 focusedOn : String -> Page.Model
 focusedOn cardId =
-    update (Main.ThreadsMsg (Threads.CardFocused cardId)) boarded
+    update (Page.ThreadsMsg (Threads.CardFocused cardId)) boarded
 
 
 typingIn : String -> Page.Model
 typingIn cardId =
-    update (Main.ThreadsMsg (Threads.FieldFocused cardId)) boarded
+    update (Page.ThreadsMsg (Threads.FieldFocused cardId)) boarded
 
 
 typingWithBeadAndReport : String -> Page.Model
 typingWithBeadAndReport cardId =
-    apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.ReporterMsg Reporter.ReportOpened ] (typingIn cardId)
+    apply [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.ReporterMsg Reporter.ReportOpened ] (typingIn cardId)
 
 
 boarded : Page.Model
@@ -1628,7 +1628,7 @@ answeredTwoSources =
 
 focusedIn : Page.Model -> String -> Page.Model
 focusedIn model cardId =
-    update (Main.ThreadsMsg (Threads.CardFocused cardId)) model
+    update (Page.ThreadsMsg (Threads.CardFocused cardId)) model
 
 
 threeOpen : Page.Model
@@ -1638,11 +1638,11 @@ threeOpen =
 
 typedOnThreeOpen : String -> String -> Page.Model
 typedOnThreeOpen cardId text =
-    update (Main.ThreadsMsg (Threads.FieldFocused cardId)) threeOpen
-        |> update (Main.ThreadsMsg (Threads.TypedChanged cardId text))
+    update (Page.ThreadsMsg (Threads.FieldFocused cardId)) threeOpen
+        |> update (Page.ThreadsMsg (Threads.TypedChanged cardId text))
 
 
-clicked : Page.Model -> Main.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
+clicked : Page.Model -> Page.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
 clicked before msg =
     let
         after : Page.Model
@@ -1656,7 +1656,7 @@ clicked before msg =
     }
 
 
-movedBy : Page.Model -> Main.Msg -> { focused : Maybe String, scrollPending : Bool, typing : Maybe String, typed : Dict.Dict String String }
+movedBy : Page.Model -> Page.Msg -> { focused : Maybe String, scrollPending : Bool, typing : Maybe String, typed : Dict.Dict String String }
 movedBy before msg =
     let
         after : Page.Model
@@ -1745,7 +1745,7 @@ focusAndTyping model =
 
 typedIn : String -> String -> Page.Model
 typedIn cardId text =
-    update (Main.ThreadsMsg (Threads.TypedChanged cardId text)) (typingIn cardId)
+    update (Page.ThreadsMsg (Threads.TypedChanged cardId text)) (typingIn cardId)
 
 
 typedOf : String -> Page.Model -> String

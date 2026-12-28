@@ -76,7 +76,7 @@ sendShows want =
     viewing >> Query.find [ dataPiece "send" ] >> isSendButton want
 
 
-isSendButton : SendButton -> Query.Single Main.Msg -> Expect.Expectation
+isSendButton : SendButton -> Query.Single Page.Msg -> Expect.Expectation
 isSendButton want =
     Expect.all
         [ Query.has [ dataState want.state ]
@@ -90,7 +90,7 @@ isSendButton want =
 sendRefusals : List String -> Page.Model -> Expect.Expectation
 sendRefusals want model =
     let
-        lines : Query.Multiple Main.Msg
+        lines : Query.Multiple Page.Msg
         lines =
             viewing model
                 |> Query.findAll [ dataPart "refused" ]
@@ -105,7 +105,7 @@ sendRefusals want model =
 unsentText : String -> Maybe String -> Page.Model -> Expect.Expectation
 unsentText cardId want model =
     let
-        found : Query.Multiple Main.Msg
+        found : Query.Multiple Page.Msg
         found =
             viewing model
                 |> Query.find [ Selector.id ("card-" ++ cardId) ]
@@ -144,7 +144,7 @@ controls want cardId =
                     0
     in
     -- An answered card draws its controls only while the owner is on it.
-    apply [ Main.ThreadsMsg (Threads.CardFocused cardId) ]
+    apply [ Page.ThreadsMsg (Threads.CardFocused cardId) ]
         >> viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
         >> Expect.all
@@ -159,9 +159,9 @@ headerCount want =
     viewing >> Query.find [ dataPart "count" ] >> TestQuery.countReads want
 
 
-send : Main.Msg
+send : Page.Msg
 send =
-    Main.ThreadsMsg (Threads.SendPressed "s1")
+    Page.ThreadsMsg (Threads.SendPressed "s1")
 
 
 sendRequest : Int -> Api.Request
@@ -242,9 +242,9 @@ withClosable =
         TestPage.fresh
 
 
-close : Main.Msg
+close : Page.Msg
 close =
-    Main.RemovingMsg (Removing.ClosePressed "s2")
+    Page.RemovingMsg (Removing.ClosePressed "s2")
 
 
 {-| A page that restored a report of another page, saved while its pick on c1
@@ -257,7 +257,7 @@ restored =
 
 {-| A page that restored the model another page saved after these messages.
 -}
-savedModel : List Main.Msg -> Page.Model -> Page.Model
+savedModel : List Page.Msg -> Page.Model -> Page.Model
 savedModel msgs base =
     restoring { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply msgs { base | page = "page-0" }) }
 
@@ -266,25 +266,25 @@ restoring : Page.Report -> Page.Model
 restoring report =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
-        |> apply [ Main.ReportLoaded (Ok report) ]
+        |> apply [ Page.ReportLoaded (Ok report) ]
 
 
-pick : String -> Main.Msg
+pick : String -> Page.Msg
 pick cardId =
-    Main.ThreadsMsg (Threads.AnswerPressed cardId "8080")
+    Page.ThreadsMsg (Threads.AnswerPressed cardId "8080")
 
 
-landed : Int -> Int -> Main.Msg
+landed : Int -> Int -> Page.Msg
 landed n seq =
     TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
-failed : Int -> Main.Msg
+failed : Int -> Page.Msg
 failed n =
     TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
 
-refused : Int -> String -> Main.Msg
+refused : Int -> String -> Page.Msg
 refused n why =
     TestPage.changeReplied ("page-1:" ++ String.fromInt n)
         (Api.changeResult (status 409 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))))
@@ -295,12 +295,12 @@ status code body =
     Http.BadStatus_ { url = "", statusCode = code, statusText = "", headers = Dict.empty } body
 
 
-changes : Int -> List Board.Card -> Main.Msg
+changes : Int -> List Board.Card -> Page.Msg
 changes seq cards =
     TestPage.boardChanged (boardOf seq Nothing cards)
 
 
-whole : Int -> List Board.Card -> Main.Msg
+whole : Int -> List Board.Card -> Page.Msg
 whole seq cards =
     TestPage.boardLoaded (boardOf seq Nothing cards)
 
@@ -319,7 +319,7 @@ nextBoard =
 
 {-| The requests each message sets off, in turn.
 -}
-requestsAlong : List Main.Msg -> Page.Model -> List (List Api.Request)
+requestsAlong : List Page.Msg -> Page.Model -> List (List Api.Request)
 requestsAlong msgs model =
     List.foldl (\msg ( m, soFar ) -> ( apply [ msg ] m, Main.requestsFor m msg :: soFar )) ( model, [] ) msgs
         |> Tuple.second

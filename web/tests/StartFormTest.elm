@@ -55,15 +55,15 @@ theForm =
                 viewing start
                     |> Query.find [ id "start-button" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.StartFormMsg StartForm.StartOpened)
+                    |> Event.expect (Page.StartFormMsg StartForm.StartOpened)
         , test "opening the form asks docket for the projects" <|
             \_ ->
-                Main.requestsFor start (Main.StartFormMsg StartForm.StartOpened)
+                Main.requestsFor start (Page.StartFormMsg StartForm.StartOpened)
                     |> List.map (\r -> ( ( r.method, r.url ), ( r.headers, r.body ) ))
                     |> Expect.equal [ ( ( "GET", "/api/projects" ), ( [ ( "Docket-Page", "page-1" ) ], Nothing ) ) ]
         , test "the form offers the projects as listed, both modes with neither chosen, and an empty first prompt" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartOpened, listed ] start
+                apply [ Page.StartFormMsg StartForm.StartOpened, listed ] start
                     |> form
                     |> Expect.all
                         [ choices "start-project"
@@ -93,7 +93,7 @@ theForm =
                         ]
         , test "an editable form whose projects cannot be fetched says why where they would be" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartOpened, unreachable ] start
+                apply [ Page.StartFormMsg StartForm.StartOpened, unreachable ] start
                     |> form
                     |> Query.find [ tag "fieldset", containing [ exactText "Project" ] ]
                     |> Query.has [ class "refused", exactText "Cannot reach the server" ]
@@ -115,11 +115,11 @@ theForm =
                                 |> Event.simulate event
                                 |> Event.expect msg
                 )
-                [ ( "a project", [ valued "shop" ], ( Event.click, Main.StartFormMsg (StartForm.StartProjectPicked "shop") ) )
-                , ( "a mode", [ valued "bypassPermissions" ], ( Event.click, Main.StartFormMsg (StartForm.StartModePicked "bypassPermissions") ) )
-                , ( "the first prompt", [ id "start-prompt" ], ( Event.input "fix it", Main.StartFormMsg (StartForm.StartPromptTyped "fix it") ) )
-                , ( "Start", [ id "start-submit" ], ( Event.click, Main.StartFormMsg StartForm.StartSubmitted ) )
-                , ( "close", [ id "start-close" ], ( Event.click, Main.StartFormMsg StartForm.StartClosed ) )
+                [ ( "a project", [ valued "shop" ], ( Event.click, Page.StartFormMsg (StartForm.StartProjectPicked "shop") ) )
+                , ( "a mode", [ valued "bypassPermissions" ], ( Event.click, Page.StartFormMsg (StartForm.StartModePicked "bypassPermissions") ) )
+                , ( "the first prompt", [ id "start-prompt" ], ( Event.input "fix it", Page.StartFormMsg (StartForm.StartPromptTyped "fix it") ) )
+                , ( "Start", [ id "start-submit" ], ( Event.click, Page.StartFormMsg StartForm.StartSubmitted ) )
+                , ( "close", [ id "start-close" ], ( Event.click, Page.StartFormMsg StartForm.StartClosed ) )
                 ]
             )
         , describe "closing a form not yet submitted keeps what it holds and marks nothing"
@@ -131,41 +131,41 @@ theForm =
                                 |> Expect.all
                                     [ viewing >> Query.hasNot [ id "start-box" ]
                                     , viewing >> buttonUnmarked
-                                    , apply [ Main.StartFormMsg StartForm.StartOpened ] >> form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
+                                    , apply [ Page.StartFormMsg StartForm.StartOpened ] >> form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
                                     ]
                 )
-                [ ( "with Esc", Main.EscapePressed ), ( "with its close button", Main.StartFormMsg StartForm.StartClosed ) ]
+                [ ( "with Esc", Page.EscapePressed ), ( "with its close button", Page.StartFormMsg StartForm.StartClosed ) ]
             )
         , test "with the Report window open too, Esc hides the form and keeps its text, and only the next Esc closes the window" <|
             \_ ->
-                apply [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "too small") ] filled
+                apply [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "too small") ] filled
                     |> Expect.all
-                        [ apply [ Main.EscapePressed ]
+                        [ apply [ Page.EscapePressed ]
                             >> Expect.all
                                 [ viewing >> Query.hasNot [ id "start-box" ]
                                 , viewing >> Query.find [ id "report-text" ] >> Query.has [ valued "too small" ]
-                                , apply [ Main.StartFormMsg StartForm.StartOpened ] >> form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
+                                , apply [ Page.StartFormMsg StartForm.StartOpened ] >> form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
                                 ]
-                        , apply [ Main.EscapePressed, Main.EscapePressed ] >> viewing >> Query.hasNot [ id "report-box" ]
+                        , apply [ Page.EscapePressed, Page.EscapePressed ] >> viewing >> Query.hasNot [ id "report-box" ]
                         ]
         , test "with a file open under the form, Esc hides the form and leaves the file panel, and only the next Esc closes it" <|
             \_ ->
-                apply [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ] filled
+                apply [ Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ] filled
                     |> Expect.all
                         [ viewing >> Query.has [ id "start-box" ]
-                        , apply [ Main.EscapePressed ]
+                        , apply [ Page.EscapePressed ]
                             >> Expect.all
                                 [ viewing >> Query.hasNot [ id "start-box" ]
                                 , viewing >> Query.findAll [ dataPiece "file-panel" ] >> Query.count (Expect.equal 1)
                                 ]
-                        , apply [ Main.EscapePressed, Main.EscapePressed ] >> viewing >> Query.findAll [ dataPiece "file-panel" ] >> Query.count (Expect.equal 0)
+                        , apply [ Page.EscapePressed, Page.EscapePressed ] >> viewing >> Query.findAll [ dataPiece "file-panel" ] >> Query.count (Expect.equal 0)
                         ]
         , describe "the form coming or going ahead of the lanes leaves the page's other parts in their places, with c1 focused"
             (List.map
                 (\( name, msgs, last ) ->
                     test name <|
                         \_ ->
-                            apply (Main.ThreadsMsg (Threads.CardFocused "c1") :: msgs) start
+                            apply (Page.ThreadsMsg (Threads.CardFocused "c1") :: msgs) start
                                 |> viewing
                                 |> Expect.all
                                     [ Query.has [ id "card-c1" ]
@@ -183,37 +183,37 @@ theForm =
                                             ]
                                     ]
                 )
-                [ ( "an opened form stands under the bar with its buttons, ahead of the reports list's place", [ Main.StartFormMsg StartForm.StartOpened, listed ], TestQuery.Holds (id "start-box") )
-                , ( "a closed form leaves an empty node", [ Main.StartFormMsg StartForm.StartOpened, listed, Main.StartFormMsg StartForm.StartClosed ], TestQuery.Empty )
+                [ ( "an opened form stands under the bar with its buttons, ahead of the reports list's place", [ Page.StartFormMsg StartForm.StartOpened, listed ], TestQuery.Holds (id "start-box") )
+                , ( "a closed form leaves an empty node", [ Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg StartForm.StartClosed ], TestQuery.Empty )
                 ]
             )
         , test "with the key list open over the form, Esc closes the list and leaves the form with its text, and only the next Esc hides the form" <|
             \_ ->
-                apply [ Main.KeyListMsg KeyList.KeyListToggled ] filled
+                apply [ Page.KeyListMsg KeyList.KeyListToggled ] filled
                     |> Expect.all
-                        [ apply [ Main.EscapePressed ]
+                        [ apply [ Page.EscapePressed ]
                             >> Expect.all
                                 [ viewing >> Query.hasNot [ dataPiece "key-list" ]
                                 , form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
                                 ]
-                        , apply [ Main.EscapePressed, Main.EscapePressed ] >> viewing >> Query.hasNot [ id "start-box" ]
+                        , apply [ Page.EscapePressed, Page.EscapePressed ] >> viewing >> Query.hasNot [ id "start-box" ]
                         ]
         , describe "with a bead open over the form, closing the bead leaves the form with its text"
             (List.map
                 (\( name, close ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), close ] filled
+                            apply [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), close ] filled
                                 |> Expect.all
                                     [ viewing >> Query.hasNot [ dataPiece "bead-panel" ]
                                     , form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
                                     ]
                 )
-                [ ( "with Esc", Main.EscapePressed )
+                [ ( "with Esc", Page.EscapePressed )
 
                 -- The shell reports a click outside the bead panel, the form
                 -- included, as BeadClosed.
-                , ( "with a click in the form", Main.PanelsMsg Panels.BeadClosed )
+                , ( "with a click in the form", Page.PanelsMsg Panels.BeadClosed )
                 ]
             )
         , test "the open form keeps what was chosen and typed through a switch to the Backlog tab and back" <|
@@ -230,15 +230,15 @@ theForm =
                 in
                 filled
                     |> Expect.all
-                        [ apply [ Main.TabOpened "backlog" ] >> holdsIt
-                        , apply [ Main.TabOpened "backlog", Main.TabOpened "board" ] >> holdsIt
+                        [ apply [ Page.TabOpened "backlog" ] >> holdsIt
+                        , apply [ Page.TabOpened "backlog", Page.TabOpened "board" ] >> holdsIt
                         ]
         , describe "a card key typed in the form does nothing"
             (List.map
                 (\( name, key, tagName ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.StartFormMsg StartForm.StartOpened, listed ] start
+                            apply [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.StartFormMsg StartForm.StartOpened, listed ] start
                                 |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) (keyIn key tagName))
                                 |> Result.toMaybe
                                 |> Expect.equal Nothing
@@ -253,27 +253,27 @@ posting =
     describe "submitting"
         [ test "posts the project, mode and first prompt with the page and change ids" <|
             \_ ->
-                starts filled (Main.StartFormMsg StartForm.StartSubmitted)
+                starts filled (Page.StartFormMsg StartForm.StartSubmitted)
                     |> Expect.equal [ startPost "page-1" "page-1:s1" prompt ]
         , test "posts a blank first prompt as it is, for docket to say what is missing" <|
             \_ ->
-                starts (apply [ Main.StartFormMsg (StartForm.StartPromptTyped "  ") ] filled) (Main.StartFormMsg StartForm.StartSubmitted)
+                starts (apply [ Page.StartFormMsg (StartForm.StartPromptTyped "  ") ] filled) (Page.StartFormMsg StartForm.StartSubmitted)
                     |> Expect.equal [ startPost "page-1" "page-1:s1" "  " ]
         , test "stores the start, apart from the changes, under its change id" <|
             \_ ->
-                writesOf (Main.StartFormMsg StartForm.StartSubmitted) filled
+                writesOf (Page.StartFormMsg StartForm.StartSubmitted) filled
                     |> Expect.equal [ "add page-1:s1" ]
         , test "leaves the form open, frozen with its text and marked not sent yet" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted ] filled
                     |> Expect.all [ frozen, viewing >> buttonUnmarked ]
         , test "posts the start at once while a pick is still out" <|
             \_ ->
-                starts (apply [ pick ] filled) (Main.StartFormMsg StartForm.StartSubmitted)
+                starts (apply [ pick ] filled) (Page.StartFormMsg StartForm.StartSubmitted)
                     |> Expect.equal [ startPost "page-1" "page-1:s1" prompt ]
         , test "a second start after a confirmed one has its own change id" <|
             \_ ->
-                starts (apply [ Main.StartFormMsg StartForm.StartSubmitted, landed, Main.StartFormMsg StartForm.StartOpened, listed, Main.StartFormMsg (StartForm.StartProjectPicked "docket"), Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt) ] filled) (Main.StartFormMsg StartForm.StartSubmitted)
+                starts (apply [ Page.StartFormMsg StartForm.StartSubmitted, landed, Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg (StartForm.StartProjectPicked "docket"), Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ] filled) (Page.StartFormMsg StartForm.StartSubmitted)
                     |> Expect.equal [ startPost "page-1" "page-1:s2" prompt ]
         ]
 
@@ -288,17 +288,17 @@ waiting =
                         \_ ->
                             apply msgs filled
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m (Main.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
-                                    , writesOf (Main.StartFormMsg StartForm.StartSubmitted) >> Expect.equal []
+                                    [ \m -> Main.requestsFor m (Page.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
+                                    , writesOf (Page.StartFormMsg StartForm.StartSubmitted) >> Expect.equal []
                                     ]
                 )
-                [ ( "while the start is out", [ Main.StartFormMsg StartForm.StartSubmitted ] )
-                , ( "while it waits to be sent again", [ Main.StartFormMsg StartForm.StartSubmitted, failed ] )
+                [ ( "while the start is out", [ Page.StartFormMsg StartForm.StartSubmitted ] )
+                , ( "while it waits to be sent again", [ Page.StartFormMsg StartForm.StartSubmitted, failed ] )
                 ]
             )
         , test "a failed attempt is not sent again at once and leaves the start stored and the form frozen" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted ] filled
                     |> Expect.all
                         [ \m -> Main.requestsFor m failed |> Expect.equal []
                         , writesOf failed >> Expect.equal []
@@ -306,7 +306,7 @@ waiting =
                         ]
         , test "is sent again with the same change id after 1, 2, 4, 8, 10 and 10 s" <|
             \_ ->
-                retriesAlong 6 (apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled)
+                retriesAlong 6 (apply [ Page.StartFormMsg StartForm.StartSubmitted ] filled)
                     |> Expect.equal
                         (List.map (\wait -> ( wait, [ startPost "page-1" "page-1:s1" prompt ] )) [ 1, 2, 4, 8, 10, 10 ])
         , describe "a pick on a thread is sent at once and lands"
@@ -322,26 +322,26 @@ waiting =
                                     , apply [ pick, pickLanded ] >> frozen
                                     ]
                 )
-                [ ( "while the start is out", [ Main.StartFormMsg StartForm.StartSubmitted ] )
-                , ( "while the start waits to be sent again", [ Main.StartFormMsg StartForm.StartSubmitted, failed ] )
+                [ ( "while the start is out", [ Page.StartFormMsg StartForm.StartSubmitted ] )
+                , ( "while the start waits to be sent again", [ Page.StartFormMsg StartForm.StartSubmitted, failed ] )
                 ]
             )
         , test "stays on its frozen form through a switch to the Backlog tab and back, and is still sent" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted, Main.TabOpened "backlog" ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.TabOpened "backlog" ] filled
                     |> Expect.all
                         [ frozen
-                        , apply [ Main.TabOpened "board" ] >> frozen
+                        , apply [ Page.TabOpened "board" ] >> frozen
                         , apply [ failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
                         ]
         , test "u does not take it back" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted ] filled
                     |> Expect.all
-                        [ \m -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
-                        , writesOf (Main.ThreadsMsg Threads.UndoKeyed) >> Expect.equal []
-                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> frozen
-                        , apply [ Main.ThreadsMsg Threads.UndoKeyed, failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
+                        [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
+                        , writesOf (Page.ThreadsMsg Threads.UndoKeyed) >> Expect.equal []
+                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> frozen
+                        , apply [ Page.ThreadsMsg Threads.UndoKeyed, failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
                         ]
         ]
 
@@ -354,7 +354,7 @@ hiding =
                 (\( name, close ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled
+                            apply [ Page.StartFormMsg StartForm.StartSubmitted ] filled
                                 |> Expect.all
                                     [ apply [ close ] >> viewing >> Query.hasNot [ id "start-box" ]
                                     , apply [ close ] >> viewing >> buttonMarked
@@ -362,11 +362,11 @@ hiding =
                                     , apply [ close, failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
                                     ]
                 )
-                [ ( "with Esc", Main.EscapePressed ), ( "with its close button", Main.StartFormMsg StartForm.StartClosed ) ]
+                [ ( "with Esc", Page.EscapePressed ), ( "with its close button", Page.StartFormMsg StartForm.StartClosed ) ]
             )
         , test "the button shows it again, still frozen, and drops its own mark" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listed ] filled
                     |> Expect.all [ frozen, viewing >> buttonUnmarked ]
         , describe "coming back to the page asks for the board alone and leaves the form shown or hidden"
             (List.map
@@ -379,10 +379,10 @@ hiding =
                                     , apply [ comeBack ] >> viewing >> Query.findAll [ id "start-box" ] >> Query.count (Expect.equal forms)
                                     ]
                 )
-                [ ( "with the start out and the form shown", [ Main.StartFormMsg StartForm.StartSubmitted ], 1 )
-                , ( "with the start out and the form hidden", [ Main.StartFormMsg StartForm.StartSubmitted, Main.EscapePressed ], 0 )
-                , ( "with the start waiting to be sent again and the form shown", [ Main.StartFormMsg StartForm.StartSubmitted, failed ], 1 )
-                , ( "with the start waiting to be sent again and the form hidden", [ Main.StartFormMsg StartForm.StartSubmitted, failed, Main.EscapePressed ], 0 )
+                [ ( "with the start out and the form shown", [ Page.StartFormMsg StartForm.StartSubmitted ], 1 )
+                , ( "with the start out and the form hidden", [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed ], 0 )
+                , ( "with the start waiting to be sent again and the form shown", [ Page.StartFormMsg StartForm.StartSubmitted, failed ], 1 )
+                , ( "with the start waiting to be sent again and the form hidden", [ Page.StartFormMsg StartForm.StartSubmitted, failed, Page.EscapePressed ], 0 )
                 ]
             )
         ]
@@ -403,13 +403,13 @@ replies =
                                     , apply [ landed ] >> viewing >> buttonUnmarked
                                     ]
                 )
-                [ ( "with the form shown", [ Main.StartFormMsg StartForm.StartSubmitted ] )
-                , ( "with the form hidden", [ Main.StartFormMsg StartForm.StartSubmitted, Main.EscapePressed ] )
+                [ ( "with the form shown", [ Page.StartFormMsg StartForm.StartSubmitted ] )
+                , ( "with the form hidden", [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed ] )
                 ]
             )
         , test "the form opened after a confirmed start is empty and editable" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted, landed, Main.StartFormMsg StartForm.StartOpened, listed ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, landed, Page.StartFormMsg StartForm.StartOpened, listed ] filled
                     |> form
                     |> Expect.all
                         [ choices "start-project"
@@ -438,16 +438,16 @@ replies =
                                     , apply [ refused ] >> ticksToStart >> Tuple.second >> Expect.equal []
                                     ]
                 )
-                [ ( "with the form shown", [ Main.StartFormMsg StartForm.StartSubmitted ] )
-                , ( "opening a hidden form", [ Main.StartFormMsg StartForm.StartSubmitted, Main.EscapePressed ] )
+                [ ( "with the form shown", [ Page.StartFormMsg StartForm.StartSubmitted ] )
+                , ( "opening a hidden form", [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed ] )
                 ]
             )
         , test "a refused start edited and submitted again posts the new text and drops the refusal" <|
             \_ ->
-                apply [ Main.StartFormMsg StartForm.StartSubmitted, refused, Main.StartFormMsg (StartForm.StartPromptTyped "try again") ] filled
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, refused, Page.StartFormMsg (StartForm.StartPromptTyped "try again") ] filled
                     |> Expect.all
-                        [ \m -> starts m (Main.StartFormMsg StartForm.StartSubmitted) |> List.map .body |> Expect.equal [ Just (body "try again") ]
-                        , apply [ Main.StartFormMsg StartForm.StartSubmitted ] >> form >> Expect.all [ Query.has [ id "start-box" ], Query.hasNot [ dataPart "refused" ] ]
+                        [ \m -> starts m (Page.StartFormMsg StartForm.StartSubmitted) |> List.map .body |> Expect.equal [ Just (body "try again") ]
+                        , apply [ Page.StartFormMsg StartForm.StartSubmitted ] >> form >> Expect.all [ Query.has [ id "start-box" ], Query.hasNot [ dataPart "refused" ] ]
                         ]
         ]
 
@@ -456,17 +456,17 @@ replies =
 -- PAGES AND MESSAGES
 
 
-comeBack : Main.Msg
+comeBack : Page.Msg
 comeBack =
-    Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible)
+    Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible)
 
 
-pick : Main.Msg
+pick : Page.Msg
 pick =
-    Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
+    Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
 
 
-pickLanded : Main.Msg
+pickLanded : Page.Msg
 pickLanded =
     TestPage.replyLanded "page-1:1" 2
 
@@ -498,7 +498,7 @@ retryOnce ( model, earlier ) =
         ( wait, sent ) =
             ticksToStart down
     in
-    ( apply (List.repeat wait Main.RetryTicked) down, ( wait, sent ) :: earlier )
+    ( apply (List.repeat wait Page.RetryTicked) down, ( wait, sent ) :: earlier )
 
 
 

@@ -37,15 +37,15 @@ suite =
                                 |> Query.findAll [ dataPiece "scheduler" ]
                                 |> Query.count (Expect.equal row.count)
                 )
-                [ { name = "is there on an empty log's board", msgs = [ Main.TabOpened "backlog", TestPage.boardLoaded (boardOf 0 False) ], count = 1 }
-                , { name = "is not there before a board, though the backlog is listed", msgs = [ Main.TabOpened "backlog", listed ], count = 0 }
+                [ { name = "is there on an empty log's board", msgs = [ Page.TabOpened "backlog", TestPage.boardLoaded (boardOf 0 False) ], count = 1 }
+                , { name = "is not there before a board, though the backlog is listed", msgs = [ Page.TabOpened "backlog", listed ], count = 0 }
                 , { name = "is not there on Threads", msgs = [ board 1 False, listed ], count = 0 }
-                , { name = "is not there on Work", msgs = [ board 1 False, listed, Main.TabOpened "work" ], count = 0 }
+                , { name = "is not there on Work", msgs = [ board 1 False, listed, Page.TabOpened "work" ], count = 0 }
                 ]
             )
         , test "stands below the \"Start work on selected\" button and above the projects" <|
             \_ ->
-                apply [ board 1 False, Main.TabOpened "backlog", listed ] TestPage.fresh
+                apply [ board 1 False, Page.TabOpened "backlog", listed ] TestPage.fresh
                     |> viewing
                     |> Query.children []
                     |> Expect.all
@@ -55,7 +55,7 @@ suite =
                         ]
         , test "is the first thing on the tab when no project is listed" <|
             \_ ->
-                apply [ board 1 False, Main.TabOpened "backlog" ] TestPage.fresh
+                apply [ board 1 False, Page.TabOpened "backlog" ] TestPage.fresh
                     |> viewing
                     |> Expect.all
                         [ Query.children [] >> Query.index -1 >> Query.has [ dataPiece "scheduler" ]
@@ -67,14 +67,14 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply [ board 1 row.on, Main.TabOpened "backlog" ] TestPage.fresh
+                            apply [ board 1 row.on, Page.TabOpened "backlog" ] TestPage.fresh
                                 |> Expect.all
                                     [ switchShows { on = row.on, unsent = False, refused = Nothing }
                                     , viewing
                                         >> Query.find [ dataPiece "scheduler" ]
                                         >> Query.find [ Selector.tag "button" ]
                                         >> Event.simulate Event.click
-                                        >> Event.expect (Main.SchedulerPressed (not row.on))
+                                        >> Event.expect (Page.SchedulerPressed (not row.on))
                                     ]
                 )
                 [ { name = "while it is off", on = False }
@@ -89,21 +89,21 @@ suite =
                             let
                                 before : Page.Model
                                 before =
-                                    apply [ board 1 (not row.on), Main.TabOpened "backlog" ] TestPage.fresh
+                                    apply [ board 1 (not row.on), Page.TabOpened "backlog" ] TestPage.fresh
 
                                 pressed : Page.Model
                                 pressed =
-                                    apply [ Main.SchedulerPressed row.on ] before
+                                    apply [ Page.SchedulerPressed row.on ] before
 
                                 taken : Page.Model
                                 taken =
                                     apply [ landed 1 2 ] pressed
                             in
                             Expect.all
-                                [ \_ -> Main.requestsFor before (Main.SchedulerPressed row.on) |> Expect.equal [ schedulerRequest "page-1" 1 row.on ]
+                                [ \_ -> Main.requestsFor before (Page.SchedulerPressed row.on) |> Expect.equal [ schedulerRequest "page-1" 1 row.on ]
                                 , \_ -> switchShows { on = row.on, unsent = True, refused = Nothing } pressed
                                 , \_ -> syncLine (Just "Sending 1 change…") pressed
-                                , \_ -> Main.requestsFor (apply [ failed 1 ] pressed) Main.RetryTicked |> Expect.equal [ schedulerRequest "page-1" 1 row.on ]
+                                , \_ -> Main.requestsFor (apply [ failed 1 ] pressed) Page.RetryTicked |> Expect.equal [ schedulerRequest "page-1" 1 row.on ]
                                 , \_ -> switchShows { on = row.on, unsent = False, refused = Nothing } taken
                                 , \_ -> syncLine Nothing taken
                                 , \_ -> switchShows { on = row.on, unsent = False, refused = Nothing } (apply [ boardChanged 2 row.on ] taken)
@@ -117,14 +117,14 @@ suite =
             )
         , test "a press not yet taken is shown over a board that does not show it" <|
             \_ ->
-                apply [ board 1 False, Main.TabOpened "backlog", Main.SchedulerPressed True, boardChanged 2 False ] TestPage.fresh
+                apply [ board 1 False, Page.TabOpened "backlog", Page.SchedulerPressed True, boardChanged 2 False ] TestPage.fresh
                     |> switchShows { on = True, unsent = True, refused = Nothing }
         , test "of two presses the newer is shown, marked until both are taken, and is sent after the first" <|
             \_ ->
                 let
                     twice : Page.Model
                     twice =
-                        apply [ board 1 False, Main.TabOpened "backlog", Main.SchedulerPressed True, Main.SchedulerPressed False ] TestPage.fresh
+                        apply [ board 1 False, Page.TabOpened "backlog", Page.SchedulerPressed True, Page.SchedulerPressed False ] TestPage.fresh
                 in
                 twice
                     |> Expect.all
@@ -137,7 +137,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply [ board 1 False, Main.TabOpened "backlog", row.poll ] TestPage.fresh
+                            apply [ board 1 False, Page.TabOpened "backlog", row.poll ] TestPage.fresh
                                 |> switchShows { on = True, unsent = False, refused = Nothing }
                 )
                 [ { name = "in a changes reply", poll = boardChanged 2 True }
@@ -149,10 +149,10 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            reloadAfter (Main.SchedulerPressed row.on) (apply [ board 1 (not row.on) ] TestPage.fresh)
+                            reloadAfter (Page.SchedulerPressed row.on) (apply [ board 1 (not row.on) ] TestPage.fresh)
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ schedulerRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
-                                    , apply [ board 1 (not row.on), Main.TabOpened "backlog" ] >> switchShows { on = row.on, unsent = True, refused = Nothing }
+                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ schedulerRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
+                                    , apply [ board 1 (not row.on), Page.TabOpened "backlog" ] >> switchShows { on = row.on, unsent = True, refused = Nothing }
                                     ]
                 )
                 [ { name = "switching it on", on = True }
@@ -165,7 +165,7 @@ suite =
                     test row.name <|
                         \_ ->
                             row.page
-                                |> apply [ Main.TabOpened "backlog" ]
+                                |> apply [ Page.TabOpened "backlog" ]
                                 |> Expect.all
                                     [ switchShows row.want
                                     , syncLine row.line
@@ -173,27 +173,27 @@ suite =
                                     ]
                 )
                 [ { name = "switching it on"
-                  , page = apply [ board 1 False, Main.SchedulerPressed True, refused "no such name" ] TestPage.fresh
+                  , page = apply [ board 1 False, Page.SchedulerPressed True, refused "no such name" ] TestPage.fresh
                   , want = { on = False, unsent = False, refused = Just "Not applied: no such name" }
                   , line = Nothing
                   }
                 , { name = "switching it off"
-                  , page = apply [ board 1 True, Main.SchedulerPressed False, refused "no such name" ] TestPage.fresh
+                  , page = apply [ board 1 True, Page.SchedulerPressed False, refused "no such name" ] TestPage.fresh
                   , want = { on = True, unsent = False, refused = Just "Not applied: no such name" }
                   , line = Nothing
                   }
                 , { name = "and the reason stays through a change of the board"
-                  , page = apply [ board 1 False, Main.SchedulerPressed True, refused "no such name", boardChanged 2 False ] TestPage.fresh
+                  , page = apply [ board 1 False, Page.SchedulerPressed True, refused "no such name", boardChanged 2 False ] TestPage.fresh
                   , want = { on = False, unsent = False, refused = Just "Not applied: no such name" }
                   , line = Nothing
                   }
                 , { name = "of a press stored before a reload, refused before the page has a board"
-                  , page = reloadAfter (Main.SchedulerPressed True) (apply [ board 1 False ] TestPage.fresh) |> apply [ refused "no such name", board 1 False ]
+                  , page = reloadAfter (Page.SchedulerPressed True) (apply [ board 1 False ] TestPage.fresh) |> apply [ refused "no such name", board 1 False ]
                   , want = { on = False, unsent = False, refused = Just "Not applied: no such name" }
                   , line = Nothing
                   }
                 , { name = "until the next press of the switch"
-                  , page = apply [ board 1 False, Main.SchedulerPressed True, refused "no such name", Main.SchedulerPressed True ] TestPage.fresh
+                  , page = apply [ board 1 False, Page.SchedulerPressed True, refused "no such name", Page.SchedulerPressed True ] TestPage.fresh
                   , want = { on = True, unsent = True, refused = Nothing }
                   , line = Just "Sending 1 change…"
                   }
@@ -204,19 +204,19 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply (row.before ++ [ Main.ThreadsMsg Threads.UndoKeyed, Main.TabOpened "backlog" ]) TestPage.fresh
+                            apply (row.before ++ [ Page.ThreadsMsg Threads.UndoKeyed, Page.TabOpened "backlog" ]) TestPage.fresh
                                 |> Expect.all
                                     [ switchShows { on = True, unsent = True, refused = Nothing }
                                     , syncLine (Just row.line)
                                     ]
                 )
-                [ { name = "with only the press to take back", before = [ board 1 False, Main.SchedulerPressed True ], line = "Sending 1 change…" }
-                , { name = "taking back the pick waiting ahead of it", before = [ board 1 False, Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), Main.SchedulerPressed True ], line = "Sending 2 changes…" }
+                [ { name = "with only the press to take back", before = [ board 1 False, Page.SchedulerPressed True ], line = "Sending 1 change…" }
+                , { name = "taking back the pick waiting ahead of it", before = [ board 1 False, Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), Page.SchedulerPressed True ], line = "Sending 2 changes…" }
                 ]
             )
         , test "undo after a press takes back the pick before it" <|
             \_ ->
-                apply [ board 1 False, Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), landed 1 2, Main.SchedulerPressed True, Main.ThreadsMsg Threads.UndoKeyed ] TestPage.fresh
+                apply [ board 1 False, Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), landed 1 2, Page.SchedulerPressed True, Page.ThreadsMsg Threads.UndoKeyed ] TestPage.fresh
                     |> (\m -> Main.requestsFor m (landed 2 3))
                     |> Expect.equal [ Api.undoRequest "page-1" "page-1:3" "c1", Api.boardRequest "page-1" 1 Nothing ]
         , describe "on a page restored from a report, the owner's press discards the saved changes and is sent"
@@ -224,7 +224,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Main.requestsFor (restored (apply [ board 1 False, Main.SchedulerPressed True, failed 1 ] TestPage.fresh)) (Main.SchedulerPressed row.on)
+                            Main.requestsFor (restored (apply [ board 1 False, Page.SchedulerPressed True, failed 1 ] TestPage.fresh)) (Page.SchedulerPressed row.on)
                                 |> Expect.equal [ schedulerRequest "page-1" 1 row.on ]
                 )
                 [ { name = "switching it on", on = True }
@@ -236,7 +236,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            case Decode.decodeValue Page.modelDecoder (Page.encodeModel (apply (Main.TabOpened "backlog" :: row.msgs) TestPage.fresh)) of
+                            case Decode.decodeValue Page.modelDecoder (Page.encodeModel (apply (Page.TabOpened "backlog" :: row.msgs) TestPage.fresh)) of
                                 Ok decoded ->
                                     switchShows row.want decoded
 
@@ -244,9 +244,9 @@ suite =
                                     Expect.fail (Decode.errorToString error)
                 )
                 [ { name = "on by the board", msgs = [ board 1 True ], want = { on = True, unsent = False, refused = Nothing } }
-                , { name = "a press not yet sent", msgs = [ board 1 False, Main.SchedulerPressed True ], want = { on = True, unsent = True, refused = Nothing } }
-                , { name = "a press docket took that the board does not show yet", msgs = [ board 1 False, Main.SchedulerPressed True, landed 1 2 ], want = { on = True, unsent = False, refused = Nothing } }
-                , { name = "docket's refusal", msgs = [ board 1 False, Main.SchedulerPressed True, refused "no such name" ], want = { on = False, unsent = False, refused = Just "Not applied: no such name" } }
+                , { name = "a press not yet sent", msgs = [ board 1 False, Page.SchedulerPressed True ], want = { on = True, unsent = True, refused = Nothing } }
+                , { name = "a press docket took that the board does not show yet", msgs = [ board 1 False, Page.SchedulerPressed True, landed 1 2 ], want = { on = True, unsent = False, refused = Nothing } }
+                , { name = "docket's refusal", msgs = [ board 1 False, Page.SchedulerPressed True, refused "no such name" ], want = { on = False, unsent = False, refused = Just "Not applied: no such name" } }
                 ]
             )
         ]
@@ -262,21 +262,21 @@ boardOf seq on =
     { base | seq = seq, schedulerOn = on }
 
 
-board : Int -> Bool -> Main.Msg
+board : Int -> Bool -> Page.Msg
 board seq on =
     TestPage.boardLoaded (boardOf seq on)
 
 
-boardChanged : Int -> Bool -> Main.Msg
+boardChanged : Int -> Bool -> Page.Msg
 boardChanged seq on =
     TestPage.boardChanged (boardOf seq on)
 
 
 {-| A backlog read listing one project.
 -}
-listed : Main.Msg
+listed : Page.Msg
 listed =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = [ alpha ] }))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = [ alpha ] }))
 
 
 alpha : Backlog.Project
@@ -284,17 +284,17 @@ alpha =
     { emptyProject | startAs = Just "alpha" }
 
 
-landed : Int -> Int -> Main.Msg
+landed : Int -> Int -> Page.Msg
 landed n seq =
     TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
-failed : Int -> Main.Msg
+failed : Int -> Page.Msg
 failed n =
     TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
 
-refused : String -> Main.Msg
+refused : String -> Page.Msg
 refused why =
     TestPage.replyRefused "page-1:1" why
 
@@ -311,7 +311,7 @@ schedulerRequest page n on =
 
 {-| The page reloaded after the message, finding what its writes added.
 -}
-reloadAfter : Main.Msg -> Page.Model -> Page.Model
+reloadAfter : Page.Msg -> Page.Model -> Page.Model
 reloadAfter msg model =
     let
         added : List Encode.Value
@@ -329,7 +329,7 @@ restored : Page.Model -> Page.Model
 restored saved =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
-        |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
+        |> apply [ Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
 
 
 {-| The switch says whether the scheduler is on over one button for the other

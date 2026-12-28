@@ -75,40 +75,40 @@ suite =
                 viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "8080" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
+                    |> Event.expect (Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
         , test "pressing Send produces the message that sends the session" <|
             \_ ->
                 viewingSessions [ session [ { card | status = Answered, answer = "8080" } ] ]
                     |> Query.find [ dataPiece "send" ]
                     |> Query.find [ tag "button" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ThreadsMsg (Threads.SendPressed "s1"))
+                    |> Event.expect (Page.ThreadsMsg (Threads.SendPressed "s1"))
         , test "typing in a card's field produces the message that changes its text" <|
             \_ ->
                 viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.input "no, drop it")
-                    |> Event.expect (Main.ThreadsMsg (Threads.TypedChanged "c1" "no, drop it"))
+                    |> Event.expect (Page.ThreadsMsg (Threads.TypedChanged "c1" "no, drop it"))
         , test "pressing Enter in a card's field produces the message that keys in the typed answer" <|
             \_ ->
                 viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ), ( "shiftKey", Encode.bool False ) ]))
-                    |> Event.expect (Main.ThreadsMsg (Threads.TypedKeyed "c1"))
+                    |> Event.expect (Page.ThreadsMsg (Threads.TypedKeyed "c1"))
         , test "pressing Use produces the message that uses the typed answer" <|
             \_ ->
                 viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "Use" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ThreadsMsg (Threads.TypedUsed "c1"))
+                    |> Event.expect (Page.ThreadsMsg (Threads.TypedUsed "c1"))
         , test "using a typed answer makes the answer request with the typed text" <|
             \_ ->
-                Main.requestsFor (typed "c1" "no, drop it") (Main.ThreadsMsg (Threads.TypedUsed "c1"))
+                Main.requestsFor (typed "c1" "no, drop it") (Page.ThreadsMsg (Threads.TypedUsed "c1"))
                     |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "no, drop it" ]
         , test "using a typed answer clears the field" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> update (Main.ThreadsMsg (Threads.TypedUsed "c1"))
+                    |> update (Page.ThreadsMsg (Threads.TypedUsed "c1"))
                     |> viewing
                     |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "") ]
@@ -120,19 +120,19 @@ suite =
                     |> Query.has [ attribute (Html.Attributes.value "no, drop it") ]
         , test "using a blank typed answer makes no request" <|
             \_ ->
-                Main.requestsFor (typed "c1" "   ") (Main.ThreadsMsg (Threads.TypedUsed "c1"))
+                Main.requestsFor (typed "c1" "   ") (Page.ThreadsMsg (Threads.TypedUsed "c1"))
                     |> Expect.equal []
         , test "using an empty field makes no request" <|
             \_ ->
-                Main.requestsFor withBoard (Main.ThreadsMsg (Threads.TypedUsed "c1"))
+                Main.requestsFor withBoard (Page.ThreadsMsg (Threads.TypedUsed "c1"))
                     |> Expect.equal []
         , test "pressing an option makes the answer request with the page id the page started with" <|
             \_ ->
-                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"))
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"))
                     |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "9090" ]
         , test "pressing later makes the later request with the page id" <|
             \_ ->
-                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Main.ThreadsMsg (Threads.LaterPressed "c2"))
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Page.ThreadsMsg (Threads.LaterPressed "c2"))
                     |> Expect.equal [ Api.laterRequest "page-1" "page-1:1" "c2" ]
         , test "pressing Send makes the send request with the page id" <|
             \_ ->
@@ -145,32 +145,32 @@ suite =
                     withAnswer =
                         update (TestPage.boardLoaded answeredBoard) (Main.init { flags | page = "page-1" } |> Tuple.first)
                 in
-                Main.requestsFor withAnswer (Main.ThreadsMsg (Threads.SendPressed "s1"))
+                Main.requestsFor withAnswer (Page.ThreadsMsg (Threads.SendPressed "s1"))
                     |> Expect.equal [ Api.sendRequest "page-1" "page-1:1" "s1" ]
         , test "toggling a detail open renders it with the open attribute" <|
             \_ ->
                 withDetail
-                    |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                    |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
                     |> detailsOf
                     |> Query.has [ openAttribute ]
         , test "an open detail stays open after a board with a new seq" <|
             \_ ->
                 withDetail
-                    |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                    |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
                     |> update (TestPage.boardLoaded { emptyBoard | seq = 3, sessions = [ session [ cardWithDetail ] ] })
                     |> detailsOf
                     |> Query.has [ openAttribute ]
         , test "toggling a detail closed removes the open attribute" <|
             \_ ->
                 withDetail
-                    |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
-                    |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" False))
+                    |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                    |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" False))
                     |> detailsOf
                     |> Query.hasNot [ openAttribute ]
         , test "opening one card's detail leaves another card's detail of the same title closed" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] }) TestPage.fresh
-                    |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                    |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
                     |> viewing
                     |> Query.find [ id "card-c2" ]
                     |> Query.find [ tag "details" ]
@@ -178,7 +178,7 @@ suite =
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | details = [ { emptyDetail | title = "Today", body = "a", bodyDoc = RichText.fromText "a" }, { emptyDetail | title = "Later", body = "b", bodyDoc = RichText.fromText "b" } ] } ] ] }) TestPage.fresh
-                    |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                    |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
                     |> viewing
                     |> Query.findAll [ tag "details" ]
                     |> Query.index 1
@@ -189,15 +189,15 @@ suite =
                     shown : Page.Model
                     shown =
                         withDetail
-                            |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
+                            |> update (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
 
                     opened : Page.Model
                     opened =
-                        update (Main.ThreadsMsg (Threads.DetailsKeyed "c1")) shown
+                        update (Page.ThreadsMsg (Threads.DetailsKeyed "c1")) shown
 
                     closed : Page.Model
                     closed =
-                        update (Main.ThreadsMsg (Threads.DetailsKeyed "c1")) opened
+                        update (Page.ThreadsMsg (Threads.DetailsKeyed "c1")) opened
                 in
                 [ opened.threads.optionDetails, closed.threads.optionDetails ]
                     |> Expect.equal [ Dict.fromList [ ( "c1", "9090" ) ], Dict.fromList [ ( "c1", "9090" ) ] ]
@@ -207,11 +207,11 @@ suite =
                     |> viewing
                     |> Query.find [ tag "details" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
-                    |> Event.expect (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                    |> Event.expect (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
         , describe "key rules no browser test runs"
             [ test "with the key list open, typing and leaving the field leaves the list open and the card focused" <|
                 \_ ->
-                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled, Main.ThreadsMsg (Threads.TypeKeyed "c1"), Main.ThreadsMsg (Threads.TypingLeft "c1") ]
+                    appliedTo [ Page.KeyListMsg KeyList.KeyListToggled, Page.ThreadsMsg (Threads.TypeKeyed "c1"), Page.ThreadsMsg (Threads.TypingLeft "c1") ]
                         |> Expect.all
                             [ keyListOf >> Expect.equal (Ok True)
                             , focusOf >> Expect.equal (Just "c1")
@@ -219,7 +219,7 @@ suite =
                             ]
             , test "picking by letter leaves the key list open" <|
                 \_ ->
-                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090") ]
+                    appliedTo [ Page.KeyListMsg KeyList.KeyListToggled, Page.ThreadsMsg (Threads.CardFocused "c1"), Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090") ]
                         |> keyListOf
                         |> Expect.equal (Ok True)
             , test "a focused card with eight options shows keycap g on the seventh, none on the eighth, and a click picks the eighth" <|
@@ -227,7 +227,7 @@ suite =
                     viewAfter
                         [ TestPage.boardLoaded
                             { emptyBoard | sessions = [ session [ { card | options = [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8" ] } ] ] }
-                        , Main.ThreadsMsg (Threads.CardFocused "c1")
+                        , Page.ThreadsMsg (Threads.CardFocused "c1")
                         ]
                         |> Query.find [ id "card-c1" ]
                         |> Query.find [ class "options" ]
@@ -235,11 +235,11 @@ suite =
                         |> Expect.all
                             [ Query.index 6 >> Query.has [ containing [ keycapOf "g" ] ]
                             , Query.index 7 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
-                            , Query.index 7 >> Event.simulate Event.click >> Event.expect (Main.ThreadsMsg (Threads.AnswerPressed "c1" "o8"))
+                            , Query.index 7 >> Event.simulate Event.click >> Event.expect (Page.ThreadsMsg (Threads.AnswerPressed "c1" "o8"))
                             ]
             , test "folding a DetailsKeyed message into a fresh page opens the card's details" <|
                 \_ ->
-                    Main.restore [ Main.ThreadsMsg (Threads.DetailsKeyed "c1") ] withDetail
+                    Main.restore [ Page.ThreadsMsg (Threads.DetailsKeyed "c1") ] withDetail
                         |> detailsOf
                         |> Query.has [ openAttribute ]
             ]
@@ -324,10 +324,10 @@ suite =
                     TestPage.phone
                         |> apply
                             [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] }
-                            , Main.ThreadsMsg (Threads.CardFocused "c1")
-                            , Main.HeldShiftMsg (HeldShift.ShiftPressed "c1")
-                            , Main.HeldShiftMsg (HeldShift.ShiftReleased "c1")
-                            , Main.ThreadsMsg (Threads.ChipPressed "c1")
+                            , Page.ThreadsMsg (Threads.CardFocused "c1")
+                            , Page.HeldShiftMsg (HeldShift.ShiftPressed "c1")
+                            , Page.HeldShiftMsg (HeldShift.ShiftReleased "c1")
+                            , Page.ThreadsMsg (Threads.ChipPressed "c1")
                             ]
                         |> (\m -> ( Dict.get "c1" m.threads.typed, shiftOf m ))
                         |> Expect.equal ( Just "no, drop it", ( [], [] ) )
@@ -335,17 +335,17 @@ suite =
                 \_ ->
                     twoCardsOn TestPage.phone
                         |> apply
-                            [ Main.ThreadsMsg (Threads.TypedChanged "c1" "Both")
-                            , Main.HeldShiftMsg (HeldShift.ShiftPressed "c1")
-                            , Main.HeldShiftMsg (HeldShift.ShiftReleased "c1")
-                            , Main.ThreadsMsg (Threads.TypedUsed "c1")
+                            [ Page.ThreadsMsg (Threads.TypedChanged "c1" "Both")
+                            , Page.HeldShiftMsg (HeldShift.ShiftPressed "c1")
+                            , Page.HeldShiftMsg (HeldShift.ShiftReleased "c1")
+                            , Page.ThreadsMsg (Threads.TypedUsed "c1")
                             ]
                         |> shiftOf
                         |> Expect.equal ( [], [] )
             , test "a saved page brings back which boxes hold Shift and which had it pressed" <|
                 \_ ->
                     twoCardsOn TestPage.phone
-                        |> apply [ Main.HeldShiftMsg (HeldShift.ShiftPressed "c1"), Main.HeldShiftMsg (HeldShift.ShiftPressed "report"), Main.HeldShiftMsg (HeldShift.ShiftReleased "report") ]
+                        |> apply [ Page.HeldShiftMsg (HeldShift.ShiftPressed "c1"), Page.HeldShiftMsg (HeldShift.ShiftPressed "report"), Page.HeldShiftMsg (HeldShift.ShiftReleased "report") ]
                         |> Page.encodeModel
                         |> Decode.decodeValue Page.modelDecoder
                         |> Result.map shiftOf
@@ -368,7 +368,7 @@ suite =
                             \_ ->
                                 Main.init { flags | report = Just "r1", touch = row.here }
                                     |> Tuple.first
-                                    |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = row.saved }) ]
+                                    |> apply [ Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = row.saved }) ]
                                     |> .touch
                                     |> Expect.equal row.here
                     )
@@ -473,7 +473,7 @@ fire id_ event soFar =
         |> Result.withDefault soFar
 
 
-sending : Main.Msg -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
+sending : Page.Msg -> ( Page.Model, List Api.Request ) -> ( Page.Model, List Api.Request )
 sending msg ( m, sent ) =
     ( update msg m, sent ++ Main.requestsFor m msg )
 
@@ -493,6 +493,6 @@ withDetail =
     update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ session [ cardWithDetail ] ] }) TestPage.fresh
 
 
-detailsOf : Page.Model -> Query.Single Main.Msg
+detailsOf : Page.Model -> Query.Single Page.Msg
 detailsOf m =
     viewing m |> Query.find [ tag "details" ]

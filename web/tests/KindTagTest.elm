@@ -12,7 +12,7 @@ import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
-import Main
+import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id)
@@ -35,7 +35,7 @@ suite =
                     dk9 =
                         { card | source = "dk-9", kind = "security" }
 
-                    shown : Query.Single Main.Msg
+                    shown : Query.Single Page.Msg
                     shown =
                         update
                             (TestPage.boardLoaded
@@ -46,7 +46,7 @@ suite =
                             TestPage.fresh
                             |> viewing
 
-                    showsSecurity : String -> Query.Single Main.Msg -> Expect.Expectation
+                    showsSecurity : String -> Query.Single Page.Msg -> Expect.Expectation
                     showsSecurity cardId =
                         Query.find [ id cardId ]
                             >> Query.has [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "security" ]

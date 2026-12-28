@@ -47,8 +47,8 @@ suite =
                 , { name = "says they stay on once the board lists the device turned on here", msgs = [ board 1 (Just []), found Nothing, turnedOn, landed 1 2, boardChanged 2 (Just [ device.endpoint ]) ], check = button "Notifying this device" }
                 , { name = "is not there once a board at the same seq has no notifications", msgs = onDevice ++ [ board 1 Nothing ], check = noButton }
                 , { name = "says nothing of a refused permission on a board with no notifications", msgs = [ board 1 Nothing, foundBlocked ], check = notBlocked }
-                , { name = "is not there on Work, where the threads offer it", msgs = [ board 1 (Just []), found Nothing, Main.TabOpened "work" ], check = noNotifyOnThePage }
-                , { name = "is not there on the backlog, where the threads offer it", msgs = [ board 1 (Just []), found Nothing, Main.TabOpened "backlog" ], check = noNotifyOnThePage }
+                , { name = "is not there on Work, where the threads offer it", msgs = [ board 1 (Just []), found Nothing, Page.TabOpened "work" ], check = noNotifyOnThePage }
+                , { name = "is not there on the backlog, where the threads offer it", msgs = [ board 1 (Just []), found Nothing, Page.TabOpened "backlog" ], check = noNotifyOnThePage }
                 ]
             )
         , describe "a press asks the shell"
@@ -56,7 +56,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            TestPage.pushFor (apply row.msgs TestPage.fresh) (Main.TopBarMsg TopBar.NotifyPressed)
+                            TestPage.pushFor (apply row.msgs TestPage.fresh) (Page.TopBarMsg TopBar.NotifyPressed)
                                 |> Maybe.map (Encode.encode 0)
                                 |> Expect.equal (Just row.want)
                 )
@@ -68,7 +68,7 @@ suite =
             )
         , test "a press sends docket nothing until the browser has done its part" <|
             \_ ->
-                Main.requestsFor (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) (Main.TopBarMsg TopBar.NotifyPressed)
+                Main.requestsFor (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) (Page.TopBarMsg TopBar.NotifyPressed)
                     |> Expect.equal []
         , describe "what the shell reports is read from its port"
             (List.map
@@ -79,12 +79,12 @@ suite =
                                 |> Result.map TestPage.pushReportedMsg
                                 |> Expect.equal (Ok row.want)
                 )
-                [ { name = "at start, with a subscription", sent = """{"found":{"blocked":false,"subscription":""" ++ deviceJson ++ "}}", want = Main.TopBarMsg (TopBar.PushFound (Just { blocked = False, endpoint = Just device.endpoint })) }
-                , { name = "at start, with none and permission refused", sent = """{"found":{"blocked":true,"subscription":null}}""", want = Main.TopBarMsg (TopBar.PushFound (Just { blocked = True, endpoint = Nothing })) }
-                , { name = "at start, where web push is unavailable", sent = """{"found":null}""", want = Main.TopBarMsg (TopBar.PushFound Nothing) }
-                , { name = "a subscription made", sent = """{"turnedOn":""" ++ deviceJson ++ "}", want = Main.TopBarMsg (TopBar.PushTurnedOn device) }
-                , { name = "a subscription ended", sent = """{"turnedOff":""" ++ deviceJson ++ "}", want = Main.TopBarMsg (TopBar.PushTurnedOff device) }
-                , { name = "something else, which does nothing", sent = """{"other":1}""", want = Main.NoOp }
+                [ { name = "at start, with a subscription", sent = """{"found":{"blocked":false,"subscription":""" ++ deviceJson ++ "}}", want = Page.TopBarMsg (TopBar.PushFound (Just { blocked = False, endpoint = Just device.endpoint })) }
+                , { name = "at start, with none and permission refused", sent = """{"found":{"blocked":true,"subscription":null}}""", want = Page.TopBarMsg (TopBar.PushFound (Just { blocked = True, endpoint = Nothing })) }
+                , { name = "at start, where web push is unavailable", sent = """{"found":null}""", want = Page.TopBarMsg (TopBar.PushFound Nothing) }
+                , { name = "a subscription made", sent = """{"turnedOn":""" ++ deviceJson ++ "}", want = Page.TopBarMsg (TopBar.PushTurnedOn device) }
+                , { name = "a subscription ended", sent = """{"turnedOff":""" ++ deviceJson ++ "}", want = Page.TopBarMsg (TopBar.PushTurnedOff device) }
+                , { name = "something else, which does nothing", sent = """{"other":1}""", want = Page.NoOp }
                 ]
             )
         , describe "once the browser has done its part, the page shows it and tells docket"
@@ -107,14 +107,14 @@ suite =
             )
         , test "the change waits its turn behind a pick and is retried with the same id" <|
             \_ ->
-                apply [ board 1 (Just []), found Nothing, Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
+                apply [ board 1 (Just []), found Nothing, Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
                     |> Expect.all
                         [ \m -> Main.requestsFor m turnedOn |> Expect.equal []
                         , apply [ turnedOn ]
                             >> (\m -> Main.requestsFor m (landed 1 2))
                             >> Expect.equal [ notifyRequest "page-1" 2 True, Api.boardRequest "page-1" 1 Nothing ]
                         , apply [ turnedOn, landed 1 2, failed 2 ]
-                            >> (\m -> Main.requestsFor m Main.RetryTicked)
+                            >> (\m -> Main.requestsFor m Page.RetryTicked)
                             >> Expect.equal [ notifyRequest "page-1" 2 True ]
                         ]
         , describe "a change kept across a reload is shown as not yet sent and sent with its id"
@@ -124,7 +124,7 @@ suite =
                         \_ ->
                             reloadAfter row.msg (apply row.before TestPage.fresh)
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
+                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
                                     , apply row.after >> button row.label
                                     , apply row.after >> syncLine (Just "Sending 1 change…")
                                     ]
@@ -232,59 +232,59 @@ noNotifyOnThePage =
     viewing >> Query.findAll [ dataPart "notify" ] >> Query.count (Expect.equal 0)
 
 
-board : Int -> Maybe (List String) -> Main.Msg
+board : Int -> Maybe (List String) -> Page.Msg
 board seq devices =
     TestPage.boardLoaded (boardOf seq devices)
 
 
-boardChanged : Int -> Maybe (List String) -> Main.Msg
+boardChanged : Int -> Maybe (List String) -> Page.Msg
 boardChanged seq devices =
     TestPage.boardChanged (boardOf seq devices)
 
 
-report : Encode.Value -> Main.Msg
+report : Encode.Value -> Page.Msg
 report =
     TestPage.pushReportedMsg
 
 
-found : Maybe { endpoint : String, p256dh : String, auth : String } -> Main.Msg
+found : Maybe { endpoint : String, p256dh : String, auth : String } -> Page.Msg
 found subscription =
-    Main.TopBarMsg (TopBar.PushFound (Just { blocked = False, endpoint = Maybe.map .endpoint subscription }))
+    Page.TopBarMsg (TopBar.PushFound (Just { blocked = False, endpoint = Maybe.map .endpoint subscription }))
 
 
-foundBlocked : Main.Msg
+foundBlocked : Page.Msg
 foundBlocked =
-    Main.TopBarMsg (TopBar.PushFound (Just { blocked = True, endpoint = Nothing }))
+    Page.TopBarMsg (TopBar.PushFound (Just { blocked = True, endpoint = Nothing }))
 
 
-turnedOn : Main.Msg
+turnedOn : Page.Msg
 turnedOn =
-    Main.TopBarMsg (TopBar.PushTurnedOn device)
+    Page.TopBarMsg (TopBar.PushTurnedOn device)
 
 
-turnedOff : Main.Msg
+turnedOff : Page.Msg
 turnedOff =
-    Main.TopBarMsg (TopBar.PushTurnedOff device)
+    Page.TopBarMsg (TopBar.PushTurnedOff device)
 
 
 {-| Notifications on: the browser and docket hold the same subscription.
 -}
-onDevice : List Main.Msg
+onDevice : List Page.Msg
 onDevice =
     [ board 1 (Just [ device.endpoint ]), found (Just device) ]
 
 
-landed : Int -> Int -> Main.Msg
+landed : Int -> Int -> Page.Msg
 landed n seq =
     TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
-failed : Int -> Main.Msg
+failed : Int -> Page.Msg
 failed n =
     TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
 
-refused : String -> Main.Msg
+refused : String -> Page.Msg
 refused why =
     TestPage.replyRefused "page-1:1" why
 
@@ -312,7 +312,7 @@ notifyRequest page n on =
 
 {-| The page reloaded after the message, finding what its writes added.
 -}
-reloadAfter : Main.Msg -> Page.Model -> Page.Model
+reloadAfter : Page.Msg -> Page.Model -> Page.Model
 reloadAfter msg model =
     let
         added : List Encode.Value
@@ -330,7 +330,7 @@ restored : Page.Model -> Page.Model
 restored saved =
     Main.init { flags | page = "page-1", report = Just "r1" }
         |> Tuple.first
-        |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
+        |> apply [ Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
 
 
 {-| Which of the device's keys the encoded value holds.
@@ -340,7 +340,7 @@ keysIn value =
     List.filter (\key -> String.contains key (Encode.encode 0 value)) [ device.p256dh, device.auth ]
 
 
-heading : Page.Model -> Query.Single Main.Msg
+heading : Page.Model -> Query.Single Page.Msg
 heading =
     viewing >> Query.find [ dataPiece "masthead" ]
 

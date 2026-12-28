@@ -68,7 +68,7 @@ suite =
             [ test "with the thread focused and the cursor not in its field" <|
                 \_ ->
                     typingIn "the old host"
-                        |> update (Main.ThreadsMsg (Threads.FieldBlurred "c1"))
+                        |> update (Page.ThreadsMsg (Threads.FieldBlurred "c1"))
                         |> update withdrawn
                         |> Expect.all [ .lost >> Expect.equal Nothing, .threads >> .focused >> Expect.equal Nothing ]
             , test "when another thread goes, and the typing goes on" <|
@@ -91,7 +91,7 @@ suite =
                     LostThread.escapeIgnoredFor |> Expect.within (Expect.Absolute 0) 500
             , test "Esc closes it after that" <|
                 \_ ->
-                    pressed (settled lostModel) "Escape" |> Expect.equal [ Main.LostThreadMsg LostThread.LostThreadClosed ]
+                    pressed (settled lostModel) "Escape" |> Expect.equal [ Page.LostThreadMsg LostThread.LostThreadClosed ]
             , test "an Esc held down from before does not" <|
                 \_ ->
                     settled lostModel
@@ -99,14 +99,14 @@ suite =
                         |> Expect.equal []
             , test "the end of an earlier dialog's 500 ms does not count for it" <|
                 \_ ->
-                    pressed (update (Main.LostThreadMsg (LostThread.LostThreadEscapable "c9")) lostModel) "Escape" |> Expect.equal []
+                    pressed (update (Page.LostThreadMsg (LostThread.LostThreadEscapable "c9")) lostModel) "Escape" |> Expect.equal []
             , test "the page behind it is inert" <|
                 \_ ->
                     ( isInert lostModel, isInert (typingIn "the old host") )
                         |> Expect.equal ( True, False )
             , test "a click outside an open bead does not close the bead" <|
                 \_ ->
-                    update (Main.PanelsMsg (Panels.BeadOpened "sh-1" "/work/shop")) lostModel
+                    update (Page.PanelsMsg (Panels.BeadOpened "sh-1" "/work/shop")) lostModel
                         |> TestPage.outsideClicksHeard
                         |> Expect.equal False
             , test "a report's page keeps it" <|
@@ -122,12 +122,12 @@ suite =
                     |> Query.find [ tag "button" ]
                     |> Expect.all
                         [ Query.has [ exactText "OK", attribute (Html.Attributes.tabindex -1) ]
-                        , Event.simulate Event.click >> Event.expect (Main.LostThreadMsg LostThread.LostThreadClosed)
+                        , Event.simulate Event.click >> Event.expect (Page.LostThreadMsg LostThread.LostThreadClosed)
                         ]
         , test "once closed, keys work again" <|
             \_ ->
-                pressed (update (Main.LostThreadMsg LostThread.LostThreadClosed) lostModel) "j"
-                    |> Expect.equal [ Main.ThreadsMsg (Threads.CardMoved "c2") ]
+                pressed (update (Page.LostThreadMsg LostThread.LostThreadClosed) lostModel) "j"
+                    |> Expect.equal [ Page.ThreadsMsg (Threads.CardMoved "c2") ]
         ]
 
 
@@ -166,12 +166,12 @@ boardAt seq cards =
     { board | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
-changed : List Board.Card -> Main.Msg
+changed : List Board.Card -> Page.Msg
 changed cards =
     TestPage.boardChanged (boardAt 2 cards)
 
 
-withdrawn : Main.Msg
+withdrawn : Page.Msg
 withdrawn =
     changed [ { c1 | status = Withdrawn } ]
 
@@ -190,8 +190,8 @@ typingIn : String -> Page.Model
 typingIn words =
     TestPage.fresh
         |> update (TestPage.boardLoaded (boardAt 1 [ c1, c2 ]))
-        |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
-        |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" words))
+        |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
+        |> update (Page.ThreadsMsg (Threads.TypedChanged "c1" words))
 
 
 lostModel : Page.Model
@@ -201,17 +201,17 @@ lostModel =
 
 settled : Page.Model -> Page.Model
 settled =
-    update (Main.LostThreadMsg (LostThread.LostThreadEscapable "c1"))
+    update (Page.LostThreadMsg (LostThread.LostThreadEscapable "c1"))
 
 
 {-| The messages the page's two key listeners send for the key.
 -}
-pressed : Page.Model -> String -> List Main.Msg
+pressed : Page.Model -> String -> List Page.Msg
 pressed model key =
     keyed (keyFields key) model
 
 
-keyed : List ( String, Encode.Value ) -> Page.Model -> List Main.Msg
+keyed : List ( String, Encode.Value ) -> Page.Model -> List Page.Msg
 keyed fields model =
     [ Main.keyDecoder model, Main.cardKeyDecoder model ]
         |> List.filterMap (\decoder -> Decode.decodeValue decoder (Encode.object fields) |> Result.toMaybe)
@@ -224,7 +224,7 @@ keyFields key =
     ]
 
 
-dialog : Page.Model -> Query.Single Main.Msg
+dialog : Page.Model -> Query.Single Page.Msg
 dialog model =
     Html.div [] (Main.document model).body
         |> Query.fromHtml

@@ -59,7 +59,7 @@ earlierCards =
                                 |> row.expect
                 )
                 [ { name = "the reply shows the earlier card in the quote that asked, and no other quote of it", steps = [ pressC2, loadedC2 ], expect = shownQuoteOfC2 }
-                , { name = "a card with an unsent answer opens its earlier card too", steps = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "9090"), pressC2, loadedC2 ], expect = shownQuoteOfC2 }
+                , { name = "a card with an unsent answer opens its earlier card too", steps = [ Page.ThreadsMsg (Threads.AnswerPressed "c2" "9090"), pressC2, loadedC2 ], expect = shownQuoteOfC2 }
                 , { name = "a refused earlier card says why in the quote", steps = [ pressC2, refusedC2 ], expect = quoteOf "c2" >> Query.has [ exactText "Cannot reach the server" ] }
                 , { name = "a good reply that comes after a refusal shows the earlier card in the open quote", steps = [ pressC2, pressC2, pressC2, refusedC2, loadedC2 ], expect = shownQuoteOfC2 }
                 , { name = "a reply that comes after the quote was folded leaves it short", steps = [ pressC2, pressC2, loadedC2 ], expect = shortQuoteOfC2 }
@@ -68,7 +68,7 @@ earlierCards =
         , test "two follow-ups of one card fold independently" <|
             \_ ->
                 followed
-                    |> apply [ pressC2, loadedC2, Main.ThreadsMsg (Threads.EarlierPressed "c3" "c1"), Main.ThreadsMsg (Threads.EarlierLoaded "c3" (Ok earlierCard)), pressC2 ]
+                    |> apply [ pressC2, loadedC2, Page.ThreadsMsg (Threads.EarlierPressed "c3" "c1"), Page.ThreadsMsg (Threads.EarlierLoaded "c3" (Ok earlierCard)), pressC2 ]
                     |> Expect.all
                         [ quoteOf "c2" >> Query.hasNot [ exactText "The server needs a port" ]
                         , quoteOf "c3" >> Query.has [ exactText "The server needs a port" ]
@@ -149,22 +149,22 @@ earlierCard =
     { card | status = Sent, briefing = "The server needs a port", briefingDoc = RichText.fromText "The server needs a port" }
 
 
-pressC2 : Main.Msg
+pressC2 : Page.Msg
 pressC2 =
-    Main.ThreadsMsg (Threads.EarlierPressed "c2" "c1")
+    Page.ThreadsMsg (Threads.EarlierPressed "c2" "c1")
 
 
-loadedC2 : Main.Msg
+loadedC2 : Page.Msg
 loadedC2 =
-    Main.ThreadsMsg (Threads.EarlierLoaded "c2" (Ok earlierCard))
+    Page.ThreadsMsg (Threads.EarlierLoaded "c2" (Ok earlierCard))
 
 
-refusedC2 : Main.Msg
+refusedC2 : Page.Msg
 refusedC2 =
-    Main.ThreadsMsg (Threads.EarlierLoaded "c2" (Err "Cannot reach the server"))
+    Page.ThreadsMsg (Threads.EarlierLoaded "c2" (Err "Cannot reach the server"))
 
 
-quoteOf : String -> Page.Model -> Query.Single Main.Msg
+quoteOf : String -> Page.Model -> Query.Single Page.Msg
 quoteOf cardId m =
     viewing m
         |> Query.find [ id ("card-" ++ cardId) ]

@@ -76,8 +76,8 @@ filing =
             \_ ->
                 apply
                     (fileWith "first words" [ "one.png" ]
-                        ++ [ Main.ReporterMsg (Reporter.ReportRead first (Outbox.Found { page = "SNAPSHOT-OF-FIRST", refPage = Nothing, files = [ attachment "one.png" ] })) ]
-                        ++ [ Main.ReporterMsg (Reporter.ReportTyped "second words") ]
+                        ++ [ Page.ReporterMsg (Reporter.ReportRead first (Outbox.Found { page = "SNAPSHOT-OF-FIRST", refPage = Nothing, files = [ attachment "one.png" ] })) ]
+                        ++ [ Page.ReporterMsg (Reporter.ReportTyped "second words") ]
                     )
                     TestPage.fresh
                     |> putField (Decode.field "page" Decode.string)
@@ -107,8 +107,8 @@ filing =
                         \_ ->
                             apply msgs TestPage.fresh
                                 |> Expect.all
-                                    [ \m -> TestPage.reportStoreFor m (Main.ReporterMsg (Reporter.ReportScrolled scroll)) |> Expect.equal []
-                                    , apply [ Main.ReporterMsg (Reporter.ReportScrolled scroll) ] >> entriesShow []
+                                    [ \m -> TestPage.reportStoreFor m (Page.ReporterMsg (Reporter.ReportScrolled scroll)) |> Expect.equal []
+                                    , apply [ Page.ReporterMsg (Reporter.ReportScrolled scroll) ] >> entriesShow []
                                     ]
                 )
                 [ ( "from a box holding blank text and no file", boxWith "  " [] )
@@ -171,8 +171,8 @@ sending =
                 )
                 [ ( "for a report behind the one out", fileWith "one" [] ++ fileWith "two" [], found second )
                 , ( "for a report already filed", fileWith "one" [] ++ answered first (Outbox.Filed "r25"), found first )
-                , ( "when the store no longer holds it", fileWith "one" [], Main.ReporterMsg (Reporter.ReportRead first Outbox.Gone) )
-                , ( "when the store could not be read", fileWith "one" [], Main.ReporterMsg (Reporter.ReportRead first Outbox.Unread) )
+                , ( "when the store no longer holds it", fileWith "one" [], Page.ReporterMsg (Reporter.ReportRead first Outbox.Gone) )
+                , ( "when the store could not be read", fileWith "one" [], Page.ReporterMsg (Reporter.ReportRead first Outbox.Unread) )
                 ]
             )
         , test "reading the report out stores nothing" <|
@@ -184,15 +184,15 @@ sending =
             \_ ->
                 apply (fileWith "one" [] ++ fileWith "two" []) TestPage.fresh
                     |> Expect.all
-                        [ \m -> ops m (Main.ReporterMsg (Reporter.ReportRead first Outbox.Gone)) |> Expect.equal [ Read second ]
-                        , apply [ Main.ReporterMsg (Reporter.ReportRead first Outbox.Gone) ] >> entriesShow [ ( "two", "Sending…" ) ]
+                        [ \m -> ops m (Page.ReporterMsg (Reporter.ReportRead first Outbox.Gone)) |> Expect.equal [ Read second ]
+                        , apply [ Page.ReporterMsg (Reporter.ReportRead first Outbox.Gone) ] >> entriesShow [ ( "two", "Sending…" ) ]
                         ]
         , test "a store that cannot be read is tried again after the wait, as a failed send is" <|
             \_ ->
-                apply (fileWith "one" [] ++ [ Main.ReporterMsg (Reporter.ReportRead first Outbox.Unread) ]) TestPage.fresh
+                apply (fileWith "one" [] ++ [ Page.ReporterMsg (Reporter.ReportRead first Outbox.Unread) ]) TestPage.fresh
                     |> Expect.all
                         [ entriesShow [ ( "one", "Waiting for a connection" ) ]
-                        , \m -> ops m Main.RetryTicked |> Expect.equal [ Read first ]
+                        , \m -> ops m Page.RetryTicked |> Expect.equal [ Read first ]
                         ]
         ]
 
@@ -225,7 +225,7 @@ conflicts =
                         ]
         , test "still posts the whole page when the store could not be read at once" <|
             \_ ->
-                apply (conflicted ++ [ Main.ReporterMsg (Reporter.ReportRead first Outbox.Unread), Main.RetryTicked ]) TestPage.fresh
+                apply (conflicted ++ [ Page.ReporterMsg (Reporter.ReportRead first Outbox.Unread), Page.RetryTicked ]) TestPage.fresh
                     |> (\m -> TestPage.reportUploadFor m (readBoth first))
                     |> Maybe.map .page
                     |> Expect.equal (Just "WHOLE")
@@ -321,7 +321,7 @@ retries =
                     test (String.fromInt (List.length row.earlier + 1) ++ " failures wait " ++ String.fromInt row.wait ++ " s") <|
                         \_ ->
                             apply (fileWith "one" [] ++ failedAfter row.earlier) TestPage.fresh
-                                |> opsAlong (List.repeat row.wait Main.RetryTicked)
+                                |> opsAlong (List.repeat row.wait Page.RetryTicked)
                                 |> Expect.equal (List.repeat (row.wait - 1) [] ++ [ [ Read first ] ])
                 )
                 [ { earlier = [], wait = 1 }
@@ -334,7 +334,7 @@ retries =
             )
         , test "is posted again under the same id, and shown as sending" <|
             \_ ->
-                apply (fileWith "one" [] ++ answered first Outbox.Failed ++ [ Main.RetryTicked ]) TestPage.fresh
+                apply (fileWith "one" [] ++ answered first Outbox.Failed ++ [ Page.RetryTicked ]) TestPage.fresh
                     |> Expect.all
                         [ \m ->
                             TestPage.reportUploadFor m (found first)
@@ -351,12 +351,12 @@ retries =
                                 (fileWith "one" []
                                     ++ fileWith "two" []
                                     ++ failedAfter [ 1 ]
-                                    ++ List.repeat 2 Main.RetryTicked
+                                    ++ List.repeat 2 Page.RetryTicked
                                     ++ answered first reply
                                     ++ answered second Outbox.Failed
                                 )
                                 TestPage.fresh
-                                |> (\m -> ops m Main.RetryTicked)
+                                |> (\m -> ops m Page.RetryTicked)
                                 |> Expect.equal [ Read second ]
                 )
                 [ ( "filed", Outbox.Filed "r25" ), ( "refused", Outbox.Refused "no" ) ]
@@ -364,12 +364,12 @@ retries =
         , test "a report filed during the wait is stored and not read" <|
             \_ ->
                 apply (fileWith "one" [] ++ answered first Outbox.Failed ++ boxWith "two" []) TestPage.fresh
-                    |> (\m -> ops m (Main.ReporterMsg (Reporter.ReportScrolled scroll)))
+                    |> (\m -> ops m (Page.ReporterMsg (Reporter.ReportScrolled scroll)))
                     |> Expect.equal [ Put second "two" [] ]
         , test "a tick with nothing waiting reads nothing" <|
             \_ ->
                 apply (fileWith "one" []) TestPage.fresh
-                    |> (\m -> ops m Main.RetryTicked)
+                    |> (\m -> ops m Page.RetryTicked)
                     |> Expect.equal []
         ]
 
@@ -391,8 +391,8 @@ twoQueues =
             \_ ->
                 apply ([ boardShown, pick, TestPage.replyFailed "page-1:1" ] ++ fileWith "one" [] ++ answered first Outbox.Failed) TestPage.fresh
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.RetryTicked |> Expect.equal [ pickRequest ]
-                        , \m -> ops m Main.RetryTicked |> Expect.equal [ Read first ]
+                        [ \m -> Main.requestsFor m Page.RetryTicked |> Expect.equal [ pickRequest ]
+                        , \m -> ops m Page.RetryTicked |> Expect.equal [ Read first ]
                         ]
         ]
 
@@ -449,14 +449,14 @@ puttingBack =
         [ test "reads the report from the store" <|
             \_ ->
                 apply refused TestPage.fresh
-                    |> (\m -> ops m (Main.ReporterMsg (Reporter.ReportPutBack first)))
+                    |> (\m -> ops m (Page.ReporterMsg (Reporter.ReportPutBack first)))
                     |> Expect.equal [ Read first ]
         , describe "puts the text and files back in the box and takes the report out of the list and the store"
             (List.map
                 (\( name, before ) ->
                     test name <|
                         \_ ->
-                            apply (refused ++ before ++ [ Main.ReporterMsg (Reporter.ReportPutBack first) ]) TestPage.fresh
+                            apply (refused ++ before ++ [ Page.ReporterMsg (Reporter.ReportPutBack first) ]) TestPage.fresh
                                 |> Expect.all
                                     [ \m -> ops m (read first "SNAPSHOT" [ "shot.png" ]) |> Expect.equal [ Remove first ]
                                     , \m -> TestPage.reportUploadFor m (read first "SNAPSHOT" [ "shot.png" ]) |> Expect.equal Nothing
@@ -469,12 +469,12 @@ puttingBack =
                                     ]
                 )
                 [ ( "into the open empty box", [] )
-                , ( "into the closed box, opening it", [ Main.ReporterMsg Reporter.ReportClosed ] )
+                , ( "into the closed box, opening it", [ Page.ReporterMsg Reporter.ReportClosed ] )
                 ]
             )
         , test "filing it again makes a new entry" <|
             \_ ->
-                opsAlong [ Main.ReporterMsg (Reporter.ReportScrolled scroll) ] (apply (refused ++ [ Main.ReporterMsg (Reporter.ReportPutBack first), read first "SNAPSHOT" [ "shot.png" ] ]) TestPage.fresh)
+                opsAlong [ Page.ReporterMsg (Reporter.ReportScrolled scroll) ] (apply (refused ++ [ Page.ReporterMsg (Reporter.ReportPutBack first), read first "SNAPSHOT" [ "shot.png" ] ]) TestPage.fresh)
                     |> Expect.equal [ [ Put second "too big" [ "shot.png" ], Read second ] ]
         , describe "does nothing while the box holds something"
             (List.map
@@ -483,12 +483,12 @@ puttingBack =
                         \_ ->
                             apply (refused ++ [ held ]) TestPage.fresh
                                 |> Expect.all
-                                    [ \m -> ops m (Main.ReporterMsg (Reporter.ReportPutBack first)) |> Expect.equal []
+                                    [ \m -> ops m (Page.ReporterMsg (Reporter.ReportPutBack first)) |> Expect.equal []
                                     , viewing >> putBackButton >> Query.has [ disabled True ]
                                     ]
                 )
-                [ ( "text", Main.ReporterMsg (Reporter.ReportTyped "next one") )
-                , ( "files", Main.ReporterMsg (Reporter.ReportFilesPicked [ attachment "next.png" ]) )
+                [ ( "text", Page.ReporterMsg (Reporter.ReportTyped "next one") )
+                , ( "files", Page.ReporterMsg (Reporter.ReportFilesPicked [ attachment "next.png" ]) )
                 ]
             )
         , describe "changes nothing when the box got something while the store was read"
@@ -496,7 +496,7 @@ puttingBack =
                 (\( name, held ) ->
                     test name <|
                         \_ ->
-                            apply (refused ++ [ Main.ReporterMsg (Reporter.ReportPutBack first), held ]) TestPage.fresh
+                            apply (refused ++ [ Page.ReporterMsg (Reporter.ReportPutBack first), held ]) TestPage.fresh
                                 |> Expect.all
                                     [ \m -> ops m (read first "SNAPSHOT" [ "shot.png" ]) |> Expect.equal []
                                     , apply [ read first "SNAPSHOT" [ "shot.png" ] ]
@@ -506,8 +506,8 @@ puttingBack =
                                             ]
                                     ]
                 )
-                [ ( "text", Main.ReporterMsg (Reporter.ReportTyped "next one") )
-                , ( "files", Main.ReporterMsg (Reporter.ReportFilesPicked [ attachment "next.png" ]) )
+                [ ( "text", Page.ReporterMsg (Reporter.ReportTyped "next one") )
+                , ( "files", Page.ReporterMsg (Reporter.ReportFilesPicked [ attachment "next.png" ]) )
                 ]
             )
         ]
@@ -520,8 +520,8 @@ discarding =
             \_ ->
                 apply refused TestPage.fresh
                     |> Expect.all
-                        [ \m -> ops m (Main.ReporterMsg (Reporter.ReportDiscarded first)) |> Expect.equal [ Remove first ]
-                        , apply [ Main.ReporterMsg (Reporter.ReportDiscarded first) ] >> entriesShow []
+                        [ \m -> ops m (Page.ReporterMsg (Reporter.ReportDiscarded first)) |> Expect.equal [ Remove first ]
+                        , apply [ Page.ReporterMsg (Reporter.ReportDiscarded first) ] >> entriesShow []
                         ]
         ]
 
@@ -555,7 +555,7 @@ theStore =
                 )
                 [ ( "the reports listed"
                   , """{"listed":[{"id":"a:r1","text":"one","files":["shot.png"]},{"id":"a:r2","text":"two","files":[]}]}"""
-                  , Main.ReporterMsg (Reporter.ReportsListed [ { id = "a:r1", text = "one", files = [ "shot.png" ] }, { id = "a:r2", text = "two", files = [] } ])
+                  , Page.ReporterMsg (Reporter.ReportsListed [ { id = "a:r1", text = "one", files = [ "shot.png" ] }, { id = "a:r2", text = "two", files = [] } ])
                   )
                 , ( "a record found, its files named by their name"
                   , """{"read":{"id":"a:r1","found":{"page":"SNAPSHOT","files":[{"name":"shot.png","bytes":"BYTES-OF-shot.png"}]}}}"""
@@ -565,9 +565,9 @@ theStore =
                   , """{"read":{"id":"a:r1","found":{"page":"WHOLE","refPage":"REFERENCE","files":[{"name":"shot.png","bytes":"BYTES-OF-shot.png"}]}}}"""
                   , readBoth "a:r1"
                   )
-                , ( "a record gone", """{"read":{"id":"a:r1","gone":true}}""", Main.ReporterMsg (Reporter.ReportRead "a:r1" Outbox.Gone) )
-                , ( "a record unread", """{"read":{"id":"a:r1","unread":true}}""", Main.ReporterMsg (Reporter.ReportRead "a:r1" Outbox.Unread) )
-                , ( "anything else", """{"surprise":1}""", Main.NoOp )
+                , ( "a record gone", """{"read":{"id":"a:r1","gone":true}}""", Page.ReporterMsg (Reporter.ReportRead "a:r1" Outbox.Gone) )
+                , ( "a record unread", """{"read":{"id":"a:r1","unread":true}}""", Page.ReporterMsg (Reporter.ReportRead "a:r1" Outbox.Unread) )
+                , ( "anything else", """{"surprise":1}""", Page.NoOp )
                 ]
             )
         ]
@@ -591,11 +591,11 @@ aRestoredPage =
                                     , \m -> TestPage.reportUploadFor m msg |> Expect.equal Nothing
                                     ]
                 )
-                [ ( "on a tick", Main.RetryTicked )
+                [ ( "on a tick", Page.RetryTicked )
                 , ( "on a read", found second )
                 , ( "on a reply", replied second (Outbox.Filed "r25") )
-                , ( "on Put back", Main.ReporterMsg (Reporter.ReportPutBack first) )
-                , ( "on Discard", Main.ReporterMsg (Reporter.ReportDiscarded first) )
+                , ( "on Put back", Page.ReporterMsg (Reporter.ReportPutBack first) )
+                , ( "on Discard", Page.ReporterMsg (Reporter.ReportDiscarded first) )
                 ]
             )
         , describe "drops the saved entries when the owner acts on the list"
@@ -606,16 +606,16 @@ aRestoredPage =
                             apply [ msg ] restored
                                 |> entriesShow []
                 )
-                [ ( "Put back", Main.ReporterMsg (Reporter.ReportPutBack first) )
-                , ( "Discard", Main.ReporterMsg (Reporter.ReportDiscarded first) )
+                [ ( "Put back", Page.ReporterMsg (Reporter.ReportPutBack first) )
+                , ( "Discard", Page.ReporterMsg (Reporter.ReportDiscarded first) )
                 ]
             )
         , test "filing there drops the saved entries and stores and sends the new one" <|
             \_ ->
                 apply (boxWith "new" []) restored
                     |> Expect.all
-                        [ \m -> ops m (Main.ReporterMsg (Reporter.ReportScrolled scroll)) |> Expect.equal [ Put "page-2:r1" "new" [], Read "page-2:r1" ]
-                        , apply [ Main.ReporterMsg (Reporter.ReportScrolled scroll) ] >> entriesShow [ ( "new", "Sending…" ) ]
+                        [ \m -> ops m (Page.ReporterMsg (Reporter.ReportScrolled scroll)) |> Expect.equal [ Put "page-2:r1" "new" [], Read "page-2:r1" ]
+                        , apply [ Page.ReporterMsg (Reporter.ReportScrolled scroll) ] >> entriesShow [ ( "new", "Sending…" ) ]
                         ]
         ]
 
@@ -625,7 +625,7 @@ theList =
     describe "the list of unsent reports"
         [ test "is not drawn when there is none" <|
             \_ ->
-                apply [ Main.ReporterMsg Reporter.ReportOpened ] TestPage.fresh
+                apply [ Page.ReporterMsg Reporter.ReportOpened ] TestPage.fresh
                     |> viewing
                     |> Query.hasNot [ dataPiece "unsent-reports" ]
         , test "is headed Not sent yet" <|
@@ -680,8 +680,8 @@ theList =
                                 |> Event.simulate Event.click
                                 |> Event.expect msg
                 )
-                [ ( "Put back", "put-back", Main.ReporterMsg (Reporter.ReportPutBack first) )
-                , ( "Discard", "discard", Main.ReporterMsg (Reporter.ReportDiscarded first) )
+                [ ( "Put back", "put-back", Page.ReporterMsg (Reporter.ReportPutBack first) )
+                , ( "Discard", "discard", Page.ReporterMsg (Reporter.ReportDiscarded first) )
                 ]
             )
         , test "sits in the open box directly after Cancel" <|
@@ -696,7 +696,7 @@ theList =
                         ]
         , test "is listed outside the bar when the box is closed" <|
             \_ ->
-                apply (fileWith "one" [] ++ [ Main.ReporterMsg Reporter.ReportClosed ]) TestPage.fresh
+                apply (fileWith "one" [] ++ [ Page.ReporterMsg Reporter.ReportClosed ]) TestPage.fresh
                     |> viewing
                     |> Expect.all
                         [ Query.findAll [ dataPiece "unsent-reports" ] >> Query.count (Expect.equal 1)
@@ -736,9 +736,9 @@ thePageCommit =
                     |> Result.map
                         (\( page, refPage ) ->
                             let
-                                kept : Main.Msg
+                                kept : Page.Msg
                                 kept =
-                                    Main.ReporterMsg (Reporter.ReportRead "old-page:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))
+                                    Page.ReporterMsg (Reporter.ReportRead "old-page:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))
                             in
                             apply [ listed [ "cards jump" ] ] servedLater
                                 |> (\m -> TestPage.reportUploadFor m kept)
@@ -752,15 +752,15 @@ thePageCommit =
                     |> Result.andThen
                         (\( page, refPage ) ->
                             let
-                                kept : Main.Msg
+                                kept : Page.Msg
                                 kept =
-                                    Main.ReporterMsg (Reporter.ReportRead "old-page:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))
+                                    Page.ReporterMsg (Reporter.ReportRead "old-page:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))
                             in
                             apply
                                 [ listed [ "too big" ]
                                 , kept
                                 , replied "old-page:r1" (Outbox.Refused "no")
-                                , Main.ReporterMsg (Reporter.ReportPutBack "old-page:r1")
+                                , Page.ReporterMsg (Reporter.ReportPutBack "old-page:r1")
                                 , kept
                                 ]
                                 servedLater
@@ -778,7 +778,7 @@ thePageCommit =
                 in
                 Main.init { flags | page = "page-2", pageCommit = "def456", report = Just "r1" }
                     |> Tuple.first
-                    |> apply (Main.ReportLoaded report :: boxWith "still broken" [])
+                    |> apply (Page.ReportLoaded report :: boxWith "still broken" [])
                     |> commitsStored
                     |> Expect.equal (Ok [ "def456", "def456" ])
         , test "is not part of the model a report carries" <|
@@ -843,7 +843,7 @@ opDecoder =
         ]
 
 
-ops : Page.Model -> Main.Msg -> List Op
+ops : Page.Model -> Page.Msg -> List Op
 ops m msg =
     TestPage.reportStoreFor m msg
         |> List.map (\value -> Decode.decodeValue opDecoder value |> Result.withDefault Unknown)
@@ -851,7 +851,7 @@ ops m msg =
 
 {-| The store operations each message causes, applying them one after another.
 -}
-opsAlong : List Main.Msg -> Page.Model -> List (List Op)
+opsAlong : List Page.Msg -> Page.Model -> List (List Op)
 opsAlong msgs m =
     List.foldl (\msg ( model, soFar ) -> ( apply [ msg ] model, ops model msg :: soFar )) ( m, [] ) msgs
         |> Tuple.second
@@ -862,7 +862,7 @@ opsAlong msgs m =
 -}
 putField : Decoder a -> Page.Model -> Result String a
 putField field m =
-    case TestPage.reportStoreFor m (Main.ReporterMsg (Reporter.ReportScrolled scroll)) of
+    case TestPage.reportStoreFor m (Page.ReporterMsg (Reporter.ReportScrolled scroll)) of
         put :: _ ->
             Decode.decodeValue (Decode.field "put" field) put
                 |> Result.mapError Decode.errorToString
@@ -889,7 +889,7 @@ entriesShow expected m =
             )
 
 
-putBackButton : Query.Single Main.Msg -> Query.Single Main.Msg
+putBackButton : Query.Single Page.Msg -> Query.Single Page.Msg
 putBackButton =
     Query.find [ dataPart "put-back" ]
 
@@ -901,26 +901,26 @@ attachment name =
     }
 
 
-boxWith : String -> List String -> List Main.Msg
+boxWith : String -> List String -> List Page.Msg
 boxWith typed files =
-    [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped typed), Main.ReporterMsg (Reporter.ReportFilesPicked (List.map attachment files)) ]
+    [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped typed), Page.ReporterMsg (Reporter.ReportFilesPicked (List.map attachment files)) ]
 
 
-fileWith : String -> List String -> List Main.Msg
+fileWith : String -> List String -> List Page.Msg
 fileWith typed files =
-    boxWith typed files ++ [ Main.ReporterMsg (Reporter.ReportScrolled scroll) ]
+    boxWith typed files ++ [ Page.ReporterMsg (Reporter.ReportScrolled scroll) ]
 
 
-read : String -> String -> List String -> Main.Msg
+read : String -> String -> List String -> Page.Msg
 read report page files =
-    Main.ReporterMsg (Reporter.ReportRead report (Outbox.Found { page = page, refPage = Nothing, files = List.map attachment files }))
+    Page.ReporterMsg (Reporter.ReportRead report (Outbox.Found { page = page, refPage = Nothing, files = List.map attachment files }))
 
 
 {-| A read of a record holding both forms of the page, and one file.
 -}
-readBoth : String -> Main.Msg
+readBoth : String -> Page.Msg
 readBoth report =
-    Main.ReporterMsg (Reporter.ReportRead report (Outbox.Found { page = "WHOLE", refPage = Just "REFERENCE", files = [ attachment "shot.png" ] }))
+    Page.ReporterMsg (Reporter.ReportRead report (Outbox.Found { page = "WHOLE", refPage = Just "REFERENCE", files = [ attachment "shot.png" ] }))
 
 
 conflict : Outbox.Reply
@@ -930,52 +930,52 @@ conflict =
 
 {-| A report sent by reference and answered 409.
 -}
-conflicted : List Main.Msg
+conflicted : List Page.Msg
 conflicted =
     fileWith "slow on bus" [ "shot.png" ] ++ [ readBoth first, replied first conflict ]
 
 
-found : String -> Main.Msg
+found : String -> Page.Msg
 found report =
     read report "SNAPSHOT" []
 
 
-replied : String -> Outbox.Reply -> Main.Msg
+replied : String -> Outbox.Reply -> Page.Msg
 replied id reply =
-    Main.ReporterMsg (Reporter.ReportReplied id reply)
+    Page.ReporterMsg (Reporter.ReportReplied id reply)
 
 
 {-| The report read from the store, and docket's answer to it.
 -}
-answered : String -> Outbox.Reply -> List Main.Msg
+answered : String -> Outbox.Reply -> List Page.Msg
 answered report reply =
     [ found report, replied report reply ]
 
 
 {-| The first report failing, then once more after each of these waits.
 -}
-failedAfter : List Int -> List Main.Msg
+failedAfter : List Int -> List Page.Msg
 failedAfter waits =
     answered first Outbox.Failed
-        ++ List.concatMap (\wait -> List.repeat wait Main.RetryTicked ++ answered first Outbox.Failed) waits
+        ++ List.concatMap (\wait -> List.repeat wait Page.RetryTicked ++ answered first Outbox.Failed) waits
 
 
-refused : List Main.Msg
+refused : List Page.Msg
 refused =
     fileWith "too big" [ "shot.png" ] ++ answered first (Outbox.Refused "no")
 
 
-listed : List String -> Main.Msg
+listed : List String -> Page.Msg
 listed texts =
-    Main.ReporterMsg
+    Page.ReporterMsg
         (Reporter.ReportsListed
             (List.indexedMap (\i typed -> { id = "old-page:r" ++ String.fromInt (i + 1), text = typed, files = [] }) texts)
         )
 
 
-listedWithOwn : Main.Msg
+listedWithOwn : Page.Msg
 listedWithOwn =
-    Main.ReporterMsg
+    Page.ReporterMsg
         (Reporter.ReportsListed
             [ { id = "old-page:r1", text = "old", files = [] }, { id = first, text = "new", files = [] } ]
         )
@@ -999,7 +999,7 @@ restored =
     in
     Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
-        |> apply [ Main.ReportLoaded report ]
+        |> apply [ Page.ReportLoaded report ]
 
 
 scroll : Page.Scroll
@@ -1027,14 +1027,14 @@ sortHeaders upload =
     { upload | headers = List.sort upload.headers }
 
 
-boardShown : Main.Msg
+boardShown : Page.Msg
 boardShown =
     TestPage.boardLoaded Fixtures.board
 
 
-pick : Main.Msg
+pick : Page.Msg
 pick =
-    Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
+    Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
 
 
 pickRequest : Api.Request

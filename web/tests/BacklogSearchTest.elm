@@ -6,7 +6,6 @@ import BacklogTab
 import Expect
 import Html.Attributes
 import Json.Decode as Decode
-import Main
 import Page
 import Panels
 import Set
@@ -74,14 +73,14 @@ searching =
                     |> viewing
                     |> Query.find [ tag "input", findField ]
                     |> Event.simulate (Event.input " area mail")
-                    |> Event.expect (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped " area mail"))
+                    |> Event.expect (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped " area mail"))
         , describe "the matches keep their places in the tree, and what stands above them is marked"
             (List.map
                 (\row ->
                     test row.name <|
                         \_ ->
                             listingProjects row.projects
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words))
                                 |> viewing
                                 |> Expect.all
                                     [ idsRead row.ids
@@ -97,7 +96,7 @@ searching =
         , test "a match is as far in as before, with no \"No epic\" group when no bead without an epic is listed" <|
             \_ ->
                 listingProjects [ { alphaProject | beads = deepBeads ++ [ item "al-9" 1 ] } ]
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> viewing
                     |> drawnAs [ Headed "al-e" [ Bead "al-e.1" [ Bead "al-e.1.1" [] ] ] ]
         , describe "an epic that matches with no match under it does not say it has no beads"
@@ -106,7 +105,7 @@ searching =
                     test row.name <|
                         \_ ->
                             listingProjects [ { alphaProject | beads = row.beads } ]
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "cart"))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "cart"))
                                 |> viewing
                                 |> Expect.all
                                     [ idsRead [ "al-e" ]
@@ -123,7 +122,7 @@ searching =
                     test row.name <|
                         \_ ->
                             listingProjects row.projects
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words))
                                 |> viewing
                                 |> projectsRead row.want
                 )
@@ -138,7 +137,7 @@ searching =
         , test "when nothing matches the tab says so with the words trimmed, beside a project that could not be read" <|
             \_ ->
                 listingProjects [ unlistedAlpha, searchBeta ]
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "  nosuch "))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "  nosuch "))
                     |> viewing
                     |> Expect.all
                         [ Query.has [ containing [ exactText "No bead has labels matching “nosuch”" ] ]
@@ -149,7 +148,7 @@ searching =
         , test "when nothing matches in readable projects the tab says so, the field as typed and no project drawn" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "nosuch"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "nosuch"))
                     |> viewing
                     |> Expect.all
                         [ Query.has [ containing [ exactText "No bead has labels matching “nosuch”" ] ]
@@ -159,14 +158,14 @@ searching =
         , test "a search with a match does not say that nothing matches" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> viewing
                     |> Query.hasNot [ text "No bead has labels matching" ]
         , test "an emptied field lists everything again, unmarked" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
                     |> viewing
                     |> Expect.all
                         [ idsRead [ "al-4", "al-1", "al-2", "al-3", "al-5", "be-1" ]
@@ -177,7 +176,7 @@ searching =
             \_ ->
                 searchable
                     |> update toggleAlpha
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> viewing
                     |> inSection 0
                     |> Expect.all
@@ -190,14 +189,14 @@ searching =
                     searched : Page.Model
                     searched =
                         searchable
-                            |> update (Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-3" }))
-                            |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                            |> update (Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-3" }))
+                            |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                             |> update (backlogOf searchProjects)
                 in
                 searched
                     |> Expect.all
                         [ viewing >> Query.find [ id "start-selected" ] >> Query.has [ exactText "Start work on selected (1)" ]
-                        , update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
+                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
                             >> viewing
                             >> Query.find [ dataPart "bead", containing [ exactText "al-3" ] ]
                             >> Query.has [ tag "input", attribute (Html.Attributes.checked True) ]
@@ -205,15 +204,15 @@ searching =
         , test "a bead shown for a match under it can be ticked" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
-                    |> update (Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
                     |> viewing
                     |> Query.find [ id "start-selected" ]
                     |> Query.has [ exactText "Start work on selected (1)" ]
         , test "the checkbox of a bead shown for a match under it is enabled" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> viewing
                     |> Query.find [ dataPart "heading", containing [ exactText "al-1" ] ]
                     |> Query.find [ tag "input" ]
@@ -224,16 +223,16 @@ searching =
                     test row.name <|
                         \_ ->
                             searchable
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                                 |> viewing
                                 |> Query.find [ dataPart "heading", containing [ exactText "al-1" ] ]
                                 |> row.pressed
                                 |> Event.simulate Event.click
                                 |> Event.expect row.want
                 )
-                [ { name = "its id link opens the bead with its project", pressed = Query.find [ tag "a", dataPart "bead-link" ], want = Main.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha") }
-                , { name = "its checkbox ticks the bead", pressed = Query.find [ tag "input" ], want = Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }) }
-                , { name = "the line itself focuses the bead", pressed = identity, want = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }) }
+                [ { name = "its id link opens the bead with its project", pressed = Query.find [ tag "a", dataPart "bead-link" ], want = Page.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha") }
+                , { name = "its checkbox ticks the bead", pressed = Query.find [ tag "input" ], want = Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }) }
+                , { name = "the line itself focuses the bead", pressed = identity, want = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }) }
                 ]
             )
         , describe "j and k move over the listed beads only"
@@ -241,7 +240,7 @@ searching =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            List.foldl pressKey (update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words)) searchable) row.keys
+                            List.foldl pressKey (update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped row.words)) searchable) row.keys
                                 |> viewing
                                 |> Query.find [ dataPlace "focused" ]
                                 |> Query.find [ dataPart "id" ]
@@ -259,24 +258,24 @@ searching =
                         \_ ->
                             searchable
                                 |> update row.before
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped ""))
                                 |> viewing
                                 |> Query.findAll [ row.shown ]
                                 |> Query.count (Expect.equal row.want)
                 )
-                [ { name = "a hidden bead loses the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-3" }), shown = dataPlace "focused", want = 0 }
-                , { name = "a match keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = dataPlace "focused", want = 1 }
-                , { name = "a bead above a match keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 1 }
-                , { name = "the choices of a hidden bead close", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-3" }), shown = dataPart "choices", want = 0 }
-                , { name = "the choices of a match stay open", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = dataPart "choices", want = 1 }
+                [ { name = "a hidden bead loses the focus", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-3" }), shown = dataPlace "focused", want = 0 }
+                , { name = "a match keeps the focus", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = dataPlace "focused", want = 1 }
+                , { name = "a bead above a match keeps the focus", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 1 }
+                , { name = "the choices of a hidden bead close", before = Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-3" }), shown = dataPart "choices", want = 0 }
+                , { name = "the choices of a match stay open", before = Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = dataPart "choices", want = 1 }
                 ]
             )
         , test "typing sends nothing, with the choices open on a bead it hides" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-3" }))
-                    |> requested (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-3" }))
+                    |> requested (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> Expect.equal []
         , describe "a read that changes labels during a search takes the focus and the choices from a bead it no longer lists"
             (List.map
@@ -284,7 +283,7 @@ searching =
                     test row.name <|
                         \_ ->
                             searchable
-                                |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                                |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                                 |> update row.before
                                 |> update (backlogOf [ { searchAlpha | beads = relabelledBeads }, searchBeta ])
                                 |> update (backlogOf searchProjects)
@@ -292,15 +291,15 @@ searching =
                                 |> Query.findAll [ row.shown ]
                                 |> Query.count (Expect.equal row.want)
                 )
-                [ { name = "the focused bead that stopped matching loses the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = dataPlace "focused", want = 0 }
-                , { name = "the open choices of a bead that stopped matching close", before = Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = dataPart "choices", want = 0 }
-                , { name = "a bead still listed keeps the focus", before = Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 1 }
+                [ { name = "the focused bead that stopped matching loses the focus", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-2" }), shown = dataPlace "focused", want = 0 }
+                , { name = "the open choices of a bead that stopped matching close", before = Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-2" }), shown = dataPart "choices", want = 0 }
+                , { name = "a bead still listed keeps the focus", before = Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-1" }), shown = dataPlace "focused", want = 1 }
                 ]
             )
         , test "with the field empty, a focused bead that a read no longer lists stays unfocused when it is listed again" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-3" }))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BeadFocused { project = "/w/alpha", id = "al-3" }))
                     |> update (backlogOf [ { searchAlpha | beads = List.filter (\bead -> bead.id /= "al-3") searchBeads }, searchBeta ])
                     |> update (backlogOf searchProjects)
                     |> viewing
@@ -315,10 +314,10 @@ searchState =
         [ test "they stay and hold over a read of the backlog and a visit to another tab" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> update (backlogOf [ { searchAlpha | beads = relabelledBeads }, searchBeta ])
-                    |> update (Main.TabOpened "board")
-                    |> update (Main.TabOpened "backlog")
+                    |> update (Page.TabOpened "board")
+                    |> update (Page.TabOpened "backlog")
                     |> viewing
                     |> Expect.all
                         [ Query.find [ tag "input", findField ] >> Query.has [ attribute (Html.Attributes.value "triage") ]
@@ -327,14 +326,14 @@ searchState =
         , test "the Backlog tab's count does not change with them" <|
             \_ ->
                 listingProjects [ alphaProject ]
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "nosuch"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "nosuch"))
                     |> viewing
                     |> Query.find [ dataPiece "tabs" ]
                     |> Query.has [ containing [ exactText "Backlog (1 ready)" ] ]
         , test "a report's history records them" <|
             \_ ->
                 loaded
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui"))
                     |> Page.messages
                     |> Expect.equal [ "BacklogLoaded", "BacklogLabelsTyped" ]
         , test "the snapshot holds the field's text only while there is some" <|
@@ -342,13 +341,13 @@ searchState =
                 searchable
                     |> Expect.all
                         [ snapshotLabels >> Expect.equal (Ok Nothing)
-                        , update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped " Triage ")) >> snapshotLabels >> Expect.equal (Ok (Just " Triage "))
-                        , update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) >> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "")) >> snapshotLabels >> Expect.equal (Ok Nothing)
+                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped " Triage ")) >> snapshotLabels >> Expect.equal (Ok (Just " Triage "))
+                        , update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) >> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "")) >> snapshotLabels >> Expect.equal (Ok Nothing)
                         ]
         , test "a restored report shows the search its snapshot held" <|
             \_ ->
                 restoring
-                    |> update (reportArrives (update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) searchable))
+                    |> update (reportArrives (update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage")) searchable))
                     |> viewing
                     |> Expect.all
                         [ Query.find [ tag "input", findField ] >> Query.has [ attribute (Html.Attributes.value "triage") ]
@@ -357,7 +356,7 @@ searchState =
         , test "a snapshot saved without them opens with the field empty" <|
             \_ ->
                 searchable
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "triage"))
                     |> Page.encodeModel
                     |> without [ "backlogLabels" ]
                     |> Decode.decodeValue Page.modelDecoder

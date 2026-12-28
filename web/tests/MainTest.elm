@@ -74,7 +74,7 @@ suite =
             \_ ->
                 Expect.all
                     [ \_ -> reporterView identity |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "empty" ]
-                    , \_ -> reporterViewAfter [ Main.ReporterMsg (Reporter.ReportTyped "it broke") ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with text" ]
+                    , \_ -> reporterViewAfter [ Page.ReporterMsg (Reporter.ReportTyped "it broke") ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with text" ]
                     , \_ ->
                         reporterView identity
                             |> Expect.all
@@ -87,7 +87,7 @@ suite =
                     ()
         , test "the notice is the notice piece" <|
             \_ ->
-                viewAfter [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "it broke"), Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), Main.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1")) ]
+                viewAfter [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "it broke"), Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }), Page.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1")) ]
                     |> Query.find [ id "report-notice" ]
                     |> Expect.all
                         [ Query.has [ dataPiece "notice" ]
@@ -114,7 +114,7 @@ suite =
                 \_ ->
                     summaryLoaded mockupSessions
                         |> apply
-                            [ Main.ThreadsMsg (Threads.SendPressed "orm-post")
+                            [ Page.ThreadsMsg (Threads.SendPressed "orm-post")
                             , TestPage.replyLanded "page-1:1" 2
                             , TestPage.boardChanged
                                 { emptyBoard
@@ -128,7 +128,7 @@ suite =
             , test "a pick still on its way to docket is counted as answered" <|
                 \_ ->
                     summaryLoaded mockupSessions
-                        |> apply [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ]
+                        |> apply [ Page.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ]
                         |> viewing
                         |> summaryReads "2 stacks: 1 open, 3 answered, 1 parked"
             , describe "it counts only the cards the stacks show"
@@ -177,7 +177,7 @@ summaryLoaded sessions =
     update (TestPage.boardLoaded { emptyBoard | prefixes = [ "shop" ], sessions = sessions }) TestPage.fresh
 
 
-summaryReads : String -> Query.Single Main.Msg -> Expect.Expectation
+summaryReads : String -> Query.Single Page.Msg -> Expect.Expectation
 summaryReads line view =
     view
         |> Query.find [ dataPiece "masthead" ]
@@ -215,13 +215,13 @@ ormTyped =
     { card | id = "c4", source = "Draft: Why I stopped using an ORM", status = Answered, answer = "Five years of hand-written SQL" }
 
 
-reporterView : (Page.Model -> Page.Model) -> Query.Single Main.Msg
+reporterView : (Page.Model -> Page.Model) -> Query.Single Page.Msg
 reporterView change =
-    update (Main.ReporterMsg Reporter.ReportOpened) TestPage.fresh
+    update (Page.ReporterMsg Reporter.ReportOpened) TestPage.fresh
         |> change
         |> viewing
 
 
-reporterViewAfter : List Main.Msg -> Query.Single Main.Msg
+reporterViewAfter : List Page.Msg -> Query.Single Page.Msg
 reporterViewAfter msgs =
     reporterView (\m -> apply msgs m)

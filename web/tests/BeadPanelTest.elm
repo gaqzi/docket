@@ -52,28 +52,28 @@ linksInBoard =
                     |> Query.find [ cardId "c1" ]
                     |> Query.find [ dataPart "bead-link", containing [ exactText "sh-12" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
+                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
         , test "clicking an id of another known project opens it with the ask's project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
                     |> Query.find [ dataPart "bead-link", containing [ exactText "bl-3.1" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/shop"))
+                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/shop"))
         , test "an id in an ask of the other session opens with that session's project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c2" ]
                     |> Query.find [ dataPart "bead-link", containing [ exactText "sh-12" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/blog"))
+                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/blog"))
         , test "an id in a source's briefing opens with the session's project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ dataPart "briefing", containingText "the cart, see" ]
                     |> Query.find [ dataPart "bead-link", containing [ exactText "sh-7" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "sh-7" "/work/shop"))
+                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "sh-7" "/work/shop"))
         , test "a board with no prefixes has no links" <|
             \_ ->
                 viewing (update (TestPage.boardLoaded { linking | prefixes = [] }) TestPage.fresh)
@@ -88,7 +88,7 @@ opening =
             \_ -> viewing withBoard |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it shows the panel loading, with the id" <|
             \_ ->
-                viewing (update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop")) withBoard)
+                viewing (update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop")) withBoard)
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
                         [ Query.has [ dataState "loading" ]
@@ -96,14 +96,14 @@ opening =
                         ]
         , test "it asks for the bead with the page id and the project" <|
             \_ ->
-                Main.requestsFor withBoard (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
+                Main.requestsFor withBoard (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
                     |> Expect.equal [ Api.beadRequest "page-1" "sh-12" "/work/shop" ]
         , test "opening another bead replaces the panel, loading again" <|
             \_ ->
                 withBoard
-                    |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
-                    |> update (Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/shop"))
+                    |> update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update (Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/shop"))
                     |> viewing
                     |> Expect.all
                         [ Query.findAll [ dataPiece "bead-panel" ] >> Query.count (Expect.equal 1)
@@ -114,9 +114,9 @@ opening =
         , test "opening a bead leaves the card, its typed text and focus as they were" <|
             \_ ->
                 withBoard
-                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
-                    |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe"))
-                    |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
+                    |> update (Page.ThreadsMsg (Threads.CardFocused "c1"))
+                    |> update (Page.ThreadsMsg (Threads.TypedChanged "c1" "maybe"))
+                    |> update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
                     |> Expect.all
                         [ focusOf >> Expect.equal (Just "c1")
                         , viewing >> Query.has [ cardId "c1" ]
@@ -130,7 +130,7 @@ arriving =
         [ test "the bead shows its id, title, status and description" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
@@ -147,7 +147,7 @@ arriving =
             \_ ->
                 opened
                     |> update
-                        (Main.PanelsMsg
+                        (Page.PanelsMsg
                             (Panels.BeadLoaded "sh-12"
                                 (Ok { shopBead | design = Just "Use a cookie.", acceptanceCriteria = Just "Survives a reload.", notes = Just "Asked Monday." })
                             )
@@ -166,7 +166,7 @@ arriving =
                         """{"id":"sh-12","title":"Ship the cart","status":"open","description":"","design":"","acceptance_criteria":"","notes":""}"""
                 in
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Decode.decodeString Bead.decoder json |> Result.mapError Decode.errorToString)))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Decode.decodeString Bead.decoder json |> Result.mapError Decode.errorToString)))
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
@@ -196,8 +196,8 @@ arriving =
                     |> Result.withDefault (Expect.fail "the saved page did not decode")
         , test "an error shows the error text in the error state" <|
             \_ ->
-                update (Main.PanelsMsg (Panels.BeadOpened "sh-99" "/work/shop")) withBoard
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop")))
+                update (Page.PanelsMsg (Panels.BeadOpened "sh-99" "/work/shop")) withBoard
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop")))
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
@@ -210,12 +210,12 @@ arriving =
                 let
                     shown : Page.Model
                     shown =
-                        update (Main.PanelsMsg (Panels.BeadOpened "sh-99" "/work/shop")) withBoard
-                            |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
-                            |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                        update (Page.PanelsMsg (Panels.BeadOpened "sh-99" "/work/shop")) withBoard
+                            |> update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
+                            |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
                 in
                 shown
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop")))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop")))
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
@@ -227,20 +227,20 @@ arriving =
         , test "an error for a bead the panel still waits for does not replace a loading panel of another id" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop")))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop")))
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Query.has [ dataState "loading" ]
         , test "a bead that arrives after the panel was closed shows nothing" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg Panels.BeadClosed)
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update (Page.PanelsMsg Panels.BeadClosed)
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
                     |> viewing
                     |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "an arrival sets off no request" <|
             \_ ->
-                Main.requestsFor opened (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead))) |> Expect.equal []
+                Main.requestsFor opened (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead))) |> Expect.equal []
         ]
 
 
@@ -248,36 +248,36 @@ closing : Test
 closing =
     describe "BeadClosed"
         [ test "it removes the panel while loading" <|
-            \_ -> opened |> update (Main.PanelsMsg Panels.BeadClosed) |> viewing |> Query.hasNot [ dataPiece "bead-panel" ]
+            \_ -> opened |> update (Page.PanelsMsg Panels.BeadClosed) |> viewing |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it removes the panel when shown" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
-                    |> update (Main.PanelsMsg Panels.BeadClosed)
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update (Page.PanelsMsg Panels.BeadClosed)
                     |> viewing
                     |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it removes the panel in error" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "nope")))
-                    |> update (Main.PanelsMsg Panels.BeadClosed)
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "nope")))
+                    |> update (Page.PanelsMsg Panels.BeadClosed)
                     |> viewing
                     |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the close button sends BeadClosed" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Query.find [ dataPart "close" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg Panels.BeadClosed)
+                    |> Event.expect (Page.PanelsMsg Panels.BeadClosed)
         , test "closing sets off no request" <|
-            \_ -> Main.requestsFor opened (Main.PanelsMsg Panels.BeadClosed) |> Expect.equal []
+            \_ -> Main.requestsFor opened (Page.PanelsMsg Panels.BeadClosed) |> Expect.equal []
         , test "a new board while the panel is open leaves the panel" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
                     |> update (TestPage.boardLoaded { linking | seq = 2 })
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
@@ -291,35 +291,35 @@ escape =
         [ test "it closes the bead panel" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
-                    |> update Main.EscapePressed
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update Page.EscapePressed
                     |> viewing
                     |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "it closes the bead panel in error" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "x")))
-                    |> update Main.EscapePressed
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "x")))
+                    |> update Page.EscapePressed
                     |> viewing
                     |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the focused card stays focused" <|
             \_ ->
                 withBoard
-                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
-                    |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
-                    |> update Main.EscapePressed
+                    |> update (Page.ThreadsMsg (Threads.CardFocused "c1"))
+                    |> update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update Page.EscapePressed
                     |> Expect.all
                         [ focusOf >> Expect.equal (Just "c1")
                         , viewing >> Query.has [ cardId "c1" ]
                         ]
         , test "with nothing open it changes nothing" <|
             \_ ->
-                update Main.EscapePressed withBoard
+                update Page.EscapePressed withBoard
                     |> Page.encodeModel
                     |> Expect.equal (Page.encodeModel withBoard)
         , test "it sets off no request" <|
-            \_ -> Main.requestsFor opened Main.EscapePressed |> Expect.equal []
+            \_ -> Main.requestsFor opened Page.EscapePressed |> Expect.equal []
         ]
 
 
@@ -335,10 +335,10 @@ outsideClicks =
                             |> Expect.equal row.heard
             )
             [ { name = "with no bead open they are not listened for", msgs = [], heard = False }
-            , { name = "while a bead is loading they are listened for", msgs = [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop") ], heard = True }
-            , { name = "while a bead is shown they are listened for", msgs = [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)) ], heard = True }
-            , { name = "while a bead that could not be read is open they are listened for", msgs = [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "nope")) ], heard = True }
-            , { name = "once the bead is closed they are no longer listened for", msgs = [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.PanelsMsg Panels.BeadClosed ], heard = False }
+            , { name = "while a bead is loading they are listened for", msgs = [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop") ], heard = True }
+            , { name = "while a bead is shown they are listened for", msgs = [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)) ], heard = True }
+            , { name = "while a bead that could not be read is open they are listened for", msgs = [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "nope")) ], heard = True }
+            , { name = "once the bead is closed they are no longer listened for", msgs = [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.PanelsMsg Panels.BeadClosed ], heard = False }
             ]
         )
 
@@ -350,7 +350,7 @@ persistence =
             \_ -> roundTripView opened |> Query.has [ dataPiece "bead-panel", dataState "loading" ]
         , test "encodeModel and modelDecoder bring back a shown panel with its fields" <|
             \_ ->
-                roundTripView (opened |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead))))
+                roundTripView (opened |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead))))
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
                         [ Query.has [ dataState "shown" ]
@@ -359,7 +359,7 @@ persistence =
                         ]
         , test "encodeModel and modelDecoder bring back an error panel with its text" <|
             \_ ->
-                roundTripView (opened |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "sh-12 was not found in /work/shop"))))
+                roundTripView (opened |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Err "sh-12 was not found in /work/shop"))))
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
                         [ Query.has [ dataState "error" ]
@@ -372,7 +372,7 @@ persistence =
         , test "the opening and the arrival show the open panel" <|
             \_ ->
                 Main.restore
-                    [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)) ]
+                    [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)) ]
                     withBoard
                     |> viewing
                     |> Query.find [ dataPiece "bead-panel" ]
@@ -383,15 +383,15 @@ persistence =
         , test "an opening, an arrival and a close leave no panel" <|
             \_ ->
                 Main.restore
-                    [ Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)), Main.PanelsMsg Panels.BeadClosed ]
+                    [ Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"), Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)), Page.PanelsMsg Panels.BeadClosed ]
                     withBoard
                     |> viewing
                     |> Query.hasNot [ dataPiece "bead-panel" ]
         , test "the messages of an opening are kept in the history" <|
             \_ ->
                 opened
-                    |> update (Main.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
-                    |> update Main.EscapePressed
+                    |> update (Page.PanelsMsg (Panels.BeadLoaded "sh-12" (Ok shopBead)))
+                    |> update Page.EscapePressed
                     |> Page.messages
                     |> List.drop 1
                     |> Expect.equal [ "BeadOpened", "BeadLoaded", "EscapePressed" ]
@@ -429,7 +429,7 @@ withBoard =
 
 opened : Page.Model
 opened =
-    update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop")) withBoard
+    update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop")) withBoard
 
 
 shopBead : Bead
@@ -445,7 +445,7 @@ shopBead =
     }
 
 
-roundTripView : Page.Model -> Query.Single Main.Msg
+roundTripView : Page.Model -> Query.Single Page.Msg
 roundTripView m =
     Decode.decodeValue Page.modelDecoder (Page.encodeModel m)
         |> Result.withDefault TestPage.fresh

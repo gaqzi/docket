@@ -36,7 +36,7 @@ suite =
 type alias MarkRow =
     { name : String
     , sessions : List Board.Session
-    , steps : List Main.Msg
+    , steps : List Page.Msg
     , want : List Child
     , buttons : Int
     }
@@ -78,7 +78,7 @@ marks =
               }
             , { name = "replaced by a session whose last thread docket has taken the Send of, as plain text"
               , sessions = [ replacedBy "s2" (other "s1" [ card "c1" ]), startedByDocket "s2" [ answered "c2" ] ]
-              , steps = [ Main.ThreadsMsg (Threads.SendPressed "s2"), TestPage.replyLanded "page-1:1" 2 ]
+              , steps = [ Page.ThreadsMsg (Threads.SendPressed "s2"), TestPage.replyLanded "page-1:1" 2 ]
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
               }
@@ -96,7 +96,7 @@ marks =
               }
             , { name = "replaced by a session the owner removed, shown as its Removed line, as plain text"
               , sessions = [ replacedBy "s2" (startedByDocket "s1" [ card "c1" ]), other "s2" [ card "c2" ] ]
-              , steps = [ Main.RemovingMsg (Removing.RemovePressed "s2"), Main.RemovingMsg (Removing.RemoveConfirmed "s2") ]
+              , steps = [ Page.RemovingMsg (Removing.RemovePressed "s2"), Page.RemovingMsg (Removing.RemoveConfirmed "s2") ]
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
               }
@@ -144,7 +144,7 @@ following =
                     |> Query.find [ Selector.tag "button", dataPart "successor" ]
                     |> Expect.all
                         [ Query.has [ Selector.exactText "s2" ]
-                        , Event.simulate Event.click >> Event.expect (Main.ThreadsMsg (Threads.SuccessorPressed "s2"))
+                        , Event.simulate Event.click >> Event.expect (Page.ThreadsMsg (Threads.SuccessorPressed "s2"))
                         ]
         , test "each stack has the id the scroll goes by" <|
             \_ ->
@@ -160,20 +160,20 @@ following =
                         )
         , test "jumps to the successor's stack" <|
             \_ ->
-                TestPage.stackToScroll (Main.ThreadsMsg (Threads.SuccessorPressed "s2"))
+                TestPage.stackToScroll (Page.ThreadsMsg (Threads.SuccessorPressed "s2"))
                     |> Expect.equal (Just ( "stack-s2", Scroll.Jump ))
         , test "leaves the owner in the field of c1 and posts nothing" <|
             \_ ->
                 let
                     typing : Page.Model
                     typing =
-                        apply [ Main.ThreadsMsg (Threads.FieldFocused "c1") ] replacedOnC1
+                        apply [ Page.ThreadsMsg (Threads.FieldFocused "c1") ] replacedOnC1
                 in
-                apply [ Main.ThreadsMsg (Threads.SuccessorPressed "s2") ] typing
+                apply [ Page.ThreadsMsg (Threads.SuccessorPressed "s2") ] typing
                     |> Expect.all
                         [ .threads >> .focused >> Expect.equal (Just "c1")
                         , .threads >> .typing >> Expect.equal (Just "c1")
-                        , \_ -> Main.requestsFor typing (Main.ThreadsMsg (Threads.SuccessorPressed "s2")) |> Expect.equal []
+                        , \_ -> Main.requestsFor typing (Page.ThreadsMsg (Threads.SuccessorPressed "s2")) |> Expect.equal []
                         ]
         ]
 
@@ -219,7 +219,7 @@ inPlace =
                         let
                             typing : Page.Model
                             typing =
-                                apply [ Main.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
+                                apply [ Page.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
                         in
                         ( typing, apply [ TestPage.boardChanged (boardOf 2 [ after ]) ] typing )
                             |> Expect.all
@@ -347,7 +347,7 @@ loaded sessions =
     apply [ TestPage.boardLoaded (boardOf 1 sessions) ] TestPage.fresh
 
 
-stackOf : String -> Page.Model -> Query.Single Main.Msg
+stackOf : String -> Page.Model -> Query.Single Page.Msg
 stackOf session =
     viewing
         >> Query.find

@@ -6,7 +6,6 @@ import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Encode as Encode
-import Main
 import Page
 import RichText
 import Test.Html.Query as Query
@@ -63,14 +62,14 @@ idleFlagged =
     }
 
 
-idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Main.Msg
+idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Page.Msg
 idleBoard seq running sessions units =
     TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units, sessions = sessions }
 
 
 idleWith : List Board.Running -> List Board.Session -> Page.Model
 idleWith running sessions =
-    apply [ idleBoard 1 running sessions [], Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ] onWork
+    apply [ idleBoard 1 running sessions [], Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ] onWork
 
 
 idleStart : Page.Model
@@ -85,19 +84,19 @@ idleInTwo =
     apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] ] onWork
 
 
-idleWorkLine : Page.Model -> Query.Single Main.Msg
+idleWorkLine : Page.Model -> Query.Single Page.Msg
 idleWorkLine =
     viewing >> Query.find [ dataPiece "work-session" ]
 
 
-idleAbout : Page.Model -> Query.Single Main.Msg
+idleAbout : Page.Model -> Query.Single Page.Msg
 idleAbout =
     idleWorkLine >> Query.find [ dataPart "about" ]
 
 
 {-| There are this many lines' about slots, and each passes.
 -}
-eachAbout : Int -> (Query.Single Main.Msg -> Expect.Expectation) -> Page.Model -> Expect.Expectation
+eachAbout : Int -> (Query.Single Page.Msg -> Expect.Expectation) -> Page.Model -> Expect.Expectation
 eachAbout count want =
     viewing
         >> Query.findAll [ dataPart "about" ]
@@ -119,7 +118,7 @@ statusReads words marked =
         >> Expect.all [ Query.has [ exactText words ], markedAs marked ]
 
 
-markedAs : Bool -> Query.Single Main.Msg -> Expect.Expectation
+markedAs : Bool -> Query.Single Page.Msg -> Expect.Expectation
 markedAs marked =
     if marked then
         Query.has [ attribute (Html.Attributes.attribute "data-marked" "true") ]

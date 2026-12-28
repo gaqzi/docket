@@ -102,23 +102,23 @@ pressesThatAlwaysDrop =
                                         ]
                                 ]
             )
-            [ { name = "picking an option drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), left = 1, asked = [ answer 1 "c1" "9090" ] }
-            , { name = "an option's key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090"), left = 1, asked = [ answer 1 "c1" "9090" ] }
-            , { name = "pressing Later drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.LaterPressed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
-            , { name = "the park key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.ParkKeyed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
-            , { name = "the undo key drops the saved pick and takes back the board's card", page = loadedWith (Just "c1") [ answered "c1" "8080", open "c3" ], msg = Main.ThreadsMsg Threads.UndoKeyed, left = 1, asked = [ Api.undoRequest "page-1" "page-1:1" "c1" ] }
-            , { name = "switching the scheduler drops the saved pick", page = twoAnswered, msg = Main.SchedulerPressed True, left = 1, asked = [ changeAsked (Change.SwitchScheduler { on = True }) ] }
-            , { name = "turning notifications on drops the saved pick", page = twoAnswered, msg = Main.TopBarMsg (TopBar.PushTurnedOn device), left = 1, asked = [ changeAsked (Change.Notify { on = True, device = device }) ] }
-            , { name = "turning notifications off drops the saved pick", page = twoAnswered, msg = Main.TopBarMsg (TopBar.PushTurnedOff device), left = 1, asked = [ changeAsked (Change.Notify { on = False, device = device }) ] }
+            [ { name = "picking an option drops the saved pick", page = twoAnswered, msg = Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), left = 1, asked = [ answer 1 "c1" "9090" ] }
+            , { name = "an option's key drops the saved pick", page = twoAnswered, msg = Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090"), left = 1, asked = [ answer 1 "c1" "9090" ] }
+            , { name = "pressing Later drops the saved pick", page = twoAnswered, msg = Page.ThreadsMsg (Threads.LaterPressed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
+            , { name = "the park key drops the saved pick", page = twoAnswered, msg = Page.ThreadsMsg (Threads.ParkKeyed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
+            , { name = "the undo key drops the saved pick and takes back the board's card", page = loadedWith (Just "c1") [ answered "c1" "8080", open "c3" ], msg = Page.ThreadsMsg Threads.UndoKeyed, left = 1, asked = [ Api.undoRequest "page-1" "page-1:1" "c1" ] }
+            , { name = "switching the scheduler drops the saved pick", page = twoAnswered, msg = Page.SchedulerPressed True, left = 1, asked = [ changeAsked (Change.SwitchScheduler { on = True }) ] }
+            , { name = "turning notifications on drops the saved pick", page = twoAnswered, msg = Page.TopBarMsg (TopBar.PushTurnedOn device), left = 1, asked = [ changeAsked (Change.Notify { on = True, device = device }) ] }
+            , { name = "turning notifications off drops the saved pick", page = twoAnswered, msg = Page.TopBarMsg (TopBar.PushTurnedOff device), left = 1, asked = [ changeAsked (Change.Notify { on = False, device = device }) ] }
             , { name = "pressing Send drops the saved pick", page = twoAnswered, msg = send, left = 1, asked = [ sendRequest 1 ] }
-            , { name = "the send key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.SendKeyed "s1"), left = 1, asked = [ sendRequest 1 ] }
+            , { name = "the send key drops the saved pick", page = twoAnswered, msg = Page.ThreadsMsg (Threads.SendKeyed "s1"), left = 1, asked = [ sendRequest 1 ] }
             , { name = "pressing Send on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send, left = 0, asked = [] }
-            , { name = "the send key on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.ThreadsMsg (Threads.SendKeyed "s1"), left = 0, asked = [] }
-            , { name = "dismissing a session's messages drops the saved pick", page = twoAnswered, msg = Main.WorkTabMsg (WorkTab.MessagesDismissed "s1"), left = 1, asked = [ changeAsked (Change.Dismiss { session = "s1" }) ] }
-            , { name = "marking a feed entry read drops the saved pick", page = twoAnswered, msg = Main.FeedTabMsg (FeedTab.EntryReadPressed "e1"), left = 1, asked = [ changeAsked (Change.ReadEntry "e1") ] }
-            , { name = "closing a tab drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.ClosePressed "s2"), left = 1, asked = [ Api.closeRequest "page-1" "page-1:1" "s2" ] }
-            , { name = "confirming a removal drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.RemoveConfirmed "s2"), left = 1, asked = [ Api.removeRequest "page-1" "page-1:1" "s2" [] ] }
-            , { name = "confirming the removal of a session the board does not hold drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.RemoveConfirmed "s9"), left = 0, asked = [] }
+            , { name = "the send key on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Page.ThreadsMsg (Threads.SendKeyed "s1"), left = 0, asked = [] }
+            , { name = "dismissing a session's messages drops the saved pick", page = twoAnswered, msg = Page.WorkTabMsg (WorkTab.MessagesDismissed "s1"), left = 1, asked = [ changeAsked (Change.Dismiss { session = "s1" }) ] }
+            , { name = "marking a feed entry read drops the saved pick", page = twoAnswered, msg = Page.FeedTabMsg (FeedTab.EntryReadPressed "e1"), left = 1, asked = [ changeAsked (Change.ReadEntry "e1") ] }
+            , { name = "closing a tab drops the saved pick", page = withClosable, msg = Page.RemovingMsg (Removing.ClosePressed "s2"), left = 1, asked = [ Api.closeRequest "page-1" "page-1:1" "s2" ] }
+            , { name = "confirming a removal drops the saved pick", page = withClosable, msg = Page.RemovingMsg (Removing.RemoveConfirmed "s2"), left = 1, asked = [ Api.removeRequest "page-1" "page-1:1" "s2" [] ] }
+            , { name = "confirming the removal of a session the board does not hold drops the saved pick", page = withClosable, msg = Page.RemovingMsg (Removing.RemoveConfirmed "s9"), left = 0, asked = [] }
             ]
         )
 
@@ -133,16 +133,16 @@ pressesWithNothingToSend =
             (\row ->
                 test row.name <|
                     \_ ->
-                        savedModel [ Main.SchedulerPressed True, TestPage.replyFailed "page-0:1" ] row.page
+                        savedModel [ Page.SchedulerPressed True, TestPage.replyFailed "page-0:1" ] row.page
                             |> Expect.all
                                 [ waiting 1
                                 , \m -> Main.requestsFor m row.msg |> Expect.equal []
                                 , apply [ row.msg ] >> waiting 0
                                 ]
             )
-            [ { name = "the undo key with nothing to undo drops the saved scheduler switch", page = twoAnswered, msg = Main.ThreadsMsg Threads.UndoKeyed }
+            [ { name = "the undo key with nothing to undo drops the saved scheduler switch", page = twoAnswered, msg = Page.ThreadsMsg Threads.UndoKeyed }
             , { name = "pressing Send on a stack with nothing answered drops the saved scheduler switch and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send }
-            , { name = "the send key on a stack with nothing answered drops the saved scheduler switch and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.ThreadsMsg (Threads.SendKeyed "s1") }
+            , { name = "the send key on a stack with nothing answered drops the saved scheduler switch and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Page.ThreadsMsg (Threads.SendKeyed "s1") }
             ]
         )
 
@@ -173,10 +173,10 @@ pressesThatDropWithSomethingToSend =
                                 , \m -> Main.unsentWritesFor m row.msg |> List.length |> Expect.equal (List.length row.asked)
                                 ]
             )
-            [ { name = "submitting a typed message replaces the saved pick", page = onWork, before = [ messagePressed, Main.WorkTabMsg (WorkTab.MessageTyped "s1" "go on") ], msg = Main.WorkTabMsg (WorkTab.MessageSubmitted "s1"), asked = [ Api.messageRequest "page-1" "page-1:1" "s1" "go on" ] }
-            , { name = "submitting a blank message keeps the saved pick", page = onWork, before = [ messagePressed, Main.WorkTabMsg (WorkTab.MessageTyped "s1" "  ") ], msg = Main.WorkTabMsg (WorkTab.MessageSubmitted "s1"), asked = [] }
-            , { name = "submitting a new name replaces the saved pick", page = twoAnswered, before = [ Main.RenameMsg (Rename.RenamePressed "s1" ""), Main.RenameMsg (Rename.RenameTyped "Beads order") ], msg = Main.RenameMsg Rename.RenameSubmitted, asked = [ changeAsked (Change.Rename { session = "s1", name = "Beads order", old = "", project = "" }) ] }
-            , { name = "submitting a blank name keeps the saved pick", page = twoAnswered, before = [ Main.RenameMsg (Rename.RenamePressed "s1" ""), Main.RenameMsg (Rename.RenameTyped "  ") ], msg = Main.RenameMsg Rename.RenameSubmitted, asked = [] }
+            [ { name = "submitting a typed message replaces the saved pick", page = onWork, before = [ messagePressed, Page.WorkTabMsg (WorkTab.MessageTyped "s1" "go on") ], msg = Page.WorkTabMsg (WorkTab.MessageSubmitted "s1"), asked = [ Api.messageRequest "page-1" "page-1:1" "s1" "go on" ] }
+            , { name = "submitting a blank message keeps the saved pick", page = onWork, before = [ messagePressed, Page.WorkTabMsg (WorkTab.MessageTyped "s1" "  ") ], msg = Page.WorkTabMsg (WorkTab.MessageSubmitted "s1"), asked = [] }
+            , { name = "submitting a new name replaces the saved pick", page = twoAnswered, before = [ Page.RenameMsg (Rename.RenamePressed "s1" ""), Page.RenameMsg (Rename.RenameTyped "Beads order") ], msg = Page.RenameMsg Rename.RenameSubmitted, asked = [ changeAsked (Change.Rename { session = "s1", name = "Beads order", old = "", project = "" }) ] }
+            , { name = "submitting a blank name keeps the saved pick", page = twoAnswered, before = [ Page.RenameMsg (Rename.RenamePressed "s1" ""), Page.RenameMsg (Rename.RenameTyped "  ") ], msg = Page.RenameMsg Rename.RenameSubmitted, asked = [] }
             ]
         )
 
@@ -185,13 +185,13 @@ pressesThatDropWithSomethingToSend =
 cards c1 and c2, was not yet taken; the box of c1 holds the text and the owner
 is on c1. The press is read from the drawn page.
 -}
-pressed : (Page.Model -> Result String Main.Msg) -> String -> (Main.Msg -> Page.Model -> Expectation) -> Expectation
+pressed : (Page.Model -> Result String Page.Msg) -> String -> (Page.Msg -> Page.Model -> Expectation) -> Expectation
 pressed press text want =
     let
         page : Page.Model
         page =
             savedModel [ send ] twoAnswered
-                |> apply [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" text) ]
+                |> apply [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" text) ]
     in
     case press page of
         Ok msg ->
@@ -201,7 +201,7 @@ pressed press text want =
             Expect.fail error
 
 
-pressUse : Page.Model -> Result String Main.Msg
+pressUse : Page.Model -> Result String Page.Msg
 pressUse =
     viewing
         >> Query.find [ Selector.id "card-c1" ]
@@ -210,7 +210,7 @@ pressUse =
         >> Event.toResult
 
 
-pressEnter : Page.Model -> Result String Main.Msg
+pressEnter : Page.Model -> Result String Page.Msg
 pressEnter =
     viewing
         >> Query.find [ Selector.id "card-c1" ]
@@ -224,7 +224,7 @@ to be sent again.
 -}
 savedPickOn : Page.Model -> Page.Model
 savedPickOn =
-    savedModel [ Main.ThreadsMsg (Threads.AnswerPressed "c3" "8080"), TestPage.replyFailed "page-0:1" ]
+    savedModel [ Page.ThreadsMsg (Threads.AnswerPressed "c3" "8080"), TestPage.replyFailed "page-0:1" ]
 
 
 {-| How many changes are not yet taken.
@@ -267,9 +267,9 @@ onWork =
         |> apply [ TestPage.boardLoaded { shown | running = [ { running | takesMessages = True } ] } ]
 
 
-messagePressed : Main.Msg
+messagePressed : Page.Msg
 messagePressed =
-    Main.WorkTabMsg (WorkTab.MessagePressed "s1" "docket")
+    Page.WorkTabMsg (WorkTab.MessagePressed "s1" "docket")
 
 
 device : { endpoint : String, p256dh : String, auth : String }

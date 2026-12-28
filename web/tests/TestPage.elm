@@ -58,19 +58,19 @@ phone =
     Main.init { flags | touch = True } |> Tuple.first
 
 
-update : Main.Msg -> Page.Model -> Page.Model
+update : Page.Msg -> Page.Model -> Page.Model
 update msg model =
     Main.update msg model |> Tuple.first
 
 
-apply : List Main.Msg -> Page.Model -> Page.Model
+apply : List Page.Msg -> Page.Model -> Page.Model
 apply msgs model =
     List.foldl update model msgs
 
 
 {-| The name a report lists for the message, sent to the page as fresh.
 -}
-stepName : Main.Msg -> String
+stepName : Page.Msg -> String
 stepName msg =
     ReportStep.name (Main.reportStep fresh msg)
 
@@ -86,75 +86,75 @@ outsideClicksHeard model =
 -}
 placeOf : Page.Model -> Board.Card -> CardView.Place
 placeOf model card =
-    ShownThreads.placeOf (Main.shownThreads model) card
+    ShownThreads.placeOf (Page.shownThreads model) card
 
 
 {-| Which mouse events the page listens for.
 -}
 pressesHeard : Page.Model -> { start : Bool, release : Bool }
 pressesHeard model =
-    Press.pressesHeard (Main.pressContext model) model.pressed
+    Press.pressesHeard (Page.pressContext model) model.pressed
 
 
-viewing : Page.Model -> Query.Single Main.Msg
+viewing : Page.Model -> Query.Single Page.Msg
 viewing model =
     Main.view model |> Query.fromHtml
 
 
 {-| What the page makes of the board's answer.
 -}
-boardResponse : Http.Response String -> Main.Msg
+boardResponse : Http.Response String -> Page.Msg
 boardResponse =
-    BoardReads.boardResponse >> Main.BoardReadsMsg
+    BoardReads.boardResponse >> Page.BoardReadsMsg
 
 
-boardLoadedWith : Maybe String -> Result Http.Error Board.Board -> Main.Msg
+boardLoadedWith : Maybe String -> Result Http.Error Board.Board -> Page.Msg
 boardLoadedWith tag result =
-    Main.BoardReadsMsg (BoardReads.BoardLoaded tag result)
+    Page.BoardReadsMsg (BoardReads.BoardLoaded tag result)
 
 
 {-| A first read of this board, without a tag.
 -}
-boardLoaded : Board.Board -> Main.Msg
+boardLoaded : Board.Board -> Page.Msg
 boardLoaded board =
     boardLoadedWith Nothing (Ok board)
 
 
-boardChangedWith : Maybe String -> Board.Board -> Main.Msg
+boardChangedWith : Maybe String -> Board.Board -> Page.Msg
 boardChangedWith tag board =
-    Main.BoardReadsMsg (BoardReads.BoardChanged tag board)
+    Page.BoardReadsMsg (BoardReads.BoardChanged tag board)
 
 
 {-| A change to this board, without a tag.
 -}
-boardChanged : Board.Board -> Main.Msg
+boardChanged : Board.Board -> Page.Msg
 boardChanged board =
     boardChangedWith Nothing board
 
 
-changeReplied : String -> Change.Reply -> Main.Msg
+changeReplied : String -> Change.Reply -> Page.Msg
 changeReplied changeId reply =
-    Main.ChangeReplied changeId reply
+    Page.ChangeReplied changeId reply
 
 
-replyLanded : String -> Int -> Main.Msg
+replyLanded : String -> Int -> Page.Msg
 replyLanded changeId seq =
     changeReplied changeId (Change.Landed seq)
 
 
-replyRefused : String -> String -> Main.Msg
+replyRefused : String -> String -> Page.Msg
 replyRefused changeId why =
     changeReplied changeId (Change.Refused why)
 
 
-replyFailed : String -> Main.Msg
+replyFailed : String -> Page.Msg
 replyFailed changeId =
     changeReplied changeId Change.Failed
 
 
 {-| Whether the message has this page read the clock for its reply.
 -}
-asksReplyTime : Page.Model -> Main.Msg -> Bool
+asksReplyTime : Page.Model -> Page.Msg -> Bool
 asksReplyTime model msg =
     Main.effectsOf model msg
         |> List.any
@@ -170,7 +170,7 @@ asksReplyTime model msg =
 
 {-| The card the message has the page scroll to and how.
 -}
-cardToScroll : Main.Msg -> Page.Model -> Maybe ( String, Scroll.Motion )
+cardToScroll : Page.Msg -> Page.Model -> Maybe ( String, Scroll.Motion )
 cardToScroll msg before =
     scrollsOf msg before
         |> List.filterMap
@@ -188,7 +188,7 @@ cardToScroll msg before =
 {-| The element ids of the sections of a card that the message opened and has the
 page scroll to.
 -}
-openedSections : Main.Msg -> Page.Model -> List String
+openedSections : Page.Msg -> Page.Model -> List String
 openedSections msg before =
     scrollsOf msg before
         |> List.concatMap
@@ -205,7 +205,7 @@ openedSections msg before =
 {-| The id of the stack or Work line the message has the page as fresh scroll to
 and how.
 -}
-stackToScroll : Main.Msg -> Maybe ( String, Scroll.Motion )
+stackToScroll : Page.Msg -> Maybe ( String, Scroll.Motion )
 stackToScroll msg =
     scrollsOf msg fresh
         |> List.filterMap
@@ -222,7 +222,7 @@ stackToScroll msg =
 
 {-| Where the message has the page scroll to and how, in order.
 -}
-scrollsOf : Main.Msg -> Page.Model -> List ( Scroll.Target, Scroll.Motion )
+scrollsOf : Page.Msg -> Page.Model -> List ( Scroll.Target, Scroll.Motion )
 scrollsOf msg before =
     Main.effectsOf before msg
         |> List.filterMap
@@ -288,7 +288,7 @@ removals board queue =
 {-| The message the drawn page's box sends for an event, an error when it sends
 none.
 -}
-onBox : String -> ( String, Encode.Value ) -> Page.Model -> Result String Main.Msg
+onBox : String -> ( String, Encode.Value ) -> Page.Model -> Result String Page.Msg
 onBox box event model =
     viewing model
         |> Query.find [ id box ]
@@ -315,14 +315,14 @@ filedPage scroll model =
     let
         box : Maybe Reporter.Reporter
         box =
-            (update (Main.ReporterMsg Reporter.ReportOpened) model).reporter.reporter
+            (update (Page.ReporterMsg Reporter.ReportOpened) model).reporter.reporter
                 |> Maybe.map (\reporter -> { reporter | text = "filed" })
 
         held : Reporter.State
         held =
             model.reporter
     in
-    reportStoreFor { model | reporter = { held | reporter = box } } (Main.ReporterMsg (Reporter.ReportScrolled scroll))
+    reportStoreFor { model | reporter = { held | reporter = box } } (Page.ReporterMsg (Reporter.ReportScrolled scroll))
         |> List.head
         |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "page" ] Decode.string) >> Result.toMaybe)
         |> Maybe.andThen (Decode.decodeString Decode.value >> Result.toMaybe)
@@ -331,7 +331,7 @@ filedPage scroll model =
 
 {-| The operations on the stored reports the message makes, in order.
 -}
-reportStoreFor : Page.Model -> Main.Msg -> List Encode.Value
+reportStoreFor : Page.Model -> Page.Msg -> List Encode.Value
 reportStoreFor model msg =
     Main.effectsOf model msg
         |> List.concatMap
@@ -347,7 +347,7 @@ reportStoreFor model msg =
 
 {-| The upload the message makes, if any.
 -}
-reportUploadFor : Page.Model -> Main.Msg -> Maybe Api.Upload
+reportUploadFor : Page.Model -> Page.Msg -> Maybe Api.Upload
 reportUploadFor model msg =
     Main.effectsOf model msg
         |> List.filterMap
@@ -364,14 +364,14 @@ reportUploadFor model msg =
 
 {-| What the page makes of storage's answer about the reports.
 -}
-reportStoredMsg : Decode.Value -> Main.Msg
+reportStoredMsg : Decode.Value -> Page.Msg
 reportStoredMsg =
     Main.storageMsg
 
 
 {-| What a message has the page ask the shell of web push, if anything.
 -}
-pushFor : Page.Model -> Main.Msg -> Maybe Encode.Value
+pushFor : Page.Model -> Page.Msg -> Maybe Encode.Value
 pushFor model msg =
     Main.effectsOf model msg
         |> List.filterMap
@@ -388,21 +388,21 @@ pushFor model msg =
 
 {-| What the page makes of the shell's report of web push.
 -}
-pushReportedMsg : Decode.Value -> Main.Msg
+pushReportedMsg : Decode.Value -> Page.Msg
 pushReportedMsg =
     Main.pushHeardMsg
 
 
 {-| What the page makes of the shell's word of a test of the connection.
 -}
-connectionTestedMsg : Decode.Value -> Main.Msg
+connectionTestedMsg : Decode.Value -> Page.Msg
 connectionTestedMsg =
     Main.connectionHeardMsg
 
 
 {-| What the page makes of the shell's word of being hidden, shown or reloaded.
 -}
-pageEventSeenMsg : Decode.Value -> Main.Msg
+pageEventSeenMsg : Decode.Value -> Page.Msg
 pageEventSeenMsg =
     Main.pageEventHeardMsg
 

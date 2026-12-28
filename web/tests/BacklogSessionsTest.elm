@@ -86,7 +86,7 @@ sessionPresses =
                     |> Query.find [ tag "button", dataPart "session" ]
                     |> Event.simulate Event.click
                     |> Expect.all
-                        [ Event.expect (Main.WorkSessionPressed "alpha" "S1")
+                        [ Event.expect (Page.WorkSessionPressed "alpha" "S1")
                         , Event.expectStopPropagation
                         ]
         , describe "shows the Work tab with the project unfolded, opens no bead and keeps the ticks"
@@ -94,9 +94,9 @@ sessionPresses =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            List.foldl (WorkTab.ProjectToggled >> Main.WorkTabMsg >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
-                                |> update (Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
-                                |> update (Main.WorkSessionPressed "alpha" "S1")
+                            List.foldl (WorkTab.ProjectToggled >> Page.WorkTabMsg >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
+                                |> update (Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
+                                |> update (Page.WorkSessionPressed "alpha" "S1")
                                 |> (\m -> { screen = m.screen, folded = Set.toList m.workTab.foldedProjects, beadOpened = m.panels.bead /= Nothing, ticked = m.backlogTab.ticked })
                                 |> Expect.equal { screen = "work", folded = row.stillFolded, beadOpened = False, ticked = [ { project = "/w/alpha", id = "al-1" } ] }
                 )
@@ -107,7 +107,7 @@ sessionPresses =
         ]
 
 
-boardRead : Int -> List Board.Running -> List Board.Unit -> Main.Msg
+boardRead : Int -> List Board.Running -> List Board.Unit -> Page.Msg
 boardRead seq running units =
     TestPage.boardLoaded { emptyBoard | seq = seq, running = running, units = units }
 
@@ -160,7 +160,7 @@ beside =
             \_ ->
                 loaded
                     |> update (TestPage.boardLoaded busyBoard)
-                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
+                    |> update (Page.ThreadsMsg (Threads.CardFocused "c1"))
                     |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) keyA)
                     |> Expect.err
         ]

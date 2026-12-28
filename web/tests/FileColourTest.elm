@@ -10,7 +10,6 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Main
 import Page
 import Panels
 import RichText
@@ -219,7 +218,7 @@ reports =
                 let
                     onBacklog : FileContent -> Encode.Value
                     onBacklog content =
-                        Page.encodeModel (loaded content |> update (Main.TabOpened "backlog"))
+                        Page.encodeModel (loaded content |> update (Page.TabOpened "backlog"))
                 in
                 onBacklog (FileColoured source sourceTokens)
                     |> Expect.all
@@ -309,16 +308,16 @@ panel line content =
         |> Query.fromHtml
 
 
-arrival : FileContent -> Main.Msg
+arrival : FileContent -> Page.Msg
 arrival content =
-    Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok content))
+    Page.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok content))
 
 
 loaded : FileContent -> Page.Model
 loaded content =
     TestPage.fresh
         |> update (TestPage.boardLoaded board)
-        |> update (Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing))
+        |> update (Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing))
         |> update (arrival content)
 
 

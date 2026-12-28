@@ -15,7 +15,6 @@ import Fixtures exposing (emptyBoard, emptySession)
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
-import Main
 import Page
 import Press
 import Test exposing (Test, describe, test)
@@ -55,37 +54,37 @@ whatAPressHolds =
                                 )
             )
             [ { name = "the focused parked card"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.PressMsg Press.PressStarted, Page.ThreadsMsg (Threads.CardFocused "c3") ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c6" ]
               }
             , { name = "not a focused open card"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c3"), Main.PressMsg Press.PressStarted, changed [ parked "c3" ], Main.ThreadsMsg (Threads.CardFocused "c2") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c3"), Page.PressMsg Press.PressStarted, changed [ parked "c3" ], Page.ThreadsMsg (Threads.CardFocused "c2") ]
               , release = False
               , full = []
               , folded = [ "c3", "c5", "c6" ]
               }
             , { name = "none when nothing is focused"
-              , msgs = [ Main.PressMsg Press.PressStarted ]
+              , msgs = [ Page.PressMsg Press.PressStarted ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "not a card just parked, folded already"
-              , msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.PressMsg Press.PressStarted, parkLanded 1, changed [ parked "c1" ], Main.ThreadsMsg (Threads.CardFocused "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1"), Page.PressMsg Press.PressStarted, parkLanded 1, changed [ parked "c1" ], Page.ThreadsMsg (Threads.CardFocused "c3") ]
               , release = True
               , full = []
               , folded = [ "c1", "c5", "c6" ]
               }
             , { name = "the focused parked card beside one just parked"
-              , msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.ThreadsMsg (Threads.CardFocused "c5"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1"), Page.ThreadsMsg (Threads.CardFocused "c5"), Page.PressMsg Press.PressStarted, Page.ThreadsMsg (Threads.CardFocused "c3") ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c1", "c6" ]
               }
             , { name = "none once the press ends"
-              , msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.ThreadsMsg (Threads.CardFocused "c5"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c3"), Main.PressMsg Press.PressEnded ]
+              , msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1"), Page.ThreadsMsg (Threads.CardFocused "c5"), Page.PressMsg Press.PressStarted, Page.ThreadsMsg (Threads.CardFocused "c3"), Page.PressMsg Press.PressEnded ]
               , release = False
               , full = []
               , folded = [ "c1", "c5", "c6" ]
@@ -107,7 +106,7 @@ heldCards =
                         ]
         , test "a card just parked is folded before its park lands" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.LaterPressed "c1") ])
+                cardIn "c1" (modelAfter [ Page.ThreadsMsg (Threads.LaterPressed "c1") ])
                     |> Expect.all [ Query.has [ attribute (Html.Attributes.attribute "data-state" "parked") ], isFolded ]
         , test "its Not sent yet line stays when the park lands during a press" <|
             \_ ->
@@ -115,27 +114,27 @@ heldCards =
                     |> Query.has [ attribute (Html.Attributes.attribute "data-part" "unsent") ]
         , test "the line goes when that press ends" <|
             \_ ->
-                cardIn "c1" (modelAfter (parkLandsMidPress ++ [ Main.PressMsg Press.PressEnded ]))
+                cardIn "c1" (modelAfter (parkLandsMidPress ++ [ Page.PressMsg Press.PressEnded ]))
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "unsent") ]
         , test "a refusal that arrives during a press shows when it ends" <|
             \_ ->
                 let
-                    refusedMidPress : List Main.Msg
+                    refusedMidPress : List Page.Msg
                     refusedMidPress =
-                        [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.PressMsg Press.PressStarted, TestPage.replyRefused "page-1:1" "thread c1 was withdrawn" ]
+                        [ Page.ThreadsMsg (Threads.LaterPressed "c1"), Page.PressMsg Press.PressStarted, TestPage.replyRefused "page-1:1" "thread c1 was withdrawn" ]
                 in
                 Expect.all
                     [ \_ -> cardIn "c1" (modelAfter refusedMidPress) |> Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "refused") ]
-                    , \_ -> cardIn "c1" (modelAfter (refusedMidPress ++ [ Main.PressMsg Press.PressEnded ])) |> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
+                    , \_ -> cardIn "c1" (modelAfter (refusedMidPress ++ [ Page.PressMsg Press.PressEnded ])) |> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
                     ]
                     ()
         , test "a refusal already shown stays through a press" <|
             \_ ->
                 modelAfter
-                    [ Main.ThreadsMsg (Threads.LaterPressed "c1")
+                    [ Page.ThreadsMsg (Threads.LaterPressed "c1")
                     , TestPage.replyRefused "page-1:1" "thread c1 was withdrawn"
-                    , Main.ThreadsMsg (Threads.LaterPressed "c2")
-                    , Main.PressMsg Press.PressStarted
+                    , Page.ThreadsMsg (Threads.LaterPressed "c2")
+                    , Page.PressMsg Press.PressStarted
                     ]
                     |> Expect.all
                         [ TestPage.pressesHeard >> .release >> Expect.equal True
@@ -143,7 +142,7 @@ heldCards =
                         ]
         , test "a card being sent keeps its options disabled through a press" <|
             \_ ->
-                modelAfter [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), Main.ThreadsMsg (Threads.SendPressed "orm-post"), Main.PressMsg Press.PressStarted ]
+                modelAfter [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), Page.ThreadsMsg (Threads.SendPressed "orm-post"), Page.PressMsg Press.PressStarted ]
                     |> Expect.all
                         [ TestPage.pressesHeard >> .release >> Expect.equal True
                         , cardIn "c1"
@@ -156,7 +155,7 @@ heldCards =
                         ]
         , test "both ends of a press are listed in a report" <|
             \_ ->
-                modelAfter [ Main.PressMsg Press.PressStarted, Main.PressMsg Press.PressEnded ]
+                modelAfter [ Page.PressMsg Press.PressStarted, Page.PressMsg Press.PressEnded ]
                     |> Page.messages
                     |> List.reverse
                     |> List.take 2
@@ -184,27 +183,27 @@ answeredWhileParked =
               , drawn = showsItsOptions
               }
             , { name = "stays open when answered by an option key, as the focus moves on"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.OptionKeyed "c5" "8080") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.OptionKeyed "c5" "8080") ]
               , state = "answered, picked"
               , drawn = showsItsOptions
               }
             , { name = "stays open when answered with typed text by the Use button"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.TypedChanged "c5" "maybe"), Main.ThreadsMsg (Threads.TypedUsed "c5") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.TypedChanged "c5" "maybe"), Page.ThreadsMsg (Threads.TypedUsed "c5") ]
               , state = "answered, typed"
               , drawn = showsItsOptions
               }
             , { name = "stays open when answered with typed text by Enter"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.TypedChanged "c5" "maybe"), Main.ThreadsMsg (Threads.TypedKeyed "c5") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.TypedChanged "c5" "maybe"), Page.ThreadsMsg (Threads.TypedKeyed "c5") ]
               , state = "answered, typed"
               , drawn = showsItsOptions
               }
             , { name = "is folded when the Use button sends nothing for blank text"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.TypedChanged "c5" "  "), Main.ThreadsMsg (Threads.TypedUsed "c5"), Main.ThreadsMsg (Threads.CardFocused "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.TypedChanged "c5" "  "), Page.ThreadsMsg (Threads.TypedUsed "c5"), Page.ThreadsMsg (Threads.CardFocused "c3") ]
               , state = "parked"
               , drawn = isFolded
               }
             , { name = "is folded when Enter sends nothing for blank text"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.TypedChanged "c5" "  "), Main.ThreadsMsg (Threads.TypedKeyed "c5"), Main.ThreadsMsg (Threads.CardFocused "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.TypedChanged "c5" "  "), Page.ThreadsMsg (Threads.TypedKeyed "c5"), Page.ThreadsMsg (Threads.CardFocused "c3") ]
               , state = "parked"
               , drawn = isFolded
               }
@@ -214,7 +213,7 @@ answeredWhileParked =
               , drawn = isFolded
               }
             , { name = "is folded at once when parked again before the answer lands"
-              , msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.AnswerPressed "c5" "8080"), Main.ThreadsMsg (Threads.LaterPressed "c5"), Main.ThreadsMsg (Threads.CardFocused "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.AnswerPressed "c5" "8080"), Page.ThreadsMsg (Threads.LaterPressed "c5"), Page.ThreadsMsg (Threads.CardFocused "c3") ]
               , state = "parked"
               , drawn = isFolded
               }
@@ -234,16 +233,16 @@ listening =
                             |> Expect.equal { start = row.start, release = row.release }
             )
             [ { name = "nothing on a fresh board", msgs = [], start = False, release = False }
-            , { name = "nothing while an open card is focused", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c3") ], start = False, release = False }
-            , { name = "nothing for a parked card that is folded", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.CardFocused "c3") ], start = False, release = False }
-            , { name = "a press while a parked card is focused", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c5") ], start = True, release = False }
-            , { name = "a press while a park is on its way, as its line goes when it lands", msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1") ], start = True, release = False }
-            , { name = "no press once that park has landed and the focus has moved on", msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1"), parkLanded 1, changed [ parked "c1" ] ], start = False, release = False }
+            , { name = "nothing while an open card is focused", msgs = [ Page.ThreadsMsg (Threads.CardFocused "c3") ], start = False, release = False }
+            , { name = "nothing for a parked card that is folded", msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.CardFocused "c3") ], start = False, release = False }
+            , { name = "a press while a parked card is focused", msgs = [ Page.ThreadsMsg (Threads.CardFocused "c5") ], start = True, release = False }
+            , { name = "a press while a park is on its way, as its line goes when it lands", msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1") ], start = True, release = False }
+            , { name = "no press once that park has landed and the focus has moved on", msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1"), parkLanded 1, changed [ parked "c1" ] ], start = False, release = False }
             , { name = "a press while a parked card's answer is on its way", msgs = answering, start = True, release = False }
             , { name = "no press once that answer has landed", msgs = answering ++ [ parkLanded 1, changed [ answered "c5" ] ], start = False, release = False }
             , { name = "the release while a card is held", msgs = pressedAway, start = False, release = True }
-            , { name = "no release once the press has ended", msgs = pressedAway ++ [ Main.PressMsg Press.PressEnded ], start = False, release = False }
-            , { name = "no release after a press that held nothing", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c3"), Main.PressMsg Press.PressStarted ], start = False, release = False }
+            , { name = "no release once the press has ended", msgs = pressedAway ++ [ Page.PressMsg Press.PressEnded ], start = False, release = False }
+            , { name = "no release after a press that held nothing", msgs = [ Page.ThreadsMsg (Threads.CardFocused "c3"), Page.PressMsg Press.PressStarted ], start = False, release = False }
             ]
         )
 
@@ -283,11 +282,11 @@ snapshots =
                     model : Page.Model
                     model =
                         modelAfter
-                            [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe")
-                            , Main.ThreadsMsg (Threads.TypedUsed "c2")
-                            , Main.ThreadsMsg (Threads.LaterPressed "c1")
-                            , Main.ThreadsMsg (Threads.CardFocused "c5")
-                            , Main.PressMsg Press.PressStarted
+                            [ Page.ThreadsMsg (Threads.TypedChanged "c2" "maybe")
+                            , Page.ThreadsMsg (Threads.TypedUsed "c2")
+                            , Page.ThreadsMsg (Threads.LaterPressed "c1")
+                            , Page.ThreadsMsg (Threads.CardFocused "c5")
+                            , Page.PressMsg Press.PressStarted
                             ]
                 in
                 model
@@ -304,7 +303,7 @@ snapshots =
                     |> Expect.equal (Ok [])
         , test "saved before presses were recorded reads none" <|
             \_ ->
-                modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.PressMsg Press.PressStarted ]
+                modelAfter [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.PressMsg Press.PressStarted ]
                     |> Page.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> key /= "pressed") >> Encode.object)
@@ -329,67 +328,67 @@ keysEndAPress =
                                 )
             )
             [ { name = "a key that moves the focus to a folded parked card shows it in full"
-              , msgs = [ Main.ThreadsMsg (Threads.CardMoved "c6") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardMoved "c6") ]
               , release = False
               , full = [ "c6" ]
               , folded = [ "c5" ]
               }
             , { name = "typing by key in the parked card moved to has its field on the page"
-              , msgs = [ Main.ThreadsMsg (Threads.CardMoved "c6"), Main.ThreadsMsg (Threads.TypeKeyed "c6") ]
+              , msgs = [ Page.ThreadsMsg (Threads.CardMoved "c6"), Page.ThreadsMsg (Threads.TypeKeyed "c6") ]
               , release = False
               , full = [ "c6" ]
               , folded = [ "c5" ]
               }
             , { name = "the key that starts typing"
-              , msgs = [ Main.ThreadsMsg (Threads.TypeKeyed "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.TypeKeyed "c3") ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "an option key"
-              , msgs = [ Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ]
+              , msgs = [ Page.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "the park key"
-              , msgs = [ Main.ThreadsMsg (Threads.ParkKeyed "c1") ]
+              , msgs = [ Page.ThreadsMsg (Threads.ParkKeyed "c1") ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "Enter in an answer field"
-              , msgs = [ Main.ThreadsMsg (Threads.TypedKeyed "c3") ]
+              , msgs = [ Page.ThreadsMsg (Threads.TypedKeyed "c3") ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "the undo key"
-              , msgs = [ Main.ThreadsMsg Threads.UndoKeyed ]
+              , msgs = [ Page.ThreadsMsg Threads.UndoKeyed ]
               , release = False
               , full = []
               , folded = [ "c5", "c6" ]
               }
             , { name = "not an option clicked"
-              , msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
+              , msgs = [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c6" ]
               }
             , { name = "not the park button"
-              , msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1") ]
+              , msgs = [ Page.ThreadsMsg (Threads.LaterPressed "c1") ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c6" ]
               }
             , { name = "not the Use button"
-              , msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe"), Main.ThreadsMsg (Threads.TypedUsed "c1") ]
+              , msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c1" "maybe"), Page.ThreadsMsg (Threads.TypedUsed "c1") ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c6" ]
               }
             , { name = "not a click into an answer field"
-              , msgs = [ Main.ThreadsMsg (Threads.FieldFocused "c2") ]
+              , msgs = [ Page.ThreadsMsg (Threads.FieldFocused "c2") ]
               , release = True
               , full = [ "c5" ]
               , folded = [ "c6" ]
@@ -400,21 +399,21 @@ keysEndAPress =
 
 {-| c5 is focused when the mouse goes down, and the press focuses c3.
 -}
-pressedAway : List Main.Msg
+pressedAway : List Page.Msg
 pressedAway =
-    [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c3") ]
+    [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.PressMsg Press.PressStarted, Page.ThreadsMsg (Threads.CardFocused "c3") ]
 
 
 {-| c1 is parked, and the park lands while the mouse is down.
 -}
-parkLandsMidPress : List Main.Msg
+parkLandsMidPress : List Page.Msg
 parkLandsMidPress =
-    [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.PressMsg Press.PressStarted, parkLanded 1, changed [ parked "c1" ] ]
+    [ Page.ThreadsMsg (Threads.LaterPressed "c1"), Page.PressMsg Press.PressStarted, parkLanded 1, changed [ parked "c1" ] ]
 
 
 {-| The reply that takes the page's change of that number.
 -}
-parkLanded : Int -> Main.Msg
+parkLanded : Int -> Page.Msg
 parkLanded number =
     TestPage.replyLanded ("page-1:" ++ String.fromInt number) 2
 
@@ -422,9 +421,9 @@ parkLanded number =
 {-| The focused c5 is answered with an option, and the focus is then on the open
 c3; no reply has arrived.
 -}
-answering : List Main.Msg
+answering : List Page.Msg
 answering =
-    [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.AnswerPressed "c5" "8080"), Main.ThreadsMsg (Threads.CardFocused "c3") ]
+    [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.AnswerPressed "c5" "8080"), Page.ThreadsMsg (Threads.CardFocused "c3") ]
 
 
 isFolded : Query.Single msg -> Expect.Expectation
@@ -493,24 +492,24 @@ session cards =
     { emptySession | session = "orm-post", project = "/home/ba/workspace/blog", cards = cards }
 
 
-loaded : Int -> List Board.Card -> Main.Msg
+loaded : Int -> List Board.Card -> Page.Msg
 loaded seq cards =
     TestPage.boardLoaded { emptyBoard | seq = seq, home = "/home/ba", sessions = [ session cards ] }
 
 
-changed : List Board.Card -> Main.Msg
+changed : List Board.Card -> Page.Msg
 changed cards =
     TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", sessions = [ session cards ] }
 
 
 {-| The open c1, c2 and c3, and the parked c5 and c6, after the messages.
 -}
-modelAfter : List Main.Msg -> Page.Model
+modelAfter : List Page.Msg -> Page.Model
 modelAfter msgs =
     apply (loaded 1 [ open "c1", open "c2", open "c3", parked "c5", parked "c6" ] :: msgs) TestPage.fresh
 
 
-cardIn : String -> Page.Model -> Query.Single Main.Msg
+cardIn : String -> Page.Model -> Query.Single Page.Msg
 cardIn card model =
     viewing model
         |> Query.find [ id ("card-" ++ card) ]

@@ -15,7 +15,6 @@ import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Json.Decode as Decode
-import Main
 import Page
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -67,10 +66,10 @@ zoned =
                                 Fixtures.session []
                         in
                         apply
-                            (Main.BoardReadsMsg (BoardReads.ClockRead row.offset)
+                            (Page.BoardReadsMsg (BoardReads.ClockRead row.offset)
                                 :: TestPage.boardLoaded (boardOf 1 [ { base | idleSince = Just row.since } ])
-                                :: (row.replied |> Maybe.map (BoardReads.ReplyTimed >> Main.BoardReadsMsg >> List.singleton) |> Maybe.withDefault [])
-                                ++ [ Main.TabOpened "work" ]
+                                :: (row.replied |> Maybe.map (BoardReads.ReplyTimed >> Page.BoardReadsMsg >> List.singleton) |> Maybe.withDefault [])
+                                ++ [ Page.TabOpened "work" ]
                             )
                             TestPage.fresh
                             |> statusReads row.want
@@ -177,10 +176,10 @@ stuckTimes =
                 test row.name <|
                     \_ ->
                         apply
-                            [ Main.BoardReadsMsg (BoardReads.ClockRead row.offset)
+                            [ Page.BoardReadsMsg (BoardReads.ClockRead row.offset)
                             , TestPage.boardLoaded (runsBoard 1 (decodedRuns row.at) [] [ scheduled ])
-                            , Main.BoardReadsMsg (BoardReads.ReplyTimed row.replied)
-                            , Main.TabOpened "work"
+                            , Page.BoardReadsMsg (BoardReads.ReplyTimed row.replied)
+                            , Page.TabOpened "work"
                             ]
                             TestPage.fresh
                             |> statusReads row.want
@@ -260,7 +259,7 @@ runsBoard seq runs running sessions =
 -}
 loadedBoard : Board.Board -> Page.Model
 loadedBoard shown =
-    apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded shown, Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Main.TabOpened "work" ] TestPage.fresh
+    apply [ Page.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded shown, Page.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Page.TabOpened "work" ] TestPage.fresh
 
 
 marked : Selector
@@ -322,7 +321,7 @@ replied to at 19:44 on 25 December.
 -}
 loaded : List Board.Session -> Page.Model
 loaded sessions =
-    apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Main.TabOpened "work" ] TestPage.fresh
+    apply [ Page.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Page.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Page.TabOpened "work" ] TestPage.fresh
 
 
 statusReads : String -> Page.Model -> Expectation

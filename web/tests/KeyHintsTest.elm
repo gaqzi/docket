@@ -5,7 +5,6 @@ import Fixtures exposing (card, emptyBoard, emptyDetail)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
-import Main
 import Page
 import Panels
 import Reporter
@@ -35,7 +34,7 @@ suite =
                                     ]
                                 ]
                         }
-                    , Main.ThreadsMsg (Threads.CardFocused "c1")
+                    , Page.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Expect.all
                         [ Query.find [ id "card-c1" ]
@@ -59,7 +58,7 @@ suite =
                                 , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
                                 ]
                         }
-                    , Main.ThreadsMsg (Threads.CardFocused "c1")
+                    , Page.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
@@ -100,7 +99,7 @@ suite =
                                 , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
                                 ]
                         }
-                    , Main.ThreadsMsg (Threads.CardFocused "c1")
+                    , Page.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
@@ -113,8 +112,8 @@ suite =
             \_ ->
                 viewAfter
                     [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] }
-                    , Main.ThreadsMsg (Threads.CardFocused "c1")
-                    , Main.ThreadsMsg (Threads.FieldFocused "c1")
+                    , Page.ThreadsMsg (Threads.CardFocused "c1")
+                    , Page.ThreadsMsg (Threads.FieldFocused "c1")
                     ]
                     |> Expect.all
                         [ Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
@@ -128,9 +127,9 @@ suite =
             \_ ->
                 viewAfter
                     [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] }
-                    , Main.ThreadsMsg (Threads.CardFocused "c1")
-                    , Main.ThreadsMsg (Threads.FieldFocused "c1")
-                    , Main.ThreadsMsg (Threads.TypingLeft "c1")
+                    , Page.ThreadsMsg (Threads.CardFocused "c1")
+                    , Page.ThreadsMsg (Threads.FieldFocused "c1")
+                    , Page.ThreadsMsg (Threads.TypingLeft "c1")
                     ]
                     |> Expect.all
                         [ Query.hasNot [ dataPart "stack-keys" ]
@@ -151,7 +150,7 @@ suite =
                                     ]
                                 ]
                         }
-                    , Main.ThreadsMsg (Threads.CardFocused "c1")
+                    , Page.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Query.find [ id "card-c1" ]
                     |> Query.find [ class "options" ]
@@ -171,50 +170,50 @@ suite =
             , test "KeyListToggled opens the list, and a second one closes it" <|
                 \_ ->
                     Expect.all
-                        [ \m -> keyListOf (update (Main.KeyListMsg KeyList.KeyListToggled) m) |> Expect.equal (Ok True)
-                        , \m -> keyListOf (apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListToggled ] m) |> Expect.equal (Ok False)
+                        [ \m -> keyListOf (update (Page.KeyListMsg KeyList.KeyListToggled) m) |> Expect.equal (Ok True)
+                        , \m -> keyListOf (apply [ Page.KeyListMsg KeyList.KeyListToggled, Page.KeyListMsg KeyList.KeyListToggled ] m) |> Expect.equal (Ok False)
                         ]
                         TestPage.fresh
             , test "KeyListClosed closes an open list and leaves a closed one closed" <|
                 \_ ->
                     Expect.all
-                        [ \m -> keyListOf (apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListClosed ] m) |> Expect.equal (Ok False)
-                        , \m -> keyListOf (apply [ Main.KeyListMsg KeyList.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        [ \m -> keyListOf (apply [ Page.KeyListMsg KeyList.KeyListToggled, Page.KeyListMsg KeyList.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        , \m -> keyListOf (apply [ Page.KeyListMsg KeyList.KeyListClosed ] m) |> Expect.equal (Ok False)
                         ]
                         TestPage.fresh
             , test "an open list draws the key-list piece" <|
                 \_ ->
-                    viewAfter [ Main.KeyListMsg KeyList.KeyListToggled ]
+                    viewAfter [ Page.KeyListMsg KeyList.KeyListToggled ]
                         |> Query.has [ dataPiece "key-list" ]
             , test "the Close button of the list produces KeyListClosed" <|
                 \_ ->
-                    viewAfter [ Main.KeyListMsg KeyList.KeyListToggled ]
+                    viewAfter [ Page.KeyListMsg KeyList.KeyListToggled ]
                         |> Query.find [ dataPiece "key-list" ]
                         |> Query.find [ dataPart "close" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.KeyListMsg KeyList.KeyListClosed)
+                        |> Event.expect (Page.KeyListMsg KeyList.KeyListClosed)
             , test "an open list stays open when the card keys act" <|
                 \_ ->
-                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.CardMoved "c1") ]
+                    appliedTo [ Page.KeyListMsg KeyList.KeyListToggled, Page.ThreadsMsg (Threads.CardFocused "c1"), Page.ThreadsMsg (Threads.CardMoved "c1") ]
                         |> keyListOf
                         |> Expect.equal (Ok True)
             , test "an open list is encoded as keyList true and a closed one as false" <|
                 \_ ->
                     Expect.all
-                        [ \_ -> keyListOf (appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ]) |> Expect.equal (Ok True)
+                        [ \_ -> keyListOf (appliedTo [ Page.KeyListMsg KeyList.KeyListToggled ]) |> Expect.equal (Ok True)
                         , \_ -> keyListOf withBoard |> Expect.equal (Ok False)
                         ]
                         ()
             , test "encodeModel and modelDecoder bring back an open list" <|
                 \_ ->
-                    appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ]
+                    appliedTo [ Page.KeyListMsg KeyList.KeyListToggled ]
                         |> Page.encodeModel
                         |> Decode.decodeValue Page.modelDecoder
                         |> Result.map keyListOf
                         |> Expect.equal (Ok (Ok True))
             , test "a page saved without keyList decodes to a closed list" <|
                 \_ ->
-                    Page.encodeModel (appliedTo [ Main.KeyListMsg KeyList.KeyListToggled ])
+                    Page.encodeModel (appliedTo [ Page.KeyListMsg KeyList.KeyListToggled ])
                         |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                         |> Result.map (List.filter (\( name, _ ) -> name /= "keyList") >> Encode.object)
                         |> Result.withDefault Encode.null
@@ -223,7 +222,7 @@ suite =
                         |> Expect.equal (Ok (Ok False))
             , test "update records KeyListToggled and KeyListClosed in order" <|
                 \_ ->
-                    apply [ Main.KeyListMsg KeyList.KeyListToggled, Main.KeyListMsg KeyList.KeyListClosed ] TestPage.fresh
+                    apply [ Page.KeyListMsg KeyList.KeyListToggled, Page.KeyListMsg KeyList.KeyListClosed ] TestPage.fresh
                         |> Page.messages
                         |> Expect.equal [ "KeyListToggled", "KeyListClosed" ]
             , describe "one Escape closes one thing: the key list, then the bead, then the report box"
@@ -231,7 +230,7 @@ suite =
                     (\row ->
                         test row.name <|
                             \_ ->
-                                appliedTo (row.open ++ [ Main.EscapePressed ])
+                                appliedTo (row.open ++ [ Page.EscapePressed ])
                                     |> openThingsOf
                                     |> Expect.equal row.left
                     )
@@ -240,15 +239,15 @@ suite =
                       , left = { keyList = False, bead = False, report = Just "The total is off by one", file = False }
                       }
                     , { name = "with the key list, a bead and the report box open, the key list closes"
-                      , open = reportTyped ++ [ beadOpened, Main.KeyListMsg KeyList.KeyListToggled ]
+                      , open = reportTyped ++ [ beadOpened, Page.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = True, report = Just "The total is off by one", file = False }
                       }
                     , { name = "with the key list and the report box open, the key list closes"
-                      , open = reportTyped ++ [ Main.KeyListMsg KeyList.KeyListToggled ]
+                      , open = reportTyped ++ [ Page.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = False, report = Just "The total is off by one", file = False }
                       }
                     , { name = "with the key list and a bead open, the key list closes"
-                      , open = [ beadOpened, Main.KeyListMsg KeyList.KeyListToggled ]
+                      , open = [ beadOpened, Page.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = True, report = Nothing, file = False }
                       }
                     , { name = "with a bead alone open, the bead closes"
@@ -260,7 +259,7 @@ suite =
                       , left = { keyList = False, bead = False, report = Nothing, file = False }
                       }
                     , { name = "with the key list and a file panel open, the key list closes"
-                      , open = [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), Main.KeyListMsg KeyList.KeyListToggled ]
+                      , open = [ Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing), Page.KeyListMsg KeyList.KeyListToggled ]
                       , left = { keyList = False, bead = False, report = Nothing, file = True }
                       }
                     ]
@@ -277,7 +276,7 @@ suite =
                 \_ ->
                     viewAfter
                         [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
-                        , Main.ThreadsMsg (Threads.CardFocused "c1")
+                        , Page.ThreadsMsg (Threads.CardFocused "c1")
                         ]
                         |> Query.has [ dataPart "keys-hint" ]
             , test "the keys hint is gone while typing in an answer field, and back once the field is left" <|
@@ -286,16 +285,16 @@ suite =
                         [ \_ ->
                             viewAfter
                                 [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
-                                , Main.ThreadsMsg (Threads.CardFocused "c1")
-                                , Main.ThreadsMsg (Threads.FieldFocused "c1")
+                                , Page.ThreadsMsg (Threads.CardFocused "c1")
+                                , Page.ThreadsMsg (Threads.FieldFocused "c1")
                                 ]
                                 |> Query.hasNot [ dataPart "keys-hint" ]
                         , \_ ->
                             viewAfter
                                 [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
-                                , Main.ThreadsMsg (Threads.CardFocused "c1")
-                                , Main.ThreadsMsg (Threads.FieldFocused "c1")
-                                , Main.ThreadsMsg (Threads.TypingLeft "c1")
+                                , Page.ThreadsMsg (Threads.CardFocused "c1")
+                                , Page.ThreadsMsg (Threads.FieldFocused "c1")
+                                , Page.ThreadsMsg (Threads.TypingLeft "c1")
                                 ]
                                 |> Query.has [ dataPart "keys-hint" ]
                         ]
@@ -303,22 +302,22 @@ suite =
             , test "the keys hint is gone while the report box is open, and back once it is closed" <|
                 \_ ->
                     Expect.all
-                        [ \_ -> viewAfter [ Main.ReporterMsg Reporter.ReportOpened ] |> Query.hasNot [ dataPart "keys-hint" ]
-                        , \_ -> viewAfter [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg Reporter.ReportClosed ] |> Query.has [ dataPart "keys-hint" ]
+                        [ \_ -> viewAfter [ Page.ReporterMsg Reporter.ReportOpened ] |> Query.hasNot [ dataPart "keys-hint" ]
+                        , \_ -> viewAfter [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg Reporter.ReportClosed ] |> Query.has [ dataPart "keys-hint" ]
                         ]
                         ()
             ]
         ]
 
 
-reportTyped : List Main.Msg
+reportTyped : List Page.Msg
 reportTyped =
-    [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "The total is off by one") ]
+    [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "The total is off by one") ]
 
 
-beadOpened : Main.Msg
+beadOpened : Page.Msg
 beadOpened =
-    Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")
+    Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")
 
 
 {-| What Escape can close, with the report box's text while it is open.

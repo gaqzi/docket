@@ -51,7 +51,7 @@ messageSuite =
                                 base =
                                     TestPage.fresh
                             in
-                            Main.requestsFor { base | sync = replied 1 Change.Failed emptyBoard queue } Main.RetryTicked
+                            Main.requestsFor { base | sync = replied 1 Change.Failed emptyBoard queue } Page.RetryTicked
                                 |> Expect.equal [ want ]
                 )
                 [ ( "a message posts its text", queued [ "one" ], Api.messageRequest "page-1" "page-1:1" "s1" "one" )

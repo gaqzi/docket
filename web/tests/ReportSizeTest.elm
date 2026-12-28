@@ -52,7 +52,7 @@ suite =
                     |> Expect.equal (Ok ( everyField.beadTitles.beadTitles, everyField.beadTitles.beadHover ))
         , test "a report restored from its model shows the bead title that was on screen when it was filed" <|
             \_ ->
-                update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just titledOnScreen })) TestPage.fresh
+                update (Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just titledOnScreen })) TestPage.fresh
                     |> viewing
                     |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "bead-title") ]
                     |> Query.has [ exactText "Ship the cart" ]
@@ -83,7 +83,7 @@ suite =
                                     Main.init { flags | page = "page-2", report = Just "r1" }
                                         |> Tuple.first
                             in
-                            (update (Main.ReportLoaded (Ok report)) opened).board.sessions
+                            (update (Page.ReportLoaded (Ok report)) opened).board.sessions
                                 |> List.concatMap .cards
                                 |> List.map .kind
                         )
@@ -288,11 +288,11 @@ everyField =
 
         withBead : Page.Model
         withBead =
-            update (Main.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")) base
+            update (Page.PanelsMsg (Panels.BeadOpened "bl-3.1" "/work/blog")) base
 
         withBacklogFold : Page.Model
         withBacklogFold =
-            update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
+            update (Page.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
 
         threads : Threads.State
         threads =
@@ -352,8 +352,8 @@ titledOnScreen =
     in
     TestPage.fresh
         |> (\m -> update (TestPage.boardLoaded linking) m)
-        |> (\m -> update (Main.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 })) m)
-        |> (\m -> update (Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok bead))) m)
+        |> (\m -> update (Page.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 })) m)
+        |> (\m -> update (Page.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok bead))) m)
 
 
 boardWith : List Status -> Board.Board
@@ -408,7 +408,7 @@ referenceForm =
                     |> expectSame
         , test "is the whole form when no board has an ETag" <|
             \_ ->
-                forms (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard), Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c2") ])
+                forms (freshAfter [ TestPage.boardLoadedWith Nothing (Ok loadedBoard), Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "see c2") ])
                     |> Result.map (\f -> ( f.reference, f.whole ))
                     |> expectSame
         , test "leaves no boardTag in the whole form" <|
@@ -450,7 +450,7 @@ restoredReferenceForm =
 type alias RestoredRow =
     { name : String
     , report : Result String Page.Report
-    , reply : Main.Msg
+    , reply : Page.Msg
     , modelForm : Json -> Json
     }
 
@@ -467,7 +467,7 @@ restoredRow row =
 
                 filing : Page.Model
                 filing =
-                    apply [ Main.ReportLoaded row.report, row.reply, Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c1") ] restored
+                    apply [ Page.ReportLoaded row.report, row.reply, Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "see c1") ] restored
             in
             forms filing
                 |> Result.map (\f -> ( f.reference, row.modelForm f.whole ))
@@ -505,7 +505,7 @@ referenceRow row =
                 follows =
                     Maybe.map (\answer -> { card = "c9", question = "Which host?", answer = answer }) row.quoted
             in
-            forms (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped "see c1") ])
+            forms (freshAfter [ TestPage.boardLoadedWith (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped "see c1") ])
                 |> Result.map (.reference >> getAt [ "model", "board", "sessions", "0", "cards" ])
                 |> Expect.equal (Ok (Just (JArray [ row.want ])))
 
@@ -545,7 +545,7 @@ changedBoard =
     boardOf 2 [ cardOf "c2" Sent "db1" ]
 
 
-freshAfter : List Main.Msg -> Page.Model
+freshAfter : List Page.Msg -> Page.Model
 freshAfter msgs =
     apply msgs TestPage.fresh
 
@@ -555,9 +555,9 @@ taggedReport =
     freshAfter
         [ TestPage.boardLoadedWith (Just firstTag) (Ok loadedBoard)
         , TestPage.boardChangedWith (Just secondTag) changedBoard
-        , Main.ReporterMsg Reporter.ReportOpened
-        , Main.ReporterMsg (Reporter.ReportTyped "see c")
-        , Main.ReporterMsg (Reporter.ReportTyped "see c2")
+        , Page.ReporterMsg Reporter.ReportOpened
+        , Page.ReporterMsg (Reporter.ReportTyped "see c")
+        , Page.ReporterMsg (Reporter.ReportTyped "see c2")
         ]
 
 
@@ -610,9 +610,9 @@ fullBoardReport =
     freshAfter
         ([ TestPage.boardLoadedWith (Just firstTag) (Ok board)
          , TestPage.boardLoadedWith (Just firstTag) (Ok board)
-         , Main.ReporterMsg Reporter.ReportOpened
+         , Page.ReporterMsg Reporter.ReportOpened
          ]
-            ++ List.map (\n -> Main.ReporterMsg (Reporter.ReportTyped (String.left n longText))) (List.range 1 2000)
+            ++ List.map (\n -> Page.ReporterMsg (Reporter.ReportTyped (String.left n longText))) (List.range 1 2000)
         )
 
 
@@ -620,7 +620,7 @@ fullBoardReport =
 -}
 storedField : String -> Page.Model -> Result String String
 storedField field model =
-    case TestPage.reportStoreFor model (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 })) of
+    case TestPage.reportStoreFor model (Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 })) of
         put :: _ ->
             Decode.decodeValue (Decode.at [ "put", field ] Decode.string) put
                 |> Result.mapError (\_ -> "the report's record holds no " ++ field)

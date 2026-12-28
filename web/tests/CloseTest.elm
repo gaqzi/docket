@@ -107,8 +107,8 @@ pressing =
                 apply [ press, failed 1 ] startOnWork
                     |> Expect.all
                         [ closing
-                        , \m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ closeRequest 1 ]
-                        , apply [ Main.RetryTicked ] >> closing
+                        , \m -> Main.requestsFor m Page.RetryTicked |> TestPage.sameRequests [ closeRequest 1 ]
+                        , apply [ Page.RetryTicked ] >> closing
                         ]
         , test "on a page restored from a report drops the unsent close and posts its own" <|
             \_ ->
@@ -121,11 +121,11 @@ pressing =
                     restored =
                         Main.init { flags | page = "page-1", report = Just "r1" }
                             |> Tuple.first
-                            |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply [ press ] { both | page = "page-0" }) }) ]
+                            |> apply [ Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply [ press ] { both | page = "page-0" }) }) ]
 
-                    pressOther : Main.Msg
+                    pressOther : Page.Msg
                     pressOther =
-                        Main.RemovingMsg (Removing.ClosePressed "s3")
+                        Page.RemovingMsg (Removing.ClosePressed "s3")
                 in
                 restored
                     |> Expect.all
@@ -148,7 +148,7 @@ inPlace =
                         let
                             typing : Page.Model
                             typing =
-                                apply [ Main.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
+                                apply [ Page.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
                         in
                         ( typing, apply [ TestPage.boardChanged (boardOf 2 [ after ]) ] typing )
                             |> Expect.all
@@ -205,14 +205,14 @@ accepted =
                     |> Expect.equal []
         , test "u does not take it back before the board carries it" <|
             \_ ->
-                Main.requestsFor (apply [ press, landed 1 5 ] start) (Main.ThreadsMsg Threads.UndoKeyed)
+                Main.requestsFor (apply [ press, landed 1 5 ] start) (Page.ThreadsMsg Threads.UndoKeyed)
                     |> Expect.equal []
         , describe "a reply moves no focus out of the field the owner types in"
             (List.map
                 (\( name, reply ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), press, reply ] (loaded [ Fixtures.session [ card "c1" ], closableSession ])
+                            apply [ Page.ThreadsMsg (Threads.FieldFocused "c1"), press, reply ] (loaded [ Fixtures.session [ card "c1" ], closableSession ])
                                 |> Expect.all
                                     [ .threads >> .focused >> Expect.equal (Just "c1")
                                     , .threads >> .typing >> Expect.equal (Just "c1")
@@ -256,12 +256,12 @@ refusals =
                 let
                     both : Page.Model
                     both =
-                        apply [ Main.ThreadsMsg (Threads.SendPressed "s2"), refused 1 "nothing to send", press, refused 2 rexFailure ]
+                        apply [ Page.ThreadsMsg (Threads.SendPressed "s2"), refused 1 "nothing to send", press, refused 2 rexFailure ]
                             (loaded [ Fixtures.closable "s2" [ answered "c4" ] ])
 
                     onItsLine : Page.Model -> Page.Model
                     onItsLine =
-                        apply [ Main.TabOpened "work" ]
+                        apply [ Page.TabOpened "work" ]
                 in
                 both
                     |> Expect.all
@@ -278,7 +278,7 @@ reloading =
     describe "a close kept across a reload"
         [ test "is posted again under its change id, from the new page" <|
             \_ ->
-                Main.requestsFor (reloaded [ press, failed 1 ]) Main.Started
+                Main.requestsFor (reloaded [ press, failed 1 ]) Page.Started
                     |> TestPage.sameRequests
                         [ Api.closeRequest "page-2" "page-1:1" "s2"
                         , Api.boardRequest "page-2" 0 Nothing
@@ -287,7 +287,7 @@ reloading =
         , test "shows no button and marks the line on the board the new page gets" <|
             \_ ->
                 reloaded [ press ]
-                    |> apply [ TestPage.boardLoaded (boardOf 1 [ closableSession ]), Main.TabOpened "work" ]
+                    |> apply [ TestPage.boardLoaded (boardOf 1 [ closableSession ]), Page.TabOpened "work" ]
                     |> closing
         , describe "and then refused says why on its line, with no page notice"
             (List.map
@@ -295,7 +295,7 @@ reloading =
                     test name <|
                         \_ ->
                             reloaded [ press ]
-                                |> apply (msgs ++ [ Main.TabOpened "work" ])
+                                |> apply (msgs ++ [ Page.TabOpened "work" ])
                                 |> Expect.all [ refusedOnLine, .notice >> Expect.equal Nothing ]
                 )
                 [ ( "when the reply follows the board", [ TestPage.boardLoaded (boardOf 1 [ closableSession ]), refused 1 rexFailure ] )
@@ -381,7 +381,7 @@ start =
 
 loadedOnWork : List Board.Session -> Page.Model
 loadedOnWork sessions =
-    apply [ Main.TabOpened "work" ] (loaded sessions)
+    apply [ Page.TabOpened "work" ] (loaded sessions)
 
 
 {-| `start` on its Work tab.
@@ -393,7 +393,7 @@ startOnWork =
 
 {-| A page loaded anew, finding what these messages on `start` left in storage.
 -}
-reloaded : List Main.Msg -> Page.Model
+reloaded : List Page.Msg -> Page.Model
 reloaded msgs =
     let
         stored : List Encode.Value
@@ -410,9 +410,9 @@ reloaded msgs =
         |> Tuple.first
 
 
-press : Main.Msg
+press : Page.Msg
 press =
-    Main.RemovingMsg (Removing.ClosePressed "s2")
+    Page.RemovingMsg (Removing.ClosePressed "s2")
 
 
 closeRequest : Int -> Api.Request
@@ -420,12 +420,12 @@ closeRequest n =
     Api.closeRequest "page-1" ("page-1:" ++ String.fromInt n) "s2"
 
 
-landed : Int -> Int -> Main.Msg
+landed : Int -> Int -> Page.Msg
 landed n seq =
     TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
-failed : Int -> Main.Msg
+failed : Int -> Page.Msg
 failed n =
     TestPage.replyFailed ("page-1:" ++ String.fromInt n)
 
@@ -433,7 +433,7 @@ failed n =
 {-| Docket's 409 to the change with this number; a reloaded page's stored change
 keeps the number the first page gave it.
 -}
-refused : Int -> String -> Main.Msg
+refused : Int -> String -> Page.Msg
 refused n why =
     TestPage.changeReplied ("page-1:" ++ String.fromInt n)
         (Api.changeResult
@@ -534,7 +534,7 @@ workLandings =
                     \_ ->
                         apply
                             [ TestPage.boardLoaded (workBoard 1 [ fontsRunning ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] [ landedFonts ])
-                            , Main.TabOpened "work"
+                            , Page.TabOpened "work"
                             ]
                             TestPage.fresh
                             |> viewing
@@ -684,11 +684,11 @@ workClosing =
                     |> workAbout
                     |> Query.find closeButton
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.RemovingMsg (Removing.ClosePressed "s1"))
+                    |> Event.expect (Page.RemovingMsg (Removing.ClosePressed "s1"))
         , test "after the press Not sent yet stands in the button's place, before Remove" <|
             \_ ->
                 onWork [ fontsRunning ] [ landedFonts ]
-                    |> apply [ Main.RemovingMsg (Removing.ClosePressed "s1") ]
+                    |> apply [ Page.RemovingMsg (Removing.ClosePressed "s1") ]
                     |> Expect.all
                         [ underButtons [ "Remove" ]
                         , workAbout
@@ -706,7 +706,7 @@ workClosing =
             \_ ->
                 onWork [ fontsRunning ] [ landedFonts ]
                     |> apply
-                        [ Main.RemovingMsg (Removing.ClosePressed "s1")
+                        [ Page.RemovingMsg (Removing.ClosePressed "s1")
                         , refused 1 "rex could not close the tab: no server running"
                         , TestPage.boardLoaded (workBoard 2 [ fontsRunning ] [] [ landedFonts ])
                         ]
@@ -734,14 +734,14 @@ closed the tab and the reply is lost.
 workUnsentWindow : Test
 workUnsentWindow =
     let
-        closedUnheard : Main.Msg
+        closedUnheard : Page.Msg
         closedUnheard =
             TestPage.boardLoaded (workBoard 2 [] [] [ { landedFonts | closable = False, landNote = Nothing } ])
 
         pressed : Page.Model
         pressed =
             onWork [] [ landedFonts ]
-                |> apply [ Main.RemovingMsg (Removing.ClosePressed "s1") ]
+                |> apply [ Page.RemovingMsg (Removing.ClosePressed "s1") ]
     in
     describe "a line no process holds, while its close is not yet taken"
         [ test "stands with Not sent yet and Remove over a board that no longer has its tab to close" <|
@@ -756,20 +756,20 @@ workUnsentWindow =
         , test "keeps the question about removing it over that board" <|
             \_ ->
                 pressed
-                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), closedUnheard ]
+                    |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1"), closedUnheard ]
                     |> workAbout
                     |> Query.find [ dataPart "remove-question" ]
                     |> Query.has [ Selector.exactText "Remove Fix fonts from the docket?" ]
         , test "takes the question with it when it goes, so the session is not asked about when it is back and idle" <|
             \_ ->
                 let
-                    tabClosed : Int -> Main.Msg
+                    tabClosed : Int -> Page.Msg
                     tabClosed seq =
                         TestPage.boardLoaded (workBoard seq [] [] [ { landedFonts | closable = False, landNote = Nothing } ])
                 in
                 pressed
                     |> apply
-                        [ Main.RemovingMsg (Removing.RemovePressed "s1")
+                        [ Page.RemovingMsg (Removing.RemovePressed "s1")
                         , tabClosed 2
                         , landed 1 3
                         , tabClosed 3
@@ -790,7 +790,7 @@ workRemoving =
                 test row.name <|
                     \_ ->
                         onWork [ fontsRunning ] [ { restartFailed | closable = True } ]
-                            |> apply (row.before ++ [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ] ++ row.after)
+                            |> apply (row.before ++ [ Page.RemovingMsg (Removing.RemovePressed "s1"), Page.RemovingMsg (Removing.RemoveConfirmed "s1") ] ++ row.after)
                             |> Expect.all
                                 [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts", Selector.exactText row.says ]
                                 , underButtons []
@@ -802,10 +802,10 @@ workRemoving =
                                 , workLine >> Query.hasNot [ Selector.attribute (Html.Attributes.attribute "data-marked" "true") ]
                                 ]
             )
-            [ { name = "while a close is not yet taken", before = [ Main.RemovingMsg (Removing.ClosePressed "s1") ], after = [], says = "Not sent yet", unsent = 1 }
-            , { name = "after a refused close", before = [ Main.RemovingMsg (Removing.ClosePressed "s1"), refused 1 "no server" ], after = [], says = "Not sent yet", unsent = 1 }
+            [ { name = "while a close is not yet taken", before = [ Page.RemovingMsg (Removing.ClosePressed "s1") ], after = [], says = "Not sent yet", unsent = 1 }
+            , { name = "after a refused close", before = [ Page.RemovingMsg (Removing.ClosePressed "s1"), refused 1 "no server" ], after = [], says = "Not sent yet", unsent = 1 }
             , { name = "and they do not come back when docket refuses the remove"
-              , before = [ Main.RemovingMsg (Removing.ClosePressed "s1"), refused 1 "no server" ]
+              , before = [ Page.RemovingMsg (Removing.ClosePressed "s1"), refused 1 "no server" ]
               , after = [ TestPage.replyRefused "page-1:2" "disk full", TestPage.boardLoaded (workBoard 2 [ fontsRunning ] [] [ { restartFailed | closable = True } ]) ]
               , says = "Not sent: disk full"
               , unsent = 0
@@ -815,8 +815,8 @@ workRemoving =
                     \_ ->
                         onWork [ fontsRunning ] [ landedFonts ]
                             |> apply
-                                [ Main.RemovingMsg (Removing.RemovePressed "s1")
-                                , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
+                                [ Page.RemovingMsg (Removing.RemovePressed "s1")
+                                , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 , TestPage.boardLoaded (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ])
                                 ]
                             |> Expect.all
@@ -827,8 +827,8 @@ workRemoving =
                     \_ ->
                         onWork [ fontsRunning ] [ landedFonts ]
                             |> apply
-                                [ Main.RemovingMsg (Removing.RemovePressed "s1")
-                                , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
+                                [ Page.RemovingMsg (Removing.RemovePressed "s1")
+                                , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 , TestPage.replyRefused "page-1:1" "unknown session s1"
                                 , TestPage.boardLoaded (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ])
                                 ]
@@ -895,18 +895,18 @@ onWork : List Board.Running -> List Board.Session -> Page.Model
 onWork running sessions =
     apply
         [ TestPage.boardLoaded (workBoard 1 running [] sessions)
-        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
-        , Main.TabOpened "work"
+        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+        , Page.TabOpened "work"
         ]
         TestPage.fresh
 
 
-workLine : Page.Model -> Query.Single Main.Msg
+workLine : Page.Model -> Query.Single Page.Msg
 workLine =
     viewing >> Query.find [ dataPiece "work-session" ]
 
 
-workAbout : Page.Model -> Query.Single Main.Msg
+workAbout : Page.Model -> Query.Single Page.Msg
 workAbout =
     workLine >> Query.find [ dataPart "about" ]
 
@@ -932,14 +932,14 @@ underButtons want =
 -- THE VIEW
 
 
-stackOf : String -> Page.Model -> Query.Single Main.Msg
+stackOf : String -> Page.Model -> Query.Single Page.Msg
 stackOf session =
     viewing >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
 
 
 {-| The Work line of the session with that id, which names it when it has no name.
 -}
-lineOf : String -> Page.Model -> Query.Single Main.Msg
+lineOf : String -> Page.Model -> Query.Single Page.Msg
 lineOf session =
     viewing >> Query.find [ dataPiece "work-session", Selector.containing [ dataPart "label", Selector.exactText session ] ]
 

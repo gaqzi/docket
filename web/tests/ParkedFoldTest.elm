@@ -10,7 +10,7 @@ import Expect
 import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
 import Json.Encode as Encode
-import Main
+import Page
 import RichText
 import RichView
 import Test exposing (Test, describe, test)
@@ -138,7 +138,7 @@ mockupBoard =
     describe "on the mockup board"
         [ test "with c2 focused, c5 is folded to its question, tag and Set aside lines" <|
             \_ ->
-                cardAfter "c5" [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
+                cardAfter "c5" [ Page.ThreadsMsg (Threads.CardFocused "c2") ]
                     |> Expect.all
                         [ Query.find [ dataPart "question" ] >> Query.has [ class "question-parked", text "Include the benchmark chart, or link to the gist?" ]
                         , Query.find [ dataPart "tag" ] >> Query.has [ exactText "parked" ]
@@ -150,11 +150,11 @@ mockupBoard =
                 cardAfter "c5" [] |> Expect.all [ saysSetAside, showsNoBody ]
         , test "with c5 focused, it shows its options chart (suggested) and gist" <|
             \_ ->
-                cardAfter "c5" [ Main.ThreadsMsg (Threads.CardFocused "c5") ]
+                cardAfter "c5" [ Page.ThreadsMsg (Threads.CardFocused "c5") ]
                     |> Expect.all [ offersChartAndGist, saysNothingSetAside ]
         , test "with c5 focused and t pressed, it shows its options and its answer field" <|
             \_ ->
-                cardAfter "c5" [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.TypeKeyed "c5") ]
+                cardAfter "c5" [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.TypeKeyed "c5") ]
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-place" "typing") ]
                         , offersChartAndGist
@@ -163,16 +163,16 @@ mockupBoard =
                         ]
         , test "a click on the folded c5 sends CardFocused for it" <|
             \_ ->
-                cardAfter "c5" [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
+                cardAfter "c5" [ Page.ThreadsMsg (Threads.CardFocused "c2") ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ThreadsMsg (Threads.CardFocused "c5"))
+                    |> Event.expect (Page.ThreadsMsg (Threads.CardFocused "c5"))
         , test "the focus that click sends opens c5" <|
             \_ ->
-                cardAfter "c5" [ Main.ThreadsMsg (Threads.CardFocused "c2"), Main.ThreadsMsg (Threads.CardFocused "c5") ]
+                cardAfter "c5" [ Page.ThreadsMsg (Threads.CardFocused "c2"), Page.ThreadsMsg (Threads.CardFocused "c5") ]
                     |> offersChartAndGist
         , test "c5 folds again once the focus leaves it" <|
             \_ ->
-                cardAfter "c5" [ Main.ThreadsMsg (Threads.CardFocused "c5"), Main.ThreadsMsg (Threads.CardFocused "c4") ]
+                cardAfter "c5" [ Page.ThreadsMsg (Threads.CardFocused "c5"), Page.ThreadsMsg (Threads.CardFocused "c4") ]
                     |> Expect.all [ saysSetAside, showsNoBody ]
         ]
 
@@ -334,7 +334,7 @@ sessions =
 
 {-| The card on the mockup board after the messages that follow its load.
 -}
-cardAfter : String -> List Main.Msg -> Query.Single Main.Msg
+cardAfter : String -> List Page.Msg -> Query.Single Page.Msg
 cardAfter card msgs =
     apply (TestPage.boardLoaded { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions } :: msgs) TestPage.fresh
         |> viewing

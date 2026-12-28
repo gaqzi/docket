@@ -33,7 +33,7 @@ suite =
         , test "a board with the same seq but different units replaces the units" <|
             \_ ->
                 withBoard
-                    |> update (Main.TabOpened "work")
+                    |> update (Page.TabOpened "work")
                     |> update (TestPage.boardLoaded { emptyBoard | seq = 1, units = [ unit ], sessions = [ session [ card ] ] })
                     |> viewing
                     |> Query.has [ id "work", text "dk-9" ]
@@ -65,7 +65,7 @@ suite =
         , test "one failed poll leaves the board as it was, makes no request and shows no error" <|
             \_ ->
                 let
-                    failed : Main.Msg
+                    failed : Page.Msg
                     failed =
                         TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
                 in
@@ -79,27 +79,27 @@ suite =
             [ test "before any board loaded, every board request is unconditional" <|
                 \_ ->
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
+                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         (Main.init { flags | page = "page-1" } |> Tuple.first)
             , test "once a board loaded with a tag, Started, Tick and a change's reply all send it" <|
                 \_ ->
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\""), Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\""), Api.backlogRequest "page-1" ]
+                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         withTaggedBoard
             , test "a later board replaces the tag" <|
                 \_ ->
                     update (TestPage.boardLoadedWith (Just "\"t2\"") (Ok { emptyBoard | seq = 2 })) withTaggedBoard
-                        |> (\m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick))
+                        |> (\m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick))
                         |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"t2\"") ]
             , test "a board loaded without a tag clears it" <|
                 \_ ->
                     update (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | seq = 2 })) withTaggedBoard
-                        |> (\m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick))
+                        |> (\m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick))
                         |> Expect.equal [ Api.boardRequest "page-1" 2 Nothing ]
             , test "a failed board request leaves the board and its tag as they were" <|
                 \_ ->
@@ -110,7 +110,7 @@ suite =
                     in
                     Expect.all
                         [ \m -> m.board |> Expect.equal withTaggedBoard.board
-                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         failed
             , test "BoardUnchanged changes nothing, makes no request and keeps the tag" <|
@@ -118,12 +118,12 @@ suite =
                     let
                         unchanged : Page.Model
                         unchanged =
-                            update (Main.BoardReadsMsg BoardReads.BoardUnchanged) withTaggedBoard
+                            update (Page.BoardReadsMsg BoardReads.BoardUnchanged) withTaggedBoard
                     in
                     Expect.all
                         [ \m -> Page.encodeModel m |> Expect.equal (Page.encodeModel withTaggedBoard)
-                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.BoardUnchanged) |> Expect.equal []
-                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.BoardUnchanged) |> Expect.equal []
+                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         unchanged
             ]
@@ -153,7 +153,7 @@ suite =
                    , test "a pending scroll to the focused card is done with" <|
                         \_ ->
                             twoSessions
-                                |> update (Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080"))
+                                |> update (Page.ThreadsMsg (Threads.OptionKeyed "c1" "8080"))
                                 |> changed [ session [ { card | id = "c4" } ] ]
                                 |> .threads
                                 |> .scrollPending
@@ -162,8 +162,8 @@ suite =
                         \_ ->
                             update (TestPage.boardChangedWith (Just "\"t2\"") { emptyBoard | seq = 4 }) withTaggedBoard
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\""), Api.backlogRequest "page-1" ]
-                                    , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\""), Api.backlogRequest "page-1" ]
+                                    , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     ]
                    , test "it makes no request of its own" <|
@@ -175,7 +175,7 @@ suite =
                             update (TestPage.boardChangedWith (Just "\"t0\"") { emptyBoard | seq = 0, prefixes = [ "bl" ], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
                                 |> Expect.all
                                     [ \m -> Page.encodeModel m |> Expect.equal (Page.encodeModel withTaggedBoard)
-                                    , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                                    , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                                     ]
                    ]
             )
@@ -189,17 +189,17 @@ suite =
         , test "a whole board without the focused card clears focus, typing and its typed text, and keeps other typed text" <|
             \_ ->
                 typingOnTwo
-                    |> update (Main.ThreadsMsg (Threads.TypedChanged "c2" "another answer"))
+                    |> update (Page.ThreadsMsg (Threads.TypedChanged "c2" "another answer"))
                     |> loaded [ session [ { card | id = "c2" } ] ]
                     |> focusAndTyped
                     |> Expect.equal ( Nothing, Nothing, Dict.fromList [ ( "c2", "another answer" ) ] )
         , test "a poll tick makes the board request with the page id" <|
             \_ ->
-                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Main.BoardReadsMsg BoardReads.Tick)
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) (Page.BoardReadsMsg BoardReads.Tick)
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
-                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) Main.Started
+                Main.requestsFor (Main.init { flags | page = "page-1" } |> Tuple.first) Page.Started
                     |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
         ]
 
@@ -209,7 +209,7 @@ suite =
 requestsOnLanded : Page.Model -> List Api.Request
 requestsOnLanded before =
     Main.requestsFor
-        (update (Main.ThreadsMsg (Threads.LaterPressed "c1")) before)
+        (update (Page.ThreadsMsg (Threads.LaterPressed "c1")) before)
         (TestPage.replyLanded "page-1:1" 5)
 
 
@@ -238,7 +238,7 @@ twoSessions =
 
 typingOnTwo : Page.Model
 typingOnTwo =
-    apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "half an answer") ] twoSessions
+    apply [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.TypedChanged "c1" "half an answer") ] twoSessions
 
 
 focusAndTyped : Page.Model -> ( Maybe String, Maybe String, Dict.Dict String String )

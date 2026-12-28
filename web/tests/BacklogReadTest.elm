@@ -36,7 +36,7 @@ reading =
                     test row.name <|
                         \_ ->
                             opened row.view row.unsent
-                                |> requested Main.Started
+                                |> requested Page.Started
                                 |> Expect.equal row.want
                 )
                 [ { name = "the board page asks for the board and the backlog"
@@ -67,8 +67,8 @@ reading =
             \_ ->
                 Main.ticks
                     |> Expect.equal
-                        [ ( BoardReads.pollInterval, Main.BoardReadsMsg BoardReads.Tick )
-                        , ( Main.backlogInterval, Main.BacklogTabMsg BacklogTab.BacklogTick )
+                        [ ( BoardReads.pollInterval, Page.BoardReadsMsg BoardReads.Tick )
+                        , ( Main.backlogInterval, Page.BacklogTabMsg BacklogTab.BacklogTick )
                         ]
         , describe "on a tick"
             (List.map
@@ -81,22 +81,22 @@ reading =
                 )
                 [ { name = "the backlog page's board poll goes on"
                   , view = "backlog"
-                  , msg = Main.BoardReadsMsg BoardReads.Tick
+                  , msg = Page.BoardReadsMsg BoardReads.Tick
                   , want = [ readBoard ]
                   }
                 , { name = "the board page reads the backlog on the backlog's tick"
                   , view = "board"
-                  , msg = Main.BacklogTabMsg BacklogTab.BacklogTick
+                  , msg = Page.BacklogTabMsg BacklogTab.BacklogTick
                   , want = [ readBacklog ]
                   }
                 , { name = "the Work page reads the backlog on the backlog's tick"
                   , view = "work"
-                  , msg = Main.BacklogTabMsg BacklogTab.BacklogTick
+                  , msg = Page.BacklogTabMsg BacklogTab.BacklogTick
                   , want = [ readBacklog ]
                   }
                 , { name = "the backlog page reads the backlog on the backlog's tick"
                   , view = "backlog"
-                  , msg = Main.BacklogTabMsg BacklogTab.BacklogTick
+                  , msg = Page.BacklogTabMsg BacklogTab.BacklogTick
                   , want = [ readBacklog ]
                   }
                 ]
@@ -104,7 +104,7 @@ reading =
         , test "a page loading a report reads nothing on the backlog's tick" <|
             \_ ->
                 restoring
-                    |> requested (Main.BacklogTabMsg BacklogTab.BacklogTick)
+                    |> requested (Page.BacklogTabMsg BacklogTab.BacklogTick)
                     |> Expect.equal []
         ]
 
@@ -157,7 +157,7 @@ failures =
             \_ ->
                 opened "backlog" Nothing
                     |> update
-                        (Main.BacklogTabMsg
+                        (Page.BacklogTabMsg
                             (BacklogTab.BacklogLoaded
                                 (Ok
                                     { emptyBacklog | projects = [ { emptyProject | readyError = Just "bd could not tell which beads are ready: Error: database is locked" } ] }
@@ -221,7 +221,7 @@ recording =
                   , want = [ "BacklogLoaded" ]
                   }
                 , { name = "a failed read is left out"
-                  , msg = Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server"))
+                  , msg = Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server"))
                   , want = [ "BacklogLoaded" ]
                   }
                 ]
@@ -256,7 +256,7 @@ snapshots =
         , test "a restored snapshot shows the backlog it held, and sets off no request" <|
             \_ ->
                 let
-                    arrival : Main.Msg
+                    arrival : Page.Msg
                     arrival =
                         reportArrives loaded
                 in
@@ -288,12 +288,12 @@ snapshots =
         ]
 
 
-noProjects : Main.Msg
+noProjects : Page.Msg
 noProjects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
 
 
-changedRead : Main.Msg
+changedRead : Page.Msg
 changedRead =
     backlogRead (String.replace "\"open\"" "\"blocked\"" backlogJson)
 

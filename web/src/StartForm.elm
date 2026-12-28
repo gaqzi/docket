@@ -1,4 +1,4 @@
-module StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startButton, update, viewStart)
+module StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startButton, update, viewStart, withForm)
 
 {-| The form that starts a session: its messages, how they are handled, how it
 is saved and how it and the button that opens it are drawn. The rules of a
@@ -23,6 +23,13 @@ import Task
 
 type alias State =
     { form : Start.State }
+
+
+{-| The start form's state with this form.
+-}
+withForm : Start.State -> State -> State
+withForm form state =
+    { state | form = form }
 
 
 {-| What the form reads of the page.

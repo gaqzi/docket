@@ -74,7 +74,7 @@ button =
                     test ("on the tab " ++ tab) <|
                         \_ ->
                             listPage [ missed ] []
-                                |> update (Main.TabOpened tab)
+                                |> update (Page.TabOpened tab)
                                 |> viewing
                                 |> buttonReads "Reports (1)"
                 )
@@ -85,12 +85,12 @@ button =
                 viewing fresh
                     |> Query.find [ dataPiece "reports-button" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ReporterMsg Reporter.ReportListToggled)
+                    |> Event.expect (Page.ReporterMsg Reporter.ReportListToggled)
         , test "a report not sent yet is neither counted nor listed" <|
             \_ ->
                 listPage [] []
-                    |> update (Main.ReporterMsg (Reporter.ReportsListed [ { id = "page-0:r1", text = "not sent", files = [] } ]))
-                    |> update (Main.ReporterMsg Reporter.ReportListToggled)
+                    |> update (Page.ReporterMsg (Reporter.ReportsListed [ { id = "page-0:r1", text = "not sent", files = [] } ]))
+                    |> update (Page.ReporterMsg Reporter.ReportListToggled)
                     |> viewing
                     |> Expect.all
                         [ buttonReads "Reports"
@@ -114,9 +114,9 @@ openAndClose =
                                 |> Query.count (Expect.equal want)
                 )
                 [ ( "it is closed at first", [], 0 )
-                , ( "the button opens it", [ Main.ReporterMsg Reporter.ReportListToggled ], 1 )
-                , ( "the button again closes it", [ Main.ReporterMsg Reporter.ReportListToggled, Main.ReporterMsg Reporter.ReportListToggled ], 0 )
-                , ( "Close closes it", [ Main.ReporterMsg Reporter.ReportListToggled, Main.ReporterMsg Reporter.ReportListClosed ], 0 )
+                , ( "the button opens it", [ Page.ReporterMsg Reporter.ReportListToggled ], 1 )
+                , ( "the button again closes it", [ Page.ReporterMsg Reporter.ReportListToggled, Page.ReporterMsg Reporter.ReportListToggled ], 0 )
+                , ( "Close closes it", [ Page.ReporterMsg Reporter.ReportListToggled, Page.ReporterMsg Reporter.ReportListClosed ], 0 )
                 ]
             )
         , test "pressing Close produces ReportListClosed" <|
@@ -126,7 +126,7 @@ openAndClose =
                     |> list
                     |> Query.find [ dataPart "close" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ReporterMsg Reporter.ReportListClosed)
+                    |> Event.expect (Page.ReporterMsg Reporter.ReportListClosed)
         ]
 
 
@@ -136,7 +136,7 @@ escape =
         [ test "closes the list when nothing else is open" <|
             \_ ->
                 opened [] []
-                    |> update Main.EscapePressed
+                    |> update Page.EscapePressed
                     |> .reporter
                     |> .reportList
                     |> Expect.equal False
@@ -152,30 +152,30 @@ escape =
 
                                 once : Page.Model
                                 once =
-                                    update Main.EscapePressed before
+                                    update Page.EscapePressed before
 
                                 twice : Page.Model
                                 twice =
-                                    update Main.EscapePressed once
+                                    update Page.EscapePressed once
                             in
                             [ isOpen before, before.reporter.reportList, isOpen once, once.reporter.reportList, twice.reporter.reportList ]
                                 |> Expect.equal [ True, True, False, True, False ]
                 )
-                [ ( "the priority choices", [ Main.TabOpened "backlog", Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
-                , ( "the key list", [ Main.KeyListMsg KeyList.KeyListToggled ], .keyList )
-                , ( "a bead's panel", [ Main.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
-                , ( "the start form", [ Main.StartFormMsg StartForm.StartOpened ], .start >> .form >> .shown )
-                , ( "the report box", [ Main.ReporterMsg Reporter.ReportOpened ], .reporter >> .reporter >> (/=) Nothing )
-                , ( "a file's panel", [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
-                , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovingMsg (Removing.RemovePressed "s1") ], .removing >> (/=) Nothing )
+                [ ( "the priority choices", [ Page.TabOpened "backlog", Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
+                , ( "the key list", [ Page.KeyListMsg KeyList.KeyListToggled ], .keyList )
+                , ( "a bead's panel", [ Page.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
+                , ( "the start form", [ Page.StartFormMsg StartForm.StartOpened ], .start >> .form >> .shown )
+                , ( "the report box", [ Page.ReporterMsg Reporter.ReportOpened ], .reporter >> .reporter >> (/=) Nothing )
+                , ( "a file's panel", [ Page.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
+                , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Page.RemovingMsg (Removing.RemovePressed "s1") ], .removing >> (/=) Nothing )
                 ]
             )
         , test "while an answer field has the cursor it sends nothing, so the list stays" <|
             \_ ->
                 fresh
                     |> update (TestPage.boardLoaded Fixtures.board)
-                    |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
-                    |> update (Main.ReporterMsg Reporter.ReportListToggled)
+                    |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
+                    |> update (Page.ReporterMsg Reporter.ReportListToggled)
                     |> (\model -> Decode.decodeValue (Main.keyDecoder model) escapeInField)
                     |> Result.toMaybe
                     |> Expect.equal Nothing
@@ -281,8 +281,8 @@ lines =
                     test name <|
                         \_ ->
                             opened [ """{"id":"r1","at":""" ++ String.fromInt at ++ ""","text":"x"}""" ] []
-                                |> update (Main.BoardReadsMsg (BoardReads.ClockRead offset))
-                                |> update (Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix now)))
+                                |> update (Page.BoardReadsMsg (BoardReads.ClockRead offset))
+                                |> update (Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix now)))
                                 |> viewing
                                 |> line
                                 |> partReads "at" want
@@ -339,7 +339,7 @@ beads =
         , test "opened from the list leaves the list open" <|
             \_ ->
                 opened [ built ] [ renameBead ]
-                    |> update (Main.PanelsMsg (Panels.BeadOpened "dk-abc1" ""))
+                    |> update (Page.PanelsMsg (Panels.BeadOpened "dk-abc1" ""))
                     |> viewing
                     |> Expect.all
                         [ Query.has [ dataPiece "bead-panel" ]
@@ -379,7 +379,7 @@ beads =
                     test name <|
                         \_ ->
                             model
-                                |> update (Main.ReporterMsg Reporter.ReportListToggled)
+                                |> update (Page.ReporterMsg Reporter.ReportListToggled)
                                 |> viewing
                                 |> line
                                 |> Expect.all
@@ -527,14 +527,14 @@ boardOf reports =
     boardRead reports |> Result.withDefault dkBoard
 
 
-boardArrives : List String -> Main.Msg
+boardArrives : List String -> Page.Msg
 boardArrives reports =
     TestPage.boardLoadedWith Nothing (boardRead reports |> Result.mapError (Decode.errorToString >> Http.BadBody))
 
 
-backlogArrives : List String -> Main.Msg
+backlogArrives : List String -> Page.Msg
 backlogArrives reportBeads =
-    Main.BacklogTabMsg
+    Page.BacklogTabMsg
         (BacklogTab.BacklogLoaded
             (Decode.decodeString Backlog.decoder
                 ("""{"projects":[],"reportBeads":[""" ++ String.join "," reportBeads ++ "]}")
@@ -547,7 +547,7 @@ backlogArrives reportBeads =
 -}
 atToday : Page.Model
 atToday =
-    update (Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix today))) fresh
+    update (Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix today))) fresh
 
 
 listPage : List String -> List String -> Page.Model
@@ -559,7 +559,7 @@ listPage reports reportBeads =
 
 opened : List String -> List String -> Page.Model
 opened reports reportBeads =
-    update (Main.ReporterMsg Reporter.ReportListToggled) (listPage reports reportBeads)
+    update (Page.ReporterMsg Reporter.ReportListToggled) (listPage reports reportBeads)
 
 
 
@@ -606,10 +606,10 @@ idsRead ids =
             )
 
 
-beadOpened : Main.Msg -> Maybe String
+beadOpened : Page.Msg -> Maybe String
 beadOpened msg =
     case msg of
-        Main.PanelsMsg (Panels.BeadOpened beadId _) ->
+        Page.PanelsMsg (Panels.BeadOpened beadId _) ->
             Just beadId
 
         _ ->

@@ -54,7 +54,7 @@ sendSuite =
                                     ]
                 )
                 [ { name = "the button clicked", msg = send }
-                , { name = "s keyed", msg = Main.ThreadsMsg (Threads.SendKeyed "s1") }
+                , { name = "s keyed", msg = Page.ThreadsMsg (Threads.SendKeyed "s1") }
                 ]
             )
         , test "takes the picks still queued, and says one answer for one" <|
@@ -93,7 +93,7 @@ sendSuite =
                         ]
         , test "keeps a card picked again ahead of it when only the first pick is refused, and goes once the second lands" <|
             \_ ->
-                apply [ pick "c1", Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), send ] start
+                apply [ pick "c1", Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), send ] start
                     |> Expect.all
                         [ apply [ refused 1 "thread c1 was busy" ] >> sendShows (sending "Sending 1 answer…")
                         , apply [ refused 1 "thread c1 was busy" ] >> unsentText "c1" (Just "Sending")
@@ -130,7 +130,7 @@ sendSuite =
                   , refusals = [ "Not applied: thread c1 was withdrawn", "Not applied: thread c2 was withdrawn" ]
                   }
                 , { name = "when both picks of its one card are refused"
-                  , before = [ pick "c1", Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), send, refused 1 "thread c1 was busy" ]
+                  , before = [ pick "c1", Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), send, refused 1 "thread c1 was busy" ]
                   , reply = refused 2 "thread c1 was withdrawn"
                   , want = [ nextBoard ]
                   , button = nothingAnswered
@@ -138,7 +138,7 @@ sendSuite =
                   , refusals = [ "Not applied: thread c1 was withdrawn" ]
                   }
                 , { name = "when another change is queued ahead of it"
-                  , before = [ pick "c1", Main.ThreadsMsg (Threads.LaterPressed "c2"), send ]
+                  , before = [ pick "c1", Page.ThreadsMsg (Threads.LaterPressed "c2"), send ]
                   , reply = refused 1 "thread c1 was withdrawn"
                   , want = [ Api.laterRequest "page-1" "page-1:2" "c2", nextBoard ]
                   , button = nothingAnswered
@@ -166,9 +166,9 @@ sendSuite =
                                     , apply [ msg ] >> syncLine line
                                     ]
                 )
-                [ { name = "when its only answer has a queued Later", before = [ Main.ThreadsMsg (Threads.LaterPressed "c1") ], msg = send, line = Just "Sending 1 change…" }
+                [ { name = "when its only answer has a queued Later", before = [ Page.ThreadsMsg (Threads.LaterPressed "c1") ], msg = send, line = Just "Sending 1 change…" }
                 , { name = "when the button is pressed again while it sends", before = [ send ], msg = send, line = Just "Sending 1 change…" }
-                , { name = "when s is keyed while it sends", before = [ send ], msg = Main.ThreadsMsg (Threads.SendKeyed "s1"), line = Just "Sending 1 change…" }
+                , { name = "when s is keyed while it sends", before = [ send ], msg = Page.ThreadsMsg (Threads.SendKeyed "s1"), line = Just "Sending 1 change…" }
                 , { name = "when it has landed and left nothing answered", before = [ send, landed 1 2 ], msg = send, line = Nothing }
                 ]
             )
@@ -190,7 +190,7 @@ sendSuite =
                 , { name = "without a card a refused pick dropped from it", page = apply [ pick "c1", pick "c2", send, refused 1 "thread c1 was withdrawn" ] start, locked = [ "c2" ], enabled = [ "c1", "c3" ] }
                 , { name = "not when it was saved in a restored report", page = savedModel [ send ] twoAnswered, locked = [], enabled = [ "c1", "c2", "c3" ] }
                 , { name = "until it is refused", page = apply [ send, refused 1 "nothing to send" ] twoAnswered, locked = [], enabled = [ "c1", "c2", "c3" ] }
-                , { name = "until Undo removes it before any attempt", page = apply [ pick "c1", send, Main.ThreadsMsg Threads.UndoKeyed ] start, locked = [], enabled = [ "c1", "c2", "c3" ] }
+                , { name = "until Undo removes it before any attempt", page = apply [ pick "c1", send, Page.ThreadsMsg Threads.UndoKeyed ] start, locked = [], enabled = [ "c1", "c2", "c3" ] }
                 ]
             )
         , describe "a message for a card it takes does nothing"
@@ -198,7 +198,7 @@ sendSuite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply (Main.ThreadsMsg (Threads.TypedChanged "c1" "keep it") :: row.before ++ [ Main.ThreadsMsg (Threads.CardFocused "c1") ]) twoAnswered
+                            apply (Page.ThreadsMsg (Threads.TypedChanged "c1" "keep it") :: row.before ++ [ Page.ThreadsMsg (Threads.CardFocused "c1") ]) twoAnswered
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m row.msg |> Expect.equal []
                                     , apply [ row.msg ] >> syncLine (Just row.line)
@@ -208,25 +208,25 @@ sendSuite =
                                     , apply [ row.msg ] >> .threads >> .typed >> Dict.get "c1" >> Expect.equal (Just "keep it")
                                     ]
                 )
-                [ { name = "an option clicked", before = [ send ], msg = Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), line = "Sending 1 change…" }
-                , { name = "an option keyed", before = [ send ], msg = Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090"), line = "Sending 1 change…" }
-                , { name = "Later clicked", before = [ send ], msg = Main.ThreadsMsg (Threads.LaterPressed "c1"), line = "Sending 1 change…" }
-                , { name = "Park keyed", before = [ send ], msg = Main.ThreadsMsg (Threads.ParkKeyed "c1"), line = "Sending 1 change…" }
-                , { name = "Use clicked on typed text", before = [ send ], msg = Main.ThreadsMsg (Threads.TypedUsed "c1"), line = "Sending 1 change…" }
-                , { name = "Enter keyed on typed text", before = [ send ], msg = Main.ThreadsMsg (Threads.TypedKeyed "c1"), line = "Sending 1 change…" }
-                , { name = "an option clicked while it is queued behind another change", before = [ pick "c3", send ], msg = Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), line = "Sending 2 changes…" }
-                , { name = "an option clicked while it waits to be sent again", before = [ send, failed 1 ], msg = Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), line = "No connection: 1 change waits to send. Retrying in 1 s." }
+                [ { name = "an option clicked", before = [ send ], msg = Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), line = "Sending 1 change…" }
+                , { name = "an option keyed", before = [ send ], msg = Page.ThreadsMsg (Threads.OptionKeyed "c1" "9090"), line = "Sending 1 change…" }
+                , { name = "Later clicked", before = [ send ], msg = Page.ThreadsMsg (Threads.LaterPressed "c1"), line = "Sending 1 change…" }
+                , { name = "Park keyed", before = [ send ], msg = Page.ThreadsMsg (Threads.ParkKeyed "c1"), line = "Sending 1 change…" }
+                , { name = "Use clicked on typed text", before = [ send ], msg = Page.ThreadsMsg (Threads.TypedUsed "c1"), line = "Sending 1 change…" }
+                , { name = "Enter keyed on typed text", before = [ send ], msg = Page.ThreadsMsg (Threads.TypedKeyed "c1"), line = "Sending 1 change…" }
+                , { name = "an option clicked while it is queued behind another change", before = [ pick "c3", send ], msg = Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), line = "Sending 2 changes…" }
+                , { name = "an option clicked while it waits to be sent again", before = [ send, failed 1 ], msg = Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), line = "No connection: 1 change waits to send. Retrying in 1 s." }
                 ]
             )
         , test "saved in a restored report leaves its cards to be picked, and the pick discards it" <|
             \_ ->
                 savedModel [ send ] twoAnswered
                     |> Expect.all
-                        [ \m -> Main.requestsFor m (Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090")) |> Expect.equal [ answer 1 "c1" "9090" ]
-                        , apply [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> pickedOption "c1" "9090 ✓"
-                        , apply [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> unsentText "c1" (Just "Not sent yet")
-                        , apply [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> unsentText "c2" Nothing
-                        , apply [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> sendShows (ready "Send 2 answers")
+                        [ \m -> Main.requestsFor m (Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090")) |> Expect.equal [ answer 1 "c1" "9090" ]
+                        , apply [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> pickedOption "c1" "9090 ✓"
+                        , apply [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> unsentText "c1" (Just "Not sent yet")
+                        , apply [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> unsentText "c2" Nothing
+                        , apply [ Page.ThreadsMsg (Threads.AnswerPressed "c1" "9090") ] >> sendShows (ready "Send 2 answers")
                         ]
         , test "of one stack leaves another stack's button to be pressed" <|
             \_ ->
@@ -234,17 +234,17 @@ sendSuite =
                     |> Expect.all
                         [ stackSendShows "s1" (sending "Sending 1 answer…")
                         , stackSendShows "s2" (ready "Send 1 answer")
-                        , \m -> Main.requestsFor (apply [ landed 1 2 ] m) (Main.ThreadsMsg (Threads.SendPressed "s2")) |> Expect.equal [ Api.sendRequest "page-1" "page-1:2" "s2" ]
+                        , \m -> Main.requestsFor (apply [ landed 1 2 ] m) (Page.ThreadsMsg (Threads.SendPressed "s2")) |> Expect.equal [ Api.sendRequest "page-1" "page-1:2" "s2" ]
                         ]
         , test "whose reply was lost is sent again with its id, and the cards then show sent" <|
             \_ ->
                 apply [ send, failed 1 ] twoAnswered
                     |> Expect.all
                         [ sendShows (sending "Sending 2 answers…")
-                        , \m -> Main.requestsFor m Main.RetryTicked |> Expect.equal [ sendRequest 1 ]
-                        , apply [ Main.RetryTicked, landed 1 2 ] >> cardsGone [ "c1", "c2" ]
-                        , apply [ Main.RetryTicked, landed 1 2 ] >> sendShows nothingAnswered
-                        , apply [ Main.RetryTicked, landed 1 2 ] >> syncLine Nothing
+                        , \m -> Main.requestsFor m Page.RetryTicked |> Expect.equal [ sendRequest 1 ]
+                        , apply [ Page.RetryTicked, landed 1 2 ] >> cardsGone [ "c1", "c2" ]
+                        , apply [ Page.RetryTicked, landed 1 2 ] >> sendShows nothingAnswered
+                        , apply [ Page.RetryTicked, landed 1 2 ] >> syncLine Nothing
                         ]
         , test "keeps its count when the board shows its cards sent before the resend lands" <|
             \_ ->
@@ -301,26 +301,26 @@ sendSuite =
                     |> sendRefusals []
         , test "a refusal's line stays through another stack's Send" <|
             \_ ->
-                apply [ send, refused 1 "nothing to send", Main.ThreadsMsg (Threads.SendPressed "s2") ] twoStacks
+                apply [ send, refused 1 "nothing to send", Page.ThreadsMsg (Threads.SendPressed "s2") ] twoStacks
                     |> sendRefusals [ "Not sent: nothing to send" ]
         , describe "Undo"
             [ test "of a Send behind a pick removes it, sends nothing for it and leaves the focus" <|
                 \_ ->
                     apply [ pick "c1", send ] start
                         |> Expect.all
-                            [ requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ nextBoard ] ]
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> sendShows (ready "Send 1 answer")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Not sent yet")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "Sending 1 change…")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ nextBoard ] ]
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> sendShows (ready "Send 1 answer")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Not sent yet")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "Sending 1 change…")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
                             ]
             , test "of a Send behind a pick that waits to be sent again removes it" <|
                 \_ ->
                     apply [ pick "c1", send, failed 1 ] start
                         |> Expect.all
-                            [ apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> sendShows (ready "Send 1 answer")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "No connection: 1 change waits to send. Retrying in 1 s.")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> requestsAlong [ Main.RetryTicked, landed 1 2 ] >> Expect.equal [ [ answer 1 "c1" "8080" ], [ nextBoard ] ]
+                            [ apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> sendShows (ready "Send 1 answer")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "No connection: 1 change waits to send. Retrying in 1 s.")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> requestsAlong [ Page.RetryTicked, landed 1 2 ] >> Expect.equal [ [ answer 1 "c1" "8080" ], [ nextBoard ] ]
                             ]
             , describe "with only a Send that cannot be taken back does nothing"
                 (List.map
@@ -328,11 +328,11 @@ sendSuite =
                         test name <|
                             \_ ->
                                 loadedWith boardUndo [ answered "c1" "8080", open "c2" ]
-                                    |> apply (Main.ThreadsMsg (Threads.CardFocused "c2") :: msgs)
+                                    |> apply (Page.ThreadsMsg (Threads.CardFocused "c2") :: msgs)
                                     |> Expect.all
-                                        [ \m -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
-                                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
-                                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> syncLine line
+                                        [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
+                                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
+                                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine line
                                         ]
                     )
                     [ { name = "one in flight", boardUndo = Nothing, msgs = [ send ], line = Just "Sending 1 change…" }
@@ -348,37 +348,37 @@ sendSuite =
                     loadedWith (Just "c3") [ answered "c1" "8080", open "c2", laterCard "c3" ]
                         |> apply [ send ]
                         |> Expect.all
-                            [ requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
                             ]
             , test "past a Send waiting to be sent again takes back the board's undo card when the Send does not take it" <|
                 \_ ->
                     loadedWith (Just "c3") [ answered "c1" "8080", open "c2", laterCard "c3" ]
                         |> apply [ send, failed 1 ]
                         |> Expect.all
-                            [ requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, Main.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [ sendRequest 1 ], [ Api.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Sending")
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, Page.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [ sendRequest 1 ], [ Api.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Sending")
                             ]
             , test "takes back a pick made while a Send waits to be sent again, then nothing" <|
                 \_ ->
                     apply [ send, failed 1, pick "c3" ] twoAnswered
                         |> Expect.all
-                            [ apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c3" "open" 0
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg Threads.UndoKeyed ] >> sendShows (sending "Sending 2 answers…")
-                            , requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg Threads.UndoKeyed, Main.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [], [ sendRequest 1 ], [ nextBoard ] ]
+                            [ apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c3" "open" 0
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed, Page.ThreadsMsg Threads.UndoKeyed ] >> sendShows (sending "Sending 2 answers…")
+                            , requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, Page.ThreadsMsg Threads.UndoKeyed, Page.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [], [ sendRequest 1 ], [ nextBoard ] ]
                             ]
             , test "past a Send in flight takes back the newest change on a card it does not take" <|
                 \_ ->
-                    apply [ Main.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, pick "c1", landed 2 3, send ] start
+                    apply [ Page.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, pick "c1", landed 2 3, send ] start
                         |> Expect.all
-                            [ requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, landed 3 4 ] >> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:4" "c2", nextBoard ] ]
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c2" "open" 1
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 3 4 ] >> Expect.equal [ [], [ Api.undoRequest "page-1" "page-1:4" "c2", nextBoard ] ]
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c2" "open" 1
                             ]
             , test "past a Send in flight takes back the later of two changes on cards it does not take" <|
                 \_ ->
-                    apply [ Main.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, Main.ThreadsMsg (Threads.LaterPressed "c3"), landed 2 3, pick "c1", landed 3 4, send, Main.ThreadsMsg Threads.UndoKeyed ] start
+                    apply [ Page.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, Page.ThreadsMsg (Threads.LaterPressed "c3"), landed 2 3, pick "c1", landed 3 4, send, Page.ThreadsMsg Threads.UndoKeyed ] start
                         |> .threads
                         |> .focused
                         |> Expect.equal (Just "c3")
@@ -386,9 +386,9 @@ sendSuite =
                 \_ ->
                     apply [ send, pick "c3" ] twoAnswered
                         |> Expect.all
-                            [ requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [], [ nextBoard ] ]
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c3" "open" 0
-                            , apply [ Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg Threads.UndoKeyed ] >> sendShows (sending "Sending 2 answers…")
+                            [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [], [ nextBoard ] ]
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c3" "open" 0
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed, Page.ThreadsMsg Threads.UndoKeyed ] >> sendShows (sending "Sending 2 answers…")
                             ]
             ]
         ]
@@ -415,7 +415,7 @@ cardsGone gone =
         >> Expect.all (List.map (drawnUnless gone) [ "c1", "c2" ])
 
 
-drawnUnless : List String -> String -> Query.Single Main.Msg -> Expect.Expectation
+drawnUnless : List String -> String -> Query.Single Page.Msg -> Expect.Expectation
 drawnUnless gone cardId =
     Query.findAll [ Selector.id ("card-" ++ cardId) ]
         >> Query.count

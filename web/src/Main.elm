@@ -1,4 +1,4 @@
-module Main exposing (Msg(..), backlogInterval, beadClicksHeard, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, init, keyDecoder, main, pageEventHeardMsg, pressContext, pushHeardMsg, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesFor, update, view)
+module Main exposing (backlogInterval, beadClicksHeard, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, init, keyDecoder, main, pageEventHeardMsg, pushHeardMsg, reportStep, requestsFor, restore, storageMsg, ticks, unsentWritesFor, update, view)
 
 import Api
 import Backlog
@@ -31,7 +31,7 @@ import Keys
 import LastMessages
 import LostThread
 import Outbox
-import Page exposing (Model, removingContext, threadsContext, workContext, workLineName)
+import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, shownThreads, tabContext, threadsContext, titlesContext, workContext)
 import Panels
 import Ports
 import Press
@@ -45,10 +45,10 @@ import Reporter
 import RichView
 import SavedQueue
 import Scroll exposing (Motion(..))
-import ShownThreads exposing (hasStack, shownSources)
+import ShownThreads exposing (hasStack)
 import StackView
 import Start
-import StartForm
+import StartForm exposing (withForm)
 import Sync
 import Task
 import ThreadKeys
@@ -58,37 +58,6 @@ import Title
 import TopBar
 import WorkTab
 import WorkTree
-
-
-type Msg
-    = Started
-    | BoardReadsMsg BoardReads.Msg
-    | ThreadsMsg Threads.Msg
-    | RemovingMsg Removing.Msg
-    | BacklogTabMsg BacklogTab.Msg
-    | TabOpened String
-    | LastMessagesMsg LastMessages.Msg
-    | WorkTabMsg WorkTab.Msg
-    | WorkSessionPressed String String
-    | FeedTabMsg FeedTab.Msg
-    | RenameMsg Rename.Msg
-    | ChangeReplied String Change.Reply
-    | RetryTicked
-    | ReporterMsg Reporter.Msg
-    | HeldShiftMsg HeldShift.Msg
-    | ReportLoaded (Result String Page.Report)
-    | PanelsMsg Panels.Msg
-    | BeadTitlesMsg BeadTitles.Msg
-    | KeyListMsg KeyList.Msg
-    | EscapePressed
-    | LostThreadMsg LostThread.Msg
-    | PressMsg Press.Msg
-    | TopBarMsg TopBar.Msg
-    | SchedulerPressed Bool
-    | ReloadPressed
-    | StartFormMsg StartForm.Msg
-    | ConnectionRecordMsg ConnectionRecord.Msg
-    | NoOp
 
 
 main : Program Flags Model Msg
@@ -153,21 +122,6 @@ tab shows the count of ready beads.
 ticks : List ( Float, Msg )
 ticks =
     [ ( BoardReads.pollInterval, BoardReadsMsg BoardReads.Tick ), ( backlogInterval, BacklogTabMsg BacklogTab.BacklogTick ) ]
-
-
-{-| What a press is given of the page.
--}
-pressContext : Model -> Press.Context
-pressContext model =
-    { board = model.board
-    , sync = model.sync
-    , marks = model.marks
-    , layout = model.threads.layout
-    , focused = model.threads.focused
-    , typing = model.threads.typing
-    , typed = model.threads.typed
-    , unsettled = Sync.unsettled model.sync
-    }
 
 
 {-| Hands the press its message.
@@ -491,13 +445,6 @@ updateAndSettle msg model =
     )
 
 
-{-| The threads as the page shows them, with the press under way.
--}
-shownThreads : Model -> Threads.Shown Press.State
-shownThreads model =
-    Threads.shown (threadsContext model) model.threads model.pressed
-
-
 {-| Hands the threads their message.
 -}
 threadsStep : Threads.Msg -> Model -> ( Model, List (Effect Msg) )
@@ -542,13 +489,6 @@ workTabStep tabMsg model =
             WorkTab.update (workContext model) tabMsg model.workTab
     in
     ( { model | workTab = workTab }, List.map (Effect.map WorkTabMsg) effects )
-
-
-{-| What renaming is given of the page.
--}
-renameContext : Model -> Rename.Context
-renameContext model =
-    { board = model.board, sync = model.sync, workLabel = workLineName model }
 
 
 {-| Hands renaming its message.
@@ -1061,18 +1001,6 @@ backlogStep tabMsg model =
     ( { model | backlogTab = tab }, List.map (Effect.map BacklogTabMsg) effects )
 
 
-tabContext : Model -> BacklogTab.Context
-tabContext model =
-    { page = model.page, restoring = model.restoring /= Nothing, priorities = model.priorities }
-
-
-{-| The start form's state with this form.
--}
-withForm : Start.State -> StartForm.State -> StartForm.State
-withForm form state =
-    { state | form = form }
-
-
 {-| Puts the ticks in the order the backlog shows them, drops those it no longer
 lists, and gives a start form on beads the ones left.
 -}
@@ -1214,22 +1142,6 @@ askAfterReply before ( taken, scrolls ) =
     ( asked, asks ++ waits ++ scrolls )
 
 
-{-| Hands the bead titles one of their steps.
--}
-beadTitlesStep : (BeadTitles.State -> ( BeadTitles.State, List (Effect BeadTitles.Msg) )) -> Model -> ( Model, List (Effect Msg) )
-beadTitlesStep change model =
-    let
-        ( titles, effects ) =
-            change model.beadTitles
-    in
-    ( { model | beadTitles = titles }, List.map (Effect.map BeadTitlesMsg) effects )
-
-
-titlesContext : Model -> BeadTitles.Context
-titlesContext model =
-    { page = model.page, prefixes = model.board.prefixes, sources = shownSources (shownThreads model) }
-
-
 beadHovered : String -> String -> RichView.Anchor -> Msg
 beadHovered id project anchor =
     BeadTitlesMsg (BeadTitles.BeadHovered id project anchor)
@@ -1249,25 +1161,6 @@ reporterStep reporterMsg model =
             Reporter.update { page = model.page, snapshot = reportedPage model } reporterMsg model.reporter
     in
     ( { model | reporter = reporter }, List.map (Effect.map ReporterMsg) effects )
-
-
-{-| The page as a report filed at this scroll holds it, whole and by reference,
-with the reporter's state as given.
--}
-reportedPage : Model -> Page.Scroll -> Reporter.State -> { page : String, refPage : String }
-reportedPage model scroll reporter =
-    let
-        kept : List String
-        kept =
-            Page.messages model
-
-        filed : Model
-        filed =
-            { model | reporter = reporter }
-    in
-    { page = Encode.encode 0 (Page.wholePage kept filed scroll)
-    , refPage = Encode.encode 0 (Page.referencePage kept filed scroll)
-    }
 
 
 storeReports : List Encode.Value -> Cmd msg

@@ -25,27 +25,27 @@ suite =
         [ describe "focus"
             [ test "CardFocused sets focused and leaves typing empty" <|
                 \_ ->
-                    appliedTo [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
+                    appliedTo [ Page.ThreadsMsg (Threads.CardFocused "c2") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
             , test "FieldFocused sets focused and typing to the card" <|
                 \_ ->
-                    appliedTo [ Main.ThreadsMsg (Threads.FieldFocused "c1") ]
+                    appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
             , test "CardFocused on another card ends typing and moves focus" <|
                 \_ ->
-                    appliedTo [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.CardFocused "c2") ]
+                    appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.CardFocused "c2") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
             , test "CardFocused on the card being typed in keeps typing" <|
                 \_ ->
-                    appliedTo [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.CardFocused "c1") ]
+                    appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.CardFocused "c1") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
             , test "FieldBlurred ends typing and keeps focus" <|
                 \_ ->
-                    appliedTo [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.FieldBlurred "c1") ]
+                    appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.FieldBlurred "c1") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal Nothing ]
             , test "FieldBlurred of a card that is not being typed in changes nothing" <|
                 \_ ->
-                    appliedTo [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.FieldBlurred "c2") ]
+                    appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.FieldBlurred "c2") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
             , test "a fresh page is focused nowhere and typing nowhere" <|
                 \_ ->
@@ -53,7 +53,7 @@ suite =
                         |> Expect.all [ focusOf >> Expect.equal Nothing, typingOf >> Expect.equal Nothing ]
             , test "the focus messages make no request" <|
                 \_ ->
-                    [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.FieldBlurred "c1") ]
+                    [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.FieldBlurred "c1") ]
                         |> List.map (Main.requestsFor withBoard)
                         |> Expect.equal [ [], [], [] ]
             , describe "placeOf"
@@ -64,11 +64,11 @@ suite =
                                 TestPage.placeOf (appliedTo msgs) (cardNamed cardId)
                                     |> Expect.equal want
                     )
-                    [ { name = "the focused card is focused", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c1") ], cardId = "c1", want = CardView.Focused }
-                    , { name = "another card stays without a place, even with an unsent draft", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "retry"), Main.ThreadsMsg (Threads.CardFocused "c1") ], cardId = "c2", want = CardView.NoPlace }
-                    , { name = "the card being typed in is typing, with its typed text", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "retry"), Main.ThreadsMsg (Threads.FieldFocused "c1") ], cardId = "c1", want = CardView.Typing "retry" }
-                    , { name = "a typing card with no typed text types the empty text", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "retry"), Main.ThreadsMsg (Threads.FieldFocused "c2") ], cardId = "c2", want = CardView.Typing "" }
-                    , { name = "a card left after typing is focused", msgs = [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.FieldBlurred "c1") ], cardId = "c1", want = CardView.Focused }
+                    [ { name = "the focused card is focused", msgs = [ Page.ThreadsMsg (Threads.CardFocused "c1") ], cardId = "c1", want = CardView.Focused }
+                    , { name = "another card stays without a place, even with an unsent draft", msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c2" "retry"), Page.ThreadsMsg (Threads.CardFocused "c1") ], cardId = "c2", want = CardView.NoPlace }
+                    , { name = "the card being typed in is typing, with its typed text", msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c1" "retry"), Page.ThreadsMsg (Threads.FieldFocused "c1") ], cardId = "c1", want = CardView.Typing "retry" }
+                    , { name = "a typing card with no typed text types the empty text", msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c1" "retry"), Page.ThreadsMsg (Threads.FieldFocused "c2") ], cardId = "c2", want = CardView.Typing "" }
+                    , { name = "a card left after typing is focused", msgs = [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.FieldBlurred "c1") ], cardId = "c1", want = CardView.Focused }
                     ]
                 )
             , describe "start here"
@@ -80,13 +80,13 @@ suite =
                 , test "no card is where to start once a card is focused" <|
                     \_ ->
                         startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2" }, { card | id = "c3" } ]
-                            |> update (Main.ThreadsMsg (Threads.CardFocused "c3"))
+                            |> update (Page.ThreadsMsg (Threads.CardFocused "c3"))
                             |> placesOf [ "c1", "c2", "c3" ]
                             |> Expect.equal [ CardView.NoPlace, CardView.NoPlace, CardView.Focused ]
                 , test "no card is where to start once a field is focused" <|
                     \_ ->
                         startBoard [ { card | id = "c1" }, { card | id = "c2" } ]
-                            |> update (Main.ThreadsMsg (Threads.FieldFocused "c2"))
+                            |> update (Page.ThreadsMsg (Threads.FieldFocused "c2"))
                             |> placesOf [ "c1", "c2" ]
                             |> Expect.equal [ CardView.NoPlace, CardView.Typing "" ]
                 , test "with nothing open no card is where to start" <|
@@ -154,13 +154,13 @@ suite =
                             |> Query.count (Expect.equal 1)
                 , test "no card shows the Start here tag once a card is focused" <|
                     \_ ->
-                        focusView [ Main.ThreadsMsg (Threads.CardFocused "c2") ] threeCards
+                        focusView [ Page.ThreadsMsg (Threads.CardFocused "c2") ] threeCards
                             |> Query.findAll [ dataPart "tag", exactText "Start here" ]
                             |> Query.count (Expect.equal 0)
                 ]
             , test "an answered card keeps its answer state and gets the place" <|
                 \_ ->
-                    focusView [ Main.ThreadsMsg (Threads.CardFocused "c1") ] [ { card | status = Answered, answer = "9090" } ]
+                    focusView [ Page.ThreadsMsg (Threads.CardFocused "c1") ] [ { card | status = Answered, answer = "9090" } ]
                         |> Query.find [ id "card-c1" ]
                         |> Expect.all
                             [ Query.has [ attribute (Html.Attributes.attribute "data-state" "answered, picked") ]
@@ -168,7 +168,7 @@ suite =
                             ]
             , test "a parked card keeps its answer state and gets the place" <|
                 \_ ->
-                    focusView [ Main.ThreadsMsg (Threads.CardFocused "c1") ] [ { card | status = Later } ]
+                    focusView [ Page.ThreadsMsg (Threads.CardFocused "c1") ] [ { card | status = Later } ]
                         |> Query.find [ id "card-c1" ]
                         |> Expect.all
                             [ Query.has [ attribute (Html.Attributes.attribute "data-state" "parked") ]
@@ -176,7 +176,7 @@ suite =
                             ]
             , test "the focused card is data-place focused and the others none" <|
                 \_ ->
-                    focusView [ Main.ThreadsMsg (Threads.CardFocused "c2") ] threeCards
+                    focusView [ Page.ThreadsMsg (Threads.CardFocused "c2") ] threeCards
                         |> Expect.all
                             [ placeOn "c1" "none"
                             , placeOn "c2" "focused"
@@ -184,7 +184,7 @@ suite =
                             ]
             , test "the card being typed in is data-place typing and shows the tag Typing" <|
                 \_ ->
-                    focusView [ Main.ThreadsMsg (Threads.FieldFocused "c1") ] threeCards
+                    focusView [ Page.ThreadsMsg (Threads.FieldFocused "c1") ] threeCards
                         |> Expect.all
                             [ placeOn "c1" "typing"
                             , Query.find [ id "card-c1" ] >> Query.has [ dataPart "tag", text "Typing" ]
@@ -192,7 +192,7 @@ suite =
                             ]
             , test "the stack of the focused card is active and shows the label active" <|
                 \_ ->
-                    focusView [ Main.ThreadsMsg (Threads.CardFocused "c2") ] threeCards
+                    focusView [ Page.ThreadsMsg (Threads.CardFocused "c2") ] threeCards
                         |> Expect.all
                             [ stackOfSession "s1" >> Query.has [ dataState "active", dataPart "active-label", text "active" ]
                             , stackOfSession "s3" >> Query.has [ dataState "inactive" ]
@@ -208,7 +208,7 @@ suite =
                             ]
             , test "a card that was sent no longer makes its session's stack active" <|
                 \_ ->
-                    focusView [ Main.ThreadsMsg (Threads.CardFocused "c1") ]
+                    focusView [ Page.ThreadsMsg (Threads.CardFocused "c1") ]
                         [ { card | id = "c1", status = Sent, answer = "8080" }
                         , { card | id = "c2" }
                         , { card | id = "c3" }
@@ -222,40 +222,40 @@ suite =
                     focusView [] threeCards
                         |> Query.find [ id "card-c2" ]
                         |> Event.simulate (Event.custom "focusin" (Encode.object []))
-                        |> Event.expect (Main.ThreadsMsg (Threads.CardFocused "c2"))
+                        |> Event.expect (Page.ThreadsMsg (Threads.CardFocused "c2"))
             , test "a click on a card's typed chip sends ChipPressed with its id" <|
                 \_ ->
                     focusView [] [ { card | status = Answered, answer = "Ledger" } ]
                         |> Query.find [ id "card-c1" ]
                         |> Query.find [ class "chip-typed" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.ThreadsMsg (Threads.ChipPressed "c1"))
+                        |> Event.expect (Page.ThreadsMsg (Threads.ChipPressed "c1"))
             , test "focus on a card's field sends FieldFocused with its id" <|
                 \_ ->
                     focusView [] threeCards
                         |> Query.find [ id "card-c3" ]
                         |> Query.find [ tag "textarea" ]
                         |> Event.simulate (Event.custom "focus" (Encode.object []))
-                        |> Event.expect (Main.ThreadsMsg (Threads.FieldFocused "c3"))
+                        |> Event.expect (Page.ThreadsMsg (Threads.FieldFocused "c3"))
             , test "blur on a card's field sends FieldBlurred with its id" <|
                 \_ ->
                     focusView [] threeCards
                         |> Query.find [ id "card-c3" ]
                         |> Query.find [ tag "textarea" ]
                         |> Event.simulate (Event.custom "blur" (Encode.object []))
-                        |> Event.expect (Main.ThreadsMsg (Threads.FieldBlurred "c3"))
+                        |> Event.expect (Page.ThreadsMsg (Threads.FieldBlurred "c3"))
             ]
         , describe "scroll rules no browser test runs"
             [ test "a board that arrives with no scroll pending leaves none pending, and after an answer's own board the next board finds none pending" <|
                 \_ ->
                     let
-                        nextBoard : Int -> Main.Msg
+                        nextBoard : Int -> Page.Msg
                         nextBoard seq =
                             TestPage.boardLoaded { emptyBoard | seq = seq, sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] }
 
                         moved : Page.Model
                         moved =
-                            appliedTo [ Main.ThreadsMsg (Threads.CardMoved "c1") ]
+                            appliedTo [ Page.ThreadsMsg (Threads.CardMoved "c1") ]
 
                         unasked : Page.Model
                         unasked =
@@ -263,7 +263,7 @@ suite =
 
                         answered : Page.Model
                         answered =
-                            appliedTo [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ]
+                            appliedTo [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.ThreadsMsg (Threads.OptionKeyed "c1" "8080") ]
 
                         answersOwn : Page.Model
                         answersOwn =
@@ -281,7 +281,7 @@ suite =
 
 {-| The board with the given messages applied; a card whose id is c3 is in s3, the others in s1.
 -}
-focusView : List Main.Msg -> List Board.Card -> Query.Single Main.Msg
+focusView : List Page.Msg -> List Board.Card -> Query.Single Page.Msg
 focusView msgs cards =
     let
         ( inS3, inS1 ) =
@@ -300,14 +300,14 @@ focusView msgs cards =
         |> viewing
 
 
-placeOn : String -> String -> Query.Single Main.Msg -> Expect.Expectation
+placeOn : String -> String -> Query.Single Page.Msg -> Expect.Expectation
 placeOn cardId place view =
     view
         |> Query.find [ id ("card-" ++ cardId) ]
         |> Query.has [ dataPlace place ]
 
 
-stackOfSession : String -> Query.Single Main.Msg -> Query.Single Main.Msg
+stackOfSession : String -> Query.Single Page.Msg -> Query.Single Page.Msg
 stackOfSession name view =
     view
         |> Query.findAll [ dataPiece "stack", containing [ dataPart "session", exactText name ] ]

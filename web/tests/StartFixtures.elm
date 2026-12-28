@@ -29,7 +29,7 @@ import TestQuery exposing (dataPart, dataPiece)
 -}
 selectable : Page.Model
 selectable =
-    apply [ Main.TabOpened "backlog", bothProjects ] start
+    apply [ Page.TabOpened "backlog", bothProjects ] start
 
 
 {-| al-2 and then al-1 ticked.
@@ -43,17 +43,17 @@ ticked =
 -}
 selected : Page.Model
 selected =
-    apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt) ] ticked
+    apply [ Page.BacklogTabMsg BacklogTab.SelectionStartPressed, Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg (StartForm.StartPromptTyped prompt) ] ticked
 
 
-bothProjects : Main.Msg
+bothProjects : Page.Msg
 bothProjects =
     backlogOf [ listedProject "alpha" [ "al-1", "al-2", "al-3" ], listedProject "beta" [ "be-1" ] ]
 
 
-backlogOf : List Backlog.Project -> Main.Msg
+backlogOf : List Backlog.Project -> Page.Msg
 backlogOf projects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
 {-| A project of /w a session can be started in.
@@ -73,12 +73,12 @@ bead beadId =
     { emptyItem | id = beadId, ready = False }
 
 
-tick : String -> String -> Main.Msg
+tick : String -> String -> Page.Msg
 tick project beadId =
-    Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/" ++ project, id = beadId })
+    Page.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/" ++ project, id = beadId })
 
 
-tickAlpha : String -> Main.Msg
+tickAlpha : String -> Page.Msg
 tickAlpha =
     tick "alpha"
 
@@ -101,7 +101,7 @@ postOf page change project firstPrompt =
 -}
 posted : String -> String -> String -> Page.Model -> Expectation
 posted page project firstPrompt model =
-    starts model (Main.StartFormMsg StartForm.StartSubmitted)
+    starts model (Page.StartFormMsg StartForm.StartSubmitted)
         |> List.map (\post -> ( List.map Tuple.second (List.filter (Tuple.first >> (==) "Docket-Page") post.headers), post.body ))
         |> Expect.equal [ ( [ page ], (postOf page "" project firstPrompt).body ) ]
 
@@ -111,7 +111,7 @@ section name =
     Query.find [ dataPiece "backlog-project", containing [ dataPart "name", containing [ exactText name ] ] ]
 
 
-box : String -> String -> Page.Model -> Query.Single Main.Msg
+box : String -> String -> Page.Model -> Query.Single Page.Msg
 box project beadId =
     viewing
         >> section project
@@ -178,11 +178,11 @@ start =
 filled : Page.Model
 filled =
     apply
-        [ Main.StartFormMsg StartForm.StartOpened
+        [ Page.StartFormMsg StartForm.StartOpened
         , listed
-        , Main.StartFormMsg (StartForm.StartProjectPicked "docket")
-        , Main.StartFormMsg (StartForm.StartModePicked "auto")
-        , Main.StartFormMsg (StartForm.StartPromptTyped prompt)
+        , Page.StartFormMsg (StartForm.StartProjectPicked "docket")
+        , Page.StartFormMsg (StartForm.StartModePicked "auto")
+        , Page.StartFormMsg (StartForm.StartPromptTyped prompt)
         ]
         start
 
@@ -191,7 +191,7 @@ filled =
 -}
 storedStart : Maybe String
 storedStart =
-    Main.unsentWritesFor filled (Main.StartFormMsg StartForm.StartSubmitted)
+    Main.unsentWritesFor filled (Page.StartFormMsg StartForm.StartSubmitted)
         |> List.foldl TestPage.storageWrite []
         |> Encode.list identity
         |> Encode.encode 0
@@ -235,7 +235,7 @@ storageAtLoad page held =
 
 {-| What storage holds after the page takes these messages.
 -}
-storageAfter : List Main.Msg -> Page.Model -> List Encode.Value -> List Encode.Value
+storageAfter : List Page.Msg -> Page.Model -> List Encode.Value -> List Encode.Value
 storageAfter msgs model stored =
     msgs
         |> List.foldl
@@ -250,7 +250,7 @@ restoredFrom : Page.Model -> Page.Model
 restoredFrom live =
     Main.init { flags | page = "page-2", report = Just "r1" }
         |> Tuple.first
-        |> apply [ Main.ReportLoaded (reportOf live) ]
+        |> apply [ Page.ReportLoaded (reportOf live) ]
 
 
 {-| The report filed from this page, as read back.
@@ -267,22 +267,22 @@ prompt =
     "/workflow:majordomo fix the flaky test"
 
 
-unreachable : Main.Msg
+unreachable : Page.Msg
 unreachable =
-    Main.StartFormMsg (StartForm.ProjectsLoaded (Err "Cannot reach the server"))
+    Page.StartFormMsg (StartForm.ProjectsLoaded (Err "Cannot reach the server"))
 
 
-listed : Main.Msg
+listed : Page.Msg
 listed =
-    Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket", "shop" ]))
+    Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket", "shop" ]))
 
 
-landed : Main.Msg
+landed : Page.Msg
 landed =
     TestPage.replyLanded "page-1:s1" 5
 
 
-failed : Main.Msg
+failed : Page.Msg
 failed =
     TestPage.replyFailed "page-1:s1"
 
@@ -292,7 +292,7 @@ refusal =
     "rex could not open the tab: no such session"
 
 
-refused : Main.Msg
+refused : Page.Msg
 refused =
     TestPage.replyRefused "page-1:s1" refusal
 
@@ -302,21 +302,21 @@ secondRefusal =
     "rex could not create the session docket"
 
 
-secondRefused : Main.Msg
+secondRefused : Page.Msg
 secondRefused =
     TestPage.replyRefused "page-3:s1" secondRefusal
 
 
-emptied : Main.Msg
+emptied : Page.Msg
 emptied =
-    Main.StartFormMsg (StartForm.StartPromptTyped "")
+    Page.StartFormMsg (StartForm.StartPromptTyped "")
 
 
 {-| The owner empties the first prompt, closes the form with Esc and opens it.
 -}
-movedOn : List Main.Msg
+movedOn : List Page.Msg
 movedOn =
-    [ emptied, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed ]
+    [ emptied, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listed ]
 
 
 
@@ -347,7 +347,7 @@ startPost page change firstPrompt =
 
 {-| The starts among the requests the message sets off.
 -}
-starts : Page.Model -> Main.Msg -> List Post
+starts : Page.Model -> Page.Msg -> List Post
 starts model msg =
     Main.requestsFor model msg
         |> List.filter (\r -> r.url == "/api/sessions/start")
@@ -374,10 +374,10 @@ tickFrom n model =
     let
         sent : List Post
         sent =
-            starts model Main.RetryTicked
+            starts model Page.RetryTicked
     in
     if List.isEmpty sent && n < 20 then
-        tickFrom (n + 1) (apply [ Main.RetryTicked ] model)
+        tickFrom (n + 1) (apply [ Page.RetryTicked ] model)
 
     else
         ( n, sent )
@@ -386,7 +386,7 @@ tickFrom n model =
 {-| The writes to the page's storage that a message causes, as "add <id>" or
 "remove <id>".
 -}
-writesOf : Main.Msg -> Page.Model -> List String
+writesOf : Page.Msg -> Page.Model -> List String
 writesOf msg model =
     Main.unsentWritesFor model msg
         |> List.map named
@@ -409,7 +409,7 @@ named value =
 -- THE VIEW
 
 
-form : Page.Model -> Query.Single Main.Msg
+form : Page.Model -> Query.Single Page.Msg
 form =
     viewing >> Query.find [ id "start-box" ]
 

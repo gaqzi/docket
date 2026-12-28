@@ -105,7 +105,7 @@ checks =
                         \_ ->
                             apply (List.map (checked 0 300) replies) TestPage.fresh
                                 |> pageAndHistory
-                                |> Expect.equal (pageAndHistory (apply (List.map Main.BoardReadsMsg replies) TestPage.fresh))
+                                |> Expect.equal (pageAndHistory (apply (List.map Page.BoardReadsMsg replies) TestPage.fresh))
                 )
                 [ ( "a board", [ boardLoaded ] )
                 , ( "two failures, which say there is no connection", [ failed Http.NetworkError, failed Http.Timeout ] )
@@ -139,9 +139,9 @@ events =
                             writtenFor msg TestPage.fresh
                                 |> Expect.equal Nothing
                 )
-                [ ( "the page is hidden", Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Hidden) )
-                , ( "the page is shown", Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible) )
-                , ( "Reload is pressed", Main.ReloadPressed )
+                [ ( "the page is hidden", Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Hidden) )
+                , ( "the page is shown", Page.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible) )
+                , ( "Reload is pressed", Page.ReloadPressed )
                 ]
             )
         ]
@@ -158,7 +158,7 @@ tests =
                     |> Expect.equal ( False, True )
         , test "writes what it found to the run it was made for" <|
             \_ ->
-                writtenFor (Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered)) failingPage
+                writtenFor (Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered)) failingPage
                     |> Expect.equal
                         (Just
                             (loadShape
@@ -180,9 +180,9 @@ tests =
                     test name <|
                         \_ ->
                             let
-                                msg : Main.Msg
+                                msg : Page.Msg
                                 msg =
-                                    Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun finding)
+                                    Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun finding)
                             in
                             ( pageAndHistory (apply [ msg ] failingPage)
                             , Main.requestsFor failingPage msg
@@ -210,13 +210,13 @@ shellAnswers =
                                 |> Result.map TestPage.connectionTestedMsg
                                 |> Expect.equal (Ok expected)
                 )
-                [ ( "no network", """{"run":3,"offline":true}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 Offline) )
-                , ( "the worker's sign of life", """{"run":3,"worker":true}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 WorkerAnswered) )
-                , ( "the other route's answer and its time", """{"run":3,"other":1798207202000,"status":200}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000))) )
-                , ( "the other route's answer of status 499", """{"run":3,"other":1798207202000,"status":499}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000))) )
-                , ( "the other route's answer of status 500, which is none", """{"run":3,"other":1798207202000,"status":500}""", Main.NoOp )
-                , ( "the other route's answer without a status, which is none", """{"run":3,"other":1798207202000}""", Main.NoOp )
-                , ( "anything else", """{"surprise":1}""", Main.NoOp )
+                [ ( "no network", """{"run":3,"offline":true}""", Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 Offline) )
+                , ( "the worker's sign of life", """{"run":3,"worker":true}""", Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 WorkerAnswered) )
+                , ( "the other route's answer and its time", """{"run":3,"other":1798207202000,"status":200}""", Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000))) )
+                , ( "the other route's answer of status 499", """{"run":3,"other":1798207202000,"status":499}""", Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000))) )
+                , ( "the other route's answer of status 500, which is none", """{"run":3,"other":1798207202000,"status":500}""", Page.NoOp )
+                , ( "the other route's answer without a status, which is none", """{"run":3,"other":1798207202000}""", Page.NoOp )
+                , ( "anything else", """{"surprise":1}""", Page.NoOp )
                 ]
             )
         , describe "of the page being hidden, shown or reloaded is read as that event"
@@ -230,18 +230,18 @@ shellAnswers =
                 )
                 [ ( "hidden"
                   , """{"event":"hidden","at":1798207202000}"""
-                  , Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1798207202000 })
+                  , Page.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1798207202000 })
                   )
                 , ( "shown"
                   , """{"event":"shown","at":1798207202000}"""
-                  , Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Shown, at = Time.millisToPosix 1798207202000 })
+                  , Page.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Shown, at = Time.millisToPosix 1798207202000 })
                   )
                 , ( "reload"
                   , """{"event":"reload","at":1798207202000}"""
-                  , Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Reload, at = Time.millisToPosix 1798207202000 })
+                  , Page.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Reload, at = Time.millisToPosix 1798207202000 })
                   )
-                , ( "an event of another name", """{"event":"focus","at":1798207202000}""", Main.NoOp )
-                , ( "anything else", """{"surprise":1}""", Main.NoOp )
+                , ( "an event of another name", """{"event":"focus","at":1798207202000}""", Page.NoOp )
+                , ( "anything else", """{"surprise":1}""", Page.NoOp )
                 ]
             )
         ]
@@ -260,7 +260,7 @@ keptOut =
                                 |> Expect.equal (Page.messages failingPage)
                 )
                 [ ( "a page event the shell saw", happened ConnectionRecord.Hidden 20000 )
-                , ( "a test's finding", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered) )
+                , ( "a test's finding", Page.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered) )
                 ]
             )
         , test "the model a report carries" <|
@@ -317,8 +317,8 @@ reports =
                                 |> apply
                                     [ listed "too big"
                                     , read page refPage
-                                    , Main.ReporterMsg (Reporter.ReportReplied "page-1:r1" (Outbox.Refused "no"))
-                                    , Main.ReporterMsg (Reporter.ReportPutBack "page-1:r1")
+                                    , Page.ReporterMsg (Reporter.ReportReplied "page-1:r1" (Outbox.Refused "no"))
+                                    , Page.ReporterMsg (Reporter.ReportPutBack "page-1:r1")
                                     , read page refPage
                                     ]
                                 |> records
@@ -359,14 +359,14 @@ pagesWithNone =
                     ]
             )
             [ ( "before the report has loaded", flagsKeeping (Just "r1") "board" (Just keptText), [] )
-            , ( "once the report is restored", flagsKeeping (Just "r1") "board" (Just keptText), [ Main.ReportLoaded filedReport ] )
+            , ( "once the report is restored", flagsKeeping (Just "r1") "board" (Just keptText), [ Page.ReportLoaded filedReport ] )
             , ( "as the style guide", flagsKeeping Nothing "style-guide" (Just keptText), [] )
             ]
             ++ [ test "a report filed from a restored report holds no connection, neither its own nor the report's" <|
                     \_ ->
                         Main.init (flagsKeeping (Just "r1") "board" (Just keptText))
                             |> Tuple.first
-                            |> apply [ Main.ReportLoaded filedReport ]
+                            |> apply [ Page.ReportLoaded filedReport ]
                             |> filing "still stuck"
                             |> storedPages
                             |> Result.map (\( page, refPage ) -> List.map hasRecord [ page, refPage ])
@@ -416,9 +416,9 @@ filedReport =
         |> Result.mapError Decode.errorToString
 
 
-checked : Int -> Int -> BoardReads.Msg -> Main.Msg
+checked : Int -> Int -> BoardReads.Msg -> Page.Msg
 checked sent ended reply =
-    Main.BoardReadsMsg (BoardReads.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) } reply)
+    Page.BoardReadsMsg (BoardReads.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) } reply)
 
 
 failed : Http.Error -> BoardReads.Msg
@@ -431,17 +431,17 @@ boardLoaded =
     BoardReads.BoardLoaded Nothing (Ok Fixtures.board)
 
 
-happened : ConnectionRecord.Event -> Int -> Main.Msg
+happened : ConnectionRecord.Event -> Int -> Page.Msg
 happened event millis =
-    Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = event, at = Time.millisToPosix (at millis) })
+    Page.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = event, at = Time.millisToPosix (at millis) })
 
 
-firstFailure : Main.Msg
+firstFailure : Page.Msg
 firstFailure =
     checked 0 10000 (failed Http.Timeout)
 
 
-secondFailure : Main.Msg
+secondFailure : Page.Msg
 secondFailure =
     checked 1000 12000 (failed Http.Timeout)
 
@@ -461,7 +461,7 @@ testedRun =
         |> Maybe.withDefault -1
 
 
-writtenFor : Main.Msg -> Page.Model -> Maybe (Result String RecordShape.Shape)
+writtenFor : Page.Msg -> Page.Model -> Maybe (Result String RecordShape.Shape)
 writtenFor msg model =
     Main.connectionRecordWriteFor model msg |> Maybe.map RecordShape.shape
 
@@ -476,14 +476,14 @@ pageAndHistory model =
 
 filing : String -> Page.Model -> Page.Model
 filing text =
-    apply [ Main.ReporterMsg Reporter.ReportOpened, Main.ReporterMsg (Reporter.ReportTyped text) ]
+    apply [ Page.ReporterMsg Reporter.ReportOpened, Page.ReporterMsg (Reporter.ReportTyped text) ]
 
 
 {-| The whole and the by-reference page that filing what the box holds would store.
 -}
 storedPages : Page.Model -> Result String ( String, String )
 storedPages model =
-    TestPage.reportStoreFor model (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
+    TestPage.reportStoreFor model (Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
         |> List.head
         |> Maybe.map
             (Decode.decodeValue
@@ -518,11 +518,11 @@ hasRecord page =
         |> (/=) Nothing
 
 
-listed : String -> Main.Msg
+listed : String -> Page.Msg
 listed text =
-    Main.ReporterMsg (Reporter.ReportsListed [ { id = "page-1:r1", text = text, files = [] } ])
+    Page.ReporterMsg (Reporter.ReportsListed [ { id = "page-1:r1", text = text, files = [] } ])
 
 
-read : String -> String -> Main.Msg
+read : String -> String -> Page.Msg
 read page refPage =
-    Main.ReporterMsg (Reporter.ReportRead "page-1:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))
+    Page.ReporterMsg (Reporter.ReportRead "page-1:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] }))

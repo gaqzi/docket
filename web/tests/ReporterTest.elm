@@ -48,21 +48,21 @@ suite =
                             ]
             , test "a failed restore shows it" <|
                 \_ ->
-                    viewing (update (Main.ReportLoaded (Err "No report r9")) restoring)
+                    viewing (update (Page.ReportLoaded (Err "No report r9")) restoring)
                         |> Query.has [ id "report-button" ]
             , test "tapping it produces ReportOpened" <|
                 \_ ->
                     viewing fresh
                         |> Query.find [ id "report-button" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.ReporterMsg Reporter.ReportOpened)
+                        |> Event.expect (Page.ReporterMsg Reporter.ReportOpened)
             ]
         , describe "the box"
             [ test "it is closed at first" <|
                 \_ -> viewing fresh |> Query.hasNot [ id "report-box" ]
             , test "ReportOpened shows a text field, a multiple file input, File and Cancel" <|
                 \_ ->
-                    viewing (update (Main.ReporterMsg Reporter.ReportOpened) fresh)
+                    viewing (update (Page.ReporterMsg Reporter.ReportOpened) fresh)
                         |> Query.find [ id "report-box" ]
                         |> Expect.all
                             [ Query.has [ tag "textarea", id "report-text" ]
@@ -74,7 +74,7 @@ suite =
             , test "ReportOpened leaves typed answers and open details as they were" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.ReporterMsg Reporter.ReportOpened)
+                        |> update (Page.ReporterMsg Reporter.ReportOpened)
                         |> viewing
                         |> Expect.all
                             [ Query.has [ id "report-box" ]
@@ -84,8 +84,8 @@ suite =
             , test "ReportClosed closes the box and leaves typed answers and open details as they were" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.ReporterMsg Reporter.ReportOpened)
-                        |> update (Main.ReporterMsg Reporter.ReportClosed)
+                        |> update (Page.ReporterMsg Reporter.ReportOpened)
+                        |> update (Page.ReporterMsg Reporter.ReportClosed)
                         |> viewing
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
@@ -94,8 +94,8 @@ suite =
                             ]
             , test "typing shows the text in the field" <|
                 \_ ->
-                    update (Main.ReporterMsg Reporter.ReportOpened) fresh
-                        |> update (Main.ReporterMsg (Reporter.ReportTyped "too small"))
+                    update (Page.ReporterMsg Reporter.ReportOpened) fresh
+                        |> update (Page.ReporterMsg (Reporter.ReportTyped "too small"))
                         |> viewing
                         |> Query.find [ id "report-text" ]
                         |> Query.has [ attribute (Html.Attributes.value "too small") ]
@@ -103,8 +103,8 @@ suite =
                 \_ ->
                     fresh
                         |> update (TestPage.boardLoaded (shopBoard 1 [ sentCard ]))
-                        |> update (Main.ReporterMsg Reporter.ReportOpened)
-                        |> update (Main.ReporterMsg (Reporter.ReportTyped "x"))
+                        |> update (Page.ReporterMsg Reporter.ReportOpened)
+                        |> update (Page.ReporterMsg (Reporter.ReportTyped "x"))
                         |> update (TestPage.boardLoaded (shopBoard 2 [ openCard ]))
                         |> viewing
                         |> Expect.all
@@ -113,10 +113,10 @@ suite =
                             ]
             , test "closing and opening again drops the typed text" <|
                 \_ ->
-                    update (Main.ReporterMsg Reporter.ReportOpened) fresh
-                        |> update (Main.ReporterMsg (Reporter.ReportTyped "never mind"))
-                        |> update (Main.ReporterMsg Reporter.ReportClosed)
-                        |> update (Main.ReporterMsg Reporter.ReportOpened)
+                    update (Page.ReporterMsg Reporter.ReportOpened) fresh
+                        |> update (Page.ReporterMsg (Reporter.ReportTyped "never mind"))
+                        |> update (Page.ReporterMsg Reporter.ReportClosed)
+                        |> update (Page.ReporterMsg Reporter.ReportOpened)
                         |> viewing
                         |> Query.find [ id "report-text" ]
                         |> Query.has [ attribute (Html.Attributes.value "") ]
@@ -124,44 +124,44 @@ suite =
                 \_ ->
                     let
                         ( closed, cmd ) =
-                            update (Main.ReporterMsg Reporter.ReportOpened) fresh
-                                |> update (Main.ReporterMsg (Reporter.ReportTyped "never mind"))
-                                |> Main.update (Main.ReporterMsg Reporter.ReportClosed)
+                            update (Page.ReporterMsg Reporter.ReportOpened) fresh
+                                |> update (Page.ReporterMsg (Reporter.ReportTyped "never mind"))
+                                |> Main.update (Page.ReporterMsg Reporter.ReportClosed)
                     in
                     Expect.all
                         [ \_ -> Expect.equal Cmd.none cmd
                         , \_ -> Page.encodeModel closed |> Expect.equal (Page.encodeModel fresh)
                         , \_ -> viewing closed |> Query.hasNot [ id "report-box" ]
-                        , \_ -> update (Main.ReporterMsg Reporter.ReportOpened) closed |> viewing |> Query.find [ id "report-text" ] |> Query.has [ attribute (Html.Attributes.value "") ]
+                        , \_ -> update (Page.ReporterMsg Reporter.ReportOpened) closed |> viewing |> Query.find [ id "report-text" ] |> Query.has [ attribute (Html.Attributes.value "") ]
                         ]
                         ()
             , test "typing in the field produces ReportTyped" <|
                 \_ ->
-                    viewing (update (Main.ReporterMsg Reporter.ReportOpened) fresh)
+                    viewing (update (Page.ReporterMsg Reporter.ReportOpened) fresh)
                         |> Query.find [ id "report-text" ]
                         |> Event.simulate (Event.input "too small")
-                        |> Event.expect (Main.ReporterMsg (Reporter.ReportTyped "too small"))
+                        |> Event.expect (Page.ReporterMsg (Reporter.ReportTyped "too small"))
             , test "pressing File produces ReportSubmitted" <|
                 \_ ->
-                    viewing (update (Main.ReporterMsg Reporter.ReportOpened) fresh)
+                    viewing (update (Page.ReporterMsg Reporter.ReportOpened) fresh)
                         |> Query.find [ id "report-send" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.ReporterMsg Reporter.ReportSubmitted)
+                        |> Event.expect (Page.ReporterMsg Reporter.ReportSubmitted)
             , test "pressing Cancel produces ReportClosed" <|
                 \_ ->
-                    viewing (update (Main.ReporterMsg Reporter.ReportOpened) fresh)
+                    viewing (update (Page.ReporterMsg Reporter.ReportOpened) fresh)
                         |> Query.find [ id "report-cancel" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.ReporterMsg Reporter.ReportClosed)
+                        |> Event.expect (Page.ReporterMsg Reporter.ReportClosed)
             , test "Enter in the text field produces ReportSubmitted" <|
                 \_ ->
-                    viewing (update (Main.ReporterMsg Reporter.ReportOpened) fresh)
+                    viewing (update (Page.ReporterMsg Reporter.ReportOpened) fresh)
                         |> Query.find [ id "report-text" ]
                         |> Event.simulate (keydown "Enter" False)
-                        |> Event.expect (Main.ReporterMsg Reporter.ReportSubmitted)
+                        |> Event.expect (Page.ReporterMsg Reporter.ReportSubmitted)
             , test "Shift+Enter in the text field produces nothing" <|
                 \_ ->
-                    viewing (update (Main.ReporterMsg Reporter.ReportOpened) fresh)
+                    viewing (update (Page.ReporterMsg Reporter.ReportOpened) fresh)
                         |> Query.find [ id "report-text" ]
                         |> Event.simulate (keydown "Enter" True)
                         |> Event.toResult
@@ -174,14 +174,14 @@ suite =
                     let
                         blank : Page.Model
                         blank =
-                            update (Main.ReporterMsg Reporter.ReportOpened) fresh |> update (Main.ReporterMsg (Reporter.ReportTyped "   "))
+                            update (Page.ReporterMsg Reporter.ReportOpened) fresh |> update (Page.ReporterMsg (Reporter.ReportTyped "   "))
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m (Main.ReporterMsg Reporter.ReportSubmitted) |> Expect.equal []
-                        , \m -> Main.update (Main.ReporterMsg Reporter.ReportSubmitted) m |> Tuple.second |> Expect.equal Cmd.none
-                        , \m -> update (Main.ReporterMsg Reporter.ReportSubmitted) m |> Page.encodeModel |> Expect.equal (Page.encodeModel m)
+                        [ \m -> Main.requestsFor m (Page.ReporterMsg Reporter.ReportSubmitted) |> Expect.equal []
+                        , \m -> Main.update (Page.ReporterMsg Reporter.ReportSubmitted) m |> Tuple.second |> Expect.equal Cmd.none
+                        , \m -> update (Page.ReporterMsg Reporter.ReportSubmitted) m |> Page.encodeModel |> Expect.equal (Page.encodeModel m)
                         , \m ->
-                            update (Main.ReporterMsg Reporter.ReportSubmitted) m
+                            update (Page.ReporterMsg Reporter.ReportSubmitted) m
                                 |> viewing
                                 |> Query.find [ id "report-text" ]
                                 |> Query.has [ attribute (Html.Attributes.value "   ") ]
@@ -192,9 +192,9 @@ suite =
                 \_ ->
                     let
                         ( after, cmd ) =
-                            update (Main.ReporterMsg Reporter.ReportOpened) fresh
-                                |> update (Main.ReporterMsg (Reporter.ReportTyped "too small"))
-                                |> Main.update (Main.ReporterMsg Reporter.ReportSubmitted)
+                            update (Page.ReporterMsg Reporter.ReportOpened) fresh
+                                |> update (Page.ReporterMsg (Reporter.ReportTyped "too small"))
+                                |> Main.update (Page.ReporterMsg Reporter.ReportSubmitted)
                     in
                     Expect.all
                         [ \_ -> Expect.notEqual Cmd.none cmd
@@ -210,7 +210,7 @@ suite =
                     test row.name <|
                         \_ ->
                             TestPage.phone
-                                |> update (Main.ReporterMsg Reporter.ReportOpened)
+                                |> update (Page.ReporterMsg Reporter.ReportOpened)
                                 |> onReportBox (Event.input "The total is off.")
                                 |> (\m -> List.foldl onReportBox m row.since)
                                 |> enterInReportBox row.shiftKey
@@ -235,7 +235,7 @@ suite =
             )
         , describe "keyDecoder"
             [ test "~ outside a field opens the reporter" <|
-                \_ -> key "~" "BODY" False |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> key "~" "BODY" False |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "~ in an INPUT fails" <|
                 \_ -> key "~" "INPUT" False |> Result.toMaybe |> Expect.equal Nothing
             , test "~ in a TEXTAREA fails" <|
@@ -243,16 +243,16 @@ suite =
             , test "~ in a content-editable element fails" <|
                 \_ -> key "~" "DIV" True |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape decodes to EscapePressed" <|
-                \_ -> key "Escape" "BODY" False |> Expect.equal (Ok Main.EscapePressed)
+                \_ -> key "Escape" "BODY" False |> Expect.equal (Ok Page.EscapePressed)
             , test "Escape inside the reporter's text field decodes to EscapePressed" <|
-                \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Main.EscapePressed)
+                \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Page.EscapePressed)
             , describe "Escape with a modifier held decodes to EscapePressed"
                 (List.concatMap
                     (\( modName, mods ) ->
                         [ test (modName ++ " outside a field") <|
-                            \_ -> keyWith "Escape" "Escape" "BODY" False mods |> Expect.equal (Ok Main.EscapePressed)
+                            \_ -> keyWith "Escape" "Escape" "BODY" False mods |> Expect.equal (Ok Page.EscapePressed)
                         , test (modName ++ " inside the reporter's text field") <|
-                            \_ -> keyWith "Escape" "Escape" "TEXTAREA" False mods |> Expect.equal (Ok Main.EscapePressed)
+                            \_ -> keyWith "Escape" "Escape" "TEXTAREA" False mods |> Expect.equal (Ok Page.EscapePressed)
                         ]
                     )
                     [ ( "Ctrl", { noMods | ctrl = True } )
@@ -263,19 +263,19 @@ suite =
             , test "any other key fails" <|
                 \_ -> key "a" "BODY" False |> Result.toMaybe |> Expect.equal Nothing
             , test "opens on the Backquote key whatever character it types, as § does" <|
-                \_ -> keyWith "§" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "§" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on the Backquote key typing a backtick" <|
-                \_ -> keyWith "`" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "`" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on the Backquote key typing a dead key" <|
-                \_ -> keyWith "Dead" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "Dead" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on the Backquote key typing ½" <|
-                \_ -> keyWith "½" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "½" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on the Backquote key typing |" <|
-                \_ -> keyWith "|" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "|" "Backquote" "BODY" False noMods |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on the Backquote key typing ~ with Shift" <|
-                \_ -> keyWith "~" "Backquote" "BODY" False { noMods | shift = True } |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "~" "Backquote" "BODY" False { noMods | shift = True } |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on ~ typed by another key" <|
-                \_ -> keyWith "~" "Digit1" "BODY" False noMods |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "~" "Digit1" "BODY" False noMods |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "does not open on the Backquote key in an INPUT" <|
                 \_ -> keyWith "§" "Backquote" "INPUT" False noMods |> Result.toMaybe |> Expect.equal Nothing
             , test "does not open on the Backquote key in a TEXTAREA" <|
@@ -283,13 +283,13 @@ suite =
             , test "does not open on the Backquote key in a contenteditable" <|
                 \_ -> keyWith "§" "Backquote" "DIV" True noMods |> Result.toMaybe |> Expect.equal Nothing
             , test "opens on the Backquote key with Ctrl and Alt held" <|
-                \_ -> keyWith "§" "Backquote" "BODY" False { noMods | ctrl = True, alt = True } |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "§" "Backquote" "BODY" False { noMods | ctrl = True, alt = True } |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "opens on the Backquote key with Shift, Ctrl, Alt and Meta all held" <|
-                \_ -> keyWith "§" "Backquote" "BODY" False { shift = True, ctrl = True, alt = True, meta = True } |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyWith "§" "Backquote" "BODY" False { shift = True, ctrl = True, alt = True, meta = True } |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "? outside a field decodes to KeyListToggled" <|
-                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | shift = True } False) |> Expect.equal (Ok (Main.KeyListMsg KeyList.KeyListToggled))
+                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | shift = True } False) |> Expect.equal (Ok (Page.KeyListMsg KeyList.KeyListToggled))
             , test "? typed without Shift decodes to KeyListToggled" <|
-                \_ -> keyIn fresh (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok (Main.KeyListMsg KeyList.KeyListToggled))
+                \_ -> keyIn fresh (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok (Page.KeyListMsg KeyList.KeyListToggled))
             , test "? in an INPUT fails" <|
                 \_ -> keyIn fresh (keyJson "?" "INPUT" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "? in a TEXTAREA fails" <|
@@ -305,43 +305,43 @@ suite =
             , test "? on an auto-repeat fails, so holding it opens the list once" <|
                 \_ -> keyIn fresh (keyJson "?" "BODY" False noMods True) |> Result.toMaybe |> Expect.equal Nothing
             , test "? decodes on a board with a focused card" <|
-                \_ -> keyIn focusedBoard (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok (Main.KeyListMsg KeyList.KeyListToggled))
+                \_ -> keyIn focusedBoard (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok (Page.KeyListMsg KeyList.KeyListToggled))
             , test "Escape with no typing decodes to EscapePressed" <|
-                \_ -> keyIn focusedBoard (keyJson "Escape" "BODY" False noMods False) |> Expect.equal (Ok Main.EscapePressed)
+                \_ -> keyIn focusedBoard (keyJson "Escape" "BODY" False noMods False) |> Expect.equal (Ok Page.EscapePressed)
             , test "Escape while an answer field has the cursor fails, since the card's Escape only leaves the field" <|
                 \_ -> keyIn typingBoard (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape while an answer field has the cursor fails with a bead open too, so the bead stays" <|
-                \_ -> keyIn (typingBoard |> update (Main.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))) (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
+                \_ -> keyIn (typingBoard |> update (Page.PanelsMsg (Panels.BeadOpened "sh-12" "/work/shop"))) (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
             , test "Escape in the reporter's text field decodes to EscapePressed even with an answer field's typing set" <|
-                \_ -> keyIn typingWithReporter (keyJson "Escape" "TEXTAREA" False noMods False) |> Expect.equal (Ok Main.EscapePressed)
+                \_ -> keyIn typingWithReporter (keyJson "Escape" "TEXTAREA" False noMods False) |> Expect.equal (Ok Page.EscapePressed)
             , test "~ keeps opening the reporter on a board with a typing-free focused card" <|
-                \_ -> keyIn focusedBoard (keyJson "~" "BODY" False noMods False) |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyIn focusedBoard (keyJson "~" "BODY" False noMods False) |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             , test "the Backquote key keeps opening the reporter on a board with a focused card" <|
-                \_ -> keyIn focusedBoard (keyJsonCode "§" "Backquote" "BODY" False noMods) |> Expect.equal (Ok (Main.ReporterMsg Reporter.ReportOpened))
+                \_ -> keyIn focusedBoard (keyJsonCode "§" "Backquote" "BODY" False noMods) |> Expect.equal (Ok (Page.ReporterMsg Reporter.ReportOpened))
             ]
         , describe "messages" (List.map historyRow historyRows)
         , describe "the steps a filed report lists"
             [ test "500 steps are all listed, oldest first" <|
                 \_ ->
-                    apply (Main.ReporterMsg Reporter.ReportOpened :: List.repeat 498 Main.Started ++ [ Main.NoOp ]) fresh
+                    apply (Page.ReporterMsg Reporter.ReportOpened :: List.repeat 498 Page.Started ++ [ Page.NoOp ]) fresh
                         |> listed
                         |> Expect.equal (Ok ("ReportOpened" :: List.repeat 498 "Started" ++ [ "NoOp" ]))
             , test "of 501 steps the newest 500 are listed" <|
                 \_ ->
-                    apply (Main.ReporterMsg Reporter.ReportOpened :: Main.ReporterMsg Reporter.ReportClosed :: List.repeat 498 Main.Started ++ [ Main.NoOp ]) fresh
+                    apply (Page.ReporterMsg Reporter.ReportOpened :: Page.ReporterMsg Reporter.ReportClosed :: List.repeat 498 Page.Started ++ [ Page.NoOp ]) fresh
                         |> listed
                         |> Expect.equal (Ok ("ReportClosed" :: List.repeat 498 "Started" ++ [ "NoOp" ]))
             , test "a report filed from an opened one lists the names that one held, then the steps since" <|
                 \_ ->
                     restoring
-                        |> update (Main.ReportLoaded (Ok { messages = [ "ReportOpened", "ReportTyped" ], scroll = { x = 0, y = 0 }, model = Just fresh }))
+                        |> update (Page.ReportLoaded (Ok { messages = [ "ReportOpened", "ReportTyped" ], scroll = { x = 0, y = 0 }, model = Just fresh }))
                         |> update (typed 1)
                         |> listed
                         |> Expect.equal (Ok [ "ReportOpened", "ReportTyped", "ReportLoaded", "TypedChanged" ])
             , test "the names an opened report held count towards the 500" <|
                 \_ ->
                     restoring
-                        |> update (Main.ReportLoaded (Ok { messages = "ReportOpened" :: "ReportClosed" :: List.repeat 497 "Started" ++ [ "NoOp" ], scroll = { x = 0, y = 0 }, model = Just fresh }))
+                        |> update (Page.ReportLoaded (Ok { messages = "ReportOpened" :: "ReportClosed" :: List.repeat 497 "Started" ++ [ "NoOp" ], scroll = { x = 0, y = 0 }, model = Just fresh }))
                         |> update (typed 1)
                         |> listed
                         |> Expect.equal (Ok (List.repeat 497 "Started" ++ [ "NoOp", "ReportLoaded", "TypedChanged" ]))
@@ -353,10 +353,10 @@ suite =
                         live : Page.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
-                                |> update (Main.ThreadsMsg (Threads.FieldBlurred "c1"))
+                                |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
+                                |> update (Page.ThreadsMsg (Threads.FieldBlurred "c1"))
                     in
-                    update (Main.ReportLoaded (reportOf live)) restoring
+                    update (Page.ReportLoaded (reportOf live)) restoring
                         |> Expect.all
                             [ .threads >> .typing >> Expect.equal Nothing
                             , viewing >> Query.find [ id "card-c1" ] >> Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
@@ -367,10 +367,10 @@ suite =
                         live : Page.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.ReporterMsg Reporter.ReportOpened)
-                                |> update (Main.ReporterMsg (Reporter.ReportTyped "too small"))
+                                |> update (Page.ReporterMsg Reporter.ReportOpened)
+                                |> update (Page.ReporterMsg (Reporter.ReportTyped "too small"))
                     in
-                    update (Main.ReportLoaded (reportOf live)) restoring
+                    update (Page.ReportLoaded (reportOf live)) restoring
                         |> viewing
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
@@ -382,7 +382,7 @@ suite =
                     let
                         saved : Page.Model
                         saved =
-                            update (Main.ThreadsMsg (Threads.TypedChanged "c1" "Ledger")) withTypedAndDetail
+                            update (Page.ThreadsMsg (Threads.TypedChanged "c1" "Ledger")) withTypedAndDetail
 
                         body : String
                         body =
@@ -395,7 +395,7 @@ suite =
                                     ]
                                 )
                     in
-                    update (Main.ReportLoaded (Page.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
+                    update (Page.ReportLoaded (Page.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
                         |> viewing
                         |> Expect.all
                             [ Query.hasNot [ id "report-notice" ]
@@ -416,7 +416,7 @@ suite =
                                     ]
                                 )
                     in
-                    update (Main.ReportLoaded (Page.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
+                    update (Page.ReportLoaded (Page.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
                         |> Page.encodeModel
                         |> Decode.decodeValue (fieldsNamed (List.map Tuple.first savedBacklogTab))
                         |> Expect.equal (Ok (List.map (Tuple.mapSecond (Encode.encode 0)) savedBacklogTab))
@@ -430,29 +430,29 @@ suite =
         , describe "a report with no saved state"
             [ test "says it is too old to open" <|
                 \_ ->
-                    update (Main.ReportLoaded tooOld) restoring
+                    update (Page.ReportLoaded tooOld) restoring
                         |> viewing
                         |> Query.find [ id "report-notice" ]
                         |> Query.has [ exactText "This report is too old to open in this docket." ]
             , test "draws nothing from its messages" <|
                 \_ ->
-                    update (Main.ReportLoaded tooOld) restoring
+                    update (Page.ReportLoaded tooOld) restoring
                         |> viewing
                         |> Query.hasNot [ id "card-c1" ]
             , test "polls for the present board" <|
                 \_ ->
-                    update (Main.ReportLoaded tooOld) restoring
-                        |> (\m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick))
+                    update (Page.ReportLoaded tooOld) restoring
+                        |> (\m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick))
                         |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
             , test "asks for the present board at once" <|
                 \_ ->
-                    Main.update (Main.ReportLoaded tooOld) restoring
+                    Main.update (Page.ReportLoaded tooOld) restoring
                         |> Tuple.second
                         |> Expect.notEqual Cmd.none
             , test "shows the present board once it arrives" <|
                 \_ ->
                     restoring
-                        |> update (Main.ReportLoaded tooOld)
+                        |> update (Page.ReportLoaded tooOld)
                         |> update (TestPage.boardLoaded Fixtures.board)
                         |> viewing
                         |> Query.has [ id "card-c1" ]
@@ -472,8 +472,8 @@ suite =
                 \_ ->
                     fresh
                         |> update (TestPage.boardLoaded { emptyBoard | seq = 1 })
-                        |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
-                        |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
+                        |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                        |> update (Page.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
                         |> Page.encodeModel
                         |> Encode.encode 0
                         |> RecordShape.textShape
@@ -490,7 +490,7 @@ suite =
             , test "holds each card's shown option details as card id to option text" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
+                        |> update (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                         |> Page.encodeModel
                         |> Encode.encode 0
                         |> String.contains "\"optionDetails\":{\"c1\":\"9090\"}"
@@ -501,7 +501,7 @@ suite =
                         live : Page.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
+                                |> update (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                     in
                     Decode.decodeValue Page.modelDecoder (Page.encodeModel live)
                         |> Result.map (Page.encodeModel >> Encode.encode 0)
@@ -509,7 +509,7 @@ suite =
             , test "the decoded model shows the option details box" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
+                        |> update (Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                         |> Page.encodeModel
                         |> Decode.decodeValue Page.modelDecoder
                         |> Result.map (viewing >> Query.has [ id "option-details-c1" ])
@@ -522,7 +522,7 @@ suite =
             , test "holds the focused and typing card ids" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
+                        |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
                         |> Page.encodeModel
                         |> Encode.encode 0
                         |> Expect.all
@@ -535,21 +535,21 @@ suite =
                         live : Page.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
+                                |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
                     in
                     Decode.decodeValue Page.modelDecoder (Page.encodeModel live)
                         |> Result.map (Page.encodeModel >> Encode.encode 0)
                         |> Expect.equal (Ok (Encode.encode 0 (Page.encodeModel live)))
             , test "leaves out the reporter's state" <|
                 \_ ->
-                    update (Main.ReporterMsg Reporter.ReportOpened) withTypedAndDetail
-                        |> update (Main.ReporterMsg (Reporter.ReportTyped "too small"))
+                    update (Page.ReporterMsg Reporter.ReportOpened) withTypedAndDetail
+                        |> update (Page.ReporterMsg (Reporter.ReportTyped "too small"))
                         |> Page.encodeModel
                         |> Encode.encode 0
                         |> Expect.equal (Encode.encode 0 (Page.encodeModel withTypedAndDetail))
             , test "leaves out the message history" <|
                 \_ ->
-                    update (Main.BoardReadsMsg BoardReads.Tick) withTypedAndDetail
+                    update (Page.BoardReadsMsg BoardReads.Tick) withTypedAndDetail
                         |> Page.encodeModel
                         |> Encode.encode 0
                         |> Expect.equal (Encode.encode 0 (Page.encodeModel withTypedAndDetail))
@@ -576,7 +576,7 @@ suite =
             [ test "a 304 is BoardUnchanged" <|
                 \_ ->
                     TestPage.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 304, statusText = "Not Modified" } "")
-                        |> Expect.equal (Main.BoardReadsMsg BoardReads.BoardUnchanged)
+                        |> Expect.equal (Page.BoardReadsMsg BoardReads.BoardUnchanged)
             , test "a 500 is a failed load with no tag" <|
                 \_ ->
                     TestPage.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 500, statusText = "Internal Server Error" } "")
@@ -617,25 +617,25 @@ suite =
         , describe "restoring page"
             [ test "starting requests only the report fetch" <|
                 \_ ->
-                    Main.requestsFor restoring Main.Started
+                    Main.requestsFor restoring Page.Started
                         |> Expect.equal [ Api.reportFetchRequest "page-1" "r1" ]
             , test "a tick requests nothing" <|
                 \_ ->
-                    Main.requestsFor restoring (Main.BoardReadsMsg BoardReads.Tick)
+                    Main.requestsFor restoring (Page.BoardReadsMsg BoardReads.Tick)
                         |> Expect.equal []
             , test "once a report is loaded the page polls the board again, from the saved board's seq" <|
                 \_ ->
-                    update (Main.ReportLoaded (reportOf withTypedAndDetail)) restoring
-                        |> (\m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick))
+                    update (Page.ReportLoaded (reportOf withTypedAndDetail)) restoring
+                        |> (\m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick))
                         |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
-                    update (Main.ReportLoaded (reportOf withTypedAndDetail)) restoring
-                        |> (\m -> Main.requestsFor m (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")))
+                    update (Page.ReportLoaded (reportOf withTypedAndDetail)) restoring
+                        |> (\m -> Main.requestsFor m (Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080")))
                         |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
             , test "a report that could not be loaded shows its text as the notice" <|
                 \_ ->
-                    update (Main.ReportLoaded (Err "No report r1")) restoring
+                    update (Page.ReportLoaded (Err "No report r1")) restoring
                         |> viewing
                         |> Query.find [ id "report-notice" ]
                         |> Query.has [ exactText "No report r1" ]
@@ -644,11 +644,11 @@ suite =
                     let
                         failed : Page.Model
                         failed =
-                            update (Main.ReportLoaded (Err "No report r1")) restoring
+                            update (Page.ReportLoaded (Err "No report r1")) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
+                        , \m -> Main.requestsFor m (Page.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         failed
             ]
@@ -659,9 +659,9 @@ suite =
                         live : Page.Model
                         live =
                             fresh
-                                |> update (Main.TabOpened "work")
+                                |> update (Page.TabOpened "work")
                                 |> update (TestPage.boardLoaded (shopBoard 1 [ sentCard ]))
-                                |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "shop"))
+                                |> update (Page.WorkTabMsg (WorkTab.ProjectToggled "shop"))
                                 |> update (TestPage.boardLoaded (shopBoard 2 [ sentCard, openCard ]))
 
                         loaded : Result String Page.Report
@@ -670,9 +670,9 @@ suite =
                                 |> Decode.decodeValue Page.reportDecoder
                                 |> Result.mapError Decode.errorToString
                     in
-                    update (Main.ReportLoaded loaded) restoring
+                    update (Page.ReportLoaded loaded) restoring
                         |> Expect.all
-                            [ update (Main.TabOpened "board") >> viewing >> Query.has [ id "card-c2" ]
+                            [ update (Page.TabOpened "board") >> viewing >> Query.has [ id "card-c2" ]
                             , viewing
                                 >> Query.find [ attribute (Html.Attributes.attribute "data-piece" "work-project") ]
                                 >> Query.has [ attribute (Html.Attributes.attribute "data-state" "folded") ]
@@ -703,9 +703,9 @@ enterInReportBox shift m =
             .reporter >> .reporter >> Maybe.map .text
     in
     case TestPage.onBox "report-text" (TestPage.keyDown "Enter" shift) m of
-        Ok (Main.ReporterMsg Reporter.ReportSubmitted) ->
+        Ok (Page.ReporterMsg Reporter.ReportSubmitted) ->
             { filed =
-                TestPage.reportStoreFor m (Main.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
+                TestPage.reportStoreFor m (Page.ReporterMsg (Reporter.ReportScrolled { x = 0, y = 0 }))
                     |> List.head
                     |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "text" ] Decode.string) >> Result.toMaybe)
             , box = boxOf m
@@ -719,7 +719,7 @@ enterInReportBox shift m =
 
 type alias HistoryRow =
     { name : String
-    , sent : List Main.Msg
+    , sent : List Page.Msg
     , kept : List String
     }
 
@@ -741,18 +741,18 @@ historyRows =
       }
     , { name = "every step is recorded by name, the reporter's and failed polls included, oldest first"
       , sent =
-            [ Main.Started
+            [ Page.Started
             , load 1
             , load 2
             , failedLoad
-            , Main.ReporterMsg Reporter.ReportOpened
-            , Main.ReporterMsg (Reporter.ReportTyped "x")
-            , Main.HeldShiftMsg (HeldShift.ShiftPressed "report")
-            , Main.HeldShiftMsg (HeldShift.ShiftReleased "report")
-            , Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
-            , Main.ThreadsMsg (Threads.CardFocused "c1")
-            , Main.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1"))
-            , Main.NoOp
+            , Page.ReporterMsg Reporter.ReportOpened
+            , Page.ReporterMsg (Reporter.ReportTyped "x")
+            , Page.HeldShiftMsg (HeldShift.ShiftPressed "report")
+            , Page.HeldShiftMsg (HeldShift.ShiftReleased "report")
+            , Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+            , Page.ThreadsMsg (Threads.CardFocused "c1")
+            , Page.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1"))
+            , Page.NoOp
             ]
       , kept =
             [ "Started"
@@ -771,22 +771,22 @@ historyRows =
       }
     , { name = "Tick, BoardUnchanged, ReplyTimed and ReportDraggedOver are left out while the messages around them stay"
       , sent =
-            [ Main.Started
+            [ Page.Started
             , load 1
-            , Main.BoardReadsMsg BoardReads.Tick
-            , Main.BoardReadsMsg BoardReads.BoardUnchanged
-            , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1))
-            , Main.BoardReadsMsg BoardReads.Tick
-            , Main.BoardReadsMsg BoardReads.BoardUnchanged
-            , Main.ReporterMsg Reporter.ReportDraggedOver
-            , Main.ReporterMsg Reporter.ReportDraggedOver
-            , Main.ReporterMsg (Reporter.ReportTyped "x")
+            , Page.BoardReadsMsg BoardReads.Tick
+            , Page.BoardReadsMsg BoardReads.BoardUnchanged
+            , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1))
+            , Page.BoardReadsMsg BoardReads.Tick
+            , Page.BoardReadsMsg BoardReads.BoardUnchanged
+            , Page.ReporterMsg Reporter.ReportDraggedOver
+            , Page.ReporterMsg Reporter.ReportDraggedOver
+            , Page.ReporterMsg (Reporter.ReportTyped "x")
             , load 2
             ]
       , kept = [ "Started", "BoardLoaded", "ReportTyped", "BoardLoaded" ]
       }
     , { name = "an empty board and a twentieth board load drop nothing"
-      , sent = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) :: List.map load (List.range 1 20) ++ [ emptyLoad ]
+      , sent = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) :: List.map load (List.range 1 20) ++ [ emptyLoad ]
       , kept = "DetailToggled" :: List.repeat 21 "BoardLoaded"
       }
     , { name = "fifty letters typed in one card's field and five in another's are one step"
@@ -794,39 +794,39 @@ historyRows =
       , kept = [ "TypedChanged" ]
       }
     , { name = "typing, a press on Use and typing in another card are three steps"
-      , sent = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "8"), Main.ThreadsMsg (Threads.TypedUsed "c1"), Main.ThreadsMsg (Threads.TypedChanged "c2" "d") ]
+      , sent = [ Page.ThreadsMsg (Threads.TypedChanged "c1" "8"), Page.ThreadsMsg (Threads.TypedUsed "c1"), Page.ThreadsMsg (Threads.TypedChanged "c2" "d") ]
       , kept = [ "TypedChanged", "TypedUsed", "TypedChanged" ]
       }
     , { name = "a detail opened and 600 letters typed in one field are two steps"
-      , sent = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) :: lettersIn "c1" 600
+      , sent = Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) :: lettersIn "c1" 600
       , kept = [ "DetailToggled", "TypedChanged" ]
       }
     , { name = "typing in two message boxes is one step"
-      , sent = [ Main.WorkTabMsg (WorkTab.MessageTyped "s1" "g"), Main.WorkTabMsg (WorkTab.MessageTyped "s2" "n") ]
+      , sent = [ Page.WorkTabMsg (WorkTab.MessageTyped "s1" "g"), Page.WorkTabMsg (WorkTab.MessageTyped "s2" "n") ]
       , kept = [ "MessageTyped" ]
       }
     , { name = "a run of report text is one step"
-      , sent = [ Main.ReporterMsg (Reporter.ReportTyped "s"), Main.ReporterMsg (Reporter.ReportTyped "sl") ]
+      , sent = [ Page.ReporterMsg (Reporter.ReportTyped "s"), Page.ReporterMsg (Reporter.ReportTyped "sl") ]
       , kept = [ "ReportTyped" ]
       }
     , { name = "a run of typing a start's prompt is one step"
-      , sent = [ Main.StartFormMsg (StartForm.StartPromptTyped "f"), Main.StartFormMsg (StartForm.StartPromptTyped "fi") ]
+      , sent = [ Page.StartFormMsg (StartForm.StartPromptTyped "f"), Page.StartFormMsg (StartForm.StartPromptTyped "fi") ]
       , kept = [ "StartPromptTyped" ]
       }
     , { name = "a run of typing the backlog's labels is one step"
-      , sent = [ Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "u"), Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
+      , sent = [ Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "u"), Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
       , kept = [ "BacklogLabelsTyped" ]
       }
     , { name = "a run of typing in the rename box is one step"
-      , sent = [ Main.RenameMsg (Rename.RenameTyped "a"), Main.RenameMsg (Rename.RenameTyped "ab") ]
+      , sent = [ Page.RenameMsg (Rename.RenameTyped "a"), Page.RenameMsg (Rename.RenameTyped "ab") ]
       , kept = [ "RenameTyped" ]
       }
     , { name = "typing in two kinds of field is two steps"
-      , sent = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "8"), Main.ReporterMsg (Reporter.ReportTyped "8") ]
+      , sent = [ Page.ThreadsMsg (Threads.TypedChanged "c1" "8"), Page.ReporterMsg (Reporter.ReportTyped "8") ]
       , kept = [ "TypedChanged", "ReportTyped" ]
       }
     , { name = "a step left out of the history does not part a run of typing"
-      , sent = [ typed 1, Main.BoardReadsMsg BoardReads.Tick, typed 2 ]
+      , sent = [ typed 1, Page.BoardReadsMsg BoardReads.Tick, typed 2 ]
       , kept = [ "TypedChanged" ]
       }
     ]
@@ -834,30 +834,30 @@ historyRows =
 
 {-| The card's field as each of this many letters is typed.
 -}
-lettersIn : String -> Int -> List Main.Msg
+lettersIn : String -> Int -> List Page.Msg
 lettersIn card count =
     List.range 1 count
-        |> List.map (\n -> Main.ThreadsMsg (Threads.TypedChanged card (String.repeat n "a")))
+        |> List.map (\n -> Page.ThreadsMsg (Threads.TypedChanged card (String.repeat n "a")))
 
 
 {-| The nth whole-board load, which draws card c1.
 -}
-load : Int -> Main.Msg
+load : Int -> Page.Msg
 load n =
     TestPage.boardLoadedWith (Just ("B" ++ String.fromInt n)) (Ok Fixtures.board)
 
 
-typed : Int -> Main.Msg
+typed : Int -> Page.Msg
 typed n =
-    Main.ThreadsMsg (Threads.TypedChanged "c1" ("T" ++ String.fromInt n))
+    Page.ThreadsMsg (Threads.TypedChanged "c1" ("T" ++ String.fromInt n))
 
 
-emptyLoad : Main.Msg
+emptyLoad : Page.Msg
 emptyLoad =
     TestPage.boardLoadedWith (Just "E1") (Ok emptyBoard)
 
 
-failedLoad : Main.Msg
+failedLoad : Page.Msg
 failedLoad =
     TestPage.boardLoadedWith Nothing (Err Http.NetworkError)
 
@@ -987,8 +987,8 @@ withTypedAndDetail : Page.Model
 withTypedAndDetail =
     fresh
         |> update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] })
-        |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
-        |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
+        |> update (Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+        |> update (Page.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
 
 
 keydown : String -> Bool -> ( String, Encode.Value )
@@ -997,7 +997,7 @@ keydown k shift =
         (Encode.object [ ( "key", Encode.string k ), ( "shiftKey", Encode.bool shift ) ])
 
 
-key : String -> String -> Bool -> Result Decode.Error Main.Msg
+key : String -> String -> Bool -> Result Decode.Error Page.Msg
 key k tagName editable =
     Decode.decodeValue (Main.keyDecoder fresh)
         (Encode.object
@@ -1021,7 +1021,7 @@ noMods =
     { shift = False, ctrl = False, alt = False, meta = False }
 
 
-keyWith : String -> String -> String -> Bool -> Mods -> Result Decode.Error Main.Msg
+keyWith : String -> String -> String -> Bool -> Mods -> Result Decode.Error Page.Msg
 keyWith k code tagName editable mods =
     Decode.decodeValue (Main.keyDecoder fresh)
         (Encode.object
@@ -1124,7 +1124,7 @@ changes =
     }
 
 
-keyIn : Page.Model -> Encode.Value -> Result Decode.Error Main.Msg
+keyIn : Page.Model -> Encode.Value -> Result Decode.Error Page.Msg
 keyIn m json =
     Decode.decodeValue (Main.keyDecoder m) json
 
@@ -1169,14 +1169,14 @@ focusedBoard : Page.Model
 focusedBoard =
     fresh
         |> update (TestPage.boardLoaded Fixtures.board)
-        |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
+        |> update (Page.ThreadsMsg (Threads.CardFocused "c1"))
 
 
 typingBoard : Page.Model
 typingBoard =
-    focusedBoard |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
+    focusedBoard |> update (Page.ThreadsMsg (Threads.FieldFocused "c1"))
 
 
 typingWithReporter : Page.Model
 typingWithReporter =
-    typingBoard |> update (Main.ReporterMsg Reporter.ReportOpened)
+    typingBoard |> update (Page.ReporterMsg Reporter.ReportOpened)

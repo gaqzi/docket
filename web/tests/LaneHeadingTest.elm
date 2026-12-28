@@ -7,7 +7,7 @@ import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptySession)
 import Json.Decode as Decode
-import Main
+import Page
 import Panels
 import RichText
 import Test exposing (Test, describe, test)
@@ -80,7 +80,7 @@ suite =
                         [ Query.find [ dataPart "project" ] >> Query.has [ exactText "~/workspace/shop" ]
                         , Query.find [ dataPart "file-link" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.PanelsMsg (Panels.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3)))
+                            >> Event.expect (Page.PanelsMsg (Panels.FileOpened "s1" "/home/ba/workspace/shop/web/cart.go" (Just 3)))
                         ]
         ]
 
@@ -109,17 +109,17 @@ stackIn project =
     { emptySession | session = "s1", project = project, cards = [ card ] }
 
 
-loaded : String -> List Board.Session -> Main.Msg
+loaded : String -> List Board.Session -> Page.Msg
 loaded home sessions =
     TestPage.boardLoaded { emptyBoard | home = home, sessions = sessions }
 
 
-changed : String -> Main.Msg
+changed : String -> Page.Msg
 changed home =
     TestPage.boardChanged { emptyBoard | seq = 2, home = home }
 
 
-viewingAfter : List Main.Msg -> Query.Single Main.Msg
+viewingAfter : List Page.Msg -> Query.Single Page.Msg
 viewingAfter msgs =
     apply msgs TestPage.fresh
         |> viewing

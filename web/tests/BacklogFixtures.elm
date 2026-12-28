@@ -31,13 +31,13 @@ loaded =
 listing : List Backlog.Item -> Page.Model
 listing beads =
     update
-        (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/alpha", name = "alpha", beads = beads } ] })))
+        (Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | projects = [ { emptyProject | project = "/w/alpha", name = "alpha", beads = beads } ] })))
         (opened "backlog" Nothing)
 
 
-toggleAlpha : Main.Msg
+toggleAlpha : Page.Msg
 toggleAlpha =
-    Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/w/alpha")
+    Page.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/w/alpha")
 
 
 {-| A project of /w a session can be started in, with two beads and a ready epic.
@@ -57,9 +57,9 @@ betaProject =
     { alphaProject | project = "/w/beta", name = "beta", startAs = Just "beta", beads = [ item "be-1" 1 ] }
 
 
-backlogOf : List Backlog.Project -> Main.Msg
+backlogOf : List Backlog.Project -> Page.Msg
 backlogOf projects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { emptyBacklog | workspace = "/w", projects = projects }))
 
 
 listingProjects : List Backlog.Project -> Page.Model
@@ -351,9 +351,9 @@ restoring =
 
 {-| The arrival of a report filed from this page.
 -}
-reportArrives : Page.Model -> Main.Msg
+reportArrives : Page.Model -> Page.Msg
 reportArrives filed =
-    Main.ReportLoaded
+    Page.ReportLoaded
         (Ok
             { messages = []
             , scroll = { x = 0, y = 0 }
@@ -362,14 +362,14 @@ reportArrives filed =
         )
 
 
-backlogArrives : Main.Msg
+backlogArrives : Page.Msg
 backlogArrives =
     backlogRead backlogJson
 
 
-backlogRead : String -> Main.Msg
+backlogRead : String -> Page.Msg
 backlogRead json =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Decode.decodeString Backlog.decoder json |> Result.mapError Decode.errorToString))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Decode.decodeString Backlog.decoder json |> Result.mapError Decode.errorToString))
 
 
 backlogJson : String
@@ -401,7 +401,7 @@ busyBoard =
     }
 
 
-requested : Main.Msg -> Page.Model -> List ( String, String )
+requested : Page.Msg -> Page.Model -> List ( String, String )
 requested msg m =
     Main.requestsFor m msg |> List.map (\r -> ( r.method, r.url ))
 

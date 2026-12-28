@@ -119,7 +119,7 @@ switching =
             \_ ->
                 typingOnThreads
                     |> apply [ toBacklog ]
-                    |> Main.update (Main.ThreadsMsg (Threads.GlideMeasured "c1" (Just 412)))
+                    |> Main.update (Page.ThreadsMsg (Threads.GlideMeasured "c1" (Just 412)))
                     |> Tuple.second
                     |> Expect.equal Cmd.none
         , test "the backlog tab draws the beads last read and no threads" <|
@@ -161,8 +161,8 @@ screens =
                         opened "work"
                             |> apply
                                 [ boardWithUnits 1 [] [ blockedUnit, { blockedUnit | unit = "dk-2", project = "/work/q" } ]
-                                , Main.WorkTabMsg (WorkTab.UnitToggled "/work/p" "dk-1")
-                                , Main.WorkTabMsg (WorkTab.ProjectToggled "/work/q")
+                                , Page.WorkTabMsg (WorkTab.UnitToggled "/work/p" "dk-1")
+                                , Page.WorkTabMsg (WorkTab.ProjectToggled "/work/q")
                                 , toThreads
                                 , toBacklog
                                 , toWork
@@ -263,7 +263,7 @@ links =
               }
             , { name = "a pick not yet sent counts as answered"
               , view = "board"
-              , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
+              , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ], Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
               , threads = "Threads (1)"
               , work = "Work"
               , current = "/"
@@ -312,7 +312,7 @@ links =
               }
             , { name = "a pick not yet sent leaves its session's unit waiting on docket"
               , view = "board"
-              , msgs = [ boardWithUnits 1 [ [ cardIn "c1" Open ] ] [ blockedUnit ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
+              , msgs = [ boardWithUnits 1 [ [ cardIn "c1" Open ] ] [ blockedUnit ], Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
               , threads = "Threads"
               , work = "Work"
               , current = "/"
@@ -445,7 +445,7 @@ shared =
                     test row.name <|
                         \_ ->
                             opened "board"
-                                |> apply (Main.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) :: busy ++ row.msgs)
+                                |> apply (Page.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) :: busy ++ row.msgs)
                                 |> viewing
                                 |> Expect.all
                                     [ Query.children [ dataPiece "bar" ] >> Query.count (Expect.equal 1)
@@ -495,7 +495,7 @@ keys =
     describe "keys on the tabs that show no thread"
         (List.map keysOn
             [ { tab = "Work", to = toWork, list = { name = "the page's keys only", groups = 1, rows = pageKeys } }
-            , { tab = "the feed", to = Main.TabOpened "feed", list = { name = "the page's keys only", groups = 1, rows = pageKeys } }
+            , { tab = "the feed", to = Page.TabOpened "feed", list = { name = "the page's keys only", groups = 1, rows = pageKeys } }
             , { tab = "the backlog"
               , to = toBacklog
               , list =
@@ -508,7 +508,7 @@ keys =
             ++ [ test "the key list on the threads shows both groups" <|
                     \_ ->
                         opened "backlog"
-                            |> apply [ toThreads, Main.KeyListMsg KeyList.KeyListToggled ]
+                            |> apply [ toThreads, Page.KeyListMsg KeyList.KeyListToggled ]
                             |> viewing
                             |> Query.find [ dataPiece "key-list" ]
                             |> Query.findAll [ dataPart "group" ]
@@ -517,7 +517,7 @@ keys =
         )
 
 
-keysOn : { tab : String, to : Main.Msg, list : { name : String, groups : Int, rows : List ( String, String ) } } -> Test
+keysOn : { tab : String, to : Page.Msg, list : { name : String, groups : Int, rows : List ( String, String ) } } -> Test
 keysOn { tab, to, list } =
     describe ("on " ++ tab)
         [ describe "a key that acts on threads does nothing once it shows"
@@ -528,9 +528,9 @@ keysOn { tab, to, list } =
                             let
                                 threads : Page.Model
                                 threads =
-                                    twoStacks |> apply [ Main.ThreadsMsg (Threads.CardFocused row.focused) ]
+                                    twoStacks |> apply [ Page.ThreadsMsg (Threads.CardFocused row.focused) ]
 
-                                decoded : Page.Model -> Result Decode.Error Main.Msg
+                                decoded : Page.Model -> Result Decode.Error Page.Msg
                                 decoded model =
                                     Decode.decodeValue (Main.cardKeyDecoder model) (keydown row.key row.shift)
                             in
@@ -559,15 +559,15 @@ keysOn { tab, to, list } =
                             Decode.decodeValue (Main.keyDecoder (apply [ to ] twoStacks)) (keydown row.key False)
                                 |> Expect.equal (Ok row.want)
                 )
-                [ { name = "~ opens the report box", key = "~", want = Main.ReporterMsg Reporter.ReportOpened }
-                , { name = "? toggles the key list", key = "?", want = Main.KeyListMsg KeyList.KeyListToggled }
-                , { name = "Esc asks to close", key = "Escape", want = Main.EscapePressed }
+                [ { name = "~ opens the report box", key = "~", want = Page.ReporterMsg Reporter.ReportOpened }
+                , { name = "? toggles the key list", key = "?", want = Page.KeyListMsg KeyList.KeyListToggled }
+                , { name = "Esc asks to close", key = "Escape", want = Page.EscapePressed }
                 ]
             )
         , test ("the key list holds " ++ list.name ++ ", with no thread group") <|
             \_ ->
                 opened "board"
-                    |> apply [ to, Main.KeyListMsg KeyList.KeyListToggled ]
+                    |> apply [ to, Page.KeyListMsg KeyList.KeyListToggled ]
                     |> viewing
                     |> Query.find [ dataPiece "key-list" ]
                     |> Expect.all
@@ -608,7 +608,7 @@ reports =
                                 Ok report ->
                                     Main.init { flags | page = "page-2", report = Just "r1" }
                                         |> Tuple.first
-                                        |> apply [ Main.ReportLoaded (Ok report) ]
+                                        |> apply [ Page.ReportLoaded (Ok report) ]
                                         |> viewing
                                         |> currentTab row.current
 
@@ -622,7 +622,7 @@ reports =
         , test "a report filed on the backlog ends with the last step taken, with none added for the tab" <|
             \_ ->
                 opened "backlog"
-                    |> apply [ Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
+                    |> apply [ Page.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
                     |> TestPage.filedPage { x = 0, y = 0 }
                     |> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
                     |> Expect.equal (Ok [ "BacklogLabelsTyped" ])
@@ -672,7 +672,7 @@ waitingSessions =
                     Ok report ->
                         Main.init { flags | page = "page-2", report = Just "r1" }
                             |> Tuple.first
-                            |> apply [ Main.ReportLoaded (Ok report) ]
+                            |> apply [ Page.ReportLoaded (Ok report) ]
                             |> Expect.all
                                 [ viewing >> currentTab "/backlog"
                                 , apply [ toThreads ] >> viewing >> messageIsOpen
@@ -707,7 +707,7 @@ namesRoom =
 messageOpened : Page.Model
 messageOpened =
     opened "board"
-        |> apply [ boardAfter 0 waitingBoard, Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
+        |> apply [ boardAfter 0 waitingBoard, Page.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
 
 
 {-| One session with a thread, waiting with a message long enough to fold.
@@ -720,7 +720,7 @@ waitingBoard =
 {-| Session s1 is waiting and its only thread is sent; dk-1, under it, is
 blocked on the owner.
 -}
-waitingBlocked : Main.Msg
+waitingBlocked : Page.Msg
 waitingBlocked =
     let
         board : Board.Board
@@ -754,19 +754,19 @@ messageIsOpen =
         >> Query.count (Expect.equal 1)
 
 
-toThreads : Main.Msg
+toThreads : Page.Msg
 toThreads =
-    Main.TabOpened "board"
+    Page.TabOpened "board"
 
 
-toWork : Main.Msg
+toWork : Page.Msg
 toWork =
-    Main.TabOpened "work"
+    Page.TabOpened "work"
 
 
-toBacklog : Main.Msg
+toBacklog : Page.Msg
 toBacklog =
-    Main.TabOpened "backlog"
+    Page.TabOpened "backlog"
 
 
 opened : String -> Page.Model
@@ -781,7 +781,7 @@ onBacklog =
 
 choosingOnBacklog : Page.Model
 choosingOnBacklog =
-    onBacklog |> apply [ Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ]
+    onBacklog |> apply [ Page.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ]
 
 
 {-| The backlog with the pointer on al-1's id and its title read.
@@ -790,8 +790,8 @@ titleShownOnBacklog : Page.Model
 titleShownOnBacklog =
     onBacklog
         |> apply
-            [ Main.BeadTitlesMsg (BeadTitles.BeadHovered "al-1" "/w/alpha" { left = 110, bottom = 236 })
-            , Main.BeadTitlesMsg (BeadTitles.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }))
+            [ Page.BeadTitlesMsg (BeadTitles.BeadHovered "al-1" "/w/alpha" { left = 110, bottom = 236 })
+            , Page.BeadTitlesMsg (BeadTitles.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }))
             ]
 
 
@@ -801,8 +801,8 @@ typingOnThreads =
         |> apply
             [ loadedBoard [ [ cardIn "c1" Open ] ]
             , backlogArrives
-            , Main.ThreadsMsg (Threads.TypedChanged "c1" "4747")
-            , Main.ThreadsMsg (Threads.FieldFocused "c1")
+            , Page.ThreadsMsg (Threads.TypedChanged "c1" "4747")
+            , Page.ThreadsMsg (Threads.FieldFocused "c1")
             ]
 
 
@@ -825,7 +825,7 @@ twoStacks =
 
 {-| A board with a thread and a unit of work, then two polls that failed.
 -}
-busy : List Main.Msg
+busy : List Page.Msg
 busy =
     let
         board : Board.Board
@@ -841,7 +841,7 @@ busy =
 {-| Session s1 has an open thread; dk-1 is blocked on the owner and dk-2 works,
 both under session s2, which has none.
 -}
-oneBlocked : Main.Msg
+oneBlocked : Page.Msg
 oneBlocked =
     boardWithUnits 1
         [ [ cardIn "c1" Open ] ]
@@ -850,7 +850,7 @@ oneBlocked =
         ]
 
 
-waitingRunning : Main.Msg
+waitingRunning : Page.Msg
 waitingRunning =
     let
         board : Board.Board
@@ -866,7 +866,7 @@ waitingRunning =
 
 {-| A board with session s1 idle, and beside it these running sessions.
 -}
-idleBeside : List Board.Running -> Main.Msg
+idleBeside : List Board.Running -> Page.Msg
 idleBeside running =
     let
         board : Board.Board
@@ -891,7 +891,7 @@ s2 =
     Fixtures.running "s2"
 
 
-boardWithUnits : Int -> List (List Board.Card) -> List Board.Unit -> Main.Msg
+boardWithUnits : Int -> List (List Board.Card) -> List Board.Unit -> Page.Msg
 boardWithUnits seq stacks units =
     let
         board : Board.Board
@@ -901,7 +901,7 @@ boardWithUnits seq stacks units =
     TestPage.boardLoaded { board | seq = seq, units = units }
 
 
-backlogArrives : Main.Msg
+backlogArrives : Page.Msg
 backlogArrives =
     """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[
         {"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","labels":[],"ready":false}
@@ -909,15 +909,15 @@ backlogArrives =
         |> Decode.decodeString Backlog.decoder
         |> Result.mapError Decode.errorToString
         |> BacklogTab.BacklogLoaded
-        |> Main.BacklogTabMsg
+        |> Page.BacklogTabMsg
 
 
 {-| A ready epic and a ready bead with one that is not in alpha, and a ready
 bead in beta.
 -}
-threeReady : Main.Msg
+threeReady : Page.Msg
 threeReady =
-    Main.BacklogTabMsg
+    Page.BacklogTabMsg
         (BacklogTab.BacklogLoaded
             (Ok
                 { emptyBacklog
@@ -938,9 +938,9 @@ threeReady =
 
 {-| bd ready failed in alpha, and beta has two ready beads.
 -}
-unreadyBesideTwoReady : Main.Msg
+unreadyBesideTwoReady : Page.Msg
 unreadyBesideTwoReady =
-    Main.BacklogTabMsg
+    Page.BacklogTabMsg
         (BacklogTab.BacklogLoaded
             (Ok
                 { emptyBacklog
@@ -960,14 +960,14 @@ unreadyBesideTwoReady =
         )
 
 
-noProjects : Main.Msg
+noProjects : Page.Msg
 noProjects =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok emptyBacklog))
 
 
-failedRead : Main.Msg
+failedRead : Page.Msg
 failedRead =
-    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server"))
+    Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server"))
 
 
 backlogTabReads : String -> Query.Single msg -> Expectation
@@ -977,19 +977,19 @@ backlogTabReads name =
         >> Query.has [ exactText name ]
 
 
-loadedBoard : List (List Board.Card) -> Main.Msg
+loadedBoard : List (List Board.Card) -> Page.Msg
 loadedBoard stacks =
     TestPage.boardLoaded (boardOf stacks)
 
 
-laterBoard : List (List Board.Card) -> Main.Msg
+laterBoard : List (List Board.Card) -> Page.Msg
 laterBoard stacks =
     boardAfter 1 (boardOf stacks)
 
 
 {-| The board as loaded that many changes after its first.
 -}
-boardAfter : Int -> Board.Board -> Main.Msg
+boardAfter : Int -> Board.Board -> Page.Msg
 boardAfter changes board =
     TestPage.boardLoaded { board | seq = board.seq + changes }
 
@@ -1084,7 +1084,7 @@ plainClick =
     { button = 0, ctrl = False, meta = False, shift = False, alt = False }
 
 
-clicked : String -> Click -> Query.Single Main.Msg -> Event.Event Main.Msg
+clicked : String -> Click -> Query.Single Page.Msg -> Event.Event Page.Msg
 clicked href click =
     Query.find [ dataPiece "tabs" ]
         >> Query.find [ tag "a", attribute (Html.Attributes.href href) ]

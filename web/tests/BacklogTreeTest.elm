@@ -5,7 +5,6 @@ import BacklogFixtures exposing (Follower(..), Line(..), Section(..), backlogJso
 import BacklogTab
 import Expect
 import Html.Attributes
-import Main
 import Page
 import Panels
 import Test exposing (Test, describe, test)
@@ -61,11 +60,11 @@ drawing =
                 viewing loaded
                     |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-1" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha"))
+                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha"))
         , test "a failed read keeps the backlog last shown" <|
             \_ ->
                 loaded
-                    |> update (Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server")))
+                    |> update (Page.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server")))
                     |> viewing
                     |> Query.findAll [ dataPart "bead" ]
                     |> Query.count (Expect.equal 2)
@@ -82,7 +81,7 @@ drawing =
         , test "an opened bead is drawn in the bead panel over the backlog" <|
             \_ ->
                 loaded
-                    |> update (Main.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha"))
+                    |> update (Page.PanelsMsg (Panels.BeadOpened "al-1" "/w/alpha"))
                     |> viewing
                     |> Expect.all
                         [ Query.find [ dataPiece "bead-panel" ] >> Query.find [ dataPart "id" ] >> Query.has [ exactText "al-1" ]
@@ -238,7 +237,7 @@ grouping =
                     |> Query.find [ dataPart "heading" ]
                     |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-e" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.PanelsMsg (Panels.BeadOpened "al-e" "/w/alpha"))
+                    |> Event.expect (Page.PanelsMsg (Panels.BeadOpened "al-e" "/w/alpha"))
         , test "a nested epic's heading shows what any epic's does, and no status" <|
             \_ ->
                 listing [ phoneApp, offline ]
@@ -427,7 +426,7 @@ pressRow beadId model =
         |> Result.withDefault model
 
 
-grownRead : Main.Msg
+grownRead : Page.Msg
 grownRead =
     backlogRead
         (String.replace "\"ready\":false}\n        ]}"

@@ -50,7 +50,7 @@ idleRemove =
                     |> idleAbout
                     |> Query.find [ dataPart "remove" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.RemovingMsg (Removing.RemovePressed "s1"))
+                    |> Event.expect (Page.RemovingMsg (Removing.RemovePressed "s1"))
         , describe "the question stands in the button's place, and its answers are wired"
             (List.map
                 (\( answer, msg ) ->
@@ -66,7 +66,7 @@ idleRemove =
                                         >> Event.expect msg
                                     ]
                 )
-                [ ( "Yes", Main.RemovingMsg (Removing.RemoveConfirmed "s1") ), ( "No", Main.RemovingMsg Removing.RemoveDeclined ) ]
+                [ ( "Yes", Page.RemovingMsg (Removing.RemoveConfirmed "s1") ), ( "No", Page.RemovingMsg Removing.RemoveDeclined ) ]
             )
         , describe "the question and the Removed line call the session what its line does"
             (List.map
@@ -78,12 +78,12 @@ idleRemove =
                                 asked =
                                     idleWith [ { idleRunning | session = "s-1a2b3c4d5e", name = row.running } ]
                                         [ { idleFlagged | session = "s-1a2b3c4d5e", name = Nothing } ]
-                                        |> apply [ Main.RemovingMsg (Removing.RemovePressed "s-1a2b3c4d5e") ]
+                                        |> apply [ Page.RemovingMsg (Removing.RemovePressed "s-1a2b3c4d5e") ]
                             in
                             asked
                                 |> Expect.all
                                     [ idleAbout >> Query.find [ dataPart "remove-question" ] >> Query.has [ exactText ("Remove " ++ row.want ++ " from the docket?") ]
-                                    , apply [ Main.RemovingMsg (Removing.RemoveConfirmed "s-1a2b3c4d5e") ]
+                                    , apply [ Page.RemovingMsg (Removing.RemoveConfirmed "s-1a2b3c4d5e") ]
                                         >> idleAbout
                                         >> Query.find [ dataPart "removed" ]
                                         >> Query.has [ exactText ("Removed " ++ row.want) ]
@@ -98,7 +98,7 @@ idleRemove =
                 let
                     asked : Page.Model
                     asked =
-                        apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] idleInTwo
+                        apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ] idleInTwo
 
                     yes : Int -> Page.Model -> Expect.Expectation
                     yes index =
@@ -107,14 +107,14 @@ idleRemove =
                             >> Query.index index
                             >> Query.find [ tag "button", containing [ exactText "Yes" ] ]
                             >> Event.simulate Event.click
-                            >> Event.expect (Main.RemovingMsg (Removing.RemoveConfirmed "s1"))
+                            >> Event.expect (Page.RemovingMsg (Removing.RemoveConfirmed "s1"))
                 in
                 asked
                     |> Expect.all
                         [ eachAbout 2 (Query.has [ dataPart "remove-question" ])
                         , yes 0
                         , yes 1
-                        , apply [ Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
+                        , apply [ Page.RemovingMsg (Removing.RemoveConfirmed "s1") ]
                             >> eachAbout 2 (Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ])
                         ]
         ]
@@ -150,7 +150,7 @@ idleRemoved =
                     removed : Page.Model
                     removed =
                         idleWith [] [ idleFlagged ]
-                            |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
+                            |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1"), Page.RemovingMsg (Removing.RemoveConfirmed "s1") ]
                 in
                 removed
                     |> Expect.all
@@ -169,8 +169,8 @@ idleRemoved =
                 in
                 idleWith [ idleRunning ] [ written ]
                     |> apply
-                        [ Main.RemovingMsg (Removing.RemovePressed "s1")
-                        , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
+                        [ Page.RemovingMsg (Removing.RemovePressed "s1")
+                        , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                         , TestPage.replyRefused "page-1:1" "unknown session s1"
                         ]
                     |> Expect.all
@@ -210,17 +210,17 @@ idleRemoved =
                 cleared =
                     { idleRunning | session = "s2", formerly = [ "s1" ] }
 
-                asks : List Main.Msg
+                asks : List Page.Msg
                 asks =
                     [ idleBoard 2 [ { cleared | status = "busy" } ] [] []
                     , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2", idleSince = Nothing, cards = [ { sentC1 | status = Open } ] } ] []
                     ]
 
-                idlesAgain : List Main.Msg
+                idlesAgain : List Page.Msg
                 idlesAgain =
                     asks ++ [ idleBoard 4 [ cleared ] [ { idleFlagged | session = "s2", cards = [ sentC1 ] } ] [] ]
 
-                refused : Main.Msg
+                refused : Page.Msg
                 refused =
                     TestPage.replyRefused "page-1:1" "disk full"
 
@@ -228,11 +228,11 @@ idleRemoved =
                 removedOnStack =
                     apply
                         [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
-                        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
-                        , Main.RemovingMsg (Removing.RemovePressed "s1")
-                        , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
+                        , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+                        , Page.RemovingMsg (Removing.RemovePressed "s1")
+                        , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                         , refused
-                        , Main.TabOpened "work"
+                        , Page.TabOpened "work"
                         ]
                         TestPage.fresh
 
@@ -280,13 +280,13 @@ idleRemoved =
                     held =
                         List.foldl TestPage.storageWrite
                             []
-                            (Main.unsentWritesFor idleAsked (Main.RemovingMsg (Removing.RemoveConfirmed "s1"))
+                            (Main.unsentWritesFor idleAsked (Page.RemovingMsg (Removing.RemoveConfirmed "s1"))
                                 ++ Main.unsentWritesFor idleYes (TestPage.replyRefused "page-1:1" "disk full")
                             )
                 in
                 Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
                     |> Tuple.first
-                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ]
+                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ]
                     |> Expect.all
                         [ statusReads "idle since 10:42" True
                         , idleAbout >> Query.hasNot [ dataPart "removed" ]
@@ -331,7 +331,7 @@ idleRemoved =
                                     ]
                 )
                 [ { name = "an idle line", session = idleFlagged, presses = [], shows = "remove" }
-                , { name = "a Removed line", session = idleFlagged, presses = [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ], shows = "removed" }
+                , { name = "a Removed line", session = idleFlagged, presses = [ Page.RemovingMsg (Removing.RemovePressed "s1"), Page.RemovingMsg (Removing.RemoveConfirmed "s1") ], shows = "removed" }
                 , { name = "a landed line", session = landedClosable, presses = [], shows = "close" }
                 ]
             )
@@ -350,7 +350,7 @@ idleRemoved =
                 let
                     held : List Encode.Value
                     held =
-                        List.foldl TestPage.storageWrite [] (Main.unsentWritesFor idleAsked (Main.RemovingMsg (Removing.RemoveConfirmed "s1")))
+                        List.foldl TestPage.storageWrite [] (Main.unsentWritesFor idleAsked (Page.RemovingMsg (Removing.RemoveConfirmed "s1")))
                 in
                 Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
                     |> Tuple.first
@@ -365,10 +365,10 @@ idleRemoved =
                     removed =
                         idleStart
                             |> apply
-                                [ Main.WorkTabMsg (WorkTab.MessagePressed "s1" "shop")
-                                , Main.WorkTabMsg (WorkTab.MessageTyped "s1" "go on")
-                                , Main.RemovingMsg (Removing.RemovePressed "s1")
-                                , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
+                                [ Page.WorkTabMsg (WorkTab.MessagePressed "s1" "shop")
+                                , Page.WorkTabMsg (WorkTab.MessageTyped "s1" "go on")
+                                , Page.RemovingMsg (Removing.RemovePressed "s1")
+                                , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 ]
 
                     boxHeld : Page.Model -> Expect.Expectation
@@ -389,9 +389,9 @@ idleRemoved =
                             TestPage.fresh
                                 |> apply
                                     [ idleBoard 1 row.running [ idleWithThread ] []
-                                    , Main.RemovingMsg (Removing.RemovePressed "s1")
-                                    , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
-                                    , Main.TabOpened "work"
+                                    , Page.RemovingMsg (Removing.RemovePressed "s1")
+                                    , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
+                                    , Page.TabOpened "work"
                                     ]
                                 |> apply row.boards
                                 |> viewing
@@ -429,7 +429,7 @@ refusedThenCleared =
         cleared =
             { idleRunning | session = "s2", formerly = [ "s1" ] }
 
-        goesOn : List Main.Msg
+        goesOn : List Page.Msg
         goesOn =
             [ TestPage.replyRefused "page-1:1" "unknown session s1"
             , idleBoard 2 [ { cleared | status = "busy" } ] [] []
@@ -444,10 +444,10 @@ refusedThenCleared =
         fromStack =
             apply
                 [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
-                , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
-                , Main.RemovingMsg (Removing.RemovePressed "s1")
-                , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
-                , Main.TabOpened "work"
+                , Page.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
+                , Page.RemovingMsg (Removing.RemovePressed "s1")
+                , Page.RemovingMsg (Removing.RemoveConfirmed "s1")
+                , Page.TabOpened "work"
                 ]
                 TestPage.fresh
                 |> apply goesOn
@@ -490,7 +490,7 @@ refusedThenCleared =
             ++ [ test "Remove and Yes on the new id shows Removed with Not sent yet in place of the old refusal, the mark, the messages and Remove" <|
                     \_ ->
                         fromWork
-                            |> apply [ Main.RemovingMsg (Removing.RemovePressed "s2"), Main.RemovingMsg (Removing.RemoveConfirmed "s2") ]
+                            |> apply [ Page.RemovingMsg (Removing.RemovePressed "s2"), Page.RemovingMsg (Removing.RemoveConfirmed "s2") ]
                             |> Expect.all
                                 [ statusReads "idle" False
                                 , idleAbout >> childrenAre [ Holds (dataPart "removed"), Empty, Empty, Empty, Empty, Empty ]
@@ -503,8 +503,8 @@ refusedThenCleared =
                     \_ ->
                         fromWork
                             |> apply
-                                [ Main.RemovingMsg (Removing.RemovePressed "s2")
-                                , Main.RemovingMsg (Removing.RemoveConfirmed "s2")
+                                [ Page.RemovingMsg (Removing.RemovePressed "s2")
+                                , Page.RemovingMsg (Removing.RemoveConfirmed "s2")
                                 , TestPage.replyLanded "page-1:2" 4
                                 , idleBoard 5 [ cleared ] [] []
                                 ]
@@ -540,7 +540,7 @@ idleQuestion =
                                     , Query.hasNot [ dataPart "removed" ]
                                     ]
                 )
-                [ ( "No", Main.RemovingMsg Removing.RemoveDeclined ), ( "Escape", Main.EscapePressed ) ]
+                [ ( "No", Page.RemovingMsg Removing.RemoveDeclined ), ( "Escape", Page.EscapePressed ) ]
             )
         , describe "stays over later boards whose line still offers Remove for a landing"
             (List.map
@@ -548,7 +548,7 @@ idleQuestion =
                     test row.name <|
                         \_ ->
                             idleWith row.running [ row.asked ]
-                                |> apply (Main.RemovingMsg (Removing.RemovePressed "s1") :: row.boards)
+                                |> apply (Page.RemovingMsg (Removing.RemovePressed "s1") :: row.boards)
                                 |> idleAbout
                                 |> Query.find [ dataPart "remove-question" ]
                                 |> Query.has [ exactText "Remove Fix fonts from the docket?" ]
@@ -586,7 +586,7 @@ idleQuestion =
                             onWork
                                 |> apply
                                     [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
-                                    , Main.RemovingMsg (Removing.RemovePressed "s1")
+                                    , Page.RemovingMsg (Removing.RemovePressed "s1")
                                     , idleBoard 2 row.running [ row.then_ ] []
                                     ]
                                 |> askedOn "work-session"
@@ -602,7 +602,7 @@ idleQuestion =
                         \_ ->
                             apply
                                 [ idleBoard 1 [ { idleRunning | status = "busy" } ] [ busyWithThread ] []
-                                , Main.RemovingMsg (Removing.RemovePressed "s1")
+                                , Page.RemovingMsg (Removing.RemovePressed "s1")
                                 , idleBoard 2 row.running [ row.then_ ] []
                                 ]
                                 TestPage.fresh
@@ -620,7 +620,7 @@ idleQuestion =
                             onWork
                                 |> apply
                                     [ idleBoard 1 [ idleRunning ] [ row.asked ] []
-                                    , Main.RemovingMsg (Removing.RemovePressed "s1")
+                                    , Page.RemovingMsg (Removing.RemovePressed "s1")
                                     , idleBoard 2 row.running [ row.then_ ] []
                                     ]
                                 |> idleAbout
@@ -638,7 +638,7 @@ idleQuestion =
         , test "asked while idle and saved with the page, goes on the restored page when the mark goes" <|
             \_ ->
                 idleWith [ idleRunning ] [ idleRestartFailed ]
-                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
+                    |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ]
                     |> decodedFrom
                     |> apply [ idleBoard 2 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
                     |> idleAbout
@@ -655,7 +655,7 @@ idleQuestion =
                                 restored : Page.Model
                                 restored =
                                     idleWith [ idleRunning ] [ idleRestartFailed ]
-                                        |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
+                                        |> apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ]
                                         |> decodedWithHowAsked row.saved
                                         |> apply [ idleBoard 2 [ idleRunning ] [ idleRestartFailed ] [] ]
                             in
@@ -677,13 +677,13 @@ idleQuestion =
         , test "asked on the stack of a busy session with a thread and saved without how, opens with the page and stays over the next board" <|
             \_ ->
                 let
-                    busy : Main.Msg
+                    busy : Page.Msg
                     busy =
                         idleBoard 2 [ { idleRunning | status = "busy" } ] [ busyWithThread ] []
 
                     restored : Page.Model
                     restored =
-                        apply [ busy, Main.RemovingMsg (Removing.RemovePressed "s1") ] TestPage.fresh
+                        apply [ busy, Page.RemovingMsg (Removing.RemovePressed "s1") ] TestPage.fresh
                             |> decodedWithHowAsked []
                 in
                 restored
@@ -698,7 +698,7 @@ idleQuestion =
                         \_ ->
                             idleWith [ idleRunning ] [ landingAsked ]
                                 |> apply
-                                    [ Main.RemovingMsg (Removing.RemovePressed "s1")
+                                    [ Page.RemovingMsg (Removing.RemovePressed "s1")
                                     , idleBoard 2 [ idleRunning ] [ row.then_ ] []
                                     , idleBoard 3 [ idleRunning ] [ landingAsked ] []
                                     ]
@@ -792,14 +792,14 @@ landedClosable =
 
 idleAsked : Page.Model
 idleAsked =
-    apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] idleStart
+    apply [ Page.RemovingMsg (Removing.RemovePressed "s1") ] idleStart
 
 
 idleYes : Page.Model
 idleYes =
-    apply [ Main.RemovingMsg (Removing.RemoveConfirmed "s1") ] idleAsked
+    apply [ Page.RemovingMsg (Removing.RemoveConfirmed "s1") ] idleAsked
 
 
-idleLanded : Main.Msg
+idleLanded : Page.Msg
 idleLanded =
     TestPage.replyLanded "page-1:1" 2

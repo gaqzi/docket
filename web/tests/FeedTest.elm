@@ -63,10 +63,10 @@ tabCount =
             , { name = "with no count for a board with no entry", msgs = [ loaded [] ], want = "Feed" }
             , { name = "1 for one entry, on the threads", msgs = [ loaded [ first ] ], want = "Feed (1)" }
             , { name = "2 on the threads", msgs = [ loaded [ first, second ] ], want = "Feed (2)" }
-            , { name = "2 on Work", msgs = [ loaded [ first, second ], Main.TabOpened "work" ], want = "Feed (2)" }
-            , { name = "2 on the backlog", msgs = [ loaded [ first, second ], Main.TabOpened "backlog" ], want = "Feed (2)" }
+            , { name = "2 on Work", msgs = [ loaded [ first, second ], Page.TabOpened "work" ], want = "Feed (2)" }
+            , { name = "2 on the backlog", msgs = [ loaded [ first, second ], Page.TabOpened "backlog" ], want = "Feed (2)" }
             , { name = "2 on the feed, as looking marks nothing", msgs = [ loaded [ first, second ], toFeed ], want = "Feed (2)" }
-            , { name = "2 back on the threads after a look at the feed", msgs = [ loaded [ first, second ], toFeed, Main.TabOpened "board" ], want = "Feed (2)" }
+            , { name = "2 back on the threads after a look at the feed", msgs = [ loaded [ first, second ], toFeed, Page.TabOpened "board" ], want = "Feed (2)" }
             , { name = "the count of a later changes reply", msgs = [ loaded [ first ], changed [ first, second ] ], want = "Feed (2)" }
             ]
         )
@@ -150,9 +150,9 @@ times =
                 test row.name <|
                     \_ ->
                         apply
-                            [ Main.BoardReadsMsg (BoardReads.ClockRead row.offset)
+                            [ Page.BoardReadsMsg (BoardReads.ClockRead row.offset)
                             , loaded [ { first | at = row.at } ]
-                            , Main.BoardReadsMsg (BoardReads.ReplyTimed (on 2 15 0))
+                            , Page.BoardReadsMsg (BoardReads.ReplyTimed (on 2 15 0))
                             , toFeed
                             ]
                             TestPage.fresh
@@ -247,7 +247,7 @@ texts =
                                 |> Query.find [ dataPiece "feed-entry" ]
                                 |> Query.find [ dataPart "bead-link", containing [ exactText row.bead ] ]
                                 |> Event.simulate Event.click
-                                |> Event.expect (Main.PanelsMsg (Panels.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1"))
+                                |> Event.expect (Page.PanelsMsg (Panels.BeadOpened row.bead "/w/shop/.claude/worktrees/agent-1"))
                 )
                 [ { name = "in the title", bead = "shop-12" }
                 , { name = "in the text", bead = "shop-13" }
@@ -255,7 +255,7 @@ texts =
             )
         , test "the bead's panel shows over the feed" <|
             \_ ->
-                apply [ loaded [ first ], toFeed, Main.PanelsMsg (Panels.BeadOpened "shop-12" "/w/shop") ] TestPage.fresh
+                apply [ loaded [ first ], toFeed, Page.PanelsMsg (Panels.BeadOpened "shop-12" "/w/shop") ] TestPage.fresh
                     |> viewing
                     |> Expect.all
                         [ Query.has [ dataPiece "bead-panel" ]
@@ -352,7 +352,7 @@ sending =
                     |> expectPressed
         , test "is sent again after a failure, under the same change id" <|
             \_ ->
-                Main.requestsFor (apply [ TestPage.replyFailed "page-1:1" ] pressed) Main.RetryTicked
+                Main.requestsFor (apply [ TestPage.replyFailed "page-1:1" ] pressed) Page.RetryTicked
                     |> TestPage.sameRequests [ readRequest "page-1" "page-1:1" "f9" ]
         , describe "shows on the sync line"
             (List.map
@@ -377,7 +377,7 @@ sending =
                         [ viewing >> entriesRead [ "Landed the second" ]
                         , viewing >> feedTabReads "Feed (1)"
                         , \model ->
-                            Main.requestsFor model Main.Started
+                            Main.requestsFor model Page.Started
                                 |> List.take 1
                                 |> TestPage.sameRequests [ readRequest "page-2" "page-1:1" "f9" ]
                         ]
@@ -437,7 +437,7 @@ undoing =
     let
         picked : Page.Model
         picked =
-            apply [ loaded [ first, second ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
+            apply [ loaded [ first, second ], Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
     in
     describe "the page's undo"
         [ test "takes back the pick made before, not the \"Mark read\" docket took after it" <|
@@ -448,16 +448,16 @@ undoing =
                     |> apply [ TestPage.replyLanded "page-1:2" 3 ]
                     |> Expect.all
                         [ \model ->
-                            Main.requestsFor model (Main.ThreadsMsg Threads.UndoKeyed)
+                            Main.requestsFor model (Page.ThreadsMsg Threads.UndoKeyed)
                                 |> TestPage.sameRequests [ Api.undoRequest "page-1" "page-1:3" "c1" ]
-                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> viewing >> entriesRead [ "Landed the second" ]
+                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> viewing >> entriesRead [ "Landed the second" ]
                         ]
         , test "does not drop a \"Mark read\" still waiting behind the pick" <|
             \_ ->
                 picked
                     |> apply [ toFeed ]
                     |> press "Landed the first"
-                    |> apply [ Main.ThreadsMsg Threads.UndoKeyed ]
+                    |> apply [ Page.ThreadsMsg Threads.UndoKeyed ]
                     |> viewing
                     |> Expect.all
                         [ entriesRead [ "Landed the second" ]
@@ -478,7 +478,7 @@ reports =
                 Ok report ->
                     Main.init { flags | page = "page-2", report = Just "r1" }
                         |> Tuple.first
-                        |> apply [ Main.ReportLoaded (Ok report) ]
+                        |> apply [ Page.ReportLoaded (Ok report) ]
                         |> viewing
                         |> Expect.all
                             [ entriesRead [ "Landed the second" ]
@@ -583,17 +583,17 @@ boardWith seq feed =
     { board | seq = seq, prefixes = [ "shop" ], feed = feed }
 
 
-loaded : List Board.Entry -> Main.Msg
+loaded : List Board.Entry -> Page.Msg
 loaded =
     loadedAt 1
 
 
-loadedAt : Int -> List Board.Entry -> Main.Msg
+loadedAt : Int -> List Board.Entry -> Page.Msg
 loadedAt seq feed =
     TestPage.boardLoaded (boardWith seq feed)
 
 
-changed : List Board.Entry -> Main.Msg
+changed : List Board.Entry -> Page.Msg
 changed feed =
     TestPage.boardChanged (boardWith 2 feed)
 
@@ -602,9 +602,9 @@ changed feed =
 -- THE PAGE
 
 
-toFeed : Main.Msg
+toFeed : Page.Msg
 toFeed =
-    Main.TabOpened "feed"
+    Page.TabOpened "feed"
 
 
 {-| The feed with two entries, the first just marked read.
@@ -634,7 +634,7 @@ reloaded =
 
 {-| The message the drawn "Mark read" of that title sends, with the model after it.
 -}
-pressMsg : String -> Page.Model -> Result String ( Main.Msg, Page.Model )
+pressMsg : String -> Page.Model -> Result String ( Page.Msg, Page.Model )
 pressMsg title model =
     viewing model
         |> Query.findAll [ tag "button", ariaLabel ("Mark read " ++ title) ]
@@ -663,7 +663,7 @@ expectPressed result =
             Expect.fail error
 
 
-refused : String -> Main.Msg
+refused : String -> Page.Msg
 refused why =
     TestPage.replyRefused "page-1:1" why
 

@@ -50,7 +50,7 @@ scenarios =
                         ]
         , test "the owner opens the rest of the briefing by clicking the source line" <|
             \_ ->
-                viewingAfter [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice", Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
+                viewingAfter [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice", Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> sourceOf "invoice-flow"
                     |> Expect.all
                         [ isOpen
@@ -63,7 +63,7 @@ scenarios =
                     |> reads "Draft: Why I stopped using an ORM" (Just "Blocks the outline.")
         , test "a bead whose title cannot be fetched shows its id alone" <|
             \_ ->
-                viewingAfter [ loaded [ invoiceFlow ], Main.BeadTitlesMsg (BeadTitles.BeadTitled "shop-42" (Err "shop-42 was not found")) ]
+                viewingAfter [ loaded [ invoiceFlow ], Page.BeadTitlesMsg (BeadTitles.BeadTitled "shop-42" (Err "shop-42 was not found")) ]
                     |> sourceOf "invoice-flow"
                     |> reads "shop-42" (Just "Blocks the invoice endpoint and its tests.")
         , test "a bead whose title is on its way shows its id alone" <|
@@ -75,8 +75,8 @@ scenarios =
             \_ ->
                 viewingAfter
                     [ loaded [ invoiceFlow ]
-                    , Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True)
-                    , Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" False)
+                    , Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True)
+                    , Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" False)
                     ]
                     |> sourceOf "invoice-flow"
                     |> isClosed
@@ -121,31 +121,31 @@ toggling =
                     |> sourceOf "invoice-flow"
                     |> Query.find [ dataPart "briefing" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
-                    |> Event.expect (Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True))
+                    |> Event.expect (Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True))
         , test "opening one source's briefing leaves the same source of another session closed" <|
             \_ ->
-                viewingAfter [ loaded twoSessionsOneSource, Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
+                viewingAfter [ loaded twoSessionsOneSource, Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> sourceOf "refunds"
                     |> isClosed
         , test "opening one source's briefing leaves another source of the session closed" <|
             \_ ->
-                viewingAfter [ loaded [ twoSources ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
+                viewingAfter [ loaded [ twoSources ], Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> Query.findAll [ dataPart "briefing" ]
                     |> Query.index 1
                     |> isClosed
         , test "toggling a briefing asks nothing" <|
             \_ ->
-                Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True))
+                Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True))
                     |> Expect.equal []
         , test "folding a BriefingToggled message into a fresh page opens the briefing" <|
             \_ ->
-                Main.restore [ loaded [ invoiceFlow ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ] TestPage.fresh
+                Main.restore [ loaded [ invoiceFlow ], Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ] TestPage.fresh
                     |> viewing
                     |> sourceOf "invoice-flow"
                     |> isOpen
         , test "modelDecoder reads back the open briefing encodeModel wrote" <|
             \_ ->
-                modelAfter [ loaded [ invoiceFlow ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
+                modelAfter [ loaded [ invoiceFlow ], Page.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> Page.encodeModel
                     |> Decode.decodeValue Page.modelDecoder
                     |> Result.map (viewing >> sourceOf "invoice-flow" >> isOpen)
@@ -194,7 +194,7 @@ askingTitles =
 
                     restored : Page.Model
                     restored =
-                        update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = saved })) restoring
+                        update (Page.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = saved })) restoring
                 in
                 Main.requestsFor restored (changed [])
                     |> Expect.equal [ titleRequest "shop-42" ]
@@ -235,7 +235,7 @@ askingTitles =
             \_ ->
                 asked
                     [ loaded [ stackOf "a" "shop-1" "x", stackOf "b" "shop-2" "x" ]
-                    , Main.BeadTitlesMsg (BeadTitles.BeadTitled "shop-1" (Err "too many beads are being read, try again"))
+                    , Page.BeadTitlesMsg (BeadTitles.BeadTitled "shop-1" (Err "too many beads are being read, try again"))
                     , titled "shop-2" "Two"
                     , changed [ stackOf "c" "shop-1" "x" ]
                     ]
@@ -253,7 +253,7 @@ hovering =
         [ test "a board asks nothing for a source whose hover request is on its way, and the reply names it" <|
             \_ ->
                 let
-                    msgs : List Main.Msg
+                    msgs : List Page.Msg
                     msgs =
                         [ hover "shop-42", loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice" ]
                 in
@@ -268,7 +268,7 @@ hovering =
                     |> Expect.equal [ [ titleRequest "shop-42" ], [] ]
         , test "a hover after the title failed asks again" <|
             \_ ->
-                asked [ loaded [ invoiceFlow ], Main.BeadTitlesMsg (BeadTitles.BeadTitled "shop-42" (Err "nope")), hover "shop-42" ]
+                asked [ loaded [ invoiceFlow ], Page.BeadTitlesMsg (BeadTitles.BeadTitled "shop-42" (Err "nope")), hover "shop-42" ]
                     |> Expect.equal [ [ titleRequest "shop-42" ], [], [ titleRequest "shop-42" ] ]
         , test "another bead's hover reply does not ask the next title while one is on its way" <|
             \_ ->
@@ -295,7 +295,7 @@ beadSource ( name, source, requests ) =
 
 {-| What each message asks for, the messages applied in order to a fresh page.
 -}
-asked : List Main.Msg -> List (List Api.Request)
+asked : List Page.Msg -> List (List Api.Request)
 asked msgs =
     List.foldl
         (\msg ( model, requests ) -> ( update msg model, Main.requestsFor model msg :: requests ))
@@ -308,7 +308,7 @@ asked msgs =
 {-| Whether update's command for each message is one that does something, the
 messages applied in order to a fresh page.
 -}
-sends : List Main.Msg -> List Bool
+sends : List Page.Msg -> List Bool
 sends msgs =
     List.foldl
         (\msg ( model, sent ) ->
@@ -324,34 +324,34 @@ sends msgs =
         |> List.reverse
 
 
-modelAfter : List Main.Msg -> Page.Model
+modelAfter : List Page.Msg -> Page.Model
 modelAfter msgs =
     apply msgs TestPage.fresh
 
 
-viewingAfter : List Main.Msg -> Query.Single Main.Msg
+viewingAfter : List Page.Msg -> Query.Single Page.Msg
 viewingAfter msgs =
     viewing (modelAfter msgs)
 
 
-loaded : List Board.Session -> Main.Msg
+loaded : List Board.Session -> Page.Msg
 loaded sessions =
     TestPage.boardLoaded { emptyBoard | home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
 
-changed : List Board.Session -> Main.Msg
+changed : List Board.Session -> Page.Msg
 changed sessions =
     TestPage.boardChanged { emptyBoard | seq = 2, home = "/home/ba", prefixes = [ "shop" ], sessions = sessions }
 
 
-titled : String -> String -> Main.Msg
+titled : String -> String -> Page.Msg
 titled id title =
-    Main.BeadTitlesMsg (BeadTitles.BeadTitled id (Ok (bead id title)))
+    Page.BeadTitlesMsg (BeadTitles.BeadTitled id (Ok (bead id title)))
 
 
-hover : String -> Main.Msg
+hover : String -> Page.Msg
 hover id =
-    Main.BeadTitlesMsg (BeadTitles.BeadHovered id shop { left = 0, bottom = 0 })
+    Page.BeadTitlesMsg (BeadTitles.BeadHovered id shop { left = 0, bottom = 0 })
 
 
 bead : String -> String -> Bead
@@ -437,7 +437,7 @@ sixStacks =
 
 {-| The one source of the session's stack.
 -}
-sourceOf : String -> Query.Single Main.Msg -> Query.Single Main.Msg
+sourceOf : String -> Query.Single Page.Msg -> Query.Single Page.Msg
 sourceOf session view =
     view
         |> Query.find

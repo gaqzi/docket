@@ -42,17 +42,17 @@ storageSuite =
                 [ { name = "a pick is added", page = start, msg = pick "c1", want = [ "add page-1:1" ] }
                 , { name = "a pick queued behind another is added", page = apply [ pick "c1" ] start, msg = pick "c2", want = [ "add page-1:2" ] }
                 , { name = "a Send is added", page = twoAnswered, msg = send, want = [ "add page-1:1" ] }
-                , { name = "an Undo of a change that is out is added", page = apply [ pick "c1" ] start, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [ "add page-1:2" ] }
+                , { name = "an Undo of a change that is out is added", page = apply [ pick "c1" ] start, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [ "add page-1:2" ] }
                 , { name = "a change that landed is removed", page = apply [ pick "c1" ] start, msg = landed 1 2, want = [ "remove page-1:1" ] }
                 , { name = "a refused change is removed", page = apply [ pick "c1" ] start, msg = refused 1 "thread c1 was withdrawn", want = [ "remove page-1:1" ] }
                 , { name = "a failed attempt writes nothing", page = apply [ pick "c1" ] start, msg = failed 1, want = [] }
-                , { name = "a resend writes nothing", page = apply [ pick "c1", failed 1 ] start, msg = Main.RetryTicked, want = [] }
-                , { name = "Undo removes a queued change", page = apply [ pick "c1", pick "c2" ] start, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:2" ] }
-                , { name = "Undo removes a change waiting to be sent again", page = apply [ pick "c1", failed 1 ] start, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:1" ] }
-                , { name = "Undo passes over a newer Notify and removes the pick before it", page = apply [ pick "c1", pick "c2", notify ] start, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:2" ] }
-                , { name = "Undo leaves a Notify that is the only change", page = apply [ notify, failed 1 ] start, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [] }
+                , { name = "a resend writes nothing", page = apply [ pick "c1", failed 1 ] start, msg = Page.RetryTicked, want = [] }
+                , { name = "Undo removes a queued change", page = apply [ pick "c1", pick "c2" ] start, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:2" ] }
+                , { name = "Undo removes a change waiting to be sent again", page = apply [ pick "c1", failed 1 ] start, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:1" ] }
+                , { name = "Undo passes over a newer Notify and removes the pick before it", page = apply [ pick "c1", pick "c2", notify ] start, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:2" ] }
+                , { name = "Undo leaves a Notify that is the only change", page = apply [ notify, failed 1 ] start, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [] }
                 , { name = "a refusal removes the Undo it drops too"
-                  , page = apply [ pick "c1", Main.ThreadsMsg Threads.UndoKeyed ] start
+                  , page = apply [ pick "c1", Page.ThreadsMsg Threads.UndoKeyed ] start
                   , msg = refused 1 "thread c1 was withdrawn"
                   , want = [ "remove page-1:1", "remove page-1:2" ]
                   }
@@ -68,10 +68,10 @@ storageSuite =
                   }
                 , { name = "a close is added", page = withClosable, msg = close, want = [ "add page-1:1" ] }
                 , { name = "a second press of Close tab writes nothing", page = apply [ close ] withClosable, msg = close, want = [] }
-                , { name = "Undo leaves a close that is the only change", page = apply [ close, failed 1 ] withClosable, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [] }
-                , { name = "Undo passes over a newer close and removes the pick before it", page = apply [ pick "c1", pick "c2", close ] withClosable, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:2" ] }
-                , { name = "a tick on a restored report writes nothing", page = restored, msg = Main.RetryTicked, want = [] }
-                , { name = "Undo on a restored report removes none of its saved changes", page = restored, msg = Main.ThreadsMsg Threads.UndoKeyed, want = [] }
+                , { name = "Undo leaves a close that is the only change", page = apply [ close, failed 1 ] withClosable, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [] }
+                , { name = "Undo passes over a newer close and removes the pick before it", page = apply [ pick "c1", pick "c2", close ] withClosable, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [ "remove page-1:2" ] }
+                , { name = "a tick on a restored report writes nothing", page = restored, msg = Page.RetryTicked, want = [] }
+                , { name = "Undo on a restored report removes none of its saved changes", page = restored, msg = Page.ThreadsMsg Threads.UndoKeyed, want = [] }
                 , { name = "a pick on a restored report adds only itself", page = restored, msg = pick "c2", want = [ "add page-1:1" ] }
                 ]
             )
@@ -86,7 +86,7 @@ storageSuite =
                     |> Expect.all
                         [ cardShows "c1" "answered, picked" 1
                         , pickedOption "c1" "8080 (suggested) ✓"
-                        , \m -> Main.requestsFor m Main.RetryTicked |> Expect.equal [ resent 1 "c1" "8080" ]
+                        , \m -> Main.requestsFor m Page.RetryTicked |> Expect.equal [ resent 1 "c1" "8080" ]
                         ]
         , test "a pick kept across a reload loses its mark and leaves storage once it lands" <|
             \_ ->
@@ -99,7 +99,7 @@ storageSuite =
                         ]
         , test "a typed answer and a Later come back as they were" <|
             \_ ->
-                reloadAfter [ Main.ThreadsMsg (Threads.TypedChanged "c1" "keep it"), Main.ThreadsMsg (Threads.TypedUsed "c1"), Main.ThreadsMsg (Threads.LaterPressed "c2") ] start
+                reloadAfter [ Page.ThreadsMsg (Threads.TypedChanged "c1" "keep it"), Page.ThreadsMsg (Threads.TypedUsed "c1"), Page.ThreadsMsg (Threads.LaterPressed "c2") ] start
                     |> apply [ whole 1 [ open "c1", open "c2" ] ]
                     |> Expect.all
                         [ cardShows "c1" "answered, typed" 1
@@ -120,7 +120,7 @@ storageSuite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Main.requestsFor (reloaded row.unsent) Main.Started
+                            Main.requestsFor (reloaded row.unsent) Page.Started
                                 |> Expect.equal row.want
                 )
                 [ { name = "one of two stored", unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ], want = [ resent 1 "c1" "8080", firstBoard, firstBacklog ] }
@@ -160,17 +160,17 @@ storageSuite =
                 reloaded (stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ])
                     |> apply [ whole 1 [ open "c1", open "c2" ] ]
                     |> Expect.all
-                        [ writesOf (Main.ThreadsMsg Threads.UndoKeyed) >> Expect.equal [ "remove page-1:2" ]
-                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c2" "open" 0
-                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "Sending 1 change…")
+                        [ writesOf (Page.ThreadsMsg Threads.UndoKeyed) >> Expect.equal [ "remove page-1:2" ]
+                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c2" "open" 0
+                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "Sending 1 change…")
                         ]
         , test "Undo takes back a stored change that is out" <|
             \_ ->
                 reloaded (stored [ storedPick 1 "c1" "8080" ])
                     |> apply [ whole 1 [ open "c1", open "c2" ] ]
                     |> Expect.all
-                        [ apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c1" "open" 1
-                        , requestsAlong [ Main.ThreadsMsg Threads.UndoKeyed, landed 1 2 ]
+                        [ apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c1" "open" 1
+                        , requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ]
                             >> Expect.equal [ [], [ Api.undoRequest "page-2" "page-2:1" "c1", Api.boardRequest "page-2" 1 Nothing ] ]
                         ]
         , test "a page restoring a report ignores the stored changes, also when the report fails to load" <|
@@ -178,9 +178,9 @@ storageSuite =
                 Main.init { flags | page = "page-2", report = Just "r1", unsent = stored [ storedPick 1 "c1" "8080" ] }
                     |> Tuple.first
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
+                        [ \m -> Main.requestsFor m Page.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
                         , syncLine Nothing
-                        , apply [ Main.ReportLoaded (Err "no such report") ] >> (\m -> Main.requestsFor m Main.Started) >> Expect.equal [ firstBoard, firstBacklog ]
+                        , apply [ Page.ReportLoaded (Err "no such report") ] >> (\m -> Main.requestsFor m Page.Started) >> Expect.equal [ firstBoard, firstBacklog ]
                         ]
         , describe "a stored change that is refused"
             (List.map
@@ -285,12 +285,12 @@ storageSuite =
 
 {-| The page reloaded after these messages, finding what their writes left.
 -}
-reloadAfter : List Main.Msg -> Page.Model -> Page.Model
+reloadAfter : List Page.Msg -> Page.Model -> Page.Model
 reloadAfter msgs model =
     reloaded (stored (storageAfter msgs model []))
 
 
-storageAfter : List Main.Msg -> Page.Model -> List Encode.Value -> List Encode.Value
+storageAfter : List Page.Msg -> Page.Model -> List Encode.Value -> List Encode.Value
 storageAfter msgs model held =
     case msgs of
         [] ->
@@ -308,7 +308,7 @@ storageAfter msgs model held =
 {-| The writes a message sets off, as "add <id>", "replace <id>" or
 "remove <id>", sorted.
 -}
-writesOf : Main.Msg -> Page.Model -> List String
+writesOf : Page.Msg -> Page.Model -> List String
 writesOf msg model =
     let
         named : Decode.Decoder String
@@ -349,6 +349,6 @@ firstBacklog =
     Api.backlogRequest "page-2"
 
 
-notify : Main.Msg
+notify : Page.Msg
 notify =
-    Main.TopBarMsg (TopBar.PushTurnedOn { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" })
+    Page.TopBarMsg (TopBar.PushTurnedOn { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" })

@@ -259,3 +259,15 @@ export const somethingAt = (page: Page, point: { x: number; y: number }) =>
         .closest("a, button, textarea, [data-piece]:not([data-piece='lanes'], [data-piece='board'])") !== null,
     point,
   );
+
+// A file you have opened, its path, and its text.
+export const openedFile = (page: Page) => page.locator('[data-piece="file-panel"]');
+export const filePath = (file: Locator) => file.locator('[data-part="path"]');
+export const fileText = (file: Locator) => file.locator('[data-part="text"]');
+
+// The lines of an opened file, the marked one, and a line only while it is the
+// one of that number.
+export const fileLines = (file: Locator) => file.locator('[data-part="line"]');
+export const markedLine = (file: Locator) => file.locator('[data-part="line"][data-marked="true"]');
+export const whileNumbered = (line: Locator, number: number) =>
+  line.and(line.page().locator(`[data-line="${number}"]`));

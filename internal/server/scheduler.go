@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"docket/internal/backlog"
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
@@ -265,7 +266,7 @@ func whyEnded(r board.UnfinishedRun, windows []rex.Window) (why string, ended bo
 // projectBead is a bead and the directory of its project.
 type projectBead struct {
 	project string
-	bead    backlogBead
+	bead    backlog.Bead
 }
 
 // readProjectBeads returns the beads of the known projects that a session can be
@@ -305,7 +306,7 @@ func (s *server) readProjectBeads(ctx context.Context) []projectBead {
 
 // listMarkedBeads is listBeads, then markReadyBeads. It reads nothing and returns
 // lookupFailure as the reason when the project's prefix lookup failed.
-func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure string) (beads []backlogBead, reason string) {
+func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure string) (beads []backlog.Bead, reason string) {
 	if lookupFailure != "" {
 		return nil, lookupFailure
 	}
@@ -317,7 +318,7 @@ func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure str
 }
 
 // splitByPrefix splits beads into those whose id is of the prefix and the others.
-func splitByPrefix(beads []backlogBead, prefix string) (own, others []backlogBead) {
+func splitByPrefix(beads []backlog.Bead, prefix string) (own, others []backlog.Bead) {
 	for _, b := range beads {
 		if _, ok := project.PrefixOf(b.ID, []string{prefix}); ok {
 			own = append(own, b)

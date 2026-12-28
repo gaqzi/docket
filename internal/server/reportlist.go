@@ -16,6 +16,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"docket/internal/backlog"
 	"docket/internal/bd"
 	"docket/internal/errout"
 	"docket/internal/log"
@@ -73,22 +74,22 @@ type reportBead struct {
 // says that a project may still get its prefix.
 type beadIndex struct {
 	prefixes map[string]string
-	listed   map[string]map[string]listedBead
+	listed   map[string]map[string]backlog.Listed
 	looking  bool
 }
 
 // newBeadIndex indexes the sections of a read by project. scanned says that the
 // projects of the first units scan were known to it.
-func newBeadIndex(sections []backlogProject, lookups project.Lookups, scanned bool) beadIndex {
+func newBeadIndex(sections []backlog.Section, lookups project.Lookups, scanned bool) beadIndex {
 	index := beadIndex{
 		prefixes: map[string]string{},
-		listed:   map[string]map[string]listedBead{},
+		listed:   map[string]map[string]backlog.Listed{},
 		looking:  !scanned || len(lookups.Running) > 0,
 	}
 	for _, section := range sections {
 		if prefix := lookups.Prefixes[section.Project]; prefix != "" {
 			index.prefixes[section.Project] = prefix
-			index.listed[section.Project] = section.listed
+			index.listed[section.Project] = section.Listed
 		}
 	}
 	return index

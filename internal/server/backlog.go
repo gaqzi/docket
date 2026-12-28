@@ -1,9 +1,7 @@
 package server
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,15 +10,13 @@ import (
 	"strconv"
 	"sync"
 
+	"docket/internal/backlog"
 	"docket/internal/bd"
 	"docket/internal/errout"
 	"docket/internal/project"
 	"docket/internal/report"
 	"docket/internal/request"
 )
-
-// readyLabel marks a bead that dispatch can take once bd ready lists it too.
-const readyLabel = "ready:dispatch"
 
 // projectSnapshot holds the known projects as last seen under s.mu, so that
 // the backlog reads them without it. It is safe for concurrent use.
@@ -41,47 +37,11 @@ func (p *projectSnapshot) get() []string {
 	return slices.Clone(p.projects)
 }
 
-// listedBead is a bead as bd list and bd ready give it.
-type listedBead struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Status   string   `json:"status"`
-	Priority int      `json:"priority"`
-	Type     string   `json:"issue_type"`
-	Parent   string   `json:"parent"`
-	Labels   []string `json:"labels"`
-}
-
-type backlogBead struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Status   string   `json:"status"`
-	Priority int      `json:"priority"`
-	Type     string   `json:"type"`
-	Parent   string   `json:"parent,omitempty"`
-	Labels   []string `json:"labels"`
-	Ready    bool     `json:"ready"`
-}
-
-// backlogProject is one project's section. Error says why its beads could not
-// be listed, and ReadyError why none of them could be told ready. StartAs is the
-// name a start takes for the project, blank when no session can be started in it.
-type backlogProject struct {
-	Project    string        `json:"project"`
-	Name       string        `json:"name"`
-	StartAs    string        `json:"startAs,omitempty"`
-	Beads      []backlogBead `json:"beads"`
-	Error      string        `json:"error,omitempty"`
-	ReadyError string        `json:"readyError,omitempty"`
-	// listed holds, by id, every bead bd list gave, nil when it failed.
-	listed map[string]listedBead
-}
-
 // backlogReply's Workspace is the -workspace folder as the page shows it, without
 // a trailing slash, blank when there is none.
 type backlogReply struct {
-	Workspace string           `json:"workspace,omitempty"`
-	Projects  []backlogProject `json:"projects"`
+	Workspace string            `json:"workspace,omitempty"`
+	Projects  []backlog.Section `json:"projects"`
 	// ReportBeads are the beads of the reports listed, by id.
 	ReportBeads []reportBead `json:"reportBeads"`
 }
@@ -97,7 +57,8 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	scanned := s.unitsScanned.Load()
 	shown, failures, lookups := s.backlogProjects(r.Context())
 	sections := s.listBacklog(r.Context(), shown, failures)
-	nameStarts(sections, s.workspace, s.startableNames())
+	names := s.startableNames()
+	backlog.NameStarts(sections, func(dir string) bool { return project.CanStart(dir, s.workspace, names) })
 	index := newBeadIndex(sections, lookups, scanned)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
@@ -117,7 +78,7 @@ func (s *server) backlogProjects(ctx context.Context) (shown []string, failures 
 	// both, and never in neither.
 	failures = s.prefixes.Failures()
 	lookups = s.prefixes.RetryFailed(ctx, known)
-	return shownProjects(known, lookups.Prefixes, failures), failures, lookups
+	return backlog.Projects(known, lookups.Prefixes, failures), failures, lookups
 }
 
 // startableNames returns the names of the projects a session can be started in.
@@ -131,41 +92,16 @@ func (s *server) startableNames() []string {
 	return names
 }
 
-// nameStarts sets StartAs on each section whose project is the directory of one
-// of the names in workspace.
-func nameStarts(sections []backlogProject, workspace string, names []string) {
-	for i, section := range sections {
-		if project.CanStart(section.Project, workspace, names) {
-			sections[i].StartAs = section.Name
-		}
-	}
-}
-
-// shownProjects returns the distinct projects that have a prefix or a failed
-// lookup, ordered by directory name, then path.
-func shownProjects(projects []string, byProject, failures map[string]string) []string {
-	var out []string
-	for _, p := range projects {
-		if byProject[p] != "" || failures[p] != "" {
-			out = append(out, p)
-		}
-	}
-	slices.SortFunc(out, func(a, b string) int {
-		return cmp.Or(cmp.Compare(filepath.Base(a), filepath.Base(b)), cmp.Compare(a, b))
-	})
-	return slices.Compact(out)
-}
-
 // couldNotList starts the sentence of a project whose beads are not listed.
 const couldNotList = "bd could not list the beads: "
 
 // listBacklog reads the projects' beads concurrently and keeps their order. A
 // project whose prefix lookup failed is not read; it shows that failure.
-func (s *server) listBacklog(ctx context.Context, projects []string, lookupFailures map[string]string) []backlogProject {
-	out := make([]backlogProject, len(projects))
+func (s *server) listBacklog(ctx context.Context, projects []string, lookupFailures map[string]string) []backlog.Section {
+	out := make([]backlog.Section, len(projects))
 	var wg sync.WaitGroup
 	for i, project := range projects {
-		out[i] = backlogProject{Project: project, Name: filepath.Base(project), Beads: []backlogBead{}}
+		out[i] = backlog.Section{Project: project, Name: filepath.Base(project), Beads: []backlog.Bead{}}
 		if reason := lookupFailures[project]; reason != "" {
 			out[i].Error = couldNotList + reason
 			continue
@@ -180,13 +116,13 @@ func (s *server) listBacklog(ctx context.Context, projects []string, lookupFailu
 // then, once that has answered, marked with bd ready. A project whose bd list
 // fails gets no beads and an Error; one whose bd ready fails keeps its beads,
 // none of them ready, and gets a ReadyError.
-func (s *server) readBeads(ctx context.Context, section *backlogProject) {
+func (s *server) readBeads(ctx context.Context, section *backlog.Section) {
 	beads, listed, reason := s.listBeads(ctx, section.Project)
 	if reason != "" {
 		section.Error = couldNotList + reason
 		return
 	}
-	section.listed = listed
+	section.Listed = listed
 	marked, reason := s.markReadyBeads(ctx, section.Project, beads)
 	if reason != "" {
 		section.Beads, section.ReadyError = beads, "bd could not tell which beads are ready: "+reason
@@ -198,28 +134,28 @@ func (s *server) readBeads(ctx context.Context, section *backlogProject) {
 // listBeads reads the project's unclosed beads with bd list, and returns them
 // and, by id, every bead bd listed. When it cannot, it returns the reason the
 // page reads.
-func (s *server) listBeads(ctx context.Context, project string) (beads []backlogBead, listed map[string]listedBead, reason string) {
+func (s *server) listBeads(ctx context.Context, project string) (beads []backlog.Bead, listed map[string]backlog.Listed, reason string) {
 	args := []string{"list", "--json", "--limit", "0"}
 	out, err := s.runBacklogBd(ctx, project, args...)
 	if err != nil {
 		return nil, nil, s.backlogRunReason(err, project, args)
 	}
-	all, err := parseListed(out)
+	all, err := backlog.ParseListed(out)
 	if err != nil {
 		return nil, nil, bd.NotAList
 	}
-	return unclosedBeads(all), beadsByID(all), ""
+	return backlog.Unclosed(all), backlog.ByID(all), ""
 }
 
 // markReadyBeads marks the beads with what bd ready lists in the project. When
 // it cannot, it returns the reason the page reads.
-func (s *server) markReadyBeads(ctx context.Context, project string, beads []backlogBead) (marked []backlogBead, reason string) {
+func (s *server) markReadyBeads(ctx context.Context, project string, beads []backlog.Bead) (marked []backlog.Bead, reason string) {
 	args := []string{"ready", "--json", "--limit", "0"}
 	out, err := s.runBacklogBd(ctx, project, args...)
 	if err != nil {
 		return nil, s.backlogRunReason(err, project, args)
 	}
-	marked, err = markReady(beads, out)
+	marked, err = backlog.MarkReady(beads, out)
 	if err != nil {
 		return nil, bd.NotAList
 	}
@@ -282,61 +218,4 @@ func (s *server) runClaimedBd(ctx context.Context, project string, args ...strin
 		return nil, fmt.Errorf("running bd %s in %s: %w", args[0], project, err)
 	}
 	return out, nil
-}
-
-// parseListed parses bd list's output.
-func parseListed(out []byte) ([]listedBead, error) {
-	var listed []listedBead
-	if err := json.Unmarshal(out, &listed); err != nil {
-		return nil, fmt.Errorf("parsing bd list output: %w", err)
-	}
-	return listed, nil
-}
-
-// beadsByID returns the beads by id, never nil.
-func beadsByID(beads []listedBead) map[string]listedBead {
-	byID := make(map[string]listedBead, len(beads))
-	for _, b := range beads {
-		byID[b.ID] = b
-	}
-	return byID
-}
-
-// unclosedBeads returns the listed beads the backlog shows, ordered by
-// priority, then id.
-func unclosedBeads(listed []listedBead) []backlogBead {
-	beads := []backlogBead{}
-	for _, b := range listed {
-		if b.Status == "closed" || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
-			continue
-		}
-		labels := b.Labels
-		if labels == nil {
-			labels = []string{}
-		}
-		beads = append(beads, backlogBead{ID: b.ID, Title: b.Title, Status: b.Status, Priority: b.Priority,
-			Type: b.Type, Parent: b.Parent, Labels: labels})
-	}
-	slices.SortFunc(beads, func(a, b backlogBead) int {
-		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
-	})
-	return beads
-}
-
-// markReady returns a copy of the beads in which those that have the ready
-// label and are in bd ready's output are ready.
-func markReady(beads []backlogBead, out []byte) ([]backlogBead, error) {
-	var listed []listedBead
-	if err := json.Unmarshal(out, &listed); err != nil {
-		return nil, fmt.Errorf("parsing bd ready output: %w", err)
-	}
-	unblocked := make(map[string]bool, len(listed))
-	for _, b := range listed {
-		unblocked[b.ID] = true
-	}
-	marked := slices.Clone(beads)
-	for i, b := range marked {
-		marked[i].Ready = unblocked[b.ID] && slices.Contains(b.Labels, readyLabel)
-	}
-	return marked, nil
 }

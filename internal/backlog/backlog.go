@@ -1,0 +1,136 @@
+// Package backlog is the beads that are not closed, by project: which of them
+// are shown, in what order, which are ready, and the priority and epic of each.
+//
+// Running bd is not of it. Which project a bead's id belongs to is of project,
+// and which bead is started is the scheduler's.
+package backlog
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+)
+
+// readyLabel marks a bead that dispatch can take once bd ready lists it too.
+const readyLabel = "ready:dispatch"
+
+// Listed is a bead as bd list and bd ready give it.
+type Listed struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Priority int      `json:"priority"`
+	Type     string   `json:"issue_type"`
+	Parent   string   `json:"parent"`
+	Labels   []string `json:"labels"`
+}
+
+// Bead is a bead as the backlog shows it.
+type Bead struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Priority int      `json:"priority"`
+	Type     string   `json:"type"`
+	Parent   string   `json:"parent,omitempty"`
+	Labels   []string `json:"labels"`
+	Ready    bool     `json:"ready"`
+}
+
+// Section is one project's beads. Error says why its beads could not be listed,
+// and ReadyError why none of them could be told ready. StartAs is the name a
+// start takes for the project, blank when no session can be started in it.
+type Section struct {
+	Project    string `json:"project"`
+	Name       string `json:"name"`
+	StartAs    string `json:"startAs,omitempty"`
+	Beads      []Bead `json:"beads"`
+	Error      string `json:"error,omitempty"`
+	ReadyError string `json:"readyError,omitempty"`
+	// Listed holds, by id, every bead bd list gave, nil when it failed.
+	Listed map[string]Listed `json:"-"`
+}
+
+// Projects returns the distinct known projects that have a prefix or a failed
+// lookup, ordered by directory name, then path.
+func Projects(known []string, prefixes, failures map[string]string) []string {
+	var out []string
+	for _, p := range known {
+		if prefixes[p] != "" || failures[p] != "" {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		return cmp.Or(cmp.Compare(filepath.Base(a), filepath.Base(b)), cmp.Compare(a, b))
+	})
+	return slices.Compact(out)
+}
+
+// NameStarts sets StartAs on each section whose project canStart says a session
+// can be started in.
+func NameStarts(sections []Section, canStart func(project string) bool) {
+	for i, section := range sections {
+		if canStart(section.Project) {
+			sections[i].StartAs = section.Name
+		}
+	}
+}
+
+// ParseListed parses bd list's output.
+func ParseListed(out []byte) ([]Listed, error) {
+	var listed []Listed
+	if err := json.Unmarshal(out, &listed); err != nil {
+		return nil, fmt.Errorf("parsing bd list output: %w", err)
+	}
+	return listed, nil
+}
+
+// ByID returns the beads by id, never nil.
+func ByID(beads []Listed) map[string]Listed {
+	byID := make(map[string]Listed, len(beads))
+	for _, b := range beads {
+		byID[b.ID] = b
+	}
+	return byID
+}
+
+// Unclosed returns the listed beads the backlog shows, ordered by priority,
+// then id.
+func Unclosed(listed []Listed) []Bead {
+	beads := []Bead{}
+	for _, b := range listed {
+		if b.Status == "closed" || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
+			continue
+		}
+		labels := b.Labels
+		if labels == nil {
+			labels = []string{}
+		}
+		beads = append(beads, Bead{ID: b.ID, Title: b.Title, Status: b.Status, Priority: b.Priority,
+			Type: b.Type, Parent: b.Parent, Labels: labels})
+	}
+	slices.SortFunc(beads, func(a, b Bead) int {
+		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
+	})
+	return beads
+}
+
+// MarkReady returns a copy of the beads in which those that have the ready
+// label and are in bd ready's output are ready.
+func MarkReady(beads []Bead, out []byte) ([]Bead, error) {
+	var listed []Listed
+	if err := json.Unmarshal(out, &listed); err != nil {
+		return nil, fmt.Errorf("parsing bd ready output: %w", err)
+	}
+	unblocked := make(map[string]bool, len(listed))
+	for _, b := range listed {
+		unblocked[b.ID] = true
+	}
+	marked := slices.Clone(beads)
+	for i, b := range marked {
+		marked[i].Ready = unblocked[b.ID] && slices.Contains(b.Labels, readyLabel)
+	}
+	return marked, nil
+}

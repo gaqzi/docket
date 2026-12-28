@@ -107,7 +107,7 @@
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Backlog/", "web/tests/Backlog/", "web/style/Backlog/", "e2e/backlog/"]
+      "dirs": ["web/src/Backlog/", "web/tests/Backlog/", "web/style/Backlog/", "e2e/backlog/", "internal/backlog/"]
     },
     "feed": {
       "about": "What you read that needs no answer.",

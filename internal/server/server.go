@@ -47,6 +47,7 @@ import (
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/session"
+	"docket/internal/session/landing"
 	"docket/internal/sessionfile"
 	"docket/internal/thread"
 	"docket/internal/work"
@@ -261,6 +262,8 @@ type server struct {
 	startMu   sync.Mutex
 	workspace string
 	rex       rex.Program
+	// steps takes the steps of a landing.
+	steps landing.Steps
 	// closeMu lets one close of a landed or replaced session's tab run at a
 	// time, the owner's or docket's own of a landed one, so that a resend or a
 	// second close waits for the first; it is taken after pollMu and before mu.
@@ -433,6 +436,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.failures = request.Failures{Stderr: s.stderr, Stopping: errStopping}
+	s.steps = landing.Steps{Typist: s.rex, Look: s.look, LogDir: s.logDir, RefuseStep: s.refuseStep, RemoveHandOff: removeHandOff}
 	s.unitsScanned.Store(set.sessionsDir == "")
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true

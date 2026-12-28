@@ -1,0 +1,172 @@
+// The order of a land's steps, with a made-up typist, hand-off file and log.
+
+package landing_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/logline"
+	"docket/internal/session"
+	"docket/internal/session/landing"
+)
+
+// madeUp is Rex and docket's log around the Steps, for the session s1 of a tab
+// docket opened. It is the typist.
+type madeUp struct {
+	t     *testing.T
+	state *state
+	// did is each line written and each thing typed, in order.
+	did []string
+	// whileLooking runs while the block is looked for, and afterPaste between
+	// the paste and Enter.
+	whileLooking, afterPaste func()
+	// writeErr fails each line that is to be written.
+	writeErr error
+	// stopping is why docket begins no step any more, nil while it runs.
+	stopping error
+}
+
+func newMadeUp(t *testing.T) *madeUp {
+	t.Helper()
+	s := newStateAsking(func(string) string { return "" })
+	m := &madeUp{t: t, state: s, whileLooking: func() {}, afterPaste: func() {}}
+	for _, l := range numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")) {
+		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
+	}
+	return m
+}
+
+func (m *madeUp) steps() landing.Steps {
+	return landing.Steps{
+		Typist: m,
+		Look: func(f func(landing.Held) error) error {
+			return f(landing.Held{Landings: m.state.Landings, Sessions: m.state.sessions, Record: m.record, RecordBegun: m.write})
+		},
+		LogDir:        "/made-up/log",
+		RefuseStep:    func() error { return m.stopping },
+		RemoveHandOff: func(string) error { return nil },
+	}
+}
+
+// record writes a line unless docket is stopping.
+func (m *madeUp) record(id, kind string, data any) error {
+	if m.stopping != nil {
+		return m.stopping
+	}
+	return m.write(id, kind, data)
+}
+
+// write applies the line to the state, as the next one of the log.
+func (m *madeUp) write(id, kind string, data any) error {
+	m.t.Helper()
+	if m.writeErr != nil {
+		return m.writeErr
+	}
+	encoded, err := json.Marshal(data)
+	assert.NoError(m.t, err, "expected the data of %s to encode", kind)
+	assert.NoError(m.t, m.state.Apply(line(m.state.set.Seq()+1, id, kind, string(encoded))), "expected %s to apply", kind)
+	m.did = append(m.did, "wrote "+kind)
+	return nil
+}
+
+// happens writes a line while a step runs, of what happens in a session then.
+func (m *madeUp) happens(id, kind string, data any, expected string) {
+	m.t.Helper()
+	assert.NoError(m.t, m.write(id, kind, data), expected)
+}
+
+func (m *madeUp) FocusedBlock(context.Context, string) (string, error) {
+	m.whileLooking()
+	return "block:b1", nil
+}
+
+// TypeUnlessHeld asks mayType before the paste and again before Enter, as
+// rex.Program does.
+func (m *madeUp) TypeUnlessHeld(_ context.Context, block, _ string, mayType func() error) (bool, error) {
+	if err := mayType(); err != nil {
+		return false, err
+	}
+	m.did = append(m.did, "pasted into "+block)
+	m.afterPaste()
+	if err := mayType(); err != nil {
+		return true, err
+	}
+	m.did = append(m.did, "pressed Enter in "+block)
+	return true, nil
+}
+
+func TestSteps_Land_writes_the_request_before_anything_is_pasted(t *testing.T) {
+	m := newMadeUp(t)
+
+	_, err := m.steps().Land(t.Context(), "s1", "window:w1", 2)
+
+	require.NoError(t, err, "expected the land of s1 to be typed")
+	require.Equal(t, []string{"wrote land.requested", "pasted into block:b1", "pressed Enter in block:b1", "wrote land.typed"},
+		m.did, "expected the request to be written before the paste")
+}
+
+func TestSteps_Land_types_nothing_when_the_request_cannot_be_written(t *testing.T) {
+	m := newMadeUp(t)
+	m.writeErr = errors.New("disk full")
+
+	_, err := m.steps().Land(t.Context(), "s1", "window:w1", 2)
+
+	require.ErrorIs(t, err, m.writeErr, "expected the land of s1 to fail as its request did")
+	require.Empty(t, m.did, "expected nothing to be typed or written")
+}
+
+func TestSteps_Land_leaves_Enter_unpressed_for_a_session_that_waits_after_the_paste(t *testing.T) {
+	m := newMadeUp(t)
+	m.afterPaste = func() {
+		m.happens("s1", logline.ActionSessionState, logline.SessionState{Status: logline.StatusWaiting},
+			"expected s1 to say that it waits")
+	}
+
+	_, err := m.steps().Land(t.Context(), "s1", "window:w1", 2)
+
+	require.ErrorIs(t, err, session.ErrWaiting, "expected the land of s1 to be held back")
+	require.Equal(t, []string{"wrote land.requested", "pasted into block:b1", "wrote session.state", "wrote land.failed"},
+		m.did, "expected no Enter and the failure to be written")
+}
+
+func TestSteps_Land_leaves_Enter_unpressed_for_a_session_with_docket_turned_off_after_the_paste(t *testing.T) {
+	m := newMadeUp(t)
+	m.afterPaste = func() {
+		m.happens("s1", logline.ActionDocketOff, struct{}{}, "expected docket to be turned off in s1")
+	}
+
+	_, err := m.steps().Land(t.Context(), "s1", "window:w1", 2)
+
+	require.ErrorIs(t, err, session.ErrWaiting, "expected the land of s1 to be held back")
+	require.Equal(t, []string{"wrote land.requested", "pasted into block:b1", "wrote session.docket-off", "wrote land.failed"},
+		m.did, "expected no Enter and the failure to be written")
+}
+
+func TestSteps_Land_types_nothing_for_a_session_removed_while_the_block_is_looked_for(t *testing.T) {
+	m := newMadeUp(t)
+	m.whileLooking = func() {
+		m.happens("s1", logline.ActionRemoved, logline.Removed{Session: "s1"}, "expected s1 to be removed")
+	}
+
+	_, err := m.steps().Land(t.Context(), "s1", "window:w1", 2)
+
+	require.ErrorContains(t, err, "Docket could not type into this session's tab.", "expected the land of s1 to be refused")
+	require.Equal(t, []string{"wrote session.removed"}, m.did, "expected nothing to be typed or written of the land")
+}
+
+func TestSteps_Land_writes_the_line_of_a_typed_land_though_docket_stops(t *testing.T) {
+	m := newMadeUp(t)
+	m.afterPaste = func() { m.stopping = errors.New("docket is stopping") }
+
+	_, err := m.steps().Land(t.Context(), "s1", "window:w1", 2)
+
+	require.NoError(t, err, "expected the land of s1 to be typed and logged")
+	require.Equal(t, []string{"wrote land.requested", "pasted into block:b1", "pressed Enter in block:b1", "wrote land.typed"},
+		m.did, "expected the typed line to be written while docket stops")
+}

@@ -22,21 +22,27 @@ import (
 type state struct {
 	*landing.Landings
 
-	set *projection.Set
+	sessions *session.Sessions
+	set      *projection.Set
 }
 
 // newState returns a state with no session. The file of what the Sessions and the
-// Landings keep is made up, as board's is not of this package.
-func newState() *state {
+// Landings keep is made up, as board's is not of this package. It can answer
+// none of the questions that ask about threads or prompts.
+func newState() *state { return newStateAsking(nil) }
+
+// newStateAsking is newState with the names of a session's outstanding threads,
+// which MayLand asks for.
+func newStateAsking(outstandingNames func(session string) string) *state {
 	var landings *landing.Landings
 	sessions := session.New(func() []string { return landings.Tabs() }, nil)
-	landings = landing.New(sessions, nil, nil, nil)
+	landings = landing.New(sessions, outstandingNames, nil, nil)
 	file := &projection.File{Name: "sessions", Format: 4}
 	fillIn := func(l log.Line) (log.Line, error) {
 		_, err := logline.ReadMark(l)
 		return l, err
 	}
-	return &state{Landings: landings,
+	return &state{Landings: landings, sessions: sessions,
 		set: projection.New(fillIn, sessions.Projection(file), landings.Projection(file))}
 }
 

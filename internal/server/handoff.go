@@ -351,7 +351,7 @@ func (s *server) typeRequest(ctx context.Context, l landing.InProgress, step lan
 	if err != nil {
 		return err
 	}
-	pasted, err := s.typeIntoSession(ctx, l.Session, l.Seq, block, landing.HandOffRequest(s.logDir, l.Session))
+	pasted, err := s.steps.TypeIntoSession(ctx, l.Session, l.Seq, block, landing.HandOffRequest(s.logDir, l.Session))
 	if pasted && errors.Is(err, session.ErrWaiting) {
 		s.heldEnter[step] = block
 	}

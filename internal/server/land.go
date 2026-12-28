@@ -1,38 +1,30 @@
 package server
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"docket/internal/errout"
-	"docket/internal/logline"
 	"docket/internal/request"
 	"docket/internal/rex"
-	"docket/internal/session"
 	"docket/internal/session/landing"
 )
 
-// The texts a land that rex fails is answered with.
-const (
-	tabGoneText    = "Docket cannot find this session's tab."
-	cannotTypeText = "Docket could not type into this session's tab."
-)
-
-// errStopped is why docket goes no further with a landing stopped meanwhile.
-var errStopped = errors.New("the session was removed or has ended")
-
-// typeIntoSession types line into the session's block, for a step begun at seq
-// since. It fails with errStopped when the landing was stopped after that, and
-// as holdBack does, in either case without pressing Enter; pasted says that the
-// line was pasted before that. It takes mu.
-func (s *server) typeIntoSession(ctx context.Context, session string, since int, block, line string) (pasted bool, err error) {
-	return s.rex.TypeUnlessHeld(ctx, block, line, func() error {
-		if s.landStoppedSince(session, since) {
-			return errStopped
-		}
-		return s.holdBack(session)
+// look is the landing.Look of the server. It takes mu.
+func (s *server) look(f func(landing.Held) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return f(landing.Held{
+		Landings: s.board.Landing,
+		Sessions: s.board.Session,
+		Record: func(session, kind string, data any) error {
+			_, err := s.record(session, kind, data)
+			return err
+		},
+		RecordBegun: func(session, kind string, data any) error {
+			_, err := s.recordStep(session, kind, data)
+			return err
+		},
 	})
 }
 
@@ -62,7 +54,7 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 		s.writeLandFailure(w, err)
 		return
 	}
-	typed, err := s.land(ctx, session, window, since)
+	typed, err := s.steps.Land(ctx, session, window, since)
 	// A session docket typed into stays marked, so that one whose land.typed
 	// could not be written is not typed into again.
 	if !typed {
@@ -76,9 +68,9 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
-	if public, ok := errors.AsType[*request.PublicError](err); ok {
-		errout.Printf(s.stderr, "%s: %s\n", public.Text, rex.Text(public.Cause))
-		request.Refuse(w, http.StatusConflict, public.Text)
+	if failed, ok := errors.AsType[*landing.FailureError](err); ok {
+		errout.Printf(s.stderr, "%s: %s\n", failed.Text, rex.Text(failed.Cause))
+		request.Refuse(w, http.StatusConflict, failed.Text)
 		return
 	}
 	s.failures.Write(w, err)
@@ -105,54 +97,6 @@ func (s *server) beginLand(session string) (window string, since int, release fu
 			delete(s.landings, session)
 		}
 	}, nil
-}
-
-// land types the land message into the window, logging the request before and
-// the outcome after. typed says that the message was submitted, which it can be
-// even when land fails.
-func (s *server) land(ctx context.Context, session, window string, since int) (typed bool, err error) {
-	if err := s.refuseStep(); err != nil {
-		return false, err
-	}
-	block, err := s.rex.FocusedBlock(ctx, window)
-	if err != nil {
-		return false, &request.PublicError{Text: tabGoneText, Cause: err}
-	}
-	if err := s.recordLandRequest(session, since); err != nil {
-		return false, err
-	}
-	err = removeHandOff(landing.HandOffPath(s.logDir, session))
-	if err == nil {
-		_, err = s.typeIntoSession(ctx, session, since, block, landing.LandMessage(s.logDir, session))
-	}
-	if err != nil {
-		if logErr := s.recordSessionStep(session, logline.ActionLandFailed, struct{}{}); logErr != nil {
-			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", logline.ActionLandFailed, session, logErr))
-		}
-		return false, &request.PublicError{Text: cannotTypeText, Cause: err}
-	}
-	return true, s.recordSessionStep(session, logline.ActionLandTyped, struct{}{})
-}
-
-// recordLandRequest records that the session asks to land, unless its landing was
-// stopped after seq since, landing.Landings.MayLand now refuses it or the session is
-// waiting: each can change while rex looks for the tab. It takes mu, so that none
-// changes between check and line.
-func (s *server) recordLandRequest(id string, since int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.board.Landing.LandStoppedSince(id, since) {
-		return &request.PublicError{Text: cannotTypeText, Cause: errStopped}
-	}
-	// This land's own mark is not another land under way.
-	if _, err := s.board.Landing.MayLand(id, false); err != nil {
-		return err
-	}
-	if s.board.Session.IsWaiting(id) {
-		return &request.PublicError{Text: cannotTypeText, Cause: session.ErrWaiting}
-	}
-	_, err := s.record(id, logline.ActionLandRequested, struct{}{})
-	return err
 }
 
 // recordSessionStep is recordStep for a line of the session. It takes mu.

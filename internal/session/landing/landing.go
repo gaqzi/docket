@@ -1,8 +1,9 @@
 // Package landing is how a session finishes, from "I want to land" until its
 // tab is closed or another session has taken over: the stages, when "land the
 // plane" may be typed, asking again for the hand-off, when a landing is called
-// off, when its tab may be closed, and the texts docket types and starts the
-// next session with. Typing into the tab and closing it are not of it.
+// off, when its tab may be closed, the texts docket types and starts the next
+// session with, and the steps of a land in their order, with Rex handed in.
+// Running Rex, to type into the tab and to close it, is not of it.
 package landing
 
 import (

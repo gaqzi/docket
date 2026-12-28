@@ -2,6 +2,9 @@
   "areas": {
     "docket": {
       "about": "What holds everywhere, and what builds, checks and measures docket.",
+      "owns": {
+        "error line": "what docket writes to its terminal when it could not do something; it is not part of the log"
+      },
       "loads": [],
       "rules": [],
       "dirs": ["script/", "test/", "cmd/reports/", "cmd/sniff/"]
@@ -218,6 +221,13 @@
       "rules": [],
       "side": true,
       "dirs": ["mod/"]
+    },
+    "harness": {
+      "about": "Tools that exist to make the harness work better: commands that work on their own, by hand or run by docket, and that know nothing of docket.",
+      "loads": ["docket"],
+      "rules": [],
+      "side": true,
+      "dirs": []
     }
   }
 }

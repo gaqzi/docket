@@ -30,7 +30,7 @@ const (
 	areasFile = ".beads/workflow-project-areas.json"
 
 	noServerFolder = "  On the server it has no folder of its own yet: docs/packages.md says where its code stands."
-	whichSide      = "  Which side does it change? Label it ui, server or session-mod too: their decisions are printed only then."
+	whichSide      = "  Which side does it change? Label it ui, server, session-mod or harness too: their decisions are printed only then."
 	doesNotFit     = "━━ When something does not fit\n\n" +
 		"  A thing that no area has a place for, or no word for, is a find, and worth as" +
 		" much as the change you came for. Do not bend it to the nearest word, and do not" +
@@ -270,6 +270,27 @@ func TestContext_a_subject_with_a_folder_under_internal_lists_it_instead_of_the_
 	}, fromTo(sectionOf(out, "━━ Area: sessions"), "  Folders: "), "expected the folder listed and no server line")
 }
 
+func TestContext_a_side_without_a_folder_is_printed_without_the_line_for_folders(t *testing.T) {
+	t.Parallel()
+	root, bin := contextRepo(t)
+	path := filepath.Join(root, areasFile)
+	var file map[string]map[string]map[string]any
+	require.NoError(t, json.Unmarshal([]byte(realFile(t, path)), &file), "setup: read the areas file")
+	file["areas"]["harness"]["dirs"] = []string{}
+	changed, err := json.Marshal(file)
+	require.NoError(t, err, "setup: encode the areas file")
+	require.NoError(t, os.WriteFile(path, changed, 0o644), "setup: write the areas file")
+	giveBead(t, bin, "area:sessions", "area:harness")
+
+	out := printed(t, root, bin, beadID)
+
+	require.Equal(t, []string{
+		"━━ Side: harness",
+		"",
+		"  Tools that exist to make the harness work better: commands that work on their own, by hand or run by docket, and that know nothing of docket.",
+	}, sectionOf(out, "━━ Side: harness"), "expected the side's sentence alone")
+}
+
 func TestContext_a_subject_without_a_side_is_asked_which_side_it_changes(t *testing.T) {
 	t.Parallel()
 	root, bin := contextRepo(t)
@@ -338,6 +359,7 @@ func TestContext_without_a_subject_the_areas_to_pick_from_are_listed(t *testing.
 		"ui: The page: what you see and do, and its browser tests.",
 		"server: The program that keeps docket's record and acts for you: it runs bd, git and rex, and answers the page and the sessions.",
 		"session-mod: The part of docket inside each session: the tools that ask, feed and land, and the prompt that brings the answers.",
+		"harness: Tools that exist to make the harness work better: commands that work on their own, by hand or run by docket, and that know nothing of docket.",
 		"Then: script/context --area <about>,<where>",
 	}
 	for _, tc := range []struct {
@@ -367,7 +389,7 @@ func TestContext_without_a_subject_the_areas_to_pick_from_are_listed(t *testing.
 			out := printed(t, root, bin, tc.args...)
 
 			require.Equal(t, tc.headings, headings(out), "expected the list and no area")
-			require.Equal(t, list, listRows(out), "expected the ten subjects and the three sides, each with its sentence")
+			require.Equal(t, list, listRows(out), "expected the ten subjects and the four sides, each with its sentence")
 		})
 	}
 }

@@ -1,9 +1,10 @@
 """What script/context prints of an area, after its decisions and rules.
 
 The areas are those of .beads/workflow-project-areas.json. A subject, an area
-with `owns`, is printed with what belongs there, its folders, its words and what
-it may use; a side with its folders. Without a subject every area is listed, to
-pick from. An area that another named one loads is left out.
+with `belongs`, is printed with what belongs there, its folders, its words and
+what it may use; a side with its folders, if it has any yet. Without a subject
+every area is listed, to pick from. An area that another named one loads is left
+out.
 """
 
 import json
@@ -69,7 +70,9 @@ def subject_lines(areas, name, server_line, modules):
 
 
 def side_lines(name, area):
-    lines = ["", f"━━ Side: {name}", "", f"  {area['about']}", f"  Folders: {', '.join(area['dirs'])}"]
+    lines = ["", f"━━ Side: {name}", "", f"  {area['about']}"]
+    if area["dirs"]:
+        lines.append(f"  Folders: {', '.join(area['dirs'])}")
     if name == "server":
         lines.append("  What each package is for: docs/packages.md")
     return lines
@@ -81,7 +84,7 @@ def list_lines(areas):
 
     return [
         "", "━━ Areas", "",
-        "  What it is about (pick one, or two)", *rows("owns"), "",
+        "  What it is about (pick one, or two)", *rows("belongs"), "",
         "  Where it changes (pick each)", *rows("side"), "",
         "  Then: script/context --area <about>,<where>",
     ]
@@ -98,7 +101,7 @@ def context_after(bead_id, names):
         return
     loaded = {other for name in names for other in areas[name].get("loads", [])}
     asked = [name for name in areas if name in names and name not in loaded]
-    subjects = [name for name in asked if "owns" in areas[name]]
+    subjects = [name for name in asked if "belongs" in areas[name]]
     sides = [name for name in asked if "side" in areas[name]]
     lines = []
     for name in subjects:
@@ -108,7 +111,7 @@ def context_after(bead_id, names):
             modules = [f"  Its modules, one line each: script/context --area {name},ui"]
         lines += subject_lines(areas, name, "server" in names, modules)
     if subjects and not sides:
-        lines += ["", "  Which side does it change? Label it ui, server or session-mod too: their decisions are printed only then."]
+        lines += ["", "  Which side does it change? Label it ui, server, session-mod or harness too: their decisions are printed only then."]
     for name in sides:
         lines += side_lines(name, areas[name])
     if not subjects:

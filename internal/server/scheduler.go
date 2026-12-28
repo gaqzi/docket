@@ -101,10 +101,10 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 		return
 	}
 	// A start past a tab that cannot be looked for could open its run twice.
-	if !s.logOpenedRunsOrReport(ctx, beads, beads) {
+	if !s.round.LogOpenedRunsOrReport(ctx, beads, beads) {
 		return
 	}
-	s.startRuns(ctx, beads)
+	s.round.StartRuns(ctx, beads)
 }
 
 // roundHeld is what docket holds for the scheduler's round. The caller holds
@@ -117,6 +117,12 @@ func (s *server) roundHeld() scheduler.Held {
 			_, err := s.recordStep(session, kind, data)
 			return err
 		},
+		// Not the methods of s.board.Session, as a new log file can put a new State
+		// in place during a look.
+		StartedTab:      func(token string) (logline.Started, bool) { return s.board.Session.StartedTab(token) },
+		LinkedFrom:      func(token string) string { return s.board.Session.LinkedFrom(token) },
+		LinkEarlyReport: s.linkEarlyReport,
+		Taken:           s.isTaken,
 	}
 }
 
@@ -126,69 +132,6 @@ func (s *server) roundLook(f func(scheduler.Held)) {
 	defer s.mu.Unlock()
 	f(s.roundHeld())
 }
-
-// startRuns starts runs of the candidates among beads, in their order, until no
-// slot is free, and writes to stderr each that cannot start. A start that fails
-// can leave its tab open, so the runs of open tabs are logged again before the
-// next candidate: an open tab takes its slot, and a start that opened none
-// leaves it free. No further run is started when that cannot be done, nor after
-// a start rex did not answer in time: rex may still open its tab.
-func (s *server) startRuns(ctx context.Context, beads []scheduler.Bead) {
-	candidates := scheduler.Candidates(beads)
-	for {
-		next, later, ok := s.nextCandidate(candidates)
-		if !ok {
-			return
-		}
-		candidates = later
-		err := s.startRun(ctx, next)
-		if errors.Is(err, errStopping) {
-			return
-		}
-		if err == nil {
-			continue
-		}
-		s.reportStartFailure(next, err)
-		if !s.logOpenedRunsOrReport(ctx, beads, later) || errors.Is(err, context.DeadlineExceeded) {
-			return
-		}
-	}
-}
-
-// logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
-// succeeded. A failure is written to stderr, naming the bead of waiting it holds
-// back, unless the server is stopping or ctx has ended.
-func (s *server) logOpenedRunsOrReport(ctx context.Context, beads, waiting []scheduler.Bead) bool {
-	err := s.logOpenedRuns(ctx, beads)
-	if err != nil && ctx.Err() == nil && !errors.Is(err, errStopping) {
-		s.reportOpenedRunsFailure(err, waiting)
-	}
-	return err == nil
-}
-
-// reportOpenedRunsFailure writes to stderr why logOpenedRuns failed. Tabs that
-// cannot be listed hold back the start of the next bead, so the line names it
-// when a slot is free for one.
-func (s *server) reportOpenedRunsFailure(err error, beads []scheduler.Bead) {
-	if _, unlisted := errors.AsType[*tabListError](err); unlisted {
-		if next, _, ok := s.nextCandidate(scheduler.Candidates(beads)); ok {
-			s.reportStartFailure(next, err)
-			return
-		}
-	}
-	errout.Printf(s.stderr, "scheduler cannot log the runs of open tabs: %s\n", errout.OneLine(rex.Text(err)))
-}
-
-// reportStartFailure writes to stderr why the run of the bead cannot start.
-func (s *server) reportStartFailure(b scheduler.Bead, err error) {
-	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", errout.OneLine(b.Bead.ID), errout.OneLine(rex.Text(err)))
-}
-
-// tabListError is a failure to list the tabs rex has open.
-type tabListError struct{ cause error }
-
-func (e *tabListError) Error() string { return e.cause.Error() }
-func (e *tabListError) Unwrap() error { return e.cause }
 
 // observeUnits scans the units, logs their statuses and takes in the projects
 // docket knows, as a board request does.
@@ -275,14 +218,6 @@ func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure str
 	return s.markReadyBeads(ctx, project, beads)
 }
 
-// nextCandidate is scheduler.Runs.Next with the server's slots and units. It
-// takes mu.
-func (s *server) nextCandidate(candidates []scheduler.Bead) (next scheduler.Bead, later []scheduler.Bead, ok bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.board.Scheduler.Next(candidates, s.maxRuns, s.isTaken)
-}
-
 // isTaken reports whether the last scan found a unit of the bead in the project
 // that has not landed. The caller holds s.mu.
 func (s *server) isTaken(project, bead string) bool {
@@ -294,147 +229,11 @@ func (s *server) isTaken(project, bead string) bool {
 	return false
 }
 
-// logOpenedRuns logs the missing lines of each bead the scheduler has no start
-// of although the tab of its run was opened, as the log or rex's windows show.
-// It asks rex only for a bead whose tab the log does not have. It does nothing
-// with the scheduler off, fails with a *tabListError when rex cannot list its
-// windows, and with errStopping once the server is stopping.
-func (s *server) logOpenedRuns(ctx context.Context, beads []scheduler.Bead) error {
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
-	if !s.schedulerOn() {
-		return nil
-	}
-	unscheduled := s.unscheduled(beads)
-	if len(unscheduled) == 0 {
-		return nil
-	}
-	ctx, cancel := s.rex.Limited(ctx, "a look for open tabs")
-	defer cancel()
-	if err := s.refuseStep(); err != nil {
-		return err
-	}
-	unlogged, err := s.logRunsOfLoggedTabs(unscheduled)
-	if err != nil || len(unlogged) == 0 {
-		return err
-	}
-	windows, err := s.rex.LabelledWindows(ctx)
-	if err != nil {
-		return &tabListError{cause: err}
-	}
-	return s.logRunsOfWindows(unlogged, windows)
-}
-
-// unscheduled returns the beads the scheduler has no start of. It takes mu.
-func (s *server) unscheduled(beads []scheduler.Bead) []scheduler.Bead {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var unscheduled []scheduler.Bead
-	for _, b := range beads {
-		if !s.board.Scheduler.Scheduled(b.Bead.ID) {
-			unscheduled = append(unscheduled, b)
-		}
-	}
-	return unscheduled
-}
-
-// logRunsOfLoggedTabs logs the start of the run of each bead whose tab the log
-// has, and returns the other beads. It takes mu. The caller is between
-// rex.Limited and the call of its func.
-func (s *server) logRunsOfLoggedTabs(beads []scheduler.Bead) (unlogged []scheduler.Bead, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, b := range beads {
-		started, logged := s.board.Session.StartedTab(runToken(b.Project, b.Bead.ID))
-		if !logged {
-			unlogged = append(unlogged, b)
-			continue
-		}
-		if err := s.recordRun(started, b); err != nil {
-			return nil, err
-		}
-	}
-	return unlogged, nil
-}
-
-// logRunsOfWindows logs both lines of the run of each bead that windows, by
-// label, holds the tab of, and between them the link of a session that has
-// already reported in from it. It takes mu. The caller is between rex.Limited and
-// the call of its func.
-func (s *server) logRunsOfWindows(beads []scheduler.Bead, windows map[string]string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, b := range beads {
-		started := s.runStart(b)
-		window, open := windows[started.Token]
-		if !open {
-			continue
-		}
-		started.Window = window
-		if _, err := s.recordStep(scheduler.Session, logline.ActionStarted, started); err != nil {
-			return err
-		}
-		// Before the run's line, so that it carries the session.
-		if err := s.linkEarlyReport(started.Token); err != nil {
-			return err
-		}
-		if err := s.recordRun(started, b); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// startRun opens the tab of a run of the bead and logs its start, unless the
-// scheduler is off by the time its turn comes. The caller has found that rex has
-// no tab for the run. It fails with errStopping once the server is stopping.
-func (s *server) startRun(ctx context.Context, b scheduler.Bead) error {
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
-	if !s.schedulerOn() {
-		return nil
-	}
-	ctx, cancel := s.rex.Limited(ctx, "a start")
-	defer cancel()
-	if err := s.refuseStep(); err != nil {
-		return err
-	}
-	start := s.runStart(b)
-	// Deferred before mu is taken, so that it runs once the lines are logged.
-	defer s.markOpening(start.Token)()
-	started, err := s.openSessionTab(ctx, start, "")
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.recordTabAndRun(started, b)
-}
-
 // runStart is the start of the tab of the run of the bead, its window not yet
 // known.
 func (s *server) runStart(b scheduler.Bead) logline.Started {
 	return logline.Started{Token: runToken(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
 		Mode: scheduler.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}
-}
-
-// recordTabAndRun logs the two lines of a run whose tab is open. The caller
-// holds s.mu, and is between rex.Limited and the call of its func.
-func (s *server) recordTabAndRun(started logline.Started, b scheduler.Bead) error {
-	if _, err := s.recordStep(scheduler.Session, logline.ActionStarted, started); err != nil {
-		return err
-	}
-	return s.recordRun(started, b)
-}
-
-// recordRun logs the start of the run of the bead in the started tab, with the
-// session that has reported in from it by now. The caller holds s.mu, and is
-// between rex.Limited and the call of its func.
-func (s *server) recordRun(started logline.Started, b scheduler.Bead) error {
-	_, err := s.recordStep(scheduler.Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
-		Epic: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Window: started.Window,
-		Session: s.board.Session.LinkedFrom(started.Token)})
-	return err
 }
 
 // runToken is the token of the tab of the run of the bead in the project, the

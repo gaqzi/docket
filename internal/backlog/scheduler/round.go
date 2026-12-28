@@ -1,5 +1,6 @@
-// The steps of a round of the scheduler: the flags raised, the runs ended and the
-// nudges typed, with Rex handed in.
+// The steps of a round of the scheduler: the flags raised, the runs ended, the
+// nudges typed, the open tabs written down and the runs started, with Rex handed
+// in.
 
 package scheduler
 
@@ -41,6 +42,18 @@ type Held struct {
 	Unit func(project, epic string) LiveUnit
 	// RecordBegun writes a line of a step that has begun, also while docket stops.
 	RecordBegun func(session, kind string, data any) error
+	// StartedTab returns what the log holds of the tab of token, and whether it
+	// holds it, and LinkedFrom the session that last reported in from it. Both
+	// ask as of the call, as a line written in the look can put a new State in
+	// place.
+	StartedTab func(token string) (logline.Started, bool)
+	LinkedFrom func(token string) string
+	// LinkEarlyReport writes the link of a session that reported in from the tab
+	// of token before the log had it.
+	LinkEarlyReport func(token string) error
+	// Taken reports whether a unit that has not landed works on the bead of the
+	// project.
+	Taken func(project, bead string) bool
 }
 
 // Look runs f with the state locked, and gives it back.
@@ -71,6 +84,21 @@ type Round struct {
 	// StartLock lets one start run at a time. It is taken before the state's lock,
 	// and before Limited, so that a start ahead does not use the limit up.
 	StartLock sync.Locker
+	// LabelledWindows returns, by label, the windows Rex has open.
+	LabelledWindows func(ctx context.Context) (map[string]string, error)
+	// Start is the start of the tab of the run of the bead, its window not yet
+	// known.
+	Start func(b Bead) logline.Started
+	// Open opens the tab of start and returns start with its window. A tab open
+	// under the token earlier is taken in place of a new one; a run has none.
+	Open func(ctx context.Context, start logline.Started, earlier string) (logline.Started, error)
+	// MarkOpening records that the start of the tab of token is running, until
+	// the returned func is called. Neither is called in a look.
+	MarkOpening func(token string) (done func())
+	// Slots is how many runs the scheduler has unfinished at once.
+	Slots int
+	// Stopping is the error of RefuseStep and of Rex once docket is stopping.
+	Stopping error
 
 	// idleFlags holds, by bead, since when each run flagged as idle after its
 	// nudge has stood so. It is written and read with the state locked.

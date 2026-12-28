@@ -184,10 +184,10 @@ func TestState_NextBatch_carries_every_answer_in_the_order_the_asks_arrived(t *t
 		sent(6, "s1", "b1"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after Send")
-	want := session.Batch{
+	want := session.Prompt{
 		ID:   "b1",
 		Text: "c1: a\nc3: no, drop it\n",
 	}
@@ -219,10 +219,10 @@ func TestState_NextBatch_indents_the_continuation_lines_of_a_multi_line_answer(t
 				sent(3, "s1", "b1"),
 			)
 
-			got, ok := s.Prompts.NextBatch("s1")
+			got, ok := s.Prompts.Next("s1")
 
 			require.True(t, ok, "expected a batch for s1 after Send")
-			require.Equal(t, session.Batch{ID: "b1", Text: tt.want}, got, "expected only the first line of the answer opening a line with the card id")
+			require.Equal(t, session.Prompt{ID: "b1", Text: tt.want}, got, "expected only the first line of the answer opening a line with the card id")
 		})
 	}
 }
@@ -235,10 +235,10 @@ func TestState_NextBatch_carries_the_latest_answer_of_a_card_answered_twice(t *t
 		sent(4, "s1", "b1"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after Send")
-	want := session.Batch{ID: "b1", Text: "c1: b\n"}
+	want := session.Prompt{ID: "b1", Text: "c1: b\n"}
 	require.Equal(t, want, got, "expected b1 holding the second answer of c1 only")
 }
 
@@ -252,10 +252,10 @@ func TestState_NextBatch_lists_answers_in_the_order_the_asks_arrived_across_post
 		sent(6, "s1", "b1"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after Send")
-	want := session.Batch{ID: "b1", Text: "c1: pg\nc2: a\nc3: local\n"}
+	want := session.Prompt{ID: "b1", Text: "c1: pg\nc2: a\nc3: local\n"}
 	require.Equal(t, want, got, "expected answer lines in the order the asks arrived, whatever the order answered")
 }
 
@@ -270,10 +270,10 @@ func TestState_NextBatch_leaves_out_the_open_and_later_cards(t *testing.T) {
 		sent(7, "s1", "b1"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after Send")
-	want := session.Batch{ID: "b1", Text: "c4: a\n"}
+	want := session.Prompt{ID: "b1", Text: "c4: a\n"}
 	require.Equal(t, want, got, "expected only the answered card c4, nothing for the open c1, c2 or the later c3")
 }
 
@@ -287,10 +287,10 @@ func TestState_NextBatch_after_a_second_send_carries_only_the_cards_answered_sin
 		sent(6, "s1", "b2"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after the second Send")
-	want := session.Batch{ID: "b2", Text: "c2: b\n"}
+	want := session.Prompt{ID: "b2", Text: "c2: b\n"}
 	require.Equal(t, want, got, "expected b2 holding only c2")
 }
 
@@ -304,16 +304,16 @@ func TestState_NextBatch_is_per_session_and_a_claimed_batch_is_gone(t *testing.T
 		sent(6, "s2", "b2"),
 	)
 
-	s2, s2ok := s.Prompts.NextBatch("s2")
+	s2, s2ok := s.Prompts.Next("s2")
 	require.NoError(t, s.Apply(claimed(7, "s2", "b2")), "expected the claim of b2 to apply")
-	_, s2again := s.Prompts.NextBatch("s2")
-	s1, s1ok := s.Prompts.NextBatch("s1")
+	_, s2again := s.Prompts.Next("s2")
+	s1, s1ok := s.Prompts.Next("s1")
 
 	require.True(t, s2ok, "expected a batch for s2 before its claim")
-	require.Equal(t, session.Batch{ID: "b2", Text: "c2: b\n"}, s2, "expected s2 to be given its own answer only")
+	require.Equal(t, session.Prompt{ID: "b2", Text: "c2: b\n"}, s2, "expected s2 to be given its own answer only")
 	require.False(t, s2again, "expected no batch for s2 once b2 is claimed")
 	require.True(t, s1ok, "expected s1 still to hold b1")
-	require.Equal(t, session.Batch{ID: "b1", Text: "c1: a\n"}, s1, "expected s1 still to hold its own answer only")
+	require.Equal(t, session.Prompt{ID: "b1", Text: "c1: a\n"}, s1, "expected s1 still to hold its own answer only")
 }
 
 func TestState_Apply_a_send_leaves_another_session_s_answered_card_answered_and_gives_it_no_batch(t *testing.T) {
@@ -325,7 +325,7 @@ func TestState_Apply_a_send_leaves_another_session_s_answered_card_answered_and_
 		sent(5, "s1", "b1"),
 	)
 
-	_, ok := s.Prompts.NextBatch("s3")
+	_, ok := s.Prompts.Next("s3")
 
 	require.False(t, ok, "expected no batch for s3, which was never sent")
 	want := `{"seq":5,"sessions":[` +
@@ -663,10 +663,10 @@ func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T)
 		sent(5, "s1", "b1"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after Send")
-	require.Equal(t, session.Batch{ID: "b1", Text: "c2: db1\n"}, got, "expected only c2, nothing for the withdrawn c1")
+	require.Equal(t, session.Prompt{ID: "b1", Text: "c2: db1\n"}, got, "expected only c2, nothing for the withdrawn c1")
 }
 
 func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_not_withdraw(t *testing.T) {
@@ -751,10 +751,10 @@ func TestState_NextBatch_sends_a_pick_as_its_letter_and_a_typed_answer_as_typed_
 				sent(3, "s1", "b1"),
 			)
 
-			got, ok := s.Prompts.NextBatch("s1")
+			got, ok := s.Prompts.Next("s1")
 
 			require.True(t, ok, "expected a batch for s1 after Send")
-			require.Equal(t, session.Batch{ID: "b1", Text: c.want}, got, "expected a pick as its letter, a typed answer unchanged unless it is one of the letters")
+			require.Equal(t, session.Prompt{ID: "b1", Text: c.want}, got, "expected a pick as its letter, a typed answer unchanged unless it is one of the letters")
 		})
 	}
 }
@@ -769,10 +769,10 @@ func TestState_NextBatch_letters_a_pick_in_its_own_cards_options(t *testing.T) {
 		sent(4, "s1", "b1"),
 	)
 
-	got, ok := s.Prompts.NextBatch("s1")
+	got, ok := s.Prompts.Next("s1")
 
 	require.True(t, ok, "expected a batch for s1 after Send")
-	require.Equal(t, session.Batch{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "expected each pick lettered among its own card's options")
+	require.Equal(t, session.Prompt{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "expected each pick lettered among its own card's options")
 }
 
 func TestState_ChangedSince_gives_the_briefing_the_why_and_each_detail_body_a_tree_of_their_markdown(t *testing.T) {

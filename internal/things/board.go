@@ -63,7 +63,7 @@ func New() *State {
 	s.Prompts = session.NewPrompts(thread.TextOf)
 	s.Scheduler = scheduler.New(s.Session.LinkedFrom, s.idleWithNothingDue)
 	s.Landing = landing.New(s.Session, s.Thread.OutstandingNames, s.Thread.HasOutstanding, func(id string) bool {
-		_, waits := s.Prompts.NextBatch(id)
+		_, waits := s.Prompts.Next(id)
 		return waits
 	})
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
@@ -73,7 +73,7 @@ func New() *State {
 // idleWithNothingDue returns since when the session has been flagged as idle
 // with nothing on its way to it, zero when it is not.
 func (s *State) idleWithNothingDue(id string) time.Time {
-	_, waits := s.Prompts.NextBatch(id)
+	_, waits := s.Prompts.Next(id)
 	return s.Session.IdleWithNothingDue(id, waits, s.Thread.HasOutstanding, s.Landing.HidesIdle)
 }
 

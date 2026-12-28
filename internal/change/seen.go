@@ -83,13 +83,14 @@ func (f *file) planMarked(l log.Line) (func(), error) {
 	return func() { f.This[mark.Change] = reply }, nil
 }
 
-// Reply is what the reply to a change takes from the data of its line.
+// Reply is what the reply to a change takes from the data of its line. Prompt is
+// the prompt's id.
 type Reply struct {
-	Card  string   `json:"card,omitempty"`
-	Cards []string `json:"cards,omitempty"`
-	Batch string   `json:"batch,omitempty"`
-	ID    string   `json:"id,omitempty"`
-	Asks  []AskID  `json:"asks,omitempty"`
+	Card   string   `json:"card,omitempty"`
+	Cards  []string `json:"cards,omitempty"`
+	Prompt string   `json:"batch,omitempty"`
+	ID     string   `json:"id,omitempty"`
+	Asks   []AskID  `json:"asks,omitempty"`
 	// Token and Window are those of a started session.
 	Token  string `json:"token,omitempty"`
 	Window string `json:"window,omitempty"`

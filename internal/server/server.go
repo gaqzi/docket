@@ -1161,11 +1161,11 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.Prompts.NextBatchID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
+	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Prompt: s.board.Prompts.NextID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
 }
 
-// sentAnswer names the batch the answers were sent as.
-func sentAnswer(d change.Reply) map[string]any { return map[string]any{"batch": d.Batch} }
+// sentAnswer names the prompt the answers were sent as.
+func sentAnswer(d change.Reply) map[string]any { return map[string]any{"batch": d.Prompt} }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if !request.IsJSON(r) {
@@ -1194,7 +1194,7 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 // withdrawnAnswer names the cards withdrawn.
 func withdrawnAnswer(d change.Reply) map[string]any { return map[string]any{"withdrawn": d.Cards} }
 
-// postClaim hands the session its next batch, of answers or a message, also
+// postClaim hands the session its next prompt, of answers or a message, also
 // when the board does not hold the session, and with none waiting the rename it
 // has still to run, when it says it renames. The body is optional and says
 // whether the session runs with docket; that is held for any session, known or
@@ -1215,8 +1215,8 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 		s.failures.Write(w, err)
 		return
 	}
-	if batch, ok := s.board.Prompts.NextBatch(session); ok {
-		s.giveBatch(w, session, batch)
+	if prompt, ok := s.board.Prompts.Next(session); ok {
+		s.givePrompt(w, session, prompt)
 		return
 	}
 	if rename, waits := s.board.Session.WaitingRename(session); waits && said.renames {
@@ -1230,22 +1230,22 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// giveBatch logs that the session claimed the batch and answers with it. The
+// givePrompt logs that the session claimed the prompt and answers with it. The
 // caller holds s.mu.
-func (s *server) giveBatch(w http.ResponseWriter, session string, batch session.Batch) {
-	if _, err := s.record(session, logline.ActionClaimed, logline.ClaimedOf(batch.ID, batch.Kind)); err != nil {
+func (s *server) givePrompt(w http.ResponseWriter, session string, prompt session.Prompt) {
+	if _, err := s.record(session, logline.ActionClaimed, logline.ClaimedOf(prompt.ID, prompt.Kind)); err != nil {
 		s.failures.Write(w, err)
 		return
 	}
-	request.Answer(w, http.StatusOK, claimReply(batch))
+	request.Answer(w, http.StatusOK, claimReply(prompt))
 }
 
-// claimReply is the reply that gives out the batch: its kind only for one that
+// claimReply is the reply that gives out the prompt: its kind only for one that
 // has a kind.
-func claimReply(batch session.Batch) map[string]string {
-	reply := map[string]string{"batch": batch.ID, "text": batch.Text}
-	if batch.Kind != "" {
-		reply["kind"] = batch.Kind
+func claimReply(prompt session.Prompt) map[string]string {
+	reply := map[string]string{"batch": prompt.ID, "text": prompt.Text}
+	if prompt.Kind != "" {
+		reply["kind"] = prompt.Kind
 	}
 	return reply
 }

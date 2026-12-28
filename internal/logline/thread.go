@@ -166,14 +166,15 @@ const (
 	FormatAnswersChange = "answers-change"
 )
 
-// Sent is the data of a session.sent line. A line of the answers or
+// Sent is the data of a session.sent line. Prompt is the id of the prompt its
+// answers are claimed under. A line of the answers or
 // answers-change format has Answers; one from before these formats has none, and
 // sent what the cards then held.
 type Sent struct {
 	Mark
 
 	Session string       `json:"session"`
-	Batch   string       `json:"batch"`
+	Prompt  string       `json:"batch"`
 	Answers []SentAnswer `json:"answers,omitempty"`
 }
 

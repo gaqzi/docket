@@ -42,11 +42,11 @@ func overSession(how string) *log.RefusalError {
 func TestState_NextBatch_gives_a_resumed_session_the_message_from_before_its_end(t *testing.T) {
 	t.Parallel()
 	s := apply(t, said(1, "s1", busyState), messaged(2, "s1", "b1", "Continue"), ended(3, "s1"))
-	got, waits := s.Prompts.NextBatch("s1")
+	got, waits := s.Prompts.Next("s1")
 
 	applyNext(t, s, claimedMessage(0, "s1", "b1"))
 
 	require.True(t, waits, "expected a batch for s1")
-	require.Equal(t, session.Batch{ID: "b1", Text: "Continue", Kind: "message"}, got, "expected the message")
+	require.Equal(t, session.Prompt{ID: "b1", Text: "Continue", Kind: "message"}, got, "expected the message")
 	require.Equal(t, overSession("has ended"), refusalOf(t, s.Reachable("s1")), "expected no new message taken")
 }

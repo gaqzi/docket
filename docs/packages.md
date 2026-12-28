@@ -116,7 +116,7 @@ in the code" says where another word, or none, stands for it now.
 | kind         | What sort of thing a line says happened.                                                      | `logline`           | action; `log.RefusalKind` is why a line was refused                        |
 | projection   | What one thing knows, made from lines alone.                                                  | `log/projection`    | the same                                                                   |
 | refuse       | To say no to a line before it is written.                                                     | the thing           | the same                                                                   |
-| prompt       | A text waiting for a session: the owner's answers or a message.                               | `session`           | batch, answers                                                             |
+| prompt       | A text waiting for a session: the owner's answers or a message.                               | `session`           | answers                                                                    |
 | hand---off   | What a landing session writes for the one that goes on.                                       | `session/landing`   | the same                                                                   |
 | record       | The file a session keeps about one unit.                                                      | `work`              | the same                                                                   |
 | session file | The file Claude Code keeps about one session.                                                 | `sessionfile`       | the same                                                                   |

@@ -35,9 +35,9 @@ func (p *Prompts) Projection() projection.Projection {
 	}}
 }
 
-// Batch is a sent set of answers or a message waiting to be claimed, with the
+// Prompt is a sent set of answers or a message waiting to be claimed, with the
 // prompt text. Kind is "message" for a message and "" for answers.
-type Batch struct {
+type Prompt struct {
 	ID   string
 	Text string
 	Kind string
@@ -45,40 +45,40 @@ type Batch struct {
 
 // answers are the answers and the messages no session has picked up.
 type answers struct {
-	// Last is the number of the last batch id given.
+	// Last is the number of the last prompt id given.
 	Last int
-	// Waiting are the batches, oldest first.
-	Waiting []batch
+	// Waiting are the prompts, oldest first.
+	Waiting []prompt
 	// MessagesChanged holds the seq of the last line of the current log file that
 	// added, claimed or dropped a message of each session.
 	MessagesChanged map[string]int
 }
 
-// batch is what a claim gives out. Kind and Change, the change id it was sent
+// prompt is what a claim gives out. Kind and Change, the change id it was sent
 // with, are set for a message only.
-type batch struct {
+type prompt struct {
 	ID, Session, Text string
 	Kind, Change      string
 }
 
-// NextBatchID returns the id the next batch gets.
-func (a *answers) NextBatchID() string {
+// NextID returns the id the next prompt gets.
+func (a *answers) NextID() string {
 	return fmt.Sprintf("b%d", a.Last+1)
 }
 
-// NextBatch returns the session's oldest unclaimed batch, of answers or a
+// Next returns the session's oldest unclaimed prompt, of answers or a
 // message, also for a session the board does not hold.
-func (a *answers) NextBatch(id string) (Batch, bool) {
-	for _, b := range a.Waiting {
-		if b.Session == id {
-			return Batch{ID: b.ID, Text: b.Text, Kind: b.Kind}, true
+func (a *answers) Next(id string) (Prompt, bool) {
+	for _, p := range a.Waiting {
+		if p.Session == id {
+			return Prompt{ID: p.ID, Text: p.Text, Kind: p.Kind}, true
 		}
 	}
-	return Batch{}, false
+	return Prompt{}, false
 }
 
 func (a *answers) planLogStarted(l log.Line) (func(), error) {
-	last, err := logline.LastGiven(l, "b", func(d log.Started) string { return d.Batch })
+	last, err := logline.LastGiven(l, "b", func(d log.Started) string { return d.Prompt })
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (p *Prompts) planSent(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		p.Waiting = append(p.Waiting, batch{ID: d.Batch, Session: d.Session, Text: p.textOf(d.Answers)})
+		p.Waiting = append(p.Waiting, prompt{ID: d.Prompt, Session: d.Session, Text: p.textOf(d.Answers)})
 		p.Last++
 	}, nil
 }
@@ -101,9 +101,9 @@ func (a *answers) planClaimed(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(a.Waiting, func(b batch) bool { return b.ID == d.Batch })
+	i := slices.IndexFunc(a.Waiting, func(p prompt) bool { return p.ID == d.Prompt })
 	if i < 0 {
-		return nil, log.Refuse(log.NotFound, "unknown batch %s", d.Batch)
+		return nil, log.Refuse(log.NotFound, "unknown batch %s", d.Prompt)
 	}
 	return func() {
 		if claimed := a.Waiting[i]; claimed.Kind == logline.MessageKind {

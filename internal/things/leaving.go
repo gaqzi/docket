@@ -27,7 +27,7 @@ type Outside struct {
 // of it stays on the board.
 func (s *State) Leaving(o Outside) []log.Entry {
 	waits := func(id string) bool {
-		_, waits := s.Prompts.NextBatch(id)
+		_, waits := s.Prompts.Next(id)
 		return waits
 	}
 	keeps := func(id string, removed bool) bool { return s.Landing.Keeps(id, o.Landing(id), removed) }

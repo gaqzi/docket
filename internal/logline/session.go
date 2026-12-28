@@ -60,21 +60,21 @@ const (
 // carries the kind of what is claimed.
 const formatClaimedKind = "kind"
 
-// Claimed is the data of a batch.claimed line. The line of a message has Format
-// formatClaimedKind and Kind "message". That of answers has neither, as has every
-// line from before this format.
+// Claimed is the data of a batch.claimed line: the prompt id that is claimed. The
+// line of a message has Format formatClaimedKind and Kind "message". That of
+// answers has neither, as has every line from before this format.
 type Claimed struct {
-	Batch  string `json:"batch"`
+	Prompt string `json:"batch"`
 	Format string `json:"format,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 }
 
-// ClaimedOf returns the data of the line that claims the batch of the kind.
-func ClaimedOf(batch, kind string) Claimed {
+// ClaimedOf returns the data of the line that claims the prompt of the kind.
+func ClaimedOf(prompt, kind string) Claimed {
 	if kind != MessageKind {
-		return Claimed{Batch: batch}
+		return Claimed{Prompt: prompt}
 	}
-	return Claimed{Batch: batch, Format: formatClaimedKind, Kind: kind}
+	return Claimed{Prompt: prompt, Format: formatClaimedKind, Kind: kind}
 }
 
 // readClaimedMark is ReadPlainMark for a batch.claimed line, which has
@@ -101,16 +101,16 @@ func readClaimedMark(l log.Line) (Mark, error) {
 	return Mark{}, nil
 }
 
-// MessageKind is the Claimed.Kind of a message, and its session.Batch.Kind.
+// MessageKind is the Claimed.Kind of a message, and its session.Prompt.Kind.
 const MessageKind = "message"
 
 // Messaged is the data of a session.messaged line: the session written to, the
-// batch id the message is claimed under and the owner's text.
+// prompt id the message is claimed under and the owner's text.
 type Messaged struct {
 	Mark
 
 	Session string `json:"session"`
-	Batch   string `json:"batch"`
+	Prompt  string `json:"batch"`
 	Text    string `json:"text"`
 }
 

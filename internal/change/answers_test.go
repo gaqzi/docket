@@ -20,7 +20,7 @@ func TestAnswers_To_answers_what_the_entry_says_of_the_reply_of_the_line(t *test
 	got, err := answers.To(line(7, "asks.posted", `{"batch":"b1","asks":[{"id":"c4","title":"Which port?"}],"project":"/work/tides"}`))
 
 	require.NoError(t, err, "expected To to read the line")
-	want := map[string]any{"reply": change.Reply{Batch: "b1", Asks: []change.AskID{{ID: "c4"}}}}
+	want := map[string]any{"reply": change.Reply{Prompt: "b1", Asks: []change.AskID{{ID: "c4"}}}}
 	require.Equal(t, want, got, "expected the entry's answer for the Reply of the line")
 }
 

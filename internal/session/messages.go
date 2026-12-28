@@ -7,10 +7,10 @@ import (
 	"docket/internal/logline"
 )
 
-// Message is a message not claimed, as the page shows it. Change is the change
-// id it was sent with, "" for one sent without.
+// Message is a message not claimed, as the page shows it. Prompt is the prompt's
+// id. Change is the change id it was sent with, "" for one sent without.
 type Message struct {
-	Batch  string `json:"batch"`
+	Prompt string `json:"batch"`
 	Text   string `json:"text"`
 	Change string `json:"change,omitempty"`
 }
@@ -23,7 +23,7 @@ func (a *answers) planMessaged(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		a.Waiting = append(a.Waiting, batch{ID: d.Batch, Session: d.Session, Text: d.Text, Kind: logline.MessageKind, Change: d.Change})
+		a.Waiting = append(a.Waiting, prompt{ID: d.Prompt, Session: d.Session, Text: d.Text, Kind: logline.MessageKind, Change: d.Change})
 		a.Last++
 		a.MessagesChanged[d.Session] = l.Seq
 	}, nil
@@ -40,7 +40,7 @@ func (a *answers) planRemoved(l log.Line) (func(), error) {
 		if !a.HasMessage(d.Session) {
 			return
 		}
-		a.Waiting = slices.DeleteFunc(a.Waiting, func(b batch) bool { return b.isMessageTo(d.Session) })
+		a.Waiting = slices.DeleteFunc(a.Waiting, func(p prompt) bool { return p.isMessageTo(d.Session) })
 		a.MessagesChanged[d.Session] = l.Seq
 	}, nil
 }
@@ -55,9 +55,9 @@ func (a *answers) planOpened(log.Line) (func(), error) {
 // there are none.
 func (a *answers) Messages(session string) []Message {
 	var messages []Message
-	for _, b := range a.Waiting {
-		if b.isMessageTo(session) {
-			messages = append(messages, Message{Batch: b.ID, Text: b.Text, Change: b.Change})
+	for _, p := range a.Waiting {
+		if p.isMessageTo(session) {
+			messages = append(messages, Message{Prompt: p.ID, Text: p.Text, Change: p.Change})
 		}
 	}
 	return messages
@@ -66,8 +66,8 @@ func (a *answers) Messages(session string) []Message {
 // HasMessage reports whether a message of the session is not claimed.
 func (a *answers) HasMessage(session string) bool { return len(a.Messages(session)) > 0 }
 
-func (b batch) isMessageTo(session string) bool {
-	return b.Kind == logline.MessageKind && b.Session == session
+func (p prompt) isMessageTo(session string) bool {
+	return p.Kind == logline.MessageKind && p.Session == session
 }
 
 // MessagesChangedAfter reports whether a line after seq added, claimed or

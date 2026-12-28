@@ -3,6 +3,7 @@ package board
 import (
 	"strings"
 
+	"docket/internal/log"
 	"docket/internal/logline"
 )
 
@@ -64,15 +65,17 @@ func (s *State) pendingClose(id string) (window string, pending bool) {
 	return window, !left
 }
 
-// noteWritten marks the session's land when the state line brings a message the
-// owner wrote since it.
-func (s *sessions) noteWritten(id string, line logline.SessionStateLine) {
-	if s.landingOf(id).Land.Typed == 0 || line.SamePrompt || line.LastPrompt == "" {
-		return
+// planSessionState takes a session.state line, for a message the owner wrote since
+// the land.
+func (ls *landings) planSessionState(l log.Line) (func(), error) {
+	var d logline.SessionStateLine
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
 	}
-	if !docketsOwn(id, line.LastPrompt) {
-		s.kept(id).Land.Written = true
+	if ls.landingOf(l.Session).Land.Typed == 0 || d.SamePrompt || d.LastPrompt == "" || docketsOwn(l.Session, d.LastPrompt) {
+		return nil, nil
 	}
+	return func() { ls.kept(l.Session).Land.Written = true }, nil
 }
 
 // docketsOwn reports whether the message is one docket typed into the session:

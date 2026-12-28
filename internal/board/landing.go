@@ -65,15 +65,14 @@ func (ls *landings) kept(id string) *landing {
 	return kept
 }
 
-// namesTab reports whether a landing names the tab as its successor's, opened or to
-// be opened.
-func (ls *landings) namesTab(token string) bool {
+// tabs returns the tab each landing names as its successor's, opened or to be
+// opened, "" for one that names none.
+func (ls *landings) tabs() []string {
+	var tabs []string
 	for _, l := range ls.bySession {
-		if l.Land.Opening == token || l.Land.Next == token {
-			return true
-		}
+		tabs = append(tabs, l.Land.Opening, l.Land.Next)
 	}
-	return false
+	return tabs
 }
 
 // land is how far the last land of a session has come.
@@ -187,7 +186,7 @@ func (s *State) ClaimedMessageSinceLand(id string) bool {
 func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	sess := s.session(id)
 	// The tab of one that has ended may run another session by now.
-	if !s.started(id) || s.EndedSince(id, sess.Linked) {
+	if !s.sessions.started(id) || s.EndedSince(id, sess.Linked) {
 		return "", refuseNotStarted()
 	}
 	if underWay || s.landingOf(id).Land.Typed > 0 {
@@ -277,6 +276,19 @@ func (s *State) Landings() []Landing {
 // no finished hand-off.
 func (ls *landings) LandStoppedSince(id string, seq int) bool {
 	return ls.landingOf(id).LastStopped > seq
+}
+
+// planPosted takes an asks.posted line, which puts its session on the board.
+func (ls *landings) planPosted(l log.Line) (func(), error) {
+	d, err := logline.ReadPosted(l)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		if kept := ls.kept(l.Session); kept.FirstAsk == "" {
+			kept.FirstAsk = d.Asks[0].ID
+		}
+	}, nil
 }
 
 // planLand takes a line of a land or of what follows it.

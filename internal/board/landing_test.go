@@ -392,3 +392,84 @@ func TestState_Landings_names_a_successor_s_tab_only_of_a_session_with_a_hand_of
 		})
 	}
 }
+
+// writtenOf is whether sessions.json holds that the owner wrote to the one
+// session on the board since its land.
+func writtenOf(t *testing.T, s *board.State) bool {
+	t.Helper()
+	var sessions []struct {
+		Land struct {
+			Written bool `json:"Written"`
+		} `json:"Land"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions), "expected the Board to be a list")
+	require.Len(t, sessions, 1, "expected one session on the board")
+	return sessions[0].Land.Written
+}
+
+func TestState_Apply_marks_a_landing_written_only_by_a_new_prompt_of_the_owner_while_it_is_typed(t *testing.T) {
+	const (
+		prompted = `{"status":"busy","lastPrompt":"Also add tests","format":"prompt","project":"/work/shop"}`
+		kept     = `{"status":"busy","lastPrompt":"Also add tests","samePrompt":true,"format":"prompt","project":"/work/shop"}`
+		own      = `{"status":"busy","lastPrompt":"land the plane. Write to /log/handovers/s1.md","format":"prompt","project":"/work/shop"}`
+		empty    = `{"status":"busy","lastPrompt":"","format":"prompt","project":"/work/shop"}`
+	)
+	linkedUp := []log.Line{opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"), said(0, "s1", prompted)}
+	typedLand := append(linkedUp[:3:3], requested(0, "s1"), typed(0, "s1"))
+	cases := []struct {
+		name  string
+		lines []log.Line
+		want  bool
+	}{
+		{"a prompt before any land", linkedUp, false},
+		{"a line that keeps the prompt held", append(typedLand[:5:5], said(0, "s1", kept)), false},
+		{"a new prompt", append(typedLand[:5:5], said(0, "s1", prompted)), true},
+		{"docket's own land message", append(typedLand[:5:5], said(0, "s1", own)), false},
+		{"an empty prompt", append(typedLand[:5:5], said(0, "s1", empty)), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, numbered(slices.Clone(c.lines)...)...)
+
+			got := writtenOf(t, s)
+
+			require.Equal(t, c.want, got, "expected Land.Written of s1 in sessions.json")
+		})
+	}
+}
+
+// keptTabs is the successor's tab as the landing names it, and which tabs the
+// state still holds.
+type keptTabs struct {
+	opening, next  string
+	named, unnamed bool
+}
+
+func TestState_Apply_two_new_log_files_keep_a_tab_that_only_a_landing_names(t *testing.T) {
+	cases := []struct {
+		name string
+		// restart follows the hand-off of s1, and starts the tab dk-2.
+		restart []log.Line
+		want    keptTabs
+	}{
+		{"as the tab to be opened", []log.Line{opening(0, "s1", "dk-2"), opened(0, "p1", "dk-2")},
+			keptTabs{opening: "dk-2", named: true}},
+		{"as the next tab", []log.Line{opened(0, "s1", "dk-2")},
+			keptTabs{next: "dk-2", named: true}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			newFile := plain(0, "docket", log.ActionOpened)
+			lines := append(append(landing("s1"), complete(0, "s1", "go on")), c.restart...)
+			s := apply(t, numbered(append(lines, opened(0, "p1", "dk-3"), newFile, newFile)...)...)
+
+			landings := s.Landings()
+			_, named := s.StartedTab("dk-2")
+			_, unnamed := s.StartedTab("dk-3")
+
+			require.Len(t, landings, 1, "expected the landing of s1")
+			require.Equal(t, c.want, keptTabs{landings[0].Opening, landings[0].Next, named, unnamed},
+				"expected dk-2 kept and dk-3 forgotten")
+		})
+	}
+}

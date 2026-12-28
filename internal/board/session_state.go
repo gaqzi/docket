@@ -134,7 +134,6 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 			state.LastMessage = held.LastMessage
 		}
 		next := &heldState{State: state, Changed: l.Seq, IdleSince: idleRunStart(s.States[l.Session], state.Status, l.At)}
-		s.noteWritten(l.Session, d)
 		s.noteStated(l.Session, state.Project)
 		s.changeState(l.Session, l.Seq, func() { s.States[l.Session] = next })
 	}, nil

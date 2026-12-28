@@ -11,7 +11,7 @@ import (
 )
 
 func newSessions() sessions {
-	return sessions{landings: newLandings(), States: map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
+	return sessions{States: map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
 		EndedAt: map[string]int{}, Tabs: map[string]tab{}, LeftRemoved: map[string]bool{}}
 }
 
@@ -33,15 +33,19 @@ func (s *sessions) session(id string) *session {
 
 // planOpened takes a log.opened line, with which a tab no session used is
 // forgotten in time.
-func (s *sessions) planOpened(log.Line) (func(), error) { return s.dropUnusedTabs, nil }
+func (s *sessions) planOpened(log.Line) (func(), error) {
+	named := s.landingTabs()
+	return func() { s.dropUnusedTabs(named) }, nil
+}
 
 // dropUnusedTabs forgets each tab that no session used when the log file before
-// started either. One opened since may still be starting.
-func (s *sessions) dropUnusedTabs() {
+// started either, one a landing names aside. One opened since may still be
+// starting.
+func (s *sessions) dropUnusedTabs(named []string) {
 	for token, t := range s.Tabs {
-		used := slices.ContainsFunc(s.Board, func(sess *session) bool {
+		used := slices.Contains(named, token) || slices.ContainsFunc(s.Board, func(sess *session) bool {
 			return slices.Contains([]string{sess.Tab, sess.ReplacedTab}, token)
-		}) || s.namesTab(token)
+		})
 		if !used && t.Unused {
 			delete(s.Tabs, token)
 			continue

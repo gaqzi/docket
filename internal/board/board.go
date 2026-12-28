@@ -130,8 +130,6 @@ type session struct {
 // sessions is what docket keeps of each session. A field kept over a restart also
 // goes into sessions_file.go.
 type sessions struct {
-	landings
-
 	// LastCard is the number of the last card id given.
 	LastCard int
 	Board    []*session
@@ -155,6 +153,8 @@ type sessions struct {
 	// LeftRemoved holds each session that left while it was removed, until its
 	// next ask.
 	LeftRemoved map[string]bool
+	// landingTabs returns the tabs the landings name. Only a plan asks it.
+	landingTabs func() []string
 }
 
 // tab is a tab docket opened.
@@ -224,7 +224,9 @@ func newCurrent() current {
 // New returns an empty state.
 func New() *State {
 	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Notification: notification.New()}
-	s.landings.onBoard, s.landings.started = s.onBoard, s.started
+	// All that a session and its landing may ask each other in a plan.
+	s.landings.onBoard, s.landings.started = s.sessions.onBoard, s.sessions.started
+	s.landingTabs = s.tabs
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }

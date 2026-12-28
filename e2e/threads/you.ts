@@ -144,3 +144,37 @@ export const recordScrollTo = (thread: Locator, room: number) =>
     });
     return window.scrollY;
   }, room);
+
+// The details of a thread that are open.
+export const openDetails = (thread: Locator) => thread.locator("details[open]");
+
+// What a follow-up quotes of the earlier thread, and in it that thread's
+// briefing, question and answer.
+export const quoteOf = (thread: Locator) => thread.locator('[data-part="follows"]');
+export const quotedBriefing = (quote: Locator) => quote.locator('[data-part="follows-briefing"]');
+export const quotedQuestion = (quote: Locator) => quote.locator('[data-part="follows-question"]');
+export const quotedAnswer = (quote: Locator) => quote.locator('[data-part="follows-answer"]');
+
+// The words drawn bold in a part of the page.
+export const boldText = (within: Locator) => within.locator("strong");
+
+// What the threads of one project stand under, by the project's folder.
+export const underProject = (page: Page, project: string) =>
+  page.locator('[data-piece="board"]', {
+    has: page.getByRole("heading", { level: 2, name: project, exact: true }),
+  });
+
+// The stack of a session under one project, by the session's whole name.
+export const stackIn = (project: Locator, session: string) =>
+  project.locator('[data-piece="stack"]', {
+    has: project.page().locator('[data-part="session"]', { hasText: new RegExp(`^${session}$`) }),
+  });
+
+// The flag of a waiting session in its stack, and in it what the session waits
+// for, the first line of its last message, which you press, the rest of that
+// message and the items of a numbered list in the rest.
+export const waitingFlag = (stack: Locator) => stack.locator('[data-part="waiting"]');
+export const waitingFor = (flag: Locator) => flag.locator('[data-part="waiting-for"]');
+export const flagFirstLine = (flag: Locator) => flag.locator('summary [data-part="first-line"]');
+export const flagRest = (flag: Locator) => flag.locator('[data-part="rest"]');
+export const numberedItems = (within: Locator) => within.locator('[data-part="rich-text"] ol > li');

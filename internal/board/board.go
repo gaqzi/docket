@@ -224,7 +224,8 @@ type State struct {
 	entryDocs map[string]entryDoc
 }
 
-// current is what is kept of the lines of the current log file only.
+// current is what is kept of the lines of the current log file only. No state
+// file holds it: the first projection Holds it, for CheckSame to compare.
 type current struct {
 	// cards holds the cards posted in it, by id, and asked holds them in the order
 	// they were posted.

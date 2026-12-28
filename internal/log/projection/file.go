@@ -3,6 +3,7 @@ package projection
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 )
@@ -116,17 +117,27 @@ func decodeKnown(text []byte, v any) error {
 }
 
 // CheckSame fails unless each state file of other, a Set of the same projections,
-// holds the same as that of s. The error names the files that differ and no value,
-// as one is the key that signs notifications.
+// holds the same as that of s, and so does what each projection in no file Holds.
+// The error names the files that differ; when none does, it says that something
+// no state file holds differs. It gives no value, as one is the key that signs
+// notifications.
 func (s *Set) CheckSame(other *Set) error {
 	var names []string
+	unheld := false
 	for i, f := range s.files {
-		if f.Name != "" && !reflect.DeepEqual(f.Join(), other.files[i].Join()) {
+		switch {
+		case reflect.DeepEqual(f.Join(), other.files[i].Join()):
+		case f.Name == "":
+			unheld = true
+		default:
 			names = append(names, f.Name+".json")
 		}
 	}
 	if len(names) > 0 {
 		return fmt.Errorf("the state files would lose or change what is in %v", names)
+	}
+	if unheld {
+		return errors.New("the state files would lose or change something no state file holds")
 	}
 	return nil
 }

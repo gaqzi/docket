@@ -2,7 +2,6 @@ package board
 
 import (
 	"errors"
-	"reflect"
 
 	"docket/internal/log/projection"
 )
@@ -23,18 +22,14 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 	return s, nil, nil
 }
 
-// CheckSame fails unless other holds the same as s, the cards included. The error
-// names the state files that differ and no value, as one is the key that signs
-// notifications.
+// CheckSame fails unless other holds the same as s, the cards included, and has
+// come to the same seq. The error names the state files that differ and no value,
+// as one is the key that signs notifications.
 func (s *State) CheckSame(other *State) error {
 	if err := s.told.CheckSame(other.told); err != nil {
 		return err
 	}
-	// What follows from the rest, or how far each projection has come, may differ.
-	want := *s
-	want.told, want.texts = other.told, other.texts
-	want.messageDocs, want.entryDocs = other.messageDocs, other.entryDocs
-	if !reflect.DeepEqual(&want, other) || s.Seq() != other.Seq() {
+	if s.Seq() != other.Seq() {
 		return errors.New("the state files would lose or change something no state file holds")
 	}
 	return nil

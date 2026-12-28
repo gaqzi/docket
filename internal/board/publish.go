@@ -9,7 +9,7 @@ import (
 // subscribe returns who takes which lines. It is the one place that says so.
 func (s *State) subscribe() []projection.Projection {
 	return []projection.Projection{
-		{Takes: map[string]projection.Plan{
+		{Holds: &s.current, Takes: map[string]projection.Plan{
 			log.ActionOpened:     s.planOpened,
 			logline.ActionPosted: s.planPosted, logline.ActionAnswered: s.planAnswered, logline.ActionLater: s.planLater, logline.ActionUndone: s.planUndone,
 			logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn, logline.ActionRemoved: s.planCardsRemoved,

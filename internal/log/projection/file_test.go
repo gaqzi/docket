@@ -309,3 +309,39 @@ func TestNew_panics_on_a_list_that_breaks_the_rules_of_a_file_with_parts(t *test
 		})
 	}
 }
+
+// inNoFile is a projection in no state file that holds the key.
+func inNoFile(key string) projection.Projection {
+	return projection.Projection{Holds: &key}
+}
+
+func TestSet_CheckSame_finds_a_projection_in_no_file_that_holds_the_same(t *testing.T) {
+	set := projection.New(unchanged, inNoFile("oak"))
+	other := projection.New(unchanged, inNoFile("oak"))
+
+	err := set.CheckSame(other)
+
+	require.NoError(t, err, "expected CheckSame to find both the same")
+}
+
+func TestSet_CheckSame_tells_of_a_projection_in_no_file_that_differs_and_quotes_no_value(t *testing.T) {
+	set := projection.New(unchanged, inNoFile("oak"))
+	other := projection.New(unchanged, inNoFile("elm"))
+
+	err := set.CheckSame(other)
+
+	require.ErrorContains(t, err, "the state files would lose or change something no state file holds", "expected CheckSame to tell of the difference")
+	require.NotContains(t, err.Error(), "oak", "expected CheckSame to quote no value of the set")
+	require.NotContains(t, err.Error(), "elm", "expected CheckSame to quote no value of the other")
+}
+
+func TestSet_CheckSame_names_a_file_that_differs_before_it_tells_of_a_projection_in_no_file(t *testing.T) {
+	var bell, otherBell heard
+	set := projection.New(unchanged, inNoFile("oak"), hearing("bell", rung, &bell))
+	other := projection.New(unchanged, inNoFile("elm"), hearing("bell", rung, &otherBell))
+	apply(t, other, lineOf(5, rung))
+
+	err := set.CheckSame(other)
+
+	require.ErrorContains(t, err, "the state files would lose or change what is in [bell.json]", "expected CheckSame to give the error of the files")
+}

@@ -48,12 +48,13 @@ type Projection struct {
 	// one file stand next to each other in the list, at the file's place, and
 	// leave Name, Format, Added, Whole and Holds empty. New panics otherwise.
 	In *File
-	// Name is that of its own state file, "" for a part of a File and for one
-	// whose lines are all in the current log file.
+	// Name is that of its own state file, "" for a part of a File and for one in
+	// no file, whose lines are all in the current log file.
 	Name string
 	// Format is the format its own state file is written in.
 	Format int
-	// Holds points to what its own state file holds.
+	// Holds points to what its own state file holds. One in no file may point it
+	// to what it knows, which CheckSame then compares.
 	Holds any
 	// Takes holds the plan for each kind the projection asks for. A plan of a
 	// projection with a state file reads nothing but the line and what that file

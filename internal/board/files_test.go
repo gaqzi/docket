@@ -344,6 +344,16 @@ func TestState_CheckSame_names_the_state_files_that_differ_and_nothing_they_hold
 	require.NotContains(t, err.Error(), "def", "expected no key quoted")
 }
 
+func TestState_CheckSame_fails_on_an_answer_no_state_file_holds(t *testing.T) {
+	t.Parallel()
+	s := apply(t, asked(1, "s1", "c1"), answered(2, "c1", "8080"))
+	other := apply(t, asked(1, "s1", "c1"), answered(2, "c1", "9090"))
+
+	err := s.CheckSame(other)
+
+	require.ErrorContains(t, err, "the state files would lose or change something no state file holds", "expected the answers told apart")
+}
+
 // held is what the state file holds, as JSON.
 func held(t *testing.T, s *board.State, name string) string {
 	t.Helper()

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"docket/internal/backlog/scheduler"
 	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
@@ -263,6 +264,29 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 	}
 	start.Window = window
 	return start, nil
+}
+
+// successorEnding is what ends the first prompt of the session that replaces
+// the one in the tab of token. It takes mu.
+func (s *server) successorEnding(token string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bead := s.board.Scheduler.ScheduledFor(token); bead != "" {
+		return scheduler.UnattendedEnding(bead)
+	}
+	return ""
+}
+
+// findTab makes sure the docket session exists and returns the window of the tab
+// rex has under the token, "" when it has none or the token is "".
+func (s *server) findTab(ctx context.Context, token string) (string, error) {
+	if err := s.rex.EnsureSession(ctx); err != nil {
+		return "", err
+	}
+	if token == "" {
+		return "", nil
+	}
+	return s.rex.WindowLabelled(ctx, token)
 }
 
 // changeToken returns "dk-" and 8 hex digits of the change id's SHA-256, so

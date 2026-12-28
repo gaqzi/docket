@@ -1,5 +1,5 @@
-// What you see and do with the bar, the key list and the keys hint. This is the
-// one place that knows their markup.
+// What you see and do with the bar, the sections, the key list and the keys
+// hint. This is the one place that knows their markup.
 
 import type { Locator, Page } from "@playwright/test";
 import { entries } from "../feed/you";
@@ -143,3 +143,33 @@ export async function barBoxes(page: Page) {
 }
 
 export type SectionBox = Awaited<ReturnType<typeof barBoxes>>["links"][number];
+
+// Once the page has scrolled up by px from where it is now, presses link from
+// inside the page, in that very scroll. Returns what reads where the page then
+// was, and where the top of towards then was in the window.
+export async function pressOnceScrolledUp(page: Page, px: number, link: Locator, towards: Locator) {
+  await page.evaluate(
+    ({ px, link, towards }) => {
+      const start = window.scrollY;
+      const leave = () => {
+        if (start - window.scrollY < px) return;
+        window.removeEventListener("scroll", leave);
+        Object.assign(window, {
+          leftAt: window.scrollY,
+          short: towards!.getBoundingClientRect().top,
+        });
+        (link as HTMLElement).click();
+      };
+      window.addEventListener("scroll", leave);
+    },
+    { px, link: await link.elementHandle(), towards: await towards.elementHandle() },
+  );
+  return () =>
+    page.evaluate(() => {
+      const { leftAt, short } = window as unknown as {
+        leftAt: number;
+        short: number;
+      };
+      return { leftAt, short };
+    });
+}

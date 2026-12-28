@@ -152,6 +152,12 @@ export const keyList = (page: Page) => page.locator('[data-piece="key-list"]');
 export const sectionLink = (page: Page, name: string) => sectionLinks(page).and(page.getByRole("link", { name }));
 export const currentSection = (page: Page) => sectionLinks(page).and(page.locator('[aria-current="page"]'));
 
+// What Work and the Feed show, and the part the Backlog shows for each project,
+// one element a project.
+export const workSection = (page: Page) => page.locator("#work");
+export const backlogProjects = (page: Page) => page.locator('section[data-piece="backlog-project"]');
+export const feedSection = (page: Page) => page.locator('[data-piece="feed"]');
+
 // The sections by their addresses, as the bar's links name them.
 export const sectionNames: Record<string, string> = {
   "/": "Threads",

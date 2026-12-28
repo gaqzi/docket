@@ -5,28 +5,10 @@ import (
 	"docket/internal/thread"
 )
 
-// idleSince returns the idle flag of a session on the board, whose view is sv:
-// 0 unless its state flags it and it has no card neither sent nor withdrawn, is
-// not replaced, is not landing, landed or waiting for its hand-off, and has no
-// tab open that docket failed to close.
-func (s *State) idleSince(sess *session.Session, sv SessionView) int64 {
-	if s.Thread.HasOutstanding(sess.ID) || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote ||
-		s.landingOf(sess.ID).closeFailed() {
-		return 0
-	}
-	return s.Session.States[sess.ID].IdleFlag()
-}
-
 // Flagged returns the ids of the sessions that Shown flags as idle, in its
 // order.
 func (s *State) Flagged() []string {
-	var ids []string
-	for _, sv := range s.Shown().Sessions {
-		if sv.IdleSince != 0 {
-			ids = append(ids, sv.Session)
-		}
-	}
-	return ids
+	return s.Session.Flagged(s.Thread.HasOutstanding, s.hidesIdle)
 }
 
 // statedViews returns, in the order they were first kept, the views picked of

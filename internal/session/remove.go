@@ -22,6 +22,14 @@ func (s *Sessions) RemovedAt(id string) (int, bool) {
 	return removed, removed > 0
 }
 
+// Removable reports whether a session.removed line of the session has something
+// to remove: the board holds the session, the state it last said it is in, or a
+// message not claimed, which hasMessage says.
+func (s *Sessions) Removable(id string, hasMessage bool) bool {
+	_, stated := s.States[id]
+	return stated || s.Find(id) != nil || hasMessage
+}
+
 // planRemoved takes a session.removed line, which withdraws the cards named, every
 // one of the session when none is. When that leaves no card neither sent nor
 // withdrawn, the session is taken off the board and what it last said it is doing

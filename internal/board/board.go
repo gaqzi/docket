@@ -202,7 +202,7 @@ func (s *State) ChangedSince(seq int) View {
 func (s *State) withMarks(sess *session.Session, sv SessionView) SessionView {
 	sv.Waiting = s.Session.Waiting(sess.ID)
 	sv.ReplacedBy = s.Session.ReplacedBy(sess)
-	sv.IdleSince = s.idleSince(sess, sv)
+	sv.IdleSince = s.Session.IdleSince(sess, s.Thread.HasOutstanding, s.hidesIdle)
 	sv.ScheduledFor = s.scheduler.scheduledFor(sess.Tab)
 	return s.withAbout(sv)
 }
@@ -228,25 +228,17 @@ func (s *State) withAbout(sv SessionView) SessionView {
 // to remove: the board holds the session, the state it last said it is in, or a
 // message not claimed.
 func (s *State) Removable(id string) bool {
-	_, stated := s.Session.States[id]
-	return stated || s.Session.Find(id) != nil || s.Prompts.HasMessage(id)
+	return s.Session.Removable(id, s.Prompts.HasMessage(id))
 }
 
 // view is the session with the cards.
 func (s *State) view(sess *session.Session, cards []thread.Card) SessionView {
 	land := s.landingOf(sess.ID).Land
+	landing, note := land.shown(sess.Ended, sess.ReplacedTab != "")
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: cards, FirstPrompt: sess.FirstPrompt,
-		Landing: land.inProgress() && land.Note == "", LandNote: land.Note,
+		Landing: landing, LandNote: note,
 		Closable: land.succeeded() && !land.Closed && !s.Thread.HasOutstanding(sess.ID),
 		Ended:    sess.Ended && sess.ReplacedTab == ""}
-	// An end takes the place of "landing", "landed" and the wait for the
-	// hand-off, not of a failure; a replacement takes the place of every note.
-	if sess.Ended {
-		sv.Landing = false
-		if sess.ReplacedTab != "" || land.landed() || land.Note == waitingNote {
-			sv.LandNote = ""
-		}
-	}
 	return sv
 }
 

@@ -1,10 +1,6 @@
 package board
 
-import (
-	"time"
-
-	"docket/internal/thread"
-)
+import "time"
 
 // IdleWait is how long a run sits idle before it is nudged, and, after its
 // nudge, before it is flagged.
@@ -60,7 +56,8 @@ func (s *State) IdleRuns(unit func(project, epic string) LiveUnit) []IdleRun {
 		}
 		tab := r.lastTab()
 		session := s.Session.LinkedFrom(tab.Token)
-		since := s.idleWithNothingDue(session)
+		_, waits := s.Prompts.NextBatch(session)
+		since := s.Session.IdleWithNothingDue(session, waits, s.Thread.HasOutstanding, s.hidesIdle)
 		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Epic)) {
 			continue
 		}
@@ -68,25 +65,6 @@ func (s *State) IdleRuns(unit func(project, epic string) LiveUnit) []IdleRun {
 			Since: since, Nudged: r.Nudged, Block: r.Block})
 	}
 	return idle
-}
-
-// idleWithNothingDue returns since when the session has been flagged as idle
-// with nothing on its way to it, zero when it is not: also for a session not on
-// the board, removed or ended, and for one with an answer or a message not
-// picked up, or picked up with nothing said since.
-func (s *State) idleWithNothingDue(id string) time.Time {
-	sess := s.Session.Find(id)
-	if sess == nil || sess.Removed > 0 || s.Session.EndedSince(id, sess.Linked) {
-		return time.Time{}
-	}
-	if _, waits := s.Prompts.NextBatch(id); waits || s.Session.States[id] != nil && s.Session.States[id].Claimed {
-		return time.Time{}
-	}
-	since := s.idleSince(sess, s.view(sess, []thread.Card{}))
-	if since == 0 {
-		return time.Time{}
-	}
-	return time.UnixMilli(since)
 }
 
 // awaitsNobody reports whether the unit of the run shows no work under way and

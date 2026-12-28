@@ -236,6 +236,30 @@ func (l land) landed() bool {
 	return l.succeeded() && l.HandOff == ""
 }
 
+// shown is what the board shows of the land: whether the session is landing, and
+// the note it shows in place of that. An end takes the place of "landing",
+// "landed" and the wait for the hand-off, not of a failure; a replacement takes
+// the place of every note.
+func (l land) shown(ended, replaced bool) (landing bool, note string) {
+	if !ended {
+		return l.inProgress() && l.Note == "", l.Note
+	}
+	if replaced || l.landed() || l.Note == waitingNote {
+		return false, ""
+	}
+	return false, l.Note
+}
+
+// hidesIdle reports whether the landing of a session not replaced hides that it
+// is idle, given whether it has ended: while the board shows it as landing,
+// landed or waiting for its hand-off, and while docket failed to close its tab
+// and that is open.
+func (ls *landings) hidesIdle(id string, ended bool) bool {
+	kept := ls.landingOf(id)
+	landing, note := kept.Land.shown(ended, false)
+	return landing || note == landedNote || note == waitingNote || kept.closeFailed()
+}
+
 // RestartPending reports whether a restart has logged the token for its
 // successor's tab, has not logged that tab, and has neither failed nor been
 // called off. It is never true for "".

@@ -1,4 +1,4 @@
-// Package thread is what a session asks you, and what you answer: an ask and
+// Package thread is what a session asks you, and what you answer: an ask, its id and
 // whether it is complete; answering, parking, undoing and withdrawing; what a
 // follow-up quotes; and the text made of the answers. Giving that text to the
 // session is not of it, nor is the phone note.

@@ -1019,7 +1019,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	if s.sessionsDir != "" && s.board.UnderWay(req.Session) {
 		reports = s.rescanUnits()
 	}
-	asks, err := s.numberedAsks(req.Session, req.Asks)
+	asks, err := s.board.Thread.Number(req.Session, req.posted().Asks)
 	if err != nil {
 		s.failures.Write(w, err)
 		return
@@ -1052,28 +1052,6 @@ func postedAnswer(url string) func(change.Reply) map[string]any {
 		}
 		return map[string]any{"ids": ids, "url": url}
 	}
-}
-
-// numberedAsks returns the entries of the session's call as the asks to log,
-// under the next card ids, each follow-up with the quote its line holds. It
-// refuses one that follows a card the session cannot name. The caller holds
-// s.mu.
-func (s *server) numberedAsks(session string, entries []askEntry) ([]logline.Ask, error) {
-	ids := s.board.Thread.NextCardIDs(len(entries))
-	asks := make([]logline.Ask, len(entries))
-	for i, a := range entries {
-		asks[i] = a.ask()
-		asks[i].ID = ids[i]
-		if a.Follows == "" {
-			continue
-		}
-		quoted, err := s.board.Thread.FinalQuote(session, a.Follows)
-		if err != nil {
-			return nil, fmt.Errorf("cannot follow thread %s for session %s: %w", a.Follows, session, err)
-		}
-		asks[i].Quoted = quoted
-	}
-	return asks, nil
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {

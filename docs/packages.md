@@ -103,8 +103,7 @@ above, under `## Packages`.
   joined with the rest in sessions_file.go in `board`, which also keeps
   a session's own count of its open threads, in sessions.go. The lengths
   and signs of an ask stay in `server`, in server.go: they are checks of
-  `request`, which a thing may not use, and so does the numbering of the
-  asks a session posts, `numberedAsks`.
+  `request`, which a thing may not use.
 - `backlog` holds the beads as bd gives them and the page reads them:
   which are shown, in what order, which are ready, which list answers
   for a bead, one opened bead, the reasons already told of one that

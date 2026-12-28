@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,13 +20,17 @@ import (
 	"docket/internal/log/projection"
 )
 
+// errStopping is what a made-up docket says once it is stopping.
+var errStopping = errors.New("docket is stopping")
+
 // madeUp is Rex and docket around a Round, for the run of dk-2, which sits idle
 // from minute 2 in the tab dk-30 with the session s1. It is the typist.
 type madeUp struct {
 	t    *testing.T
 	runs *scheduler.Runs
 	set  *projection.Set
-	// did is each line written and each thing typed, in order.
+	// did is each line written, thing typed, look, read of the beads and tab
+	// opened, in order.
 	did []string
 	// afterPaste runs between the paste and Enter.
 	afterPaste func()
@@ -64,6 +69,10 @@ func (m *madeUp) round() *scheduler.Round {
 		Hold:       m.hold,
 		RexText:    func(err error) string { return err.Error() },
 		Stderr:     &m.stderr,
+		Observe:    func(context.Context) {},
+		Windows:    func(context.Context) ([]string, error) { return []string{"window:w1"}, nil },
+		StartLock:  &sync.Mutex{},
+		Stopping:   errStopping,
 	}
 }
 
@@ -126,10 +135,10 @@ func TestRound_NudgeStuckRuns_presses_Enter_alone_later_for_a_nudge_held_back_af
 	m := newMadeUp(t)
 	m.afterPaste = func() { m.held = true }
 	round := m.round()
-	round.NudgeStuckRuns(t.Context(), minute(30))
+	round.Run(t.Context(), minute(30))
 	m.held = false
 
-	round.NudgeStuckRuns(t.Context(), minute(31))
+	round.Run(t.Context(), minute(31))
 
 	require.Equal(t, []string{"pasted continue into block:b1", "wrote scheduler.pasted", "pressed Enter in block:b1", "wrote scheduler.nudged"},
 		m.did, "expected the paste to be written down and Enter alone to follow")
@@ -139,9 +148,9 @@ func TestRound_NudgeStuckRuns_does_not_type_again_a_nudge_whose_line_could_not_b
 	m := newMadeUp(t)
 	m.writeErr = errors.New("disk full")
 	round := m.round()
-	round.NudgeStuckRuns(t.Context(), minute(30))
+	round.Run(t.Context(), minute(30))
 
-	round.NudgeStuckRuns(t.Context(), minute(31))
+	round.Run(t.Context(), minute(31))
 
 	require.Equal(t, []string{"pasted continue into block:b1", "pressed Enter in block:b1"},
 		m.did, "expected the nudge to be typed once")
@@ -151,7 +160,7 @@ func TestRound_NudgeStuckRuns_writes_nothing_for_a_nudge_held_back_before_the_pa
 	m := newMadeUp(t)
 	m.held = true
 
-	m.round().NudgeStuckRuns(t.Context(), minute(30))
+	m.round().Run(t.Context(), minute(30))
 
 	require.Empty(t, m.did, "expected nothing to be typed or written")
 	require.Empty(t, m.stderr.String(), "expected nothing on stderr")
@@ -161,10 +170,10 @@ func TestRound_NudgeStuckRuns_tries_a_nudge_Rex_refuses_at_the_next_round(t *tes
 	m := newMadeUp(t)
 	m.refusal = errors.New("no such window")
 	round := m.round()
-	round.NudgeStuckRuns(t.Context(), minute(30))
+	round.Run(t.Context(), minute(30))
 	m.refusal = nil
 
-	round.NudgeStuckRuns(t.Context(), minute(31))
+	round.Run(t.Context(), minute(31))
 
 	require.Equal(t, []string{"pasted continue into block:b1", "pressed Enter in block:b1", "wrote scheduler.nudged"},
 		m.did, "expected the second round to type the nudge")

@@ -294,7 +294,7 @@ type server struct {
 	passes <-chan time.Time
 	// kick asks for a pass at once; it holds one, so that asking never waits.
 	kick chan struct{}
-	// round takes the steps of the scheduler's rounds.
+	// round takes the scheduler's rounds.
 	round scheduler.Round
 	// goos is the operating system, which sets the mode of a scheduled session.
 	goos string
@@ -433,7 +433,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr,
 		Windows: s.windowIDs, NoSession: rex.NotFound, StartLock: &s.startMu,
 		LabelledWindows: s.rex.LabelledWindows, Start: s.runStart, Open: s.openSessionTab, MarkOpening: s.markOpening,
-		Slots: s.maxRuns, Stopping: errStopping}
+		Slots: s.maxRuns, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
 	s.unitsScanned.Store(set.sessionsDir == "")
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true

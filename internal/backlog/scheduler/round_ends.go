@@ -10,11 +10,11 @@ import (
 	"docket/internal/logline"
 )
 
-// EndRuns logs the end of each unfinished run that has failed or whose tab Rex no
+// endRuns logs the end of each unfinished run that has failed or whose tab Rex no
 // longer lists. It asks Rex only while a run is unfinished. It ends none when Rex
 // cannot list its windows, and fails with the error of RefuseStep once the server
 // is stopping.
-func (rd *Round) EndRuns(ctx context.Context) error {
+func (rd *Round) endRuns(ctx context.Context) error {
 	// Held so that no tab of a successor is logged between the listing and the
 	// decision.
 	rd.StartLock.Lock()

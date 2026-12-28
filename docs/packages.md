@@ -131,14 +131,13 @@ above, under `## Packages`.
   run was marked for, what of a run is over, which bead is next, when a
   run has ended, is stuck, is nudged or is flagged, what a run is
   started and nudged with, what ends the first prompt of the session
-  that replaces one of its, and the steps of the flags, the ends, the
-  nudges, the open tabs and the starts, rex handed in, with the flags
-  raised, the blocks a nudge was pasted into and the nudges that could
-  not be logged. `board` hands it since when a session is idle. `server`
-  keeps the round, the reads of the beads and what it says of them on
-  stderr, and which token a bead makes and its start, in scheduler.go,
-  and in nudge.go what the live scan says of a unit and what holds back
-  a nudge.
+  that replaces one of its, and the order of the steps of a round, rex
+  and bd handed in, with the flags raised, the blocks a nudge was pasted
+  into and the nudges that could not be logged. `board` hands it since
+  when a session is idle. `server` keeps when a round runs, the reads of
+  the beads and what it says of them on stderr, and which token a bead
+  makes and its start, in scheduler.go, and in nudge.go what the live
+  scan says of a unit and what holds back a nudge.
 - `feed` holds the entries not read. The check of whether one a session
   posts is complete stays in `server`, in feed.go: it is made of the
   checks of `request`, which a thing may not use, in an order that mixes

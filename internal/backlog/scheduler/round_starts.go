@@ -10,13 +10,13 @@ import (
 	"docket/internal/logline"
 )
 
-// StartRuns starts runs of the candidates among beads, in their order, until no
+// startRuns starts runs of the candidates among beads, in their order, until no
 // slot is free, and writes to stderr each that cannot start. A start that fails
 // can leave its tab open, so the runs of open tabs are logged again before the
 // next candidate: an open tab takes its slot, and a start that opened none
 // leaves it free. No further run is started when that cannot be done, nor after
 // a start Rex did not answer in time: Rex may still open its tab.
-func (rd *Round) StartRuns(ctx context.Context, beads []Bead) {
+func (rd *Round) startRuns(ctx context.Context, beads []Bead) {
 	candidates := Candidates(beads)
 	for {
 		next, later, ok := rd.nextCandidate(candidates)
@@ -32,16 +32,16 @@ func (rd *Round) StartRuns(ctx context.Context, beads []Bead) {
 			continue
 		}
 		rd.reportStartFailure(next, err)
-		if !rd.LogOpenedRunsOrReport(ctx, beads, later) || errors.Is(err, context.DeadlineExceeded) {
+		if !rd.logOpenedRunsOrReport(ctx, beads, later) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
 	}
 }
 
-// LogOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
+// logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
 // succeeded. A failure is written to stderr, naming the bead of waiting it holds
 // back, unless the server is stopping or ctx has ended.
-func (rd *Round) LogOpenedRunsOrReport(ctx context.Context, beads, waiting []Bead) bool {
+func (rd *Round) logOpenedRunsOrReport(ctx context.Context, beads, waiting []Bead) bool {
 	err := rd.logOpenedRuns(ctx, beads)
 	if err != nil && ctx.Err() == nil && !errors.Is(err, rd.Stopping) {
 		rd.reportOpenedRunsFailure(err, waiting)

@@ -1,0 +1,196 @@
+// What a whole round does with the scheduler off, with tabs that cannot be
+// listed and with starts, with made-up Rex and beads.
+
+package scheduler_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/backlog/scheduler"
+	"docket/internal/logline"
+)
+
+// flaggedBeside adds the run of dk-8, nudged at minute 3 and idle since, so that
+// a round later than minute 23 flags it.
+func (m *madeUp) flaggedBeside() {
+	m.t.Helper()
+	nudged := line(3, "scheduler", logline.ActionSchedulerNudged, `{"epic":"dk-8","token":"dk-31"}`)
+	nudged.At = minute(3)
+	assert.NoError(m.t, m.set.Apply(runStarted(2, "dk-8", "dk-31", "s1")), "expected the run of dk-8 to start")
+	assert.NoError(m.t, m.set.Apply(nudged), "expected the run of dk-8 to be nudged")
+}
+
+// failedBeside adds, after flaggedBeside, the run of dk-9, whose unit has
+// failed, so that a round ends it.
+func (m *madeUp) failedBeside() {
+	m.t.Helper()
+	failed := line(5, "s1", logline.ActionStatus, `{"project":"/work/shop","unit":"dk-9","state":"failed","why":"tests fail"}`)
+	assert.NoError(m.t, m.set.Apply(runStarted(4, "dk-9", "dk-32", "s1")), "expected the run of dk-9 to start")
+	assert.NoError(m.t, m.set.Apply(failed), "expected the unit of dk-9 to have failed")
+}
+
+// switchOn switches the scheduler on.
+func (m *madeUp) switchOn() {
+	m.t.Helper()
+	assert.NoError(m.t, m.set.Apply(switched(2, "true")), "expected the scheduler to be switched on")
+}
+
+// recordingRound is round, which also writes down each look at the units and the
+// windows, each read of the beads, each look for tabs by label and each tab it
+// opens.
+func (m *madeUp) recordingRound() *scheduler.Round {
+	round := m.round()
+	round.Observe = func(context.Context) { m.did = append(m.did, "observed the units") }
+	round.Windows = func(context.Context) ([]string, error) {
+		m.did = append(m.did, "listed the windows")
+		return []string{"window:w1"}, nil
+	}
+	round.Beads = func(context.Context) []scheduler.Bead {
+		m.did = append(m.did, "read the beads")
+		return nil
+	}
+	round.LabelledWindows = func(context.Context) (map[string]string, error) {
+		m.did = append(m.did, "looked for tabs by label")
+		return nil, nil
+	}
+	round.Open = func(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
+		m.did = append(m.did, "opened "+start.Token)
+		return start, nil
+	}
+	return round
+}
+
+// startingRound is a round with three slots that has the beads to start. The
+// tab of the run of a bead has the token "tab-" and its id. open are the tabs
+// Rex lists by label, and failures what opening a tab fails with, by token.
+func (m *madeUp) startingRound(beads []string, open map[string]string, failures map[string]error) *scheduler.Round {
+	round := m.round()
+	round.Look = func(f func(scheduler.Held)) {
+		f(scheduler.Held{
+			Runs:            m.runs,
+			Unit:            func(string, string) scheduler.LiveUnit { return scheduler.LiveUnit{} },
+			RecordBegun:     m.write,
+			StartedTab:      func(string) (logline.Started, bool) { return logline.Started{}, false },
+			LinkedFrom:      func(string) string { return "" },
+			LinkEarlyReport: func(string) error { return nil },
+			Taken:           func(string, string) bool { return false },
+		})
+	}
+	round.Slots = 3
+	round.Beads = func(context.Context) []scheduler.Bead {
+		var ready []scheduler.Bead
+		for _, id := range beads {
+			ready = append(ready, readyBead(id))
+		}
+		return ready
+	}
+	round.LabelledWindows = func(context.Context) (map[string]string, error) {
+		m.did = append(m.did, "looked for tabs by label")
+		return open, nil
+	}
+	round.Start = func(b scheduler.Bead) logline.Started { return logline.Started{Token: "tab-" + b.Bead.ID} }
+	round.MarkOpening = func(string) func() { return func() {} }
+	round.Open = func(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
+		m.did = append(m.did, "opened "+start.Token)
+		start.Window = "window:w2"
+		return start, failures[start.Token]
+	}
+	return round
+}
+
+// refuseOnceLooked refuses each step after the tabs were looked for by label.
+func (m *madeUp) refuseOnceLooked() error {
+	if slices.Contains(m.did, "looked for tabs by label") {
+		return errStopping
+	}
+	return nil
+}
+
+// flagOf returns the flag the board shows on the second run, that of dk-8.
+func flagOf(round *scheduler.Round) (flag *scheduler.RunFlag) {
+	round.Look(func(held scheduler.Held) { flag = round.ShownRuns(held)[1].Flag })
+	return flag
+}
+
+func TestRound_Run_with_the_scheduler_off_only_looks_flags_ends_and_nudges(t *testing.T) {
+	m := newMadeUp(t)
+	m.flaggedBeside()
+	m.failedBeside()
+	round := m.recordingRound()
+
+	round.Run(t.Context(), minute(30))
+
+	require.Equal(t, []string{"observed the units", "listed the windows", "wrote scheduler.ended", "pasted continue into block:b1", "pressed Enter in block:b1", "wrote scheduler.nudged"},
+		m.did, "expected no bead read, no tab looked for by label and none opened")
+	require.Equal(t, &scheduler.RunFlag{Kind: "idle after nudge", At: minute(3)}, flagOf(round), "expected the flag of dk-8 to be raised")
+}
+
+func TestRound_Run_raises_the_flags_and_does_nothing_else_when_the_tabs_cannot_be_listed(t *testing.T) {
+	m := newMadeUp(t)
+	m.flaggedBeside()
+	require.NoError(t, m.set.Apply(switched(4, "true")), "expected the scheduler to be switched on")
+	round := m.recordingRound()
+	round.Windows = func(context.Context) ([]string, error) { return nil, errors.New("no answer") }
+	round.NoSession = func(error) bool { return false }
+
+	round.Run(t.Context(), minute(30))
+
+	require.Equal(t, []string{"observed the units"}, m.did, "expected no end, nudge, bead read or start")
+	require.Equal(t, &scheduler.RunFlag{Kind: "idle after nudge", At: minute(3)}, flagOf(round), "expected the flag of dk-8 to be raised")
+	require.Equal(t, "scheduler cannot check the tabs of its runs: no answer\n", m.stderr.String(), "expected the failure on stderr")
+}
+
+func TestRound_Run_gives_an_open_tab_nobody_wrote_down_its_slot_and_does_not_open_it_again(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6", "dk-7"}, map[string]string{"tab-dk-5": "window:w5"}, nil)
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"looked for tabs by label", "wrote session.started", "wrote scheduler.started",
+		"opened tab-dk-6", "wrote session.started", "wrote scheduler.started"},
+		m.did, "expected dk-5 written down, dk-6 alone opened and no slot for dk-7")
+}
+
+func TestRound_Run_ends_the_round_after_a_start_that_times_out(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, map[string]error{"tab-dk-5": context.DeadlineExceeded})
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"looked for tabs by label", "opened tab-dk-5", "looked for tabs by label"},
+		m.did, "expected no start after the one that timed out")
+	require.Equal(t, "scheduler cannot start dk-5: context deadline exceeded\n", m.stderr.String(), "expected the failure on stderr")
+}
+
+func TestRound_Run_goes_on_to_the_next_start_after_one_that_fails(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, map[string]error{"tab-dk-5": errors.New("refused")})
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"looked for tabs by label", "opened tab-dk-5", "looked for tabs by label",
+		"opened tab-dk-6", "wrote session.started", "wrote scheduler.started"},
+		m.did, "expected dk-6 to be started")
+	require.Equal(t, "scheduler cannot start dk-5: refused\n", m.stderr.String(), "expected the failure on stderr")
+}
+
+func TestRound_Run_says_nothing_when_docket_stops_before_a_start(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5"}, nil, nil)
+	round.RefuseStep = m.refuseOnceLooked
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"looked for tabs by label"}, m.did, "expected no tab to be opened")
+	require.Empty(t, m.stderr.String(), "expected nothing on stderr")
+}

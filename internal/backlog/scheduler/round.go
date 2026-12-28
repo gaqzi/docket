@@ -1,6 +1,5 @@
-// The steps of a round of the scheduler: the flags raised, the runs ended, the
-// nudges typed, the open tabs written down and the runs started, with Rex handed
-// in.
+// A round of the scheduler: the order of its steps, and of those the flags raised
+// and the nudges typed, with Rex and bd handed in.
 
 package scheduler
 
@@ -59,10 +58,11 @@ type Held struct {
 // Look runs f with the state locked, and gives it back.
 type Look func(f func(Held))
 
-// Round takes the steps of the scheduler's rounds. It is made once, with each
-// exported field set, and is not copied after a step, as it remembers what its
-// steps did. No step calls Rex in a look. Whoever hands in Rex has docket wait
-// for it before it exits, as a step that has begun is finished (dk-feh).
+// Round takes the scheduler's rounds. It is made once, with each exported field
+// set, and is not copied after a round, as it remembers what its steps did. No
+// step calls Rex or bd in a look. Whoever hands in bd and Rex has docket wait for
+// them before it exits, as every bd run is ended (dk-8g7) and a step Rex has
+// begun is finished (dk-feh).
 type Round struct {
 	Typist Typist
 	Look   Look
@@ -99,6 +99,11 @@ type Round struct {
 	Slots int
 	// Stopping is the error of RefuseStep and of Rex once docket is stopping.
 	Stopping error
+	// Observe writes down what the units now show.
+	Observe func(ctx context.Context)
+	// Beads returns the beads a session can be started on, in the order of Sort,
+	// and says on stderr what it cannot read.
+	Beads func(ctx context.Context) []Bead
 
 	// idleFlags holds, by bead, since when each run flagged as idle after its
 	// nudge has stood so. It is written and read with the state locked.
@@ -111,9 +116,46 @@ type Round struct {
 	unloggedNudges map[string]bool
 }
 
-// RaiseIdleFlags flags, as of now, each run that stayed idle after its nudge,
+// Run logs what the units now show, flags the runs that stayed idle after their
+// nudge, ends the runs that failed or lost their tab and nudges the idle ones,
+// all as of now. Then, with the scheduler on, it logs the runs whose tabs are open with
+// their start not fully logged, and starts ready beads in the free slots. It
+// does no more than the first two of these when it cannot check the tabs of the
+// runs.
+//
+// The order is for these reasons. Ended runs free their slots before any start.
+// Tabs that are open already are written down before any start, so that no run is
+// opened twice, and once more after a start that failed. No further start is made
+// when that cannot be done, or when Rex did not answer a start in time.
+func (rd *Round) Run(ctx context.Context, now time.Time) {
+	rd.Observe(ctx)
+	// Before Rex is asked anything, so that its failures do not stop the flags.
+	rd.raiseIdleFlags(now)
+	if err := rd.endRuns(ctx); err != nil {
+		if ctx.Err() == nil && !errors.Is(err, rd.Stopping) {
+			errout.Printf(rd.Stderr, "scheduler cannot check the tabs of its runs: %s\n", errout.OneLine(rd.RexText(err)))
+		}
+		return
+	}
+	rd.nudgeStuckRuns(ctx, now)
+	if !rd.on() {
+		return
+	}
+	beads := rd.Beads(ctx)
+	// A read the server's Close ended says nothing about the beads.
+	if ctx.Err() != nil {
+		return
+	}
+	// A start past a tab that cannot be looked for could open its run twice.
+	if !rd.logOpenedRunsOrReport(ctx, beads, beads) {
+		return
+	}
+	rd.startRuns(ctx, beads)
+}
+
+// raiseIdleFlags flags, as of now, each run that stayed idle after its nudge,
 // and drops the other flags. It takes a look.
-func (rd *Round) RaiseIdleFlags(now time.Time) {
+func (rd *Round) raiseIdleFlags(now time.Time) {
 	rd.Look(func(held Held) {
 		rd.idleFlags = Flags(held.Runs.Stuck(held.Unit), now)
 	})
@@ -129,8 +171,8 @@ func (rd *Round) ShownRuns(held Held) []Run {
 	return Shown(runs, rd.idleFlags, held.Runs.Stuck(held.Unit))
 }
 
-// NudgeStuckRuns nudges each run due for it at now.
-func (rd *Round) NudgeStuckRuns(ctx context.Context, now time.Time) {
+// nudgeStuckRuns nudges each run due for it at now.
+func (rd *Round) nudgeStuckRuns(ctx context.Context, now time.Time) {
 	for _, r := range rd.dueNudges(now) {
 		// A nudge that could not be logged was typed all the same.
 		if !rd.unloggedNudges[r.Token] {

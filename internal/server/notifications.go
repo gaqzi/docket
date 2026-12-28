@@ -1,26 +1,21 @@
 package server
 
 import (
-	"bytes"
-	"cmp"
 	"context"
-	"crypto/ecdh"
 	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"docket/internal/errout"
 	"docket/internal/logline"
+	"docket/internal/notification"
 	"docket/internal/push"
 	"docket/internal/request"
 )
@@ -44,25 +39,13 @@ type notificationsReply struct {
 // new one written to it. No error quotes the key.
 func (s *server) signingKey() (*ecdsa.PrivateKey, error) {
 	if held := s.board.Notification.Key(); held != "" {
-		raw, err := base64.RawURLEncoding.DecodeString(held)
-		if err != nil {
-			return nil, fmt.Errorf("cannot read the signing key of the log: %w", err)
-		}
-		key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
-		if err != nil {
-			return nil, fmt.Errorf("cannot read the signing key of the log: %w", err)
-		}
-		return key, nil
+		return notification.ReadKey(held)
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, text, err := notification.NewKey()
 	if err != nil {
-		return nil, fmt.Errorf("cannot make the signing key: %w", err)
+		return nil, err
 	}
-	raw, err := key.Bytes()
-	if err != nil {
-		return nil, fmt.Errorf("cannot encode the signing key: %w", err)
-	}
-	if _, err := s.record("", logline.ActionKeys, logline.SigningKey{Private: base64.RawURLEncoding.EncodeToString(raw)}); err != nil {
+	if _, err := s.record("", logline.ActionKeys, logline.SigningKey{Private: text}); err != nil {
 		return nil, fmt.Errorf("cannot log the signing key: %w", err)
 	}
 	return key, nil
@@ -105,29 +88,6 @@ type notificationRequest struct {
 	} `json:"subscription"`
 }
 
-// firstViolation returns the text of the first rule the request breaks, or "".
-// Turning off needs only the address.
-func (r notificationRequest) firstViolation() string {
-	sub := r.Subscription
-	if sub.Endpoint == "" {
-		return "subscription needs an endpoint"
-	}
-	if !r.On {
-		return ""
-	}
-	if u, err := url.Parse(sub.Endpoint); err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Sprintf("subscription.endpoint is %q; it must be an https address", sub.Endpoint)
-	}
-	point, decodeErr := base64.RawURLEncoding.DecodeString(sub.Keys.P256dh)
-	if _, err := ecdh.P256().NewPublicKey(point); decodeErr != nil || err != nil {
-		return "subscription.keys.p256dh must be a P-256 point in unpadded base64url"
-	}
-	if auth, err := base64.RawURLEncoding.DecodeString(sub.Keys.Auth); err != nil || len(auth) != 16 {
-		return "subscription.keys.auth must be 16 bytes in unpadded base64url"
-	}
-	return ""
-}
-
 func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
@@ -138,7 +98,8 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 		request.RefuseBody(w, err)
 		return
 	}
-	if v := req.firstViolation(); v != "" {
+	sub := req.Subscription
+	if v := notification.Violation(sub.Endpoint, sub.Keys.P256dh, sub.Keys.Auth, req.On); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
@@ -152,59 +113,12 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	sub := req.Subscription
 	if !req.On {
 		s.applyChange(w, page, logline.ActionNotifyOff, logline.TurnedOff{Mark: mark, Endpoint: sub.Endpoint})
 		return
 	}
 	s.applyChange(w, page, logline.ActionNotifyOn, logline.TurnedOn{Mark: mark,
 		Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth})
-}
-
-// askMessage is the message that tells of one call of asks.
-func askMessage(source string, count int, first string) ([]byte, error) {
-	noun := "threads"
-	if count == 1 {
-		noun = "thread"
-	}
-	message, err := pushMessage(map[string]string{"title": fmt.Sprintf("%d %s from %s", count, noun, source), "body": first})
-	if err != nil {
-		return nil, fmt.Errorf("cannot encode the message of %d asks from %s: %w", count, source, err)
-	}
-	return message, nil
-}
-
-// waitingMessage is the message that tells that the session, named name or ""
-// without a name, waits for waitingFor in its terminal.
-func waitingMessage(session, name, waitingFor string) ([]byte, error) {
-	title := cmp.Or(name, firstRunes(session, 8))
-	if short := firstRunes(title, 100); short != title {
-		title = short + "…"
-	}
-	message, err := pushMessage(map[string]string{"title": title + " is waiting for you",
-		"body": cmp.Or(waitingFor, "It has a prompt in its terminal."), "screen": "work"})
-	if err != nil {
-		return nil, fmt.Errorf("cannot encode the message of the waiting session %s: %w", session, err)
-	}
-	return message, nil
-}
-
-// firstRunes returns the first n characters of s, or all of a shorter s.
-func firstRunes(s string, n int) string {
-	runes := []rune(s)
-	return string(runes[:min(n, len(runes))])
-}
-
-// pushMessage encodes the fields of a message a device gets.
-func pushMessage(fields map[string]string) ([]byte, error) {
-	var message bytes.Buffer
-	encoder := json.NewEncoder(&message)
-	// Escaped as six bytes each, <, > and & could overfill a push record.
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(fields); err != nil {
-		return nil, err
-	}
-	return message.Bytes(), nil
 }
 
 // notifiable lists the devices turned on at a name that notifies at this

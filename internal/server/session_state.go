@@ -7,6 +7,7 @@ import (
 
 	"docket/internal/errout"
 	"docket/internal/logline"
+	"docket/internal/notification"
 	"docket/internal/request"
 	"docket/internal/sessionfile"
 )
@@ -62,7 +63,7 @@ func beginsWait(state logline.SessionState, waiting, off bool) bool {
 // notifyWaiting tells the devices that the session waits for waitingFor. The
 // caller holds s.mu.
 func (s *server) notifyWaiting(ctx context.Context, session, waitingFor string) {
-	message, err := waitingMessage(session, s.board.Name(session), waitingFor)
+	message, err := notification.ForWaiting(session, s.board.Name(session), waitingFor)
 	if err != nil {
 		errout.Printf(s.stderr, "cannot notify of the waiting session %s: %v\n", session, err)
 		return

@@ -37,6 +37,7 @@ import (
 	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/metrics"
+	"docket/internal/notification"
 	"docket/internal/push"
 	"docket/internal/request"
 	"docket/internal/rex"
@@ -1139,7 +1140,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	// Before the answer, so that the session's next read lists its project.
 	s.known.set(s.knownProjects(s.board.Projects()))
 	s.writeChangeReply(w, line)
-	message, err := askMessage(req.Source, len(req.Asks), req.Asks[0].Question)
+	message, err := notification.ForAsks(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {
 		errout.Printf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err)
 		return

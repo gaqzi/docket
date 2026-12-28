@@ -99,14 +99,6 @@ func (s *server) beginLand(session string) (window string, since int, release fu
 	}, nil
 }
 
-// recordSessionStep is recordStep for a line of the session. It takes mu.
-func (s *server) recordSessionStep(session, action string, data any) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.recordStep(session, action, data)
-	return err
-}
-
 // recordSession records a line of the session. It takes mu.
 func (s *server) recordSession(session, action string, data any) error {
 	s.mu.Lock()

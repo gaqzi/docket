@@ -79,6 +79,9 @@ type Steps struct {
 	Typist Typist
 	Look   Look
 	Closer Closer
+	// StartMu lets one start run at a time, and is held by the page's start and
+	// the scheduler's too. It is taken after the poll's lock and before the state's.
+	StartMu sync.Locker
 	// CloseMu lets one close of a tab run at a time, and is held by the owner's
 	// own close too. It is taken after the poll's lock and before the state's.
 	CloseMu sync.Locker
@@ -96,12 +99,19 @@ type Steps struct {
 	// Now is the time, and SinceStart how long ago docket started.
 	Now        func() time.Time
 	SinceStart func() time.Duration
-	// MayHaveUnloggedTab says that rex was asked for the successor's tab by a
-	// process that logged no start of it, and this one has not looked yet.
-	MayHaveUnloggedTab func(l InProgress) bool
-	// Restart opens the successor's tab, unless it is open, and then replaces
-	// the session with it.
-	Restart func(ctx context.Context, l InProgress) error
+	// FindTab makes sure Rex's session is there and returns the window of the tab
+	// it has under the token, "" when it has none or the token is "".
+	FindTab func(ctx context.Context, token string) (string, error)
+	// OpenTab has Rex open the tab start describes, its session called name, or
+	// by the token when name is "", and returns start with its window.
+	OpenTab func(ctx context.Context, start logline.Started, name string) (logline.Started, error)
+	// MarkOpening says that the token's tab is being opened, until done is called.
+	MarkOpening func(token string) (done func())
+	// NewToken returns the token of a new tab.
+	NewToken func() string
+	// Ending is what ends the first prompt of the session that replaces the one
+	// in the tab of token. It is not called in a look.
+	Ending func(token string) string
 	// Memory is what was tried and pasted of each request for a hand-off, and the
 	// steps Rex was asked for.
 	Memory *Memory

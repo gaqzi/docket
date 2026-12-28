@@ -31,13 +31,13 @@ func (s Steps) Follow(ctx context.Context, l InProgress) error {
 	// Once the tab is closed, a card no longer calls the landing off. A tab
 	// asked for before a docket restart is looked for first, so that an open
 	// one is logged; opening or closing then checks for the card.
-	if !l.Closed && !s.MayHaveUnloggedTab(l) {
+	if !l.Closed && !s.mayHaveUnloggedTab(l) {
 		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
 	}
 	if l.HandOff != "" {
-		return s.Restart(ctx, l)
+		return s.restart(ctx, l)
 	}
 	content, err := s.ReadHandOff(l.Session)
 	if errors.Is(err, ErrTooLarge) {
@@ -67,14 +67,14 @@ func (s Steps) reminderDue(l InProgress) bool {
 // the line could not be logged. It takes a look.
 func (s Steps) callOffIfAsked(id string) (off bool, err error) {
 	err = s.Look(func(held Held) error {
-		off, err = held.CallOffIfAsked(id)
+		off, err = held.callOffIfAsked(id)
 		return err
 	})
 	return off, err
 }
 
-// CallOffIfAsked is Steps.callOffIfAsked inside a look.
-func (h Held) CallOffIfAsked(id string) (off bool, err error) {
+// callOffIfAsked is Steps.callOffIfAsked inside a look.
+func (h Held) callOffIfAsked(id string) (off bool, err error) {
 	card := h.Landings.NewAsk(id)
 	if card == "" {
 		return false, nil
@@ -93,7 +93,7 @@ func (s Steps) takeHandOff(ctx context.Context, l InProgress, handOff string) er
 	if err != nil || !restart {
 		return err
 	}
-	return s.Restart(ctx, current)
+	return s.restart(ctx, current)
 }
 
 // recordHandOff records the complete hand-off of the landing, unless the board
@@ -127,7 +127,7 @@ func (s Steps) failHandOff(l InProgress, cause error) error {
 		if !open || current.Seq != l.Seq || current.HandOff != "" {
 			return nil
 		}
-		if off, err := held.CallOffIfAsked(l.Session); off || err != nil {
+		if off, err := held.callOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
 		return held.Record(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: cause.Error()})
@@ -156,7 +156,7 @@ func (s Steps) LookForLastHandOff(held Held, id string) error {
 	if !open || l.HandOff != "" {
 		return nil
 	}
-	if off, err := held.CallOffIfAsked(id); off || err != nil {
+	if off, err := held.callOffIfAsked(id); off || err != nil {
 		return err
 	}
 	content, err := s.ReadHandOff(id)

@@ -283,12 +283,9 @@ type server struct {
 	// started is the mark of when New was called.
 	started clock.Mark
 
-	// pollMu lets one poll run at a time and guards tried and what steps remembers; it is
+	// pollMu lets one poll run at a time and guards what steps remembers; it is
 	// taken before startMu.
 	pollMu sync.Mutex
-	// tried holds each open of a land that rex was asked
-	// for, so that none is taken twice when its line cannot be logged.
-	tried map[landStep]bool
 
 	// passes times the scheduler's passes, nil for one every passInterval.
 	passes <-chan time.Time
@@ -414,7 +411,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		logDir:       logDir,
 		started:      clk.Start(),
 		landings:     map[string]bool{},
-		tried:        map[landStep]bool{},
 		docket:       newDocketUse(),
 		passes:       set.passes,
 		kick:         make(chan struct{}, 1),
@@ -428,7 +424,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		Closer: s.rex, CloseMu: &s.closeMu,
 		ReadHandOff: func(session string) (string, error) { return readHandOff(landing.HandOffPath(s.logDir, session)) },
 		Stderr:      s.stderr, Now: s.clock.Now, SinceStart: func() time.Duration { return s.clock.Since(s.started) },
-		MayHaveUnloggedTab: s.mayHaveUnloggedTab, Restart: s.restart, Memory: &landing.Memory{},
+		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openTab, MarkOpening: s.markOpening, NewToken: newToken,
+		Ending: s.successorEnding, Memory: &landing.Memory{},
 		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,
 		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr,

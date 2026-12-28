@@ -21,8 +21,8 @@ type Memory struct {
 	// heldEnter holds, by the request, the block it was pasted into with its
 	// Enter held back. It covers a handoff.pasted line that could not be logged.
 	heldEnter map[request]string
-	// taken holds each close and self-close of a land that rex was asked for, so
-	// that none is taken twice when its line cannot be logged.
+	// taken holds each open, close and self-close of a land that rex was asked
+	// for, so that none is taken twice when its line cannot be logged.
 	taken map[landStep]bool
 }
 
@@ -39,6 +39,10 @@ func (m *Memory) markTaken(step landStep) {
 		m.taken = map[landStep]bool{}
 	}
 	m.taken[step] = true
+}
+
+func (m *Memory) forgetTaken(step landStep) {
+	delete(m.taken, step)
 }
 
 // request names the request for the hand-off of the land whose land.typed line

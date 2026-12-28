@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -21,7 +22,7 @@ import (
 )
 
 // madeUp is Rex and docket's log around the Steps, for the session s1 of a tab
-// docket opened. It is the typist and the closer.
+// docket opened. It is the typist, the closer and the opener.
 type madeUp struct {
 	t     *testing.T
 	state *state
@@ -45,6 +46,10 @@ type madeUp struct {
 	whileListing func()
 	// closeErr fails each close of a window.
 	closeErr error
+	// tabs is the window of each tab Rex has under a token, and whileOpening
+	// runs while it opens one.
+	tabs         map[string]string
+	whileOpening func()
 	// stderr takes what the steps say on stderr.
 	stderr strings.Builder
 }
@@ -53,7 +58,7 @@ func newMadeUp(t *testing.T) *madeUp {
 	t.Helper()
 	s := newStateWaiting(func(string) string { return "" }, func(string) bool { return false })
 	m := &madeUp{t: t, state: s, data: map[string]string{}, memory: &landing.Memory{}, whileLooking: func() {}, afterPaste: func() {},
-		blocks: 1, whileListing: func() {}}
+		blocks: 1, whileListing: func() {}, tabs: map[string]string{}, whileOpening: func() {}}
 	for _, l := range numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")) {
 		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
@@ -70,18 +75,19 @@ func (m *madeUp) steps() landing.Steps {
 		Look: func(f func(landing.Held) error) error {
 			return f(m.held())
 		},
-		LogDir:             "/made-up/log",
-		RefuseStep:         func() error { return m.stopping },
-		RemoveHandOff:      func(string) error { return nil },
-		ReadHandOff:        func(string) (string, error) { return "", nil },
-		MayHaveUnloggedTab: func(landing.InProgress) bool { return false },
-		Restart: func(context.Context, landing.InProgress) error {
-			m.did = append(m.did, "restarted")
-			return nil
-		},
-		Now:        func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
-		SinceStart: func() time.Duration { return time.Minute },
-		Memory:     m.memory,
+		LogDir:        "/made-up/log",
+		RefuseStep:    func() error { return m.stopping },
+		RemoveHandOff: func(string) error { return nil },
+		ReadHandOff:   func(string) (string, error) { return "", nil },
+		StartMu:       &sync.Mutex{},
+		FindTab:       m.findTab,
+		OpenTab:       m.openTab,
+		MarkOpening:   func(string) func() { return func() {} },
+		NewToken:      func() string { return "dk-2" },
+		Ending:        func(string) string { return "" },
+		Now:           func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		SinceStart:    func() time.Duration { return time.Minute },
+		Memory:        m.memory,
 		Limited: func(ctx context.Context, _ string) (context.Context, context.CancelFunc) {
 			return ctx, func() {}
 		},
@@ -178,6 +184,18 @@ func (m *madeUp) BlockCount(_ context.Context, window string) (int, error) {
 func (m *madeUp) CloseWindow(_ context.Context, window string) error {
 	m.did = append(m.did, "asked to close "+window)
 	return m.closeErr
+}
+
+func (m *madeUp) findTab(_ context.Context, token string) (string, error) {
+	m.did = append(m.did, fmt.Sprintf("looked for the tab %q", token))
+	return m.tabs[token], nil
+}
+
+func (m *madeUp) openTab(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
+	m.did = append(m.did, "asked to open "+start.Token)
+	m.whileOpening()
+	start.Window = "window:w2"
+	return start, nil
 }
 
 func TestSteps_Land_writes_the_request_before_anything_is_pasted(t *testing.T) {

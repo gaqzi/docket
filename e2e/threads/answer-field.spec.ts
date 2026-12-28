@@ -6,7 +6,7 @@
 // a textarea and which message Enter, Shift+Enter and Use give are elm-test
 // rows (CardViewTest.elm, ControlsTest.elm, AnswerTest.elm); using a typed
 // answer on a real page, with the new line kept in the used answer's chip, is
-// e2e/threads/type-answer.spec.ts; the stylesheet's fallback without field-sizing is a go
+// e2e/threads/answer.spec.ts; the stylesheet's fallback without field-sizing is a go
 // test (internal/server/styleguide_test.go). The test of a phone's width alone
 // proves that a card and its answer field take it, with park and Use below the
 // field, and the size of the text there: 16 pixels or more in the answer field

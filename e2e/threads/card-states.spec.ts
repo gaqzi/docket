@@ -9,7 +9,7 @@
 // the kind's class (KindTagTest.elm), the typed chip, a typed text left unused,
 // the position numbers and what the count reads are elm-test rows
 // (StackAndCardTest.elm, AnswerTest.elm, CardViewTest.elm, StackViewTest.elm);
-// using a typed answer on a real page is e2e/threads/type-answer.spec.ts.
+// using a typed answer on a real page is e2e/threads/answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";

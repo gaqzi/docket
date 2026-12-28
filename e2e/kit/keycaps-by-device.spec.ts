@@ -8,7 +8,7 @@
 // (CardViewTest.elm, StackViewTest.elm, ReporterViewTest.elm, KeyListTest.elm,
 // KeyHintsTest.elm, StackAndCardTest.elm, AnswerTest.elm, MainTest.elm); the
 // keys themselves are elm-test rows (KeyboardTest.elm) and run in
-// e2e/threads/type-answer.spec.ts and e2e/threads/pick-by-letter.spec.ts.
+// e2e/threads/answer.spec.ts.
 // The same media query picks which "Set aside" line a folded parked card shows,
 // the mouse's or the touch screen's; its words are rows in web/tests/Threads/ParkedFoldTest.elm.
 

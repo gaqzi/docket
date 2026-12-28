@@ -6,7 +6,7 @@
 // StackAndCardTest.elm, AnswerTest.elm);
 // that a media query hides them on a touch screen is
 // e2e/kit/keycaps-by-device.spec.ts; the keys moving the focus on a real page are
-// e2e/threads/move.spec.ts and e2e/threads/type-answer.spec.ts.
+// e2e/threads/move.spec.ts and e2e/threads/answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";

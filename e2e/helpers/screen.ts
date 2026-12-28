@@ -152,6 +152,19 @@ export const keyList = (page: Page) => page.locator('[data-piece="key-list"]');
 export const sectionLink = (page: Page, name: string) => sectionLinks(page).and(page.getByRole("link", { name }));
 export const currentSection = (page: Page) => sectionLinks(page).and(page.locator('[aria-current="page"]'));
 
+// The sections by their addresses, as the bar's links name them.
+export const sectionNames: Record<string, string> = {
+  "/": "Threads",
+  "/work": "Work",
+  "/backlog": "Backlog",
+  "/feed": "Feed",
+};
+
+export const pressSection = async (page: Page, address: string) => {
+  await sectionLink(page, sectionNames[address]).click();
+  await expect(page).toHaveURL(new RegExp(`:\\d+${address}$`));
+};
+
 // The line at the window's bottom about changes on their way to docket and
 // whether docket can be reached.
 export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');
@@ -172,6 +185,9 @@ export const barButtons = (page: Page) => [
   reportButton(page),
   reportsButton(page),
 ];
+
+// The line that offers a newer version of the page.
+export const newerLine = (page: Page) => page.locator('[data-piece="reload"]');
 
 export const clockStart = new Date("2030-01-01T00:00:00Z");
 // The held page time at which the page loads, so its poll timer starts.

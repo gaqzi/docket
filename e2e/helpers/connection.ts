@@ -3,7 +3,7 @@
 // as Playwright's route reads it. Also a proxy in front of docket whose replies
 // a test sets, and a device with a docket of its own behind one.
 
-import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
+import { test, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { createServer, request as send, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { listenRetried, Server, startServer } from "./docket";
@@ -207,7 +207,7 @@ export type Device = {
   restart: (binary: string) => Promise<void>;
 };
 
-export async function onDevice(browser: Browser, run: (device: Device) => Promise<void>) {
+async function onDevice(browser: Browser, run: (device: Device) => Promise<void>) {
   let server: Server | undefined;
   let proxy: Proxy | undefined;
   let context: BrowserContext | undefined;
@@ -235,4 +235,17 @@ export async function onDevice(browser: Browser, run: (device: Device) => Promis
     await proxy?.close();
     server?.stop();
   }
+}
+
+// Runs named steps side by side, each on a device of its own. Every step runs
+// to its end, so that one failure hides no other.
+export async function runSideBySide(browser: Browser, steps: Record<string, (device: Device) => Promise<void>>) {
+  const names = Object.keys(steps);
+  const results = await Promise.allSettled(
+    names.map((name) => test.step(name, () => onDevice(browser, steps[name]))),
+  );
+  const failed = results.flatMap((result, i) =>
+    result.status === "rejected" ? [`${names[i]}\n${result.reason?.message ?? result.reason}`] : [],
+  );
+  if (failed.length) throw new Error(`${failed.length} of ${names.length} steps failed\n\n${failed.join("\n\n")}`);
 }

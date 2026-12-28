@@ -19,6 +19,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/rex"
 )
 
 // absoluteFolder returns the named folder as an absolute path, and "" for "".
@@ -134,7 +135,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	ctx, cancel := s.rex.limited(r.Context(), "a start")
+	ctx, cancel := s.rex.Limited(r.Context(), "a start")
 	defer cancel()
 	// A resent start gets its first answer whatever its body holds, so bodyErr
 	// waits for the change id check.
@@ -171,7 +172,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	defer s.markOpening(token)()
 	started, err := s.openSessionTab(ctx, board.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, rexText(err))
+		writeError(w, http.StatusBadRequest, rex.Text(err))
 		return
 	}
 	started.Mark = mark
@@ -207,7 +208,7 @@ const pendingCheck = 50 * time.Millisecond
 // pending, and false for a restart still pending after the rex time limit, as
 // one can be after a docket restart.
 func (s *server) awaitOpening(token string) bool {
-	limit := time.After(s.rex.timeout)
+	limit := time.After(s.rex.Limit)
 	for {
 		ended, pending := s.openingState(token)
 		if !pending {
@@ -276,11 +277,11 @@ func (s *server) openTab(ctx context.Context, start board.Started, name string) 
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
-	window, err := s.rex.openWindow(ctx, tab{
-		label:   start.Token,
-		dir:     start.Dir,
-		env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
-		command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings}, naming...),
+	window, err := s.rex.OpenWindow(ctx, rex.Tab{
+		Label:   start.Token,
+		Dir:     start.Dir,
+		Env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
+		Command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings}, naming...),
 	})
 	if err != nil {
 		return board.Started{}, err
@@ -359,7 +360,7 @@ func (s *server) rememberIfTabUnknown(err error, token string, report earlyRepor
 
 // linkEarlyReport logs the link of the session that reported in from the tab of
 // the token before the log had it, unless none did or it has ended since. The
-// caller holds s.mu, and is between rex.limited and the call of its func.
+// caller holds s.mu, and is between rex.Limited and the call of its func.
 func (s *server) linkEarlyReport(token string) error {
 	report, found := s.earlyReports[token]
 	if !found || s.board.EndedSince(report.session, report.arrived) {

@@ -36,6 +36,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/metrics"
 	"docket/internal/push"
+	"docket/internal/rex"
 	"docket/internal/richtext"
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
@@ -245,7 +246,7 @@ type server struct {
 	// first; it is taken before mu.
 	startMu   sync.Mutex
 	workspace string
-	rex       rex
+	rex       rex.Program
 	// closeMu lets one close of a landed or replaced session's tab run at a
 	// time, the owner's or docket's own of a landed one, so that a resend or a
 	// second close waits for the first; it is taken after pollMu and before mu.
@@ -399,7 +400,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		hosts:        map[string]bool{},
 		push:         pushClient,
 		workspace:    workspace,
-		rex:          rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
+		rex:          rex.Program{Path: rexRuns.Path, Limit: rexRuns.Limit, Join: owner.join, Stopping: errStopping},
 		opening:      map[string]chan struct{}{},
 		earlyReports: map[string]earlyReport{},
 		logDir:       logDir,
@@ -1474,7 +1475,7 @@ func (s *server) record(session, action string, data any) (log.Line, error) {
 
 // recordStep checks the line of a rex step already begun and logs it, though the
 // server is stopping: Close waits for the step. The caller holds s.mu, and is
-// between rex.limited and the call of its func.
+// between rex.Limited and the call of its func.
 func (s *server) recordStep(session, action string, data any) (log.Line, error) {
 	if err := s.checkLine(session, action, data); err != nil {
 		return log.Line{}, err

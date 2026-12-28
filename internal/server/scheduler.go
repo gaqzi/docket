@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/rex"
 )
 
 // passInterval is how often the scheduler passes when no passes are given.
@@ -85,7 +86,7 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 	s.raiseIdleFlags(now)
 	if err := s.endRuns(ctx); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, errStopping) {
-			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", escapeControl(rexText(err)))
+			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", escapeControl(rex.Text(err)))
 		}
 		return
 	}
@@ -154,12 +155,12 @@ func (s *server) reportOpenedRunsFailure(err error, beads []projectBead) {
 			return
 		}
 	}
-	errout.Printf(s.stderr, "scheduler cannot log the runs of open tabs: %s\n", escapeControl(rexText(err)))
+	errout.Printf(s.stderr, "scheduler cannot log the runs of open tabs: %s\n", escapeControl(rex.Text(err)))
 }
 
 // reportStartFailure writes to stderr why the run of the bead cannot start.
 func (s *server) reportStartFailure(b projectBead, err error) {
-	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", escapeControl(b.bead.ID), escapeControl(rexText(err)))
+	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", escapeControl(b.bead.ID), escapeControl(rex.Text(err)))
 }
 
 // tabListError is a failure to list the tabs rex has open.
@@ -208,14 +209,14 @@ func (s *server) endRuns(ctx context.Context) error {
 	if !s.hasUnfinishedRun() {
 		return nil
 	}
-	ctx, cancel := s.rex.limited(ctx, "a check of the tabs of runs")
+	ctx, cancel := s.rex.Limited(ctx, "a check of the tabs of runs")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return err
 	}
-	windows, err := s.rex.windows(ctx)
+	windows, err := s.rex.Windows(ctx)
 	// Without the session there is none of its windows.
-	if err != nil && !notFound(err) {
+	if err != nil && !rex.NotFound(err) {
 		return err
 	}
 	return s.logEndedRuns(windows)
@@ -229,9 +230,9 @@ func (s *server) hasUnfinishedRun() bool {
 }
 
 // logEndedRuns logs the end of each unfinished run that has ended, given the
-// windows rex lists. It takes mu. The caller is between rex.limited and the call
+// windows rex lists. It takes mu. The caller is between rex.Limited and the call
 // of its func.
-func (s *server) logEndedRuns(windows []window) error {
+func (s *server) logEndedRuns(windows []rex.Window) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.board.UnfinishedRuns() {
@@ -248,11 +249,11 @@ func (s *server) logEndedRuns(windows []window) error {
 
 // whyEnded reports whether the run has ended, its unit failed or its window not
 // among windows, and why.
-func whyEnded(r board.UnfinishedRun, windows []window) (why string, ended bool) {
+func whyEnded(r board.UnfinishedRun, windows []rex.Window) (why string, ended bool) {
 	if r.Failed {
 		return r.Why, true
 	}
-	if !slices.ContainsFunc(windows, func(w window) bool { return w.ID == r.Window }) {
+	if !slices.ContainsFunc(windows, func(w rex.Window) bool { return w.ID == r.Window }) {
 		return "tab gone", true
 	}
 	return "", false
@@ -378,7 +379,7 @@ func (s *server) logOpenedRuns(ctx context.Context, beads []projectBead) error {
 	if len(unscheduled) == 0 {
 		return nil
 	}
-	ctx, cancel := s.rex.limited(ctx, "a look for open tabs")
+	ctx, cancel := s.rex.Limited(ctx, "a look for open tabs")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return err
@@ -387,7 +388,7 @@ func (s *server) logOpenedRuns(ctx context.Context, beads []projectBead) error {
 	if err != nil || len(unlogged) == 0 {
 		return err
 	}
-	windows, err := s.rex.labelledWindows(ctx)
+	windows, err := s.rex.LabelledWindows(ctx)
 	if err != nil {
 		return &tabListError{cause: err}
 	}
@@ -409,7 +410,7 @@ func (s *server) unscheduled(beads []projectBead) []projectBead {
 
 // logRunsOfLoggedTabs logs the start of the run of each bead whose tab the log
 // has, and returns the other beads. It takes mu. The caller is between
-// rex.limited and the call of its func.
+// rex.Limited and the call of its func.
 func (s *server) logRunsOfLoggedTabs(beads []projectBead) (unlogged []projectBead, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -428,7 +429,7 @@ func (s *server) logRunsOfLoggedTabs(beads []projectBead) (unlogged []projectBea
 
 // logRunsOfWindows logs both lines of the run of each bead that windows, by
 // label, holds the tab of, and between them the link of a session that has
-// already reported in from it. It takes mu. The caller is between rex.limited and
+// already reported in from it. It takes mu. The caller is between rex.Limited and
 // the call of its func.
 func (s *server) logRunsOfWindows(beads []projectBead, windows map[string]string) error {
 	s.mu.Lock()
@@ -463,7 +464,7 @@ func (s *server) startRun(ctx context.Context, b projectBead) error {
 	if !s.schedulerOn() {
 		return nil
 	}
-	ctx, cancel := s.rex.limited(ctx, "a start")
+	ctx, cancel := s.rex.Limited(ctx, "a start")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return err
@@ -488,7 +489,7 @@ func (s *server) runStart(b projectBead) board.Started {
 }
 
 // recordTabAndRun logs the two lines of a run whose tab is open. The caller
-// holds s.mu, and is between rex.limited and the call of its func.
+// holds s.mu, and is between rex.Limited and the call of its func.
 func (s *server) recordTabAndRun(started board.Started, b projectBead) error {
 	if _, err := s.recordStep(board.SchedulerSession, board.ActionStarted, started); err != nil {
 		return err
@@ -498,7 +499,7 @@ func (s *server) recordTabAndRun(started board.Started, b projectBead) error {
 
 // recordRun logs the start of the run of the bead in the started tab, with the
 // session that has reported in from it by now. The caller holds s.mu, and is
-// between rex.limited and the call of its func.
+// between rex.Limited and the call of its func.
 func (s *server) recordRun(started board.Started, b projectBead) error {
 	_, err := s.recordStep(board.SchedulerSession, board.ActionSchedulerStarted, board.SchedulerStarted{
 		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,

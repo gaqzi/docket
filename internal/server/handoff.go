@@ -15,6 +15,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/rex"
 )
 
 const (
@@ -167,7 +168,7 @@ func (s *server) poll(ctx context.Context) {
 	defer s.pollMu.Unlock()
 	for _, l := range s.openLandings() {
 		if err := s.follow(ctx, l); err != nil {
-			errout.Printf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rexText(err))
+			errout.Printf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rex.Text(err))
 		}
 	}
 	s.closeLanded(ctx)
@@ -349,7 +350,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	if s.tried[step] || s.holdBack(l.Session) != nil {
 		return nil
 	}
-	ctx, cancel := s.rex.limited(ctx, "a request for the hand-off")
+	ctx, cancel := s.rex.Limited(ctx, "a request for the hand-off")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return err
@@ -363,16 +364,16 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	}
 	s.tried[step] = true
 	if err != nil {
-		errout.Printf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rexText(err))
+		errout.Printf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rex.Text(err))
 		return s.recordSessionStep(l.Session, board.ActionHandOffAskFailed,
-			board.AskFailed{Error: couldNot("ask for the hand-off: " + rexReason(err))})
+			board.AskFailed{Error: rex.CouldNot("ask for the hand-off: " + rex.Reason(err))})
 	}
 	return s.recordSessionStep(l.Session, board.ActionHandOffAskedAgain, struct{}{})
 }
 
 // recordHeldPaste records the block the request of the step was pasted into, if
 // it was and the landing was not stopped, so that a restarted docket presses
-// Enter alone. It takes mu. The caller holds pollMu, and is between rex.limited
+// Enter alone. It takes mu. The caller holds pollMu, and is between rex.Limited
 // and the call of its func.
 func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
 	block, held := s.heldEnter[step]
@@ -392,9 +393,9 @@ func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
 // request already pasted, whose Enter was held back, gets Enter alone.
 func (s *server) typeRequest(ctx context.Context, l board.Landing, step landStep) error {
 	if block := cmp.Or(s.heldEnter[step], l.Pasted); block != "" {
-		return s.rex.pressEnter(ctx, block)
+		return s.rex.PressEnter(ctx, block)
 	}
-	block, err := s.rex.focusedBlock(ctx, l.Started.Window)
+	block, err := s.rex.FocusedBlock(ctx, l.Started.Window)
 	if err != nil {
 		return err
 	}
@@ -430,7 +431,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 	// Before the time limit starts, so that a start ahead does not use it up.
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
-	ctx, cancel := s.rex.limited(ctx, "a restart")
+	ctx, cancel := s.rex.Limited(ctx, "a restart")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return "", err
@@ -521,13 +522,13 @@ func isJavaScriptSpace(r rune) bool {
 // findTab makes sure the docket session exists and returns the window of the tab
 // rex has under the token, "" when it has none or the token is "".
 func (s *server) findTab(ctx context.Context, token string) (string, error) {
-	if err := s.rex.ensureSession(ctx); err != nil {
+	if err := s.rex.EnsureSession(ctx); err != nil {
 		return "", err
 	}
 	if token == "" {
 		return "", nil
 	}
-	return s.rex.windowLabelled(ctx, token)
+	return s.rex.WindowLabelled(ctx, token)
 }
 
 // announceOpening records that rex is about to be asked for the tab of the
@@ -554,7 +555,7 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.recordStep(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: rexText(cause)})
+	_, err := s.recordStep(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: rex.Text(cause)})
 	return err
 }
 
@@ -577,7 +578,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 		}
 	}
 	// Taken on for a settled tab too, so that Close waits for the last line.
-	ctx, cancel := s.rex.limited(ctx, "a close")
+	ctx, cancel := s.rex.Limited(ctx, "a close")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return err
@@ -601,7 +602,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 // the tab is still open when rex could not list its blocks or close it. halted
 // says that the landing was stopped or called off while rex listed the blocks.
 func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError string, halted bool, err error) {
-	blocks, listErr := s.rex.blockCount(ctx, l.Started.Window)
+	blocks, listErr := s.rex.BlockCount(ctx, l.Started.Window)
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return "", true, nil
 	}
@@ -609,15 +610,15 @@ func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError
 		return "", true, err
 	}
 	if listErr != nil {
-		return rexText(listErr), false, nil
+		return rex.Text(listErr), false, nil
 	}
 	// Asked after the list, so that a message picked up while rex lists counts.
 	if blocks > 1 || blocks > 0 && s.claimedMessageSinceLand(l.Session) {
 		return "", false, s.recordSessionStep(l.Session, board.ActionCloseLeft, struct{}{})
 	}
 	if blocks > 0 {
-		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
-			return rexText(err), false, nil
+		if err := s.rex.CloseWindow(ctx, l.Started.Window); err != nil {
+			return rex.Text(err), false, nil
 		}
 	}
 	return "", false, s.recordOwnClose(l.Session, l.Started.Window)

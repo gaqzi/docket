@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"docket/internal/board"
+	"docket/internal/rex"
 )
 
 // postClose closes the tab of a landed or replaced session, as the owner asks. A
@@ -22,7 +23,7 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
 	// After the lock, so that a close ahead does not use up the time limit.
-	ctx, cancel := s.rex.limited(r.Context(), "a close")
+	ctx, cancel := s.rex.Limited(r.Context(), "a close")
 	defer cancel()
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
@@ -37,8 +38,8 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	if err := s.rex.closeWindow(ctx, window); err != nil {
-		writeError(w, http.StatusConflict, rexText(err))
+	if err := s.rex.CloseWindow(ctx, window); err != nil {
+		writeError(w, http.StatusConflict, rex.Text(err))
 		return
 	}
 	s.mu.Lock()

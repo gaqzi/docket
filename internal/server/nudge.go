@@ -9,6 +9,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/rex"
 )
 
 // nudgeText is what docket types into the tab of an idle run.
@@ -90,7 +91,7 @@ func (s *server) dueNudges(now time.Time) []board.IdleRun {
 // nudge types the nudge of the run and logs what came of it. A failure to type
 // is written to stderr, and the next pass tries again.
 func (s *server) nudge(ctx context.Context, now time.Time, r board.IdleRun) {
-	ctx, cancel := s.rex.limited(ctx, "a nudge")
+	ctx, cancel := s.rex.Limited(ctx, "a nudge")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return
@@ -105,7 +106,7 @@ func (s *server) nudge(ctx context.Context, now time.Time, r board.IdleRun) {
 	case err == nil:
 		s.recordNudge(r)
 	case !errors.Is(err, errWaiting) && !errors.Is(err, errNotDue):
-		errout.Printf(s.stderr, "scheduler cannot type into %s: %s\n", escapeControl(r.Token), escapeControl(rexText(err)))
+		errout.Printf(s.stderr, "scheduler cannot type into %s: %s\n", escapeControl(r.Token), escapeControl(rex.Text(err)))
 	}
 }
 
@@ -115,14 +116,14 @@ func (s *server) enterNudge(ctx context.Context, now time.Time, r board.IdleRun,
 	if err := s.nudgeStillDue(now, r); err != nil {
 		return err
 	}
-	return s.rex.pressEnter(ctx, block)
+	return s.rex.PressEnter(ctx, block)
 }
 
 // typeNudge types the nudge into the tab of the run, unless it is no longer to
 // be made before it is pasted, or is held back before Enter. A text it pasted and
 // did not submit, held back or with Enter refused by rex, is logged.
 func (s *server) typeNudge(ctx context.Context, now time.Time, r board.IdleRun) error {
-	block, err := s.rex.focusedBlock(ctx, r.Window)
+	block, err := s.rex.FocusedBlock(ctx, r.Window)
 	if err != nil {
 		return err
 	}

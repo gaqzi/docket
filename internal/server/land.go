@@ -8,6 +8,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/rex"
 )
 
 // The texts a land that rex fails is answered with.
@@ -55,7 +56,7 @@ func (s *server) typeUnlessHeld(ctx context.Context, block, line string, mayType
 	if err := mayType(); err != nil {
 		return false, err
 	}
-	err = s.rex.typeLine(ctx, block, line, func() error {
+	err = s.rex.TypeLine(ctx, block, line, func() error {
 		pasted = true
 		return mayType()
 	})
@@ -89,7 +90,7 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, v)
 		return
 	}
-	ctx, cancel := s.rex.limited(r.Context(), "a land")
+	ctx, cancel := s.rex.Limited(r.Context(), "a land")
 	defer cancel()
 	window, since, release, err := s.beginLand(session)
 	if err != nil {
@@ -111,7 +112,7 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 	if public, ok := errors.AsType[*publicError](err); ok {
-		errout.Printf(s.stderr, "%s: %s\n", public.text, rexText(public.cause))
+		errout.Printf(s.stderr, "%s: %s\n", public.text, rex.Text(public.cause))
 		writeError(w, http.StatusConflict, public.text)
 		return
 	}
@@ -148,7 +149,7 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 	if err := s.refuseStep(); err != nil {
 		return false, err
 	}
-	block, err := s.rex.focusedBlock(ctx, window)
+	block, err := s.rex.FocusedBlock(ctx, window)
 	if err != nil {
 		return false, &publicError{text: tabGoneText, cause: err}
 	}

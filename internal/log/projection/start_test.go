@@ -1,6 +1,7 @@
 package projection_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -301,6 +302,24 @@ func TestStart_fails_for_an_empty_log_beside_state_files(t *testing.T) {
 	}
 }
 
+// noListOfStarts cannot tell which copies of the state files it kept.
+type noListOfStarts struct {
+	projection.Folder
+
+	err error
+}
+
+func (f noListOfStarts) Starts() ([]int, error) { return nil, f.err }
+
+func TestStart_fails_for_an_empty_log_when_the_copies_cannot_be_listed(t *testing.T) {
+	from, folder := openLog(t, map[string]string{current: ""})
+	unlisted := errors.New("cannot list the copies")
+
+	_, _, err := projection.Start(from, noListOfStarts{folder, unlisted}, freshKept)
+
+	require.ErrorIs(t, err, unlisted, "expected Start to fail with the error of the list")
+}
+
 func TestStart_refuses_to_start_when_the_log_cannot_give_what_the_state_files_held(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -321,6 +340,21 @@ func TestStart_refuses_to_start_when_the_log_cannot_give_what_the_state_files_he
 			"two copies are damaged and no older file is kept, and the newest copy is named",
 			map[string]string{closed: entry(3, log.ActionOpened) + entry(4, rung), current: entry(5, log.ActionOpened), bellAt3: cutShort, bellAt5: cutShort},
 			"no log file kept leads up to line 3: in the copy from the start of the log file at line 5, bell.json is not whole JSON",
+		},
+		{
+			"an added file is missing and the copy cannot be listed",
+			map[string]string{closed: entry(1, rung) + entry(2, struck), current: entry(3, log.ActionOpened) + entry(4, rung), bellNow: stateFile(4, "[4]"), "log.from-3": "not a folder"},
+			"cannot list the state files",
+		},
+		{
+			"an added file is missing and the copy that lacks it covers the first line of its log file",
+			map[string]string{closed: entry(1, rung) + entry(2, struck), current: entry(3, log.ActionOpened) + entry(4, rung), bellNow: stateFile(4, "[4]"), bellAt3: stateFile(3, "[3]")},
+			"cannot read the copy of the state files from line 3: bell.json covers line 3 and the log stops at line 2",
+		},
+		{
+			"a state file covers the line after the last of the log",
+			map[string]string{closed: entry(1, rung) + entry(2, struck), current: entry(3, log.ActionOpened) + entry(4, rung) + entry(5, struck), bellNow: stateFile(6, "[6]"), gongNow: stateFile(5, "[5]")},
+			"bell.json covers line 6 and the log stops at line 5",
 		},
 	}
 	for _, c := range cases {

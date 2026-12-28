@@ -2,6 +2,8 @@ package projection_test
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -92,6 +94,67 @@ func TestFiles_StartNew_stops_when_the_copy_differs_from_the_log_and_leaves_none
 	require.ErrorContains(t, err, "the state files would lose or change what is in [bell.json]", "expected StartNew to fail")
 	requireText(t, filepath.Join(dir, current), lines)
 	require.NoDirExists(t, filepath.Join(dir, "log.from-4"), "expected no copy left")
+}
+
+// emptiedCopy keeps a copy of the state files whose bell.json is empty.
+type emptiedCopy struct {
+	projection.Folder
+
+	dir string
+}
+
+func (f emptiedCopy) KeepStart(seq int) error {
+	if err := f.Folder.KeepStart(seq); err != nil {
+		return err
+	}
+	// A new file in its place, as the copy is a second name of the state file.
+	empty := filepath.Join(f.dir, "empty")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(empty, filepath.Join(f.dir, fmt.Sprintf("log.from-%d", seq), "bell.json"))
+}
+
+func TestFiles_StartNew_refuses_a_copy_that_is_not_whole_when_read_back(t *testing.T) {
+	dir := t.TempDir()
+	lines := entry(1, struck)
+	from, folder := openLogIn(t, dir, map[string]string{current: lines})
+	things, _, err := projection.Start(from, folder, freshKept)
+	require.NoError(t, err, "setup: start on the log")
+	files := newFiles(from, folder)
+	files.State = emptiedCopy{folder, dir}
+
+	_, err = files.StartNew(things, time.Date(2026, 3, 11, 8, 0, 0, 0, time.UTC))
+
+	require.ErrorContains(t, err, "the state files, read back, are not whole: bell.json is missing or empty", "expected StartNew to fail")
+	requireText(t, filepath.Join(dir, current), lines)
+	require.NoDirExists(t, filepath.Join(dir, "log.from-2"), "expected no copy left")
+}
+
+// fullDisk writes no state file.
+type fullDisk struct {
+	projection.Folder
+
+	err error
+}
+
+func (f fullDisk) Write(string, []byte) error { return f.err }
+
+func TestFiles_StartNew_fails_when_the_state_files_cannot_be_saved(t *testing.T) {
+	dir := t.TempDir()
+	lines := entry(1, rung) + entry(2, struck)
+	from, folder := openLogIn(t, dir, map[string]string{current: lines, bellNow: stateFile(1, "[1]"), gongNow: stateFile(2, "[2]")})
+	things, _, err := projection.Start(from, folder, freshKept)
+	require.NoError(t, err, "setup: start on the log")
+	full := fullDisk{folder, errors.New("the disk is full")}
+	files := newFiles(from, folder)
+	files.State, files.Saver = full, projection.NewSaver(full)
+
+	_, err = files.StartNew(things, time.Date(2026, 3, 11, 8, 0, 0, 0, time.UTC))
+
+	require.ErrorIs(t, err, full.err, "expected StartNew to fail with the error of the save")
+	requireText(t, filepath.Join(dir, current), lines)
+	require.NoDirExists(t, filepath.Join(dir, "log.from-3"), "expected no copy left")
 }
 
 func requireText(t *testing.T, path, want string) {

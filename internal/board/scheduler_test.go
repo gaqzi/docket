@@ -214,6 +214,7 @@ func TestState_Leaving_keeps_the_session_of_a_run_under_way_and_takes_an_old_run
 		want  []string
 	}{
 		{"a gone session of a run under way", onPage, nil, later, []string{}},
+		{"ended and never on the board, of a run under way", []log.Line{start, ended(2, "s6")}, nil, later, []string{}},
 		{"of a run ready to land", with(onPage, status(4, "al-e", "done")), nil, later, []string{}},
 		{"of a run that landed, within seven days", with(onPage, status(4, "al-e", "landed")), nil, week, []string{sessionLeft}},
 		{"of a run that ended, within seven days", with(onPage, runEnded(4, "al-e", "tab gone")), nil, week, []string{sessionLeft}},

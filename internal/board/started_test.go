@@ -132,3 +132,12 @@ func TestState_Remember_refuses_a_line_with_no_change_id(t *testing.T) {
 
 	require.Error(t, err, "expected Remember to refuse a line with no change id")
 }
+
+func TestState_Remember_refuses_a_posted_line_with_no_change_id_as_invalid(t *testing.T) {
+	s := board.New()
+
+	err := s.Remember(asked(7, "s1", "c1"))
+
+	want := &log.RefusalError{Kind: log.Invalid, Text: "data of asks.posted has no change"}
+	require.Equal(t, want, err, "expected the refusal of the line")
+}

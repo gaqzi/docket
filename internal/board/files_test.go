@@ -330,6 +330,15 @@ func TestState_IsEmpty(t *testing.T) {
 	}
 }
 
+func TestState_an_open_card_holds_the_new_log_file_back(t *testing.T) {
+	t.Parallel()
+	s := apply(t, asked(1, "s1", "c1"))
+
+	got := s.Set().Open()
+
+	require.True(t, got, "expected Open to hold the new file back")
+}
+
 // The error is written to stderr, and one state file holds the key that signs
 // notifications.
 func TestState_CheckSame_names_the_state_files_that_differ_and_nothing_they_hold(t *testing.T) {
@@ -843,6 +852,8 @@ func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
 		{"one docket is restarting", append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10")), outside{}, []string{}},
 		{"one whose restart failed", failed, outside{}, []string{}},
 		{"one whose restart failed, removed by the owner", append(slices.Clone(failed), removed(8, "s6")), outside{}, []string{left + ` {"format":"removed","removed":true}`}},
+		{"one removed by the owner, asked to land again, that docket is landing", append(slices.Clone(failed), removed(8, "s6"), requested(9, "s6")),
+			outside{landing: []string{"s6"}}, []string{}},
 		{"files that cannot tell, and no end logged", onBoard, outside{blind: true}, []string{}},
 		{"files that cannot tell, and its end logged", append(slices.Clone(onBoard), ended(3, "s6")), outside{blind: true}, []string{left}},
 		{"one with nothing but a state", []log.Line{said(1, "s6", `{"status":"idle"}`)}, outside{}, []string{left}},
@@ -851,6 +862,12 @@ func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
 		{"work no look finds, and work found", []log.Line{status(1, "dk-1", "working"), status(2, "dk-2", "working")}, outside{found: [][2]string{{"/work/shop", "dk-2"}}},
 			[]string{`unit.left  {"project":"/work/shop","unit":"dk-1"}`}},
 		{"a project folder not kept yet", onBoard, outside{runs: []string{"s6"}, projects: []string{"/work/shop", "/work/blog", "/work/blog"}}, []string{`project.known  {"dir":"/work/blog"}`}},
+		{"one of each kind that is over", []log.Line{runStarted(1, "al-e", "dk-30", "s9"), status(2, "al-e", "landed"), said(3, "s6", `{"status":"idle"}`), status(4, "dk-1", "working")},
+			outside{now: minute(1).AddDate(0, 0, 8), found: [][2]string{{"/work/shop", "al-e"}}, projects: []string{"/work/blog"}},
+			[]string{left, `scheduler.left scheduler {"epic":"al-e"}`, `unit.left  {"project":"/work/shop","unit":"dk-1"}`, `project.known  {"dir":"/work/blog"}`}},
+		{"sessions on the board, then with a name, an end and docket off alone",
+			[]log.Line{asked(1, "s4", "c1"), withdrawn(2, "s4", `["c1"]`), called(3, "s3", "Port talk"), ended(4, "s2"), turnedOff(5, "s1")},
+			outside{}, []string{"session.left s4", "session.left s3", "session.left s2", "session.left s1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

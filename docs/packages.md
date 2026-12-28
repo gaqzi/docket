@@ -141,7 +141,11 @@ under `## Packages` when it is made.
   keeps.
 
 What changes a thing reaches it as a line. What it must look at to
-decide is handed to it. There is no third way.
+decide is handed to it. There is no third way, with one exception: the
+parts of one state file (`File` in `log/projection`) may ask each other
+while a line is being looked at, before anything changes, and never in a
+change. They have always come equally far, so each replay gives the same
+answer.
 
 ## Words
 

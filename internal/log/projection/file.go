@@ -18,9 +18,9 @@ type envelope struct {
 	State  json.RawMessage `json:"state"`
 }
 
-// File is what one state file is to hold: Seq is that of the last line that
+// Contents is what one state file is to hold: Seq is that of the last line that
 // changed it.
-type File struct {
+type Contents struct {
 	Name string
 	Seq  int
 
@@ -29,7 +29,7 @@ type File struct {
 }
 
 // Text returns the text of the file.
-func (f File) Text() ([]byte, error) {
+func (f Contents) Text() ([]byte, error) {
 	state, err := json.Marshal(f.holds)
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode the state file %s.json: %w", f.Name, err)
@@ -40,11 +40,11 @@ func (f File) Text() ([]byte, error) {
 
 // Files returns each state file as the last line left it. Its text is to be
 // taken before the next line.
-func (s *Set) Files() []File {
-	var files []File
-	for _, t := range s.told {
-		if t.Name != "" {
-			files = append(files, File{Name: t.Name, Seq: t.seq, format: t.Format, holds: t.Holds})
+func (s *Set) Files() []Contents {
+	var files []Contents
+	for _, f := range s.files {
+		if f.Name != "" {
+			files = append(files, Contents{Name: f.Name, Seq: f.seq(), format: f.Format, holds: f.Join()})
 		}
 	}
 	return files
@@ -58,47 +58,51 @@ func (s *Set) Files() []File {
 // for the copy from the start of a log file, so that it is built again from the
 // log, which can hold lines whose effect it does not show. One of a later format
 // is used as it stands: no line of the docket that wrote it sets a field added
-// since. The file of an Added projection may be left out of texts that hold
-// others, and that projection is then empty. A file that its projection's Whole
-// finds wrong is damaged too. It fails when a text says something this docket or
-// its log, which stops at the line at last, does not know of: a format, a field
-// or a line. Neither damaged nor an error quotes what a file holds.
+// since. An Added file may be left out of texts that hold others, and its
+// projections are then empty. A file that its Whole finds wrong is damaged too.
+// It fails when a text says something this docket or its log, which stops at the
+// line at last, does not know of: a format, a field or a line. Neither damaged nor
+// an error quotes what a file holds.
 func (s *Set) Load(texts map[string][]byte, from, last int) (usable bool, damaged []string, err error) {
 	behind := false
-	for _, t := range s.told {
-		if t.Name == "" {
+	for _, f := range s.files {
+		if f.Name == "" {
 			continue
 		}
-		text, found := texts[t.Name]
+		text, found := texts[f.Name]
 		// A docket from before an added file wrote none: beside the others, its
-		// projection starts empty.
-		if !found && len(texts) > 0 && t.Added {
+		// projections start empty.
+		if !found && len(texts) > 0 && f.Added {
 			continue
 		}
 		var e envelope
+		read := f.Empty()
 		switch {
 		case len(text) == 0:
-			damaged = append(damaged, t.Name+".json is missing or empty")
+			damaged = append(damaged, f.Name+".json is missing or empty")
 			continue
 		case json.Unmarshal(text, &e) != nil:
-			damaged = append(damaged, t.Name+".json is not whole JSON")
+			damaged = append(damaged, f.Name+".json is not whole JSON")
 			continue
-		case e.Format < firstFormat || e.Format > t.Format:
-			return false, nil, fmt.Errorf("%s.json has the unknown format %d", t.Name, e.Format)
+		case e.Format < firstFormat || e.Format > f.Format:
+			return false, nil, fmt.Errorf("%s.json has the unknown format %d", f.Name, e.Format)
 		case e.Seq > last:
-			return false, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", t.Name, e.Seq, last)
-		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, t.Holds) != nil:
-			return false, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", t.Name)
+			return false, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", f.Name, e.Seq, last)
+		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, read) != nil:
+			return false, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", f.Name)
 		}
-		t.seq = e.Seq
+		f.Deal(read)
+		for _, t := range f.parts {
+			t.seq = e.Seq
+		}
 		behind = behind || e.Seq < from || e.Format == firstFormat && from > 0
 	}
-	for _, t := range s.told {
-		if t.Whole == nil {
+	for _, f := range s.files {
+		if f.Whole == nil {
 			continue
 		}
-		if err := t.Whole(); err != nil {
-			damaged = append(damaged, t.Name+".json "+err.Error())
+		if err := f.Whole(); err != nil {
+			damaged = append(damaged, f.Name+".json "+err.Error())
 		}
 	}
 	return !behind && len(damaged) == 0, damaged, nil
@@ -116,9 +120,9 @@ func decodeKnown(text []byte, v any) error {
 // as one is the key that signs notifications.
 func (s *Set) CheckSame(other *Set) error {
 	var names []string
-	for i, t := range s.told {
-		if t.Name != "" && !reflect.DeepEqual(t.Holds, other.told[i].Holds) {
-			names = append(names, t.Name+".json")
+	for i, f := range s.files {
+		if f.Name != "" && !reflect.DeepEqual(f.Join(), other.files[i].Join()) {
+			names = append(names, f.Name+".json")
 		}
 	}
 	if len(names) > 0 {

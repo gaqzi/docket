@@ -109,14 +109,14 @@ func (s starting[T]) load(texts map[string][]byte, from, last int) (state T, usa
 // hasTakenLine reports whether a line has changed what the named state file of
 // state holds.
 func hasTakenLine[T Kept[T]](state T, name string) bool {
-	return slices.ContainsFunc(state.Set().Files(), func(f File) bool { return f.Name == name && f.Seq > 0 })
+	return slices.ContainsFunc(state.Set().Files(), func(f Contents) bool { return f.Name == name && f.Seq > 0 })
 }
 
-// markLostAdded makes the file of each Added projection that texts lack an empty
-// one, which is then built again as any other damaged file. It leaves one out when
-// the copy from the start of the log file at seq lacks it too and is otherwise
-// whole, as a docket from before that file leaves it. texts of no file at all
-// are left as they are. It fails when the copy cannot be read.
+// markLostAdded makes each Added file that texts lack an empty one, which is
+// then built again as any other damaged file. It leaves one out when the copy
+// from the start of the log file at seq lacks it too and is otherwise whole, as a
+// docket from before that file leaves it. texts of no file at all are left as
+// they are. It fails when the copy cannot be read.
 func (s starting[T]) markLostAdded(texts map[string][]byte, seq int) error {
 	if len(texts) == 0 {
 		return nil

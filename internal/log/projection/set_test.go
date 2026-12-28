@@ -80,7 +80,7 @@ func TestSet_Projections_are_in_the_order_given(t *testing.T) {
 	require.Equal(t, []string{"tides", "moons", "comets"}, names(got), "expected the names of Files()")
 }
 
-func names(files []projection.File) []string {
+func names(files []projection.Contents) []string {
 	var names []string
 	for _, f := range files {
 		names = append(names, f.Name)

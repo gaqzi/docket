@@ -21,26 +21,51 @@ import (
 // returns the change the line makes, nil for none, or a *log.RefusalError.
 type Plan func(log.Line) (change func(), err error)
 
+// File is a state file whose parts several projections hold. Its parts have
+// always come equally far: its seq is the highest of theirs, and a line at or
+// below it is told to none of them. So, the one exception to "nothing is passed"
+// between projections, they may ask each other while a line is being looked at,
+// before anything changes, and never in a change: each replay gets the same
+// answer. What a plan asks it keeps in a variable for its change.
+type File struct {
+	Name   string
+	Format int
+	// Added is as in Projection.
+	Added bool
+	// Empty returns a pointer to a new, empty value of what the file holds.
+	Empty func() any
+	// Join returns a pointer to such a value made of what the parts hold now.
+	Join func() any
+	// Deal gives each part its share of what was read.
+	Deal func(read any)
+	// Whole is as in Projection.
+	Whole func() error
+}
+
 // Projection takes the lines of some kinds, in log order.
 type Projection struct {
-	// Name is that of its state file, "" for one whose lines are all in the
-	// current log file.
+	// In is the file the projection holds a part of, nil for none. The parts of
+	// one file stand next to each other in the list, at the file's place, and
+	// leave Name, Format, Added, Whole and Holds empty. New panics otherwise.
+	In *File
+	// Name is that of its own state file, "" for a part of a File and for one
+	// whose lines are all in the current log file.
 	Name string
-	// Format is the format its state file is written in.
+	// Format is the format its own state file is written in.
 	Format int
-	// Holds points to what the file holds.
+	// Holds points to what its own state file holds.
 	Holds any
 	// Takes holds the plan for each kind the projection asks for. A plan of a
-	// projection with a Name reads nothing but the line and what Holds points
-	// to, so that the same lines always give the same file.
+	// projection with a state file reads nothing but the line and what that file
+	// holds, so that the same lines always give the same file.
 	Takes map[string]Plan
 	// Every takes the kinds not in Takes; nil for most. A kind that only an
 	// Every takes is still one nobody takes.
 	Every Plan
-	// Added says that a docket from before this file left it out.
+	// Added says that a docket from before its own state file left it out.
 	Added bool
-	// Whole says what is wrong with what was read, to stand after the name of
-	// the file; nil when nothing can be.
+	// Whole says what is wrong with what was read from its own state file, to
+	// stand after the name of the file; nil when nothing can be.
 	Whole func() error
 }
 

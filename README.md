@@ -234,6 +234,9 @@ runs all of them and exits non-zero if any fails. It prints one line per
 check and a last line naming any failed check; the full output goes to a
 log under `tmp/test/`, whose path is the first and last line.
 
+`go test` also checks which package under `internal/` may use which, by
+the table under `## Packages` in `docs/packages.md`.
+
 The format step is `script/fmt`, which runs bjornstack's shared checks
 and the formatters in `script/fmt.d/`. It fixes what it can in your
 files; with `CI` set it only checks them.

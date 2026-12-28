@@ -14,7 +14,8 @@ what the package's code imports today of docket's own packages, its
 tests aside; `web` is the folder `web/` beside `internal/`, which holds
 the page. A change that adds or drops such an import changes the cell
 too, and stays within "Who may use whom" below. The commands in `cmd/`
-put the packages to use, and no package uses a command.
+put the packages to use, and no package uses a command. A Go test,
+`internal/packages_test.go`, checks the last column against the imports.
 
 | Package       | In one sentence                                                                                                                                                                                                                      | What does not belong and where it goes                                                                                                                                                             | May use                                                                                              |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |

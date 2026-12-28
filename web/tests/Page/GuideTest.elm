@@ -4,6 +4,7 @@ import Expect
 import Html.Attributes
 import Page.Guide as Guide
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, style, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataPlace, dataState, openAttribute)
@@ -515,14 +516,14 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
-                        , Query.index -14 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -13 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -12 >> Query.has [ exactText "Key list" ]
-                        , Query.index -11 >> Query.has [ exactText "On the page" ]
-                        , Query.index -10 >> Query.has [ exactText "On a thread" ]
-                        , Query.index -9 >> Query.has [ exactText "Bead panel" ]
-                        , Query.index -8 >> Query.has [ exactText "Started stack" ]
-                        , Query.index -4 >> Query.has [ exactText "Work" ]
+                        , Query.index -15 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -14 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -13 >> Query.has [ exactText "Key list" ]
+                        , Query.index -12 >> Query.has [ exactText "On the page" ]
+                        , Query.index -11 >> Query.has [ exactText "On a thread" ]
+                        , Query.index -10 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -9 >> Query.has [ exactText "Started stack" ]
+                        , Query.index -5 >> Query.has [ exactText "Work" ]
                         , Query.index -3 >> Query.has [ exactText "Rendered text" ]
                         , Query.index -2 >> Query.has [ exactText "Colours" ]
                         ]
@@ -655,8 +656,8 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -14 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -13 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -15 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -14 >> Query.has [ exactText "Keycap" ]
                         ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->
@@ -694,6 +695,68 @@ suite =
                                 )
                                 paletteNames
                         )
+        , test "the Feed heading follows the Work heading, and its two samples stand under it" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index -10 >> Query.has [ tag "h3", exactText "Work" ]
+                        , Query.index -8 >> Query.has [ tag "h3", exactText "Feed" ]
+                        , Query.index -7
+                            >> Expect.all
+                                [ Query.has [ class "samples-wide" ]
+                                , Query.findAll [ tag "figure" ]
+                                    >> Expect.all
+                                        [ Query.count (Expect.equal 2)
+                                        , sample 0 "feed"
+                                        , sample 1 "feed, nothing to read"
+                                        ]
+                                ]
+                        ]
+        , test "the feed sample is the feed with two entries, each with its title, session, project, time, text and Mark read" <|
+            \_ ->
+                feedSample
+                    |> Expect.all
+                        [ Query.find [ dataPiece "feed" ] >> Query.has [ dataState "default" ]
+                        , Query.findAll [ dataPiece "feed-entry" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.index 0 >> entryReads "The cart is ready" (text "Totals are shown, see ")
+                                , Query.index 1 >> entryReads "The fonts are fixed" (exactText "Every heading uses one size.")
+                                ]
+                        ]
+        , test "the first feed entry's text holds a bead link" <|
+            \_ ->
+                feedSample
+                    |> Query.findAll [ dataPiece "feed-entry" ]
+                    |> Query.index 0
+                    |> Query.findAll [ dataPart "rich-text" ]
+                    |> Query.index 1
+                    |> Query.has [ dataPart "bead-link" ]
+        , test "only the second feed entry reads that it was not sent" <|
+            \_ ->
+                feedSample
+                    |> Query.findAll [ dataPiece "feed-entry" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.hasNot [ dataPart "refused" ]
+                        , Query.index 1 >> Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not sent: docket is stopping" ]
+                        ]
+        , test "the feed, nothing to read sample is the feed with no entry" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "feed, nothing to read" ]
+                    |> Expect.all
+                        [ Query.find [ dataPiece "feed" ] >> Query.has [ dataState "empty" ]
+                        , Query.has [ exactText "Nothing to read" ]
+                        , Query.findAll [ dataPiece "feed-entry" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "pressing Mark read sends the guide's one message, which changes nothing" <|
+            \_ ->
+                feedSample
+                    |> Query.findAll [ dataPart "mark-read" ]
+                    |> Query.index 0
+                    |> Event.simulate Event.click
+                    |> Event.expect ()
         ]
 
 
@@ -716,9 +779,36 @@ figures =
     shown |> Query.findAll [ tag "figure" ]
 
 
+feedSample : Query.Single ()
+feedSample =
+    shown |> Query.find [ sampleNamed "feed" ]
+
+
 disabledAttribute : Test.Html.Selector.Selector
 disabledAttribute =
     attribute (Html.Attributes.disabled True)
+
+
+entryReads : String -> Test.Html.Selector.Selector -> Query.Single msg -> Expect.Expectation
+entryReads title words =
+    Expect.all
+        [ Query.find [ dataPart "title" ] >> Query.has [ exactText title ]
+        , Query.find [ dataPart "about" ]
+            >> Query.findAll [ tag "span" ]
+            >> Expect.all
+                [ Query.count (Expect.equal 3)
+                , Query.index 0 >> Query.has [ exactText "Shop dispatch" ]
+                , Query.index 1 >> Query.has [ exactText "shop" ]
+                , Query.index 2 >> Query.has [ exactText "15:34" ]
+                ]
+        , Query.findAll [ dataPart "rich-text" ] >> Query.index 1 >> Query.has [ words ]
+        , Query.find [ dataPart "mark-read" ]
+            >> Query.has
+                [ tag "button"
+                , attribute (Html.Attributes.attribute "aria-label" ("Mark read " ++ title))
+                , exactText "Mark read"
+                ]
+        ]
 
 
 sample : Int -> String -> Query.Multiple () -> Expect.Expectation

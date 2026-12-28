@@ -6,6 +6,7 @@ its own.
 
 import Backlog.BacklogSection as BacklogSection
 import Connection.Connection as Connection
+import Feed.FeedSection as FeedSection
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
@@ -123,6 +124,11 @@ view noop =
             ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
+        , h3 [] [ text "Feed" ]
+        , div [ class "samples-wide" ]
+            [ captioned "feed" (sampleFeed noop)
+            , captioned "feed, nothing to read" (FeedSection.feed [])
+            ]
         , h3 [] [ text "Rendered text" ]
         , div [ class "samples" ] [ captioned "markdown" (flowing (RichView.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop, linkFiles = True } renderedSample)) ]
         , h3 [] [ text "Colours" ]
@@ -301,6 +307,35 @@ sampleUnit standing waitingOn until stopped =
     , sessionName = "Shop dispatch"
     , progress = Nothing
     }
+
+
+sampleFeed : msg -> Html msg
+sampleFeed noop =
+    FeedSection.feed
+        [ ( "a", sampleFeedEntry noop "The cart is ready" "Totals are shown, see dk-12." Nothing )
+        , ( "b", sampleFeedEntry noop "The fonts are fixed" "Every heading uses one size." (Just "docket is stopping") )
+        ]
+
+
+sampleFeedEntry : msg -> String -> String -> Maybe String -> Html msg
+sampleFeedEntry noop title words refused =
+    let
+        links : RichView.Links RichView.LinkEvent
+        links =
+            RichView.eventLinks [ "dk" ] "/work/shop"
+    in
+    Html.map (\_ -> noop)
+        (FeedSection.feedEntry
+            { links = { links | linkFiles = False }
+            , title = title
+            , titleDoc = RichText.fromText title
+            , session = "Shop dispatch"
+            , project = "shop"
+            , time = "15:34"
+            , doc = RichText.fromText words
+            , refused = refused
+            }
+        )
 
 
 flowing : Html msg -> Html msg

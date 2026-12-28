@@ -1,4 +1,4 @@
-module Feed.FeedSection exposing (Msg(..), holdingFeed, reportStep, unreadEntries, update, viewFeed)
+module Feed.FeedSection exposing (Msg(..), feed, feedEntry, holdingFeed, reportStep, unreadEntries, update, viewFeed)
 
 {-| The Feed section: the entries the owner has not read, and what marks one
 read. It has no state of its own.

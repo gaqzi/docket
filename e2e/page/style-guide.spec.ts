@@ -272,4 +272,18 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
       await expect(box).toHaveCSS("position", "static");
     }
   });
+
+  await piece(page, "the feed", async ({ muted, errorInk, rule }) => {
+    const entries = figure(page, "feed").locator('[data-piece="feed-entry"]');
+    await expect(entries).toHaveCount(2);
+    for (const entry of await entries.all()) {
+      await expect(entry.locator('[data-part="about"]')).toHaveCSS("color", muted);
+      await expect(entry).toHaveCSS("border-bottom-width", "1px");
+      await expect(entry).toHaveCSS("border-bottom-style", "solid");
+      await expect(entry).toHaveCSS("border-bottom-color", rule);
+    }
+    const refused = entries.nth(1).locator('[data-part="refused"]');
+    await expect(refused).toHaveText("Not sent: docket is stopping");
+    await expect(refused).toHaveCSS("color", errorInk);
+  });
 });

@@ -12,9 +12,7 @@ import CarryOut
 import Change
 import Connection
 import ConnectionRecord
-import Dict
-import DrawnBoard exposing (markCards, workLineId)
-import Effect exposing (Effect(..), moveTo)
+import Effect exposing (Effect(..))
 import FeedTab
 import Flags exposing (Flags)
 import HeldShift
@@ -24,8 +22,9 @@ import KeyList
 import LastMessages
 import LostThread
 import NewBoard exposing (boardReadsStep)
+import OpenTab exposing (openTab, openWorkAt)
 import Outbox
-import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, shownThreads, tabContext, threadsContext, titlesContext, workContext)
+import Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
 import PageKeys
 import PageView
 import Panels
@@ -37,13 +36,12 @@ import Removing
 import Rename
 import ReportStep
 import Reporter
-import Scroll exposing (Motion(..))
-import ShownThreads exposing (hasStack)
 import Start
-import StartForm exposing (withForm)
+import StartForm
 import Sync
 import Task
 import Threads
+import Tidy
 import Time
 import TopBar
 import WorkTab
@@ -212,11 +210,6 @@ that is only the record's changes nothing else of the page.
 -}
 updatePage : Msg -> Model -> ( Model, List Encode.Value, Cmd Msg )
 updatePage msg model =
-    let
-        writing : (Model -> Model -> List Encode.Value) -> ( Model, Cmd Msg ) -> ( Model, List Encode.Value, Cmd Msg )
-        writing writes ( next, cmd ) =
-            ( next, writes model next, cmd )
-    in
     case msg of
         ConnectionRecordMsg recordMsg ->
             let
@@ -225,13 +218,12 @@ updatePage msg model =
             in
             ( { model | connectionRecord = record }, [], CarryOut.askForTest testDue )
 
-        -- The report's start state replaces the page's, which says nothing
-        -- about what this browser has yet to send.
-        ReportLoaded _ ->
-            writing QueuedChanges.queueWrites (updateAndSettle msg model)
-
         _ ->
-            writing QueuedChanges.unsentWrites (updateAndSettle msg model)
+            let
+                ( next, cmd ) =
+                    updateAndSettle msg model
+            in
+            ( next, QueuedChanges.writesAfter msg model next, cmd )
 
 
 {-| What handling a message gave: the page it acted on, the page after it, and
@@ -264,11 +256,12 @@ handled msg model =
         asIs =
             from model
     in
-    if List.any CarryOut.isOwners asIs.effects && Sync.discardRestored model.sync /= model.sync then
-        from (markCards { model | sync = Sync.discardRestored model.sync })
+    case CarryOut.leaveReport asIs.effects model of
+        Just left ->
+            from left
 
-    else
-        asIs
+        Nothing ->
+            asIs
 
 
 {-| `update` for any message but the connection record's own: it carries out
@@ -287,17 +280,9 @@ updateAndSettle msg model =
         stepped =
             CarryOut.commandsOf acted left
 
-        next : Model
-        next =
-            followTicks carried
-
-        unmarked : Model
-        unmarked =
-            { next | heldShift = HeldShift.unmarkChangedBoxes (boxText acted) (boxText next) acted.heldShift next.heldShift }
-
         marked : Model
         marked =
-            foldGoneFirstPrompts (dropGoneQuestion (Page.settleWorkTab (closeRenameBoxIfGone (settleThreads model (markCards unmarked)))))
+            Tidy.tidy { before = model, acted = acted } carried
     in
     ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
     , FeedTab.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) stepped
@@ -313,14 +298,6 @@ threadsStep threadsMsg model =
             Threads.update (threadsContext model) threadsMsg model.threads
     in
     ( { model | threads = threads }, List.map (Effect.map ThreadsMsg) effects )
-
-
-{-| Brings the threads up to what the page now shows, given the page before the
-message.
--}
-settleThreads : Model -> Model -> Model
-settleThreads before =
-    Page.withThreads (Threads.settle ( threadsContext before, before.threads ))
 
 
 {-| Hands the Work tab its message.
@@ -345,19 +322,6 @@ renameStep renameMsg model =
     ( { model | renameBox = renameBox }, List.map (Effect.map RenameMsg) effects )
 
 
-{-| Closes the rename box whose stack or Work line the page no longer shows.
--}
-closeRenameBoxIfGone : Model -> Model
-closeRenameBoxIfGone model =
-    let
-        hasLine : Rename.RenameBox -> Bool
-        hasLine box =
-            WorkTab.workTree (workContext model) model.workTab
-                |> List.any (\p -> p.name == box.project && List.any (\n -> n.id == box.session) p.sessions)
-    in
-    { model | renameBox = Rename.closeGoneRenameBox (hasStack (shownThreads model)) hasLine model.renameBox }
-
-
 {-| Hands removing its message.
 -}
 removingStep : Removing.Msg -> Model -> ( Model, List (Effect Msg) )
@@ -367,14 +331,6 @@ removingStep removingMsg model =
             Removing.update (removingContext model) removingMsg model.removing
     in
     ( { model | removing = removing }, List.map (Effect.map RemovingMsg) effects )
-
-
-{-| Drops the question about removing a session once what it was asked under is
-gone.
--}
-dropGoneQuestion : Model -> Model
-dropGoneQuestion model =
-    { model | removing = Removing.dropStaleQuestion (hasStack (shownThreads model)) (removingContext model) model.removing }
 
 
 {-| Hands the folded messages their message.
@@ -430,32 +386,6 @@ topBarStep barMsg model =
             TopBar.update { board = model.board, sync = model.sync } barMsg model.push
     in
     ( { model | push = push }, List.map (Effect.map TopBarMsg) effects )
-
-
-{-| Folds the first prompt of a session the page draws no stack for.
--}
-foldGoneFirstPrompts : Model -> Model
-foldGoneFirstPrompts model =
-    { model | openMessages = LastMessages.forgetFirstPrompts (hasStack (shownThreads model)) model.openMessages }
-
-
-{-| The text of this box; nothing for one never typed in or closed.
--}
-boxText : Model -> String -> Maybe String
-boxText model box =
-    if box == Reporter.reportBoxKey then
-        Maybe.map .text model.reporter.reporter
-
-    else if box == Rename.renameBoxKey then
-        Maybe.map .text model.renameBox
-
-    else
-        case WorkTab.messageBoxOf box model.workTab of
-            Just open ->
-                Just open.text
-
-            Nothing ->
-                Dict.get box model.threads.typed
 
 
 {-| The writes to the storage of what is not yet sent that the message causes.
@@ -563,33 +493,6 @@ reportStep model msg =
             ReportStep.Listed "NoOp"
 
 
-{-| Shows a tab's screen, which ends any typing; opening the screen already
-shown changes nothing in the model. The shell hears of both, as a report's
-address is not its screen's. With fromTop the screen is shown from its top and
-not where it was left.
--}
-openTab : { screen : String, fromTop : Bool } -> Model -> ( Model, List (Effect Msg) )
-openTab { screen, fromTop } model =
-    let
-        shown : Model
-        shown =
-            if screen == model.screen then
-                model
-
-            else
-                { model | screen = screen, threads = Threads.leaveTyping model.threads, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogTab = BacklogTab.closeChoices model.backlogTab }
-    in
-    ( shown
-    , Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop })
-        :: (if screen == "backlog" then
-                [ Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-            else
-                []
-           )
-    )
-
-
 step : Msg -> Model -> ( Model, List (Effect Msg) )
 step msg model =
     case msg of
@@ -606,10 +509,7 @@ step msg model =
             openTab { screen = screen, fromTop = False } model
 
         WorkSessionPressed project session ->
-            -- From the top: a line that has gone by the time of the press then
-            -- leaves Work at its top, not where it was left.
-            openTab { screen = "work", fromTop = True } { model | workTab = WorkTab.unfold project model.workTab }
-                |> Tuple.mapSecond (\effects -> effects ++ moveTo (Scroll.Element (workLineId project session)) Jump)
+            openWorkAt project session model
 
         ReporterMsg reporterMsg ->
             reporterStep reporterMsg model
@@ -708,27 +608,6 @@ backlogStep tabMsg model =
             BacklogTab.update (tabContext model) tabMsg model.backlogTab
     in
     ( { model | backlogTab = tab }, List.map (Effect.map BacklogTabMsg) effects )
-
-
-{-| Puts the ticks in the order the backlog shows them, drops those it no longer
-lists, and gives a start form on beads the ones left.
--}
-followTicks : Model -> Model
-followTicks model =
-    if List.isEmpty model.backlogTab.ticked && model.start.form.beads == Nothing then
-        model
-
-    else
-        let
-            tab : BacklogTab.State
-            tab =
-                model.backlogTab
-
-            followed : BacklogTab.State
-            followed =
-                { tab | ticked = BacklogTab.stillListed (BacklogTab.drawnProjects model.priorities tab) tab.ticked }
-        in
-        { model | backlogTab = followed, start = withForm (Start.follow (BacklogTab.selectionOf followed) model.start.form) model.start }
 
 
 {-| Hands the reporter its message.

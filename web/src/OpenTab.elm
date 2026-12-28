@@ -1,0 +1,51 @@
+module OpenTab exposing (openTab, openWorkAt)
+
+{-| What opening a tab does to the other parts of the page.
+-}
+
+import BacklogTab
+import BeadTitles
+import DrawnBoard exposing (workLineId)
+import Effect exposing (Effect(..), moveTo)
+import Page exposing (Model, Msg(..))
+import Ports
+import Scroll exposing (Motion(..))
+import Threads
+import WorkTab
+
+
+{-| Shows a tab's screen, which ends any typing; opening the screen already
+shown changes nothing in the model. The shell hears of both, as a report's
+address is not its screen's. With fromTop the screen is shown from its top and
+not where it was left.
+-}
+openTab : { screen : String, fromTop : Bool } -> Model -> ( Model, List (Effect Msg) )
+openTab { screen, fromTop } model =
+    let
+        shown : Model
+        shown =
+            if screen == model.screen then
+                model
+
+            else
+                { model | screen = screen, threads = Threads.leaveTyping model.threads, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogTab = BacklogTab.closeChoices model.backlogTab }
+    in
+    ( shown
+    , Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop })
+        :: (if screen == "backlog" then
+                [ Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
+
+            else
+                []
+           )
+    )
+
+
+{-| Opens the Work tab at a session's line.
+-}
+openWorkAt : String -> String -> Model -> ( Model, List (Effect Msg) )
+openWorkAt project session model =
+    -- From the top: a line that has gone by the time of the press then
+    -- leaves Work at its top, not where it was left.
+    openTab { screen = "work", fromTop = True } { model | workTab = WorkTab.unfold project model.workTab }
+        |> Tuple.mapSecond (\effects -> effects ++ moveTo (Scroll.Element (workLineId project session)) Jump)

@@ -1,4 +1,4 @@
-module QueuedChanges exposing (asksFor, attempt, choosePriority, noteHeldRefusals, priorityAsk, queueWrites, secondGone, storingFirst, takeReply, toSend, unsentWrites, withQueue)
+module QueuedChanges exposing (asksFor, attempt, choosePriority, noteHeldRefusals, priorityAsk, secondGone, storingFirst, takeReply, toSend, withQueue, writesAfter)
 
 {-| How the owner's changes to the board, the priorities and the starts are
 queued, stored, sent, sent again and answered. What a queue holds is in Sync,
@@ -33,6 +33,20 @@ queueWrites before after =
 unsentWrites : Model -> Model -> List Encode.Value
 unsentWrites before after =
     queueWrites before after ++ Start.writes before.start.form after.start.form
+
+
+{-| The writes to the storage of what is not yet sent that the message causes.
+-}
+writesAfter : Msg -> Model -> Model -> List Encode.Value
+writesAfter msg =
+    case msg of
+        -- The report's start state replaces the page's, which says nothing
+        -- about what this browser has yet to send.
+        ReportLoaded _ ->
+            queueWrites
+
+        _ ->
+            unsentWrites
 
 
 {-| The command with the writes to storage ahead of it; with none, the command

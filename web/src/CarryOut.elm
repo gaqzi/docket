@@ -1,4 +1,4 @@
-module CarryOut exposing (askForTest, carryOut, commandsOf, isOwners, storeReports, testDueFor)
+module CarryOut exposing (askForTest, carryOut, commandsOf, leaveReport, storeReports, testDueFor)
 
 {-| What is done about each effect: what it does to the page, and the command it
 becomes. It changes when a part can ask for something new, or when what is done
@@ -8,7 +8,7 @@ about an ask changes.
 import Api
 import BoardReads
 import ConnectionRecord
-import DrawnBoard exposing (shownOn)
+import DrawnBoard exposing (markCards, shownOn)
 import Effect exposing (Effect(..))
 import File
 import Http
@@ -218,6 +218,19 @@ isOwners effect =
 
         _ ->
             False
+
+
+{-| The page without the changes a report held, once the owner acts on the page it
+restored; nothing when none of the effects is the owner's or there is nothing to
+drop.
+-}
+leaveReport : List (Effect Msg) -> Model -> Maybe Model
+leaveReport effects model =
+    if List.any isOwners effects && Sync.discardRestored model.sync /= model.sync then
+        Just (markCards { model | sync = Sync.discardRestored model.sync })
+
+    else
+        Nothing
 
 
 {-| What a card's scroll gave back, as a message: a glide's measured offset.

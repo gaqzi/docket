@@ -10,6 +10,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // mixedCards gives s1 the card c1 sent, c2 open, c3 set aside and c4 answered,
@@ -159,7 +160,7 @@ func TestState_Apply_a_removal_ends_the_land_in_progress(t *testing.T) {
 		{"naming no card, which leaves one", []log.Line{asked(0, "s1", "c1")}, removedCards(0, "s1", `[]`),
 			[]stack{{session: "s1", cards: []string{"c1:open"}}}, `["c1","c2"]`},
 		{"waiting for the hand-off", nil, removed(0, "s1"), gone, `["c2"]`},
-		{"asked again for the hand-off", []log.Line{plain(0, "s1", board.ActionHandOffAskedAgain)}, removed(0, "s1"), gone, `["c2"]`},
+		{"asked again for the hand-off", []log.Line{plain(0, "s1", logline.ActionHandOffAskedAgain)}, removed(0, "s1"), gone, `["c2"]`},
 		{"the hand-off complete and no new tab yet", []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2")},
 			removed(0, "s1"), gone, `["c2"]`},
 	}

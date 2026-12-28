@@ -12,6 +12,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // outside lists what is true outside the log; all else is false.
@@ -79,7 +80,7 @@ func timed(lines ...log.Line) []log.Line {
 // changed gives the line the change id the page or a session sent it with.
 func changed(l log.Line, id string) log.Line {
 	format := `"format":"change"`
-	if l.Action == board.ActionPosted {
+	if l.Action == logline.ActionPosted {
 		format = `"format":"kind-change","kind":"story"`
 	}
 	l.Data = []byte(strings.TrimSuffix(string(l.Data), "}") + `,"change":"` + id + `",` + format + `}`)
@@ -110,72 +111,72 @@ func plain(seq int, session, action string) log.Line {
 
 // opened is a tab docket opened under token, logged under the id by.
 func opened(seq int, by, token string) log.Line {
-	return line(seq, by, board.ActionStarted, `{"token":"`+token+`","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`)
+	return line(seq, by, logline.ActionStarted, `{"token":"`+token+`","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`)
 }
 
 func linked(seq int, session, token string) log.Line {
-	return line(seq, session, board.ActionLinked, `{"tab":"`+token+`"}`)
+	return line(seq, session, logline.ActionLinked, `{"tab":"`+token+`"}`)
 }
 
 // leftRemoved is the line of a session that left while it was removed.
 func leftRemoved(seq int, session string) log.Line {
-	return line(seq, session, board.ActionSessionLeft, `{"format":"removed","removed":true}`)
+	return line(seq, session, logline.ActionSessionLeft, `{"format":"removed","removed":true}`)
 }
 
 func requested(seq int, session string) log.Line {
-	return plain(seq, session, board.ActionLandRequested)
+	return plain(seq, session, logline.ActionLandRequested)
 }
 
-func typed(seq int, session string) log.Line { return plain(seq, session, board.ActionLandTyped) }
+func typed(seq int, session string) log.Line { return plain(seq, session, logline.ActionLandTyped) }
 
-func ended(seq int, session string) log.Line { return plain(seq, session, board.ActionEnded) }
+func ended(seq int, session string) log.Line { return plain(seq, session, logline.ActionEnded) }
 
-func turnedOff(seq int, session string) log.Line { return plain(seq, session, board.ActionDocketOff) }
+func turnedOff(seq int, session string) log.Line { return plain(seq, session, logline.ActionDocketOff) }
 
 func complete(seq int, session, handOff string) log.Line {
-	return line(seq, session, board.ActionHandOffComplete, `{"handoff":"`+handOff+`"}`)
+	return line(seq, session, logline.ActionHandOffComplete, `{"handoff":"`+handOff+`"}`)
 }
 
 func calledOff(seq int, session, card string) log.Line {
-	return line(seq, session, board.ActionLandCalledOff, `{"card":"`+card+`"}`)
+	return line(seq, session, logline.ActionLandCalledOff, `{"card":"`+card+`"}`)
 }
 
 func opening(seq int, session, token string) log.Line {
-	return line(seq, session, board.ActionRestartOpening, `{"tab":"`+token+`"}`)
+	return line(seq, session, logline.ActionRestartOpening, `{"tab":"`+token+`"}`)
 }
 
 // closedByDocket is a close docket made on its own, closedByPage one the owner
 // asked for.
 func closedByDocket(seq int, session string) log.Line {
-	return line(seq, session, board.ActionClosed, `{"window":"window:w1"}`)
+	return line(seq, session, logline.ActionClosed, `{"window":"window:w1"}`)
 }
 
 func closedByPage(seq int, session string) log.Line {
-	return line(seq, "p1", board.ActionClosed, `{"session":"`+session+`","window":"window:w1"}`)
+	return line(seq, "p1", logline.ActionClosed, `{"session":"`+session+`","window":"window:w1"}`)
 }
 
 func replacedBy(seq int, session, token string) log.Line {
-	return line(seq, session, board.ActionReplaced, `{"tab":"`+token+`"}`)
+	return line(seq, session, logline.ActionReplaced, `{"tab":"`+token+`"}`)
 }
 
 // sentWith is a send of the one answer, as docket now logs it.
 func sentWith(seq int, session, batch, card, answer, reply string) log.Line {
-	return line(seq, "p1", board.ActionSent, `{"session":"`+session+`","batch":"`+batch+`","format":"answers","answers":[{"card":"`+card+`","answer":"`+answer+`","reply":"`+reply+`"}]}`)
+	return line(seq, "p1", logline.ActionSent, `{"session":"`+session+`","batch":"`+batch+`","format":"answers","answers":[{"card":"`+card+`","answer":"`+answer+`","reply":"`+reply+`"}]}`)
 }
 
 // removed removes the session with all its cards, removedCards with those in
 // the JSON list.
 func removed(seq int, session string) log.Line {
-	return line(seq, "p1", board.ActionRemoved, `{"session":"`+session+`"}`)
+	return line(seq, "p1", logline.ActionRemoved, `{"session":"`+session+`"}`)
 }
 
 func removedCards(seq int, session, cards string) log.Line {
-	return line(seq, "p1", board.ActionRemoved, `{"session":"`+session+`","cards":`+cards+`}`)
+	return line(seq, "p1", logline.ActionRemoved, `{"session":"`+session+`","cards":`+cards+`}`)
 }
 
 // called is the line that gives the session its name.
 func called(seq int, session, name string) log.Line {
-	return line(seq, session, board.ActionSessionNamed, `{"name":"`+name+`"}`)
+	return line(seq, session, logline.ActionSessionNamed, `{"name":"`+name+`"}`)
 }
 
 func renamed(seq int, session, change, name string) log.Line {
@@ -188,11 +189,11 @@ func renameSettled(seq int, session, change string) log.Line {
 }
 
 func said(seq int, session, data string) log.Line {
-	return line(seq, session, board.ActionSessionState, data)
+	return line(seq, session, logline.ActionSessionState, data)
 }
 
 func status(seq int, unit, standing string) log.Line {
-	return line(seq, "docket", board.ActionStatus, `{"unit":"`+unit+`","project":"/work/shop","standing":"`+standing+`"}`)
+	return line(seq, "docket", logline.ActionStatus, `{"unit":"`+unit+`","project":"/work/shop","standing":"`+standing+`"}`)
 }
 
 // posting is a session putting an entry on the feed.
@@ -247,17 +248,17 @@ func landing(session string) []log.Line {
 }
 
 func failedRestart(seq int, session, cause string) log.Line {
-	return line(seq, session, board.ActionRestartFailed, `{"error":"`+cause+`"}`)
+	return line(seq, session, logline.ActionRestartFailed, `{"error":"`+cause+`"}`)
 }
 
 // failedAsk is docket having failed to ask for the hand-off.
 func failedAsk(seq int, session, cause string) log.Line {
-	return line(seq, session, board.ActionHandOffAskFailed, `{"error":"`+cause+`"}`)
+	return line(seq, session, logline.ActionHandOffAskFailed, `{"error":"`+cause+`"}`)
 }
 
 // replacedTabOpen is a replacement whose old tab could not be closed.
 func replacedTabOpen(seq int, session, token, cause string) log.Line {
-	return line(seq, session, board.ActionReplaced, `{"tab":"`+token+`","closeError":"`+cause+`"}`)
+	return line(seq, session, logline.ActionReplaced, `{"tab":"`+token+`","closeError":"`+cause+`"}`)
 }
 
 // idleStack is a shown session's idle time and its cards, as "<id>:<status>".

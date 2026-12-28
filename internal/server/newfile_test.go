@@ -772,14 +772,14 @@ func everyRow() []row {
 var actionConstant = regexp.MustCompile(`(?m)^(?:const|\s)\s*Action\w+\s*=\s*"([^"]+)"`)
 
 // requireEveryAction requires the rows to use each action docket logs: each
-// Action constant of internal/board and internal/log.
+// Action constant of internal/logline and internal/log.
 // The lines docket writes only as it starts a new file are not asked for: the
 // log is of one file, and internal/board takes each of them.
 func requireEveryAction(t *testing.T, rows []row) {
 	t.Helper()
 	var logged []string
 	used := []string{"log.opened", "report.reviewed", "session.left", "unit.left", "project.known", "scheduler.left"}
-	for _, pattern := range []string{"../board/*.go", "../log/*.go"} {
+	for _, pattern := range []string{"../logline/*.go", "../log/*.go"} {
 		files, err := filepath.Glob(pattern)
 		require.NoError(t, err, "expected to list %s", pattern)
 		for _, path := range files {

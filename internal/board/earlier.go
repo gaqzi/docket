@@ -5,6 +5,7 @@ import (
 
 	"docket/internal/board/internal/cardtext"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/richtext"
 )
 
@@ -40,7 +41,7 @@ func CardFromLines(lines []log.Line, id string) (Card, bool, error) {
 // index of its ask, and whether there is one.
 func findAsk(lines []log.Line, id string) (Posted, int, bool, error) {
 	for _, l := range lines {
-		if l.Action != ActionPosted {
+		if l.Action != logline.ActionPosted {
 			continue
 		}
 		d, err := readPosted(l)

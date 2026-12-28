@@ -15,6 +15,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/logline"
 	"docket/internal/rex"
 )
 
@@ -247,7 +248,7 @@ func (s *server) callOffLocked(session string) (off bool, err error) {
 	if card == "" {
 		return false, nil
 	}
-	if _, err := s.record(session, board.ActionLandCalledOff, board.CalledOff{Card: card}); err != nil {
+	if _, err := s.record(session, logline.ActionLandCalledOff, board.CalledOff{Card: card}); err != nil {
 		return true, err
 	}
 	delete(s.landings, session)
@@ -275,7 +276,7 @@ func (s *server) recordHandOff(l board.Landing, handOff string) (held board.Land
 		return board.Landing{}, false, nil
 	}
 	if held.HandOff == "" {
-		if _, err := s.record(l.Session, board.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff}); err != nil {
+		if _, err := s.record(l.Session, logline.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff}); err != nil {
 			return board.Landing{}, false, err
 		}
 		held.HandOff = handOff
@@ -296,7 +297,7 @@ func (s *server) failHandOff(l board.Landing, cause error) error {
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
 		return err
 	}
-	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
+	_, err := s.record(l.Session, logline.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
 	return err
 }
 
@@ -326,7 +327,7 @@ func (s *server) lookForLastHandOff(session string) error {
 	}
 	content, err := readHandOff(handOffPath(s.logDir, session))
 	if errors.Is(err, errHandOffTooLarge) {
-		_, err = s.record(session, board.ActionRestartFailed, board.RestartFailed{Error: err.Error()})
+		_, err = s.record(session, logline.ActionRestartFailed, board.RestartFailed{Error: err.Error()})
 		return err
 	}
 	if err != nil {
@@ -337,7 +338,7 @@ func (s *server) lookForLastHandOff(session string) error {
 	if !complete {
 		return nil
 	}
-	_, err = s.record(session, board.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff})
+	_, err = s.record(session, logline.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff})
 	return err
 }
 
@@ -365,10 +366,10 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	s.tried[step] = true
 	if err != nil {
 		errout.Printf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rex.Text(err))
-		return s.recordSessionStep(l.Session, board.ActionHandOffAskFailed,
+		return s.recordSessionStep(l.Session, logline.ActionHandOffAskFailed,
 			board.AskFailed{Error: rex.CouldNot("ask for the hand-off: " + rex.Reason(err))})
 	}
-	return s.recordSessionStep(l.Session, board.ActionHandOffAskedAgain, struct{}{})
+	return s.recordSessionStep(l.Session, logline.ActionHandOffAskedAgain, struct{}{})
 }
 
 // recordHeldPaste records the block the request of the step was pasted into, if
@@ -385,7 +386,7 @@ func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.recordStep(l.Session, board.ActionHandOffPasted, board.HandOffPasted{Block: block})
+	_, err := s.recordStep(l.Session, logline.ActionHandOffPasted, board.HandOffPasted{Block: block})
 	return err
 }
 
@@ -462,7 +463,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 			return "", s.failRestart(l, err)
 		}
 	}
-	if err := s.recordSessionStep(l.Session, board.ActionStarted, start); err != nil {
+	if err := s.recordSessionStep(l.Session, logline.ActionStarted, start); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -543,7 +544,7 @@ func (s *server) announceOpening(l board.Landing, token string) (off bool, err e
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
 		return off, err
 	}
-	_, err = s.recordStep(l.Session, board.ActionRestartOpening, board.RestartOpening{Tab: token})
+	_, err = s.recordStep(l.Session, logline.ActionRestartOpening, board.RestartOpening{Tab: token})
 	return false, err
 }
 
@@ -555,7 +556,7 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.recordStep(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: rex.Text(cause)})
+	_, err := s.recordStep(l.Session, logline.ActionRestartFailed, board.RestartFailed{Error: rex.Text(cause)})
 	return err
 }
 
@@ -592,7 +593,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 		}
 		replaced.CloseError = closeError
 	}
-	return s.recordSessionStep(l.Session, board.ActionReplaced, replaced)
+	return s.recordSessionStep(l.Session, logline.ActionReplaced, replaced)
 }
 
 // closeReplaced closes the old tab of a restart and records that, or records
@@ -614,7 +615,7 @@ func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError
 	}
 	// Asked after the list, so that a message picked up while rex lists counts.
 	if blocks > 1 || blocks > 0 && s.claimedMessageSinceLand(l.Session) {
-		return "", false, s.recordSessionStep(l.Session, board.ActionCloseLeft, struct{}{})
+		return "", false, s.recordSessionStep(l.Session, logline.ActionCloseLeft, struct{}{})
 	}
 	if blocks > 0 {
 		if err := s.rex.CloseWindow(ctx, l.Started.Window); err != nil {
@@ -639,6 +640,6 @@ func (s *server) recordOwnClose(session, window string) error {
 	if err := s.board.CheckClosing(session); err != nil {
 		return err
 	}
-	_, err := s.recordStep(session, board.ActionClosed, board.Closed{Window: window})
+	_, err := s.recordStep(session, logline.ActionClosed, board.Closed{Window: window})
 	return err
 }

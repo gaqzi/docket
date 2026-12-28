@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"docket/internal/board"
+	"docket/internal/logline"
 )
 
 // postRemove removes the session, as the owner asks: the cards the body names,
@@ -54,7 +55,7 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}
-	line, err := s.record(page, board.ActionRemoved, board.Removed{Mark: mark, Session: session, Cards: req.Cards})
+	line, err := s.record(page, logline.ActionRemoved, board.Removed{Mark: mark, Session: session, Cards: req.Cards})
 	if err != nil {
 		s.writeFailure(w, err)
 		return

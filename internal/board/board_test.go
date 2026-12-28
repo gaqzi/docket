@@ -11,6 +11,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/richtext"
 )
 
@@ -350,10 +351,10 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 	post := posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`)
 	sentCard := []log.Line{answered(2, "c1", "8080"), sent(3, "s1", "b1")}
 	askedSinceLand := []log.Line{
-		line(2, "p1", board.ActionStarted, `{"token":"dk-0000000a","window":"window:w1","dir":"/work/shop"}`),
-		line(3, "s1", board.ActionLinked, `{"tab":"dk-0000000a"}`),
-		line(4, "s1", board.ActionLandRequested, `{}`),
-		line(5, "s1", board.ActionLandTyped, `{}`),
+		line(2, "p1", logline.ActionStarted, `{"token":"dk-0000000a","window":"window:w1","dir":"/work/shop"}`),
+		line(3, "s1", logline.ActionLinked, `{"tab":"dk-0000000a"}`),
+		line(4, "s1", logline.ActionLandRequested, `{}`),
+		line(5, "s1", logline.ActionLandTyped, `{}`),
 		posted(6, "s1", "story-1", `[`+ask("c2", "Which host?")+`]`),
 	}
 	const follows = `,"follows":"c1"`
@@ -364,7 +365,7 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 	}
 	cases := []refusedLine{
 		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`), log.Invalid, `unknown action "card.exploded"`},
-		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", board.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`),
+		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", logline.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`),
 			log.Invalid, `data of report.reviewed has an unknown format "later"`},
 		{"data of the wrong shape", nil, line(4, "s1", "card.answered", `[1]`),
 			log.Invalid, wrongShape(t, "card.answered")},
@@ -377,7 +378,7 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		{"batch for an unknown session", nil, sent(4, "s9", "b1"), log.NotFound, "unknown session s9"},
 		{"a send with nothing ever answered", nil, sent(4, "s1", "b1"), log.Conflict, "nothing to send"},
 		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2"), log.Conflict, "nothing to send"},
-		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", board.ActionHandOffComplete, `{"handoff":"carry on"}`),
+		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", logline.ActionHandOffComplete, `{"handoff":"carry on"}`),
 			log.Conflict, "session s1 posted thread c2 since its land"},
 		{"asks of a format of a later docket", nil, askPosted(2, "c3", `"format":"kind-v9","kind":"bug"`, ""),
 			log.Invalid, `unknown asks.posted format "kind-v9"`},
@@ -432,7 +433,7 @@ type refusedLine struct {
 // askPosted is an asks.posted line of one card: fields are the members of its
 // data that say its format and kind, extra more members of its ask.
 func askPosted(seq int, card, fields, extra string) log.Line {
-	return line(seq, "s1", board.ActionPosted, `{`+fields+`,"project":"/work/shop","source":"story-1","briefing":"b","asks":[`+
+	return line(seq, "s1", logline.ActionPosted, `{`+fields+`,"project":"/work/shop","source":"story-1","briefing":"b","asks":[`+
 		`{"id":"`+card+`","question":"q","options":["8080","9090"],"recommendation":"r","why":"w","details":[]`+extra+`}]}`)
 }
 
@@ -517,7 +518,7 @@ func TestState_Apply_of_a_status_line_leaves_the_board_as_it_was_except_for_seq(
 }
 
 func TestState_Apply_of_a_file_opened_line_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {
-	opened := line(2, "p1", board.ActionFileOpened, `{"session":"s1","project":"/work/shop","path":"web/cart.go","status":200}`)
+	opened := line(2, "p1", logline.ActionFileOpened, `{"session":"s1","project":"/work/shop","path":"web/cart.go","status":200}`)
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`))
 
 	checked := s.Check(opened)
@@ -542,7 +543,7 @@ func TestState_Apply_still_refuses_an_unknown_action_beside_file_opened(t *testi
 }
 
 func undone(seq int, card string) log.Line {
-	return line(seq, "p1", board.ActionUndone, `{"card":"`+card+`"}`)
+	return line(seq, "p1", logline.ActionUndone, `{"card":"`+card+`"}`)
 }
 
 func prioritized(seq int) log.Line {
@@ -573,8 +574,8 @@ func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_
 		{"a bead's priority set after a pick leaves the pick to be undone", []log.Line{two, answered(2, "c1", "8080"), prioritized(3), undone(4, "c1")},
 			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"an undo under another page id than the pick reopens the card", []log.Line{two,
-			line(2, "picking-page", board.ActionAnswered, `{"card":"c1","answer":"8080"}`),
-			line(3, "reloaded-page", board.ActionUndone, `{"card":"c1"}`),
+			line(2, "picking-page", logline.ActionAnswered, `{"card":"c1","answer":"8080"}`),
+			line(3, "reloaded-page", logline.ActionUndone, `{"card":"c1"}`),
 		}, sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"undoing a typed answer reopens the card", []log.Line{two, answered(2, "c1", "Ledger"), undone(3, "c1")},
 			sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
@@ -650,7 +651,7 @@ func TestState_LastChange_names_the_card_an_undo_would_take_back(t *testing.T) {
 	}{
 		{"a card set aside", []log.Line{two, later(2, "c1")}, "c1", true},
 		{"the newest pick, made under another page", []log.Line{two, answered(2, "c1", "8080"),
-			line(3, "p2", board.ActionAnswered, `{"card":"c2","answer":"8080"}`)}, "c2", true},
+			line(3, "p2", logline.ActionAnswered, `{"card":"c2","answer":"8080"}`)}, "c2", true},
 		{"a pick taken back", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")}, "", false},
 		{"a pick that was sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1")}, "", false},
 	}
@@ -737,7 +738,7 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 }
 
 func withdrawn(seq int, session, cards string) log.Line {
-	return line(seq, session, board.ActionWithdrawn, `{"cards":`+cards+`}`)
+	return line(seq, session, logline.ActionWithdrawn, `{"cards":`+cards+`}`)
 }
 
 func TestState_Apply_a_withdrawn_card_has_status_withdrawn_whatever_it_was_before(t *testing.T) {
@@ -967,7 +968,7 @@ func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *te
 	require.NoError(t, json.Unmarshal(raw, &got), "expected the data of the line to decode")
 
 	require.Equal(t, want, got, "expected the data of the line")
-	require.Equal(t, "cards.withdrawn", board.ActionWithdrawn, "expected the action of the line")
+	require.Equal(t, "cards.withdrawn", logline.ActionWithdrawn, "expected the action of the line")
 }
 
 func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_changes_nothing(t *testing.T) {
@@ -1093,7 +1094,7 @@ func postedLine(t *testing.T, seq int, tag string) log.Line {
 		},
 	})
 	require.NoError(t, err, "expected the posted data of line %s to encode", tag)
-	return log.Line{Seq: seq, Session: "s1", Action: board.ActionPosted, Data: data}
+	return log.Line{Seq: seq, Session: "s1", Action: logline.ActionPosted, Data: data}
 }
 
 // wantTrees asserts that the two cards of the line tagged tag show the trees
@@ -1139,7 +1140,7 @@ var heavyText = strings.Repeat("*a* `b` ", 500)
 // heavyLine is an asks.posted line of one ask whose briefing, why and detail
 // body are all heavyText.
 func heavyLine() log.Line {
-	return line(1, "s1", board.ActionPosted, `{"project":"docket","source":"epic","briefing":"`+heavyText+`","asks":[`+
+	return line(1, "s1", logline.ActionPosted, `{"project":"docket","source":"epic","briefing":"`+heavyText+`","asks":[`+
 		`{"id":"c1","question":"q","options":["a","b"],"why":"`+heavyText+`","details":[{"title":"t","body":"`+heavyText+`"}]}]}`)
 }
 
@@ -1160,7 +1161,7 @@ func TestState_Apply_after_a_check_of_the_line_renders_each_text_once(t *testing
 
 func TestState_Apply_renders_once_after_a_refused_check(t *testing.T) {
 	s := board.New()
-	refused := line(1, "s1", board.ActionPosted, `{"briefing":"`+heavyText+`","asks":5}`)
+	refused := line(1, "s1", logline.ActionPosted, `{"briefing":"`+heavyText+`","asks":5}`)
 	posted := heavyLine()
 
 	require.Error(t, s.Check(refused), "expected Check to refuse data whose asks is a number")

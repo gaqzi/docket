@@ -24,14 +24,15 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // loggedActions returns, by package and name, each constant named Action* with a string
-// literal in the non-test files of this package and of internal/log.
+// literal in the non-test files of internal/logline and of internal/log.
 func loggedActions(t *testing.T) map[string]string {
 	t.Helper()
 	actions := map[string]string{}
-	for pkg, pattern := range map[string]string{"board": "*.go", "log": "../log/*.go"} {
+	for pkg, pattern := range map[string]string{"logline": "../logline/*.go", "log": "../log/*.go"} {
 		files, err := filepath.Glob(pattern)
 		require.NoError(t, err, "expected to list %s", pattern)
 		for _, path := range files {
@@ -333,8 +334,8 @@ func TestState_IsEmpty(t *testing.T) {
 // notifications.
 func TestState_CheckSame_names_the_state_files_that_differ_and_nothing_they_hold(t *testing.T) {
 	t.Parallel()
-	s := apply(t, line(1, "docket", board.ActionKeys, `{"private":"abc"}`))
-	other := apply(t, line(1, "docket", board.ActionKeys, `{"private":"def"}`))
+	s := apply(t, line(1, "docket", logline.ActionKeys, `{"private":"abc"}`))
+	other := apply(t, line(1, "docket", logline.ActionKeys, `{"private":"def"}`))
 
 	err := s.CheckSame(other)
 
@@ -358,27 +359,27 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 		// entry is a text the file holds until the closing line.
 		entry string
 	}{
-		{"a report reviewed", "reports", []log.Line{reportFiled(1, "r1")}, line(2, "", board.ActionReviewed, `{"id":"r1"}`), `"r1"`},
-		{"a report's bead closed", "reports", []log.Line{reportFiled(1, "r1"), line(2, "", board.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-7"}`)},
-			line(3, "", board.ActionReportClosed, `{"id":"r1","bead":"dk-7"}`), `"r1"`},
+		{"a report reviewed", "reports", []log.Line{reportFiled(1, "r1")}, line(2, "", logline.ActionReviewed, `{"id":"r1"}`), `"r1"`},
+		{"a report's bead closed", "reports", []log.Line{reportFiled(1, "r1"), line(2, "", logline.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-7"}`)},
+			line(3, "", logline.ActionReportClosed, `{"id":"r1","bead":"dk-7"}`), `"r1"`},
 		{"an answer picked up", "answers", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1")}, claimed(4, "s1", "b1"), `"b1"`},
 		{"a message picked up", "answers", []log.Line{messaged(1, "s1", "b1", "Continue")}, claimedMessage(2, "s1", "b1"), `Continue`},
 		{"a message whose session is removed", "answers", []log.Line{said(1, "s1", `{"status":"idle"}`), messaged(2, "s1", "b1", "Continue")},
 			removed(3, "s1"), `Continue`},
 		{"a session gone", "sessions", []log.Line{asked(1, "s1", "c1"), withdrawn(2, "s1", `["c1"]`), called(3, "s1", "Fix fonts"),
-			said(4, "s1", `{"status":"idle"}`), turnedOff(5, "s1"), ended(6, "s1")}, plain(7, "s1", board.ActionSessionLeft), `"s1"`},
+			said(4, "s1", `{"status":"idle"}`), turnedOff(5, "s1"), ended(6, "s1")}, plain(7, "s1", logline.ActionSessionLeft), `"s1"`},
 		{"a removed session that left asking again", "sessions", []log.Line{said(1, "s1", `{"status":"idle"}`), removed(2, "s1"), leftRemoved(3, "s1")},
 			asked(4, "s1", "c1"), `"LeftRemoved":{"s1":true}`},
-		{"work gone", "units", []log.Line{status(1, "dk-1", "working")}, line(2, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`), `dk-1`},
-		{"a device found gone", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
-			line(2, "docket", board.ActionForgotten, `{"endpoint":"https://push.example/a"}`), `push.example`},
+		{"work gone", "units", []log.Line{status(1, "dk-1", "working")}, line(2, "", logline.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`), `dk-1`},
+		{"a device found gone", "notifications", []log.Line{line(1, "p1", logline.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
+			line(2, "docket", logline.ActionForgotten, `{"endpoint":"https://push.example/a"}`), `push.example`},
 		{"a resend id two log files on", "resends", []log.Line{changed(asked(1, "s1", "c1"), "k1"), withdrawn(2, "s1", `["c1"]`), line(3, "", log.ActionOpened, `{}`)},
 			line(4, "", log.ActionOpened, `{}`), `"k1"`},
-		{"a run long over", "scheduler", []log.Line{line(1, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w1"}`)},
+		{"a run long over", "scheduler", []log.Line{line(1, "scheduler", logline.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w1"}`)},
 			line(2, "scheduler", "scheduler.left", `{"epic":"dk-2"}`), `"dk-30"`},
 		{"an entry marked read", "feed", []log.Line{posting(1, "s1", "f1", "", "Landed shop-12 on main")}, reading(2, "f1"), `shop-12`},
-		{"notifications off", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
-			line(2, "p1", board.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`), `push.example`},
+		{"notifications off", "notifications", []log.Line{line(1, "p1", logline.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
+			line(2, "p1", logline.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`), `push.example`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -402,10 +403,10 @@ func TestState_Apply_keeps_that_a_session_left_removed_by_its_line_alone(t *test
 		// want is what sessions.json holds of the sessions that left removed.
 		want string
 	}{
-		{"a line with no data, of a removed session", []log.Line{said(1, "s1", idle), removed(2, "s1"), plain(3, "s1", board.ActionSessionLeft)},
+		{"a line with no data, of a removed session", []log.Line{said(1, "s1", idle), removed(2, "s1"), plain(3, "s1", logline.ActionSessionLeft)},
 			`"LeftRemoved":{}`},
 		{"a line with no data after that of one removed", []log.Line{said(1, "s1", idle), removed(2, "s1"), leftRemoved(3, "s1"),
-			said(4, "s1", idle), plain(5, "s1", board.ActionSessionLeft)}, `"LeftRemoved":{"s1":true}`},
+			said(4, "s1", idle), plain(5, "s1", logline.ActionSessionLeft)}, `"LeftRemoved":{"s1":true}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -433,7 +434,7 @@ func TestState_Apply_refuses_a_session_left_line_of_a_format_it_cannot_read(t *t
 		t.Run(tt.name, func(t *testing.T) {
 			s := apply(t, said(1, "s1", `{"status":"idle"}`))
 
-			err := s.Apply(line(2, "s1", board.ActionSessionLeft, tt.data))
+			err := s.Apply(line(2, "s1", logline.ActionSessionLeft, tt.data))
 
 			require.ErrorContains(t, err, tt.want, "expected the line refused")
 		})
@@ -673,9 +674,9 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 		renameSettled(n+6, "s2", "k11"),
 		posting(n+7, "s1", "f1", "", "Landed shop-12 on main"), posting(n+8, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
 		reading(n+9, "f1"))...)
-	lines = append(lines, line(n+10, "", board.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-abc1"}`),
-		line(n+11, "", board.ActionReportRecovered, `{"id":"r9","bead":"dk-abc2"}`),
-		line(n+12, "", board.ActionReportsRecovered, `{}`))
+	lines = append(lines, line(n+10, "", logline.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-abc1"}`),
+		line(n+11, "", logline.ActionReportRecovered, `{"id":"r9","bead":"dk-abc2"}`),
+		line(n+12, "", logline.ActionReportsRecovered, `{}`))
 	want := apply(t, lines...)
 
 	got, damaged, err := board.Load(sample, 0, want.Seq())
@@ -692,7 +693,7 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 // withoutLeftData takes the data from each session.left line.
 func withoutLeftData(lines []log.Line) []log.Line {
 	for i := range lines {
-		if lines[i].Action == board.ActionSessionLeft {
+		if lines[i].Action == logline.ActionSessionLeft {
 			lines[i].Data = []byte(`{}`)
 		}
 	}
@@ -811,7 +812,7 @@ func leavingOf(t *testing.T, s *board.State, o outside) []string {
 func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
 	t.Parallel()
 	started := []log.Line{opened(1, "p1", "dk-9"), linked(2, "s6", "dk-9"), requested(3, "s6"), typed(4, "s6")}
-	failed := append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10"), line(7, "s6", board.ActionRestartFailed, `{"error":"no tab"}`))
+	failed := append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10"), line(7, "s6", logline.ActionRestartFailed, `{"error":"no tab"}`))
 	onBoard := []log.Line{asked(1, "s6", "c1"), withdrawn(2, "s6", `["c1"]`)}
 	const left = "session.left s6"
 	tests := []struct {

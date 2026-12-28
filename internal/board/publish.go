@@ -2,6 +2,7 @@ package board
 
 import (
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // planner checks a line against what its subscriber holds, changing nothing, and
@@ -29,56 +30,56 @@ type subscriber struct {
 func (s *State) subscribe() []*subscriber {
 	return []*subscriber{
 		{takes: map[string]planner{
-			log.ActionOpened: s.planOpened,
-			ActionPosted:     s.planPosted, ActionAnswered: s.planAnswered, ActionLater: s.planLater, ActionUndone: s.planUndone,
-			ActionSent: s.planSent, ActionWithdrawn: s.planWithdrawn, ActionRemoved: s.planCardsRemoved,
-			ActionFileOpened: planNothing, ActionPrioritized: planNothing,
-			ActionSchedulerStarted: s.planRunMarked,
+			log.ActionOpened:     s.planOpened,
+			logline.ActionPosted: s.planPosted, logline.ActionAnswered: s.planAnswered, logline.ActionLater: s.planLater, logline.ActionUndone: s.planUndone,
+			logline.ActionSent: s.planSent, logline.ActionWithdrawn: s.planWithdrawn, logline.ActionRemoved: s.planCardsRemoved,
+			logline.ActionFileOpened: planNothing, logline.ActionPrioritized: planNothing,
+			logline.ActionSchedulerStarted: s.planRunMarked,
 		}},
 		{name: "reports", format: 3, holds: &s.reports, takes: map[string]planner{
 			log.ActionOpened: planNothing, log.ActionStarted: s.reports.planLogStarted,
-			ActionReportFiled: s.reports.planFiled, ActionReviewed: s.reports.planReviewed,
-			ActionReportClosed: s.reports.planClosed, ActionReportRecovered: s.reports.planRecovered,
-			ActionReportsRecovered: s.reports.planAllRecovered,
+			logline.ActionReportFiled: s.reports.planFiled, logline.ActionReviewed: s.reports.planReviewed,
+			logline.ActionReportClosed: s.reports.planClosed, logline.ActionReportRecovered: s.reports.planRecovered,
+			logline.ActionReportsRecovered: s.reports.planAllRecovered,
 		}},
 		{name: "answers", format: 3, holds: &s.answers, takes: map[string]planner{
 			log.ActionOpened: s.answers.planOpened, log.ActionStarted: s.answers.planLogStarted,
-			ActionSent: s.answers.planSent, ActionMessaged: s.answers.planMessaged, ActionClaimed: s.answers.planClaimed,
-			ActionRemoved: s.answers.planRemoved,
+			logline.ActionSent: s.answers.planSent, logline.ActionMessaged: s.answers.planMessaged, logline.ActionClaimed: s.answers.planClaimed,
+			logline.ActionRemoved: s.answers.planRemoved,
 		}},
 		{name: "sessions", format: 4, holds: &s.sessions, takes: map[string]planner{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
-			ActionClaimed: s.planClaimed,
-			ActionPosted:  s.sessions.planPosted, ActionSent: s.sessions.planSent, ActionWithdrawn: s.sessions.planWithdrawn,
-			ActionRemoved: s.planRemoved, ActionSessionLeft: s.planSessionLeft,
-			ActionSessionState: s.planSessionState, ActionDocketOff: s.planDocketOff, ActionSessionNamed: s.planNamed,
-			ActionRenamed: s.planRenamed, ActionRenameSettled: s.planRenameSettled,
-			ActionProjectKnown: s.planProjectKnown, ActionFeedPosted: s.planFeedPosted,
-			ActionStarted: s.planStarted, ActionLinked: s.planLinked, ActionClosed: s.planClosed, ActionEnded: s.planEnded,
-			ActionLandRequested: s.planLand, ActionLandTyped: s.planLand, ActionLandFailed: s.planLand, ActionLandCalledOff: s.planLand,
-			ActionHandOffComplete: s.planLand, ActionHandOffPasted: s.planLand, ActionHandOffAskedAgain: s.planLand, ActionHandOffAskFailed: s.planLand,
-			ActionRestartOpening: s.planLand, ActionRestartFailed: s.planLand, ActionReplaced: s.planLand, ActionCloseFailed: s.planLand, ActionCloseLeft: s.planLand,
+			logline.ActionClaimed: s.planClaimed,
+			logline.ActionPosted:  s.sessions.planPosted, logline.ActionSent: s.sessions.planSent, logline.ActionWithdrawn: s.sessions.planWithdrawn,
+			logline.ActionRemoved: s.planRemoved, logline.ActionSessionLeft: s.planSessionLeft,
+			logline.ActionSessionState: s.planSessionState, logline.ActionDocketOff: s.planDocketOff, logline.ActionSessionNamed: s.planNamed,
+			logline.ActionRenamed: s.planRenamed, logline.ActionRenameSettled: s.planRenameSettled,
+			logline.ActionProjectKnown: s.planProjectKnown, logline.ActionFeedPosted: s.planFeedPosted,
+			logline.ActionStarted: s.planStarted, logline.ActionLinked: s.planLinked, logline.ActionClosed: s.planClosed, logline.ActionEnded: s.planEnded,
+			logline.ActionLandRequested: s.planLand, logline.ActionLandTyped: s.planLand, logline.ActionLandFailed: s.planLand, logline.ActionLandCalledOff: s.planLand,
+			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
+			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,
 		}},
 		{name: "units", format: 2, holds: &s.units, takes: map[string]planner{
-			log.ActionOpened: planNothing, ActionStatus: s.units.planStatus, ActionUnitLeft: s.units.planLeft,
+			log.ActionOpened: planNothing, logline.ActionStatus: s.units.planStatus, logline.ActionUnitLeft: s.units.planLeft,
 		}},
 		{name: "notifications", format: 2, holds: &s.notifications, takes: map[string]planner{
-			log.ActionOpened: planNothing,
-			ActionKeys:       s.notifications.planKeys, ActionNotifyOn: s.notifications.planOn,
-			ActionNotifyOff: s.notifications.planOff, ActionForgotten: s.notifications.planOff,
+			log.ActionOpened:   planNothing,
+			logline.ActionKeys: s.notifications.planKeys, logline.ActionNotifyOn: s.notifications.planOn,
+			logline.ActionNotifyOff: s.notifications.planOff, logline.ActionForgotten: s.notifications.planOff,
 		}},
 		{name: "resends", format: 2, holds: &s.resends, takes: map[string]planner{log.ActionOpened: s.resends.planOpened}, every: s.resends.planMarked},
 		// Its first format is 2, as Load does not use one of firstFormat as it stands.
 		{name: SchedulerFile, format: 2, holds: &s.scheduler, takes: map[string]planner{
-			log.ActionOpened: planNothing, ActionStatus: s.scheduler.planStatus,
-			ActionStarted: s.scheduler.planSuccessor, ActionLinked: s.scheduler.planLinked,
-			ActionSchedulerSwitched: s.scheduler.planSwitched, ActionSchedulerStarted: s.scheduler.planStarted,
-			ActionSchedulerEnded: s.scheduler.planEnded, ActionSchedulerLeft: s.scheduler.planLeft,
-			ActionSchedulerPasted: s.scheduler.planPasted, ActionSchedulerNudged: s.scheduler.planNudged,
-			ActionPosted: s.scheduler.planPosted,
+			log.ActionOpened: planNothing, logline.ActionStatus: s.scheduler.planStatus,
+			logline.ActionStarted: s.scheduler.planSuccessor, logline.ActionLinked: s.scheduler.planLinked,
+			logline.ActionSchedulerSwitched: s.scheduler.planSwitched, logline.ActionSchedulerStarted: s.scheduler.planStarted,
+			logline.ActionSchedulerEnded: s.scheduler.planEnded, logline.ActionSchedulerLeft: s.scheduler.planLeft,
+			logline.ActionSchedulerPasted: s.scheduler.planPasted, logline.ActionSchedulerNudged: s.scheduler.planNudged,
+			logline.ActionPosted: s.scheduler.planPosted,
 		}},
 		{name: FeedFile, format: 2, holds: &s.feed, takes: map[string]planner{
-			log.ActionOpened: planNothing, ActionFeedPosted: s.feed.planPosted, ActionFeedRead: s.feed.planRead,
+			log.ActionOpened: planNothing, logline.ActionFeedPosted: s.feed.planPosted, logline.ActionFeedRead: s.feed.planRead,
 		}},
 	}
 }

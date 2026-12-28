@@ -34,6 +34,7 @@ import (
 	"docket/internal/clock"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/metrics"
 	"docket/internal/push"
 	"docket/internal/rex"
@@ -1027,7 +1028,7 @@ func (s *server) logStatuses() {
 		if !changed {
 			continue
 		}
-		if _, err := s.record(u.Session, board.ActionStatus, standing); err != nil {
+		if _, err := s.record(u.Session, logline.ActionStatus, standing); err != nil {
 			errout.Printf(s.stderr, "cannot log status of unit %s in %s: %v\n", escapeControl(u.Unit), escapeControl(u.ProjectPath), err)
 			continue
 		}
@@ -1184,7 +1185,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	posted := board.Posted{Mark: board.PostedMarkOf(id, asks), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
-	line, err := s.record(req.Session, board.ActionPosted, posted)
+	line, err := s.record(req.Session, logline.ActionPosted, posted)
 	if err != nil {
 		s.writeFailure(w, err)
 		return
@@ -1240,7 +1241,7 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, board.ActionAnswered, board.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
+	s.applyChange(w, page, logline.ActionAnswered, board.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
 }
 
 func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
@@ -1253,7 +1254,7 @@ func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, board.ActionLater, board.Later{Mark: mark, Card: r.PathValue("id")})
+	s.applyChange(w, page, logline.ActionLater, board.Later{Mark: mark, Card: r.PathValue("id")})
 }
 
 func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
@@ -1280,7 +1281,7 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The board refuses a named card that is not the last change.
-	s.applyChange(w, page, board.ActionUndone, board.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
+	s.applyChange(w, page, logline.ActionUndone, board.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
 }
 
 func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
@@ -1293,7 +1294,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, board.ActionSent, board.Sent{Mark: board.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
+	s.applyChange(w, page, logline.ActionSent, board.Sent{Mark: board.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
 }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
@@ -1317,7 +1318,7 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	s.applyChange(w, r.PathValue("session"), board.ActionWithdrawn, board.Withdrawn{Mark: board.MarkOf(id), Cards: req.Cards})
+	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, board.Withdrawn{Mark: board.MarkOf(id), Cards: req.Cards})
 }
 
 // postClaim hands the session its next batch, of answers or a message, also
@@ -1359,7 +1360,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 // giveBatch logs that the session claimed the batch and answers with it. The
 // caller holds s.mu.
 func (s *server) giveBatch(w http.ResponseWriter, session string, batch board.Batch) {
-	if _, err := s.record(session, board.ActionClaimed, board.ClaimedOf(batch)); err != nil {
+	if _, err := s.record(session, logline.ActionClaimed, board.ClaimedOf(batch)); err != nil {
 		s.writeFailure(w, err)
 		return
 	}
@@ -1442,21 +1443,21 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
 	}
 	switch line.Action {
-	case board.ActionPosted:
+	case logline.ActionPosted:
 		ids := make([]string, len(d.Asks))
 		for i, a := range d.Asks {
 			ids[i] = a.ID
 		}
 		return map[string]any{"ids": ids, "url": url}, nil
-	case board.ActionWithdrawn:
+	case logline.ActionWithdrawn:
 		return map[string]any{"withdrawn": d.Cards}, nil
-	case board.ActionUndone:
+	case logline.ActionUndone:
 		return map[string]any{"card": d.Card}, nil
-	case board.ActionSent:
+	case logline.ActionSent:
 		return map[string]any{"batch": d.Batch}, nil
-	case board.ActionReportFiled, board.ActionFeedPosted:
+	case logline.ActionReportFiled, logline.ActionFeedPosted:
 		return map[string]any{"id": d.ID}, nil
-	case board.ActionStarted:
+	case logline.ActionStarted:
 		return map[string]any{"token": d.Token, "window": d.Window}, nil
 	}
 	return map[string]any{}, nil

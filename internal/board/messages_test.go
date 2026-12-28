@@ -11,11 +11,12 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // messaged is the page's message to the session.
 func messaged(seq int, session, batch, text string) log.Line {
-	return line(seq, "p1", board.ActionMessaged, `{"session":"`+session+`","batch":"`+batch+`","text":"`+text+`"}`)
+	return line(seq, "p1", logline.ActionMessaged, `{"session":"`+session+`","batch":"`+batch+`","text":"`+text+`"}`)
 }
 
 // messagedLine is what the Work tab draws a session's line with messages from,
@@ -226,7 +227,7 @@ func TestState_CheckMessage(t *testing.T) {
 func leftData(lines []log.Line) []string {
 	data := []string{}
 	for _, l := range lines {
-		if l.Action == board.ActionSessionLeft {
+		if l.Action == logline.ActionSessionLeft {
 			data = append(data, l.Session+" "+string(l.Data))
 		}
 	}
@@ -323,7 +324,7 @@ func claimAll(t *testing.T, s *board.State, session string) ([]board.Batch, []bo
 		claim := board.ClaimedOf(batch)
 		text, err := json.Marshal(claim)
 		require.NoError(t, err, "expected the claim to encode")
-		applyNext(t, s, line(0, session, board.ActionClaimed, string(text)))
+		applyNext(t, s, line(0, session, logline.ActionClaimed, string(text)))
 		batches, data = append(batches, batch), append(data, claim)
 	}
 	return batches, data
@@ -586,11 +587,11 @@ func TestState_Apply_refuses_a_claim_or_message_line_of_a_format_it_cannot_read(
 	cases := []struct {
 		name, action, data, want string
 	}{
-		{"a format it does not know", board.ActionClaimed, `{"batch":"b1","format":"nope"}`, `data of batch.claimed has an unknown format "nope"`},
-		{"the format of another line", board.ActionClaimed, `{"batch":"b1","format":"change"}`, `data of batch.claimed has an unknown format "change"`},
-		{"the format kind with no kind", board.ActionClaimed, `{"batch":"b1","format":"kind"}`, notMessage},
-		{"the format kind with another kind", board.ActionClaimed, `{"batch":"b1","format":"kind","kind":"answers"}`, notMessage},
-		{"a message of a format it does not know", board.ActionMessaged,
+		{"a format it does not know", logline.ActionClaimed, `{"batch":"b1","format":"nope"}`, `data of batch.claimed has an unknown format "nope"`},
+		{"the format of another line", logline.ActionClaimed, `{"batch":"b1","format":"change"}`, `data of batch.claimed has an unknown format "change"`},
+		{"the format kind with no kind", logline.ActionClaimed, `{"batch":"b1","format":"kind"}`, notMessage},
+		{"the format kind with another kind", logline.ActionClaimed, `{"batch":"b1","format":"kind","kind":"answers"}`, notMessage},
+		{"a message of a format it does not know", logline.ActionMessaged,
 			`{"change":"p1:1","format":"nope","session":"s1","batch":"b2","text":"Continue"}`, `data of session.messaged has an unknown format "nope"`},
 	}
 	for _, c := range cases {

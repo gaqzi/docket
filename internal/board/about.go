@@ -6,10 +6,6 @@ import (
 	"docket/internal/log"
 )
 
-// ActionSessionNamed is the action of the line that says what a session is
-// called.
-const ActionSessionNamed = "session.named"
-
 // Named is the data of a session.named line.
 type Named struct {
 	Name string `json:"name"`

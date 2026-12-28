@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/logline"
 	"docket/internal/rex"
 )
 
@@ -38,7 +39,7 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, board.ActionSchedulerSwitched, board.SchedulerSwitched{Mark: mark, On: req.On})
+	s.applyChange(w, page, logline.ActionSchedulerSwitched, board.SchedulerSwitched{Mark: mark, On: req.On})
 	if s.board.SchedulerOn() {
 		s.askForPass()
 	}
@@ -240,7 +241,7 @@ func (s *server) logEndedRuns(windows []rex.Window) error {
 		if !ended {
 			continue
 		}
-		if _, err := s.recordStep(board.SchedulerSession, board.ActionSchedulerEnded, board.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
+		if _, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerEnded, board.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
 			return fmt.Errorf("log the end of the run of %s: %w", r.Epic, err)
 		}
 	}
@@ -441,7 +442,7 @@ func (s *server) logRunsOfWindows(beads []projectBead, windows map[string]string
 			continue
 		}
 		started.Window = window
-		if _, err := s.recordStep(board.SchedulerSession, board.ActionStarted, started); err != nil {
+		if _, err := s.recordStep(board.SchedulerSession, logline.ActionStarted, started); err != nil {
 			return err
 		}
 		// Before the run's line, so that it carries the session.
@@ -491,7 +492,7 @@ func (s *server) runStart(b projectBead) board.Started {
 // recordTabAndRun logs the two lines of a run whose tab is open. The caller
 // holds s.mu, and is between rex.Limited and the call of its func.
 func (s *server) recordTabAndRun(started board.Started, b projectBead) error {
-	if _, err := s.recordStep(board.SchedulerSession, board.ActionStarted, started); err != nil {
+	if _, err := s.recordStep(board.SchedulerSession, logline.ActionStarted, started); err != nil {
 		return err
 	}
 	return s.recordRun(started, b)
@@ -501,7 +502,7 @@ func (s *server) recordTabAndRun(started board.Started, b projectBead) error {
 // session that has reported in from it by now. The caller holds s.mu, and is
 // between rex.Limited and the call of its func.
 func (s *server) recordRun(started board.Started, b projectBead) error {
-	_, err := s.recordStep(board.SchedulerSession, board.ActionSchedulerStarted, board.SchedulerStarted{
+	_, err := s.recordStep(board.SchedulerSession, logline.ActionSchedulerStarted, board.SchedulerStarted{
 		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,
 		Session: s.board.LinkedFrom(started.Token)})
 	return err

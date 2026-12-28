@@ -8,32 +8,7 @@ import (
 	"time"
 
 	"docket/internal/log"
-)
-
-// The actions of the lines that take an entry out of a state file and that
-// docket writes itself, as a new log file starts.
-const (
-	// ActionReviewed is docket having seen that a report is reviewed.
-	ActionReviewed = "report.reviewed"
-	// ActionSessionLeft is docket having found that a session is gone with
-	// nothing open.
-	ActionSessionLeft = "session.left"
-	// ActionUnitLeft is docket's last look for work not having found the unit.
-	ActionUnitLeft = "unit.left"
-	// ActionProjectKnown is docket keeping the folder of a project it found.
-	ActionProjectKnown = "project.known"
-)
-
-// The actions of the other lines docket writes about a report it lists.
-const (
-	// ActionReportClosed is docket having seen that the bead of a report is
-	// closed.
-	ActionReportClosed = "report.closed"
-	// ActionReportRecovered is docket putting a report reviewed before it kept
-	// reports in beads in its bead.
-	ActionReportRecovered = "report.recovered"
-	// ActionReportsRecovered is docket having gone through all of those.
-	ActionReportsRecovered = "reports.recovered"
+	"docket/internal/logline"
 )
 
 // FormatOutcome is the Reviewed.Format of a line that says what became of the
@@ -126,7 +101,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	for _, id := range s.everySession() {
 		if s.isGone(id, o) && !s.hasOpen(id, o) {
 			left[id] = true
-			lines = append(lines, log.Entry{Session: id, Action: ActionSessionLeft, Data: s.leftData(id)})
+			lines = append(lines, log.Entry{Session: id, Action: logline.ActionSessionLeft, Data: s.leftData(id)})
 		}
 	}
 	onPage := func(id string) bool {
@@ -134,12 +109,12 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
 	for _, bead := range s.scheduler.longOver(o.Now, onPage) {
-		lines = append(lines, log.Entry{Session: SchedulerSession, Action: ActionSchedulerLeft, Data: SchedulerLeft{Epic: bead}})
+		lines = append(lines, log.Entry{Session: SchedulerSession, Action: logline.ActionSchedulerLeft, Data: SchedulerLeft{Epic: bead}})
 	}
 	for _, project := range slices.Sorted(maps.Keys(s.units.Statuses)) {
 		for _, unit := range slices.Sorted(maps.Keys(s.units.Statuses[project])) {
 			if !o.Found(project, unit) {
-				lines = append(lines, log.Entry{Action: ActionUnitLeft, Data: UnitLeft{Project: project, Unit: unit}})
+				lines = append(lines, log.Entry{Action: logline.ActionUnitLeft, Data: UnitLeft{Project: project, Unit: unit}})
 			}
 		}
 	}
@@ -147,7 +122,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	for _, dir := range o.Projects {
 		if !slices.Contains(known, dir) {
 			known = append(known, dir)
-			lines = append(lines, log.Entry{Action: ActionProjectKnown, Data: ProjectKnown{Dir: dir}})
+			lines = append(lines, log.Entry{Action: logline.ActionProjectKnown, Data: ProjectKnown{Dir: dir}})
 		}
 	}
 	return lines

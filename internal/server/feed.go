@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"docket/internal/board"
+	"docket/internal/logline"
 )
 
 // maxEntryTitleBytes is the longest title of an entry of the feed.
@@ -66,7 +67,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	posted := board.FeedPosted{Mark: board.MarkOf(id), ID: s.board.NextFeedID(), Project: req.Project,
 		Name: s.board.Name(req.Session), Title: req.Title, Text: req.Text}
-	line, err := s.record(req.Session, board.ActionFeedPosted, posted)
+	line, err := s.record(req.Session, logline.ActionFeedPosted, posted)
 	if err != nil {
 		s.writeFailure(w, err)
 		return
@@ -85,5 +86,5 @@ func (s *server) postFeedRead(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, board.ActionFeedRead, board.FeedRead{Mark: mark, ID: r.PathValue("id")})
+	s.applyChange(w, page, logline.ActionFeedRead, board.FeedRead{Mark: mark, ID: r.PathValue("id")})
 }

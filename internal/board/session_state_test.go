@@ -7,12 +7,13 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
 
 func stateLine(seq int, session, data string) log.Line {
-	return line(seq, session, board.ActionSessionState, data)
+	return line(seq, session, logline.ActionSessionState, data)
 }
 
 func TestState_SessionState(t *testing.T) {

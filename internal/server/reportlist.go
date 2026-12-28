@@ -20,6 +20,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // What the list says of a bead it cannot show the state of.
@@ -259,7 +260,7 @@ func (s *server) logClosedReports(closed map[string]bool) error {
 		if !closed[beaded[report]] {
 			continue
 		}
-		if _, err := s.record("", board.ActionReportClosed, board.ReportClosed{ID: report, Bead: beaded[report]}); err != nil {
+		if _, err := s.record("", logline.ActionReportClosed, board.ReportClosed{ID: report, Bead: beaded[report]}); err != nil {
 			return fmt.Errorf("report %s, bead %s: %w", report, beaded[report], err)
 		}
 	}
@@ -403,7 +404,7 @@ func addFiledFile(filed map[string]log.Line, path string, wanted map[string]bool
 // addFiledLines adds to filed each line that filed one of the wanted reports.
 func addFiledLines(filed map[string]log.Line, lines []log.Line, wanted map[string]bool) error {
 	for _, line := range lines {
-		if line.Action != board.ActionReportFiled {
+		if line.Action != logline.ActionReportFiled {
 			continue
 		}
 		var d board.Filed
@@ -450,11 +451,11 @@ func (s *server) logRecovered(recovered []board.ReportRecovered) error {
 		if s.board.HoldsReport(report.ID) {
 			continue
 		}
-		if _, err := s.record("", board.ActionReportRecovered, report); err != nil {
+		if _, err := s.record("", logline.ActionReportRecovered, report); err != nil {
 			return fmt.Errorf("report %s, bead %s: %w", report.ID, report.Bead, err)
 		}
 	}
-	if _, err := s.record("", board.ActionReportsRecovered, struct{}{}); err != nil {
+	if _, err := s.record("", logline.ActionReportsRecovered, struct{}{}); err != nil {
 		return fmt.Errorf("that all are gone through: %w", err)
 	}
 	return nil

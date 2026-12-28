@@ -12,6 +12,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 const (
@@ -20,11 +21,11 @@ const (
 )
 
 func pasted(seq int, bead string) log.Line {
-	return line(seq, "scheduler", board.ActionSchedulerPasted, `{"epic":"`+bead+`","block":"block:b1","text":"continue"}`)
+	return line(seq, "scheduler", logline.ActionSchedulerPasted, `{"epic":"`+bead+`","block":"block:b1","text":"continue"}`)
 }
 
 func nudged(seq int, bead, token string) log.Line {
-	l := line(seq, "scheduler", board.ActionSchedulerNudged, `{"epic":"`+bead+`","token":"`+token+`"}`)
+	l := line(seq, "scheduler", logline.ActionSchedulerNudged, `{"epic":"`+bead+`","token":"`+token+`"}`)
 	l.At = minute(seq)
 	return l
 }
@@ -39,7 +40,7 @@ func linkedRun(more ...log.Line) []log.Line {
 func idles(session string) log.Line { return said(0, session, idleState) }
 
 func unitStatus(standing, state string) log.Line {
-	return line(0, "docket", board.ActionStatus, `{"unit":"dk-2","project":"/work/shop","standing":"`+standing+`","state":"`+state+`"}`)
+	return line(0, "docket", logline.ActionStatus, `{"unit":"dk-2","project":"/work/shop","standing":"`+standing+`","state":"`+state+`"}`)
 }
 
 // idleRuns is IdleRuns where the live scan says live of the unit of dk-2, with
@@ -122,7 +123,7 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		{"the replaced session idle, its successor yet to say anything", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s9")), noUnit, nil},
 		{"a paste with its Enter held back", linkedRun(idles("s9"), pasted(0, "dk-2")), noUnit,
 			[]board.IdleRun{{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Block: "block:b1"}}},
-		{"nudged", linkedRun(idles("s9"), line(0, "scheduler", board.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`)), noUnit,
+		{"nudged", linkedRun(idles("s9"), line(0, "scheduler", logline.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`)), noUnit,
 			[]board.IdleRun{{Epic: "dk-2", Session: "s9", Token: "dk-30", Window: "window:w1", Since: minute(4), Nudged: minute(5)}}},
 	}
 	for _, tt := range tests {
@@ -251,7 +252,7 @@ func TestState_Apply_refuses_a_paste_that_does_not_say_what_and_where(t *testing
 		t.Run(tt.name, func(t *testing.T) {
 			s := apply(t, runStarted(1, "dk-2", "dk-30", "s9"))
 
-			err := s.Apply(line(2, "scheduler", board.ActionSchedulerPasted, tt.data))
+			err := s.Apply(line(2, "scheduler", logline.ActionSchedulerPasted, tt.data))
 
 			var refusal *log.RefusalError
 			require.ErrorAs(t, err, &refusal, "expected the line refused")

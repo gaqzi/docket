@@ -23,6 +23,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // signingKey is what no copy of the log may hold.
@@ -169,7 +170,7 @@ func reportInAClosedFile() map[string]string {
 func reportAfterStateFiles(t *testing.T) map[string]string {
 	t.Helper()
 	earlier := board.New()
-	require.NoError(t, earlier.Apply(log.Line{Seq: 40, Session: "docket", Action: board.ActionKeys, Data: json.RawMessage(keysLine()[2])}), "setup: apply the key")
+	require.NoError(t, earlier.Apply(log.Line{Seq: 40, Session: "docket", Action: logline.ActionKeys, Data: json.RawMessage(keysLine()[2])}), "setup: apply the key")
 	files := map[string]string{"log.jsonl": logText(41, [3]string{"", "log.opened", "{}"}, others(1)[0], filedLine("r1", "The list jumps"), filedLine("r2", "Filed later"))}
 	for _, file := range earlier.StateFiles() {
 		text, err := file.Text()

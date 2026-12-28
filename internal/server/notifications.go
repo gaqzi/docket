@@ -21,6 +21,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/logline"
 	"docket/internal/push"
 )
 
@@ -61,7 +62,7 @@ func (s *server) signingKey() (*ecdsa.PrivateKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode the signing key: %w", err)
 	}
-	if _, err := s.record("", board.ActionKeys, board.SigningKey{Private: base64.RawURLEncoding.EncodeToString(raw)}); err != nil {
+	if _, err := s.record("", logline.ActionKeys, board.SigningKey{Private: base64.RawURLEncoding.EncodeToString(raw)}); err != nil {
 		return nil, fmt.Errorf("cannot log the signing key: %w", err)
 	}
 	return key, nil
@@ -153,10 +154,10 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	sub := req.Subscription
 	if !req.On {
-		s.applyChange(w, page, board.ActionNotifyOff, board.TurnedOff{Mark: mark, Endpoint: sub.Endpoint})
+		s.applyChange(w, page, logline.ActionNotifyOff, board.TurnedOff{Mark: mark, Endpoint: sub.Endpoint})
 		return
 	}
-	s.applyChange(w, page, board.ActionNotifyOn, board.TurnedOn{Mark: mark,
+	s.applyChange(w, page, logline.ActionNotifyOn, board.TurnedOn{Mark: mark,
 		Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth})
 }
 
@@ -244,9 +245,9 @@ func (s *server) forget(session, endpoint string) error {
 	defer s.mu.Unlock()
 	// Appended though the server is stopping: no request waits for this.
 	data := board.Forgotten{Endpoint: endpoint}
-	err := s.checkLine(session, board.ActionForgotten, data)
+	err := s.checkLine(session, logline.ActionForgotten, data)
 	if err == nil {
-		_, err = s.appendLine(session, board.ActionForgotten, data)
+		_, err = s.appendLine(session, logline.ActionForgotten, data)
 	}
 	if err != nil {
 		return fmt.Errorf("cannot forget the device %s: %w", endpoint, err)

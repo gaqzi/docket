@@ -20,6 +20,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server/internal/attachment"
 )
 
@@ -159,7 +160,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, &publicError{text: "cannot place the folder of report " + filed.ID, cause: err})
 		return
 	}
-	line, err := s.record(page, board.ActionReportFiled, filed)
+	line, err := s.record(page, logline.ActionReportFiled, filed)
 	if err != nil {
 		if removeErr := os.RemoveAll(folder); removeErr != nil {
 			errout.Printf(s.stderr, "%v\n", removeErr)

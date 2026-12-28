@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 type schedulerFile struct {
@@ -63,13 +64,13 @@ func runStarted(seq int, bead, token, session string) log.Line {
 	if session != "" {
 		data += `,"session":"` + session + `"`
 	}
-	l := line(seq, "scheduler", board.ActionSchedulerStarted, data+`}`)
+	l := line(seq, "scheduler", logline.ActionSchedulerStarted, data+`}`)
 	l.At = minute(seq)
 	return l
 }
 
 func switched(seq int, on string) log.Line {
-	return line(seq, "p1", board.ActionSchedulerSwitched, `{"on":`+on+`}`)
+	return line(seq, "p1", logline.ActionSchedulerSwitched, `{"on":`+on+`}`)
 }
 
 func runEnded(seq int, bead, why string) log.Line {
@@ -130,8 +131,8 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 		{"a successor of the run's session, and another tab", []log.Line{started, opened(2, "s9", "dk-31"), linked(3, "s15", "dk-31"), opened(4, "p1", "dk-99")},
 			inFile(3, false, dk2, successor)},
 		{"the last status of its project and unit", []log.Line{started,
-			line(2, "docket", board.ActionStatus, `{"unit":"dk-2","project":"/work/shop","standing":"blocked","state":"waiting on human","why":"which port?"}`),
-			line(3, "docket", board.ActionStatus, `{"unit":"dk-2","project":"/work/blog","standing":"landed"}`),
+			line(2, "docket", logline.ActionStatus, `{"unit":"dk-2","project":"/work/shop","standing":"blocked","state":"waiting on human","why":"which port?"}`),
+			line(3, "docket", logline.ActionStatus, `{"unit":"dk-2","project":"/work/blog","standing":"landed"}`),
 			status(4, "dk-9", "landed")},
 			inFile(2, false, dk2, blockedRun)},
 		{"finished once done, whatever follows", []log.Line{started, status(2, "dk-2", "done"), status(3, "dk-2", "working")},

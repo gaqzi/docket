@@ -12,6 +12,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/richtext"
 )
 
@@ -260,7 +261,7 @@ func TestState_Shown_marks_a_landing_session_by_its_land_its_end_and_its_idle_st
 		want  idleMarks
 	}{
 		{"landing", []log.Line{idle}, idleMarks{landing: true}},
-		{"waiting for the hand-off", []log.Line{plain(0, "s1", board.ActionHandOffAskedAgain), idle},
+		{"waiting for the hand-off", []log.Line{plain(0, "s1", logline.ActionHandOffAskedAgain), idle},
 			idleMarks{landNote: "waiting for hand-off"}},
 		{"landed", []log.Line{complete(0, "s1", ""), idle}, idleMarks{landNote: "landed", closable: true}},
 		{"its landing called off", calledOffIdle, idleMarks{landNote: calledOffNote, idleSince: since}},
@@ -278,12 +279,12 @@ func TestState_Shown_marks_a_landing_session_by_its_land_its_end_and_its_idle_st
 			asked(0, "s1", "c2"), calledOff(0, "s1", "c2"), withdrawn(0, "s1", `["c2"]`)),
 			idleMarks{landNote: "landing called off: new thread c2"}},
 		{"ends while landing", []log.Line{end}, idleMarks{ended: true}},
-		{"ends while waiting for the hand-off", []log.Line{plain(0, "s1", board.ActionHandOffAskedAgain), end}, idleMarks{ended: true}},
+		{"ends while waiting for the hand-off", []log.Line{plain(0, "s1", logline.ActionHandOffAskedAgain), end}, idleMarks{ended: true}},
 		{"ends after docket could not ask for the hand-off", []log.Line{failedAsk(0, "s1", askCause), end},
 			idleMarks{ended: true, landNote: askCause}},
 		{"ends after its landing was called off", append(slices.Clone(callOff), end), idleMarks{ended: true, landNote: calledOffNote}},
 		{"ends, links again, lands and docket asks for the hand-off", []log.Line{end, linked(0, "s1", "dk-1"), requested(0, "s1"),
-			typed(0, "s1"), plain(0, "s1", board.ActionHandOffAskedAgain)}, idleMarks{ended: true}},
+			typed(0, "s1"), plain(0, "s1", logline.ActionHandOffAskedAgain)}, idleMarks{ended: true}},
 		{"ends after its restart failed", []log.Line{complete(0, "s1", "go on"), opening(0, "s1", "dk-2"),
 			failedRestart(0, "s1", openCause), end}, idleMarks{ended: true, landNote: "restart failed: " + openCause}},
 		{"ends with its hand-off finished, and the restart then fails", []log.Line{complete(0, "s1", "go on"), end,

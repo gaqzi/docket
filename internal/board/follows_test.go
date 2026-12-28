@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 type quote struct {
@@ -213,7 +214,7 @@ func TestPostedMarkOf_a_call_with_a_change_id_and_one_follow_up_gives_a_line_tha
 	require.NoError(t, err, "expected the data of the line to encode")
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), answered(2, "c1", "8080"))
 
-	require.NoError(t, s.Apply(line(3, "s1", board.ActionPosted, string(data))), "expected the line to apply")
+	require.NoError(t, s.Apply(line(3, "s1", logline.ActionPosted, string(data))), "expected the line to apply")
 
 	want := `{"format":"kind-change-follows","change":"k1","project":"/work/shop","source":"story-1","kind":"story","briefing":"` + briefing + `","asks":[` +
 		ask("c2", "Which disk?") + `,` + strings.TrimSuffix(ask("c3", "Which host?"), "}") + `,"follows":"c1"}]}`

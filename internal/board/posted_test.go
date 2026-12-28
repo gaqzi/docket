@@ -14,6 +14,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 const promptly = 10 * time.Second
@@ -32,7 +33,7 @@ func postedCall(t *testing.T, briefingText string, asks ...board.Ask) log.Line {
 	t.Helper()
 	data, err := json.Marshal(board.Posted{Mark: board.PostedMarkOf("", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefingText, Asks: asks})
 	require.NoError(t, err, "expected the data of the call to encode")
-	return line(1, "s1", board.ActionPosted, string(data))
+	return line(1, "s1", logline.ActionPosted, string(data))
 }
 
 // applyPromptly is the board after the line, which must apply within promptly.

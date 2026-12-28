@@ -6,15 +6,6 @@ import (
 	"docket/internal/log"
 )
 
-// The actions of renaming a session.
-const (
-	// ActionRenamed is the owner giving a session a name on the page.
-	ActionRenamed = "session.renamed"
-	// ActionRenameSettled is the session having run the rename, whether Claude
-	// took it or refused it.
-	ActionRenameSettled = "session.rename-settled"
-)
-
 // Renamed is the data of a session.renamed line: the session renamed and the
 // name the owner gave it. Its Change is what the session names once it has run
 // the rename.

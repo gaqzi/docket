@@ -14,14 +14,6 @@ import (
 // FeedFile is the name of the state file of the owner's feed.
 const FeedFile = "feed"
 
-// The actions of the owner's feed.
-const (
-	// ActionFeedPosted is a session putting an entry on the feed.
-	ActionFeedPosted = "feed.posted"
-	// ActionFeedRead is the owner marking an entry read, which takes it off.
-	ActionFeedRead = "feed.read"
-)
-
 // FeedPosted is the data of a feed.posted line: the entry's id, the folder of
 // the session's project, the name it then had, "" for none, and the entry's
 // title and markdown text.

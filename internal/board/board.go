@@ -13,22 +13,8 @@ import (
 
 	"docket/internal/board/internal/cardtext"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/richtext"
-)
-
-// The actions a log line can carry.
-const (
-	ActionPosted      = "asks.posted"
-	ActionAnswered    = "card.answered"
-	ActionLater       = "card.later"
-	ActionUndone      = "card.undone"
-	ActionSent        = "session.sent"
-	ActionWithdrawn   = "cards.withdrawn"
-	ActionClaimed     = "batch.claimed"
-	ActionReportFiled = "report.filed"
-	ActionStatus      = "status"
-	ActionFileOpened  = "file.opened"
-	ActionPrioritized = "bead.prioritized"
 )
 
 // The Mark.Format values of an asks.posted line: formatKind says the line
@@ -683,21 +669,21 @@ func (s *State) Remember(l log.Line) error {
 func markOf(l log.Line) (Mark, error) {
 	// These lines have formats of their own.
 	switch l.Action {
-	case ActionPosted:
+	case logline.ActionPosted:
 		return readPostedMark(l)
-	case ActionSent:
+	case logline.ActionSent:
 		return readSentMark(l)
-	case ActionReportFiled:
+	case logline.ActionReportFiled:
 		return readFiledMark(l)
-	case ActionSessionState:
+	case logline.ActionSessionState:
 		return readStateMark(l)
-	case ActionSessionLeft:
+	case logline.ActionSessionLeft:
 		return readLeftMark(l)
-	case ActionReviewed:
+	case logline.ActionReviewed:
 		return readReviewedMark(l)
-	case ActionClaimed:
+	case logline.ActionClaimed:
 		return readClaimedMark(l)
-	case ActionRenameSettled:
+	case logline.ActionRenameSettled:
 		return readRenameSettledMark(l)
 	}
 	return readMark(l)

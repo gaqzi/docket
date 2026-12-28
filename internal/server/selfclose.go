@@ -5,6 +5,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/logline"
 	"docket/internal/rex"
 )
 
@@ -55,7 +56,7 @@ func (s *server) closeOwn(ctx context.Context, c board.Closing) error {
 	}
 	if blocks > 1 {
 		s.tried[step] = true
-		return s.recordSessionStep(c.Session, board.ActionCloseLeft, struct{}{})
+		return s.recordSessionStep(c.Session, logline.ActionCloseLeft, struct{}{})
 	}
 	// The session may have gone busy, or the owner written to it, meanwhile.
 	if !s.stillDue(c) {
@@ -72,7 +73,7 @@ func (s *server) closeOwn(ctx context.Context, c board.Closing) error {
 // session's tab, for cause. It takes mu.
 func (s *server) recordCloseFailed(session string, cause error) error {
 	errout.Printf(s.stderr, "cannot close the tab of session %s: %s\n", session, rex.Text(cause))
-	return s.recordSessionStep(session, board.ActionCloseFailed, board.CloseFailed{Error: rex.Text(cause)})
+	return s.recordSessionStep(session, logline.ActionCloseFailed, board.CloseFailed{Error: rex.Text(cause)})
 }
 
 // stillDue reports whether the closing is due, as board.State.DueClosing says.

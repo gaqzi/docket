@@ -1,8 +1,8 @@
 package board_test
 
 import (
-	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // everyAction is a run that uses every action and leaves no card unsettled. s1
@@ -26,10 +26,10 @@ func everyAction() []log.Line {
 func beforeTheFeed() []log.Line {
 	return timed(numbered(
 		line(0, "", log.ActionOpened, `{}`),
-		line(0, "docket", board.ActionKeys, `{"private":"abc"}`),
-		line(0, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`),
-		line(0, "p1", board.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`),
-		line(0, "docket", board.ActionForgotten, `{"endpoint":"https://push.example/a"}`),
+		line(0, "docket", logline.ActionKeys, `{"private":"abc"}`),
+		line(0, "p1", logline.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`),
+		line(0, "p1", logline.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`),
+		line(0, "docket", logline.ActionForgotten, `{"endpoint":"https://push.example/a"}`),
 
 		asked(0, "s1", "c1", "c2"),
 		answered(0, "c1", "8080"),
@@ -54,7 +54,7 @@ func beforeTheFeed() []log.Line {
 		calledOff(0, "s3", "c4"),
 		withdrawn(0, "s3", `["c4"]`),
 		requested(0, "s3"),
-		plain(0, "s3", board.ActionLandFailed),
+		plain(0, "s3", logline.ActionLandFailed),
 		turnedOff(0, "s3"),
 		said(0, "s3", `{"status":"waiting","waitingFor":"permission prompt","lastMessage":"May I?"}`),
 
@@ -62,9 +62,9 @@ func beforeTheFeed() []log.Line {
 		linked(0, "s4", "dk-4"),
 		requested(0, "s4"),
 		typed(0, "s4"),
-		line(0, "s4", board.ActionHandOffPasted, `{"block":"block:b1"}`),
-		plain(0, "s4", board.ActionHandOffAskedAgain),
-		line(0, "s4", board.ActionHandOffAskFailed, `{"error":"no tab"}`),
+		line(0, "s4", logline.ActionHandOffPasted, `{"block":"block:b1"}`),
+		plain(0, "s4", logline.ActionHandOffAskedAgain),
+		line(0, "s4", logline.ActionHandOffAskFailed, `{"error":"no tab"}`),
 		complete(0, "s4", ""),
 		closedByPage(0, "s4"),
 		ended(0, "s4"),
@@ -76,7 +76,7 @@ func beforeTheFeed() []log.Line {
 		typed(0, "s5"),
 		complete(0, "s5", "go on"),
 		opening(0, "s5", "dk-55"),
-		line(0, "s5", board.ActionRestartFailed, `{"error":"no tab"}`),
+		line(0, "s5", logline.ActionRestartFailed, `{"error":"no tab"}`),
 
 		opened(0, "p1", "dk-6"),
 		linked(0, "s6", "dk-6"),
@@ -123,7 +123,7 @@ func beforeTheFeed() []log.Line {
 		reportFiled(0, "r1"),
 		reportFiled(0, "r2"),
 		status(0, "dk-1", "working"),
-		line(0, "p1", board.ActionFileOpened, `{"path":"/work/shop/a.go"}`),
+		line(0, "p1", logline.ActionFileOpened, `{"path":"/work/shop/a.go"}`),
 		prioritized(0),
 	)...)
 }
@@ -135,21 +135,21 @@ func beforeTheFeed() []log.Line {
 func nextDay() []log.Line {
 	lines := []log.Line{
 		line(0, "", log.ActionOpened, `{}`),
-		line(0, "", board.ActionReviewed, `{"id":"r1"}`),
-		plain(0, "s1", board.ActionSessionLeft),
-		plain(0, "s4", board.ActionSessionLeft),
-		plain(0, "s6", board.ActionSessionLeft),
+		line(0, "", logline.ActionReviewed, `{"id":"r1"}`),
+		plain(0, "s1", logline.ActionSessionLeft),
+		plain(0, "s4", logline.ActionSessionLeft),
+		plain(0, "s6", logline.ActionSessionLeft),
 		leftRemoved(0, "s8"),
-		plain(0, "s12", board.ActionSessionLeft),
+		plain(0, "s12", logline.ActionSessionLeft),
 		leftRemoved(0, "s13"),
 		// Two runs, the first of s9, whose successor is opened below, and one of
 		// them leaving.
-		line(0, "p1", board.ActionSchedulerSwitched, `{"on":true}`),
-		line(0, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w3","session":"s9"}`),
-		line(0, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-8","title":"Fonts","project":"/work/shop","token":"dk-31","window":"window:w4","session":"s1"}`),
+		line(0, "p1", logline.ActionSchedulerSwitched, `{"on":true}`),
+		line(0, "scheduler", logline.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w3","session":"s9"}`),
+		line(0, "scheduler", logline.ActionSchedulerStarted, `{"epic":"dk-8","title":"Fonts","project":"/work/shop","token":"dk-31","window":"window:w4","session":"s1"}`),
 		line(0, "scheduler", "scheduler.left", `{"epic":"dk-8"}`),
-		line(0, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`),
-		line(0, "", board.ActionProjectKnown, `{"dir":"/work/blog"}`),
+		line(0, "", logline.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`),
+		line(0, "", logline.ActionProjectKnown, `{"dir":"/work/blog"}`),
 
 		changed(asked(0, "s2", "c7", "c8"), "k7"),
 		changed(answered(0, "c7", "8080"), "k8"),
@@ -177,22 +177,22 @@ func nextDay() []log.Line {
 		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}`),
 		reportFiled(0, "r3"),
 		// r2's bead closes, r3 stays in one, and an older report is put in one.
-		line(0, "", board.ActionReviewed, `{"id":"r2","format":"outcome","bead":"dk-abc1"}`),
-		line(0, "", board.ActionReportClosed, `{"id":"r2","bead":"dk-abc1"}`),
-		line(0, "", board.ActionReviewed, `{"id":"r3","format":"outcome","bead":"dk-abc2"}`),
-		line(0, "", board.ActionReportRecovered, `{"id":"r9","at":"2026-12-01T09:00:00Z","text":"Older","bead":"dk-abc3"}`),
-		line(0, "", board.ActionReportsRecovered, `{}`),
+		line(0, "", logline.ActionReviewed, `{"id":"r2","format":"outcome","bead":"dk-abc1"}`),
+		line(0, "", logline.ActionReportClosed, `{"id":"r2","bead":"dk-abc1"}`),
+		line(0, "", logline.ActionReviewed, `{"id":"r3","format":"outcome","bead":"dk-abc2"}`),
+		line(0, "", logline.ActionReportRecovered, `{"id":"r9","at":"2026-12-01T09:00:00Z","text":"Older","bead":"dk-abc3"}`),
+		line(0, "", logline.ActionReportsRecovered, `{}`),
 		status(0, "dk-2", "blocked"),
-		line(0, "scheduler", board.ActionSchedulerPasted, `{"epic":"dk-2","block":"block:b1","text":"continue"}`),
-		line(0, "scheduler", board.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`),
-		line(0, "scheduler", board.ActionSchedulerEnded, `{"epic":"dk-2","why":"tab gone"}`),
+		line(0, "scheduler", logline.ActionSchedulerPasted, `{"epic":"dk-2","block":"block:b1","text":"continue"}`),
+		line(0, "scheduler", logline.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`),
+		line(0, "scheduler", logline.ActionSchedulerEnded, `{"epic":"dk-2","why":"tab gone"}`),
 		asked(0, "s16", "c10"),
 		later(0, "c10"),
 
 		requested(0, "s7"),
 		typed(0, "s7"),
 		complete(0, "s7", ""),
-		line(0, "s7", board.ActionCloseFailed, `{"error":"rex could not close the tab: no server running"}`),
+		line(0, "s7", logline.ActionCloseFailed, `{"error":"rex could not close the tab: no server running"}`),
 		requested(0, "s15"),
 		typed(0, "s15"),
 		said(0, "s15", `{"status":"busy","lastPrompt":"Keep the tab open","format":"prompt","project":"/work/shop"}`),

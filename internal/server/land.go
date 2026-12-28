@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/logline"
 	"docket/internal/rex"
 )
 
@@ -161,12 +161,12 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 		_, err = s.typeIntoSession(ctx, session, since, block, landMessage(s.logDir, session))
 	}
 	if err != nil {
-		if logErr := s.recordSessionStep(session, board.ActionLandFailed, struct{}{}); logErr != nil {
-			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", board.ActionLandFailed, session, logErr))
+		if logErr := s.recordSessionStep(session, logline.ActionLandFailed, struct{}{}); logErr != nil {
+			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", logline.ActionLandFailed, session, logErr))
 		}
 		return false, &publicError{text: cannotTypeText, cause: err}
 	}
-	return true, s.recordSessionStep(session, board.ActionLandTyped, struct{}{})
+	return true, s.recordSessionStep(session, logline.ActionLandTyped, struct{}{})
 }
 
 // recordLandRequest records that the session asks to land, unless its landing was
@@ -186,7 +186,7 @@ func (s *server) recordLandRequest(session string, since int) error {
 	if s.board.IsWaiting(session) {
 		return &publicError{text: cannotTypeText, cause: errWaiting}
 	}
-	_, err := s.record(session, board.ActionLandRequested, struct{}{})
+	_, err := s.record(session, logline.ActionLandRequested, struct{}{})
 	return err
 }
 

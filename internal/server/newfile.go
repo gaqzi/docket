@@ -14,6 +14,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/review"
 	"docket/internal/sessionfile"
 )
@@ -174,7 +175,7 @@ func (s *server) takeOutWhatIsOver(last log.Line, now time.Time) error {
 		if _, err := s.record(over.Session, over.Action, over.Data); err != nil {
 			return err
 		}
-		if over.Action == board.ActionSessionLeft {
+		if over.Action == logline.ActionSessionLeft {
 			delete(s.landings, over.Session)
 		}
 	}
@@ -190,7 +191,7 @@ func (s *server) logReviewed() error {
 		if !reviewed {
 			continue
 		}
-		if _, err := s.record("", board.ActionReviewed, board.Reviewed{ID: report, Format: board.FormatOutcome, Bead: bead}); err != nil {
+		if _, err := s.record("", logline.ActionReviewed, board.Reviewed{ID: report, Format: board.FormatOutcome, Bead: bead}); err != nil {
 			return err
 		}
 	}
@@ -213,7 +214,7 @@ func (s *server) deleteOld() error {
 func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 	held, told, unreadable := sessionfile.Held(s.sessionsDir)
 	s.reportUnreadable(unreadable)
-	if last.Action != board.ActionEnded {
+	if last.Action != logline.ActionEnded {
 		held[last.Session] = true
 	}
 	found := map[[2]string]bool{}

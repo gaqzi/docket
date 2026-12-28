@@ -9,15 +9,6 @@ import (
 	"docket/internal/richtext"
 )
 
-// ActionSessionState is the action of the line that says what a session is
-// doing.
-const ActionSessionState = "session.state"
-
-// ActionDocketOff is the action of the line that says docket was turned off in a
-// session. OffSinceLand holds from it until the session's next land.requested
-// line.
-const ActionDocketOff = "session.docket-off"
-
 // FormatPrompt is the SessionStateLine.Format of a line that holds the owner's
 // last message.
 const FormatPrompt = "prompt"

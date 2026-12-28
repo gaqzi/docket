@@ -6,9 +6,6 @@ import (
 	"docket/internal/log"
 )
 
-// ActionRemoved is the owner removing a session from the board.
-const ActionRemoved = "session.removed"
-
 // Removed is the data of a session.removed line: the session removed, and the
 // cards the owner named. A nil Cards, which the line then leaves out, names
 // every card of the session; an empty one names none.

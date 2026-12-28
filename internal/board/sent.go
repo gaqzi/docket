@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // The Mark.Format values of a session.sent line: formatAnswers says the line
@@ -74,7 +75,7 @@ func readSentMark(l log.Line) (Mark, error) {
 // withAnswers returns the line with the answers sent in it, taken from the cards
 // for a session.sent line from before it held them. It returns any other as it is.
 func (s *State) withAnswers(l log.Line) (log.Line, error) {
-	if l.Action != ActionSent {
+	if l.Action != logline.ActionSent {
 		return l, nil
 	}
 	d, err := readSent(l)

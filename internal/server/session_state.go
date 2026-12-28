@@ -7,6 +7,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/logline"
 	"docket/internal/sessionfile"
 )
 
@@ -39,7 +40,7 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	}
 	// Read before the line, which changes what the board holds.
 	begins := beginsWait(state, s.board.IsWaiting(session), s.board.StateOff(session))
-	line, err := s.record(session, board.ActionSessionState, stateLine(held, state))
+	line, err := s.record(session, logline.ActionSessionState, stateLine(held, state))
 	if err != nil {
 		s.writeFailure(w, err)
 		return
@@ -88,7 +89,7 @@ func (s *server) postOff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, v)
 		return
 	}
-	if err := s.recordSession(session, board.ActionDocketOff, struct{}{}); err != nil {
+	if err := s.recordSession(session, logline.ActionDocketOff, struct{}{}); err != nil {
 		s.writeFailure(w, err)
 		return
 	}

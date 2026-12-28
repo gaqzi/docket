@@ -19,6 +19,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/rex"
 )
 
@@ -178,7 +179,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	started.Mark = mark
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	line, err := s.recordStep(page, board.ActionStarted, started)
+	line, err := s.recordStep(page, logline.ActionStarted, started)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -333,7 +334,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	linked := s.board.IsLinked(session, req.Tab)
 	if !s.board.EndedSince(session, arrived) && !linked {
-		if _, err := s.record(session, board.ActionLinked, req); err != nil {
+		if _, err := s.record(session, logline.ActionLinked, req); err != nil {
 			s.rememberIfTabUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
 			s.writeFailure(w, err)
 			return
@@ -366,7 +367,7 @@ func (s *server) linkEarlyReport(token string) error {
 	if !found || s.board.EndedSince(report.session, report.arrived) {
 		return nil
 	}
-	_, err := s.recordStep(report.session, board.ActionLinked, board.Linked{Tab: token})
+	_, err := s.recordStep(report.session, logline.ActionLinked, board.Linked{Tab: token})
 	return err
 }
 
@@ -386,7 +387,7 @@ func (s *server) endSession(session string) (log.Line, error) {
 		return log.Line{}, err
 	}
 	before := s.board.Seq()
-	line, err := s.record(session, board.ActionEnded, struct{}{})
+	line, err := s.record(session, logline.ActionEnded, struct{}{})
 	if err != nil {
 		return log.Line{}, err
 	}

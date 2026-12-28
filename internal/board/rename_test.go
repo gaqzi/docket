@@ -3,8 +3,8 @@ package board_test
 import (
 	"testing"
 
-	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -46,7 +46,7 @@ func TestState_Apply_refuses_a_rename_settled_line_of_a_format_it_cannot_read(t 
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, renamed(1, "s1", "k1", "Beads order"))
 
-			err := s.Apply(line(2, "s1", board.ActionRenameSettled, c.data))
+			err := s.Apply(line(2, "s1", logline.ActionRenameSettled, c.data))
 
 			require.ErrorContains(t, err, c.want, "expected the line refused")
 		})

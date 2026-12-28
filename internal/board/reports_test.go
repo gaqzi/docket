@@ -8,12 +8,13 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // filedReport is the line that filed the report, its text and attachments as
 // JSON, at the minute of its seq.
 func filedReport(seq int, id, text, attachments string) log.Line {
-	return timed(line(seq, "p1", board.ActionReportFiled, `{"id":"`+id+`","text":"`+text+`","build":"abc123","attachments":`+attachments+`}`))[0]
+	return timed(line(seq, "p1", logline.ActionReportFiled, `{"id":"`+id+`","text":"`+text+`","build":"abc123","attachments":`+attachments+`}`))[0]
 }
 
 func TestState_ListedReports_shows_the_first_line_of_a_report_s_text_or_else_its_files(t *testing.T) {
@@ -45,7 +46,7 @@ func TestState_ListedReports_orders_the_reports_in_and_not_in_a_bead_by_number(t
 	t.Parallel()
 	first, second := int64(1798192860000), int64(1798192920000)
 	s := apply(t, filedReport(1, "r2", "The row is cut", `[]`), filedReport(2, "r10", "The tab is blank", `[]`),
-		line(3, "", board.ActionReviewed, `{"id":"r10","format":"outcome","bead":"dk-7"}`))
+		line(3, "", logline.ActionReviewed, `{"id":"r10","format":"outcome","bead":"dk-7"}`))
 
 	got := s.ListedReports()
 

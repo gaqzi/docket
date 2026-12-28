@@ -2,20 +2,10 @@ package board
 
 import "strings"
 
-// ActionCloseFailed is docket having failed to close, on its own, the tab of a
-// landed session. It does not try again.
-const ActionCloseFailed = "session.close-failed"
-
 // CloseFailed is the data of a session.close-failed line.
 type CloseFailed struct {
 	Error string `json:"error"`
 }
-
-// ActionCloseLeft is docket having left the tab of a session, landed or being
-// restarted, to the owner, as it is split, holding more than one block, or, at
-// a restart, as the session picked up a message since it asked to land. Its data
-// is {}.
-const ActionCloseLeft = "session.close-left"
 
 // Closing is a tab docket is to close on its own: the session, its window and
 // the seq of its land.typed line, which tells one land from another.

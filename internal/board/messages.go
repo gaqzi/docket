@@ -6,9 +6,6 @@ import (
 	"docket/internal/log"
 )
 
-// ActionMessaged is the owner writing a message to a session.
-const ActionMessaged = "session.messaged"
-
 // messageKind is the Batch.Kind of a message.
 const messageKind = "message"
 

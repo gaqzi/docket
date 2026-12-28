@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildRestyled, restartServer, Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
+import { barBottom } from "../helpers/screen";
 
 const offer = "A newer version is ready. Reload (text you have typed but not sent is lost)";
 

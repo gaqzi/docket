@@ -32,7 +32,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { frames } from "../helpers/frames";
+import { frames } from "../helpers/screen";
 import { alphaListed } from "../helpers/backlog";
 
 test.use({ viewport: { width: 1280, height: 600 } });

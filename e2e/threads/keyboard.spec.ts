@@ -17,8 +17,7 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { outlineBelow } from "../helpers/outline";
-import { bar, barBottom } from "../helpers/bar";
+import { outlineBelow, bar, barBottom } from "../helpers/screen";
 
 let server: Server;
 const servers: Server[] = [];

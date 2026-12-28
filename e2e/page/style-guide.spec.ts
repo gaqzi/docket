@@ -11,7 +11,7 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
+import { barBottom } from "../helpers/screen";
 
 let server: Server;
 

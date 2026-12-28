@@ -46,7 +46,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildBoardF } from "../board-f";
 import { restartServer, Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
+import { barBottom } from "../helpers/screen";
 
 const root = resolve(__dirname, "..", "..");
 

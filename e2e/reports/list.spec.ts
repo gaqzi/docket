@@ -27,7 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { alphaListed } from "../helpers/backlog";
-import { bar, barBottom } from "../helpers/bar";
+import { bar, barBottom } from "../helpers/screen";
 
 // The stand-in knows prefix al and the open bead al-1, which it lists and
 // shows.

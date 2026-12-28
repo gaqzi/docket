@@ -9,8 +9,7 @@
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
-import { restingY } from "../helpers/frames";
+import { barBottom, restingY } from "../helpers/screen";
 
 // What the page keeps free at the window's bottom while no reload bar shows.
 const ROOM_KEPT = 142;

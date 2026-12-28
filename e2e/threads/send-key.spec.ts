@@ -12,8 +12,7 @@
 
 import { test, expect, Page, APIRequestContext } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
-import { frames, restingY } from "../helpers/frames";
+import { barBottom, frames, restingY } from "../helpers/screen";
 
 let server: Server;
 const servers: Server[] = [];

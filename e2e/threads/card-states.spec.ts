@@ -13,7 +13,7 @@
 // using a typed answer on a real page is e2e/threads/type-answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
-import { frames, restingY } from "../helpers/frames";
+import { frames, restingY } from "../helpers/screen";
 import { Server, startServer } from "../helpers/docket";
 
 let server: Server;

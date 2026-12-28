@@ -22,7 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
+import { barBottom } from "../helpers/screen";
 import { rexCalls } from "../helpers/rex";
 import { alphaListed } from "../helpers/backlog";
 

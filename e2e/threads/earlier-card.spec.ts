@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { frames } from "../helpers/frames";
+import { frames } from "../helpers/screen";
 import { restartServer, Server, startServer } from "../helpers/docket";
 
 const refusal = "thread c1 is no longer in docket's log files";

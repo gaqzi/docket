@@ -61,7 +61,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { bar, barBottom } from "../helpers/bar";
+import { bar, barBottom } from "../helpers/screen";
 
 // The stand-in bd of e2e/page/bead-modal.spec.ts: it knows prefix sh and bead sh-12.
 const standIn = `#!/bin/sh

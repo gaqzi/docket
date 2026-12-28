@@ -21,7 +21,7 @@ import { test, expect, Page } from "@playwright/test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
+import { barBottom } from "../helpers/screen";
 
 const servers: Server[] = [];
 

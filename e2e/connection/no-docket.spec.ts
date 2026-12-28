@@ -52,7 +52,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildRestyled, listenRetried, Server, startServer } from "../helpers/docket";
-import { setHidden } from "../helpers/visibility";
+import { setHidden } from "../helpers/screen";
 
 // What the proxy does with a request: passes it on, at once or after a wait;
 // drops its connection, before docket has the request or, "lost", once docket

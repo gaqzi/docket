@@ -1,0 +1,110 @@
+// What your eye sees: where the bar ends and what is under it, sideways
+// scrolling, the page at rest or behind another app, and an outline.
+
+import { expect, Locator, Page } from "@playwright/test";
+
+export const bar = (page: Page) => page.locator('[data-piece="bar"]');
+
+// Where the room under the bar starts, in the window's pixels.
+export async function barBottom(page: Page): Promise<number> {
+  await expect(bar(page)).toBeVisible();
+  return bar(page).evaluate((el) => el.getBoundingClientRect().bottom);
+}
+
+// Whether all of target is inside the window, and under the bar. Half a pixel
+// is allowed at the bar, as the browser scrolls by whole pixels and can leave a
+// fraction of the target above it.
+export async function whollyInView(target: Locator): Promise<boolean> {
+  const under = await barBottom(target.page());
+  return target.evaluate(
+    (el, under) =>
+      new Promise<boolean>((done) => {
+        new IntersectionObserver(([seen], observer) => {
+          observer.disconnect();
+          done(seen.intersectionRatio > 1 - 1e-9 && seen.boundingClientRect.top >= under - 0.5);
+        }).observe(el);
+      }),
+    under,
+  );
+}
+
+// How many pixels the page scrolls sideways, 0 when nothing reaches past the
+// window.
+export const sidewaysBy = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+// Waiting out drawn frames, for the specs that look at the page after them.
+
+// Resolves once that many more frames have been drawn.
+export const frames = (page: Page, count: number) =>
+  page.evaluate(
+    (count) =>
+      new Promise<void>((done) => {
+        const next = (left: number) =>
+          left === 0 ? done() : requestAnimationFrame(() => next(left - 1));
+        next(count);
+      }),
+    count,
+  );
+
+// The scroll position once it has held for that many frames. A settle before an
+// assertion keeps 30; one that only sets a step up may take fewer.
+export const restingY = (page: Page, hold = 30) =>
+  page.evaluate(
+    (hold) =>
+      new Promise<number>((done) => {
+        let last = window.scrollY;
+        let held = 0;
+        const next = () => {
+          held = window.scrollY === last ? held + 1 : 0;
+          last = window.scrollY;
+          if (held === hold) done(last);
+          else requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+      }),
+    hold,
+  );
+
+// Hides the page behind another app, or brings it back in front.
+export const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hidden ? "hidden" : "visible"),
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
+// The colour of each pixel row in the strip just below a card's bottom edge,
+// where the card's outline is drawn, and the outline colour the page gave
+// the card. Read from a screenshot, so it is what the owner sees.
+export async function outlineBelow(page: Page, card: string, rows: number) {
+  const box = await page.locator(`#card-${card}`).boundingBox();
+  if (!box) throw new Error(`card ${card} has no box`);
+  const shot = await page.screenshot({
+    // The card's top and height are rounded separately, because rounding their sum samples a row too high when the card sits at a fractional position.
+    clip: { x: Math.round(box.x + 40), y: Math.round(box.y) + Math.round(box.height), width: 20, height: rows },
+  });
+  const want = await page
+    .locator(`#card-${card}`)
+    .evaluate((el) => getComputedStyle(el).outlineColor);
+  const seen = await page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const out: string[] = [];
+    for (let y = 0; y < img.height; y++) {
+      const [r, g, b] = ctx.getImageData(10, y, 1, 1).data;
+      out.push(`rgb(${r}, ${g}, ${b})`);
+    }
+    return out;
+  }, shot.toString("base64"));
+  return { seen, want };
+}

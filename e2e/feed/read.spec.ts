@@ -23,7 +23,7 @@
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { Server, startServer } from "../helpers/docket";
-import { setHidden } from "../helpers/visibility";
+import { setHidden } from "../helpers/screen";
 
 let server: Server;
 

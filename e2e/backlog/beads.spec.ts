@@ -46,9 +46,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/bar";
+import { barBottom, frames, restingY } from "../helpers/screen";
 import { alphaListed } from "../helpers/backlog";
-import { frames, restingY } from "../helpers/frames";
 
 // The stand-in answers `bd config get issue_prefix` and
 // `bd list --json --limit 0` from the files in <cwd>/.fixture, and

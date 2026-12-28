@@ -306,3 +306,13 @@ export const sourceIn = (stack: Locator, name: string) => stack.locator('[data-p
 
 // The words that a stack is the one you are on, of all stacks on the page.
 export const activeLabels = (page: Page) => page.locator('[data-part="active-label"]');
+
+// Where a stack's answers are sent from: all of it, its button, all of it only
+// while it sends, and the spinner drawn then.
+export const sendArea = (page: Page) => page.locator('[data-piece="send"]');
+export const sendButtons = (page: Page) => sendArea(page).locator("button");
+export const whileSending = (area: Locator) => area.and(area.page().locator('[data-state="sending"]'));
+export const spinnerIn = (area: Locator) => area.locator(".spinner");
+
+// What you press and type in on a thread: its options, park, field and Use.
+export const controls = (thread: Locator) => thread.locator(".options button, .actions button, .actions textarea");

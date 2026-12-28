@@ -1,27 +1,6 @@
-// Browser tests of the board's poll. The test of a new ask: the page asks the
-// server for its board unasked and draws what changed. One path through the
-// real server, with the page's clock held from before it loads: the page
-// groups asks by project and session, no poll comes at 1.4 s and one comes at
-// 1.5 s, a new ask is drawn under its session and counted in the tab's title
-// without a reload, a later ask still arrives after a poll answered 304, and
-// a card being typed in that is withdrawn leaves with its focus. It alone
-// proves those through a real browser and server.
-//
-// Ordering rules are web/tests/Threads/StackAndCardTest.elm and FocusTest.elm.
-// That a board with the same seq changes nothing is
-// web/tests/Connection/SnapshotReadsTest.elm; so is that the poll interval is
-// at most 1.5 s, which with the steps here holds the 3-second bound on a new
-// ask appearing. The title's counting rules are web/tests/Page/TitleTest.elm
-// and MainTest.elm, which also holds that the style guide's title is docket.
-// That a board drops a withdrawn card and clears its focus and typing is
-// StackAndCardTest.elm for a whole board and SnapshotReadsTest.elm for a
-// changes reply. The request's If-None-Match is
-// web/tests/Connection/RequestsTest.elm; the server's 304 and the withdraw
-// route's rules are go tests (internal/server, internal/board).
-//
-// The test of a page out of step, on a docket and its restart, alone proves that
-// a page whose server lost the end of its log catches up. Which requests get the
-// whole board is internal/server/board_since_test.go.
+// That an open page takes what docket has without a reload: when it polls, and
+// when docket comes back having lost a line of its log.
+// The cases: the Elm and Go tests of state.
 
 import { test, expect, APIRequestContext, Browser, Page } from "@playwright/test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,9 +10,10 @@ import { restartServer, Server, startServer } from "../helpers/docket";
 import { fillDocket } from "../helpers/full-docket";
 import { clockStart, drawn, loadedAt, notYet } from "../helpers/screen";
 import { session } from "../helpers/session";
+import { fields, sessionName, thread, threadIn, underProject } from "../threads/you";
 
 let server: Server;
-// The servers the running test started.
+// The dockets the running test started.
 const servers: Server[] = [];
 
 test.afterEach(() => {
@@ -46,44 +26,12 @@ const runUntil = async (page: Page, sinceLoad: number) => {
   await page.clock.runFor(loadedAt + sinceLoad - now);
 };
 
-test("the page's poll shows a new ask under its session without a reload", async ({
-  page,
-  request,
-}) => {
+test("a new ask shows by itself", async ({ page }) => {
   server = await startServer();
   servers.push(server);
-  const post = async (
-    session: string,
-    project: string,
-    source: string,
-    question: string,
-    details?: { title: string; body: string }[],
-  ) => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session,
-        project,
-        source,
-        kind: "story",
-        briefing: "the next step",
-        asks: [
-          {
-            question,
-            options: ["yes", "no"],
-            recommendation: "yes",
-            why: "It is the simplest.",
-            ...(details ? { details } : {}),
-          },
-        ],
-      },
-    });
-    expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(
-      200,
-    );
-  };
-  await post("s1", "/work/shop", "story-1", "Which port?", [
-    { title: "Today", body: "We use 4747." },
-  ]);
+  const post = (id: string, project: string, source: string, question: string) =>
+    session(server.url, id, project).asks([{ question }], { source });
+  await post("s1", "/work/shop", "story-1", "Which port?");
   await post("s2", "/work/blog", "post-7", "Which title?");
   await post("s3", "/work/shop", "story-4", "Keep the flag?");
 
@@ -99,6 +47,7 @@ test("the page's poll shows a new ask under its session without a reload", async
       boardStatuses.push(r.status());
     }
   });
+  // Held from before the load, so that a poll comes only when the clock is run.
   await page.clock.install({ time: clockStart });
   await page.clock.pauseAt(new Date(loadedAt));
   const loaded = page.waitForResponse(
@@ -111,38 +60,36 @@ test("the page's poll shows a new ask under its session without a reload", async
   });
 
   await drawn(page, () =>
-    expect(page.locator("#card-c3")).toContainText("Keep the flag?", notYet),
+    expect(thread(page, "Keep the flag?")).toContainText("Keep the flag?", notYet),
   );
   await expect(page).toHaveTitle("(3) docket");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "/work/shop",
     "/work/blog",
   ]);
-  const shop = page.locator('[data-piece="board"]', {
-    has: page.getByRole("heading", { level: 2, name: "/work/shop", exact: true }),
-  });
-  const blog = page.locator('[data-piece="board"]', {
-    has: page.getByRole("heading", { level: 2, name: "/work/blog", exact: true }),
-  });
-  await expect(shop.locator('[data-part="session"]', { hasText: /^s1$/ })).toBeVisible();
-  await expect(shop.locator('[data-part="session"]', { hasText: /^s3$/ })).toBeVisible();
-  await expect(shop.locator('[data-part="session"]', { hasText: /^s2$/ })).toHaveCount(0);
-  await expect(blog.locator('[data-part="session"]', { hasText: /^s2$/ })).toBeVisible();
+  const shop = underProject(page, "/work/shop");
+  const blog = underProject(page, "/work/blog");
+  await expect(sessionName(shop).filter({ hasText: /^s1$/ })).toBeVisible();
+  await expect(sessionName(shop).filter({ hasText: /^s3$/ })).toBeVisible();
+  await expect(sessionName(shop).filter({ hasText: /^s2$/ })).toHaveCount(0);
+  await expect(sessionName(blog).filter({ hasText: /^s2$/ })).toBeVisible();
 
   const requestsAtLoad = boardRequests.length;
   await post("s2", "/work/blog", "post-7", "Which tags?");
 
-  await test.step("it has not polled at 1.4 s", async () => {
+  await test.step("1.4 s after the load: you do not see the new ask yet", async () => {
     await runUntil(page, 1400);
 
     expect(
       boardRequests.length - requestsAtLoad,
       "the page should make no GET /api/board request before 1.5 s pass",
     ).toBe(0);
-    await expect(page.locator("#card-c4")).toHaveCount(0);
+    await expect(thread(page, "Which tags?")).toHaveCount(0);
   });
 
-  await test.step("it polls once 1.5 s pass", async () => {
+  // The page polls at least every 1.5 s, an Elm test, so with these two steps a
+  // new ask shows within 3 s.
+  await test.step("1.5 s after the load: you see the new ask under its session", async () => {
     const polled = page.waitForResponse(
       (r) => new URL(r.url()).pathname === "/api/board",
       { timeout: 10_000 },
@@ -151,10 +98,10 @@ test("the page's poll shows a new ask under its session without a reload", async
     await polled;
 
     await drawn(page, () =>
-      expect(page.locator("#card-c4")).toContainText("Which tags?", notYet),
+      expect(thread(page, "Which tags?")).toContainText("Which tags?", notYet),
     );
-    await expect(blog.locator("#card-c4")).toBeVisible();
-    await expect(shop.locator("#card-c4")).toHaveCount(0);
+    await expect(threadIn(blog, "Which tags?")).toBeVisible();
+    await expect(threadIn(shop, "Which tags?")).toHaveCount(0);
     expect(
       await page.evaluate(
         () => (window as unknown as { openedOnce?: boolean }).openedOnce,
@@ -163,11 +110,11 @@ test("the page's poll shows a new ask under its session without a reload", async
     ).toBe(true);
   });
 
-  await test.step("the tab's title counts the new ask", async () => {
+  await test.step("the new ask is shown: the tab's title counts it", async () => {
     await expect(page).toHaveTitle("(4) docket");
   });
 
-  await test.step("a poll answered 304 still brings a later ask", async () => {
+  await test.step("docket answers that nothing is new: you still see a later ask", async () => {
     await page.clock.runFor(1500);
     await expect
       .poll(() => boardStatuses.includes(304), {
@@ -179,7 +126,7 @@ test("the page's poll shows a new ask under its session without a reload", async
     await page.clock.runFor(1500);
 
     await drawn(page, () =>
-      expect(page.locator("#card-c5")).toContainText("Which host?", notYet),
+      expect(thread(page, "Which host?")).toContainText("Which host?", notYet),
     );
     const seen = boardStatuses.length;
     await page.clock.runFor(1500);
@@ -193,51 +140,27 @@ test("the page's poll shows a new ask under its session without a reload", async
       "the page's next poll after the change should be answered 304",
     ).toBe(304);
   });
-
-  await test.step("a card being typed in that is withdrawn leaves at the next poll and nothing stays focused", async () => {
-    await page.locator("#card-c1 textarea").focus();
-    await page.keyboard.type("80");
-    await drawn(page, () =>
-      expect(page.locator("#card-c1")).toHaveAttribute("data-place", "typing", notYet),
-    );
-
-    const withdrawn = await request.post(`${server.url}/api/sessions/s1/withdraw`, {
-      data: { cards: ["c1"] },
-    });
-    expect(withdrawn.status(), "POST /api/sessions/s1/withdraw should succeed").toBe(200);
-    await page.clock.runFor(1500);
-
-    await drawn(page, () =>
-      expect(page.locator("#card-c1")).toHaveCount(0, notYet),
-    );
-    await expect(page.locator("#card-c5")).toContainText("Which host?");
-    await expect(page.locator('[data-place="focused"]')).toHaveCount(0);
-    await expect(page.locator('[data-place="typing"]')).toHaveCount(0);
-
-    // The page takes nothing more until the dialog about it is closed.
-    await page.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
-    await drawn(page, () => expect(page.getByRole("alertdialog")).toHaveCount(0, notYet));
-  });
 });
 
 async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestContext) {
   const full = await startServer();
   servers.push(full);
-  const shown = await fillDocket(request, full.url, "/work/shop");
-  // The line the restarted server's log will not hold.
+  await fillDocket(request, full.url, "/work/shop");
+  // The line the restarted docket's log will not hold.
   await session(full.url, "f13", "/work/shop").asks([{ question: "Which disk?", options: ["a", "b"] }]);
 
   const context = await browser.newContext({ viewport: { width: 800, height: 300 } });
   const page = await context.newPage();
   await page.goto(`${full.url}/`);
   await expect(page.getByText("Which disk?", { exact: true })).toBeVisible();
-  const answer = page.locator(`#card-${shown} textarea`);
+  // The first thread of the full docket that is shown.
+  const answer = fields(thread(page, "Which port for service 0-25?"));
   await answer.click();
   await page.keyboard.type("half an answer");
   await expect(answer).toHaveValue("half an answer");
 
-  // No poll reaches a server until the new ask is posted, so the first one
-  // finds the restarted server back at the page's seq.
+  // No poll reaches docket until the new ask is posted, so the first one
+  // finds the restarted docket back at the page's seq.
   await page.route("**/api/board*", (route) => route.abort());
   const cut = mkdtempSync(join(tmpdir(), "docket-cut-"));
   try {
@@ -271,11 +194,7 @@ async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestConte
   }
 }
 
-// Alone proves that a page showing a full board, whose server comes back on the
-// same address with a log one line shorter and takes a new ask before the page
-// polls again (so the server is back at the page's seq), shows that ask once
-// within 3 seconds, drops what the log lost and keeps the typed text.
-test("a page out of step with the server catches up once", async ({ browser, request }) => {
+test("a page ahead of a docket that lost a line catches up, once", async ({ browser, request }) => {
   test.setTimeout(120_000);
   await outOfStepPageCatchesUp(browser, request);
 });

@@ -1,18 +1,12 @@
-// Browser test of getting an open page going again. It alone proves that a page
-// brought back in front asks the real server for the board at that moment, that
-// the connection line holds Reload on a row of its own at its left end, off
-// every Send button, that a press held while the seconds count down still
-// reloads, and that the page loaded anew shows the current board, sends the pick
-// that waited once and has lost the typed text.
-//
-// The line's texts, when it has a button and what the page does on each
-// message, leaving the page and a press on the line beside Reload among them,
-// are elm-test (web/tests).
+// That a page brought back in front, and Reload on the connection line, get an
+// open page going again. The cases: the Elm and Go tests of connection.
 
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { Server, startServer } from "../helpers/docket";
-import { setHidden } from "../helpers/screen";
+import { drawn, notYet, setHidden, syncLine } from "../helpers/screen";
+import { session } from "../helpers/session";
+import { fields, notSentLine, pick, sendButtons, thread, whilePickAnswered } from "../threads/you";
+import { answeredInLog } from "./you";
 
 let server: Server;
 
@@ -26,26 +20,29 @@ test.afterEach(() => {
   server?.stop();
 });
 
-const clockStart = new Date("2030-01-01T15:34:00Z");
+// The connection line quotes this time; a start at 00:00 would hide a clock that
+// is never read.
+const afternoonStart = new Date("2030-01-01T15:34:00Z");
 // The held page time at which the page loads, so its poll timer starts.
-const loadedAt = clockStart.getTime() + 1000;
+const afternoonLoadedAt = afternoonStart.getTime() + 1000;
 
-// The page draws on animation frames, which only the held clock gives, so step
-// the clock until the assertion holds. The assertion passes notYet as its
-// timeout, so that it gives up and lets the clock step.
-const notYet = { timeout: 50 };
-const afterSteps = (page: Page, millis: number, assertion: () => Promise<void>) =>
+// The countdown crosses whole seconds, which the 16 ms steps of drawn would take
+// far longer than this loop's 10 s to reach, so it steps 250 ms and tries again
+// at once. The assertion passes notThisStep as its timeout, so that it gives up
+// and lets the clock step.
+const notThisStep = { timeout: 50 };
+const afterQuarterSecondSteps = (page: Page, assertion: () => Promise<void>) =>
   expect(async () => {
-    await page.clock.runFor(millis);
+    await page.clock.runFor(250);
     await assertion();
   }).toPass({ intervals: [10], timeout: 10_000 });
 
 // Reload's place on the line, at this window size.
 async function expectReloadOnItsOwnRow(page: Page, width: number) {
   await page.setViewportSize({ width, height: 600 });
-  const sends = page.locator('[data-piece="send"] button');
+  const sends = sendButtons(page);
   await expect(sends).toHaveCount(2);
-  const place = await page.locator('[data-piece="sync"]').evaluate((line) => {
+  const place = await syncLine(page).evaluate((line) => {
     const button = line.querySelector("button")!;
     const sentences = document.createRange();
     sentences.setStart(line, 0);
@@ -70,26 +67,12 @@ async function expectReloadOnItsOwnRow(page: Page, width: number) {
   ).toEqual([]);
 }
 
-test("Reload on the connection line gets an open page going again", async ({ page, request }) => {
-  const post = async (session: string, project: string, questions: string[]) => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session,
-        project,
-        source: "story-1",
-        kind: "story",
-        briefing: "the next step",
-        asks: questions.map((question) => ({
-          question,
-          options: ["8080", "9090"],
-          recommendation: "8080",
-          why: "It is the simplest.",
-        })),
-      },
-    });
-    expect(posted.status(), `POST /api/asks for ${questions} should succeed`).toBe(200);
-  };
-  // c1 to c4; a second project's lane stands beside the first on a wide window.
+test("you get an open page going again", async ({ page }) => {
+  const post = (id: string, project: string, questions: string[]) =>
+    session(server.url, id, project).asks(
+      questions.map((question) => ({ question, options: ["8080", "9090"], why: "It is the simplest." })),
+    );
+  // A second project stands beside the first on a wide window.
   await post("s1", "/work/shop", ["Which host?", "Which path?", "Which mode?"]);
   await post("s2", "/work/other", ["Which user?"]);
 
@@ -97,24 +80,24 @@ test("Reload on the connection line gets an open page going again", async ({ pag
   page.on("request", (r) => {
     if (new URL(r.url()).pathname === "/api/board") boardRequests++;
   });
-  await page.clock.install({ time: clockStart });
-  await page.clock.pauseAt(new Date(loadedAt));
+  await page.clock.install({ time: afternoonStart });
+  await page.clock.pauseAt(new Date(afternoonLoadedAt));
   const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/board");
   await page.goto(`${server.url}/`);
   await loaded;
-  await afterSteps(page, 16, () => expect(page.locator("#card-c4")).toContainText("Which user?", notYet));
+  await drawn(page, () => expect(thread(page, "Which user?")).toContainText("Which user?", notYet));
 
-  const sync = page.locator('[data-piece="sync"]');
+  const sync = syncLine(page);
   const reload = sync.getByRole("button", { name: "Reload", exact: true });
-  const field = page.locator("#answer-c2");
-  const port = page.locator("#card-c5");
+  const field = fields(thread(page, "Which path?"));
+  const port = thread(page, "Which port?");
 
   // An ask posted while the page is hidden, for coming back to show.
   await post("s1", "/work/shop", ["Which port?"]);
   const requestsBefore = boardRequests;
   await setHidden(page, true);
 
-  await test.step("coming back asks for the board at once and shows the new ask", async () => {
+  await test.step("you come back to the page: it asks docket at once, and you see the new ask", async () => {
     await setHidden(page, false);
 
     await expect
@@ -123,7 +106,7 @@ test("Reload on the connection line gets an open page going again", async ({ pag
         timeout: 3_000,
       })
       .toBe(1);
-    await afterSteps(page, 16, () => expect(port).toContainText("Which port?", notYet));
+    await drawn(page, () => expect(port).toContainText("Which port?", notYet));
   });
 
   // Gone after any load of the page.
@@ -131,20 +114,22 @@ test("Reload on the connection line gets an open page going again", async ({ pag
   const sameLoad = () => page.evaluate(() => "sameLoad" in window);
 
   await page.route("**/api/**", (route) => route.abort());
-  // c6, which only a page that reaches docket again shows.
+  // An ask that only a page that reaches docket again shows.
   await post("s1", "/work/shop", ["Which colour?"]);
-  await port.getByRole("button", { name: "8080 (suggested)" }).click();
+  await pick(port, "8080 (suggested)");
   await field.fill("use the old one");
   await field.press("Escape");
-  await afterSteps(page, 16, () => expect(field).not.toBeFocused(notYet));
+  await drawn(page, () => expect(field).not.toBeFocused(notYet));
 
   const lineAt = (seconds: number) =>
     `No connection: 1 change waits to send. Retrying in ${seconds} s. No connection since 15:34: ` +
     "the board may be out of date. Reload (text you have typed but not sent is lost)";
   const untilLineAt = (seconds: number) =>
-    afterSteps(page, 250, () => expect(sync).toHaveText(lineAt(seconds), { useInnerText: true, ...notYet }));
+    afterQuarterSecondSteps(page, () =>
+      expect(sync).toHaveText(lineAt(seconds), { useInnerText: true, ...notThisStep }),
+    );
 
-  await test.step("the longest line holds Reload on a row of its own, clear of Send", async () => {
+  await test.step("the connection line is at its longest: Reload has a row of its own, clear of Send", async () => {
     await untilLineAt(4);
     await expect(sync.getByRole("button")).toHaveText(["Reload"]);
 
@@ -153,7 +138,7 @@ test("Reload on the connection line gets an open page going again", async ({ pag
     }
   });
 
-  await test.step('a press on Reload begun at "Retrying in 4 s." and ended at "Retrying in 3 s." reloads', async () => {
+  await test.step('you press Reload at "Retrying in 4 s." and let go at "Retrying in 3 s.": the page loads anew', async () => {
     await untilLineAt(4);
     const box = (await reload.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -169,20 +154,14 @@ test("Reload on the connection line gets an open page going again", async ({ pag
     await reloaded;
   });
 
-  await test.step("the page loaded anew shows the current board, sends the pick once and has an empty field", async () => {
+  await test.step("the page loads anew: you see the newest asks, your pick is sent once and the field is empty", async () => {
     await page.clock.resume();
 
-    await expect(page.locator("#card-c6")).toContainText("Which colour?");
-    await expect(port).toHaveAttribute("data-state", "answered, picked");
-    await expect(port.locator('[data-part="unsent"]')).toHaveCount(0);
+    await expect(thread(page, "Which colour?")).toContainText("Which colour?");
+    await expect(whilePickAnswered(port)).toHaveCount(1);
+    await expect(notSentLine(port)).toHaveCount(0);
     await expect(sync).toHaveCount(0);
     await expect(field).toHaveValue("");
-    const answered = readFileSync(server.log, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line))
-      .filter((line) => line.action === "card.answered")
-      .map((line) => [line.data.card, line.data.answer]);
-    expect(answered, "one card.answered line, for the pick").toEqual([["c5", "8080"]]);
+    expect(answeredInLog(server), "one card.answered line, for the pick").toEqual([["c5", "8080"]]);
   });
 });

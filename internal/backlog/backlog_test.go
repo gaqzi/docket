@@ -122,6 +122,24 @@ func TestMarkReady_refuses_text_that_is_no_list(t *testing.T) {
 	require.ErrorContains(t, err, "parsing bd ready output: ", "expected MarkReady() to refuse an object")
 }
 
+func TestTaken(t *testing.T) {
+	for name, tc := range map[string]struct {
+		standings []string
+		want      bool
+	}{
+		"is not so with no unit":                    {standings: []string{}, want: false},
+		"is not so with one landed unit":            {standings: []string{"landed"}, want: false},
+		"is so with a done unit":                    {standings: []string{"done"}, want: true},
+		"is so with a landed unit beside a working": {standings: []string{"landed", "working"}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := backlog.Taken(tc.standings)
+
+			require.Equal(t, tc.want, got, "expected the answer of Taken()")
+		})
+	}
+}
+
 func TestParseListed_reads_every_field_by_its_name(t *testing.T) {
 	text := `[{"id":"dk-a1.2","title":"Mend the net","status":"open","priority":3,` +
 		`"issue_type":"task","parent":"dk-a1","labels":["area:kelp"]}]`

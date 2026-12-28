@@ -177,15 +177,16 @@ func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure str
 	return s.markReadyBeads(ctx, project, beads)
 }
 
-// isTaken reports whether the last scan found a unit of the bead in the project
-// that has not landed. The caller holds s.mu.
+// isTaken is backlog.Taken of the units the last scan found of the bead in the
+// project. The caller holds s.mu.
 func (s *server) isTaken(project, bead string) bool {
+	var standings []string
 	for _, u := range s.units {
-		if u.ProjectPath == project && u.Unit == bead && u.Standing != "landed" {
-			return true
+		if u.ProjectPath == project && u.Unit == bead {
+			standings = append(standings, u.Standing)
 		}
 	}
-	return false
+	return backlog.Taken(standings)
 }
 
 // runStart is the start of the tab of the run of the bead, its window not yet

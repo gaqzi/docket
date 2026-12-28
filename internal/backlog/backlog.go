@@ -1,7 +1,7 @@
 // Package backlog is the beads that are not closed, by project: which of them
-// are shown, in what order, which are ready, and the priority and epic of each.
-// It also finds a report's bead among them, reads one opened bead, holds the
-// reasons told why one could not be read and says which priority one can be
+// are shown, in what order, which are ready or taken, and the priority and epic
+// of each. It also finds a report's bead among them, reads one opened bead, holds
+// the reasons told why one could not be read and says which priority one can be
 // set to.
 //
 // Running bd is not of it. Which project a bead's id belongs to is of project,
@@ -118,6 +118,12 @@ func Unclosed(listed []Listed) []Bead {
 		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
 	})
 	return beads
+}
+
+// Taken reports whether someone works on a bead already: one of its units, whose
+// standings these are, has not landed.
+func Taken(standings []string) bool {
+	return slices.ContainsFunc(standings, func(standing string) bool { return standing != "landed" })
 }
 
 // MarkReady returns a copy of the beads in which those that have the ready

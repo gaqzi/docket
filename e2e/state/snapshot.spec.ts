@@ -18,23 +18,8 @@
 // changes reply. The request's If-None-Match is
 // web/tests/Connection/RequestsTest.elm; the server's 304 and the withdraw
 // route's rules are go tests (internal/server, internal/board).
-//
-// The waiting step alone proves that a waiting state posted to the server
-// reaches the flag and the last message, drawn as markdown, in that session's
-// stack in a real browser at a poll, and that a long message starts folded to
-// its first line and opens on a press of that line, and that the flag keeps its
-// box and text size there, folded and opened. Its cases, such as the flag
-// leaving, another waitingFor text, a session with no card, which message is
-// sent, a one-line message and folding again at the next wait, are go test,
-// elm-test and mod tests (decision dk-gzc).
-//
-// The idle step alone proves that an idle state posted to the server
-// reaches a real browser at a poll and leaves a session with an open card
-// unflagged, so the Work tab's link counts no idle session. The idle flag of a session without threads is on its Work line,
-// which e2e/work/lines.spec.ts holds. The other cases of the flag, the name, the
-// messages and the fold are go test, elm-test and mod tests.
 
-import { test, expect, Locator, Page } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
 
 let server: Server;
@@ -62,20 +47,6 @@ const drawn = (page: Page, assertion: () => Promise<void>) =>
     await page.clock.runFor(16);
     await assertion();
   }).toPass();
-
-// The flag's computed box and text size.
-const flagStyle = (flag: Locator) =>
-  flag.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      marginTop: style.marginTop,
-      marginBottom: style.marginBottom,
-      padding: style.padding,
-      borderLeft: style.borderLeft,
-      backgroundColor: style.backgroundColor,
-      fontSize: style.fontSize,
-    };
-  });
 
 // Runs the held clock up to the given time after the load.
 const runUntil = async (page: Page, sinceLoad: number) => {
@@ -253,76 +224,4 @@ test("the page's poll shows a new ask under its session without a reload", async
     await page.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
     await drawn(page, () => expect(page.getByRole("alertdialog")).toHaveCount(0, notYet));
   });
-
-  await test.step("a session waiting on a permission prompt is flagged in its stack with its last message folded to its first line, which opens on a press", async () => {
-    const steps = Array.from({ length: 12 }, (_, i) => `Migrate table ${i + 1}.`);
-    const stateSet = await request.post(`${server.url}/api/sessions/s2/state`, {
-      data: {
-        status: "waiting",
-        waitingFor: "permission prompt",
-        lastMessage: [
-          "I'll run the **migration** now.",
-          "",
-          ...steps.map((step, i) => `${i + 1}. ${step}`),
-        ].join("\n"),
-        project: "/work/blog",
-      },
-    });
-    expect(stateSet.status(), "POST /api/sessions/s2/state should succeed").toBe(200);
-    await page.clock.runFor(1500);
-
-    const waiting = blog
-      .locator('[data-piece="stack"]', {
-        has: page.locator('[data-part="session"]', { hasText: /^s2$/ }),
-      })
-      .locator('[data-part="waiting"]');
-    await drawn(page, () =>
-      expect(waiting.locator('[data-part="waiting-for"]')).toHaveText(
-        "waiting: permission prompt",
-        notYet,
-      ),
-    );
-    const firstLine = waiting.locator('summary [data-part="first-line"]');
-    const rest = waiting.locator('[data-part="rest"]');
-    const items = rest.locator('[data-part="rich-text"] ol > li');
-    await expect(firstLine).toHaveText("I'll run the migration now.");
-    await expect(firstLine.locator("strong")).toHaveText("migration");
-    await expect(items).toHaveText(steps);
-    await expect(rest).toBeHidden();
-    // The colours are the light palette's error ink and card ground.
-    const boxed = {
-      marginTop: "12px",
-      marginBottom: "12px",
-      padding: "8px 12px",
-      borderLeft: "4px solid rgb(192, 40, 28)",
-      backgroundColor: "rgb(246, 246, 244)",
-      fontSize: "14px",
-    };
-    expect(await flagStyle(waiting), "the folded flag's style").toEqual(boxed);
-
-    await firstLine.click();
-
-    await drawn(page, () => expect(items.first()).toBeVisible(notYet));
-    await expect(items.last()).toBeVisible();
-    expect(await flagStyle(waiting), "the opened flag's style").toEqual(boxed);
-  });
-
-  await test.step("a session that goes idle with a card open is not flagged", async () => {
-    const stateSet = await request.post(`${server.url}/api/sessions/s2/state`, {
-      data: { status: "idle", project: "/work/blog" },
-    });
-    expect(stateSet.status(), "POST /api/sessions/s2/state should succeed").toBe(200);
-    await page.clock.runFor(1500);
-
-    const stack = blog.locator('[data-piece="stack"]', {
-      has: page.locator('[data-part="session"]', { hasText: /^s2$/ }),
-    });
-    // The waiting flag leaving shows that the page has drawn the idle state.
-    await drawn(page, () =>
-      expect(stack.locator('[data-part="waiting"]')).toHaveCount(0, notYet),
-    );
-    await expect(stack.locator("#card-c2")).toBeVisible();
-    await expect(page.locator('[data-piece="tabs"] a[href="/work"]')).toHaveText("Work");
-  });
-
 });

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"docket/internal/feed"
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
@@ -179,6 +180,9 @@ type State struct {
 	projections
 	current
 
+	// Feed is what you are told that needs no answer.
+	Feed *feed.Feed
+
 	// told tells each line to the projections that asked for it; see subscribe.
 	told *projection.Set
 	// texts renders the asks.posted lines planned and keeps the last one's
@@ -188,8 +192,6 @@ type State struct {
 	// messageDocs holds the last message of each session a view has shown,
 	// rendered.
 	messageDocs map[string]messageDoc
-	// entryDocs holds each entry of the feed a view has shown, rendered, by id.
-	entryDocs map[string]entryDoc
 }
 
 // current is what is kept of the lines of the current log file only. No state
@@ -213,7 +215,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, entryDocs: map[string]entryDoc{}}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Feed: feed.New()}
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }

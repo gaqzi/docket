@@ -124,7 +124,7 @@
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Feed/", "web/tests/Feed/", "web/style/Feed/", "e2e/feed/"]
+      "dirs": ["web/src/Feed/", "web/tests/Feed/", "web/style/Feed/", "e2e/feed/", "internal/feed/"]
     },
     "reports": {
       "about": "What you file about docket itself.",

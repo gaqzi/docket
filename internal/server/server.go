@@ -32,6 +32,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/clock"
 	"docket/internal/errout"
+	"docket/internal/feed"
 	"docket/internal/log"
 	"docket/internal/log/projection"
 	"docket/internal/logline"
@@ -675,7 +676,7 @@ type boardReply struct {
 	Prefixes []string      `json:"prefixes"`
 	Home     string        `json:"home"`
 	// Feed holds the unread entries of the feed, all of them in every reply.
-	Feed []board.FeedEntry `json:"feed"`
+	Feed []feed.Entry `json:"feed"`
 	// Whole says the reply replaces the page's board; without it the reply
 	// holds changes to merge into it.
 	Whole bool `json:"whole,omitempty"`
@@ -775,7 +776,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.Undo, _ = s.board.LastChange()
 	body.Scheduler.On = s.board.SchedulerOn()
 	body.Scheduler.Runs = s.shownRuns()
-	body.Feed = s.board.Feed()
+	body.Feed = s.board.Feed.Unread()
 	body.Reports = s.board.ListedReports()
 	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())

@@ -1,4 +1,7 @@
-package board
+// Package feed is what you are told that needs no answer: the entries sessions
+// post, those you have not marked read, and how each is shown. Reading and
+// checking the request that posts one is not of it.
+package feed
 
 import (
 	"fmt"
@@ -8,17 +11,18 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 )
 
-// FeedFile is the name of the state file of the owner's feed.
-const FeedFile = "feed"
+// MaxTitle is how many bytes the title of an entry may be at most.
+const MaxTitle = 200
 
-// FeedEntry is an unread entry of the feed as the page shows it. AtMillis is the time
+// Entry is an unread entry of the feed as the page shows it. AtMillis is the time
 // it was posted, in unix ms, and ProjectName the name of the project's folder,
 // that of its repository for a worktree under .claude/worktrees.
-type FeedEntry struct {
+type Entry struct {
 	ID          string           `json:"id"`
 	AtMillis    int64            `json:"at"`
 	Session     string           `json:"session"`
@@ -30,8 +34,28 @@ type FeedEntry struct {
 	Doc         []richtext.Block `json:"doc"`
 }
 
-// feed is the entries the owner has not marked read.
-type feed struct {
+// Feed is the entries you have not marked read. It changes by a line alone, told
+// to its Projection, and is not safe for concurrent use.
+type Feed struct {
+	file file
+	// docs holds each entry that has been shown, rendered, by id.
+	docs map[string]entryDoc
+}
+
+// New returns an empty Feed.
+func New() *Feed {
+	return &Feed{docs: map[string]entryDoc{}}
+}
+
+// Projection returns what the Feed takes of the log, and its state file.
+func (f *Feed) Projection() projection.Projection {
+	return projection.Projection{Name: "feed", Format: 2, Holds: &f.file, Takes: map[string]projection.Plan{
+		log.ActionOpened: projection.Nothing, logline.ActionFeedPosted: f.file.planPosted, logline.ActionFeedRead: f.file.planRead,
+	}, Added: true}
+}
+
+// file is what the state file of the feed holds, under the names of its fields.
+type file struct {
 	// Last is the number of the last entry id given.
 	Last int
 	// Entries are the unread ones, oldest first.
@@ -53,7 +77,7 @@ type entryDoc struct {
 	title, text []richtext.Block
 }
 
-func (f *feed) planPosted(l log.Line) (func(), error) {
+func (f *file) planPosted(l log.Line) (func(), error) {
 	var d logline.FeedPosted
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -70,7 +94,7 @@ func (f *feed) planPosted(l log.Line) (func(), error) {
 	}, nil
 }
 
-func (f *feed) planRead(l log.Line) (func(), error) {
+func (f *file) planRead(l log.Line) (func(), error) {
 	var d logline.FeedRead
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
@@ -83,32 +107,23 @@ func (f *feed) planRead(l log.Line) (func(), error) {
 }
 
 // index is that of the unread entry with the id, -1 for none.
-func (f *feed) index(id string) int {
+func (f *file) index(id string) int {
 	return slices.IndexFunc(f.Entries, func(e feedEntry) bool { return e.ID == id })
 }
 
-// planFeedPosted takes a feed.posted line for the project's folder.
-func (s *sessions) planFeedPosted(l log.Line) (func(), error) {
-	var d logline.FeedPosted
-	if err := logline.Read(l, &d); err != nil {
-		return nil, err
-	}
-	return func() { s.addFolder(d.Project) }, nil
+// NextID returns the id the next entry gets.
+func (f *Feed) NextID() string {
+	return fmt.Sprintf("f%d", f.file.Last+1)
 }
 
-// NextFeedID returns the id the next entry of the feed gets.
-func (s *State) NextFeedID() string {
-	return fmt.Sprintf("f%d", s.feed.Last+1)
-}
-
-// Feed returns the unread entries of the feed, oldest first; never nil. The
-// rendered blocks are shared with later calls and are not to be changed.
-func (s *State) Feed() []FeedEntry {
-	entries := []FeedEntry{}
-	for _, e := range s.feed.Entries {
-		doc := s.renderedEntry(e)
+// Unread returns the unread entries, oldest first; never nil. The rendered
+// blocks are shared with later calls and are not to be changed.
+func (f *Feed) Unread() []Entry {
+	entries := []Entry{}
+	for _, e := range f.file.Entries {
+		doc := f.renderedEntry(e)
 		repository, _, _ := strings.Cut(e.Project, "/.claude/worktrees/")
-		entries = append(entries, FeedEntry{ID: e.ID, AtMillis: e.At.UnixMilli(), Session: e.Session, Name: e.Name,
+		entries = append(entries, Entry{ID: e.ID, AtMillis: e.At.UnixMilli(), Session: e.Session, Name: e.Name,
 			Project: e.Project, ProjectName: filepath.Base(repository),
 			Title: e.Title, TitleDoc: doc.title, Doc: doc.text})
 	}
@@ -117,11 +132,11 @@ func (s *State) Feed() []FeedEntry {
 
 // renderedEntry is the entry's title as plain text and its text parsed as
 // markdown, rendered once: an entry never changes.
-func (s *State) renderedEntry(e feedEntry) entryDoc {
-	doc, rendered := s.entryDocs[e.ID]
+func (f *Feed) renderedEntry(e feedEntry) entryDoc {
+	doc, rendered := f.docs[e.ID]
 	if !rendered {
 		doc = entryDoc{title: richtext.PlainText(e.Title), text: richtext.Markdown(e.Text)}
-		s.entryDocs[e.ID] = doc
+		f.docs[e.ID] = doc
 	}
 	return doc
 }

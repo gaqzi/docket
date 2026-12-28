@@ -6,7 +6,9 @@ import (
 	"docket/internal/logline"
 )
 
-// subscribe returns who takes which lines. It is the one place that says so.
+// subscribe returns who takes lines, in the order they are told. It is the one
+// place that lists them; what each takes is said here, or by the package of the
+// thing it belongs to.
 func (s *State) subscribe() []projection.Projection {
 	return []projection.Projection{
 		{Holds: &s.current, Takes: map[string]projection.Plan{
@@ -58,9 +60,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionSchedulerPasted: s.scheduler.planPasted, logline.ActionSchedulerNudged: s.scheduler.planNudged,
 			logline.ActionPosted: s.scheduler.planPosted,
 		}, Added: true, Whole: s.scheduler.whole},
-		{Name: FeedFile, Format: 2, Holds: &s.feed, Takes: map[string]projection.Plan{
-			log.ActionOpened: projection.Nothing, logline.ActionFeedPosted: s.feed.planPosted, logline.ActionFeedRead: s.feed.planRead,
-		}, Added: true},
+		s.Feed.Projection(),
 	}
 }
 

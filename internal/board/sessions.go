@@ -121,6 +121,15 @@ func (s *sessions) dropUnusedTabs() {
 	}
 }
 
+// planFeedPosted takes a feed.posted line for the project's folder.
+func (s *sessions) planFeedPosted(l log.Line) (func(), error) {
+	var d logline.FeedPosted
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.addFolder(d.Project) }, nil
+}
+
 // addFolder keeps a project folder.
 func (s *sessions) addFolder(dir string) {
 	if dir != "" && !slices.Contains(s.Folders, dir) {

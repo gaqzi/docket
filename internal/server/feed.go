@@ -5,12 +5,10 @@ import (
 	"net/http"
 	"strings"
 
+	"docket/internal/feed"
 	"docket/internal/logline"
 	"docket/internal/request"
 )
-
-// maxEntryTitleBytes is the longest title of an entry of the feed.
-const maxEntryTitleBytes = 200
 
 type entryRequest struct {
 	Session string `json:"session"`
@@ -33,7 +31,7 @@ func (r entryRequest) firstViolation() string {
 	if strings.TrimSpace(r.Title) == "" {
 		return "title must not be blank"
 	}
-	if v := request.OneLineViolation("title", r.Title, maxEntryTitleBytes); v != "" {
+	if v := request.OneLineViolation("title", r.Title, feed.MaxTitle); v != "" {
 		return v
 	}
 	// An entry's text is as long as a message may be.
@@ -65,7 +63,7 @@ func (s *server) postFeed(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	posted := logline.FeedPosted{Mark: logline.MarkOf(id), ID: s.board.NextFeedID(), Project: req.Project,
+	posted := logline.FeedPosted{Mark: logline.MarkOf(id), ID: s.board.Feed.NextID(), Project: req.Project,
 		Name: s.board.Name(req.Session), Title: req.Title, Text: req.Text}
 	line, err := s.record(req.Session, logline.ActionFeedPosted, posted)
 	if err != nil {

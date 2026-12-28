@@ -1,24 +1,25 @@
-// The browser test of "Message" on a session's line on the Work tab. It alone
-// proves a message end to end: that the press opens a box with the cursor in
-// it, that Enter puts the message under the line and a claim gets its text once,
-// that a message whose reply is lost stands once before it is sent again,
-// reaches the real server again and is logged once, that the cursor and the
-// text stay while other sessions' lines come in above, that an unsent message is
-// still there after a reload, and the button,
-// box and message at phone widths.
-//
-// The box's keys and buttons, the message's states, the kept lines, Dismiss,
-// refusals and new ids are elm-test (web/tests); the claim, the refusals, the
-// log, replay and a restart are go test (internal/server, internal/board); how
-// a session runs a message is mod-test (mod/hooks/messages.test.tsx).
+// That you write to a session on Work and it gets the message once, and that you
+// dismiss a message it never picked up.
+// The cases: the Elm and Go tests of work.
 
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Server, startServer } from "../helpers/docket";
+import { Server, linesInLog, startServer } from "../helpers/docket";
+import { outOfReach } from "../helpers/connection";
+import { box as edges, fontSize, sidewaysBy } from "../helpers/screen";
+import { session } from "../helpers/session";
+import {
+  boxCancel, boxField, messageBox, messageButton, messageOn, messageState, messageText, messageUnsent,
+  noAgents, sessionInWork, sessionRow,
+} from "./you";
 
 let server: Server;
 let shop: string;
+// The process of the session "Fix fonts".
+let fixFonts: ChildProcess;
 
 // A session file for a running, idle session in /w/shop. Each needs a live pid
 // of its own.
@@ -29,17 +30,16 @@ const runs = (pid: number, sessionId: string, name: string) =>
   );
 
 // Running session s1 "Fix fonts", which docket has heard from and has no thread.
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async () => {
   server = await startServer();
   shop = join(server.dir, "w", "shop");
-  runs(process.pid, "s1", "Fix fonts");
-  const heard = await request.post(`${server.url}/api/sessions/s1/state`, {
-    data: { status: "idle", project: shop },
-  });
-  expect(heard.status(), "POST /api/sessions/s1/state should succeed").toBe(200);
+  fixFonts = spawn("sleep", ["600"], { stdio: "ignore" });
+  runs(fixFonts.pid!, "s1", "Fix fonts");
+  await session(server.url, "s1", shop).goesIdle();
 });
 
 test.afterEach(() => {
+  fixFonts?.kill();
   server?.stop();
 });
 
@@ -61,25 +61,7 @@ const given = (text: string) => ({
 // s1 has no thread, so with no message left docket does not know it.
 const nothing = { status: 404, body: { error: "unknown session s1" } };
 
-const messagedInLog = () =>
-  readFileSync(server.log, "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line))
-    .filter((line) => line.action === "session.messaged")
-    .map((line) => line.data.text);
-
-const lineOf = (page: Page, label: string) =>
-  page.locator('#work [data-piece="work-session"]').filter({
-    has: page.locator('[data-part="label"]', { hasText: new RegExp(`^${label}$`) }),
-  });
-
-// Where a part is drawn, left to right and top to bottom.
-async function edges(part: Locator) {
-  await expect(part).toBeVisible();
-  const b = (await part.boundingBox())!;
-  return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
-}
+const messagedInLog = () => linesInLog(server, "session.messaged").map((line) => line.data.text);
 
 // That part is drawn from left to right inside place, its text included.
 async function expectWithin(part: Locator, place: Locator, what: string) {
@@ -104,34 +86,24 @@ async function expectWithin(part: Locator, place: Locator, what: string) {
 }
 
 async function expectNoSidewaysScroll(page: Page) {
-  const w = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }));
-  expect(w.scroll, "the page should not scroll sideways").toBe(w.client);
+  expect(await sidewaysBy(page), "the page should not scroll sideways").toBe(0);
 }
 
-test("a message written on a session's Work line reaches the session once", { tag: "@long" }, async ({
+test("you write to a session, and it gets the message once", { tag: "@long" }, async ({
   page,
   request,
   browser,
 }) => {
   await page.goto(`${server.url}/work`);
-  const line = lineOf(page, "Fix fonts");
-  const button = line.locator('[data-part="message-button"]');
-  const box = line.locator('[data-part="message-box"]');
+  const line = sessionInWork(page, "Fix fonts");
+  const button = messageButton(line);
+  const box = messageBox(line);
   const field = page.getByRole("textbox", { name: "Message to Fix fonts" });
-  const message = line.locator('[data-part="message"]');
-  const text = message.locator('[data-part="message-text"]');
-  const unsent = message.locator('[data-part="unsent"]');
+  const message = messageOn(line);
+  const text = messageText(message);
+  const unsent = messageUnsent(message);
 
-  async function send(words: string) {
-    await button.click();
-    await field.fill(words);
-    await field.press("Enter");
-  }
-
-  await test.step("Message opens a box, Enter sends it, and a claim gets the text once", async () => {
+  await test.step("you press Message, write and press Enter, and the session gets it once", async () => {
     await expect(line).toBeVisible();
     await expect(button, "the line should have the Message button").toHaveText("Message");
 
@@ -146,54 +118,14 @@ test("a message written on a session's Work line reaches the session once", { ta
     await expect(box).toHaveCount(0);
     await expect(text).toHaveText("Message: Continue with the tests");
     await expect(unsent).toHaveCount(0);
-    await expect(message.locator('[data-part="message-state"]')).toHaveText("not picked up yet");
+    await expect(messageState(message)).toHaveText("not picked up yet");
 
     expect(await claim(request), "the first claim").toEqual(given("Continue with the tests"));
     expect(await claim(request), "the claim after it").toEqual(nothing);
     await expect(message).toHaveCount(0);
   });
 
-  await test.step("a message whose reply is lost is sent again and taken once", async () => {
-    const changes: string[] = [];
-    let release = () => {};
-    const released = new Promise<void>((resolve) => (release = resolve));
-    await page.context().route("**/api/sessions/s1/message", async (route) => {
-      changes.push(route.request().headers()["docket-change"]);
-      if (changes.length === 1) {
-        await route.fetch();
-        await route.abort();
-        return;
-      }
-      await released;
-      await route.continue();
-    });
-
-    await send("Skip the docs");
-
-    // The page waits up to 10 s between two attempts.
-    await expect
-      .poll(() => changes.length, { message: "the message should be sent again", timeout: 30_000 })
-      .toBe(2);
-    // The second attempt is held, so the page has had no reply yet.
-    await expect(message.locator('[data-part="message-state"]')).toHaveText("not picked up yet");
-    await expect(message, "the message should stand once").toHaveCount(1);
-    await expect(unsent).toHaveCount(0);
-    const resent = page.waitForResponse("**/api/sessions/s1/message");
-    release();
-    await resent;
-    await expect(unsent).toHaveCount(0);
-    expect(new Set(changes).size, "both attempts should carry the same change id").toBe(1);
-    expect(messagedInLog(), "one session.messaged line for each message").toEqual([
-      "Continue with the tests",
-      "Skip the docs",
-    ]);
-    expect(await claim(request), "the first claim").toEqual(given("Skip the docs"));
-    expect(await claim(request), "the claim after it").toEqual(nothing);
-    await expect(message).toHaveCount(0);
-    await page.context().unroute("**/api/sessions/s1/message");
-  });
-
-  await test.step("the cursor and the text stay while two lines come in above", async () => {
+  await test.step("your cursor and text stay while two sessions come in above", async () => {
     await button.click();
     await expect(field).toBeFocused();
     await page.keyboard.type("Continue with ");
@@ -201,7 +133,7 @@ test("a message written on a session's Work line reaches the session once", { ta
     runs(process.ppid, "s2", "Add a footer");
     runs(1, "s3", "Bump the port");
 
-    const others = [lineOf(page, "Add a footer"), lineOf(page, "Bump the port")];
+    const others = [sessionInWork(page, "Add a footer"), sessionInWork(page, "Bump the port")];
     for (const other of others) await expect(other).toBeVisible();
     await expect(field).toBeFocused();
     await page.keyboard.type("the tests");
@@ -214,8 +146,8 @@ test("a message written on a session's Work line reaches the session once", { ta
     }
   });
 
-  await test.step("a reload before the message is sent keeps it, marked as not sent", async () => {
-    await page.context().route("**/api/sessions/s1/message", (route) => route.abort());
+  await test.step("you reload before it is sent, and it is still there, marked as not sent", async () => {
+    await outOfReach(page, "**/api/sessions/s1/message");
     await field.press("Enter");
     await expect(unsent).toHaveText("Not sent yet");
 
@@ -223,13 +155,10 @@ test("a message written on a session's Work line reaches the session once", { ta
 
     await expect(text).toHaveText("Message: Continue with the tests");
     await expect(unsent).toHaveText("Not sent yet");
-    expect(messagedInLog(), "docket should not have the message").toEqual([
-      "Continue with the tests",
-      "Skip the docs",
-    ]);
+    expect(messagedInLog(), "docket should not have the message").toEqual(["Continue with the tests"]);
   });
 
-  await test.step("on a phone the button, message and box keep to the screen", async () => {
+  await test.step("on a phone you see the button, message and box within the screen", async () => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -237,12 +166,12 @@ test("a message written on a session's Work line reaches the session once", { ta
     });
     const phone = await context.newPage();
     await phone.goto(`${server.url}/work`);
-    const line = lineOf(phone, "Fix fonts");
-    const row = line.locator(".session-line");
-    const button = line.locator('[data-part="message-button"]');
-    const message = line.locator('[data-part="message"]');
-    const box = line.locator('[data-part="message-box"]');
-    const field = box.locator("textarea");
+    const line = sessionInWork(phone, "Fix fonts");
+    const row = sessionRow(line);
+    const button = messageButton(line);
+    const message = messageOn(line);
+    const box = messageBox(line);
+    const field = boxField(box);
 
     const posted = await request.post(`${server.url}/api/sessions/s1/message`, {
       headers: { "Docket-Page": "setup" },
@@ -257,7 +186,7 @@ test("a message written on a session's Work line reaches the session once", { ta
       await expect(button).toBeInViewport({ ratio: 1 });
       await expectWithin(button, row, `the button at ${width}`);
       await expectWithin(message, line, `the message at ${width}`);
-      await expectWithin(message.locator('[data-part="message-text"]'), message, `the long word at ${width}`);
+      await expectWithin(messageText(message), message, `the long word at ${width}`);
       await expectNoSidewaysScroll(phone);
 
       await button.tap();
@@ -265,14 +194,41 @@ test("a message written on a session's Work line reaches the session once", { ta
       await expectWithin(box, line, `the box at ${width}`);
       await expectWithin(field, box, `the box's field at ${width}`);
       await expectNoSidewaysScroll(phone);
-      expect(
-        await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
-        `the field's font size at ${width}`,
-      ).toBeGreaterThanOrEqual(16);
+      expect(await fontSize(field), `the field's font size at ${width}`).toBeGreaterThanOrEqual(16);
 
-      await box.locator('[data-part="cancel"]').tap();
+      await boxCancel(box).tap();
       await expect(box).toHaveCount(0);
     }
     await context.close();
   });
+});
+
+test("you dismiss a message a session never picked up", async ({ page }) => {
+  await page.goto(`${server.url}/work`);
+  const line = sessionInWork(page, "Fix fonts");
+  const message = messageOn(line);
+  await messageButton(line).click();
+  const field = page.getByRole("textbox", { name: "Message to Fix fonts" });
+  await field.fill("Continue with the tests");
+  await field.press("Enter");
+  await expect(messageState(message)).toHaveText("not picked up yet");
+  await expect.poll(messagedInLog).toEqual(["Continue with the tests"]);
+
+  const gone = once(fixFonts, "exit");
+  fixFonts.kill();
+  await gone;
+  await expect(messageState(message)).toHaveText("not picked up, the session has ended");
+
+  await message.getByRole("button", { name: "Dismiss" }).click();
+
+  const text = page.getByText("Continue with the tests");
+  await expect(text).toHaveCount(0);
+  await expect
+    .poll(() => linesInLog(server, "session.removed").map(({ data }) => ({ session: data.session, cards: data.cards })))
+    .toEqual([{ session: "s1", cards: [] }]);
+
+  await page.reload();
+  // Work says this only once the board is in.
+  await expect(noAgents(page)).toBeVisible();
+  await expect(text).toHaveCount(0);
 });

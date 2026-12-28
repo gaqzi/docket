@@ -58,3 +58,26 @@ export const unitIcon = (unit: Locator) => unit.locator('[data-part="icon"]');
 export const unitButton = (unit: Locator) => unit.getByRole("button");
 export const beadLink = (unit: Locator) => unit.locator('[data-part="id"] a[data-part="bead-link"]');
 export const unitDetails = (unit: Locator) => unit.locator('[data-part="details"]');
+
+// A session's part of Work, by the name it reads, all of it.
+export const sessionInWork = (page: Page, name: string) =>
+  page.locator('#work [data-piece="work-session"]').filter({
+    has: page.locator('[data-part="label"]', { hasText: new RegExp(`^${name}$`) }),
+  });
+
+// What you press to write to a session, the box that opens, and the field and
+// Cancel in the box.
+export const messageButton = (session: Locator) => session.locator('[data-part="message-button"]');
+export const messageBox = (session: Locator) => session.locator('[data-part="message-box"]');
+export const boxField = (box: Locator) => box.locator("textarea");
+export const boxCancel = (box: Locator) => box.locator('[data-part="cancel"]');
+
+// A message under a session, and what it says: its text, whether the session
+// has picked it up, and that docket does not have it yet.
+export const messageOn = (session: Locator) => session.locator('[data-part="message"]');
+export const messageText = (message: Locator) => message.locator('[data-part="message-text"]');
+export const messageState = (message: Locator) => message.locator('[data-part="message-state"]');
+export const messageUnsent = (message: Locator) => message.locator('[data-part="unsent"]');
+
+// What Work reads when no session has anything on it.
+export const noAgents = (page: Page) => page.locator('[data-piece="no-agents"]');

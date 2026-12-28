@@ -12,7 +12,7 @@ import Time
 
 suite : Test
 suite =
-    describe "Board"
+    describe "Snapshot"
         [ describe "the card an undo would take back"
             [ test "is the reply's undo" <|
                 \_ ->
@@ -194,8 +194,8 @@ runningSuite =
                                 |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok board)
                 )
-                [ ( "Board.encode", Snapshot.encode )
-                , ( "Board.encodeByRef", Snapshot.encodeByRef )
+                [ ( "Snapshot.encode", Snapshot.encode )
+                , ( "Snapshot.encodeByRef", Snapshot.encodeByRef )
                 ]
             )
         , test "are the changes reply's after a merge" <|
@@ -338,7 +338,7 @@ startedBoard sessions =
 
 decoderSuite : Test
 decoderSuite =
-    describe "Board.decoder"
+    describe "Snapshot.decoder"
         [ test "decodes the GET /api/board reply with its seq, sessions and cards" <|
             \_ ->
                 let
@@ -732,8 +732,8 @@ plainDetail =
 
 encodeSuite : Test
 encodeSuite =
-    describe "Board.encode"
-        [ test "is the inverse of Board.decoder for every status, details and options" <|
+    describe "Snapshot.encode"
+        [ test "is the inverse of Snapshot.decoder for every status, details and options" <|
             \_ ->
                 let
                     c : Snapshot.Card
@@ -985,7 +985,7 @@ unitDecodeSuite =
 
 unitRoundTripSuite : Test
 unitRoundTripSuite =
-    describe "is the inverse of Board.decoder for a unit"
+    describe "is the inverse of Snapshot.decoder for a unit"
         (List.map
             (\( name, unit ) ->
                 test name <|
@@ -1058,8 +1058,8 @@ messagesSuite =
                                 |> Decode.decodeValue Snapshot.decoder
                                 |> Expect.equal (Ok messagedBoard)
                 )
-                [ ( "Board.encode", Snapshot.encode )
-                , ( "Board.encodeByRef", Snapshot.encodeByRef )
+                [ ( "Snapshot.encode", Snapshot.encode )
+                , ( "Snapshot.encodeByRef", Snapshot.encodeByRef )
                 ]
             )
         , test "are written only where set" <|

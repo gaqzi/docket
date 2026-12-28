@@ -1,7 +1,7 @@
 module ChangedThreads exposing (Mark, marks)
 
-{-| What the owner's changes and their refusals draw on the cards. Sync.contents
-gives what is read here of the queue.
+{-| What the owner's changes and their refusals draw on the cards.
+UnsentChanges.contents gives what is read here of the queue.
 -}
 
 import Change exposing (Change, Shown)

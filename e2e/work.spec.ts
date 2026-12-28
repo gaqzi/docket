@@ -14,11 +14,12 @@
 // and listing once are go test (internal/work/scan_test.go,
 // internal/server/work_test.go and status_test.go), as are running sessions and
 // their claims. The tree's grouping and
-// labels are web/tests/WorkTreeTest.elm; the icons, summary, chevrons, mark and
-// details parts are web/tests/WorkTabViewTest.elm; what a standing shows, folding,
-// ask counts and polls are web/tests/WorkTabTest.elm; what an idle session's line
-// shows and does is web/tests/IdleLineTest.elm and
-// web/tests/IdleRemoveTest.elm; and the tab's words are web/tests/TabsTest.elm.
+// labels are web/tests/WorkLinesTest.elm; the icons, summary, chevrons, mark
+// and details parts are web/tests/WorkSectionViewTest.elm; what a standing
+// shows, folding, ask counts and polls are web/tests/WorkSectionTest.elm; what
+// an idle session's line shows and does is web/tests/IdleLineTest.elm and
+// web/tests/IdleRemoveTest.elm; and the tab's words are
+// web/tests/TabsTest.elm.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";

@@ -1,8 +1,8 @@
 module SessionMessages exposing (MessageState(..), RefusedMessage, SessionMessage, changesOn, encodeRefusedMessage, highestBatch, messages, placeRefused, refusedMessageDecoder)
 
 {-| The owner's messages to sessions that are not picked up, as the page shows
-them, and the refused ones among them. Sync.contents gives what is read here of
-the queue.
+them, and the refused ones among them. UnsentChanges.contents gives what is
+read here of the queue.
 -}
 
 import Change exposing (Action(..), Change)

@@ -5,9 +5,10 @@
 // logged under the page's id.
 // Which texts are file links is tested in web/tests/LinkifyTest.elm and
 // web/tests/RichViewFileTest.elm; the panel's states, errors and marked line in
-// web/tests/FilePanelTest.elm; an error answer in web/tests/ApiTest.elm. A path
-// outside the project, every other refusal, the areas and the size limits are
-// tested in internal/server/files_test.go and its files_*_test.go neighbours.
+// web/tests/FilePanelTest.elm; an error answer in web/tests/RequestsTest.elm.
+// A path outside the project, every other refusal, the areas and the size
+// limits are tested in internal/server/files_test.go and its files_*_test.go
+// neighbours.
 // The last step, "a file link still opens at its line after typing in another
 // card", alone proves that after the owner types in c2, c1's path with a line
 // is still a link that opens the file with that line marked and c2's field

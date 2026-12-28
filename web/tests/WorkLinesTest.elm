@@ -14,7 +14,7 @@ import WorkLines
 
 suite : Test
 suite =
-    describe "WorkTree"
+    describe "WorkLines"
         [ test "a board with no units has no projects" <|
             \_ ->
                 WorkLines.build nothingKept (boardOf [] [])
@@ -129,7 +129,7 @@ suite =
 
 sessionOnSuite : Test
 sessionOnSuite =
-    describe "WorkTree.sessionOn, the running session on project alpha's al-1"
+    describe "WorkLines.sessionOn, the running session on project alpha's al-1"
         (List.map
             (\row ->
                 test row.name <|
@@ -830,7 +830,7 @@ attachedSuite =
 
 placesSuite : Test
 placesSuite =
-    describe "WorkTree.places, what the page last showed of each session"
+    describe "WorkLines.places, what the page last showed of each session"
         (List.map
             (\( title, ( board, before ), want ) ->
                 test title <|
@@ -888,7 +888,7 @@ unitNamed project name =
 
 followBoxesSuite : Test
 followBoxesSuite =
-    describe "WorkTree.followBoxes"
+    describe "WorkLines.followBoxes"
         (List.map
             (\( title, boxes, want ) ->
                 test title <|

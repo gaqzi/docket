@@ -28,7 +28,7 @@ import WorkSection
 
 suite : Test
 suite =
-    describe "WorkTab"
+    describe "WorkSection"
         [ test "the board's Work section is the work piece holding a project, a session and one unit piece per unit, in the board's order" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ workUnit "dk-1", workUnit "dk-2" ] }) onWork

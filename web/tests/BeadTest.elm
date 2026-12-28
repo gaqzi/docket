@@ -81,7 +81,7 @@ suite =
                 Bead.encode bead
                     |> Decode.decodeValue Bead.decoder
                     |> Expect.equal (Ok bead)
-        , describe "Api.beadResult"
+        , describe "Requests.beadResult"
             [ test "a good answer is the bead" <|
                 \_ ->
                     Requests.beadResult (Http.GoodStatus_ metadata """{"id":"sh-12","title":"Ship the cart","status":"open"}""")

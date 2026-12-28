@@ -1,8 +1,8 @@
 module SendingChanges exposing (asksFor, attempt, choosePriority, noteHeldRefusals, priorityAsk, secondGone, storingFirst, takeReply, toSend, withQueue, writesAfter)
 
 {-| How the owner's changes to the board, the priorities and the starts are
-queued, stored, sent, sent again and answered. What a queue holds is in Sync,
-Priorities and Start.
+queued, stored, sent, sent again and answered. What a queue holds is in
+UnsentChanges, UnsentPriorities and Start.
 -}
 
 import Backlog

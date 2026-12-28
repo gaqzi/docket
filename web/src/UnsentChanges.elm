@@ -134,9 +134,9 @@ refusals (Queue queue) =
     queue.refusals
 
 
-{-| What SessionMessages, Removals and Marks read of the queue: the changes
-docket took that the board does not show yet and the pending ones, each oldest
-first, and what else they need.
+{-| What SessionMessages, RemovedSessions and ChangedThreads read of the queue:
+the changes docket took that the board does not show yet and the pending ones,
+each oldest first, and what else they need.
 -}
 contents : Queue -> { landed : List Change, pending : List Change, paused : Bool, seen : Set String, refusedMessages : List RefusedMessage, refusals : Refusals }
 contents (Queue queue) =
@@ -800,8 +800,8 @@ discardRestored (Queue queue) =
         Queue queue
 
 
-{-| Reads back what SavedQueue.encode wrote, also before it wrote stored changes
-or refused messages. Refusals.decoder reads the refusals.
+{-| Reads back what SavedChanges.encode wrote, also before it wrote stored
+changes or refused messages. Refusals.decoder reads the refusals.
 -}
 decoder : Decoder Queue
 decoder =

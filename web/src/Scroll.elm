@@ -153,7 +153,8 @@ fixedAtTop : Task.Task Dom.Error { height : Float }
 fixedAtTop =
     Task.map2 (\bar selection -> { height = bar.element.height + selection })
         (Dom.getElement "bar")
-        -- "selection-bar" is the id BacklogTab.selectionButton gives the button's line.
+        -- "selection-bar" is the id BacklogSection.selectionButton gives the
+        -- button's line.
         (Dom.getElement "selection-bar"
             |> Task.map (\selection -> selection.element.height)
             -- The only error is that no bead is ticked or the backlog is not shown.

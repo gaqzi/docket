@@ -32,7 +32,7 @@ suite =
 
 replies : Test
 replies =
-    describe "Api.fileResult"
+    describe "Requests.fileResult"
         (List.map
             (\row ->
                 test row.name <|

@@ -7,7 +7,7 @@ import Test exposing (Test, describe, test)
 
 suite : Test
 suite =
-    describe "Slots"
+    describe "Seats"
         [ describe "update" (List.map updateRow updateRows)
         , test "forget drops every empty slot at every depth and keeps the order and keys of the rest" <|
             \_ ->

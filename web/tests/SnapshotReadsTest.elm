@@ -20,7 +20,7 @@ import ThreadsFixtures exposing (changed, loaded, session, sessionIn, typed, uni
 
 suite : Test
 suite =
-    describe "BoardReads"
+    describe "SnapshotReads"
         [ test "a new ask shows within 3 seconds: the poll interval is at most 1.5 s, two polls" <|
             \_ ->
                 SnapshotReads.pollInterval

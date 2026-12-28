@@ -2,9 +2,9 @@ module Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close,
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
-Sync and Priorities, are kept in the page's storage beside them and are sent
-again after the same waits. Every function here is pure; the page sends and
-stores what they return.
+UnsentChanges and UnsentPriorities, are kept in the page's storage beside them
+and are sent again after the same waits. Every function here is pure; the page
+sends and stores what they return.
 -}
 
 import Change
@@ -608,8 +608,8 @@ firstPrompt start =
             start.prompt
 
 
-{-| The stored entry. It has none of a change's fields, so Sync and Priorities
-skip it.
+{-| The stored entry. It has none of a change's fields, so UnsentChanges and
+UnsentPriorities skip it.
 -}
 encodePending : Pending -> Encode.Value
 encodePending start =

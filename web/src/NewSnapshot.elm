@@ -1,7 +1,7 @@
 module NewSnapshot exposing (boardReadsStep)
 
 {-| What a new board from docket, or a change to it, does to the parts. How a
-board is asked for and read is in BoardReads.elm.
+board is asked for and read is in SnapshotReads.elm.
 -}
 
 import BeadTitles

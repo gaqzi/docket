@@ -1,7 +1,7 @@
 module SavedChanges exposing (encode, fromStorage, writes)
 
-{-| The queue as the page's storage and a report keep it. Sync.decoder reads
-back what a report keeps.
+{-| The queue as the page's storage and a report keep it. UnsentChanges.decoder
+reads back what a report keeps.
 -}
 
 import Change exposing (Change)

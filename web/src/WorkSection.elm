@@ -30,7 +30,7 @@ module WorkSection exposing
 {-| The Work tab: what is open and folded there, its message boxes and where its
 lines were drawn, what its messages do to them, how they are saved and how the
 tab is drawn, its sessions' units included. What the tab lists, and in what
-order, is WorkTree.elm's. It sends nothing itself: what it asks to be done is
+order, is WorkLines.elm's. It sends nothing itself: what it asks to be done is
 returned as effects.
 -}
 

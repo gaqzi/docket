@@ -1,7 +1,7 @@
 module RemovedSessions exposing (RemovedSession, followsLanding, offersRemove, removals, removalsOf)
 
 {-| The sessions the page shows as removed, and which sessions it offers to
-remove. Sync.contents gives what is read here of the queue.
+remove. UnsentChanges.contents gives what is read here of the queue.
 -}
 
 import Change exposing (Action(..), Change)

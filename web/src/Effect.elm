@@ -9,16 +9,16 @@ Every part of the page that has a module has an `update` of this shape:
 
 `Context` is a record of what the part reads and does not own; `Msg` and
 `State` are the part's. A part that reads nothing of the page takes no
-`Context`. A part with no state of its own, as FeedTab, takes and gives no
+`Context`. A part with no state of its own, as FeedSection, takes and gives no
 `State`.
 
-Three parts give something else. `BoardReads.update` also gives a `Came`, what
-the reply brought: NewBoard.elm acts on it, as it puts a new board in place.
-`ConnectionRecord.update` gives the record and
-the run a test is then due for, and no effects: this module imports that one for
-`CheckEnded`, so that one cannot import this. `HeldShift.update` gives its state
-alone: it never asks for anything to be done, and as a helper of the text boxes
-it does not import this module.
+Three parts give something else. `SnapshotReads.update` also gives a `Came`,
+what the reply brought: NewSnapshot.elm acts on it, as it puts a new board in
+place. `ConnectionRecord.update` gives the record and the run a test is then
+due for, and no effects: this module imports that one for `CheckEnded`, so that
+one cannot import this. `HeldShift.update` gives its state alone: it never asks
+for anything to be done, and as a helper of the text boxes it does not import
+this module.
 
 -}
 

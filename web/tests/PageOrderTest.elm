@@ -11,7 +11,7 @@ import Time
 
 suite : Test
 suite =
-    describe "Layout"
+    describe "PageOrder"
         [ test "is empty before any board arrives" <|
             \_ ->
                 PageOrder.update [] PageOrder.empty
@@ -89,7 +89,7 @@ shownFrom sessions =
 
 fromEmptySuite : Test
 fromEmptySuite =
-    describe "from Layout.empty"
+    describe "from PageOrder.empty"
         [ test "orders projects and stacks by first post and groups cards by source in order of first appearance" <|
             \_ ->
                 shownFrom

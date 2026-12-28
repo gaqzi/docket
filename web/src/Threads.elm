@@ -56,7 +56,7 @@ import UnsentChanges
 
 type alias State =
     { layout : PageOrder
-    , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
+    , groupKeys : Dict String String -- PageOrder.groupKeys of the layout, not saved
     , slots : List Seats.Seat -- where the page draws what it shows, not saved
     , typed : Dict String String
     , open : Set ( String, String )
@@ -132,7 +132,7 @@ type alias Context =
     }
 
 
-{-| What ShownThreads.elm's and DrawnBoard.elm's functions read of the page.
+{-| What ShownThreads.elm's and ShownSnapshot.elm's functions read of the page.
 placeOf alone reads pressed, the press under way.
 -}
 type alias Shown pressed =

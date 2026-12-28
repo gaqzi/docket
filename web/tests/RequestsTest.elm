@@ -15,7 +15,7 @@ import UnsentReports
 
 suite : Test
 suite =
-    describe "Api request builders"
+    describe "Requests request builders"
         [ test "the answer request posts {answer} to the card with the page id header" <|
             \_ ->
                 Requests.answerRequest "page-1" "page-1:1" "c1" "8080"

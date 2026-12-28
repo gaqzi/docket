@@ -23,7 +23,7 @@
 // - web/tests/ReportSizeTest.elm: the form of an upload that names cards by
 //   reference, and reading a report's page.
 // - web/tests/StepNameTest.elm: the name of each step.
-// - web/tests/ApiTest.elm: a refused filing is the server's error text.
+// - web/tests/RequestsTest.elm: a refused filing is the server's error text.
 // - internal/server/report_refs_test.go: what is stored for each card named by
 //   reference, the uploads refused with 409, and a resent report.
 // - internal/server/board_since_test.go: which requests get the whole board.

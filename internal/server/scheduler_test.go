@@ -299,7 +299,7 @@ func (e *schedEnv) awaitStarts(n int) {
 type opening struct{ Dir, Mode, Prompt string }
 
 func promptFor(id string) string {
-	return "/workflow:majordomo dispatch " + id + ", run unattended. I approve landing " + id + " on main, pushing it and then pushing the beads tracker with bd dolt push, once its reviews are clean and its checks pass. Do it without asking me, also where the project's instructions want my yes. Ask me only if it would change a story's acceptance, the text of a decision, a permission or a hook, if a serious review finding stays open, or if the checks cannot be made to pass. After the landing, put the calls I might want changed on the feed."
+	return "/bjornstack:dispatch " + id + "\n\nGrant: unattended\n\nI approve landing " + id + " on main, pushing it and then pushing the beads tracker with bd dolt push, once its reviews are clean and its checks pass. Do it without asking me, also where the project's instructions want my yes. Ask me only if it would change a story's acceptance, the text of a decision, a permission or a hook, if a serious review finding stays open, or if the checks cannot be made to pass. After the landing, put the calls I might want changed on the feed."
 }
 
 func dispatched(dir, id string) opening {
@@ -1244,7 +1244,7 @@ func TestScheduler_switched_off_logs_no_missing_line(t *testing.T) {
 // unattended ends the first prompt of the session that replaces one of a run of
 // the bead.
 func unattended(id string) string {
-	return "\n\nRun unattended. My yes to landing " + id + " on main, pushing it and then pushing the beads tracker with bd dolt push, all without asking, still holds."
+	return "\n\nGrant: unattended\n\nMy yes to landing " + id + " on main, pushing it and then pushing the beads tracker with bd dolt push, all without asking, still holds."
 }
 
 // landedRun is a scheduler whose run of al-e has a session, claude-7, that
@@ -1290,9 +1290,9 @@ func TestScheduler_tells_the_successor_of_its_runs_session_to_run_unattended(t *
 		handOff string
 		want    string
 	}{
-		{"after the hand-off", "carry on with al-e.3", "/workflow:majordomo <hand-off>" + unattended("al-e")},
-		{"102400 bytes with the line hold the hand-off", strings.Repeat("x", 102_233), "/workflow:majordomo <hand-off>" + unattended("al-e")},
-		{"102401 bytes with the line name its file", strings.Repeat("x", 102_234), "/workflow:majordomo " + fileNotice + unattended("al-e")},
+		{"after the hand-off", "carry on with al-e.3", "/bjornstack:dispatch <hand-off>" + unattended("al-e")},
+		{"102400 bytes with the line hold the hand-off", strings.Repeat("x", 102_229), "/bjornstack:dispatch <hand-off>" + unattended("al-e")},
+		{"102401 bytes with the line name its file", strings.Repeat("x", 102_230), "/bjornstack:dispatch " + fileNotice + unattended("al-e")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1328,7 +1328,7 @@ func TestScheduler_tells_a_successors_successor_to_run_unattended_once_also_afte
 
 	e.restartFrom(logDir, "claude-8", "land it")
 
-	require.Equal(t, "/workflow:majordomo land it"+unattended("al-f"), e.newTabPrompt(), "the new tab's first prompt")
+	require.Equal(t, "/bjornstack:dispatch land it"+unattended("al-f"), e.newTabPrompt(), "the new tab's first prompt")
 }
 
 func TestScheduler_tells_the_successor_of_a_run_started_with_the_old_prompt_the_yes_to_landing(t *testing.T) {

@@ -523,9 +523,10 @@ func runMode(goos string) string {
 	return "auto"
 }
 
-// runPrompt is the first prompt of the run of the bead.
+// runPrompt is the first prompt of the run of the bead. The dispatch skill looks
+// for the grant on a line of its own.
 func runPrompt(bead string) string {
-	return "/workflow:majordomo dispatch " + bead + ", run unattended. I approve landing " + bead +
+	return "/bjornstack:dispatch " + bead + "\n\nGrant: unattended\n\nI approve landing " + bead +
 		" on main, pushing it and then pushing the beads tracker with bd dolt push, once its reviews are clean " +
 		"and its checks pass. Do it without asking me, " +
 		"also where the project's instructions want my yes. Ask me only if it would change a story's acceptance, " +

@@ -480,9 +480,10 @@ func (s *server) successorName(session, token string) string {
 }
 
 // unattendedEnding ends the first prompt of the session that replaces one of
-// the run of the bead.
+// the run of the bead. The dispatch skill does not keep the grant between
+// sessions, so the ending holds it again.
 func unattendedEnding(bead string) string {
-	return "\n\nRun unattended. My yes to landing " + bead + " on main, pushing it and then pushing the beads tracker with bd dolt push, " +
+	return "\n\nGrant: unattended\n\nMy yes to landing " + bead + " on main, pushing it and then pushing the beads tracker with bd dolt push, " +
 		"all without asking, still holds."
 }
 

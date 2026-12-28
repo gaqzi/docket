@@ -84,7 +84,7 @@ func TestScheduler_opens_a_tab_only_for_a_slot_no_unfinished_run_holds(t *testin
 func TestScheduler_gives_the_slot_of_a_start_rex_refuses_to_the_next_bead_and_tries_it_again_once_a_slot_is_free(t *testing.T) {
 	t.Parallel()
 	e := newScheduler(t, "linux", atOnce(2))
-	e.standIn("refuse-window", "dispatch al-b,")
+	e.standIn("refuse-window", "dispatch al-b")
 	e.beads(e.alpha, runB, runC, runD, runE)
 	e.knowProjects("al")
 	e.switchOn()

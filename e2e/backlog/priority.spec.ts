@@ -6,9 +6,9 @@ import { test, expect } from "@playwright/test";
 import { outOfReach } from "../helpers/connection";
 import { linesInLog } from "../helpers/docket";
 import { fontBead, loginBead, priorityUpdates, startWithProject } from "../helpers/project";
-import { barBottom, frames, restingY } from "../helpers/screen";
+import { barBottom, frames, openedBead, restingY } from "../helpers/screen";
 import {
-  addRoomAround, bead, choicesOf, currentChoice, idOf, listedIds, openBacklog, openedBead, priorityOf, titleOf, unsentOf,
+  addRoomAround, bead, choicesOf, currentChoice, idOf, listedIds, openBacklog, priorityOf, titleOf, unsentOf,
   whileElsewhere, whileOn,
 } from "./you";
 

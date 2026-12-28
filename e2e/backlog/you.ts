@@ -71,13 +71,6 @@ export const unsentOf = (bead: Locator) => bead.locator('[data-part="unsent"]');
 export const choicesOf = (bead: Locator) => bead.locator('[data-part="choices"]');
 export const currentChoice = (bead: Locator) => choicesOf(bead).locator('[aria-current="true"]');
 
-// A bead you have opened.
-export const openedBead = (page: Page) => page.locator('[data-piece="bead-panel"]');
-
-// The title of a bead you have opened, and the bead only while it is shown.
-export const beadTitle = (bead: Locator) => bead.locator('[data-part="title"]');
-export const whileShown = (bead: Locator) => bead.and(bead.page().locator('[data-state="shown"]'));
-
 // Puts 300 px over the listed beads and 1000 px under the page.
 export const addRoomAround = (page: Page) =>
   page.evaluate(() => {

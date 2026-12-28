@@ -171,3 +171,10 @@ export const drawn = (page: Page, assertion: () => Promise<void>) =>
     await page.clock.runFor(16);
     await assertion();
   }).toPass();
+
+// A bead you have opened.
+export const openedBead = (page: Page) => page.locator('[data-piece="bead-panel"]');
+
+// The title of a bead you have opened, and the bead only while it is shown.
+export const beadTitle = (bead: Locator) => bead.locator('[data-part="title"]');
+export const whileShown = (bead: Locator) => bead.and(bead.page().locator('[data-state="shown"]'));

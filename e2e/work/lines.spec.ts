@@ -12,9 +12,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beadTitle, openedBead, whileShown } from "../backlog/you";
 import { Server, startServer } from "../helpers/docket";
 import { bdStandIn, writeProject } from "../helpers/project";
+import { beadTitle, openedBead, whileShown } from "../helpers/screen";
 import { session } from "../helpers/session";
 import {
   beadLink, projectHeader, projectName, projectsInWork, sessionNames, sessionStatus, sessionsIn,

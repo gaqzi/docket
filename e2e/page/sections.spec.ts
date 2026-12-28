@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { frames } from "../helpers/screen";
-import { alphaListed } from "../helpers/backlog";
+import { projectKnown } from "../helpers/project";
 
 test.use({ viewport: { width: 1280, height: 600 } });
 
@@ -143,7 +143,7 @@ test.beforeEach(async ({ request }) => {
     ask("Which host?", long),
     ask("Which user?", long),
   ]);
-  await alphaListed(request, server.url);
+  await projectKnown(request, server.url, "alpha");
 });
 
 test.afterEach(() => {

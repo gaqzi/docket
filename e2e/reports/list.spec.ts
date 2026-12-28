@@ -26,7 +26,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { alphaListed } from "../helpers/backlog";
+import { projectKnown } from "../helpers/project";
 import { bar, barBottom } from "../helpers/screen";
 
 // The stand-in knows prefix al and the open bead al-1, which it lists and
@@ -203,7 +203,7 @@ test("the reports list shows the reports not closed, each with its bead @long", 
   request,
 }) => {
   await postAsk(request);
-  await alphaListed(request, server.url);
+  await projectKnown(request, server.url, "alpha");
   await fileReport(request, "Rename the sessions");
   await fileReport(request, "I missed a permission prompt");
   await fileReport(request, "We need a log of events");

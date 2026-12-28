@@ -24,7 +24,7 @@ import { join, resolve } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { barBottom } from "../helpers/screen";
 import { rexCalls } from "../helpers/rex";
-import { alphaListed } from "../helpers/backlog";
+import { projectKnown } from "../helpers/project";
 
 const prompt = "/bjornstack:story-definition define these";
 
@@ -140,7 +140,7 @@ test("ticked beads start a session with the owner's prompt and their ids", async
       .toBeGreaterThanOrEqual(-0.5);
 
   // The page reads only every 15 s.
-  await alphaListed(request, server.url);
+  await projectKnown(request, server.url, "alpha");
   await page.setViewportSize({ width: 1000, height: 400 });
   await page.goto(`${server.url}/backlog`);
 

@@ -47,7 +47,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { barBottom, frames, restingY } from "../helpers/screen";
-import { alphaListed } from "../helpers/backlog";
+import { projectKnown } from "../helpers/project";
 
 // The stand-in answers `bd config get issue_prefix` and
 // `bd list --json --limit 0` from the files in <cwd>/.fixture, and
@@ -143,7 +143,7 @@ function stopDocket(docket: Docket | undefined) {
 // The page reads only every 15 s, so the project is waited for before the page
 // opens.
 async function openBacklog(page: Page, request: APIRequestContext, url: string) {
-  await alphaListed(request, url);
+  await projectKnown(request, url, "alpha");
   await page.goto(`${url}/backlog`);
 }
 
@@ -343,7 +343,7 @@ test.describe("the session on a bead's line", () => {
     page,
     request,
   }) => {
-    await alphaListed(request, docket.server.url);
+    await projectKnown(request, docket.server.url, "alpha");
     await page.goto(`${docket.server.url}/work`);
     const alpha = page.locator('#work [data-piece="work-project"]', {
       has: page.locator('[data-part="header"] [data-part="name"]', {

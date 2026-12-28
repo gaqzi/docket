@@ -73,8 +73,9 @@ function watch(child: ChildProcess): ChildProcess | undefined {
 }
 
 // The server ends with the process that started it.
-// Each server gets its own empty sessions directory (-sessions), so the real
-// ~/.claude/sessions never leaks in; args may override it.
+// Each server gets its own empty sessions and workspace directories (-sessions,
+// -workspace), so the real ~/.claude/sessions and ~/workspace never leak in; args
+// may override them.
 // args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints; binary is another docket build than global-setup's.
 export async function startServer(
   args: string[] = [],
@@ -90,6 +91,8 @@ export async function startServer(
   const logPath = log ?? join(dir, "log.jsonl");
   const sessions = join(dir, "sessions");
   mkdirSync(sessions);
+  const workspace = join(dir, "workspace");
+  mkdirSync(workspace);
   const listenArgs = args.includes("-listen") ? [] : ["-listen", "127.0.0.1"];
   const portArgs = args.includes("-port") ? [] : ["-port", "0"];
   const child: ChildProcess = spawn(
@@ -97,6 +100,8 @@ export async function startServer(
     [
       "-sessions",
       sessions,
+      "-workspace",
+      workspace,
       ...listenArgs,
       ...args,
       ...portArgs,

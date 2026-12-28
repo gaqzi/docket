@@ -3,11 +3,11 @@
 }
 
 .guide h1,
-.guide h3 {
+.guide > h3 {
   color: var(--ink);
 }
 
-.guide h3 {
+.guide > h3 {
   font-size: 15px;
   font-weight: 500;
   margin: 24px 0 10px;

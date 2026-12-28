@@ -364,4 +364,20 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     await expect(refused).toHaveText("Not sent: docket is stopping");
     await expect(refused).toHaveCSS("color", errorInk);
   });
+
+  await piece(page, "the headings", async () => {
+    // A heading inside a sample is the page's own, bold as the page has it.
+    const headings = figure(page, "backlog project").locator('h3[data-part="heading"]');
+    await expect(headings).toHaveCount(3);
+    for (const heading of await headings.all()) {
+      await expect(heading).toHaveCSS("font-weight", "700");
+    }
+
+    const titles = page.locator(".guide > h3");
+    await expect(titles.filter({ hasText: /^Backlog$/ })).toHaveCount(1);
+    for (const title of await titles.all()) {
+      await expect(title).toHaveCSS("font-size", "15px");
+      await expect(title).toHaveCSS("font-weight", "500");
+    }
+  });
 });

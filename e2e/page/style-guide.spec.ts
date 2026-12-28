@@ -1,14 +1,6 @@
-// Browser test of the style guide page: the guide paints each piece from the
-// palette in the dark and the light scheme, with the layout only a browser
-// shows.
-// It alone proves those computed styles.
-// It also alone proves that each start form keeps its own chosen radio
-// buttons, and that Start and Close do not load the page anew.
-// What the guide holds, its text, the key list, the keys hint and the rendered
-// text are elm-test rows (the whole guide's in web/tests/Page/GuideTest.elm,
-// each section's in web/tests/Page/Guide/); the palette's variables and their
-// values are go tests (internal/server/styleguide_test.go); filing a report and
-// the notice's fixed place are e2e/reports/filing.spec.ts.
+// That the style guide draws its components from the palette, dark and light,
+// each start form keeps its own choices, and Start and Close do not reload it.
+// The cases: the Elm and Go tests of page.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
@@ -23,6 +15,8 @@ test.afterAll(() => {
   server?.stop();
 });
 
+// The colours as the browser computes them; the palette's variables and their
+// values are pinned in internal/server/styleguide_test.go.
 const palettes = {
   dark: {
     boardGround: "rgb(63, 63, 63)",
@@ -78,14 +72,14 @@ const figure = (page: Page, name: string) =>
     .locator("figure")
     .filter({ has: page.locator("figcaption", { hasText: new RegExp(`^${name}$`) }) });
 
-test("the guide paints its pieces from the palette", async ({ page }) => {
+test("the style guide draws every component from the palette", async ({ page }) => {
   await page.goto(`${server.url}/_internal/style-guide/`);
 
-  await piece(page, "the parked card", async ({ muted }) => {
-    const card = figure(page, "parked").locator('[data-piece="card"][data-state="parked"]');
-    await expect(card).toBeVisible();
-    await expect(card.locator('[data-part="tag"]')).toHaveText("parked");
-    await expect(card.locator('[data-part="question"]')).toHaveCSS("color", muted);
+  await piece(page, "the parked thread", async ({ muted }) => {
+    const parked = figure(page, "parked").locator('[data-piece="card"][data-state="parked"]');
+    await expect(parked).toBeVisible();
+    await expect(parked.locator('[data-part="tag"]')).toHaveText("parked");
+    await expect(parked.locator('[data-part="question"]')).toHaveCSS("color", muted);
   });
 
   await piece(page, "the stack", async ({ activeBar, muted, rule }) => {
@@ -128,15 +122,15 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     await expect(nothing).toHaveCSS("background-color", none);
   });
 
-  await piece(page, "the board", async ({ boardGround, ink }) => {
+  await piece(page, "the projects", async ({ boardGround, ink }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await expect(page.locator("body")).toHaveCSS("background-color", boardGround);
-    const boards = figure(page, "two projects").locator('[data-piece="board"]');
-    await expect(boards).toHaveCount(2);
-    await expect(boards.first().locator('[data-part="project"]')).toHaveCSS("color", ink);
-    const row = [await boards.nth(0).boundingBox(), await boards.nth(1).boundingBox()];
-    expect(row[1]!.y, "the two projects' boards should share a top").toBe(row[0]!.y);
-    expect(row[1]!.x, "the second board should be right of the first").toBeGreaterThanOrEqual(
+    const projects = figure(page, "two projects").locator('[data-piece="board"]');
+    await expect(projects).toHaveCount(2);
+    await expect(projects.first().locator('[data-part="project"]')).toHaveCSS("color", ink);
+    const row = [await projects.nth(0).boundingBox(), await projects.nth(1).boundingBox()];
+    expect(row[1]!.y, "the two projects should share a top").toBe(row[0]!.y);
+    expect(row[1]!.x, "the second project should be right of the first").toBeGreaterThanOrEqual(
       row[0]!.x + row[0]!.width,
     );
     const stacks = figure(page, "default").locator('[data-piece="stack"]');
@@ -234,6 +228,8 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
   });
 
   await test.step("each start form keeps its own choices", async () => {
+    // This step alone proves it: of the radio buttons that share a name only
+    // one stays checked, unless each set has a form of its own.
     const forms = page.locator('[data-piece="start-box"]');
     await expect(forms).toHaveCount(7);
     for (const form of await forms.all()) {
@@ -248,8 +244,8 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
   });
 
   await test.step("Start and Close do not load the page anew", async () => {
-    // Heard on the window, after the form's own listener has had its say. The
-    // list is lost if the page loads again.
+    // This step alone proves it. Heard on the window, after the form's own
+    // listener has had its say. The list is lost if the page loads again.
     await page.evaluate(() => {
       const kept = window as unknown as { submitsStopped: boolean[] };
       kept.submitsStopped = [];
@@ -284,6 +280,8 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     ).toBeGreaterThanOrEqual(24);
   });
 
+  // In the guide it stands among the samples; where it stands when you file a
+  // report is e2e/reports/filing.spec.ts.
   await piece(page, "the notice", async ({ muted }) => {
     const notice = figure(page, "Filed r1").locator('[data-piece="notice"][data-state="default"]');
     await expect(notice).toHaveText("Filed r1");

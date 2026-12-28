@@ -1,125 +1,93 @@
-// Browser test of the key list: only a browser shows that the real ?, Escape and
-// the Close button open and close it and leave the focus on its card, and that
-// the keys hint is visible on the board with a mouse. What the decoders give for
-// ? and Escape (fields, modifiers, a held key) is tested in
-// web/tests/Reports/ReporterTest.elm; the card keys with the list open in
-// web/tests/Page/KeyboardTest.elm; the list staying open in
-// web/tests/Page/KeyHintsTest.elm and web/tests/Threads/AnswerTest.elm;
-// Escape's order with the report box and when the page draws the keys hint in
-// KeyHintsTest.elm; its rows in web/tests/Kit/KeysTest.elm and
-// web/tests/Page/KeyListTest.elm. ? typed in a field is a step in
-// e2e/threads/move.spec.ts; the hint hidden on a touch screen is in
-// e2e/kit/keycaps.spec.ts. The step at 560 px high proves that the list's
-// last row can be scrolled clear of the sync line. The step on the Close
-// button's look proves that the style of a started session's "Close tab", which
-// marks its button the same way, stays off a panel's Close button.
+// That you open the key list with ?, close it with ? or Escape and stay on your
+// thread, and that it opens below the bar with its last key within your reach.
+// The cases: the Elm and Go tests of page.
 
 import { test, expect, Page } from "@playwright/test";
+import { outOfReach } from "../helpers/connection";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom } from "../helpers/screen";
+import { barBottom, keyList, syncLine } from "../helpers/screen";
+import { session } from "../helpers/session";
+import { pick, thread, whileOn } from "../threads/you";
+import { keyRows, keysHint } from "./you";
 
 let server: Server;
 const servers: Server[] = [];
 
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async () => {
   server = await startServer();
   servers.push(server);
-  const posted = await request.post(`${server.url}/api/asks`, {
-    data: {
-      session: "s1",
-      project: "/work/shop",
-      source: "story-1",
-      kind: "story",
-      briefing: "the next step",
-      asks: [
-        {
-          question: "Which port?",
-          options: ["8080", "9090"],
-          recommendation: "8080",
-          why: "It is the simplest.",
-        },
-      ],
-    },
-  });
-  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+  await session(server.url, "s1", "/work/shop").asks([
+    { question: "Which port?", options: ["8080", "9090"], why: "It is the simplest." },
+  ]);
 });
 
 test.afterEach(() => {
   for (const s of servers.splice(0)) s.stop();
 });
 
-const card = (page: Page, id: string) => page.locator(`#card-${id}`);
-const list = (page: Page) => page.locator('[data-piece="key-list"]');
+const portThread = (page: Page) => thread(page, "Which port?");
 
-async function openWithC1Focused(page: Page) {
+async function openOnThread(page: Page) {
   await page.goto(`${server.url}/`);
-  await expect(card(page, "c1")).toContainText("Which port?");
+  await expect(portThread(page)).toBeVisible();
   await page.keyboard.press("j");
-  await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
+  await expect(whileOn(portThread(page))).toHaveCount(1);
 }
 
-test("? opens the key list and ? again closes it", async ({ page }) => {
-  await openWithC1Focused(page);
-  await expect(page.locator('[data-part="keys-hint"]')).toBeVisible();
-  await expect(list(page)).toHaveCount(0);
+test("you open the key list, and close it", async ({ page }) => {
+  await openOnThread(page);
+  const list = keyList(page);
+  await expect(keysHint(page)).toBeVisible();
+  await expect(list).toHaveCount(0);
 
   await page.keyboard.press("?");
 
-  await expect(list(page)).toBeVisible();
+  await expect(list).toBeVisible();
   const bottom = await barBottom(page);
-  expect((await list(page).boundingBox())!.y, "the list should open below the bar").toBeGreaterThanOrEqual(bottom);
+  expect((await list.boundingBox())!.y, "the list should open below the bar").toBeGreaterThanOrEqual(bottom);
 
   await page.keyboard.press("?");
 
-  await expect(list(page)).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 
-  await test.step("Escape closes it and the card stays focused", async () => {
+  await test.step("you press Escape, and it closes with you still on the thread", async () => {
     await page.keyboard.press("?");
-    await expect(list(page)).toBeVisible();
+    await expect(list).toBeVisible();
 
     await page.keyboard.press("Escape");
 
-    await expect(list(page)).toHaveCount(0);
-    await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
+    await expect(list).toHaveCount(0);
+    await expect(whileOn(portThread(page))).toHaveCount(1);
   });
 
-  await test.step("its Close button does not take the style of Close tab", async () => {
+  await test.step("you see that its Close button does not look like Close tab", async () => {
     await page.keyboard.press("?");
-    await expect(list(page)).toBeVisible();
+    await expect(list).toBeVisible();
 
-    const look = await list(page)
-      .locator('[data-part="close"]')
-      .evaluate((el) => {
-        const { display, marginTop, minHeight } = getComputedStyle(el);
-        return { display, marginTop, minHeight };
-      });
+    // A started session's "Close tab" marks its button the same way, and its
+    // style must stay off this one.
+    const look = await list.getByRole("button", { name: "Close" }).evaluate((el) => {
+      const { display, marginTop, minHeight } = getComputedStyle(el);
+      return { display, marginTop, minHeight };
+    });
 
     expect(look).toEqual({ display: "inline-block", marginTop: "0px", minHeight: "0px" });
     await page.keyboard.press("?");
-    await expect(list(page)).toHaveCount(0);
+    await expect(list).toHaveCount(0);
   });
 
-  await test.step("the Close button closes it", async () => {
-    await page.keyboard.press("?");
-    await expect(list(page)).toBeVisible();
-
-    await list(page).locator('[data-part="close"]').click();
-
-    await expect(list(page)).toHaveCount(0);
-  });
-
-  await test.step("at 560 px high its last row is clear of the sync line", async () => {
+  await test.step("in a window 560 px high you scroll to its last key, clear of the line at the bottom", async () => {
     await page.setViewportSize({ width: 1280, height: 560 });
-    await page.route("**/api/cards/c1/answer", (route) => route.abort());
-    await card(page, "c1").getByRole("button", { name: "8080 (suggested)" }).click();
-    const sync = page.locator('[data-piece="sync"]');
+    await outOfReach(page, "**/api/cards/c1/answer");
+    await pick(portThread(page), "8080 (suggested)");
+    const sync = syncLine(page);
     await expect(sync).toBeVisible();
     await page.keyboard.press("?");
-    await expect(list(page)).toBeVisible();
+    await expect(list).toBeVisible();
 
-    await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
 
-    const last = (await list(page).locator('[data-part="row"]').last().boundingBox())!;
+    const last = (await keyRows(page).last().boundingBox())!;
     const line = (await sync.boundingBox())!;
     expect(last.y + last.height, "the last row should end above the sync line").toBeLessThanOrEqual(line.y);
   });

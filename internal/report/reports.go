@@ -1,6 +1,9 @@
 // Package report is what you file about docket itself: the reports not reviewed
 // and those in a bead not closed, which log files must stay for them, how the
-// list shows them, and what a review of one may say became of it.
+// list shows them, what a report may hold, what a review of one may say became of
+// it and what is made of the older ones. Reading a request, a report's folder, a
+// bead or the log's files is not of it, nor is storing what was uploaded or
+// checking what the saved page holds.
 package report
 
 import (

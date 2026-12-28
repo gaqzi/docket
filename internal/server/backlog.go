@@ -15,6 +15,7 @@ import (
 
 	"docket/internal/bd"
 	"docket/internal/errout"
+	"docket/internal/report"
 	"docket/internal/request"
 )
 
@@ -98,7 +99,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	sections := s.listBacklog(r.Context(), shown, failures)
 	nameStarts(sections, s.workspace, s.startableNames())
 	index := newBeadIndex(sections, lookups, scanned)
-	reportBeads := s.readReportBeads(r.Context(), index, distinctBeads(s.beaded.get()))
+	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
 	s.closeReports(r.Context(), closedBeads(reportBeads))
 	if !index.looking {

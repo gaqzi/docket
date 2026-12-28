@@ -4,8 +4,25 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
+
+// ReviewedFile is the file in a report's folder that says it is reviewed.
+const ReviewedFile = "reviewed"
+
+// MaxReviewed is the most bytes of a reviewed file that are read, its newline
+// included. CheckOutcome takes a "dropped: why" of any length, but `script/reports
+// done` gets it as one command line argument, which Linux limits to 128 KiB with
+// 4 KiB pages, so no outcome it records there comes near.
+const MaxReviewed = 1 << 20
+
+// HidesReview reports whether one of a report's attachments is named
+// ReviewedFile: it then takes the place of the review, and the report counts as
+// not reviewed.
+func HidesReview(attachments []string) bool {
+	return slices.Contains(attachments, ReviewedFile)
+}
 
 var beadID = regexp.MustCompile(`^[a-z]+-[a-z0-9]+(\.[0-9]+)*$`)
 

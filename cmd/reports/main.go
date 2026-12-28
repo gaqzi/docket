@@ -29,7 +29,6 @@ import (
 const (
 	actionsBefore = 5
 	dataLimit     = 200
-	reviewedName  = "reviewed"
 	unreviewed    = "unreviewed"
 )
 
@@ -200,7 +199,7 @@ func done(logPath, id, result string) error {
 	folder := reportsFolder(absLog)
 	target := reportWithID(reports, id)
 	if hidesReview(target) {
-		return fmt.Errorf("%s has an attachment named %s, which hides its review record", id, reviewedName)
+		return fmt.Errorf("%s has an attachment named %s, which hides its review record", id, report.ReviewedFile)
 	}
 	current, err := readOutcome(folder, target)
 	if err != nil {
@@ -391,7 +390,7 @@ func reportsIn(entries []entry) ([]filedReport, error) {
 		if err := json.Unmarshal(e.Data, &f); err != nil {
 			return nil, fmt.Errorf("report.filed on line %d: %w", i+1, err)
 		}
-		reports = append(reports, filedReport{filed: f.filed, at: e.At, index: i, reviewHidden: slices.Contains(f.Attachments, reviewedName)})
+		reports = append(reports, filedReport{filed: f.filed, at: e.At, index: i, reviewHidden: report.HidesReview(f.Attachments)})
 	}
 	return reports, nil
 }
@@ -475,7 +474,7 @@ func readOutcome(folder string, r filedReport) (string, error) {
 	if hidesReview(r) {
 		return unreviewed, nil
 	}
-	content, err := os.ReadFile(filepath.Join(folder, id, reviewedName))
+	content, err := os.ReadFile(filepath.Join(folder, id, report.ReviewedFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return unreviewed, nil
 	}
@@ -486,7 +485,7 @@ func readOutcome(folder string, r filedReport) (string, error) {
 }
 
 func writeOutcome(folder, id, outcome string) error {
-	path := filepath.Join(folder, id, reviewedName)
+	path := filepath.Join(folder, id, report.ReviewedFile)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
@@ -515,7 +514,7 @@ func listFiles(folder string, r filedReport) ([]string, error) {
 	}
 	var files []string
 	for _, item := range items {
-		if item.Name() != reviewedName || hidesReview(r) {
+		if item.Name() != report.ReviewedFile || hidesReview(r) {
 			files = append(files, filepath.Join(dir, item.Name()))
 		}
 	}

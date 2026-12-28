@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"docket/internal/board"
@@ -16,15 +15,6 @@ import (
 	"docket/internal/report"
 	"docket/internal/sessionfile"
 )
-
-// reviewedName is the file in a report's folder that says it is reviewed.
-const reviewedName = "reviewed"
-
-// maxReviewedBytes is the most of a reviewed file that is read, its newline
-// included. report.CheckOutcome takes a "dropped: why" of any length, but `script/reports
-// done` gets it as one command line argument, which Linux limits to 128 KiB with
-// 4 KiB pages, so no outcome it records there comes near.
-const maxReviewedBytes = 1 << 20
 
 // saveState writes each state file that a line changed since it was last written.
 // One that cannot be written is told of on stderr and tried again after the next
@@ -140,7 +130,7 @@ func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 func (s *server) reviewOf(id string) (bead string, reviewed bool) {
 	data, ok := s.board.Report.Filed(id)
 	var filed logline.Filed
-	if !ok || json.Unmarshal(data, &filed) != nil || slices.Contains(filed.Attachments, reviewedName) {
+	if !ok || json.Unmarshal(data, &filed) != nil || report.HidesReview(filed.Attachments) {
 		return "", false
 	}
 	return readReview(s.reportsDir, id)
@@ -148,16 +138,16 @@ func (s *server) reviewOf(id string) (bead string, reviewed bool) {
 
 // readReview returns what report.ParseOutcome does of the reviewed file in the
 // report's folder. A file that cannot be read, or is longer than
-// maxReviewedBytes, counts as not reviewed.
+// report.MaxReviewed, counts as not reviewed.
 func readReview(reportsDir, id string) (bead string, reviewed bool) {
-	file, err := os.Open(filepath.Join(reportsDir, id, reviewedName))
+	file, err := os.Open(filepath.Join(reportsDir, id, report.ReviewedFile))
 	if err != nil {
 		return "", false
 	}
 	// Only read, so a failed close loses nothing.
 	defer func() { _ = file.Close() }()
-	content, err := io.ReadAll(io.LimitReader(file, maxReviewedBytes+1))
-	if err != nil || len(content) > maxReviewedBytes {
+	content, err := io.ReadAll(io.LimitReader(file, report.MaxReviewed+1))
+	if err != nil || len(content) > report.MaxReviewed {
 		return "", false
 	}
 	return report.ParseOutcome(string(content))

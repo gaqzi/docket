@@ -14,26 +14,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
-	"slices"
-	"strings"
 
 	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/report"
 	"docket/internal/request"
 	"docket/internal/server/internal/attachment"
 )
 
 const (
 	maxAttachmentBytes = 32 << 20
-	maxAttachments     = 20
-	maxNameBytes       = 200
 	maxTextBytes       = 1 << 20
 	maxPageBytes       = 16 << 20
-	logName            = "log.jsonl"
-	pageName           = "page.json"
-	seqName            = "seq"
 )
 
 // BuildLabel names the build in a report: the VCS revision of info, with
@@ -171,7 +165,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	}
 	// The report is filed, so a failure here is reported on stderr and not
 	// answered with a 500.
-	if err := os.WriteFile(filepath.Join(folder, seqName), []byte(fmt.Sprintf("%d\n", line.Seq)), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, report.SeqFile), []byte(fmt.Sprintf("%d\n", line.Seq)), 0o600); err != nil {
 		errout.Printf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err)
 	}
 	s.writeChangeReply(w, line)
@@ -203,7 +197,7 @@ func storePage(folder string, page pageParts) error {
 	if err != nil {
 		return &request.PublicError{Text: "cannot encode the page of the report", Cause: err}
 	}
-	if err := os.WriteFile(filepath.Join(folder, pageName), pageJSON, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, report.PageFile), pageJSON, 0o600); err != nil {
 		return &request.PublicError{Text: "cannot store the page of the report", Cause: err}
 	}
 	return nil
@@ -231,7 +225,6 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	}()
 	var pageRaw []byte
 	attached := 0
-	seen := map[string]bool{}
 	for {
 		p, nextErr := mr.NextPart()
 		if errors.Is(nextErr, io.EOF) {
@@ -260,14 +253,8 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 			}
 		case "files":
 			name := path.Base(filepath.ToSlash(p.FileName()))
-			if slices.Contains([]string{"", ".", "..", "/", logName, pageName, seqName}, name) || seen[name] {
-				return upload{}, refused("attachment names must differ and none may be %s, %s or %s", logName, pageName, seqName)
-			}
-			if len(name) > maxNameBytes {
-				return upload{}, refused("an attachment name is at most %d bytes", maxNameBytes)
-			}
-			if len(up.names) >= maxAttachments {
-				return upload{}, refused("a report holds at most %d attachments", maxAttachments)
+			if v := report.NameViolation(name, up.names); v != "" {
+				return upload{}, refused("%s", v)
 			}
 			n, err := storeAttachment(filepath.Join(up.staging, name), p, maxAttachmentBytes-attached)
 			if err != nil {
@@ -275,11 +262,10 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 			}
 			attached += n
 			up.names = append(up.names, name)
-			seen[name] = true
 		}
 	}
-	if strings.TrimSpace(up.text) == "" && len(up.names) == 0 {
-		return upload{}, refused("a report needs text or a file")
+	if v := report.Violation(up.text, up.names); v != "" {
+		return upload{}, refused("%s", v)
 	}
 	var page pageParts
 	if err := json.Unmarshal(pageRaw, &page); err != nil {
@@ -350,7 +336,7 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		request.Answer(w, http.StatusOK, data)
 		return
 	}
-	raw, err := os.ReadFile(filepath.Join(s.reportsDir, id, pageName))
+	raw, err := os.ReadFile(filepath.Join(s.reportsDir, id, report.PageFile))
 	if err == nil {
 		var page map[string]json.RawMessage
 		if err = json.Unmarshal(raw, &page); err == nil {

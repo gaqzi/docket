@@ -20,6 +20,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/report"
 )
 
 // What the list says of a bead it cannot show the state of.
@@ -55,11 +56,6 @@ func (p *reportSnapshot) get() map[string]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return maps.Clone(p.beads)
-}
-
-// distinctBeads returns each bead of the reports once, sorted.
-func distinctBeads(byReport map[string]string) []string {
-	return slices.Compact(slices.Sorted(maps.Values(byReport)))
 }
 
 // reportBead is how far the bead of a report is. Title and Status are blank when
@@ -301,12 +297,12 @@ func (s *server) recoverReports(ctx context.Context, index beadIndex) error {
 	if err != nil {
 		return err
 	}
-	states := s.readReportBeads(ctx, index, distinctBeads(older))
+	states := s.readReportBeads(ctx, index, report.Beads(older))
 	// A run that ctx ended says nothing of its bead.
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	recovered, err := recoveredReports(older, filed, closedBeads(states))
+	recovered, err := report.Recovered(older, filed, closedBeads(states))
 	if err != nil {
 		return err
 	}
@@ -415,30 +411,6 @@ func addFiledLines(filed map[string]log.Line, lines []log.Line, wanted map[strin
 		}
 	}
 	return nil
-}
-
-// recoveredReports returns what to log of the older reports, by id, leaving out
-// those in a closed bead and those whose reviewed file is an attachment.
-func recoveredReports(older map[string]string, filed map[string]log.Line, closed map[string]bool) ([]logline.ReportRecovered, error) {
-	var out []logline.ReportRecovered
-	for _, id := range slices.Sorted(maps.Keys(older)) {
-		if closed[older[id]] {
-			continue
-		}
-		recovered := logline.ReportRecovered{ID: id, Bead: older[id]}
-		if line, found := filed[id]; found {
-			var d logline.Filed
-			if err := json.Unmarshal(line.Data, &d); err != nil {
-				return nil, fmt.Errorf("the line of report %s: %w", id, err)
-			}
-			if slices.Contains(d.Attachments, reviewedName) {
-				continue
-			}
-			recovered.At, recovered.Text, recovered.Files = &line.At, d.Text, d.Attachments
-		}
-		out = append(out, recovered)
-	}
-	return out, nil
 }
 
 // logRecovered logs a line for each recovered report the board does not hold by

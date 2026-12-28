@@ -1,6 +1,7 @@
 module Reports.Reporter exposing
     ( Context
     , Msg(..)
+    , ReportLine
     , Reporter
     , State
     , closeList
@@ -11,6 +12,7 @@ module Reports.Reporter exposing
     , reportBox
     , reportBoxKey
     , reportButton
+    , reportList
     , reportStep
     , reportStoreAtStart
     , reportStoredMsg

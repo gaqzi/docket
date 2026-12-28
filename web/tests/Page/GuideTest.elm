@@ -71,6 +71,10 @@ suite =
                                 , "not filed"
                                 , "Filed r1"
                                 , "newer version"
+                                , "with files"
+                                , "not filed, box with text"
+                                , "reports list"
+                                , "reports list, empty"
                                 , "keycap"
                                 , "key list"
                                 , "bead shown"
@@ -353,7 +357,7 @@ suite =
                         [ byCaption "empty" >> Query.find [ dataPart "text" ] >> Query.has [ attribute (Html.Attributes.value "") ]
                         , byCaption "with text" >> Query.find [ dataPart "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
                         ]
-        , test "only the not filed sample lists unsent reports, one waiting and one refused" <|
+        , test "the not filed sample lists unsent reports, one waiting and one refused, and the empty and with text samples none" <|
             \_ ->
                 shown
                     |> Expect.all
@@ -1191,6 +1195,104 @@ suite =
                 , ( "on Start a session", dataPiece "start-button", Event.click )
                 , ( "on Report", dataPiece "report-button", Event.click )
                 , ( "on Reports", dataPiece "reports-button", Event.click )
+                ]
+            )
+        , test "the Reporter section holds its eleven samples, and the Keycap section follows it" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 16 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 11)
+                        , Query.index 17 >> Query.has [ tag "h3", exactText "Keycap" ]
+                        ]
+        , test "the with files sample is a report box in the flow that names its two chosen files" <|
+            \_ ->
+                shown
+                    |> byCaption "with files"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.find [ dataPiece "report-box" ]
+                    |> Query.children []
+                    |> Query.index 2
+                    |> Query.children []
+                    |> linesRead [ "screen.png", "server.log" ]
+        , test "the not filed, box with text sample is a report box with text over a refused report whose Put back is disabled" <|
+            \_ ->
+                shown
+                    |> byCaption "not filed, box with text"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.find [ dataPiece "report-box" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "with text" ]
+                        , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
+                        , Query.find [ dataPiece "unsent-reports" ]
+                            >> Query.findAll [ dataPart "report" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 1)
+                                , Query.index 0 >> Query.find [ dataPart "text" ] >> Query.has [ exactText "The count is off" ]
+                                , Query.index 0 >> Query.find [ dataPart "state" ] >> Query.has [ exactText "Not filed: docket is stopping" ]
+                                , Query.index 0 >> Query.find [ dataPart "put-back" ] >> Query.has [ exactText "Put back", disabledAttribute ]
+                                , Query.index 0 >> Query.find [ dataPart "discard" ] >> Query.has [ exactText "Discard" ]
+                                ]
+                        ]
+        , test "the reports list sample is the list in the flow, three reports not handled yet over one in a bead" <|
+            \_ ->
+                shown
+                    |> byCaption "reports list"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.find [ dataPiece "reports-list" ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 2)
+                        , Query.find [ dataPart "group", dataState "unhandled" ]
+                            >> Expect.all
+                                [ Query.find [ dataPart "heading" ] >> Query.has [ exactText "Not handled yet (3)" ]
+                                , Query.findAll [ dataPart "report" ]
+                                    >> Expect.all
+                                        [ Query.count (Expect.equal 3)
+                                        , Query.index 0 >> Query.find [ dataPart "text" ] >> Query.has [ exactText "The Send button is hidden" ]
+                                        , Query.index 1 >> Query.find [ dataPart "files" ] >> Query.has [ exactText "screen.png, server.log" ]
+                                        , Query.index 1 >> Query.hasNot [ dataPart "text" ]
+                                        , Query.index 2 >> Query.find [ dataPart "lost" ] >> Query.has [ exactText "its text is no longer in docket's log files" ]
+                                        ]
+                                , Query.hasNot [ dataPart "bead" ]
+                                ]
+                        , Query.find [ dataPart "group", dataState "in-bead" ]
+                            >> Expect.all
+                                [ Query.find [ dataPart "heading" ] >> Query.has [ exactText "In a bead (1)" ]
+                                , Query.findAll [ dataPart "report" ] >> Query.count (Expect.equal 1)
+                                , Query.find [ dataPart "bead" ] >> Query.find [ dataPart "bead-link" ] >> Query.has [ exactText "dk-12" ]
+                                , Query.find [ dataPart "title" ] >> Query.has [ exactText "Show the cart total" ]
+                                , Query.find [ dataPart "status" ] >> Query.has [ exactText "open" ]
+                                ]
+                        ]
+        , test "the reports list, empty sample is the list in the flow saying there are no open reports" <|
+            \_ ->
+                shown
+                    |> byCaption "reports list, empty"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.find [ dataPiece "reports-list" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "No open reports" ]
+                        , Query.hasNot [ dataPart "group" ]
+                        , Query.find [ dataPart "close" ] >> Query.has [ exactText "Close" ]
+                        ]
+        , describe "what a new reporter sample can send is the guide's one message, which changes nothing"
+            (List.map
+                (\( name, ( caption, part ), sent ) ->
+                    test name <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ dataPart part ]
+                                |> Event.simulate sent
+                                |> Event.expect ()
+                )
+                [ ( "typing in the box with files", ( "with files", "text" ), Event.input "more" )
+                , ( "File on the box with files", ( "with files", "file" ), Event.click )
+                , ( "Cancel on the box with files", ( "with files", "cancel" ), Event.click )
+                , ( "Discard on the refused report", ( "not filed, box with text", "discard" ), Event.click )
+                , ( "Close on the reports list", ( "reports list", "close" ), Event.click )
+                , ( "the bead link on the reports list", ( "reports list", "bead-link" ), Event.click )
+                , ( "Close on the empty reports list", ( "reports list, empty", "close" ), Event.click )
                 ]
             )
         ]

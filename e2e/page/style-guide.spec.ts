@@ -212,6 +212,15 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     await expect(refused).toHaveCSS("color", errorInk);
   });
 
+  await piece(page, "the reports list", async ({ cardGround, rule }) => {
+    const list = figure(page, "reports list").locator('[data-piece="reports-list"]');
+    await expect(list).toHaveCSS("position", "static");
+    await expect(list).toHaveCSS("background-color", cardGround);
+    await expect(list).toHaveCSS("border-top-width", "1px");
+    await expect(list).toHaveCSS("border-top-style", "solid");
+    await expect(list).toHaveCSS("border-top-color", rule);
+  });
+
   await piece(page, "the notice", async ({ muted }) => {
     const notice = figure(page, "Filed r1").locator('[data-piece="notice"][data-state="default"]');
     await expect(notice).toHaveText("Filed r1");

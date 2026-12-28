@@ -87,11 +87,15 @@ view noop =
         , div [ class "samples" ]
             [ captioned "Report button" (flowing (Reporter.reportButton { onOpen = noop }))
             , captioned "keys hint" (flowing KeyList.keysHint)
-            , captioned "empty" (flowing (sampleReportBox noop "" (text "")))
-            , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
-            , captioned "not filed" (flowing (sampleReportBox noop "" (sampleUnsent noop)))
+            , captioned "empty" (flowing (sampleReportBox noop "" [] (text "")))
+            , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" [] (text "")))
+            , captioned "not filed" (flowing (sampleReportBox noop "" [] (sampleUnsent noop)))
             , captioned "Filed r1" (flowing (TopBar.notice "Filed r1"))
             , captioned "newer version" (flowing (TopBar.reloadBar { onReload = noop }))
+            , captioned "with files" (flowing (sampleReportBox noop "" [ "screen.png", "server.log" ] (text "")))
+            , captioned "not filed, box with text" (flowing (sampleReportBox noop "The Send button is hidden" [] (sampleRefusedReport noop)))
+            , captioned "reports list" (flowing (sampleReportList noop))
+            , captioned "reports list, empty" (flowing (Reporter.reportList { unhandled = [], inBead = [], links = sampleLinks noop, onClose = noop }))
             ]
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
@@ -460,11 +464,11 @@ flowing piece =
     div [ class "guide-flow" ] [ piece ]
 
 
-sampleReportBox : msg -> String -> Html msg -> Html msg
-sampleReportBox noop text_ unsent =
+sampleReportBox : msg -> String -> List String -> Html msg -> Html msg
+sampleReportBox noop text_ files unsent =
     Reporter.reportBox
         { text = text_
-        , files = []
+        , files = files
         , unsent = unsent
         , onType = \_ -> noop
         , onFiles = \_ -> noop
@@ -481,6 +485,32 @@ sampleUnsent noop =
         [ { name = "The Send button is hidden", state = "Waiting for a connection", actions = Nothing }
         , { name = "screen.png", state = "Not filed: attachments over 32 MiB", actions = Just { boxHolds = False, onPutBack = noop, onDiscard = noop } }
         ]
+
+
+sampleRefusedReport : msg -> Html msg
+sampleRefusedReport noop =
+    Reporter.unsentReports
+        [ { name = "The count is off", state = "Not filed: docket is stopping", actions = Just { boxHolds = True, onPutBack = noop, onDiscard = noop } } ]
+
+
+sampleReportList : msg -> Html msg
+sampleReportList noop =
+    let
+        links : RichView.Links msg
+        links =
+            sampleLinks noop
+    in
+    Reporter.reportList
+        { unhandled =
+            [ { id = "r4", at = Just "15:34", text = "The Send button is hidden", files = [], bead = Nothing }
+            , { id = "r3", at = Just "14:30", text = "", files = [ "screen.png", "server.log" ], bead = Nothing }
+            , { id = "r2", at = Just "10:42", text = "", files = [], bead = Nothing }
+            ]
+        , inBead =
+            [ { id = "r1", at = Just "09:15", text = "The total is missing", files = [], bead = Just { id = "dk-12", title = "Show the cart total", status = "open" } } ]
+        , links = { links | prefixes = [ "dk" ] }
+        , onClose = noop
+        }
 
 
 captioned : String -> Html msg -> Html msg

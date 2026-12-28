@@ -116,6 +116,10 @@
   overflow-wrap: anywhere;
 }
 
+.guide-flow .report-list {
+  position: static;
+}
+
 .report-list [data-part="close"] {
   float: right;
   font: inherit;

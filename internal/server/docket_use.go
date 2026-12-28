@@ -10,7 +10,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/clock"
-	"docket/internal/work"
+	"docket/internal/sessionfile"
 )
 
 // What the board says of a running session's use of docket.
@@ -39,7 +39,7 @@ func newDocketUse() docketUse {
 
 // runningLine is a running session as the board lists it.
 type runningLine struct {
-	work.Running
+	sessionfile.Running
 
 	Docket string `json:"docket"`
 	// TakesMessages says that docket would take a message for the session now.
@@ -65,7 +65,7 @@ func markChosenNames(lines []runningLine, state *board.State) {
 }
 
 // markFound marks now for each session not found running before.
-func (d docketUse) markFound(running []work.Running, clk Clock) {
+func (d docketUse) markFound(running []sessionfile.Running, clk Clock) {
 	for _, session := range running {
 		if _, ok := d.found[session.Session]; !ok {
 			d.found[session.Session] = clk.Start()
@@ -75,7 +75,7 @@ func (d docketUse) markFound(running []work.Running, clk Clock) {
 
 // lines adds to each running session what is known of its use of docket. The
 // result is never nil.
-func (d docketUse) lines(running []work.Running, clk Clock) []runningLine {
+func (d docketUse) lines(running []sessionfile.Running, clk Clock) []runningLine {
 	lines := make([]runningLine, 0, len(running))
 	for _, session := range running {
 		lines = append(lines, runningLine{Running: session, Docket: d.of(session.Session, clk)})

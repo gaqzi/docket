@@ -1,13 +1,14 @@
-// The one rule of work.SessionRunsIn as a table: a session runs in a project
+// The one rule of sessionfile.RunsIn as a table: a session runs in a project
 // when a session file of the sessions directory names it, as its id or a former
 // one, with a working directory equal to the project.
 
-package work_test
+package sessionfile_test
 
 import (
 	"testing"
 
-	"docket/internal/work"
+	"docket/internal/sessionfile"
+	"docket/internal/testsetup"
 
 	"github.com/stretchr/testify/require"
 )
@@ -26,9 +27,9 @@ func TestSessionRunsIn_reads_a_sessions_directory_whose_name_holds_glob_characte
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			base := t.TempDir()
-			writeFiles(t, base, c.files)
+			testsetup.WriteFiles(t, base, c.files)
 
-			got, _ := work.SessionRunsIn(base+"/"+c.dir+"/sessions", "s1", "/x/shop")
+			got, _ := sessionfile.RunsIn(base+"/"+c.dir+"/sessions", "s1", "/x/shop")
 
 			require.Equal(t, c.want, got, "expected SessionRunsIn in a folder named %q", c.dir)
 		})
@@ -60,9 +61,9 @@ func TestSessionRunsIn_is_true_only_for_a_session_file_naming_the_session_with_t
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir() + "/sessions"
-			writeFiles(t, dir, c.files)
+			testsetup.WriteFiles(t, dir, c.files)
 
-			got, _ := work.SessionRunsIn(dir, c.id, c.project)
+			got, _ := sessionfile.RunsIn(dir, c.id, c.project)
 
 			require.Equal(t, c.want, got, "expected SessionRunsIn(%q, %q)", c.id, c.project)
 		})

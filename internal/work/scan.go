@@ -4,17 +4,14 @@ package work
 
 import (
 	"cmp"
-	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"docket/internal/sessionfile"
 	"docket/internal/smallfile"
 	"docket/internal/work/internal/record"
 )
@@ -111,19 +108,13 @@ type ScanStats struct {
 // survives its session's end. It also returns the counts of what the scan read,
 // and, from the session files it read, the names they give and the sessions
 // that run, ordered by id and never nil.
-func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats, Names, []Running, []*fs.PathError) {
+func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats, sessionfile.Names, []sessionfile.Running, []*fs.PathError) {
 	var stats ScanStats
 	var found []Located
 	seen := map[string]bool{}
-	cwds := []string{}
-	sessionFiles, unreadable := readSessionFiles(sessionsDir)
-	stats.SessionFiles = len(sessionFiles)
-	for _, data := range sessionFiles {
-		if cwd, err := cwdOf(data); err == nil {
-			cwds = append(cwds, cwd)
-		}
-	}
-	cwds = append(cwds, remembered...)
+	files, unreadable := sessionfile.Read(sessionsDir)
+	stats.SessionFiles = files.Len()
+	cwds := append(files.Folders(), remembered...)
 	for _, cwd := range cwds {
 		if seen[cwd] {
 			continue
@@ -146,33 +137,14 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			if err != nil {
 				continue
 			}
-			unit := toUnit(filepath.Base(path), parsed, stopped(sessionsDir, parsed))
-			unit.SessionName = sessionNameOf(sessionFiles, parsed.Session)
+			unit := toUnit(filepath.Base(path), parsed, stopped(files, parsed))
+			unit.SessionName = files.NameOf(parsed.Session)
 			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon,
 				UnreadableProgress: parsed.UnreadableProgress, MissingProgress: parsed.MissingProgress,
 				Modified: info.ModTime()})
 		}
 	}
-	return found, stats, namesOf(sessionFiles), runningLines(sessionFiles), unreadable
-}
-
-// readSessionFiles returns what each session file of sessionsDir holds, skipping
-// one that cannot be read, and the folder itself if it could not be listed.
-func readSessionFiles(sessionsDir string) ([][]byte, []*fs.PathError) {
-	var files [][]byte
-	entries, err := os.ReadDir(sessionsDir)
-	for _, e := range entries {
-		file := filepath.Join(sessionsDir, e.Name())
-		if filepath.Ext(file) != ".json" {
-			continue
-		}
-		data, err := smallfile.Read(file)
-		if err != nil {
-			continue
-		}
-		files = append(files, data)
-	}
-	return files, smallfile.Unlisted(err)
+	return found, stats, files.Names(), files.Running(), unreadable
 }
 
 // UnitsOf keeps one record for each pair of project path and unit name: the
@@ -213,21 +185,6 @@ func Shown(units []Unit) []Unit {
 		shown = append(shown, u)
 	}
 	return shown
-}
-
-var errNoCwd = errors.New("session file has no cwd")
-
-func cwdOf(data []byte) (string, error) {
-	var s struct {
-		Cwd string `json:"cwd"`
-	}
-	if err := json.Unmarshal(data, &s); err != nil {
-		return "", err
-	}
-	if s.Cwd == "" {
-		return "", errNoCwd
-	}
-	return s.Cwd, nil
 }
 
 // recordPaths lists the unit records under cwd, skipping the writer's dotfile
@@ -348,105 +305,9 @@ func Order(units []Unit) []Unit {
 }
 
 // stopped reports whether a working or blocked record has lost its session.
-func stopped(sessionsDir string, r record.Record) bool {
+func stopped(files sessionfile.Files, r record.Record) bool {
 	if r.Standing != "working" && r.Standing != "blocked" {
 		return false
 	}
-	pid, err := strconv.Atoi(r.SessionPID)
-	if err != nil || pid <= 0 || !pidRuns(pid) {
-		return true
-	}
-	data, err := smallfile.Read(filepath.Join(sessionsDir, r.SessionPID+".json"))
-	if err != nil {
-		return true
-	}
-	return !holdsSession(data, r.Session)
-}
-
-func pidRuns(pid int) bool {
-	err := syscall.Kill(pid, 0)
-	return err == nil || err == syscall.EPERM
-}
-
-// idFields is the part of a session file that holds its session ids.
-type idFields struct {
-	SessionID   string     `json:"sessionId"`
-	FormerNames []formerID `json:"formerNames"`
-}
-
-type formerID struct {
-	SessionID string `json:"sessionId"`
-}
-
-// holdsSession reports whether a session file names id as its session id or
-// as a former one.
-func holdsSession(data []byte, id string) bool {
-	return slices.Contains(sessionIDs(data), id)
-}
-
-// sessionIDs returns the session id of a session file and its former ones, nil
-// for a file that is not valid.
-func sessionIDs(data []byte) []string {
-	var s idFields
-	if err := json.Unmarshal(data, &s); err != nil {
-		return nil
-	}
-	return s.ids()
-}
-
-// ids returns the session id and the former ones, "" for one not given.
-func (f idFields) ids() []string {
-	ids := []string{f.SessionID}
-	for _, former := range f.FormerNames {
-		ids = append(ids, former.SessionID)
-	}
-	return ids
-}
-
-// SessionRunsIn reports whether a session file in sessionsDir holds session id
-// with a working directory equal to project, after cleaning both. An ancestor
-// or a descendant does not match. An empty argument, a missing directory and
-// unreadable or invalid files give false. It also hands back sessionsDir if it
-// could not be listed, as ScanLocated does.
-func SessionRunsIn(sessionsDir, id, project string) (bool, []*fs.PathError) {
-	if sessionsDir == "" || id == "" || project == "" {
-		return false, nil
-	}
-	entries, err := os.ReadDir(sessionsDir)
-	unreadable := smallfile.Unlisted(err)
-	for _, e := range entries {
-		path := filepath.Join(sessionsDir, e.Name())
-		if filepath.Ext(path) != ".json" {
-			continue
-		}
-		data, err := smallfile.Read(path)
-		if err != nil || !holdsSession(data, id) {
-			continue
-		}
-		cwd, err := cwdOf(data)
-		if err == nil && filepath.Clean(cwd) == filepath.Clean(project) {
-			return true, unreadable
-		}
-	}
-	return false, unreadable
-}
-
-// sessionNameOf returns the name of the first session file that holds id, or
-// "" when id is empty or no file holds it.
-func sessionNameOf(files [][]byte, id string) string {
-	if id == "" {
-		return ""
-	}
-	for _, data := range files {
-		if !holdsSession(data, id) {
-			continue
-		}
-		var s struct {
-			Name string `json:"name"`
-		}
-		if json.Unmarshal(data, &s) == nil {
-			return s.Name
-		}
-	}
-	return ""
+	return !files.Holds(r.SessionPID, r.Session)
 }

@@ -3,7 +3,7 @@ package server
 import (
 	"docket/internal/errout"
 	"docket/internal/server/internal/gone"
-	"docket/internal/work"
+	"docket/internal/sessionfile"
 )
 
 // endGoneSessions ends, as endSession does, each session flagged as idle that
@@ -13,7 +13,7 @@ import (
 // sessions folder it could not read, for the caller to write. The caller holds
 // s.mu.
 func (s *server) endGoneSessions() []string {
-	held, told, unreadable := work.HeldSessions(s.sessionsDir)
+	held, told, unreadable := sessionfile.Held(s.sessionsDir)
 	ended, stillMissed := gone.Sessions(s.board.Flagged(), held, told, s.missed)
 	for _, session := range ended {
 		if _, err := s.endSession(session); err != nil {

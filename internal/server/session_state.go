@@ -7,7 +7,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
-	"docket/internal/work"
+	"docket/internal/sessionfile"
 )
 
 // postState logs what a session says it is doing, when that differs from what
@@ -72,7 +72,7 @@ func (s *server) notifyWaiting(ctx context.Context, session, waitingFor string) 
 // logFileName logs, as logName does, the name the session files give session.
 // The caller holds s.mu.
 func (s *server) logFileName(session string) {
-	names, unreadable := work.ReadNames(s.sessionsDir)
+	names, unreadable := sessionfile.ReadNames(s.sessionsDir)
 	s.reportUnreadable(unreadable)
 	s.logName(session, names[session])
 }

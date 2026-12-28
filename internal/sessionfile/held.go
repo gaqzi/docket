@@ -1,4 +1,4 @@
-package work
+package sessionfile
 
 import (
 	"encoding/json"
@@ -9,18 +9,18 @@ import (
 	"strconv"
 	"strings"
 
+	"docket/internal/sessionfile/internal/procstat"
 	"docket/internal/smallfile"
-	"docket/internal/work/internal/procstat"
 )
 
-// HeldSessions returns the ids, current and former, that the session files of
+// Held returns the ids, current and former, that the session files of
 // sessionsDir give to running processes, and whether the files could tell.
 // They cannot when the folder cannot be listed, a .json file's name is not a
 // process id, or the file of a running process gives no session id; an id
 // missing from the result may then still be held. It leaves out the file of a
 // process that has ended. It also hands back sessionsDir if it could not be
-// listed, as ScanLocated does.
-func HeldSessions(sessionsDir string) (map[string]bool, bool, []*fs.PathError) {
+// listed, as Read does.
+func Held(sessionsDir string) (map[string]bool, bool, []*fs.PathError) {
 	held := map[string]bool{}
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {

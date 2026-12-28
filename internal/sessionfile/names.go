@@ -1,4 +1,4 @@
-package work
+package sessionfile
 
 import (
 	"encoding/json"
@@ -21,10 +21,10 @@ type Name struct {
 
 // ReadNames returns the names the session files of sessionsDir give. A file that
 // cannot be read is skipped, and a missing sessionsDir names nothing. It also
-// hands back sessionsDir if it could not be listed, as ScanLocated does.
+// hands back sessionsDir if it could not be listed, as Read does.
 func ReadNames(sessionsDir string) (Names, []*fs.PathError) {
-	files, unreadable := readSessionFiles(sessionsDir)
-	return namesOf(files), unreadable
+	files, unreadable := Read(sessionsDir)
+	return files.Names(), unreadable
 }
 
 type namingFile struct {
@@ -43,18 +43,18 @@ type datedName struct {
 	at   float64
 }
 
-// namesOf names each session by the file of its id, the later statusUpdatedAt
+// Names names each session by the file of its id, the later statusUpdatedAt
 // when two hold it, or failing such a file by its former name of the latest
 // until. A blank name is none.
-func namesOf(files [][]byte) Names {
+func (f Files) Names() Names {
 	current, former := map[string]datedName{}, map[string]datedName{}
-	for _, data := range files {
-		var f namingFile
-		if json.Unmarshal(data, &f) != nil {
+	for _, data := range f.contents {
+		var file namingFile
+		if json.Unmarshal(data, &file) != nil {
 			continue
 		}
-		keepLater(current, f.SessionID, datedName{f.Name, f.StatusUpdatedAt})
-		for _, was := range f.FormerNames {
+		keepLater(current, file.SessionID, datedName{file.Name, file.StatusUpdatedAt})
+		for _, was := range file.FormerNames {
 			keepLater(former, was.SessionID, datedName{was.Name, was.Until})
 		}
 	}

@@ -14,7 +14,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/server/internal/projectfile"
-	"docket/internal/work"
+	"docket/internal/sessionfile"
 )
 
 const (
@@ -78,7 +78,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	}
 	var plan projectfile.Plan
 	var answer fileAnswer
-	runs, unreadable := work.SessionRunsIn(s.sessionsDir, session, project)
+	runs, unreadable := sessionfile.RunsIn(s.sessionsDir, session, project)
 	s.reportUnreadable(unreadable)
 	refused := !runs
 	if refused {

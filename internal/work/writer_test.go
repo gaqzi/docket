@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"docket/internal/testsetup"
 	"docket/internal/work"
 
 	"github.com/stretchr/testify/require"
@@ -39,7 +40,7 @@ func capturedLive(t *testing.T, unit string) string {
 
 func capturedOfDeadPID(t *testing.T, unit string) string {
 	t.Helper()
-	return strings.ReplaceAll(captured(t, unit), "session pid: 4242\n", "session pid: "+strconv.Itoa(deadPID(t))+"\n")
+	return strings.ReplaceAll(captured(t, unit), "session pid: 4242\n", "session pid: "+strconv.Itoa(testsetup.DeadPID(t))+"\n")
 }
 
 func handWritten(fields string) string {
@@ -50,7 +51,7 @@ func scanAt(t *testing.T, path, text string) []work.Unit {
 	t.Helper()
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, path), text)
+	testsetup.WriteFile(t, filepath.Join(cwd, path), text)
 	return scanned(sessions)
 }
 
@@ -102,8 +103,8 @@ func TestScan_marks_a_unit_the_writer_made_stopped_when_no_live_session_holds_it
 func TestShown_drops_the_landed_unit_the_writer_made_with_no_leftover(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/l-0"), capturedLive(t, "l-0"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/l-1"), capturedLive(t, "l-1"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/l-0"), capturedLive(t, "l-0"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/l-1"), capturedLive(t, "l-1"))
 
 	got := work.Shown(scanned(sessions))
 
@@ -114,8 +115,8 @@ func TestShown_drops_the_landed_unit_the_writer_made_with_no_leftover(t *testing
 func TestScan_does_not_take_the_writers_temp_file_for_a_unit(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/w-1"), capturedLive(t, "w-1"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/.tmp-ab12cd34"), capturedLive(t, "w-1"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/w-1"), capturedLive(t, "w-1"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/.tmp-ab12cd34"), capturedLive(t, "w-1"))
 
 	got := scanned(sessions)
 

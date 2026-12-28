@@ -1,4 +1,4 @@
-package work
+package sessionfile
 
 import (
 	"cmp"
@@ -37,10 +37,10 @@ type runningFile struct {
 	WaitingFor string `json:"waitingFor"`
 }
 
-// runningLines lists one line for each session id of the files whose process
+// Running lists one line for each session id of the files whose process
 // runs, ordered by id and never nil.
-func runningLines(files [][]byte) []Running {
-	live := runningFiles(files)
+func (f Files) Running() []Running {
+	live := runningFiles(f.contents)
 	lines := linesByID(live)
 	for former, owner := range formerOwners(live) {
 		if _, current := lines[former]; current || former == "" {

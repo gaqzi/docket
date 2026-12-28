@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/work/internal/procstat"
+	"docket/internal/sessionfile/internal/procstat"
 )
 
 func TestOtherStart(t *testing.T) {

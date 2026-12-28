@@ -1,7 +1,7 @@
 // Which session ids running processes hold, and whether the session files could
 // tell.
 
-package work_test
+package sessionfile_test
 
 import (
 	"maps"
@@ -12,7 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"docket/internal/work"
+	"docket/internal/sessionfile"
+	"docket/internal/testsetup"
 
 	"github.com/stretchr/testify/require"
 )
@@ -37,7 +38,7 @@ func heldIDs(held map[string]bool) []string {
 func TestHeldSessions_holds_the_ids_of_the_session_files_of_running_processes(t *testing.T) {
 	running := strconv.Itoa(os.Getpid()) + ".json"
 	start := startOf(t, os.Getpid())
-	ended := strconv.Itoa(deadPID(t)) + ".json"
+	ended := strconv.Itoa(testsetup.DeadPID(t)) + ".json"
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -99,9 +100,9 @@ func TestHeldSessions_holds_the_ids_of_the_session_files_of_running_processes(t 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			sessions := t.TempDir()
-			writeFiles(t, sessions, c.files)
+			testsetup.WriteFiles(t, sessions, c.files)
 
-			held, told, _ := work.HeldSessions(sessions)
+			held, told, _ := sessionfile.Held(sessions)
 
 			require.True(t, told, "expected the files to tell, given %s", c.name)
 			require.Equal(t, c.want, heldIDs(held), "expected HeldSessions to hold %s", c.name)
@@ -138,9 +139,9 @@ func TestHeldSessions_cannot_tell_from_a_file_it_cannot_take_a_session_id_from(t
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			sessions := t.TempDir()
-			writeFiles(t, sessions, c.files)
+			testsetup.WriteFiles(t, sessions, c.files)
 
-			_, told, _ := work.HeldSessions(sessions)
+			_, told, _ := sessionfile.Held(sessions)
 
 			require.False(t, told, "expected HeldSessions not to tell, given %s", c.name)
 		})
@@ -149,21 +150,21 @@ func TestHeldSessions_cannot_tell_from_a_file_it_cannot_take_a_session_id_from(t
 
 func TestHeldSessions_cannot_tell_when_the_file_of_a_running_process_cannot_be_read(t *testing.T) {
 	sessions := t.TempDir()
-	sessionFile(t, sessions, os.Getpid(), `{"sessionId":"s-now"}`)
-	makeUnreadable(t, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json"))
+	testsetup.SessionFile(t, sessions, os.Getpid(), `{"sessionId":"s-now"}`)
+	testsetup.MakeUnreadable(t, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json"))
 
-	_, told, unreadable := work.HeldSessions(sessions)
+	_, told, unreadable := sessionfile.Held(sessions)
 
 	require.False(t, told, "expected HeldSessions not to tell")
 	require.Empty(t, unreadable, "expected no folder handed back for a file that cannot be read")
 }
 
 func TestHeldSessions_ignores_the_file_of_an_ended_process_that_cannot_be_read(t *testing.T) {
-	sessions, pid := t.TempDir(), deadPID(t)
-	sessionFile(t, sessions, pid, `{"sessionId":"s-gone"}`)
-	makeUnreadable(t, filepath.Join(sessions, strconv.Itoa(pid)+".json"))
+	sessions, pid := t.TempDir(), testsetup.DeadPID(t)
+	testsetup.SessionFile(t, sessions, pid, `{"sessionId":"s-gone"}`)
+	testsetup.MakeUnreadable(t, filepath.Join(sessions, strconv.Itoa(pid)+".json"))
 
-	held, told, _ := work.HeldSessions(sessions)
+	held, told, _ := sessionfile.Held(sessions)
 
 	require.True(t, told, "expected the files to tell")
 	require.Empty(t, held, "expected nothing held")
@@ -172,16 +173,16 @@ func TestHeldSessions_ignores_the_file_of_an_ended_process_that_cannot_be_read(t
 func TestHeldSessions_cannot_tell_from_a_folder_that_does_not_exist(t *testing.T) {
 	sessions := filepath.Join(t.TempDir(), "sessions")
 
-	_, told, _ := work.HeldSessions(sessions)
+	_, told, _ := sessionfile.Held(sessions)
 
 	require.False(t, told, "expected HeldSessions not to tell")
 }
 
 func TestHeldSessions_cannot_tell_from_a_folder_it_cannot_read(t *testing.T) {
 	sessions := t.TempDir()
-	makeUnreadable(t, sessions)
+	testsetup.MakeUnreadable(t, sessions)
 
-	_, told, _ := work.HeldSessions(sessions)
+	_, told, _ := sessionfile.Held(sessions)
 
 	require.False(t, told, "expected HeldSessions not to tell")
 }
@@ -194,8 +195,8 @@ func FuzzHeldSessions_reads_any_content_of_a_running_processs_file_without_panic
 
 	f.Fuzz(func(t *testing.T, body string) {
 		sessions := t.TempDir()
-		sessionFile(t, sessions, os.Getpid(), body)
+		testsetup.SessionFile(t, sessions, os.Getpid(), body)
 
-		work.HeldSessions(sessions)
+		sessionfile.Held(sessions)
 	})
 }

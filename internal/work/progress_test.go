@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"docket/internal/testsetup"
 	"docket/internal/work"
 
 	"github.com/stretchr/testify/require"
@@ -33,7 +34,7 @@ func TestScan_gives_a_unit_its_records_progress_only_while_working_blocked_or_do
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sessions, cwd := t.TempDir(), t.TempDir()
-			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+			testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
 				"version: 1\nstanding: "+tt.standing+"\nproject: /p/docket\n"+progressLines+"leftover: x not on main\n")
 
 			got := scan(sessions, cwd)

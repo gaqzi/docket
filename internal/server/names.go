@@ -3,12 +3,12 @@ package server
 import (
 	"docket/internal/board"
 	"docket/internal/errout"
-	"docket/internal/work"
+	"docket/internal/sessionfile"
 )
 
 // logNames logs the new name of each session the board knows. The caller holds
 // s.mu.
-func (s *server) logNames(names work.Names) {
+func (s *server) logNames(names sessionfile.Names) {
 	for _, session := range s.board.KnownSessions() {
 		s.logName(session, names[session])
 	}
@@ -20,7 +20,7 @@ func (s *server) logNames(names work.Names) {
 // still called it after that line, or has no such line. A line that cannot be
 // written is reported on stderr and tried again at the next look. The caller
 // holds s.mu.
-func (s *server) logName(session string, found work.Name) {
+func (s *server) logName(session string, found sessionfile.Name) {
 	name := found.Text
 	_, renaming := s.board.WaitingRename(session)
 	if renaming || name == "" || name == s.board.Name(session) {

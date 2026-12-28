@@ -2,7 +2,6 @@ package work_test
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -11,28 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"docket/internal/testsetup"
 	"docket/internal/work"
 
 	"github.com/stretchr/testify/require"
 )
 
-func writeFile(t *testing.T, path, text string) {
-	t.Helper()
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755), "setup: make the folder of %s", path)
-	require.NoError(t, os.WriteFile(path, []byte(text), 0o644), "setup: write %s", path)
-}
-
-// writeFiles writes each file of files, named by its path under root.
-func writeFiles(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for path, text := range files {
-		writeFile(t, filepath.Join(root, path), text)
-	}
-}
-
 func session(t *testing.T, dir string, pid int, cwd string) {
 	t.Helper()
-	writeFile(t, filepath.Join(dir, strconv.Itoa(pid)+".json"),
+	testsetup.WriteFile(t, filepath.Join(dir, strconv.Itoa(pid)+".json"),
 		`{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-`+strconv.Itoa(pid)+`","cwd":"`+cwd+`"}`)
 }
 
@@ -50,9 +36,9 @@ func record(standing, project, title, step string) string {
 func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and_project_by_last_element(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".claude/worktrees/dk-9-x/.dispatch/dk-9-x/work-status/dk-9"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".claude/worktrees/dk-9-x/.dispatch/dk-9-x/work-status/dk-9"),
 		record("working", "/p/docket", "Style guide", "review round 2"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/majordomo-abc/work-status/worker-scan"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/majordomo-abc/work-status/worker-scan"),
 		record("working", "/p/other", "Scan sessions", "reading"))
 
 	got := scanned(sessions)
@@ -67,7 +53,7 @@ func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and
 func TestScan_lists_a_record_with_a_line_without_a_colon_as_a_unit(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-4"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-4"),
 		"version: 1\ngarbage\nstanding: working\nproject: /p/docket\ntitle: Fourth\nstep: go\n"+liveSessionFields())
 
 	got := scanned(sessions)
@@ -79,10 +65,10 @@ func TestScan_lists_a_record_with_a_line_without_a_colon_as_a_unit(t *testing.T)
 func TestScan_skips_a_bad_record_and_goes_on(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), "version: 2\nstanding: working\n")
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), "not a record at all")
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"), record("working", "/p/docket", "Third", "go"))
-	writeFile(t, filepath.Join(sessions, "junk.json"), "{")
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), "version: 2\nstanding: working\n")
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), "not a record at all")
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"), record("working", "/p/docket", "Third", "go"))
+	testsetup.WriteFile(t, filepath.Join(sessions, "junk.json"), "{")
 
 	got := scanned(sessions)
 
@@ -96,7 +82,7 @@ func TestScan_orders_by_standing_then_project_then_unit(t *testing.T) {
 	listed := func(standing, project string) string {
 		return record(standing, project, "t", "s") + "leftover: x not on main\n"
 	}
-	writeFiles(t, filepath.Join(cwd, ".dispatch/l/work-status"), map[string]string{
+	testsetup.WriteFiles(t, filepath.Join(cwd, ".dispatch/l/work-status"), map[string]string{
 		"u1": listed("landed", "/p/a"),
 		"u2": listed("working", "/p/b"),
 		"u3": listed("working", "/p/a"),
@@ -127,10 +113,10 @@ func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) 
 	t.Cleanup(func() { time.Local = zone })
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), blocked("human", "2 questions"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-7"), blocked("2026-12-18T14:30:00+01:00", "usage pause"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), blocked("2026-12-18T14:30+01:00", "dispatch pause"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), blocked("human", "2 questions"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-7"), blocked("2026-12-18T14:30:00+01:00", "usage pause"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), blocked("2026-12-18T14:30+01:00", "dispatch pause"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"),
 		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: 2026-12-18T14:30:00+01:00\nwhy: stale\n"+liveSessionFields())
 
 	got := scanned(sessions)
@@ -144,19 +130,6 @@ func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) 
 	require.Equal(t, want, got, "expected waiting on, why and the time in the record's offset")
 }
 
-// deadPID is the pid of a process that has run and been waited for.
-func deadPID(t *testing.T) int {
-	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=NONE")
-	require.NoError(t, cmd.Run(), "setup: run a process to its end")
-	return cmd.Process.Pid
-}
-
-func sessionFile(t *testing.T, dir string, pid int, body string) {
-	t.Helper()
-	writeFile(t, filepath.Join(dir, strconv.Itoa(pid)+".json"), body)
-}
-
 func recordOf(standing, sessionID string, pid int) string {
 	return "version: 1\nstanding: " + standing + "\nproject: /p/docket\ntitle: T\nstep: s\nsession: " + sessionID +
 		"\nsession pid: " + strconv.Itoa(pid) + "\n"
@@ -165,9 +138,9 @@ func recordOf(standing, sessionID string, pid int) string {
 func TestScan_marks_a_working_unit_stopped_when_its_session_pid_no_longer_runs(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	dead := deadPID(t)
-	sessionFile(t, sessions, dead, `{"pid":`+strconv.Itoa(dead)+`,"sessionId":"s-dead","cwd":"`+cwd+`"}`)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
+	dead := testsetup.DeadPID(t)
+	testsetup.SessionFile(t, sessions, dead, `{"pid":`+strconv.Itoa(dead)+`,"sessionId":"s-dead","cwd":"`+cwd+`"}`)
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
 
 	got := scanned(sessions)
 
@@ -178,8 +151,8 @@ func TestScan_marks_a_working_unit_stopped_when_its_session_pid_no_longer_runs(t
 func TestScan_marks_a_unit_stopped_when_its_pid_runs_but_holds_another_session(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	pid := os.Getpid()
-	sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-1","cwd":"`+cwd+`"}`)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
+	testsetup.SessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-1","cwd":"`+cwd+`"}`)
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
 
 	got := scanned(sessions)
 
@@ -190,8 +163,8 @@ func TestScan_marks_a_unit_stopped_when_its_pid_runs_but_holds_another_session(t
 func TestScan_counts_a_former_session_id_as_live(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	pid := os.Getpid()
-	sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-3","formerNames":[{"sessionId":"s-2"}],"cwd":"`+cwd+`"}`)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
+	testsetup.SessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-3","formerNames":[{"sessionId":"s-2"}],"cwd":"`+cwd+`"}`)
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
 
 	got := scanned(sessions)
 
@@ -202,11 +175,11 @@ func TestScan_counts_a_former_session_id_as_live(t *testing.T) {
 func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_in_its_standings_place(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	dead := deadPID(t)
+	dead := testsetup.DeadPID(t)
 	listed := func(standing string) string {
 		return recordOf(standing, "s-dead", dead) + "leftover: u1-x not on main\n"
 	}
-	writeFiles(t, filepath.Join(cwd, ".dispatch/l/work-status"), map[string]string{
+	testsetup.WriteFiles(t, filepath.Join(cwd, ".dispatch/l/work-status"), map[string]string{
 		"u1": listed("landed"),
 		"u2": listed("working"),
 		"u3": listed("done"),
@@ -227,7 +200,7 @@ func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_
 func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
 		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n")
 
 	got := scanned(sessions)
@@ -239,9 +212,9 @@ func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
 func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_before_blocked_before_working(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "One", "building"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), blocked("human", "2 questions"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "One", "building"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), blocked("human", "2 questions"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"),
 		"version: 1\nstanding: done\nproject: /p/docket\ntitle: Three\nstep: reviewed\nbranch: dk-3-thing\nland: Land dk-3 on main?\n"+liveSessionFields())
 
 	got := scanned(sessions)
@@ -265,10 +238,10 @@ func landedUnitsFixture(t *testing.T) string {
 		}
 		return text
 	}
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-4"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-4"),
 		landed("/p/docket/.claude/worktrees/dk-4-x on main", "dk-4-x not on main"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"), landed("dk-5-x on main"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), landed())
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"), landed("dk-5-x on main"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), landed())
 	return sessions
 }
 
@@ -313,8 +286,8 @@ func scanned(sessionsDir string, remembered ...string) []work.Unit {
 
 func TestScan_scans_a_remembered_project_with_no_live_session_once_and_marks_its_dead_unit_stopped(t *testing.T) {
 	sessions, project := t.TempDir(), t.TempDir()
-	dead := deadPID(t)
-	writeFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
+	dead := testsetup.DeadPID(t)
+	testsetup.WriteFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
 
 	got := scanned(sessions, project, project)
 
@@ -325,14 +298,12 @@ func TestScan_scans_a_remembered_project_with_no_live_session_once_and_marks_its
 func TestScan_lists_a_project_both_live_and_remembered_once(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), record("working", "/p/docket", "T", "s"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), record("working", "/p/docket", "T", "s"))
 
 	got := scan(sessions, cwd)
 
 	require.Len(t, got, 1, "expected one unit for a project both live and remembered")
 }
-
-const readCap = 64 * 1024
 
 // scannedWithin scans in the background so a scan that never returns fails
 // the test instead of hanging it.
@@ -364,7 +335,7 @@ func paddedSession(cwd string, size int) string {
 
 func TestScan_skips_a_record_that_is_not_a_regular_file_and_lists_the_rest(t *testing.T) {
 	elsewhere := t.TempDir()
-	writeFile(t, filepath.Join(elsewhere, "real"), record("working", "/p/docket", "Linked", "go"))
+	testsetup.WriteFile(t, filepath.Join(elsewhere, "real"), record("working", "/p/docket", "Linked", "go"))
 	fifo := filepath.Join(elsewhere, "fifo")
 	require.NoError(t, syscall.Mkfifo(fifo, 0o644), "setup: make a FIFO")
 	for name, target := range map[string]string{
@@ -375,7 +346,7 @@ func TestScan_skips_a_record_that_is_not_a_regular_file_and_lists_the_rest(t *te
 		t.Run(name, func(t *testing.T) {
 			sessions, cwd := t.TempDir(), t.TempDir()
 			session(t, sessions, os.Getpid(), cwd)
-			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Real", "go"))
+			testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Real", "go"))
 			require.NoError(t, os.Symlink(target, filepath.Join(cwd, ".dispatch/a/work-status/dk-2")), "setup: link the record")
 
 			got := scannedWithin(t, sessions)
@@ -389,8 +360,8 @@ func TestScan_skips_a_record_that_is_not_a_regular_file_and_lists_the_rest(t *te
 func TestScan_skips_a_record_over_64_KiB_and_reads_one_of_exactly_64_KiB(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), paddedRecord(readCap))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), paddedRecord(readCap+1))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), paddedRecord(testsetup.ReadCap))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), paddedRecord(testsetup.ReadCap+1))
 
 	got := scannedWithin(t, sessions)
 
@@ -412,13 +383,13 @@ func TestScan_skips_a_session_file_that_is_not_a_regular_file_or_is_over_64_KiB(
 		},
 		"over the cap": func(t *testing.T, sessions, cwd string) {
 			t.Helper()
-			writeFile(t, filepath.Join(sessions, "1.json"), paddedSession(cwd, readCap+1))
+			testsetup.WriteFile(t, filepath.Join(sessions, "1.json"), paddedSession(cwd, testsetup.ReadCap+1))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sessions, cwd := t.TempDir(), t.TempDir()
 			setup(t, sessions, cwd)
-			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "T", "s"))
+			testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "T", "s"))
 
 			got := scannedWithin(t, sessions)
 
@@ -429,11 +400,11 @@ func TestScan_skips_a_session_file_that_is_not_a_regular_file_or_is_over_64_KiB(
 
 func TestScan_marks_a_unit_stopped_without_reading_its_session_file_when_that_is_a_fifo(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(sessions, "locator.json"), `{"pid":1,"sessionId":"s-locator","cwd":"`+cwd+`"}`)
+	testsetup.WriteFile(t, filepath.Join(sessions, "locator.json"), `{"pid":1,"sessionId":"s-locator","cwd":"`+cwd+`"}`)
 	fifo := filepath.Join(t.TempDir(), "fifo")
 	require.NoError(t, syscall.Mkfifo(fifo, 0o644), "setup: make a FIFO")
 	require.NoError(t, os.Symlink(fifo, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")), "setup: link the session file")
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-1", os.Getpid()))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-1", os.Getpid()))
 
 	got := scannedWithin(t, sessions)
 
@@ -451,7 +422,7 @@ func unitNames(units []work.Unit) []string {
 
 func TestScan_lists_nothing_from_the_working_directory_for_a_blank_remembered_path(t *testing.T) {
 	sessions, here := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	testsetup.WriteFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
 	t.Chdir(here)
 
 	got := scan(sessions, "")
@@ -461,8 +432,8 @@ func TestScan_lists_nothing_from_the_working_directory_for_a_blank_remembered_pa
 
 func TestScan_lists_nothing_for_a_relative_remembered_path(t *testing.T) {
 	sessions, here := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(here, "rel/dir/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
-	writeFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
+	testsetup.WriteFile(t, filepath.Join(here, "rel/dir/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	testsetup.WriteFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
 	t.Chdir(filepath.Join(here, "rel/dir"))
 
 	got := scan(sessions, "rel/dir", "../..", ".", "")
@@ -472,7 +443,7 @@ func TestScan_lists_nothing_for_a_relative_remembered_path(t *testing.T) {
 
 func TestScan_lists_nothing_for_a_remembered_path_that_is_not_clean(t *testing.T) {
 	sessions, root := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(root, "y/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	testsetup.WriteFile(t, filepath.Join(root, "y/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
 
 	got := scan(sessions, root+"/x/../y", root+"/y/", root+"//y", root+"/./y")
 
@@ -481,8 +452,8 @@ func TestScan_lists_nothing_for_a_remembered_path_that_is_not_clean(t *testing.T
 
 func TestScan_does_not_read_a_remembered_path_as_a_glob(t *testing.T) {
 	sessions, root := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(root, "one/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
-	writeFile(t, filepath.Join(root, "two/.dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
+	testsetup.WriteFile(t, filepath.Join(root, "one/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	testsetup.WriteFile(t, filepath.Join(root, "two/.dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
 
 	got := scan(sessions, root+"/*", root+"/[ot]*", root+"/on?")
 
@@ -493,8 +464,8 @@ func TestScan_lists_the_records_of_a_session_cwd_whose_name_has_glob_characters(
 	sessions, root := t.TempDir(), t.TempDir()
 	cwd := filepath.Join(root, "proj[1]*?")
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
-	writeFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
 
 	got := scanned(sessions)
 
@@ -508,8 +479,8 @@ func TestScan_lists_the_records_of_a_session_cwd_whose_name_has_glob_characters(
 func TestScan_lists_the_records_of_a_remembered_path_whose_name_has_glob_characters(t *testing.T) {
 	sessions, root := t.TempDir(), t.TempDir()
 	project := filepath.Join(root, "proj[1]*?")
-	writeFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
-	writeFile(t, filepath.Join(project, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
+	testsetup.WriteFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
+	testsetup.WriteFile(t, filepath.Join(project, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
 
 	got := scan(sessions, project)
 
@@ -521,12 +492,12 @@ func TestScanLocated_counts_the_session_files_directories_and_records_it_read(t 
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
 	session(t, sessions, os.Getpid()+1, "/p/other")
-	writeFile(t, filepath.Join(sessions, "notes.txt"), "not a session")
-	writeFile(t, filepath.Join(sessions, "bad.json"), "{not json")
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "One", "go"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), "garbage that is no record")
-	writeFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/w/work-status/dk-3"), "version: 2\nstanding: working\n")
-	writeFile(t, filepath.Join(cwd, ".dispatch/empty/notes.txt"), "no work-status here")
+	testsetup.WriteFile(t, filepath.Join(sessions, "notes.txt"), "not a session")
+	testsetup.WriteFile(t, filepath.Join(sessions, "bad.json"), "{not json")
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "One", "go"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), "garbage that is no record")
+	testsetup.WriteFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/w/work-status/dk-3"), "version: 2\nstanding: working\n")
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/empty/notes.txt"), "no work-status here")
 
 	located, got, _, _, _ := work.ScanLocated(sessions)
 
@@ -539,7 +510,7 @@ func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t 
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
 	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
-	writeFile(t, path, "version: 1\nunit: dk-9\nstanding working\n")
+	testsetup.WriteFile(t, path, "version: 1\nunit: dk-9\nstanding working\n")
 
 	got, _, _, _, _ := work.ScanLocated(sessions)
 
@@ -553,7 +524,7 @@ func TestScanLocated_carries_each_records_unreadable_progress_values_with_its_pa
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
 	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
-	writeFile(t, path, "version: 1\nunit: dk-9\nworked: ten\n")
+	testsetup.WriteFile(t, path, "version: 1\nunit: dk-9\nworked: ten\n")
 
 	got, _, _, _, _ := work.ScanLocated(sessions)
 
@@ -573,7 +544,7 @@ func TestScan_lists_a_record_once_when_a_main_checkout_session_and_a_worktree_se
 	worktree := filepath.Join(cwd, ".claude/worktrees/w")
 	session(t, sessions, os.Getpid(), cwd)
 	session(t, sessions, os.Getpid()+1, worktree)
-	writeFile(t, filepath.Join(worktree, ".dispatch/run1/work-status/dk-1"), record("working", "/p/docket", "Style guide", "build"))
+	testsetup.WriteFile(t, filepath.Join(worktree, ".dispatch/run1/work-status/dk-1"), record("working", "/p/docket", "Style guide", "build"))
 
 	got := scanned(sessions)
 
@@ -599,8 +570,8 @@ func TestScanLocated_returns_every_record_of_one_unit_with_its_modification_time
 	session(t, sessions, os.Getpid(), cwd)
 	older := filepath.Join(cwd, ".dispatch/run1/work-status/dk-1")
 	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
-	writeFile(t, older, record("working", "/p/docket", "Style guide", "build"))
-	writeFile(t, newer, record("done", "/p/docket", "Style guide", "ready"))
+	testsetup.WriteFile(t, older, record("working", "/p/docket", "Style guide", "build"))
+	testsetup.WriteFile(t, newer, record("done", "/p/docket", "Style guide", "ready"))
 	olderTime := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	newerTime := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
 	setMtime(t, older, olderTime)
@@ -636,8 +607,8 @@ func TestScan_lists_the_record_whose_path_sorts_first_when_it_is_also_the_first_
 	session(t, sessions, os.Getpid(), cwd)
 	first := filepath.Join(cwd, ".dispatch/run1/work-status/dk-1")
 	second := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
-	writeFile(t, first, record("working", "/p/docket", "Style guide", "build"))
-	writeFile(t, second, record("done", "/p/docket", "Style guide", "ready"))
+	testsetup.WriteFile(t, first, record("working", "/p/docket", "Style guide", "build"))
+	testsetup.WriteFile(t, second, record("done", "/p/docket", "Style guide", "ready"))
 	same := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	setMtime(t, first, same)
 	setMtime(t, second, same)
@@ -653,8 +624,8 @@ func TestScan_lists_the_record_modified_last_when_two_records_hold_one_project_p
 	session(t, sessions, os.Getpid(), cwd)
 	older := filepath.Join(cwd, ".claude/worktrees/w/.dispatch/run1/work-status/dk-1")
 	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
-	writeFile(t, older, record("working", "/p/docket", "Style guide", "build"))
-	writeFile(t, newer, record("done", "/p/docket", "Style guide", "ready"))
+	testsetup.WriteFile(t, older, record("working", "/p/docket", "Style guide", "build"))
+	testsetup.WriteFile(t, newer, record("done", "/p/docket", "Style guide", "ready"))
 	setMtime(t, older, time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))
 	setMtime(t, newer, time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC))
 
@@ -669,8 +640,8 @@ func TestScan_lists_the_record_whose_path_sorts_first_when_two_records_of_one_un
 	session(t, sessions, os.Getpid(), cwd)
 	first := filepath.Join(cwd, ".claude/worktrees/w/.dispatch/run1/work-status/dk-1")
 	second := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
-	writeFile(t, first, record("working", "/p/docket", "Style guide", "build"))
-	writeFile(t, second, record("done", "/p/docket", "Style guide", "ready"))
+	testsetup.WriteFile(t, first, record("working", "/p/docket", "Style guide", "build"))
+	testsetup.WriteFile(t, second, record("done", "/p/docket", "Style guide", "ready"))
 	same := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	setMtime(t, first, same)
 	setMtime(t, second, same)
@@ -684,8 +655,8 @@ func TestScan_lists_the_record_whose_path_sorts_first_when_two_records_of_one_un
 func TestScan_lists_two_units_when_one_unit_name_has_two_project_paths(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-1"), record("working", "/p/docket", "Style guide", "build"))
-	writeFile(t, filepath.Join(cwd, ".dispatch/run3/work-status/dk-1"), record("working", "/p/shop", "Cart", "build"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-1"), record("working", "/p/docket", "Style guide", "build"))
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/run3/work-status/dk-1"), record("working", "/p/shop", "Cart", "build"))
 
 	got := scanned(sessions)
 
@@ -732,8 +703,8 @@ func TestScan_names_a_units_session_by_the_name_of_the_session_file_that_holds_i
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			sessions, cwd := t.TempDir(), t.TempDir()
-			sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,`+tc.fileBody+`,"cwd":"`+cwd+`"}`)
-			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+			testsetup.SessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,`+tc.fileBody+`,"cwd":"`+cwd+`"}`)
+			testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
 				"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n"+tc.sessionLine)
 
 			got := scan(sessions)

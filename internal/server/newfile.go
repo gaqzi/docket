@@ -15,7 +15,7 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/review"
-	"docket/internal/work"
+	"docket/internal/sessionfile"
 )
 
 // reviewedName is the file in a report's folder that says it is reviewed.
@@ -211,7 +211,7 @@ func (s *server) deleteOld() error {
 // while the caller holds s.mu. The session whose line was just written runs,
 // unless that line is its end.
 func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
-	held, told, unreadable := work.HeldSessions(s.sessionsDir)
+	held, told, unreadable := sessionfile.Held(s.sessionsDir)
 	s.reportUnreadable(unreadable)
 	if last.Action != board.ActionEnded {
 		held[last.Session] = true

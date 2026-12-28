@@ -40,6 +40,7 @@ import (
 	"docket/internal/richtext"
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
+	"docket/internal/sessionfile"
 	"docket/internal/work"
 	"docket/web"
 )
@@ -211,7 +212,7 @@ type server struct {
 	located     []work.Located
 	// running holds the sessions the last scan found running, and docket what is
 	// known of their use of docket; guarded by mu.
-	running []work.Running
+	running []sessionfile.Running
 	docket  docketUse
 	// scanned says a scan has ended; scannedAt, the mark of when the last one
 	// did, means nothing until then.
@@ -847,10 +848,10 @@ func (s *server) refreshProjects(ctx context.Context) {
 // when each was first found. It returns the names the session files give and the
 // folders it could not read, which it leaves to the caller to report. The
 // caller holds s.mu.
-func (s *server) scanUnits() (work.Names, []*fs.PathError) {
+func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 	start := s.clock.Start()
 	var stats work.ScanStats
-	var names work.Names
+	var names sessionfile.Names
 	var unreadable []*fs.PathError
 	s.located, stats, names, s.running, unreadable = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
 	s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)

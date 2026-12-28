@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"docket/internal/testsetup"
 	"docket/internal/work"
 
 	"github.com/stretchr/testify/require"
@@ -15,7 +16,7 @@ import (
 func TestScan_carries_the_records_session_full_project_path_and_state_text(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9"),
+	testsetup.WriteFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9"),
 		record("working", "/p/docket", "Style guide", "build")+"state: running\n")
 
 	got := scan(sessions)

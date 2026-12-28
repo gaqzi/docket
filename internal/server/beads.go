@@ -17,10 +17,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"docket/internal/errout"
+	"docket/internal/process"
 )
 
 // maxBdRuns limits the bd processes the server runs at once, for prefix
@@ -234,17 +234,13 @@ func (s *server) runShowBd(ctx context.Context, project string, args ...string) 
 const bdTooLate = "bd did not answer in time"
 
 // runBd runs bd with an argument list in dir and returns its stdout. A failure
-// is a *bdError holding bd's stderr. bd runs in a process group of its own, so
-// that a Ctrl-C reaches docket alone and docket ends bd itself; when ctx ends,
-// the whole group is killed.
+// is a *bdError holding bd's stderr. bd is started by process.Command, so when
+// ctx ends, bd and its process group are killed.
 func runBd(ctx context.Context, bd, dir string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, bd, args...)
+	cmd := process.Command(ctx, bd, args...)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
-	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, &bdError{stderr: bdTooLate, cause: ctx.Err()}
@@ -257,16 +253,6 @@ func runBd(ctx context.Context, bd, dir string, args ...string) ([]byte, error) 
 		return nil, &bdError{stderr: stderr.String(), cause: err}
 	}
 	return stdout.Bytes(), nil
-}
-
-// killGroup kills the process group that pid leads. It returns
-// os.ErrProcessDone when the group has no process left.
-func killGroup(pid int) error {
-	err := syscall.Kill(-pid, syscall.SIGKILL)
-	if errors.Is(err, syscall.ESRCH) {
-		return os.ErrProcessDone
-	}
-	return err
 }
 
 // chdirError returns why dir cannot be changed to, as far as a stat of it

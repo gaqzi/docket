@@ -41,7 +41,7 @@ func (s *sessions) heardFrom(id string) bool {
 
 func (s *sessions) hasAsked(id string) bool {
 	sess := s.session(id)
-	return sess != nil && len(sess.Threads) > 0
+	return sess != nil && sess.Asked
 }
 
 // endedLast reports whether the session has ended, or its tab was closed, and it

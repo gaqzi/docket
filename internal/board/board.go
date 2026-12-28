@@ -107,6 +107,11 @@ type session struct {
 	Project string
 	// Threads are its cards, in the order they were posted.
 	Threads []keptThread
+	// Asked says that it has posted an ask, and Open holds the id of each thread
+	// of it neither sent nor withdrawn. Neither is written: a load takes both from
+	// the threads the file holds.
+	Asked bool
+	Open  map[string]bool
 	// Tab is the token of the tab docket started the session in, Linked the
 	// seq of the line that linked them; zero values for any other session.
 	Tab         string

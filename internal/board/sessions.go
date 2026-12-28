@@ -22,6 +22,11 @@ func (s *sessions) StartedTab(token string) (logline.Started, bool) {
 	return t.Started, ok
 }
 
+// newSession returns a session that has asked nothing.
+func newSession(id, project string) *session {
+	return &session{ID: id, Project: project, Open: map[string]bool{}}
+}
+
 func (s *sessions) session(id string) *session {
 	for _, sess := range s.Board {
 		if sess.ID == id {
@@ -116,7 +121,7 @@ func (s *sessions) planLinked(l log.Line) (func(), error) {
 func (s *sessions) link(sessionID string, start logline.Started, seq int) {
 	sess := s.session(sessionID)
 	if sess == nil {
-		sess = &session{ID: sessionID, Project: start.Dir}
+		sess = newSession(sessionID, start.Dir)
 		// One removed before the board held it stays removed until it asks.
 		if st := s.statedSession(sessionID); st != nil {
 			sess.Removed = st.Removed

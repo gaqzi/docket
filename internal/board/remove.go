@@ -1,6 +1,7 @@
 package board
 
 import (
+	"maps"
 	"slices"
 
 	"docket/internal/log"
@@ -47,17 +48,14 @@ func (s *sessions) planRemoved(l log.Line) (func(), error) {
 			s.keptStated(d.Session).Removed = l.Seq
 			return
 		}
-		left := false
+		withdrawn := func(id string) bool { return d.Cards == nil || slices.Contains(d.Cards, id) }
 		for i, t := range sess.Threads {
-			switch {
-			case t.Settled != "":
-			case d.Cards == nil || slices.Contains(d.Cards, t.ID):
+			if t.Settled == "" && withdrawn(t.ID) {
 				sess.Threads[i].Settled = "withdrawn"
-			default:
-				left = true
 			}
 		}
-		if !left {
+		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return withdrawn(id) })
+		if len(sess.Open) == 0 {
 			delete(s.States, sess.ID)
 			sess.Removed = l.Seq
 		}

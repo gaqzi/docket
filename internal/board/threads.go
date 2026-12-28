@@ -19,6 +19,7 @@ func (s *sessions) settle(id string, settled keptThread) {
 			sess.Threads[i] = settled
 		}
 	}
+	delete(sess.Open, settled.ID)
 }
 
 // settled returns the session's card settled in an earlier log file, nil for any
@@ -45,13 +46,15 @@ func (s *sessions) planPosted(l log.Line) (func(), error) {
 		delete(s.LeftRemoved, l.Session)
 		sess := s.session(l.Session)
 		if sess == nil {
-			sess = &session{ID: l.Session, Project: d.Project}
+			sess = newSession(l.Session, d.Project)
 			s.Board = append(s.Board, sess)
 			s.addFolder(d.Project)
 		}
 		sess.Removed = 0
 		sess.Ended = false
+		sess.Asked = true
 		for _, a := range d.Asks {
+			sess.Open[a.ID] = true
 			sess.Threads = append(sess.Threads, keptThread{ID: a.ID, Question: a.Question})
 		}
 		s.LastCard += len(d.Asks)

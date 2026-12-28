@@ -84,10 +84,22 @@ func dealSessions(read any, s *sessions, ls *landings) {
 			s.Board = append(s.Board, nil)
 			continue
 		}
-		s.Board = append(s.Board, &session{ID: k.ID, Project: k.Project, Threads: k.Threads, Tab: k.Tab, FirstPrompt: k.FirstPrompt,
+		s.Board = append(s.Board, &session{ID: k.ID, Project: k.Project, Threads: k.Threads,
+			Asked: len(k.Threads) > 0, Open: openOf(k.Threads), Tab: k.Tab, FirstPrompt: k.FirstPrompt,
 			Linked: k.Linked, Ended: k.Ended, ReplacedTab: k.ReplacedTab, Changed: k.Changed, Removed: k.Removed, MessageClaimed: k.MessageClaimed})
 		if ls.bySession[k.ID] == nil {
 			ls.bySession[k.ID] = &landing{Land: k.Land, FirstAsk: k.FirstAsk, LastStopped: k.LastStopped, Changed: k.Changed}
 		}
 	}
+}
+
+// openOf returns the id of each thread neither sent nor withdrawn.
+func openOf(threads []keptThread) map[string]bool {
+	open := map[string]bool{}
+	for _, t := range threads {
+		if t.Settled == "" {
+			open[t.ID] = true
+		}
+	}
+	return open
 }

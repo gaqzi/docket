@@ -5,12 +5,6 @@ import "time"
 // toSecond is the instant in UTC, to the second.
 func toSecond(at time.Time) time.Time { return at.UTC().Truncate(time.Second) }
 
-// MaxRuns is how many runs the scheduler has unfinished at once on a machine
-// with the CPUs: half of them, rounded down, and at least one.
-func MaxRuns(cpus int) int {
-	return max(cpus/2, 1)
-}
-
 // IdleWait is how long a run sits idle before it is nudged, and, after its
 // nudge, before it is flagged.
 const IdleWait = 20 * time.Minute

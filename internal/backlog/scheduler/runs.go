@@ -1,5 +1,6 @@
 // Package scheduler keeps the slots filled with ready beads: on or off, the
-// runs, and when a run is over. Opening the tab of a run is not of it.
+// runs, which bead is next, when a run is over and what a run is started with.
+// Opening the tab of a run is not of it.
 package scheduler
 
 import (

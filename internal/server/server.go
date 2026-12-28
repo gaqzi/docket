@@ -427,7 +427,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		passes:       set.passes,
 		kick:         make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),
-		maxRuns:      cmp.Or(set.maxRuns, board.MaxRuns(runtime.NumCPU())),
+		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(runtime.NumCPU())),
 	}
 	s.heldNudges, s.unloggedNudges = map[string]string{}, map[string]bool{}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)

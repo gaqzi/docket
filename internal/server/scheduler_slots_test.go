@@ -4,7 +4,7 @@
 // tab open, a start rex does not answer in time, tabs that cannot be listed after
 // a failed start, a start logged late, a start that cannot be logged, a switch
 // off during a pass, a new log file and a restart, and the count of a server
-// given none. The count for a machine's CPUs is a rule of internal/board.
+// given none. The count for a machine's CPUs is a rule of backlog/scheduler.
 // schedEnv is that of scheduler_test.go.
 
 package server_test
@@ -18,7 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/board"
+	"docket/internal/backlog/scheduler"
 	"docket/internal/server"
 )
 
@@ -248,7 +248,7 @@ func readyEpics(n int) (beads []readyBead, ids []string) {
 
 func TestScheduler_given_no_count_has_as_many_runs_at_once_as_the_machines_CPUs_give(t *testing.T) {
 	t.Parallel()
-	count := board.MaxRuns(runtime.NumCPU())
+	count := scheduler.MaxRuns(runtime.NumCPU())
 	beads, ids := readyEpics(count + 1)
 
 	e := switchedOn(t, 0, beads)

@@ -102,3 +102,16 @@ func (l Lookups) Owner(id, asked string, scanned bool) (project string, refused 
 	}
 	return "", &Refusal{Text: fmt.Sprintf("docket cannot confirm that %s is a bead of %s", id, asked)}
 }
+
+// SplitByPrefix splits items into those whose bead id, as id gives it, is of the
+// prefix and the others.
+func SplitByPrefix[T any](items []T, prefix string, id func(T) string) (own, others []T) {
+	for _, item := range items {
+		if _, ok := PrefixOf(id(item), []string{prefix}); ok {
+			own = append(own, item)
+		} else {
+			others = append(others, item)
+		}
+	}
+	return own, others
+}

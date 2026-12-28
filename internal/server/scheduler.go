@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -116,8 +115,8 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 // next candidate: an open tab takes its slot, and a start that opened none
 // leaves it free. No further run is started when that cannot be done, nor after
 // a start rex did not answer in time: rex may still open its tab.
-func (s *server) startRuns(ctx context.Context, beads []projectBead) {
-	candidates := candidatesOf(beads)
+func (s *server) startRuns(ctx context.Context, beads []scheduler.Bead) {
+	candidates := scheduler.Candidates(beads)
 	for {
 		next, later, ok := s.nextCandidate(candidates)
 		if !ok {
@@ -141,7 +140,7 @@ func (s *server) startRuns(ctx context.Context, beads []projectBead) {
 // logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
 // succeeded. A failure is written to stderr, naming the bead of waiting it holds
 // back, unless the server is stopping or ctx has ended.
-func (s *server) logOpenedRunsOrReport(ctx context.Context, beads, waiting []projectBead) bool {
+func (s *server) logOpenedRunsOrReport(ctx context.Context, beads, waiting []scheduler.Bead) bool {
 	err := s.logOpenedRuns(ctx, beads)
 	if err != nil && ctx.Err() == nil && !errors.Is(err, errStopping) {
 		s.reportOpenedRunsFailure(err, waiting)
@@ -152,9 +151,9 @@ func (s *server) logOpenedRunsOrReport(ctx context.Context, beads, waiting []pro
 // reportOpenedRunsFailure writes to stderr why logOpenedRuns failed. Tabs that
 // cannot be listed hold back the start of the next bead, so the line names it
 // when a slot is free for one.
-func (s *server) reportOpenedRunsFailure(err error, beads []projectBead) {
+func (s *server) reportOpenedRunsFailure(err error, beads []scheduler.Bead) {
 	if _, unlisted := errors.AsType[*tabListError](err); unlisted {
-		if next, _, ok := s.nextCandidate(candidatesOf(beads)); ok {
+		if next, _, ok := s.nextCandidate(scheduler.Candidates(beads)); ok {
 			s.reportStartFailure(next, err)
 			return
 		}
@@ -163,8 +162,8 @@ func (s *server) reportOpenedRunsFailure(err error, beads []projectBead) {
 }
 
 // reportStartFailure writes to stderr why the run of the bead cannot start.
-func (s *server) reportStartFailure(b projectBead, err error) {
-	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", errout.OneLine(b.bead.ID), errout.OneLine(rex.Text(err)))
+func (s *server) reportStartFailure(b scheduler.Bead, err error) {
+	errout.Printf(s.stderr, "scheduler cannot start %s: %s\n", errout.OneLine(b.Bead.ID), errout.OneLine(rex.Text(err)))
 }
 
 // tabListError is a failure to list the tabs rex has open.
@@ -240,7 +239,10 @@ func (s *server) logEndedRuns(windows []rex.Window) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.board.Scheduler.Unfinished() {
-		why, ended := whyEnded(r, windows)
+		open := func(window string) bool {
+			return slices.ContainsFunc(windows, func(w rex.Window) bool { return w.ID == window })
+		}
+		why, ended := scheduler.Ended(r, open)
 		if !ended {
 			continue
 		}
@@ -251,34 +253,16 @@ func (s *server) logEndedRuns(windows []rex.Window) error {
 	return nil
 }
 
-// whyEnded reports whether the run has ended, its unit failed or its window not
-// among windows, and why.
-func whyEnded(r scheduler.UnfinishedRun, windows []rex.Window) (why string, ended bool) {
-	if r.Failed {
-		return r.Why, true
-	}
-	if !slices.ContainsFunc(windows, func(w rex.Window) bool { return w.ID == r.Window }) {
-		return "tab gone", true
-	}
-	return "", false
-}
-
-// projectBead is a bead and the directory of its project.
-type projectBead struct {
-	project string
-	bead    backlog.Bead
-}
-
 // readProjectBeads returns the beads of the known projects that a session can be
 // started in, by priority, then bead id. A project whose prefix lookup failed or
 // whose beads cannot be read gives none, and a bead whose id is not of its
 // project's prefix is left out. Each is written to stderr, unless ctx has ended.
 // A project whose prefix is still being looked up gives none silently.
-func (s *server) readProjectBeads(ctx context.Context) []projectBead {
+func (s *server) readProjectBeads(ctx context.Context) []scheduler.Bead {
 	shown, lookupFailures, _ := s.backlogProjects(ctx)
 	prefixes := s.prefixes.ByProject()
 	names := s.startableNames()
-	var all []projectBead
+	var all []scheduler.Bead
 	for _, dir := range shown {
 		if !project.CanStart(dir, s.workspace, names) {
 			continue
@@ -290,17 +274,15 @@ func (s *server) readProjectBeads(ctx context.Context) []projectBead {
 			}
 			continue
 		}
-		own, others := splitByPrefix(beads, prefixes[dir])
+		own, others := project.SplitByPrefix(beads, prefixes[dir], func(b backlog.Bead) string { return b.ID })
 		for _, b := range others {
 			errout.Printf(s.stderr, "scheduler skips a bead of %s: its id %q is not of the project's prefix\n", errout.OneLine(dir), b.ID)
 		}
 		for _, b := range own {
-			all = append(all, projectBead{project: dir, bead: b})
+			all = append(all, scheduler.Bead{Project: dir, Bead: b})
 		}
 	}
-	slices.SortFunc(all, func(a, b projectBead) int {
-		return cmp.Or(cmp.Compare(a.bead.Priority, b.bead.Priority), cmp.Compare(a.bead.ID, b.bead.ID))
-	})
+	scheduler.Sort(all)
 	return all
 }
 
@@ -317,51 +299,19 @@ func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure str
 	return s.markReadyBeads(ctx, project, beads)
 }
 
-// splitByPrefix splits beads into those whose id is of the prefix and the others.
-func splitByPrefix(beads []backlog.Bead, prefix string) (own, others []backlog.Bead) {
-	for _, b := range beads {
-		if _, ok := project.PrefixOf(b.ID, []string{prefix}); ok {
-			own = append(own, b)
-		} else {
-			others = append(others, b)
-		}
-	}
-	return own, others
-}
-
-// candidatesOf returns the ready beads that have no parent.
-func candidatesOf(beads []projectBead) []projectBead {
-	var candidates []projectBead
-	for _, b := range beads {
-		if b.bead.Ready && b.bead.Parent == "" {
-			candidates = append(candidates, b)
-		}
-	}
-	return candidates
-}
-
-// nextCandidate returns the first candidate the scheduler has never started and
-// no unit that has not landed works on, and the candidates after it. There is
-// none while the unfinished runs take every slot. It takes mu.
-func (s *server) nextCandidate(candidates []projectBead) (next projectBead, later []projectBead, ok bool) {
+// nextCandidate is scheduler.Runs.Next with the server's slots and units. It
+// takes mu.
+func (s *server) nextCandidate(candidates []scheduler.Bead) (next scheduler.Bead, later []scheduler.Bead, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.board.Scheduler.Unfinished()) >= s.maxRuns {
-		return projectBead{}, nil, false
-	}
-	for i, c := range candidates {
-		if !s.board.Scheduler.Scheduled(c.bead.ID) && !s.isWorkedOn(c) {
-			return c, candidates[i+1:], true
-		}
-	}
-	return projectBead{}, nil, false
+	return s.board.Scheduler.Next(candidates, s.maxRuns, s.isTaken)
 }
 
-// isWorkedOn reports whether the last scan found a unit of the candidate that
-// has not landed. The caller holds s.mu.
-func (s *server) isWorkedOn(c projectBead) bool {
+// isTaken reports whether the last scan found a unit of the bead in the project
+// that has not landed. The caller holds s.mu.
+func (s *server) isTaken(project, bead string) bool {
 	for _, u := range s.units {
-		if u.ProjectPath == c.project && u.Unit == c.bead.ID && u.Standing != "landed" {
+		if u.ProjectPath == project && u.Unit == bead && u.Standing != "landed" {
 			return true
 		}
 	}
@@ -373,7 +323,7 @@ func (s *server) isWorkedOn(c projectBead) bool {
 // It asks rex only for a bead whose tab the log does not have. It does nothing
 // with the scheduler off, fails with a *tabListError when rex cannot list its
 // windows, and with errStopping once the server is stopping.
-func (s *server) logOpenedRuns(ctx context.Context, beads []projectBead) error {
+func (s *server) logOpenedRuns(ctx context.Context, beads []scheduler.Bead) error {
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
 	if !s.schedulerOn() {
@@ -400,12 +350,12 @@ func (s *server) logOpenedRuns(ctx context.Context, beads []projectBead) error {
 }
 
 // unscheduled returns the beads the scheduler has no start of. It takes mu.
-func (s *server) unscheduled(beads []projectBead) []projectBead {
+func (s *server) unscheduled(beads []scheduler.Bead) []scheduler.Bead {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var unscheduled []projectBead
+	var unscheduled []scheduler.Bead
 	for _, b := range beads {
-		if !s.board.Scheduler.Scheduled(b.bead.ID) {
+		if !s.board.Scheduler.Scheduled(b.Bead.ID) {
 			unscheduled = append(unscheduled, b)
 		}
 	}
@@ -415,11 +365,11 @@ func (s *server) unscheduled(beads []projectBead) []projectBead {
 // logRunsOfLoggedTabs logs the start of the run of each bead whose tab the log
 // has, and returns the other beads. It takes mu. The caller is between
 // rex.Limited and the call of its func.
-func (s *server) logRunsOfLoggedTabs(beads []projectBead) (unlogged []projectBead, err error) {
+func (s *server) logRunsOfLoggedTabs(beads []scheduler.Bead) (unlogged []scheduler.Bead, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, b := range beads {
-		started, logged := s.board.Session.StartedTab(runToken(b.project, b.bead.ID))
+		started, logged := s.board.Session.StartedTab(runToken(b.Project, b.Bead.ID))
 		if !logged {
 			unlogged = append(unlogged, b)
 			continue
@@ -435,7 +385,7 @@ func (s *server) logRunsOfLoggedTabs(beads []projectBead) (unlogged []projectBea
 // label, holds the tab of, and between them the link of a session that has
 // already reported in from it. It takes mu. The caller is between rex.Limited and
 // the call of its func.
-func (s *server) logRunsOfWindows(beads []projectBead, windows map[string]string) error {
+func (s *server) logRunsOfWindows(beads []scheduler.Bead, windows map[string]string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, b := range beads {
@@ -462,7 +412,7 @@ func (s *server) logRunsOfWindows(beads []projectBead, windows map[string]string
 // startRun opens the tab of a run of the bead and logs its start, unless the
 // scheduler is off by the time its turn comes. The caller has found that rex has
 // no tab for the run. It fails with errStopping once the server is stopping.
-func (s *server) startRun(ctx context.Context, b projectBead) error {
+func (s *server) startRun(ctx context.Context, b scheduler.Bead) error {
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
 	if !s.schedulerOn() {
@@ -487,14 +437,14 @@ func (s *server) startRun(ctx context.Context, b projectBead) error {
 
 // runStart is the start of the tab of the run of the bead, its window not yet
 // known.
-func (s *server) runStart(b projectBead) logline.Started {
-	return logline.Started{Token: runToken(b.project, b.bead.ID), Project: filepath.Base(b.project), Dir: b.project,
-		Mode: runMode(s.goos), Prompt: runPrompt(b.bead.ID)}
+func (s *server) runStart(b scheduler.Bead) logline.Started {
+	return logline.Started{Token: runToken(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
+		Mode: scheduler.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}
 }
 
 // recordTabAndRun logs the two lines of a run whose tab is open. The caller
 // holds s.mu, and is between rex.Limited and the call of its func.
-func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
+func (s *server) recordTabAndRun(started logline.Started, b scheduler.Bead) error {
 	if _, err := s.recordStep(scheduler.Session, logline.ActionStarted, started); err != nil {
 		return err
 	}
@@ -504,9 +454,9 @@ func (s *server) recordTabAndRun(started logline.Started, b projectBead) error {
 // recordRun logs the start of the run of the bead in the started tab, with the
 // session that has reported in from it by now. The caller holds s.mu, and is
 // between rex.Limited and the call of its func.
-func (s *server) recordRun(started logline.Started, b projectBead) error {
+func (s *server) recordRun(started logline.Started, b scheduler.Bead) error {
 	_, err := s.recordStep(scheduler.Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
-		Epic: b.bead.ID, Title: b.bead.Title, Project: b.project, Token: started.Token, Window: started.Window,
+		Epic: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Window: started.Window,
 		Session: s.board.Session.LinkedFrom(started.Token)})
 	return err
 }
@@ -515,23 +465,4 @@ func (s *server) recordRun(started logline.Started, b projectBead) error {
 // same at every try, so that an open tab is found again.
 func runToken(project, bead string) string {
 	return changeToken(project + "\n" + bead)
-}
-
-// runMode is the permission mode of a scheduled session on the operating system.
-func runMode(goos string) string {
-	if goos == "linux" {
-		return "bypassPermissions"
-	}
-	return "auto"
-}
-
-// runPrompt is the first prompt of the run of the bead. The dispatch skill looks
-// for the grant on a line of its own.
-func runPrompt(bead string) string {
-	return "/bjornstack:dispatch " + bead + "\n\nGrant: unattended\n\nI approve landing " + bead +
-		" on main, pushing it and then pushing the beads tracker with bd dolt push, once its reviews are clean " +
-		"and its checks pass. Do it without asking me, " +
-		"also where the project's instructions want my yes. Ask me only if it would change a story's acceptance, " +
-		"the text of a decision, a permission or a hook, if a serious review finding stays open, " +
-		"or if the checks cannot be made to pass. After the landing, put the calls I might want changed on the feed."
 }

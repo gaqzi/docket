@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"docket/internal/backlog/scheduler"
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/logline"
@@ -480,21 +481,13 @@ func (s *server) successorName(session, token string) string {
 	return ""
 }
 
-// unattendedEnding ends the first prompt of the session that replaces one of
-// the run of the bead. The dispatch skill does not keep the grant between
-// sessions, so the ending holds it again.
-func unattendedEnding(bead string) string {
-	return "\n\nGrant: unattended\n\nMy yes to landing " + bead + " on main, pushing it and then pushing the beads tracker with bd dolt push, " +
-		"all without asking, still holds."
-}
-
 // successorEnding is what ends the first prompt of the session that replaces
 // the one in the tab of token. It takes mu.
 func (s *server) successorEnding(token string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if bead := s.board.Scheduler.ScheduledFor(token); bead != "" {
-		return unattendedEnding(bead)
+		return scheduler.UnattendedEnding(bead)
 	}
 	return ""
 }

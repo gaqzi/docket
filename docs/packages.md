@@ -98,12 +98,13 @@ its row is above, under `## Packages`.
   data is in files.go in `server`, and `status`, whose data is in
   changed.go in `work`. The kinds a log file starts with, and what
   `log.started` holds, stay in `log`, in started.go.
-- `thread` holds the card of an ask and the text made of the answers. It
-  takes in the rest about threads: from `board`, where a thread is still
-  a card, answering, parking, undoing and withdrawing in board.go, which
-  answers a send holds in sent.go, what a follow-up quotes in
-  follows.go, and what is kept of a thread in threads.go; from `server`,
-  whether an ask is complete, in server.go.
+- `thread` holds the card of an ask, whether an ask is complete and the
+  text made of the answers. It takes in the rest about threads: from
+  `board`, where a thread is still a card, answering, parking, undoing
+  and withdrawing in board.go, which answers a send holds in sent.go,
+  what a follow-up quotes in follows.go, and what is kept of a thread in
+  threads.go. The lengths and signs of an ask stay in `server`, in
+  server.go: they are checks of `request`, which a thing may not use.
 - `work` keeps the units. It takes in the rest about units: from
   `board`, `units` in projections.go; from `server`, the complaints
   about records in server.go.

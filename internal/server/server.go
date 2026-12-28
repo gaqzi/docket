@@ -43,6 +43,7 @@ import (
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/sessionfile"
+	"docket/internal/thread"
 	"docket/internal/work"
 	"docket/web"
 )
@@ -1036,12 +1037,27 @@ type askEntry struct {
 	Follows        string           `json:"follows"`
 }
 
+// ask is the entry as an ask to log, without an id or a quote.
+func (a askEntry) ask() logline.Ask {
+	return logline.Ask{Question: a.Question, Options: a.Options,
+		Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Follows: a.Follows}
+}
+
+// posted is the call as thread.Violation reads it, before its asks have ids.
+func (r askRequest) posted() logline.Posted {
+	asks := make([]logline.Ask, len(r.Asks))
+	for i, a := range r.Asks {
+		asks[i] = a.ask()
+	}
+	return logline.Posted{Project: r.Project, Source: r.Source, Kind: r.Kind, Briefing: r.Briefing, Asks: asks}
+}
+
 // firstViolation returns the text of the first rule the call breaks, or "".
 func (r askRequest) firstViolation() string {
 	if v := r.firstFieldViolation(); v != "" {
 		return v
 	}
-	return r.firstShapeViolation()
+	return thread.Violation(r.posted())
 }
 
 // firstFieldViolation returns the text of the first length or character rule
@@ -1068,49 +1084,6 @@ func (r askRequest) firstFieldViolation() string {
 		}
 	}
 	return ""
-}
-
-// firstShapeViolation returns the text of the first missing part of the call, or "".
-func (r askRequest) firstShapeViolation() string {
-	if r.Source == "" || len(r.Asks) == 0 {
-		return "A call that opens threads needs a source and at least one thread, and each thread must ask the owner something: a question with options."
-	}
-	if r.Briefing == "" {
-		return "A call that opens threads needs a briefing: where the work stands and what waits on the answers."
-	}
-	if strings.TrimSpace(r.Kind) == "" {
-		return "A call that opens threads needs a kind: security, bug, review, story, or a short tag of your own."
-	}
-	for i, a := range r.Asks {
-		n := i + 1
-		switch {
-		case a.Question == "" || a.Recommendation == "":
-			return fmt.Sprintf("Entry %d in asks: a thread must ask something, so it needs a question and a recommendation.", n)
-		case len(a.Options) < 2 || len(a.Options) > 9:
-			return fmt.Sprintf("Entry %d in asks: a thread needs two to nine options that could settle its question; put the one you suggest first, the same choice as its recommendation.", n)
-		case a.Why == "":
-			return fmt.Sprintf("Entry %d in asks: a thread needs a why, two or three lines on why the recommendation beats the others.", n)
-		case len(a.Details) > 8:
-			return fmt.Sprintf("Entry %d in asks: the thread has more than eight details.", n)
-		case hasDetailForUnlistedOption(a.Details, a.Options):
-			return fmt.Sprintf("Entry %d in asks: the thread has a detail for an option it does not list.", n)
-		}
-	}
-	if r.Project == "" {
-		return "project is empty"
-	}
-	return ""
-}
-
-// hasDetailForUnlistedOption reports whether a detail names an option that
-// equals none of options exactly.
-func hasDetailForUnlistedOption(details []logline.Detail, options []string) bool {
-	for _, d := range details {
-		if d.Option != "" && !slices.Contains(options, d.Option) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
@@ -1180,8 +1153,8 @@ func (s *server) numberedAsks(session string, entries []askEntry) ([]logline.Ask
 	ids := s.board.NextCardIDs(len(entries))
 	asks := make([]logline.Ask, len(entries))
 	for i, a := range entries {
-		asks[i] = logline.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
-			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Follows: a.Follows}
+		asks[i] = a.ask()
+		asks[i].ID = ids[i]
 		if a.Follows == "" {
 			continue
 		}

@@ -285,6 +285,7 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		{"ask 1 with no why", okCall(okAsk("Q1?").with(noWhy)), needWhy1},
 		{"no source", okCall(okAsk("Q1?")).with(func(c *call) { c.Source = "" }), needSource},
 		{"source and no asks", okCall(), needSource},
+		{"an empty project", okCall(okAsk("Q1?")).with(func(c *call) { c.Project = "" }), "project is empty"},
 		{"ask 2 with no question", okCall(okAsk("Q1?"), okAsk("Q2?").with(noQuestion)), needQuestion2},
 		{"ask 1 with no recommendation", okCall(okAsk("Q1?").with(func(a *ask) { a.Recommendation = "" })), needQuestion1},
 		{"ask 1 with the one option 8080", okCall(okAsk("Q1?").with(oneOption)), needOptions1},

@@ -41,17 +41,17 @@ type ReportRecovered struct {
 	Bead  string     `json:"bead"`
 }
 
-// readReviewedMark is readMark for a report.reviewed line, which has a format of
-// its own.
-func readReviewedMark(l log.Line) (Mark, error) {
+// readReviewedMark is logline.ReadPlainMark for a report.reviewed line, which
+// has a format of its own.
+func readReviewedMark(l log.Line) (logline.Mark, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &keys); err != nil {
+		return logline.Mark{}, err
 	}
 	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatOutcome) {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
-	return Mark{}, nil
+	return logline.Mark{}, nil
 }
 
 // formatRemoved is the SessionLeft.Format of the line of a removed session.
@@ -188,35 +188,35 @@ func (s *State) hasOpen(id string, o Outside) bool {
 	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0
 }
 
-// readLeftMark is readMark for a session.left line, which has a format of its
-// own.
-func readLeftMark(l log.Line) (Mark, error) {
+// readLeftMark is logline.ReadPlainMark for a session.left line, which has a
+// format of its own.
+func readLeftMark(l log.Line) (logline.Mark, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &keys); err != nil {
+		return logline.Mark{}, err
 	}
 	format, present := keys["format"]
 	if !present {
-		return Mark{}, nil
+		return logline.Mark{}, nil
 	}
 	if string(format) != strconv.Quote(formatRemoved) {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var d SessionLeft
-	if err := decode(l, &d); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &d); err != nil {
+		return logline.Mark{}, err
 	}
 	if !d.Removed {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
 	}
-	return Mark{}, nil
+	return logline.Mark{}, nil
 }
 
 // planSessionLeft takes a session.left line. Whether the session left removed is
 // read from the line alone, so that a replay marks what the writer marked.
 func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 	var d SessionLeft
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	id := l.Session
@@ -236,7 +236,7 @@ func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 // planProjectKnown takes a project.known line.
 func (s *sessions) planProjectKnown(l log.Line) (func(), error) {
 	var d ProjectKnown
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() { s.addFolder(d.Dir) }, nil

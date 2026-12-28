@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // SigningKey is the data of a notifications.keys line: the private key that
@@ -23,13 +24,13 @@ type Device struct {
 
 // TurnedOn is the data of a notifications.on line.
 type TurnedOn struct {
-	Mark
+	logline.Mark
 	Device
 }
 
 // TurnedOff is the data of a notifications.off line.
 type TurnedOff struct {
-	Mark
+	logline.Mark
 
 	Endpoint string `json:"endpoint"`
 }
@@ -58,7 +59,7 @@ type notifications struct {
 func (n *notifications) planKeys(l log.Line) (func(), error) {
 	var d SigningKey
 	// The decoder's error is left out, as it may quote the key.
-	if decode(l, &d) != nil || d.Private == "" {
+	if logline.Read(l, &d) != nil || d.Private == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s holds no key", l.Action)
 	}
 	return func() { n.Key = d.Private }, nil
@@ -66,7 +67,7 @@ func (n *notifications) planKeys(l log.Line) (func(), error) {
 
 func (n *notifications) planOn(l log.Line) (func(), error) {
 	var d TurnedOn
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Host == "" || d.Endpoint == "" || d.P256dh == "" || d.Auth == "" {
@@ -81,7 +82,7 @@ func (n *notifications) planOn(l log.Line) (func(), error) {
 // planOff takes a line that names a device to forget.
 func (n *notifications) planOff(l log.Line) (func(), error) {
 	var d Forgotten
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Endpoint == "" {

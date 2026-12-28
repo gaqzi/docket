@@ -1318,7 +1318,7 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, board.Withdrawn{Mark: board.MarkOf(id), Cards: req.Cards})
+	s.applyChange(w, r.PathValue("session"), logline.ActionWithdrawn, board.Withdrawn{Mark: logline.MarkOf(id), Cards: req.Cards})
 }
 
 // postClaim hands the session its next batch, of answers or a message, also
@@ -1380,21 +1380,21 @@ func claimReply(batch board.Batch) map[string]string {
 // pageChange reads who sent a change from the page and its mark. It answers,
 // and returns false, on a bad header or a change id answerResent answers, so a
 // resend gets the first reply whatever its body holds.
-func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, board.Mark, bool) {
+func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, logline.Mark, bool) {
 	page, ok := pageID(w, r)
 	if !ok {
-		return "", board.Mark{}, false
+		return "", logline.Mark{}, false
 	}
 	id, ok := changeID(w, r)
 	if !ok {
-		return "", board.Mark{}, false
+		return "", logline.Mark{}, false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.answerResent(w, id) {
-		return "", board.Mark{}, false
+		return "", logline.Mark{}, false
 	}
-	return page, board.MarkOf(id), true
+	return page, logline.MarkOf(id), true
 }
 
 // answerResent answers a change id already logged, or answered as done with no

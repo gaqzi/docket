@@ -22,7 +22,7 @@ const (
 // answers-change format has Answers; one from before these formats has none, and
 // sent what the cards then held.
 type Sent struct {
-	Mark
+	logline.Mark
 
 	Session string       `json:"session"`
 	Batch   string       `json:"batch"`
@@ -39,11 +39,11 @@ type SentAnswer struct {
 
 // SentMarkOf returns the Format and Change of the session.sent line for the
 // change id, "" for a send with none.
-func SentMarkOf(id string) Mark {
+func SentMarkOf(id string) logline.Mark {
 	if id == "" {
-		return Mark{Format: formatAnswers}
+		return logline.Mark{Format: formatAnswers}
 	}
-	return Mark{Change: id, Format: formatAnswersChange}
+	return logline.Mark{Change: id, Format: formatAnswersChange}
 }
 
 // readSent returns the data of a session.sent line, refusing a format it does not
@@ -52,11 +52,11 @@ func SentMarkOf(id string) Mark {
 // place.
 func readSent(l log.Line) (Sent, error) {
 	var d Sent
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return Sent{}, err
 	}
 	switch d.Format {
-	case "", formatChange, formatAnswers:
+	case "", logline.FormatChange, formatAnswers:
 	case formatAnswersChange:
 		if d.Change == "" {
 			return Sent{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
@@ -67,7 +67,7 @@ func readSent(l log.Line) (Sent, error) {
 	return d, nil
 }
 
-func readSentMark(l log.Line) (Mark, error) {
+func readSentMark(l log.Line) (logline.Mark, error) {
 	d, err := readSent(l)
 	return d.Mark, err
 }

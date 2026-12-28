@@ -2,6 +2,7 @@ package board
 
 import (
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // planLogStarted takes a log.started line, which holds the last card id given and
@@ -12,7 +13,7 @@ func (s *sessions) planLogStarted(l log.Line) (func(), error) {
 		return nil, err
 	}
 	var d log.Started
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {

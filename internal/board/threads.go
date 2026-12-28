@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // settle keeps that the card is sent or withdrawn. The session may have none.
@@ -74,7 +75,7 @@ func (s *sessions) planSent(l log.Line) (func(), error) {
 
 func (s *sessions) planWithdrawn(l log.Line) (func(), error) {
 	var d Withdrawn
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() { s.withdraw(l.Session, d.Cards) }, nil

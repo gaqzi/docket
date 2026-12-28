@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/richtext"
 )
 
@@ -106,7 +107,7 @@ func (s *sessions) OffSinceLand(id string) bool {
 // session last said it is doing, marked as from before docket was turned off.
 func (s *sessions) planDocketOff(l log.Line) (func(), error) {
 	var d map[string]any
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
@@ -125,7 +126,7 @@ func (s *sessions) planDocketOff(l log.Line) (func(), error) {
 // It returns no change when the session has neither to mark.
 func (s *sessions) planClaimed(l log.Line) (func(), error) {
 	var d Claimed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	held, said := s.States[l.Session]
@@ -144,23 +145,23 @@ func (s *sessions) planClaimed(l log.Line) (func(), error) {
 	}, nil
 }
 
-// readStateMark is readMark for a session.state line, which has a format of its
-// own.
-func readStateMark(l log.Line) (Mark, error) {
+// readStateMark is logline.ReadPlainMark for a session.state line, which has a
+// format of its own.
+func readStateMark(l log.Line) (logline.Mark, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &keys); err != nil {
+		return logline.Mark{}, err
 	}
 	if string(keys["format"]) == strconv.Quote(FormatPrompt) {
-		return Mark{}, nil
+		return logline.Mark{}, nil
 	}
-	return readMark(l)
+	return logline.ReadPlainMark(l)
 }
 
 // planSessionState takes a session.state line.
 func (s *sessions) planSessionState(l log.Line) (func(), error) {
 	var d SessionStateLine
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	switch d.Status {

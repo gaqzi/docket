@@ -4,13 +4,14 @@ import (
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // Removed is the data of a session.removed line: the session removed, and the
 // cards the owner named. A nil Cards, which the line then leaves out, names
 // every card of the session; an empty one names none.
 type Removed struct {
-	Mark
+	logline.Mark
 
 	Session string   `json:"session"`
 	Cards   []string `json:"cards,omitzero"`
@@ -54,7 +55,7 @@ func (s *sessions) LandStoppedSince(id string, seq int) bool {
 // board does not hold it forgets what the session last said and keeps it removed.
 func (s *sessions) planRemoved(l log.Line) (func(), error) {
 	var d Removed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {

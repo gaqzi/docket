@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // messageKind is the Batch.Kind of a message.
@@ -12,7 +13,7 @@ const messageKind = "message"
 // Messaged is the data of a session.messaged line: the session written to, the
 // batch id the message is claimed under and the owner's text.
 type Messaged struct {
-	Mark
+	logline.Mark
 
 	Session string `json:"session"`
 	Batch   string `json:"batch"`
@@ -74,7 +75,7 @@ func (s *sessions) endedLast(id string) bool {
 // CheckMessage is to be asked before one is logged.
 func (a *answers) planMessaged(l log.Line) (func(), error) {
 	var d Messaged
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
@@ -88,7 +89,7 @@ func (a *answers) planMessaged(l log.Line) (func(), error) {
 // whatever cards it names. Its answers stay.
 func (a *answers) planRemoved(l log.Line) (func(), error) {
 	var d Removed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {

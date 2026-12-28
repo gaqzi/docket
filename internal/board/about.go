@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // Named is the data of a session.named line.
@@ -26,7 +27,7 @@ type sessionName struct {
 // planNamed takes a session.named line.
 func (s *sessions) planNamed(l log.Line) (func(), error) {
 	var d Named
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Name == "" {

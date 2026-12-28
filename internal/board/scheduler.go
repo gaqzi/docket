@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 const (
@@ -18,7 +19,7 @@ const (
 
 // SchedulerSwitched is the data of a scheduler.switched line.
 type SchedulerSwitched struct {
-	Mark
+	logline.Mark
 
 	On bool `json:"on"`
 }
@@ -284,7 +285,7 @@ func (s *scheduler) longOver(now time.Time, onPage func(session string) bool) []
 // planSwitched takes a scheduler.switched line.
 func (s *scheduler) planSwitched(l log.Line) (func(), error) {
 	var d SchedulerSwitched
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() { s.On = d.On }, nil
@@ -293,7 +294,7 @@ func (s *scheduler) planSwitched(l log.Line) (func(), error) {
 // planStarted takes a scheduler.started line.
 func (s *scheduler) planStarted(l log.Line) (func(), error) {
 	var d SchedulerStarted
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Epic == "" || d.Project == "" || d.Token == "" {
@@ -315,7 +316,7 @@ func (s *scheduler) planStarted(l log.Line) (func(), error) {
 // its tab.
 func (s *scheduler) planLinked(l log.Line) (func(), error) {
 	var d Linked
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	r := s.runOfTab(d.Tab)
@@ -329,7 +330,7 @@ func (s *scheduler) planLinked(l log.Line) (func(), error) {
 // is the tab of its successor.
 func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
 	var d Started
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	i := slices.IndexFunc(s.Runs, func(r run) bool { return slices.Contains(r.Sessions, l.Session) })
@@ -346,7 +347,7 @@ func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
 // planStatus takes a status line, which can finish the run of its unit.
 func (s *scheduler) planStatus(l log.Line) (func(), error) {
 	var d map[string]any
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	// A field that is not text names no run and no standing.
@@ -383,7 +384,7 @@ func (s *scheduler) planPosted(l log.Line) (func(), error) {
 // planPasted takes a scheduler.pasted line.
 func (s *scheduler) planPasted(l log.Line) (func(), error) {
 	var d SchedulerPasted
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Epic == "" || d.Block == "" || d.Text == "" {
@@ -399,7 +400,7 @@ func (s *scheduler) planPasted(l log.Line) (func(), error) {
 // planNudged takes a scheduler.nudged line.
 func (s *scheduler) planNudged(l log.Line) (func(), error) {
 	var d SchedulerNudged
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
@@ -415,7 +416,7 @@ func (s *scheduler) planNudged(l log.Line) (func(), error) {
 // planEnded takes a scheduler.ended line.
 func (s *scheduler) planEnded(l log.Line) (func(), error) {
 	var d SchedulerEnded
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
@@ -428,7 +429,7 @@ func (s *scheduler) planEnded(l log.Line) (func(), error) {
 // planLeft takes a scheduler.left line.
 func (s *scheduler) planLeft(l log.Line) (func(), error) {
 	var d SchedulerLeft
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() { s.Runs = slices.DeleteFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic }) }, nil

@@ -1,0 +1,55 @@
+package logline
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"docket/internal/log"
+)
+
+// FormatChange is the Mark.Format of a line that carries a change id.
+const FormatChange = "change"
+
+// Mark is the part of a line's data that names the change the page or a session
+// sent, so that a resend is known. It is empty for a change sent with no id.
+type Mark struct {
+	Change string `json:"change,omitempty"`
+	Format string `json:"format,omitempty"`
+}
+
+// MarkOf returns the Mark of the change id, the zero Mark for "".
+func MarkOf(id string) Mark {
+	if id == "" {
+		return Mark{}
+	}
+	return Mark{Change: id, Format: FormatChange}
+}
+
+// ReadPlainMark returns the Mark of the line's data, refusing a format it does not
+// know.
+func ReadPlainMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := Read(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatChange) {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var mark Mark
+	if err := Read(l, &mark); err != nil {
+		return Mark{}, err
+	}
+	return mark, nil
+}
+
+// Read puts the data of the line in into, refusing data that does not fit it.
+func Read(l log.Line, into any) error {
+	if err := json.Unmarshal(l.Data, into); err != nil {
+		return log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
+	}
+	return nil
+}
+
+// Canonical returns the data as json.Marshal writes it, so that it is the same
+// once it was in a state file.
+func Canonical(data json.RawMessage) (json.RawMessage, error) { return json.Marshal(data) }

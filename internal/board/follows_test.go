@@ -190,11 +190,11 @@ func TestPostedMarkOf_gives_the_format_of_the_change_id_and_of_an_ask_that_follo
 		name string
 		id   string
 		asks []board.Ask
-		want board.Mark
+		want logline.Mark
 	}{
-		{"no id and no follows", "", []board.Ask{{ID: "c2"}}, board.Mark{Format: "kind"}},
-		{"no id and a follows", "", []board.Ask{{ID: "c2", Follows: "c1"}}, board.Mark{Format: "kind-follows"}},
-		{"an id and no follows", "k1", []board.Ask{{ID: "c2"}}, board.Mark{Change: "k1", Format: "kind-change"}},
+		{"no id and no follows", "", []board.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
+		{"no id and a follows", "", []board.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
+		{"an id and no follows", "k1", []board.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

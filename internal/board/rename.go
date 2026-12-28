@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // Renamed is the data of a session.renamed line: the session renamed and the
 // name the owner gave it. Its Change is what the session names once it has run
 // the rename.
 type Renamed struct {
-	Mark
+	logline.Mark
 
 	Session string `json:"session"`
 	Name    string `json:"name"`
@@ -49,7 +50,7 @@ func (s *sessions) ChosenName(id string) string {
 // planRenamed takes a session.renamed line.
 func (s *sessions) planRenamed(l log.Line) (func(), error) {
 	var d Renamed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Session == "" || d.Name == "" || d.Change == "" {
@@ -63,7 +64,7 @@ func (s *sessions) planRenamed(l log.Line) (func(), error) {
 // planRenameSettled takes a session.rename-settled line.
 func (s *sessions) planRenameSettled(l log.Line) (func(), error) {
 	var d RenameSettled
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if waiting, ok := s.WaitingRename(l.Session); !ok || waiting.Change != d.Change {
@@ -76,15 +77,15 @@ func (s *sessions) planRenameSettled(l log.Line) (func(), error) {
 	}, nil
 }
 
-// readRenameSettledMark is readMark for a session.rename-settled line. Its change
-// is that of the rename, so the line has no mark of its own.
-func readRenameSettledMark(l log.Line) (Mark, error) {
+// readRenameSettledMark is logline.ReadPlainMark for a session.rename-settled
+// line. Its change is that of the rename, so the line has no mark of its own.
+func readRenameSettledMark(l log.Line) (logline.Mark, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &keys); err != nil {
+		return logline.Mark{}, err
 	}
 	if format, present := keys["format"]; present {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
-	return Mark{}, nil
+	return logline.Mark{}, nil
 }

@@ -42,7 +42,7 @@ const (
 // kind-change-follows format has the same as these and an ask with Follows; a
 // line from before these formats has none of them.
 type Posted struct {
-	Mark
+	logline.Mark
 
 	Project  string `json:"project"`
 	Source   string `json:"source"`
@@ -75,39 +75,21 @@ type Ask struct {
 	Quoted  *Quote `json:"quoted,omitempty"`
 }
 
-// formatChange is the Mark.Format of a line that carries a change id.
-const formatChange = "change"
-
-// Mark is the part of a line's data that names the change the page or a session
-// sent, so that a resend is known. It is empty for a change sent with no id.
-type Mark struct {
-	Change string `json:"change,omitempty"`
-	Format string `json:"format,omitempty"`
-}
-
-// MarkOf returns the Mark of the change id, the zero Mark for "".
-func MarkOf(id string) Mark {
-	if id == "" {
-		return Mark{}
-	}
-	return Mark{Change: id, Format: formatChange}
-}
-
 // PostedMarkOf returns the Format and Change of the asks.posted line of the
 // asks for the change id. For "", asks sent with no id, the format is formatKind
 // and there is no Change; else it is formatKindChange. When one of the asks
 // follows a card, it is the follows format of either.
-func PostedMarkOf(id string, asks []Ask) Mark {
+func PostedMarkOf(id string, asks []Ask) logline.Mark {
 	follows := anyFollows(asks)
 	switch {
 	case id == "" && follows:
-		return Mark{Format: formatKindFollows}
+		return logline.Mark{Format: formatKindFollows}
 	case id == "":
-		return Mark{Format: formatKind}
+		return logline.Mark{Format: formatKind}
 	case follows:
-		return Mark{Change: id, Format: formatKindChangeFollows}
+		return logline.Mark{Change: id, Format: formatKindChangeFollows}
 	}
-	return Mark{Change: id, Format: formatKindChange}
+	return logline.Mark{Change: id, Format: formatKindChange}
 }
 
 func anyFollows(asks []Ask) bool {
@@ -117,16 +99,16 @@ func anyFollows(asks []Ask) bool {
 // FiledMarkOf returns the Format and Change of the report.filed line for the
 // change id. For "", a report sent with no id, that is formatPageCommit and no
 // Change.
-func FiledMarkOf(id string) Mark {
+func FiledMarkOf(id string) logline.Mark {
 	if id == "" {
-		return Mark{Format: formatPageCommit}
+		return logline.Mark{Format: formatPageCommit}
 	}
-	return Mark{Change: id, Format: formatPageCommitChange}
+	return logline.Mark{Change: id, Format: formatPageCommitChange}
 }
 
 // Answered is the data of a card.answered line.
 type Answered struct {
-	Mark
+	logline.Mark
 
 	Card   string `json:"card"`
 	Answer string `json:"answer"`
@@ -134,21 +116,21 @@ type Answered struct {
 
 // Later is the data of a card.later line.
 type Later struct {
-	Mark
+	logline.Mark
 
 	Card string `json:"card"`
 }
 
 // Undone is the data of a card.undone line.
 type Undone struct {
-	Mark
+	logline.Mark
 
 	Card string `json:"card"`
 }
 
 // Withdrawn is the data of a cards.withdrawn line.
 type Withdrawn struct {
-	Mark
+	logline.Mark
 
 	Cards []string `json:"cards"`
 }
@@ -156,7 +138,7 @@ type Withdrawn struct {
 // Prioritized is the data of a bead.prioritized line: the bead, the project bd
 // ran in and the priority it was set to.
 type Prioritized struct {
-	Mark
+	logline.Mark
 
 	ID       string `json:"id"`
 	Project  string `json:"project"`
@@ -196,7 +178,7 @@ const PageFolder = "folder"
 // page-commit or page-commit-change format has a PageCommit, the commit of the
 // page the report was filed from; a line from before these formats has none.
 type Filed struct {
-	Mark
+	logline.Mark
 
 	ID          string          `json:"id"`
 	Text        string          `json:"text"`
@@ -666,7 +648,7 @@ func (s *State) Remember(l log.Line) error {
 }
 
 // markOf returns the Mark of the line's data.
-func markOf(l log.Line) (Mark, error) {
+func markOf(l log.Line) (logline.Mark, error) {
 	// These lines have formats of their own.
 	switch l.Action {
 	case logline.ActionPosted:
@@ -686,48 +668,31 @@ func markOf(l log.Line) (Mark, error) {
 	case logline.ActionRenameSettled:
 		return readRenameSettledMark(l)
 	}
-	return readMark(l)
+	return logline.ReadPlainMark(l)
 }
 
-// readMark returns the Mark of the line's data, refusing a format it does not
-// know.
-func readMark(l log.Line) (Mark, error) {
+// readClaimedMark is logline.ReadPlainMark for a batch.claimed line, which has
+// a format of its own.
+func readClaimedMark(l log.Line) (logline.Mark, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
-	}
-	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatChange) {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
-	}
-	var mark Mark
-	if err := decode(l, &mark); err != nil {
-		return Mark{}, err
-	}
-	return mark, nil
-}
-
-// readClaimedMark is readMark for a batch.claimed line, which has a format of
-// its own.
-func readClaimedMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &keys); err != nil {
+		return logline.Mark{}, err
 	}
 	format, present := keys["format"]
 	if !present {
-		return Mark{}, nil
+		return logline.Mark{}, nil
 	}
 	if string(format) != strconv.Quote(formatClaimedKind) {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var d Claimed
-	if err := decode(l, &d); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &d); err != nil {
+		return logline.Mark{}, err
 	}
 	if d.Kind != messageKind {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, messageKind)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, messageKind)
 	}
-	return Mark{}, nil
+	return logline.Mark{}, nil
 }
 
 // planPosted takes an asks.posted line for the cards.
@@ -746,7 +711,7 @@ func (s *State) planPosted(l log.Line) (func(), error) {
 
 func (s *State) planAnswered(l log.Line) (func(), error) {
 	var d Answered
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Answer == "" {
@@ -761,7 +726,7 @@ func (s *State) planAnswered(l log.Line) (func(), error) {
 
 func (s *State) planLater(l log.Line) (func(), error) {
 	var d Later
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	e, err := s.unsentCard(d.Card)
@@ -773,7 +738,7 @@ func (s *State) planLater(l log.Line) (func(), error) {
 
 func (s *State) planUndone(l log.Line) (func(), error) {
 	var d Undone
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	last, ok := s.LastChange()
@@ -804,7 +769,7 @@ func (s *State) planSent(l log.Line) (func(), error) {
 // planWithdrawn takes a cards.withdrawn line for the cards.
 func (s *State) planWithdrawn(l log.Line) (func(), error) {
 	var d Withdrawn
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	withdrawing, err := s.withdrawable(l.Session, d.Cards)
@@ -818,7 +783,7 @@ func (s *State) planWithdrawn(l log.Line) (func(), error) {
 // named that are neither sent nor withdrawn, every such card when none is named.
 func (s *State) planCardsRemoved(l log.Line) (func(), error) {
 	var d Removed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	withdrawing := s.outstandingCards(d.Session)
@@ -832,7 +797,7 @@ func (s *State) planCardsRemoved(l log.Line) (func(), error) {
 // the session it names.
 func (s *State) planRunMarked(l log.Line) (func(), error) {
 	var d SchedulerStarted
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Session == "" {
@@ -852,7 +817,7 @@ func (s *State) planOpened(l log.Line) (func(), error) {
 
 // readPostedMark returns the Mark of an asks.posted line, refusing what
 // readPosted refuses.
-func readPostedMark(l log.Line) (Mark, error) {
+func readPostedMark(l log.Line) (logline.Mark, error) {
 	d, err := readPosted(l)
 	return d.Mark, err
 }
@@ -863,7 +828,7 @@ func readPostedMark(l log.Line) (Mark, error) {
 // follows.
 func readPosted(l log.Line) (Posted, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
+	if err := logline.Read(l, &keys); err != nil {
 		return Posted{}, err
 	}
 	known := []string{strconv.Quote(formatKind), strconv.Quote(formatKindChange), strconv.Quote(formatKindFollows), strconv.Quote(formatKindChangeFollows)}
@@ -871,7 +836,7 @@ func readPosted(l log.Line) (Posted, error) {
 		return Posted{}, log.Refuse(log.Invalid, "unknown %s format %s", l.Action, format)
 	}
 	var d Posted
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return Posted{}, err
 	}
 	if d.Format != "" && d.Kind == "" {
@@ -889,24 +854,24 @@ func readPosted(l log.Line) (Posted, error) {
 // readFiledMark returns the Mark of a report.filed line, refusing a format it
 // does not know, a line of the page-commit or page-commit-change format that has
 // no page commit and a line of the page-commit-change format that has no change.
-func readFiledMark(l log.Line) (Mark, error) {
+func readFiledMark(l log.Line) (logline.Mark, error) {
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &keys); err != nil {
+		return logline.Mark{}, err
 	}
-	known := []string{strconv.Quote(formatChange), strconv.Quote(formatPageCommit), strconv.Quote(formatPageCommitChange)}
+	known := []string{strconv.Quote(logline.FormatChange), strconv.Quote(formatPageCommit), strconv.Quote(formatPageCommitChange)}
 	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
 	}
 	var d Filed
-	if err := decode(l, &d); err != nil {
-		return Mark{}, err
+	if err := logline.Read(l, &d); err != nil {
+		return logline.Mark{}, err
 	}
 	if (d.Format == formatPageCommit || d.Format == formatPageCommitChange) && d.PageCommit == "" {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no page commit", l.Action, d.Format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no page commit", l.Action, d.Format)
 	}
 	if d.Format == formatPageCommitChange && d.Change == "" {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
+		return logline.Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 	}
 	return d.Mark, nil
 }
@@ -972,13 +937,6 @@ func (s *State) unsentCard(id string) (*entry, error) {
 		return nil, log.Refuse(log.Conflict, "thread %s was withdrawn", id)
 	}
 	return e, nil
-}
-
-func decode(l log.Line, into any) error {
-	if err := json.Unmarshal(l.Data, into); err != nil {
-		return log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
-	}
-	return nil
 }
 
 // postedTexts returns the texts of the call that are shown as trees.

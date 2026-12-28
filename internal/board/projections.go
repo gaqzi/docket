@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 )
 
 // projections is what the state files hold. Each is a type of its own whose
@@ -76,14 +77,14 @@ func (r *reports) planLogStarted(l log.Line) (func(), error) {
 
 func (r *reports) planFiled(l log.Line) (func(), error) {
 	var d Filed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.ID == "" {
 		return nil, log.Refuse(log.Invalid, "report id is empty")
 	}
 	var keys map[string]json.RawMessage
-	if err := decode(l, &keys); err != nil {
+	if err := logline.Read(l, &keys); err != nil {
 		return nil, err
 	}
 	if page, present := keys["page"]; present && d.Page != PageFolder {
@@ -92,7 +93,7 @@ func (r *reports) planFiled(l log.Line) (func(), error) {
 	if _, held := r.Open[d.ID]; held {
 		return nil, log.Refuse(log.Conflict, "report %s already filed", d.ID)
 	}
-	data, err := canonical(l.Data)
+	data, err := logline.Canonical(l.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +106,7 @@ func (r *reports) planFiled(l log.Line) (func(), error) {
 
 func (r *reports) planReviewed(l log.Line) (func(), error) {
 	var d Reviewed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	filedLine, open := r.Open[d.ID]
@@ -113,7 +114,7 @@ func (r *reports) planReviewed(l log.Line) (func(), error) {
 		return func() { delete(r.Open, d.ID) }, nil
 	}
 	var filed Filed
-	if err := decode(filedLine, &filed); err != nil {
+	if err := logline.Read(filedLine, &filed); err != nil {
 		return nil, err
 	}
 	held := newBeadedReport(&filedLine.At, filed.Text, filed.Attachments, d.Bead)
@@ -125,7 +126,7 @@ func (r *reports) planReviewed(l log.Line) (func(), error) {
 
 func (r *reports) planClosed(l log.Line) (func(), error) {
 	var d ReportClosed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() { delete(r.InBead, d.ID) }, nil
@@ -133,7 +134,7 @@ func (r *reports) planClosed(l log.Line) (func(), error) {
 
 func (r *reports) planRecovered(l log.Line) (func(), error) {
 	var d ReportRecovered
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	held := newBeadedReport(d.At, d.Text, d.Files, d.Bead)
@@ -150,7 +151,7 @@ func (r *reports) planAllRecovered(l log.Line) (func(), error) {
 // markedLine returns the line that filed an open report under the change id.
 func (r *reports) markedLine(id string) (log.Line, bool) {
 	for _, l := range r.Open {
-		var mark Mark
+		var mark logline.Mark
 		if id != "" && json.Unmarshal(l.Data, &mark) == nil && mark.Change == id {
 			return l, true
 		}
@@ -212,7 +213,7 @@ func (s *State) ListedReports() []ListedReport {
 	for id, l := range s.reports.Open {
 		var filed Filed
 		// planFiled has decoded the data of every line kept.
-		if decode(l, &filed) != nil {
+		if logline.Read(l, &filed) != nil {
 			panic("invariant: the data of each open report's line decodes")
 		}
 		out = append(out, listed(id, &l.At, filed.Text, filed.Attachments, ""))
@@ -300,7 +301,7 @@ func (a *answers) planSent(l log.Line) (func(), error) {
 
 func (a *answers) planClaimed(l log.Line) (func(), error) {
 	var d Claimed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	i := slices.IndexFunc(a.Waiting, func(b batch) bool { return b.ID == d.Batch })
@@ -324,10 +325,10 @@ type units struct {
 
 func (u *units) planStatus(l log.Line) (func(), error) {
 	var d UnitLeft
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	data, err := canonical(l.Data)
+	data, err := logline.Canonical(l.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +344,7 @@ func (u *units) planStatus(l log.Line) (func(), error) {
 
 func (u *units) planLeft(l log.Line) (func(), error) {
 	var d UnitLeft
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
@@ -397,7 +398,7 @@ type AskID struct {
 // onlyReply returns the line with its data cut down to a Reply.
 func onlyReply(l log.Line) (log.Line, error) {
 	var reply Reply
-	if err := decode(l, &reply); err != nil {
+	if err := logline.Read(l, &reply); err != nil {
 		return log.Line{}, err
 	}
 	data, err := json.Marshal(reply)
@@ -412,7 +413,7 @@ func onlyReply(l log.Line) (log.Line, error) {
 // before it: last becomes the number of the one that pick returns.
 func planNumber(l log.Line, prefix string, pick func(log.Started) string, last *int) (func(), error) {
 	var d log.Started
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	id := pick(d)
@@ -433,7 +434,3 @@ func idNumber(prefix, id string) (int, bool) {
 	number, err := strconv.Atoi(digits)
 	return number, found && err == nil && number > 0 && digits == strconv.Itoa(number)
 }
-
-// canonical returns the data as json.Marshal writes it, so that it is the same
-// once it was in a state file.
-func canonical(data json.RawMessage) (json.RawMessage, error) { return json.Marshal(data) }

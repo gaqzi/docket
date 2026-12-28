@@ -55,7 +55,7 @@ type RestartFailed struct {
 // owner asked for is logged under the page's id and names the Session; one
 // docket made on its own is logged under the session and leaves Session empty.
 type Closed struct {
-	Mark
+	logline.Mark
 
 	Session string `json:"session,omitempty"`
 	Window  string `json:"window"`
@@ -128,7 +128,7 @@ func (s *session) label(seq int, note string) {
 // Started is the data of a session.started line: the token and window of the
 // tab, the project by name and directory, and how claude was run in it.
 type Started struct {
-	Mark
+	logline.Mark
 
 	Token   string `json:"token"`
 	Window  string `json:"window"`
@@ -214,7 +214,7 @@ func (s *sessions) EndedSince(id string, seq int) bool {
 // planStarted takes a session.started line.
 func (s *sessions) planStarted(l log.Line) (func(), error) {
 	var d Started
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.Token == "" || d.Dir == "" {
@@ -232,7 +232,7 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 // planLinked takes a session.linked line.
 func (s *sessions) planLinked(l log.Line) (func(), error) {
 	var d Linked
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	start, ok := s.Tabs[d.Tab]
@@ -291,7 +291,7 @@ func (s *sessions) LinkedFrom(tab string) string {
 // is kept for EndedSince.
 func (s *sessions) planEnded(l log.Line) (func(), error) {
 	var d map[string]any
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
@@ -459,7 +459,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 	switch l.Action {
 	case logline.ActionLandCalledOff:
 		var d CalledOff
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() {
@@ -468,7 +468,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		}, nil
 	case logline.ActionHandOffComplete:
 		var d HandOffComplete
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		if card := sess.FirstAsk; card != "" {
@@ -484,7 +484,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		}, nil
 	case logline.ActionCloseFailed:
 		var d CloseFailed
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() {
@@ -495,7 +495,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		return func() { sess.Land.Left = true }, nil
 	case logline.ActionHandOffPasted:
 		var d HandOffPasted
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() { sess.Land.Pasted = d.Block }, nil
@@ -506,7 +506,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		}, nil
 	case logline.ActionHandOffAskFailed:
 		var d AskFailed
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() {
@@ -515,13 +515,13 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		}, nil
 	case logline.ActionRestartOpening:
 		var d RestartOpening
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() { sess.Land.Opening = d.Tab }, nil
 	case logline.ActionRestartFailed:
 		var d RestartFailed
-		if err := decode(l, &d); err != nil {
+		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
 		return func() {
@@ -530,7 +530,7 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 		}, nil
 	}
 	var d Replaced
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
@@ -560,7 +560,7 @@ func (s *sessions) CheckClosing(id string) error {
 // board it forgets what the session last said and keeps that it was closed.
 func (s *sessions) planClosed(l log.Line) (func(), error) {
 	var d Closed
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	id := cmp.Or(d.Session, l.Session)

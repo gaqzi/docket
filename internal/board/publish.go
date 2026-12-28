@@ -87,7 +87,7 @@ func (s *State) subscribe() []*subscriber {
 // planNothing takes a line that changes nothing its subscriber holds.
 func planNothing(l log.Line) (func(), error) {
 	var d map[string]any
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {}, nil

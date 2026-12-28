@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/richtext"
 )
 
@@ -18,7 +19,7 @@ const FeedFile = "feed"
 // the session's project, the name it then had, "" for none, and the entry's
 // title and markdown text.
 type FeedPosted struct {
-	Mark
+	logline.Mark
 
 	ID      string `json:"id"`
 	Project string `json:"project"`
@@ -29,7 +30,7 @@ type FeedPosted struct {
 
 // FeedRead is the data of a feed.read line.
 type FeedRead struct {
-	Mark
+	logline.Mark
 
 	ID string `json:"id"`
 }
@@ -74,7 +75,7 @@ type entryDoc struct {
 
 func (f *feed) planPosted(l log.Line) (func(), error) {
 	var d FeedPosted
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	if d.ID == "" {
@@ -91,7 +92,7 @@ func (f *feed) planPosted(l log.Line) (func(), error) {
 
 func (f *feed) planRead(l log.Line) (func(), error) {
 	var d FeedRead
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	i := f.index(d.ID)
@@ -109,7 +110,7 @@ func (f *feed) index(id string) int {
 // planFeedPosted takes a feed.posted line for the project's folder.
 func (s *sessions) planFeedPosted(l log.Line) (func(), error) {
 	var d FeedPosted
-	if err := decode(l, &d); err != nil {
+	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
 	return func() { s.addFolder(d.Project) }, nil

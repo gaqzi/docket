@@ -1,17 +1,13 @@
 package server
 
 import (
-	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"net/http"
-	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -19,8 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"docket/internal/bd"
 	"docket/internal/errout"
-	"docket/internal/process"
 )
 
 // maxBdRuns limits the bd processes the server runs at once, for prefix
@@ -134,13 +130,13 @@ func (b *prefixBook) lookUp(ctx context.Context, project, failureSuffix string) 
 	run, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 	args := []string{"config", "get", "issue_prefix"}
-	out, err := runBd(run, b.bd, project, args...)
+	out, err := bd.Run(run, b.bd, project, args...)
 	// A lookup its owner ended has no result: it is no failure of bd's.
 	if ctx.Err() != nil {
 		b.endLookup(project)
 		return
 	}
-	if failed, ok := errors.AsType[*bdError](err); ok && !strings.Contains(failed.stderr, "no beads database found") {
+	if failed, ok := errors.AsType[*bd.Error](err); ok && !strings.Contains(failed.Stderr, "no beads database found") {
 		b.recordFailure(project, bdReason(b.stderr, failed, project, args)+failureSuffix)
 		return
 	}
@@ -227,51 +223,8 @@ func (s *server) runShowBd(ctx context.Context, project string, args ...string) 
 	defer done()
 	run, cancel := context.WithTimeout(ctx, s.prefixes.timeout)
 	defer cancel()
-	return runBd(run, s.prefixes.bd, project, args...)
+	return bd.Run(run, s.prefixes.bd, project, args...)
 }
-
-// bdTooLate is what the page reads when bd did not answer within its time.
-const bdTooLate = "bd did not answer in time"
-
-// runBd runs bd with an argument list in dir and returns its stdout. A failure
-// is a *bdError holding bd's stderr. bd is started by process.Command, so when
-// ctx ends, bd and its process group are killed.
-func runBd(ctx context.Context, bd, dir string, args ...string) ([]byte, error) {
-	cmd := process.Command(ctx, bd, args...)
-	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, &bdError{stderr: bdTooLate, cause: ctx.Err()}
-		}
-		// With SysProcAttr set, a missing dir is reported as a failure to
-		// execute bd.
-		if cmd.Process == nil {
-			err = cmp.Or(chdirError(dir), err)
-		}
-		return nil, &bdError{stderr: stderr.String(), cause: err}
-	}
-	return stdout.Bytes(), nil
-}
-
-// chdirError returns why dir cannot be changed to, as far as a stat of it
-// tells, else nil.
-func chdirError(dir string) error {
-	_, err := os.Stat(dir)
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return &fs.PathError{Op: "chdir", Path: dir, Err: failed.Err}
-	}
-	return err
-}
-
-type bdError struct {
-	stderr string
-	cause  error
-}
-
-func (e *bdError) Error() string { return fmt.Sprintf("bd failed: %v: %s", e.cause, e.stderr) }
-func (e *bdError) Unwrap() error { return e.cause }
 
 // sortedPrefixes lists the distinct prefixes of the projects, sorted; never nil.
 func sortedPrefixes(byProject map[string]string) []string {
@@ -325,36 +278,16 @@ func projectForPrefix(prefix, asked string, byProject map[string]string) (string
 	return found, found != ""
 }
 
-// firstLine is the text of s before its first line break, trimmed.
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	return strings.TrimSpace(line)
-}
-
-// notABeadList is what the page reads when bd's output cannot be parsed.
-const notABeadList = "bd answered with something that is not a bead list"
-
-// errorLine is the first line of s that is not one of bd's warnings, trimmed,
-// or the first line when all are warnings.
-func errorLine(s string) string {
-	for line := range strings.Lines(strings.TrimSpace(s)) {
-		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "Warning: ") {
-			return line
-		}
-	}
-	return firstLine(s)
-}
-
 // bdReason is what the page reads about a failed bd run: bd's first stderr
 // line that is not a warning, or its first when all are warnings. A run that
 // wrote none is named with its cause, which is also written to stderr.
-func bdReason(stderr io.Writer, failed *bdError, project string, args []string) string {
-	if line := errorLine(failed.stderr); line != "" {
+func bdReason(stderr io.Writer, failed *bd.Error, project string, args []string) string {
+	if line := failed.Line(); line != "" {
 		return line
 	}
-	errout.Printf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), escapeControl(project), escapeControl(failed.cause.Error()))
+	errout.Printf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), escapeControl(project), escapeControl(failed.Cause.Error()))
 	reason := "bd could not be started"
-	if exited, ok := errors.AsType[*exec.ExitError](failed.cause); ok {
+	if exited, ok := errors.AsType[*exec.ExitError](failed.Cause); ok {
 		reason = exited.Error()
 	}
 	return fmt.Sprintf("bd %s failed: %s", strings.Join(args, " "), reason)
@@ -397,8 +330,8 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	if failed, ok := errors.AsType[*bdError](err); ok {
-		if strings.Contains(failed.stderr, "not found") {
+	if failed, ok := errors.AsType[*bd.Error](err); ok {
+		if strings.Contains(failed.Stderr, "not found") {
 			notFound()
 			return
 		}
@@ -407,7 +340,7 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 	}
 	var beads []bead
 	if err := json.Unmarshal(out, &beads); err != nil {
-		writeError(w, http.StatusBadGateway, notABeadList)
+		writeError(w, http.StatusBadGateway, bd.NotAList)
 		return
 	}
 	if len(beads) == 0 {

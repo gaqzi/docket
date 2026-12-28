@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"docket/internal/bd"
 	"docket/internal/errout"
 )
 
@@ -219,7 +220,7 @@ func (s *server) listBeads(ctx context.Context, project string) (beads []backlog
 	}
 	all, err := parseListed(out)
 	if err != nil {
-		return nil, nil, notABeadList
+		return nil, nil, bd.NotAList
 	}
 	return unclosedBeads(all), beadsByID(all), ""
 }
@@ -234,21 +235,21 @@ func (s *server) markReadyBeads(ctx context.Context, project string, beads []bac
 	}
 	marked, err = markReady(beads, out)
 	if err != nil {
-		return nil, notABeadList
+		return nil, bd.NotAList
 	}
 	return marked, ""
 }
 
 // backlogRunReason is what the page reads about an error of runBacklogBd. One
-// that is not errStopping and holds no *bdError is a run that never got its
+// that is not errStopping and holds no *bd.Error is a run that never got its
 // turn.
 func (s *server) backlogRunReason(err error, project string, args []string) string {
 	if errors.Is(err, errStopping) {
 		return err.Error()
 	}
-	failed, ok := errors.AsType[*bdError](err)
+	failed, ok := errors.AsType[*bd.Error](err)
 	if !ok {
-		return bdTooLate
+		return bd.TooLate
 	}
 	return bdReason(s.stderr, failed, project, args)
 }
@@ -290,7 +291,7 @@ func (s *server) claimBacklogRun(ctx context.Context, project, command string) (
 func (s *server) runClaimedBd(ctx context.Context, project string, args ...string) ([]byte, error) {
 	run, cancelRun := context.WithTimeout(ctx, s.prefixes.timeout)
 	defer cancelRun()
-	out, err := runBd(run, s.prefixes.bd, project, args...)
+	out, err := bd.Run(run, s.prefixes.bd, project, args...)
 	if err != nil {
 		return nil, fmt.Errorf("running bd %s in %s: %w", args[0], project, err)
 	}

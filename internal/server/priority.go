@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 
+	"docket/internal/bd"
 	"docket/internal/board"
 )
 
@@ -219,7 +220,7 @@ func (s *server) writePriorityFailure(w http.ResponseWriter, id, project string,
 		writeError(w, http.StatusServiceUnavailable, fmt.Sprintf("bd was stopped before it set %s's priority", id))
 		return
 	}
-	failed, ok := errors.AsType[*bdError](err)
+	failed, ok := errors.AsType[*bd.Error](err)
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
@@ -235,16 +236,16 @@ func (s *server) writePriorityFailure(w http.ResponseWriter, id, project string,
 // and SIGHUP and exits 1 saying so. When those words change, the change gets the
 // 400 again. A run that docket's limit ended holds neither.
 func stoppedFromOutside(err error) bool {
-	failed, ok := errors.AsType[*bdError](err)
+	failed, ok := errors.AsType[*bd.Error](err)
 	if !ok {
 		return false
 	}
-	exited, ok := errors.AsType[*exec.ExitError](failed.cause)
+	exited, ok := errors.AsType[*exec.ExitError](failed.Cause)
 	if !ok {
 		return false
 	}
 	if exited.ExitCode() == 1 {
-		return saysCanceled(failed.stderr)
+		return saysCanceled(failed.Stderr)
 	}
 	status, ok := exited.Sys().(syscall.WaitStatus)
 	stops := []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}

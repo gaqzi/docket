@@ -16,6 +16,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"docket/internal/bd"
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
@@ -143,7 +144,7 @@ func (s *server) showReportBead(ctx context.Context, project, id string) reportB
 		return reportBead{ID: id, Error: beadNotFound}
 	}
 	out, err := s.runBacklogBd(ctx, project, "show", "--json", "--", id)
-	if failed, ok := errors.AsType[*bdError](err); ok && strings.Contains(failed.stderr, "not found") {
+	if failed, ok := errors.AsType[*bd.Error](err); ok && strings.Contains(failed.Stderr, "not found") {
 		s.goneBeads.Store(id, true)
 		return reportBead{ID: id, Error: beadNotFound}
 	}
@@ -175,8 +176,8 @@ func (s *server) reportUnreadBead(project, id string, err error) {
 // wrote none, cut to at most maxUnreadReasonBytes without splitting a character.
 func unreadReason(err error) string {
 	reason := strings.TrimSpace(err.Error())
-	if failed, ok := errors.AsType[*bdError](err); ok {
-		reason = cmp.Or(errorLine(failed.stderr), reason)
+	if failed, ok := errors.AsType[*bd.Error](err); ok {
+		reason = cmp.Or(failed.Line(), reason)
 	}
 	if len(reason) <= maxUnreadReasonBytes {
 		return reason

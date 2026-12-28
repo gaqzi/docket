@@ -13,6 +13,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/errout"
+	"docket/internal/process"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/sessionfile"
 )
@@ -218,7 +219,7 @@ func (s *server) gitFailure(err error, dir string) fileAnswer {
 		return deny(http.StatusBadGateway, "%s", failed.stderr)
 	}
 	answer := deny(http.StatusBadGateway, "git could not list the files in %s", dir)
-	answer.gitError = firstLine(failed.stderr)
+	answer.gitError = process.FirstLine(failed.stderr)
 	if answer.gitError == "" {
 		errout.Printf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.args, " "), dir, failed.cause)
 	}

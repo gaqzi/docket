@@ -207,6 +207,10 @@ docket with `-rex false -log /tmp/r1/log.jsonl`.
 
 ## Finding the code to reshape
 
+`docs/packages.md` says what each Go package is for, what it may use and
+where a rule goes that does not belong in it, so read it before you add
+or move code.
+
 `script/sniff` is for finding the code that new work keeps having to
 change. It shows how much each folder holds and how often it changes,
 then the 10 code files changed by the most commits, its hotspots;

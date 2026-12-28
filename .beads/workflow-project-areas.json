@@ -87,7 +87,7 @@
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "web/style/Sessions/", "e2e/sessions/"]
+      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "web/style/Sessions/", "e2e/sessions/", "internal/session/"]
     },
     "backlog": {
       "about": "The beads not closed, and the scheduler that starts work on them.",

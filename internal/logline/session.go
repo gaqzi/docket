@@ -101,7 +101,7 @@ func readClaimedMark(l log.Line) (Mark, error) {
 	return Mark{}, nil
 }
 
-// MessageKind is the Claimed.Kind of a message, and its board.Batch.Kind.
+// MessageKind is the Claimed.Kind of a message, and its session.Batch.Kind.
 const MessageKind = "message"
 
 // Messaged is the data of a session.messaged line: the session written to, the

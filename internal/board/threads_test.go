@@ -220,7 +220,7 @@ func TestState_Apply_a_send_that_holds_its_answers_keeps_those_and_not_the_cards
 	s := apply(t, asked(1, "s1", "c1"), answered(2, "c1", "8080"))
 
 	applyNext(t, s, sentWith(3, "s1", "b1", "c1", "9090", "nine"))
-	batch, _ := s.NextBatch("s1")
+	batch, _ := s.Prompts.NextBatch("s1")
 
 	want := keptSend{
 		threads: map[string][]threadKept{"s1": {{ID: "c1", Question: "Which port?", Settled: "sent", Answer: "9090", Reply: "nine"}}},

@@ -22,11 +22,11 @@ func (s *sessions) StartedTab(token string) (logline.Started, bool) {
 }
 
 // newSession returns a session that has asked nothing.
-func newSession(id, project string) *session {
-	return &session{ID: id, Project: project, Open: map[string]bool{}}
+func newSession(id, project string) *Session {
+	return &Session{ID: id, Project: project, Open: map[string]bool{}}
 }
 
-func (s *sessions) session(id string) *session {
+func (s *sessions) session(id string) *Session {
 	for _, sess := range s.Board {
 		if sess.ID == id {
 			return sess
@@ -47,7 +47,7 @@ func (s *sessions) planOpened(log.Line) (func(), error) {
 // starting.
 func (s *sessions) dropUnusedTabs(named []string) {
 	for token, t := range s.Tabs {
-		used := slices.Contains(named, token) || slices.ContainsFunc(s.Board, func(sess *session) bool {
+		used := slices.Contains(named, token) || slices.ContainsFunc(s.Board, func(sess *Session) bool {
 			return slices.Contains([]string{sess.Tab, sess.ReplacedTab}, token)
 		})
 		if !used && t.Unused {
@@ -198,7 +198,7 @@ func (s *sessions) link(sessionID string, start logline.Started, seq int) {
 
 // replacedBy returns the session that last reported in from the tab of the
 // successor of sess, else that tab's token; "" for a session not replaced.
-func (s *sessions) replacedBy(sess *session) string {
+func (s *sessions) replacedBy(sess *Session) string {
 	if sess.ReplacedTab == "" {
 		return ""
 	}
@@ -235,7 +235,7 @@ func (s *sessions) planEnded(l log.Line) (func(), error) {
 }
 
 // end marks the session ended, as of the line at seq.
-func (s *session) end(seq int) {
+func (s *Session) end(seq int) {
 	s.Ended, s.Changed = true, seq
 }
 
@@ -373,7 +373,7 @@ func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 		if d.Removed {
 			s.LeftRemoved[id] = true
 		}
-		s.Board = slices.DeleteFunc(s.Board, func(sess *session) bool { return sess.ID == id })
+		s.Board = slices.DeleteFunc(s.Board, func(sess *Session) bool { return sess.ID == id })
 		s.Stated = slices.DeleteFunc(s.Stated, func(st *statedSession) bool { return st.ID == id })
 		delete(s.States, id)
 		delete(s.Names, id)

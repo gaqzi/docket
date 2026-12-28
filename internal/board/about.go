@@ -67,7 +67,7 @@ func (s *sessions) nameChangedAfter(id string, seq int) bool {
 // state.
 func (s *State) withAbout(sv SessionView) SessionView {
 	sv.Name = s.Name(sv.Session)
-	sv.Messages = s.answers.messages(sv.Session)
+	sv.Messages = s.Prompts.Messages(sv.Session)
 	if sv.IdleSince == 0 {
 		return sv
 	}

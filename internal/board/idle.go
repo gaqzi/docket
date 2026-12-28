@@ -79,7 +79,7 @@ func (s *State) idleWithNothingDue(id string) time.Time {
 	if sess == nil || sess.Removed > 0 || s.EndedSince(id, sess.Linked) {
 		return time.Time{}
 	}
-	if _, waits := s.NextBatch(id); waits || s.States[id] != nil && s.States[id].Claimed {
+	if _, waits := s.Prompts.NextBatch(id); waits || s.States[id] != nil && s.States[id].Claimed {
 		return time.Time{}
 	}
 	since := s.idleSince(sess, s.view(sess, []thread.Card{}))

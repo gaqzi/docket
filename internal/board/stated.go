@@ -54,7 +54,7 @@ func (s *sessions) changeState(id string, seq int, change func()) {
 // 0 unless its state flags it and it has no card neither sent nor withdrawn, is
 // not replaced, is not landing, landed or waiting for its hand-off, and has no
 // tab open that docket failed to close.
-func (s *State) idleSince(sess *session, sv SessionView) int64 {
+func (s *State) idleSince(sess *Session, sv SessionView) int64 {
 	if s.Thread.HasOutstanding(sess.ID) || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote ||
 		s.landingOf(sess.ID).closeFailed() {
 		return 0
@@ -104,7 +104,7 @@ func (s *State) shownStated(st *statedSession) (SessionView, bool) {
 	since := s.States[st.ID].idleFlag()
 	sv := SessionView{Session: st.ID, Project: st.Project, Cards: []thread.Card{}, IdleSince: since}
 	sv.Ended = since != 0 && s.showsEnded(st.ID)
-	return s.withAbout(sv), st.Removed == 0 && (since != 0 || s.answers.hasMessage(st.ID))
+	return s.withAbout(sv), st.Removed == 0 && (since != 0 || len(s.Prompts.Messages(st.ID)) > 0)
 }
 
 // changedStated is the view of a session the board does not hold, when it was
@@ -117,7 +117,7 @@ func (s *State) changedStated(st *statedSession, seq int) (SessionView, bool) {
 		sv = SessionView{Session: st.ID, Name: s.Name(st.ID), Project: st.Project, Cards: []thread.Card{}, Removed: true}
 		return sv, st.Removed > seq
 	case shown:
-		return sv, st.Unflagged > seq || s.stateChangedAfter(st.ID, seq) || s.nameChangedAfter(st.ID, seq) || s.answers.messagesChangedAfter(st.ID, seq)
+		return sv, st.Unflagged > seq || s.stateChangedAfter(st.ID, seq) || s.nameChangedAfter(st.ID, seq) || s.Prompts.MessagesChangedAfter(st.ID, seq)
 	}
-	return sv, st.Unflagged > seq || s.answers.messagesChangedAfter(st.ID, seq)
+	return sv, st.Unflagged > seq || s.Prompts.MessagesChangedAfter(st.ID, seq)
 }

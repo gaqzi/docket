@@ -28,7 +28,7 @@ func (s *sessions) RemovedAt(id string) (int, bool) {
 // message not claimed.
 func (s *State) Removable(id string) bool {
 	_, stated := s.States[id]
-	return stated || s.session(id) != nil || s.answers.hasMessage(id)
+	return stated || s.session(id) != nil || len(s.Prompts.Messages(id)) > 0
 }
 
 // planRemoved takes a session.removed line, which withdraws the cards named, every

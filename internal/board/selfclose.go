@@ -34,7 +34,7 @@ func (s *State) DueClosing(id string) (Closing, bool) {
 		return Closing{}, false
 	}
 	held := s.States[id]
-	if _, waits := s.NextBatch(id); waits || held.Off || held.Claimed || held.State.Status != logline.StatusIdle {
+	if _, waits := s.Prompts.NextBatch(id); waits || held.Off || held.Claimed || held.State.Status != logline.StatusIdle {
 		return Closing{}, false
 	}
 	return Closing{Session: id, Window: window, Seq: s.landingOf(id).Land.Typed}, true

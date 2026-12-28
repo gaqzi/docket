@@ -45,6 +45,7 @@ import (
 	"docket/internal/richtext"
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
+	"docket/internal/session"
 	"docket/internal/sessionfile"
 	"docket/internal/thread"
 	"docket/internal/work"
@@ -1127,7 +1128,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
+	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.Prompts.NextBatchID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
 }
 
 // sentAnswer names the batch the answers were sent as.
@@ -1181,7 +1182,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 		s.failures.Write(w, err)
 		return
 	}
-	if batch, ok := s.board.NextBatch(session); ok {
+	if batch, ok := s.board.Prompts.NextBatch(session); ok {
 		s.giveBatch(w, session, batch)
 		return
 	}
@@ -1198,7 +1199,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 
 // giveBatch logs that the session claimed the batch and answers with it. The
 // caller holds s.mu.
-func (s *server) giveBatch(w http.ResponseWriter, session string, batch board.Batch) {
+func (s *server) giveBatch(w http.ResponseWriter, session string, batch session.Batch) {
 	if _, err := s.record(session, logline.ActionClaimed, logline.ClaimedOf(batch.ID, batch.Kind)); err != nil {
 		s.failures.Write(w, err)
 		return
@@ -1208,7 +1209,7 @@ func (s *server) giveBatch(w http.ResponseWriter, session string, batch board.Ba
 
 // claimReply is the reply that gives out the batch: its kind only for one that
 // has a kind.
-func claimReply(batch board.Batch) map[string]string {
+func claimReply(batch session.Batch) map[string]string {
 	reply := map[string]string{"batch": batch.ID, "text": batch.Text}
 	if batch.Kind != "" {
 		reply["kind"] = batch.Kind

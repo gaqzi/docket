@@ -80,7 +80,7 @@ func dealSessions(read any, s *sessions, ls *landings, threads *thread.Threads) 
 	s.EndedAt, s.Tabs, s.Folders, s.LeftRemoved = f.EndedAt, f.Tabs, f.Folders, f.LeftRemoved
 	s.Board = nil
 	if f.Board != nil {
-		s.Board = make([]*session, 0, len(f.Board))
+		s.Board = make([]*Session, 0, len(f.Board))
 	}
 	ls.bySession = make(map[string]*landing, len(f.Board))
 	threadsOf := make(map[string][]thread.Kept, len(f.Board))
@@ -89,7 +89,7 @@ func dealSessions(read any, s *sessions, ls *landings, threads *thread.Threads) 
 			s.Board = append(s.Board, nil)
 			continue
 		}
-		s.Board = append(s.Board, &session{ID: held.ID, Project: held.Project, Asked: len(held.Threads) > 0, Open: openOf(held.Threads),
+		s.Board = append(s.Board, &Session{ID: held.ID, Project: held.Project, Asked: len(held.Threads) > 0, Open: openOf(held.Threads),
 			Tab: held.Tab, FirstPrompt: held.FirstPrompt, Linked: held.Linked, Ended: held.Ended, ReplacedTab: held.ReplacedTab,
 			Changed: held.Changed, Removed: held.Removed, MessageClaimed: held.MessageClaimed})
 		if ls.bySession[held.ID] == nil {

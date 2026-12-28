@@ -16,6 +16,7 @@ import (
 	"docket/internal/notification"
 	"docket/internal/report"
 	"docket/internal/richtext"
+	"docket/internal/session"
 	"docket/internal/thread"
 	"docket/internal/work"
 )
@@ -54,13 +55,13 @@ type SessionView struct {
 	LastMessageDoc []richtext.Block `json:"lastMessageDoc,omitempty"`
 	FirstPrompt    string           `json:"firstPrompt,omitempty"`
 	// ScheduledFor is the bead the scheduler opened the session's tab for.
-	ScheduledFor string    `json:"scheduledFor,omitempty"`
-	Landing      bool      `json:"landing,omitempty"`
-	LandNote     string    `json:"landNote,omitempty"`
-	Closable     bool      `json:"closable,omitempty"`
-	Ended        bool      `json:"ended,omitempty"`
-	ReplacedBy   string    `json:"replacedBy,omitempty"`
-	Messages     []Message `json:"messages,omitempty"`
+	ScheduledFor string            `json:"scheduledFor,omitempty"`
+	Landing      bool              `json:"landing,omitempty"`
+	LandNote     string            `json:"landNote,omitempty"`
+	Closable     bool              `json:"closable,omitempty"`
+	Ended        bool              `json:"ended,omitempty"`
+	ReplacedBy   string            `json:"replacedBy,omitempty"`
+	Messages     []session.Message `json:"messages,omitempty"`
 	// Removed says that the owner removed the session; it then carries no cards
 	// and nothing else but its id, name and project.
 	Removed bool `json:"removed,omitempty"`
@@ -73,17 +74,9 @@ type View struct {
 	Sessions []SessionView `json:"sessions"`
 }
 
-// Batch is a sent set of answers or a message waiting to be claimed, with the
-// prompt text. Kind is "message" for a message and "" for answers.
-type Batch struct {
-	ID   string
-	Text string
-	Kind string
-}
-
-// session is what docket keeps of a session on the board, but for its landing and
+// Session is what docket keeps of a session on the board, but for its landing and
 // its threads. A field kept over a restart also goes into sessions_file.go.
-type session struct {
+type Session struct {
 	ID      string
 	Project string
 	// Asked says that it has posted an ask, and Open holds the id of each thread
@@ -115,7 +108,7 @@ type session struct {
 // sessions is what docket keeps of each session. A field kept over a restart also
 // goes into sessions_file.go.
 type sessions struct {
-	Board []*session
+	Board []*Session
 	// States is what each session last said it is doing, whether or not it has
 	// asked anything.
 	States map[string]*heldState
@@ -156,6 +149,8 @@ type State struct {
 
 	// Thread is what sessions ask you, and what you answer.
 	Thread *thread.Threads
+	// Prompts are the prompts no session has picked up.
+	Prompts *session.Prompts
 	// Change is which changes have been taken already.
 	Change *change.Seen
 	// Report is what you file about docket itself.
@@ -181,13 +176,9 @@ func New() *State {
 	s.landings.onBoard, s.landings.started = s.sessions.onBoard, s.sessions.started
 	s.landingTabs = s.tabs
 	s.Thread = thread.New(s.sessions.onBoard)
+	s.Prompts = session.NewPrompts(thread.TextOf)
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
-}
-
-// NextBatchID returns the id the next batch gets.
-func (s *State) NextBatchID() string {
-	return fmt.Sprintf("b%d", s.answers.Last+1)
 }
 
 // Marked returns the line logged for the change id, its data cut down to what
@@ -283,7 +274,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.answers.messagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.runMarks[sess.ID] > seq {
+		if sv := s.view(sess, s.Thread.ChangedSince(sess.ID, seq)); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.Prompts.MessagesChangedAfter(sess.ID, seq) || max(sess.Changed, s.landingOf(sess.ID).Changed) > seq || s.runMarks[sess.ID] > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -292,7 +283,7 @@ func (s *State) ChangedSince(seq int) View {
 }
 
 // withMarks is the view of the session with what the state adds to it.
-func (s *State) withMarks(sess *session, sv SessionView) SessionView {
+func (s *State) withMarks(sess *Session, sv SessionView) SessionView {
 	sv.Waiting = s.waiting(sess.ID)
 	sv.ReplacedBy = s.replacedBy(sess)
 	sv.IdleSince = s.idleSince(sess, sv)
@@ -306,7 +297,7 @@ func (s *State) withMarks(sess *session, sv SessionView) SessionView {
 func (s *State) Projects() []string { return append([]string{}, s.Folders...) }
 
 // view is the session with the cards.
-func (s *State) view(sess *session, cards []thread.Card) SessionView {
+func (s *State) view(sess *Session, cards []thread.Card) SessionView {
 	land := s.landingOf(sess.ID).Land
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: cards, FirstPrompt: sess.FirstPrompt,
 		Landing: land.inProgress() && land.Note == "", LandNote: land.Note,
@@ -321,17 +312,6 @@ func (s *State) view(sess *session, cards []thread.Card) SessionView {
 		}
 	}
 	return sv
-}
-
-// NextBatch returns the session's oldest unclaimed batch, of answers or a
-// message, also for a session the board does not hold.
-func (s *State) NextBatch(id string) (Batch, bool) {
-	for _, b := range s.answers.Waiting {
-		if b.Session == id {
-			return Batch{ID: b.ID, Text: b.Text, Kind: b.Kind}, true
-		}
-	}
-	return Batch{}, false
 }
 
 // Remember keeps the line for its change id only, so that Marked finds it, and

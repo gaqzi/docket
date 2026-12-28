@@ -22,11 +22,7 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionFileOpened: projection.Nothing, logline.ActionPrioritized: projection.Nothing,
 		}},
 		s.Report.Projection(),
-		{Name: "answers", Format: 3, Holds: &s.answers, Takes: map[string]projection.Plan{
-			log.ActionOpened: s.answers.planOpened, log.ActionStarted: s.answers.planLogStarted,
-			logline.ActionSent: s.answers.planSent, logline.ActionMessaged: s.answers.planMessaged, logline.ActionClaimed: s.answers.planClaimed,
-			logline.ActionRemoved: s.answers.planRemoved,
-		}},
+		s.Prompts.Projection(),
 		{In: sessionsFile, Takes: map[string]projection.Plan{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			logline.ActionClaimed: s.planClaimed,

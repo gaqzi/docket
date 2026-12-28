@@ -19,51 +19,51 @@ var Style = joinStyle()
 
 // styleFiles embeds each file by name, so that a missing one fails the build.
 //
-//go:embed style/base.css
-//go:embed style/guide.css
-//go:embed style/text.css
-//go:embed style/controls.css
-//go:embed style/bar.css
-//go:embed style/card.css
-//go:embed style/stack.css
-//go:embed style/rename.css
-//go:embed style/remove.css
-//go:embed style/last-messages.css
-//go:embed style/work.css
-//go:embed style/backlog.css
-//go:embed style/panels.css
-//go:embed style/report.css
-//go:embed style/start.css
-//go:embed style/keys.css
-//go:embed style/lost-thread.css
-//go:embed style/bead-title.css
-//go:embed style/feed.css
-//go:embed style/code.css
+//go:embed style/Kit/base.css
+//go:embed style/Page/guide.css
+//go:embed style/Kit/text.css
+//go:embed style/Kit/controls.css
+//go:embed style/Page/bar.css
+//go:embed style/Threads/card.css
+//go:embed style/Threads/stack.css
+//go:embed style/Sessions/rename.css
+//go:embed style/Sessions/remove.css
+//go:embed style/Sessions/last-messages.css
+//go:embed style/Work/work.css
+//go:embed style/Backlog/backlog.css
+//go:embed style/Page/modals.css
+//go:embed style/Reports/report.css
+//go:embed style/Sessions/start.css
+//go:embed style/Page/keys.css
+//go:embed style/Threads/lost-thread.css
+//go:embed style/Page/bead-title.css
+//go:embed style/Feed/feed.css
+//go:embed style/Kit/code.css
 var styleFiles embed.FS
 
 // StyleNames is the order Style holds the files in, which decides which of two
 // rules of the same weight wins.
 var StyleNames = []string{
-	"base.css",
-	"guide.css",
-	"text.css",
-	"controls.css",
-	"bar.css",
-	"card.css",
-	"stack.css",
-	"rename.css",
-	"remove.css",
-	"last-messages.css",
-	"work.css",
-	"backlog.css",
-	"panels.css",
-	"report.css",
-	"start.css",
-	"keys.css",
-	"lost-thread.css",
-	"bead-title.css",
-	"feed.css",
-	"code.css",
+	"Kit/base.css",
+	"Page/guide.css",
+	"Kit/text.css",
+	"Kit/controls.css",
+	"Page/bar.css",
+	"Threads/card.css",
+	"Threads/stack.css",
+	"Sessions/rename.css",
+	"Sessions/remove.css",
+	"Sessions/last-messages.css",
+	"Work/work.css",
+	"Backlog/backlog.css",
+	"Page/modals.css",
+	"Reports/report.css",
+	"Sessions/start.css",
+	"Page/keys.css",
+	"Threads/lost-thread.css",
+	"Page/bead-title.css",
+	"Feed/feed.css",
+	"Kit/code.css",
 }
 
 func joinStyle() []byte {

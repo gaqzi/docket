@@ -11,7 +11,7 @@ const root = resolve(__dirname, "..", "..");
 // stylesheet, which has one more rule at its end. The overlay swaps the file in
 // web/style that is joined last, which go:embed reads.
 export async function buildRestyled(dir: string): Promise<string> {
-  const original = join(root, "web", "style", "code.css");
+  const original = join(root, "web", "style", "Kit", "code.css");
   const style = join(dir, "code.css");
   writeFileSync(style, `${readFileSync(original, "utf8")}\nh1 { letter-spacing: 7px !important; }\n`);
   const overlay = join(dir, "overlay.json");

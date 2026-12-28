@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"io/fs"
 	"os"
 	"testing"
 
@@ -10,18 +11,12 @@ import (
 )
 
 func TestStyle_JoinsEveryFileInTheStyleFolder(t *testing.T) {
-	files := fileNames(t, "style")
+	style := os.DirFS("style")
+	atTheTop, err := fs.Glob(style, "*.css")
+	require.NoError(t, err, "expected to list the files at the top of web/style")
+	files, err := fs.Glob(style, "*/*")
+	require.NoError(t, err, "expected to list the files in the folders of web/style")
 
-	require.ElementsMatch(t, files, web.StyleNames, "expected StyleNames to list each file in web/style once")
-}
-
-func fileNames(t *testing.T, dir string) []string {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err, "expected to read the folder %s", dir)
-	var names []string
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	return names
+	require.Empty(t, atTheTop, "expected no file at the top of web/style: each belongs in the folder its module has, and in StyleNames")
+	require.ElementsMatch(t, files, web.StyleNames, "expected StyleNames to list each file in the folders of web/style once")
 }

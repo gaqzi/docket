@@ -192,7 +192,7 @@ roomKept =
 
 
 {-| The room kept for the sync line at the bottom of the window, in pixels. It
-must match the 142px in --sync-room in web/style/bar.css, without the
+must match the 142px in --sync-room in web/style/Page/bar.css, without the
 reload bar's height.
 -}
 syncRoom : Float
@@ -229,7 +229,7 @@ scrollIntoViewIn containerId id =
 
 
 {-| The width of the scrolled panel's top border, in pixels. It must match the
-top border of .file-panel in web/style/panels.css.
+top border of .file-panel in web/style/Page/modals.css.
 -}
 panelBorder : Float
 panelBorder =

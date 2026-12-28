@@ -2,7 +2,9 @@
 // follows a closed one starts with a log.opened line, or, from before the state
 // files, with a log.started line, which names the rows of closed files that are
 // state too. A line once written is never changed; the one exception is a last
-// line cut off while it was written, which Mend and Append drop.
+// line cut off while it was written, which Mend and Append drop. A Log is what
+// has been written, and is read without more. A new line goes through a Door,
+// which asks before it writes and tells after.
 package log
 
 import (
@@ -284,9 +286,9 @@ func (l *Log) Append(session, action string, data any) (Line, error) {
 // encodeLine returns the line of the entry, and its text in the file with the
 // newline. number is its place in the file, which errors name.
 func encodeLine(number, seq int, at time.Time, e Entry) (Line, []byte, error) {
-	raw, err := json.Marshal(e.Data)
+	raw, err := encodeData(e.Action, e.Data)
 	if err != nil {
-		return Line{}, nil, fmt.Errorf("cannot encode %s data: %w", e.Action, err)
+		return Line{}, nil, err
 	}
 	line := Line{Seq: seq, At: at.UTC(), Session: e.Session, Action: e.Action, Data: raw}
 	text, err := json.Marshal(line)
@@ -294,6 +296,15 @@ func encodeLine(number, seq int, at time.Time, e Entry) (Line, []byte, error) {
 		return Line{}, nil, fmt.Errorf("cannot encode log line %d: %w", number, err)
 	}
 	return line, append(text, '\n'), nil
+}
+
+// encodeData returns the data of a line of the action as it goes in the file.
+func encodeData(action string, data any) (json.RawMessage, error) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("cannot encode %s data: %w", action, err)
+	}
+	return raw, nil
 }
 
 // rollback truncates the file to its size before the failed write of written

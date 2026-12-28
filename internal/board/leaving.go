@@ -15,11 +15,6 @@ type UnitLeft struct {
 	Unit    string `json:"unit"`
 }
 
-// ProjectKnown is the data of a project.known line.
-type ProjectKnown struct {
-	Dir string `json:"dir"`
-}
-
 // Outside is what Leaving needs to know that the log does not hold. No func of
 // it may be nil.
 type Outside struct {
@@ -66,7 +61,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	for _, dir := range o.Projects {
 		if !slices.Contains(known, dir) {
 			known = append(known, dir)
-			lines = append(lines, log.Entry{Action: logline.ActionProjectKnown, Data: ProjectKnown{Dir: dir}})
+			lines = append(lines, log.Entry{Action: logline.ActionProjectKnown, Data: logline.ProjectKnown{Dir: dir}})
 		}
 	}
 	return lines
@@ -155,7 +150,7 @@ func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 
 // planProjectKnown takes a project.known line.
 func (s *sessions) planProjectKnown(l log.Line) (func(), error) {
-	var d ProjectKnown
+	var d logline.ProjectKnown
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}

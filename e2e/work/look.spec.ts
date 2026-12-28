@@ -1,19 +1,12 @@
-// Browser tests of how the Work section looks. They alone prove its CSS:
-// one-line headers and unit lines, waiting counts that add no height or box
-// style to their lines, the 800 and 600 pixel widths, a marked header's colour
-// and bar in both schemes, and a session line and a unit's progress that wrap on
-// a phone, keeping everything in view.
+// How Work looks: its lines, its widths, what wraps on a phone, and that a
+// project that waits for you is marked, in light and dark.
 // The cases: the Elm and Go tests of work.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-
-const unitOf = (page: Page, id: string) =>
-  page.locator('#work [data-piece="unit"]', {
-    has: page.locator('[data-part="id"]', { hasText: new RegExp(`^${id}$`) }),
-  });
+import { projectInWork, unitInWork } from "./you";
 
 type FoldRecord = { project: string; title: string; lines: string[] };
 
@@ -69,13 +62,6 @@ async function startWithProjects(
   }
   return own;
 }
-
-const projectOf = (page: Page, name: string) =>
-  page.locator('#work [data-piece="work-project"]', {
-    has: page.locator('[data-part="header"] [data-part="name"]', {
-      hasText: new RegExp(`^${name}$`),
-    }),
-  });
 
 // The parts of a session line: all of them, those not wholly inside the line,
 // and those cut short.
@@ -168,16 +154,16 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${own.url}/work`);
-    const docket = projectOf(page, "docket");
+    const docket = projectInWork(page, "docket");
 
     await test.step("a long unit title", async () => {
-      const short = await unitOf(page, "dk-1").getByRole("button").boundingBox();
-      const tall = await unitOf(page, "dk-5").getByRole("button").boundingBox();
+      const short = await unitInWork(page, "dk-1").getByRole("button").boundingBox();
+      const tall = await unitInWork(page, "dk-5").getByRole("button").boundingBox();
       expect(tall?.height, "a long title should not make the line taller").toBe(
         short?.height,
       );
       const titleOf = (id: string) =>
-        unitOf(page, id).locator("[data-part=title]");
+        unitInWork(page, id).locator("[data-part=title]");
       const longTitle = await titleOf("dk-5").evaluate((el) => ({
         overflow: getComputedStyle(el).textOverflow,
         scroll: el.scrollWidth,
@@ -203,10 +189,10 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
     await test.step("a long project name", async () => {
       await page.setViewportSize({ width: 800, height: 800 });
 
-      const short = await projectOf(page, "shop")
+      const short = await projectInWork(page, "shop")
         .locator('[data-part="header"]')
         .boundingBox();
-      const header = projectOf(page, long).locator('[data-part="header"]');
+      const header = projectInWork(page, long).locator('[data-part="header"]');
       const tall = await header.boundingBox();
       expect(tall?.height, "a long name should not make the header taller").toBe(
         short?.height,
@@ -251,7 +237,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
       // docket is still folded, so its header takes a count; shop's session
       // line is in sight.
       const header = docket.locator('[data-part="header"]');
-      const line = projectOf(page, "shop").locator(".session-line");
+      const line = projectInWork(page, "shop").locator(".session-line");
       const heights = async () => ({
         header: (await header.boundingBox())?.height,
         sessionLine: (await line.boundingBox())?.height,
@@ -310,13 +296,13 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
     });
 
     const lineOf = (label: string) =>
-      projectOf(page, "phone")
+      projectInWork(page, "phone")
         .locator(".session-line")
         .filter({ hasText: label });
     const backlog = lineOf("Plan the backlog");
     const fonts = lineOf("Fix fonts");
     const oneLine = (
-      await projectOf(page, "shop").locator(".session-line").boundingBox()
+      await projectInWork(page, "shop").locator(".session-line").boundingBox()
     )?.height;
 
     await test.step("a session line on a phone wraps to keep every part in view", async () => {
@@ -370,7 +356,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
           outside: [],
           cut: [],
         });
-        const short = projectOf(page, "shop").locator(".session-line");
+        const short = projectInWork(page, "shop").locator(".session-line");
         const button = await short.locator('[data-part="message-button"]').boundingBox();
         expect(button?.height, `the button should be at least 32px high at ${width}`).toBeGreaterThanOrEqual(32);
         expect(
@@ -413,8 +399,8 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
     });
 
     await test.step("a unit's progress on a phone wraps with nothing cut off", async () => {
-      const progress = unitOf(page, "dk-9").locator('[data-part="progress"]');
-      const titleRow = (id: string) => unitOf(page, id).locator(".unit-line");
+      const progress = unitInWork(page, "dk-9").locator('[data-part="progress"]');
+      const titleRow = (id: string) => unitInWork(page, id).locator(".unit-line");
       await page.setViewportSize({ width: 1280, height: 800 });
       await expect(progress).toHaveText(
         "dk-9.2 · 1 of 4 stories done · 26 h 5 min worked · 2 h 5 min waiting on you · no estimate until the next story is done",
@@ -459,7 +445,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
   }
 });
 
-test("a marked header has its name and bar in --error-ink in both schemes", async ({
+test("a project that waits for you is marked, in light and dark", async ({
   page,
 }) => {
   const own = await startWithProjects();
@@ -473,7 +459,7 @@ test("a marked header has its name and bar in --error-ink in both schemes", asyn
       await test.step(`${scheme} scheme`, async () => {
         await page.emulateMedia({ colorScheme: scheme });
 
-        const marked = await projectOf(page, "docket").evaluate((piece) => {
+        const marked = await projectInWork(page, "docket").evaluate((piece) => {
           const header = piece.querySelector('[data-part="header"]') as HTMLElement;
           const name = header.querySelector('[data-part="name"]') as HTMLElement;
           const s = getComputedStyle(header);
@@ -482,7 +468,7 @@ test("a marked header has its name and bar in --error-ink in both schemes", asyn
             bar: { width: s.borderLeftWidth, style: s.borderLeftStyle, color: s.borderLeftColor },
           };
         });
-        const plain = await projectOf(page, "shop").evaluate((piece) => {
+        const plain = await projectInWork(page, "shop").evaluate((piece) => {
           const header = piece.querySelector('[data-part="header"]') as HTMLElement;
           const name = header.querySelector('[data-part="name"]') as HTMLElement;
           const s = getComputedStyle(header);

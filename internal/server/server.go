@@ -166,9 +166,9 @@ type server struct {
 	backgroundStderr io.Writer
 	// stopping says the connections are about to be cut.
 	stopping atomic.Bool
-	// reported holds each record line, and each record's set of missing
-	// progress keys, already reported.
-	reported map[[sha256.Size]byte]bool
+	// complaints holds which complaints about records have been made. It is never
+	// the board's, as a new log file puts a fresh board in the old one's place.
+	complaints work.Complaints
 	// unreadable holds the folders already reported as ones that cannot be read.
 	unreadable unreadableFolders
 
@@ -393,7 +393,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		newFiles:         projection.Files[*board.State]{Log: sessionLog, State: set.stateFiles, Saver: saver, Zone: set.zone, Fresh: board.New},
 		scans:            prom,
 		backgroundStderr: set.stderr,
-		reported:         map[[sha256.Size]byte]bool{},
 		background:       owner,
 		prefixes:         project.NewPrefixes(owner.start, askPrefix(bd, owner, set.stderr), maxBdRuns),
 		bd:               bd,
@@ -803,8 +802,10 @@ func (s *server) rescanUnits() (reports []string) {
 	names, unreadable := s.scanUnits()
 	// Before anything else reads a folder, so that these lines are written
 	// after the lock is released.
-	reports = append(s.reportColonless(), s.reportUnreadableProgress()...)
-	reports = append(reports, s.reportIncompleteProgress()...)
+	reports, counts := s.complaints.New(s.located)
+	s.scans.ObserveLinesWithoutColon(counts.NoColon)
+	s.scans.ObserveUnreadableProgressValues(counts.UnreadableProgress)
+	s.scans.ObserveIncompleteProgressGroups(counts.IncompleteProgress)
 	reports = append(reports, s.unreadable.lines(unreadable)...)
 	s.scanned, s.scannedAt = true, s.clock.Start()
 	s.logStatuses()
@@ -874,86 +875,6 @@ func (s *server) knownProjects(sessionProjects []string) []string {
 		ofUnits = append(ofUnits, u.ProjectPath)
 	}
 	return project.Known(sessionProjects, ofUnits, s.trusted)
-}
-
-// reportColonless returns one stderr line for each record line with no colon
-// not reported before, and counts the new ones. The caller holds s.mu.
-func (s *server) reportColonless() []string {
-	reports := s.newLineReports(func(l work.Located) []work.Line { return l.NoColon }, "has no colon")
-	s.scans.ObserveLinesWithoutColon(len(reports))
-	return reports
-}
-
-// reportUnreadableProgress returns one stderr line for each record progress
-// value that cannot be read and was not reported before, and counts the new
-// ones. The caller holds s.mu.
-func (s *server) reportUnreadableProgress() []string {
-	reports := s.newLineReports(func(l work.Located) []work.Line { return l.UnreadableProgress }, "has a progress value docket cannot read")
-	s.scans.ObserveUnreadableProgressValues(len(reports))
-	return reports
-}
-
-// reportIncompleteProgress returns one stderr line for each record progress
-// group that lacks a required line, unless that record was already reported as
-// lacking the same lines, and counts the new ones. The caller holds s.mu.
-func (s *server) reportIncompleteProgress() []string {
-	var reports []string
-	for _, l := range s.located {
-		if len(l.MissingProgress) == 0 {
-			continue
-		}
-		key := missingKey(l.Path, l.MissingProgress)
-		if s.reported[key] {
-			continue
-		}
-		s.reported[key] = true
-		reports = append(reports, incompleteProgressLine(l.Path, l.MissingProgress))
-	}
-	s.scans.ObserveIncompleteProgressGroups(len(reports))
-	return reports
-}
-
-// incompleteProgressLine is the stderr line for the record at path whose
-// progress group lacks the keys of missing.
-func incompleteProgressLine(path string, missing []string) string {
-	quoted := make([]string, len(missing))
-	for i, key := range missing {
-		quoted[i] = strconv.Quote(key)
-	}
-	return fmt.Sprintf("work-status record %s has an incomplete progress group, missing %s\n",
-		errout.OneLine(path), strings.Join(quoted, ", "))
-}
-
-// newLineReports returns one stderr line, saying complaint, for each record
-// line that linesOf picks and that was not reported before. The caller holds
-// s.mu.
-func (s *server) newLineReports(linesOf func(work.Located) []work.Line, complaint string) []string {
-	var reports []string
-	for _, l := range s.located {
-		for _, line := range linesOf(l) {
-			key := lineKey(l.Path, line)
-			if s.reported[key] {
-				continue
-			}
-			s.reported[key] = true
-			reports = append(reports, fmt.Sprintf("work-status record %s line %d %s: %q\n",
-				errout.OneLine(l.Path), line.Number, complaint, line.Text))
-		}
-	}
-	return reports
-}
-
-// lineKey is a fixed-size identity for a record line: the path's length and the
-// line number frame the fields, so no two lines share a key.
-func lineKey(path string, line work.Line) [sha256.Size]byte {
-	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00%d\x00%s", len(path), path, line.Number, line.Text)))
-}
-
-// missingKey is a fixed-size identity for a record's set of missing progress
-// keys: the path's length frames the path, and "missing" stands where lineKey
-// has a line number, so it matches no line's key.
-func missingKey(path string, missing []string) [sha256.Size]byte {
-	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00missing\x00%s", len(path), path, strings.Join(missing, ","))))
 }
 
 // rememberedProjects lists the project paths with a logged standing, sorted

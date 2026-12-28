@@ -1,6 +1,7 @@
 // Package work reads the work-status records that dispatchers and workers
 // write, and lists them as the units the board shows. It also keeps, from the
-// log, what docket last wrote down of each unit.
+// log, what docket last wrote down of each unit, and words what there is to say
+// of a record that cannot be read.
 package work
 
 import (

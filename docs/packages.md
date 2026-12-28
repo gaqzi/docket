@@ -44,7 +44,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `smallfile`      | Reads a file that another program owns, without getting stuck on it.                                                                                                                                                                 | What it says: the package that asked.                                                                                                                                                              | nothing                                                                                                                                                                             |
 | `testsetup`      | Holds what the tests of more than one package share.                                                                                                                                                                                 | What the tests of one package need: beside those tests. Anything that docket itself runs.                                                                                                          | nothing                                                                                                                                                                             |
 | `thread`         | What a session asks the owner, and what the owner answers.                                                                                                                                                                           | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`.                                                              | log, logline, richtext                                                                                                                                                              |
-| `work`           | What sessions have written down about their pieces of work, read from their work-status records.                                                                                                                                     | Which runs a unit ends: `board`, later `backlog/scheduler`. What Claude Code's session files say: `sessionfile`.                                                                                   | log, log/projection, logline, sessionfile, smallfile                                                                                                                                |
+| `work`           | What sessions have written down about their pieces of work, read from their work-status records.                                                                                                                                     | Which runs a unit ends: `board`, later `backlog/scheduler`. What Claude Code's session files say: `sessionfile`.                                                                                   | errout, log, log/projection, logline, sessionfile, smallfile                                                                                                                        |
 
 ## Where board and server are going
 
@@ -132,9 +132,11 @@ above, under `## Packages`.
   files stays in reportlist.go and newfile.go. Putting held threads back
   into a saved page stays in `server`, in report_refs.go: it is about a
   page and the threads, and neither may use the other.
-- `work` keeps the units, and what docket last wrote down of each. It
-  takes in the rest about units: from `server`, the complaints about
-  records in server.go.
+- `work` keeps the units, what docket last wrote down of each and the
+  complaints about records that cannot be read. Writing a status line,
+  and the standing the server last logged for each unit, which a line
+  that could not be written leaves behind, stay in `server`, in
+  server.go.
 - `server` keeps no rule and no word of its own; `changes`, under Words,
   only joins what the things say. It takes a request to the thing it is
   about and its line to the log, and then does what is to be done

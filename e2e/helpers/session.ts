@@ -72,6 +72,10 @@ export function session(url: string, id: string, project: string) {
       await says({ status: "idle" }, said);
     },
 
+    async goesBusy(said: Said = {}) {
+      await says({ status: "busy" }, said);
+    },
+
     async ends() {
       await post(`${own}/ended`);
     },

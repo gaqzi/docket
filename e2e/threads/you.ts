@@ -178,3 +178,128 @@ export const waitingFor = (flag: Locator) => flag.locator('[data-part="waiting-f
 export const flagFirstLine = (flag: Locator) => flag.locator('summary [data-part="first-line"]');
 export const flagRest = (flag: Locator) => flag.locator('[data-part="rest"]');
 export const numberedItems = (within: Locator) => within.locator('[data-part="rich-text"] ol > li');
+
+// The stack and what a source's asks stand under, each by a thread in it, and
+// the same for what the threads of one project stand under.
+export const stackWith = (thread: Locator) => thread.page().locator('[data-piece="stack"]').filter({ has: thread });
+export const sourceWith = (thread: Locator) => thread.page().locator('[data-part="source"]').filter({ has: thread });
+export const projectWith = (thread: Locator) => thread.page().locator('[data-piece="board"]').filter({ has: thread });
+
+// What the threads of every project stand under, and the project's folder as
+// read there or anywhere within a part of the page.
+export const projects = (page: Page) => page.locator('[data-piece="board"]');
+export const projectName = (within: Locator) => within.locator('[data-part="project"]');
+
+// Whether first comes before second in the page's own order.
+export const precedes = async (first: Locator, second: Locator) =>
+  first.evaluate(
+    (a, b) => !!(a.compareDocumentPosition(b!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await second.elementHandle(),
+  );
+
+// Marks a part of the page with a number, and reads it back, so that a later
+// look tells whether it is the same element.
+export const mark = (part: Locator, number: number) =>
+  part.evaluate((el, number) => void ((el as any).__kept = number), number);
+export const markOf = (part: Locator) => part.evaluate((el) => (el as any).__kept as number | undefined);
+
+// Marks a thread, its stack and its project with 0, 1 and 2, and reads the
+// three marks back.
+export const markWithAround = (thread: Locator) =>
+  thread.evaluate((el) => {
+    const marked = [el, el.closest('[data-piece="stack"]')!, el.closest('[data-piece="board"]')!];
+    marked.forEach((element, number) => ((element as any).__kept = number));
+  });
+export const marksWithAround = (thread: Locator) =>
+  thread.evaluate((el) =>
+    [el, el.closest('[data-piece="stack"]')!, el.closest('[data-piece="board"]')!].map(
+      (element) => (element as any).__kept as number | undefined,
+    ),
+  );
+
+// The option that is the picked answer of a thread.
+export const pickedOption = (thread: Locator) => thread.locator(".option-picked");
+
+// The modal over the page, and in it the text you had typed.
+export const modal = (page: Page) => page.getByRole("alertdialog");
+export const typedText = (modal: Locator) => modal.locator('[data-part="typed"]');
+
+// The threads you are on or typing in.
+export const threadsOnOrTypedIn = (page: Page) =>
+  page.locator('[data-piece="card"][data-place="focused"], [data-piece="card"][data-place="typing"]');
+
+// The flags of all waiting sessions, a stack's label that says it has landed,
+// and the lines left by removed stacks.
+export const waitingFlags = (page: Page) => page.locator('[data-part="waiting"]');
+export const landingLabel = (stack: Locator) => stack.locator('[data-part="landing"]');
+export const removedLines = (page: Page) => page.locator('[data-part="removed"]');
+
+// The projects as your eye meets them, row by row and left to right, by folder.
+export const projectsLeftToRight = (page: Page) =>
+  projects(page).evaluateAll((els) =>
+    els
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          name: el.querySelector('[data-part="project"]')!.textContent!,
+          top: Math.round(r.top),
+          left: r.left,
+        };
+      })
+      .sort((a, b) => a.top - b.top || a.left - b.left)
+      .map((e) => e.name),
+  );
+
+// The stacks of a project from the top down, by session.
+export const stacksTopToBottom = (project: Locator) =>
+  project.locator('[data-piece="stack"]').evaluateAll((els) =>
+    els
+      .map((el) => ({
+        name: el.querySelector('[data-part="session"]')!.textContent!,
+        top: el.getBoundingClientRect().top,
+      }))
+      .sort((a, b) => a.top - b.top)
+      .map((e) => e.name),
+  );
+
+// The threads of a stack from the top down, by question.
+export const threadsTopToBottom = (stack: Locator) =>
+  stack.locator('[data-piece="card"]').evaluateAll((els) =>
+    els
+      .map((el) => ({
+        question: el.querySelector('[data-part="question"]')!.textContent!,
+        top: el.getBoundingClientRect().top,
+      }))
+      .sort((a, b) => a.top - b.top)
+      .map((e) => e.question),
+  );
+
+// The sources of a stack from the top down, by name.
+export const sourcesTopToBottom = (stack: Locator) =>
+  stack.locator('[data-part="source"]').evaluateAll((els) =>
+    els
+      .map((el) => ({
+        name: el.querySelector("span")!.textContent!,
+        top: el.getBoundingClientRect().top,
+      }))
+      .sort((a, b) => a.top - b.top)
+      .map((e) => e.name),
+  );
+
+// What you do from another page open on the docket at url: answer the thread of
+// that id, and send the answers of a session's stack.
+async function fromAnotherPage(url: string, path: string, body?: object) {
+  const reply = await fetch(`${url}/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Docket-Page": "reader" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (reply.status !== 200) throw new Error(`docket refused POST ${url}/${path}: ${reply.status} ${await reply.text()}`);
+}
+export const answerElsewhere = (url: string, id: string, answer: string) =>
+  fromAnotherPage(url, `api/cards/${id}/answer`, { answer });
+export const sendElsewhere = (url: string, session: string) =>
+  fromAnotherPage(url, `api/sessions/${session}/send`);
+
+// What the asks of one source stand under in one stack, by the source's name.
+export const sourceIn = (stack: Locator, name: string) => stack.locator('[data-part="source"]', { hasText: name });

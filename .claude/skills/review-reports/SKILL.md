@@ -86,10 +86,10 @@ Each ask:
     file the story on its own. Never pick silently: the briefing states
     the pick.
 
-  - "Areas": the `area:<area>` labels the story would carry. Choose from
-    the areas in `.beads/workflow-project-areas.json`: `session-mod` for
-    the Claude Code mod in each session, `docket` for the server and web
-    page. Name both when the story touches both.
+  - "Areas": the `area:<area>` labels the story would carry: what it is
+    about, and each side it changes, from the list
+    `script/context --area docket` prints. `docket` alone when it
+    changes only the scripts, or how docket is built or checked.
 
 - options, the recommended one first, the rest in this order, so the
   tool takes the first as the suggestion: Define it, Change it, Comment

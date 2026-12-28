@@ -69,3 +69,17 @@ branch made for the work needs no ask, unless the project's instructions
 (its CLAUDE.md files and the user's own words) say otherwise. Report what
 changed and propose the commands that need an ask.
 <!-- /workflow:project-setup -->
+
+## Areas of docket
+
+`script/context --area docket` lists the areas. Before you define or
+file a bead, find what it is about and where it changes, and read both
+with `script/context --area <about>,<where>`. Label the bead with both
+and write in their words. Say of each thing you add which area it
+belongs to.
+
+When no area has a place for it, or no word fits, that is a find: put it
+to the owner before it stands in a bead or in code, with the word you
+suggest, what it means, the area that would own it and the nearest word
+there is. The story that first builds it adds the word to the areas
+file.

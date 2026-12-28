@@ -1,17 +1,44 @@
 {
   "areas": {
     "docket": {
+      "about": "What holds everywhere, and what builds, checks and measures docket.",
       "loads": [],
       "rules": [],
       "dirs": ["script/", "test/", "cmd/reports/", "cmd/sniff/"]
     },
     "kit": {
+      "about": "What anything is made of: text, keys, folds, scrolling.",
+      "belongs": "what two or more areas draw or work out the same way, and that knows none of their words. What only one area uses stands with that area.",
+      "not_here": {
+        "page": "which component gets a key"
+      },
+      "owns": {
+        "shell": "the small script around the page: it starts it, stores for it and talks to the browser",
+        "key": "one key the page takes, and what it does where",
+        "seat": "the place a thing keeps on the page, so that nothing jumps when another goes"
+      },
+      "borrows": ["component"],
       "loads": ["docket"],
       "rules": [],
       "may_use": [],
-      "dirs": ["web/src/Kit/", "web/tests/Kit/", "e2e/kit/", "web/style/Kit/"]
+      "dirs": ["web/src/Kit/", "web/tests/Kit/", "web/style/Kit/", "e2e/kit/"]
     },
     "state": {
+      "about": "What docket keeps, and what you did that it has not confirmed yet.",
+      "belongs": "the snapshot, your changes and their refusals, the projects, the log and the state files.",
+      "not_here": {
+        "page": ["what a new snapshot does to the rest of the page", "sending a change"],
+        "connection": "how it is written as a request, and whether docket can be reached"
+      },
+      "owns": {
+        "snapshot": "everything open, for all projects, as docket last sent it to the page",
+        "change": "one thing you did, or a session sent, until docket has taken or refused it; docket takes it once, however often it is sent",
+        "refusal": "docket's no to a change, shown where you made it",
+        "project": "one folder of code, with its sessions and beads",
+        "log line": "one thing that happened, written down before docket changes what it holds, and never rewritten",
+        "state file": "what is still open of one kind, kept so that docket need not read the whole log; a word of the server"
+      },
+      "borrows": ["session", "thread", "bead"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["kit"],
@@ -19,66 +46,174 @@
       "dirs": ["web/src/State/", "web/tests/State/", "e2e/state/"]
     },
     "connection": {
+      "about": "How the page and docket reach each other, and how docket reaches your phone.",
+      "belongs": "requests and replies, what a component asks to have done, losing and finding docket, opening the page without it, and notifications.",
+      "not_here": {
+        "state": "what you changed and in which order",
+        "page": "who does what a component asks for"
+      },
+      "owns": {
+        "connection": "whether the page gets through to docket, and the record of when it did not",
+        "effect": "what a component asks to have done outside itself, given back as a value"
+      },
+      "borrows": ["snapshot", "change", "component"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["state", "kit"],
       "dirs": ["web/src/Connection/", "web/tests/Connection/", "e2e/connection/"]
     },
     "sessions": {
+      "about": "One session from its start to its end.",
+      "belongs": "its name, its start, what it waits for, what you write to it, its tab, how it lands and hands over, and how it goes from the docket.",
+      "not_here": {
+        "threads": "what it asks you, and your answers",
+        "work": "what it reports of its work",
+        "backlog": "which bead is started next"
+      },
+      "owns": {
+        "session": "one Claude Code session, whether it runs or has ended",
+        "start": "opening a new session, with its first prompt",
+        "tab": "the Rex tab a session docket started runs in; closing it ends the session",
+        "remove": "to take a session's threads and waiting messages off the docket until it asks again; while it runs, its tab and its line stay",
+        "message": "what you write to a session outside a thread",
+        "prompt": "what a session is given next: its first prompt, your answers, or a message",
+        "landing": "getting finished work onto main, and the session's clean-up after it",
+        "hand-off": "what a landing session writes for the one that goes on from it; a word of the server"
+      },
+      "borrows": ["thread", "stack", "unit", "change", "log line"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "e2e/sessions/", "web/style/Sessions/"]
+      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "web/style/Sessions/", "e2e/sessions/"]
     },
     "backlog": {
+      "about": "The beads not closed, and the scheduler that starts work on them.",
+      "belongs": "listing, finding, ordering and ticking beads, their priority, and the scheduler with its runs and slots.",
+      "not_here": {
+        "sessions": "how a session is started, also on a bead",
+        "work": "how the work on a bead goes",
+        "page": "an opened bead"
+      },
+      "owns": {
+        "bead": "one piece of tracked work, kept by bd",
+        "priority": "how soon a bead should be done, P0 first; you set it here",
+        "run": "one bead the scheduler started a session for, until that work has landed or the run has ended",
+        "slot": "a place for one run whose work is not done yet; the scheduler has a set number"
+      },
+      "borrows": ["session", "project", "start", "change", "modal"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Backlog/", "web/tests/Backlog/", "e2e/backlog/", "web/style/Backlog/"]
+      "dirs": ["web/src/Backlog/", "web/tests/Backlog/", "web/style/Backlog/", "e2e/backlog/"]
     },
     "feed": {
+      "about": "What you read that needs no answer.",
+      "belongs": "the entries, their order, and marking one read.",
+      "not_here": {
+        "threads": "anything that needs an answer from you",
+        "connection": "telling your phone"
+      },
+      "owns": {
+        "feed": "what sessions tell you with no question in it",
+        "entry": "one item in the feed, there until you mark it read"
+      },
+      "borrows": ["session", "project", "change"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Feed/", "web/tests/Feed/", "e2e/feed/", "web/style/Feed/"]
+      "dirs": ["web/src/Feed/", "web/tests/Feed/", "web/style/Feed/", "e2e/feed/"]
     },
     "reports": {
+      "about": "What you file about docket itself.",
+      "belongs": "the report box and its files, the saved page, and the list of reports not closed.",
+      "not_here": {
+        "backlog": "the bead a report became",
+        "connection": "the record of when docket could not be reached"
+      },
+      "owns": {
+        "report": "what you file about docket itself",
+        "saved page": "the page as it was when a report was filed, kept with the report so that it can be opened again",
+        "step": "the name of one of the last things that happened on the page, kept in the saved page"
+      },
+      "borrows": ["bead", "connection", "change"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Reports/", "web/tests/Reports/", "e2e/reports/", "web/style/Reports/"]
+      "dirs": ["web/src/Reports/", "web/tests/Reports/", "web/style/Reports/", "e2e/reports/"]
     },
     "threads": {
+      "about": "What sessions ask you, and what you answer.",
+      "belongs": "what a thread shows, takes and gives back, and the order threads stand in.",
+      "not_here": {
+        "sessions": "what is true of a session without a thread, such as its name, its start or a message to it",
+        "kit": "how a text or a key is drawn anywhere",
+        "state": "how an answer is kept until docket has it"
+      },
+      "owns": {
+        "thread": "a matter a session opens with you: its ask and your answer; what comes back about it is a new thread, which quotes this one",
+        "ask": "the question a thread needs you to settle, with its options",
+        "stack": "one session's threads, under their project",
+        "park": "to put a thread aside, to answer or leave later; the log says \"later\""
+      },
+      "borrows": ["session", "prompt", "project", "change", "log line"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["sessions", "connection", "state", "kit"],
-      "dirs": ["web/src/Threads/", "web/tests/Threads/", "e2e/threads/", "web/style/Threads/"]
+      "dirs": ["web/src/Threads/", "web/tests/Threads/", "web/style/Threads/", "e2e/threads/"]
     },
     "work": {
+      "about": "What every session is doing.",
+      "belongs": "the lines and units, their order and progress, and reading what sessions write down about their work.",
+      "not_here": {
+        "sessions": "what you do to a session from its line, such as rename, remove or close",
+        "backlog": "a bead, and which one is started next",
+        "threads": "what a session asks you"
+      },
+      "owns": {
+        "line": "one session's row in the Work section",
+        "unit": "one piece of work a session reports the state of, under its line"
+      },
+      "borrows": ["session", "landing", "message", "run", "project", "change"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["sessions", "connection", "state", "kit"],
-      "dirs": ["web/src/Work/", "web/tests/Work/", "e2e/work/", "web/style/Work/"]
+      "dirs": ["web/src/Work/", "web/tests/Work/", "web/style/Work/", "e2e/work/", "internal/work/"]
     },
     "page": {
+      "about": "What holds the sections together.",
+      "belongs": "the bar, the modals of a bead and a file, going between sections, which component gets a key, and what components do for each other.",
+      "not_here": {
+        "kit": "how a key is drawn",
+        "connection": "how a request is written and its reply read"
+      },
+      "owns": {
+        "section": "one of the page's four screens: Threads, Work, Backlog, Feed",
+        "component": "one thing on the page with a module of its own: a section, a box, a modal, the bar",
+        "modal": "a box over the page that you close: a bead, a file, or the notice that a thread went while you typed in it",
+        "bar": "what stays at the top: the sections, their counts and the buttons"
+      },
+      "borrows": ["snapshot", "change", "connection", "key"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["kit", "state", "connection", "sessions", "backlog", "feed", "reports", "threads", "work"],
-      "dirs": ["web/src/Page/", "web/tests/Page/", "e2e/page/", "web/style/Page/"]
+      "dirs": ["web/src/Page/", "web/tests/Page/", "web/style/Page/", "e2e/page/"]
     },
     "ui": {
+      "about": "The page: what you see and do, and its browser tests.",
       "loads": ["docket"],
-      "rules": [],
+      "rules": ["changing-the-page", "browser-tests"],
       "side": true,
       "dirs": ["web/", "e2e/"]
     },
     "server": {
+      "about": "The program that keeps docket's record and acts for you: it runs bd, git and rex, and answers the page and the sessions.",
       "loads": ["docket"],
       "rules": [],
       "side": true,
       "dirs": ["internal/", "cmd/docket/"]
     },
     "session-mod": {
+      "about": "The part of docket inside each session: the tools that ask, feed and land, and the prompt that brings the answers.",
       "loads": ["docket"],
       "rules": [],
       "side": true,

@@ -156,6 +156,10 @@ export const currentSection = (page: Page) => sectionLinks(page).and(page.locato
 // whether docket can be reached.
 export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');
 
+// The form you write a report in, only while it is open, and its text field.
+export const reportForm = (page: Page) => page.locator("#report-box");
+export const reportField = (page: Page) => page.locator("#report-text");
+
 export const clockStart = new Date("2030-01-01T00:00:00Z");
 // The held page time at which the page loads, so its poll timer starts.
 export const loadedAt = clockStart.getTime() + 1000;

@@ -9,9 +9,10 @@ import { join } from "node:path";
 import { holdRequest } from "../helpers/connection";
 import { Server, linesInLog, startServer } from "../helpers/docket";
 import { bdStandIn, writeProject } from "../helpers/project";
-import { beadTitle, openedBead, sectionLink, setHidden, syncLine, whileShown } from "../helpers/screen";
+import {
+  beadTitle, openedBead, reportField, reportForm, sectionLink, setHidden, syncLine, whileShown,
+} from "../helpers/screen";
 import { session } from "../helpers/session";
-import { reportField, reportForm } from "../reports/you";
 import { boldText } from "../threads/you";
 import {
   entries as feedEntries, entry as feedEntry, fit, markReadButton, scrollAsEntriesChange, startOf,

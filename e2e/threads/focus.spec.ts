@@ -6,9 +6,8 @@ import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
-import { syncLine } from "../helpers/screen";
+import { reportField, reportForm, syncLine } from "../helpers/screen";
 import { Ask, session } from "../helpers/session";
-import { reportField, reportForm } from "../reports/you";
 import {
   activeLabel, buttons, detail, detailToggle, fields, fileLink, firstOption, notSentLine, options, park, parkButton,
   questionLine, stack, thread, threadIn, whileElsewhere, whileOn, whileParked, whilePickAnswered,

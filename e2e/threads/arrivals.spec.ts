@@ -4,9 +4,8 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { keyList } from "../helpers/screen";
+import { keyList, reportForm } from "../helpers/screen";
 import { session } from "../helpers/session";
-import { reportForm } from "../reports/you";
 import {
   answerElsewhere, fields, landingLabel, mark, markOf, markWithAround, marksWithAround, modal, notSentLine, pick,
   pickedOption, precedes, projectName, projectsLeftToRight, projectWith, removedLines, sendElsewhere,

@@ -12,15 +12,10 @@ import (
 	"strings"
 	"syscall"
 
+	"docket/internal/backlog"
 	"docket/internal/bd"
 	"docket/internal/logline"
 	"docket/internal/request"
-)
-
-// highestPriority and lowestPriority bound the priorities bd knows.
-const (
-	highestPriority = 0
-	lowestPriority  = 4
 )
 
 // postPriority sets a bead's priority with bd and then logs it. bd runs only in
@@ -122,9 +117,9 @@ func readPriority(w http.ResponseWriter, r *http.Request) (int, bool) {
 		request.RefuseBody(w, err)
 		return 0, false
 	}
-	priority, err := strconv.Atoi(string(req.Priority))
-	if err != nil || priority < highestPriority || priority > lowestPriority {
-		request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("priority must be %d to %d", highestPriority, lowestPriority))
+	priority, violation := backlog.ReadPriority(string(req.Priority))
+	if violation != "" {
+		request.Refuse(w, http.StatusBadRequest, violation)
 		return 0, false
 	}
 	return priority, true

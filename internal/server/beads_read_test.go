@@ -3,8 +3,8 @@
 // the index, which one owns a shared prefix and whether a project may still get
 // its prefix come from the server's known folders, scan and looked-up prefixes,
 // a section keeps what bd list gave whatever bd ready then does, and what GET
-// /api/beads/{id} replies to each of backlog's results is the handler's. The
-// stand-in bd is in beads_test.go.
+// /api/beads/{id} and a priority change reply to each of backlog's results is
+// the handler's. The stand-in bd is in beads_test.go.
 
 package server_test
 
@@ -145,6 +145,30 @@ func TestBeads_answers_what_bd_show_gave_of_a_bead(t *testing.T) {
 			got := b.show(tt.id, shop)
 
 			b.requireJSON(tt.want(shop), got, tt.status)
+		})
+	}
+}
+
+func TestPriority_a_value_that_is_no_whole_number_as_written_is_refused_and_runs_no_bd(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, body string
+	}{
+		{"null", `{"priority":null}`},
+		{"a whole number with a fraction", `{"priority":2.0}`},
+		{"an exponent", `{"priority":1e0}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := alpha(t, bdLimit)
+			r := priorityRequest("p1:1", "al-1", "", 1)
+			r.body = tt.body
+			before := b.logged()
+
+			got := b.exec(r)
+
+			b.requireRefused(got, 400, "priority must be 0 to 4", before)
 		})
 	}
 }

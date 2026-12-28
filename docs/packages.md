@@ -105,10 +105,10 @@ above, under `## Packages`.
   server.go: they are checks of `request`, which a thing may not use.
 - `backlog` holds the beads as bd gives them and the page reads them:
   which are shown, in what order, which are ready, which list answers
-  for a bead, one opened bead and the reasons already told of one that
-  could not be read. Running bd and taking its errors apart stay in
-  `server`, and so do `isWorkedOn` in scheduler.go and the bounds of a
-  priority in priority.go.
+  for a bead, one opened bead, the reasons already told of one that
+  could not be read and the priorities one can be set to. Running bd,
+  taking its errors apart and reading the request that sets a priority
+  stay in `server`, and so does `isWorkedOn` in scheduler.go.
 - `feed` holds the entries not read. The check of whether one a session
   posts is complete stays in `server`, in feed.go: it is made of the
   checks of `request`, which a thing may not use, in an order that mixes

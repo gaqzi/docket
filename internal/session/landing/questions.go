@@ -33,6 +33,16 @@ type InProgress struct {
 	Left bool
 }
 
+// askAgainAfter is how long after a land docket asks for a missing hand-off.
+const askAgainAfter = 10 * time.Minute
+
+// ReminderDue reports whether the landing is at now to be asked for its missing
+// hand-off: it has not been asked, and askAgainAfter has passed since its land
+// was typed.
+func (l InProgress) ReminderDue(now time.Time) bool {
+	return !l.Asked && !now.Before(l.TypedAt.Add(askAgainAfter))
+}
+
 // ClaimedMessageSinceLand reports whether the session, if the board holds it,
 // has picked up a message since it last asked to land, also one picked up while
 // the land was typed.

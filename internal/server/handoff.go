@@ -8,10 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
-	"unicode"
 
 	"docket/internal/backlog/scheduler"
 	"docket/internal/errout"
@@ -25,32 +22,12 @@ import (
 const (
 	// pollInterval is how often the hand-off files are looked at.
 	pollInterval = 2 * time.Second
-	// askAgainAfter is how long after a land docket asks for a missing hand-off.
-	askAgainAfter = 10 * time.Minute
 	// reminderGrace is how long after its start docket types no reminder, so
 	// that a session that began to wait, or turned docket off, while docket was
 	// down can say so. It must be longer than the interval the mod sends a state
 	// or off post again at: POLL_MS in mod/hooks/register.tsx.
 	reminderGrace = 10 * time.Second
-	// maxPromptBytes is the longest first prompt that holds a hand-off: rex is
-	// given it as one argument, and Linux takes at most 128 KiB in one.
-	maxPromptBytes = 102_400
 )
-
-// The lines a hand-off file is read by.
-const (
-	handOffEnd    = "END OF HANDOVER"
-	nothingToHand = "NOTHING TO HAND OVER"
-)
-
-// handOffRules ends each request for a hand-off, after the file's path.
-const handOffRules = " with the Write tool: what is left of your task, or the single line " + nothingToHand +
-	" when nothing is left; make its last line exactly: " + handOffEnd
-
-// handOffPath is the file a session is told to write its hand-off in.
-func handOffPath(logDir, session string) string {
-	return filepath.Join(logDir, "handovers", session+".md")
-}
 
 // removeHandOff removes the hand-off file, if there is one.
 func removeHandOff(path string) error {
@@ -95,32 +72,6 @@ func readHandOff(path string) (string, error) {
 		return "", errHandOffTooLarge
 	}
 	return string(content), nil
-}
-
-// parseHandOff returns the hand-off of a file's content, "" when it says there
-// is nothing to hand over. complete is false unless the last line that is not
-// blank is handOffEnd and something comes before it.
-func parseHandOff(content string) (handOff string, complete bool) {
-	lines := trimBlankEnd(strings.Split(content, "\n"))
-	if len(lines) == 0 || lines[len(lines)-1] != handOffEnd {
-		return "", false
-	}
-	lines = trimBlankEnd(lines[:len(lines)-1])
-	if len(lines) == 0 {
-		return "", false
-	}
-	if text := strings.Join(lines, "\n"); strings.TrimSpace(text) != nothingToHand {
-		return text, true
-	}
-	return "", true
-}
-
-// trimBlankEnd returns lines without the blank ones at its end.
-func trimBlankEnd(lines []string) []string {
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
 }
 
 // landStep names a step rex takes for the land whose land.typed line is at
@@ -199,14 +150,14 @@ func (s *server) follow(ctx context.Context, l landing.InProgress) error {
 	if l.HandOff != "" {
 		return s.restart(ctx, l)
 	}
-	content, err := readHandOff(handOffPath(s.logDir, l.Session))
+	content, err := readHandOff(landing.HandOffPath(s.logDir, l.Session))
 	if errors.Is(err, errHandOffTooLarge) {
 		return s.failHandOff(l, err)
 	}
 	if err != nil {
 		return err
 	}
-	handOff, complete := parseHandOff(content)
+	handOff, complete := landing.ParseHandOff(content)
 	switch {
 	case complete:
 		return s.takeHandOff(ctx, l, handOff)
@@ -219,7 +170,7 @@ func (s *server) follow(ctx context.Context, l landing.InProgress) error {
 // reminderDue reports whether the landing is now to be asked for its missing
 // hand-off.
 func (s *server) reminderDue(l landing.InProgress) bool {
-	return !l.Asked && !s.clock.Now().Before(l.TypedAt.Add(askAgainAfter)) && s.clock.Since(s.started) >= reminderGrace
+	return l.ReminderDue(s.clock.Now()) && s.clock.Since(s.started) >= reminderGrace
 }
 
 // mayHaveUnloggedTab says that rex was asked for the successor's tab by a
@@ -325,7 +276,7 @@ func (s *server) lookForLastHandOff(session string) error {
 	if off, err := s.callOffLocked(session); off || err != nil {
 		return err
 	}
-	content, err := readHandOff(handOffPath(s.logDir, session))
+	content, err := readHandOff(landing.HandOffPath(s.logDir, session))
 	if errors.Is(err, errHandOffTooLarge) {
 		_, err = s.record(session, logline.ActionRestartFailed, logline.RestartFailed{Error: err.Error()})
 		return err
@@ -334,7 +285,7 @@ func (s *server) lookForLastHandOff(session string) error {
 		errout.Printf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err)
 		return nil
 	}
-	handOff, complete := parseHandOff(content)
+	handOff, complete := landing.ParseHandOff(content)
 	if !complete {
 		return nil
 	}
@@ -400,7 +351,7 @@ func (s *server) typeRequest(ctx context.Context, l landing.InProgress, step lan
 	if err != nil {
 		return err
 	}
-	pasted, err := s.typeIntoSession(ctx, l.Session, l.Seq, block, "Write your hand-off to "+handOffPath(s.logDir, l.Session)+handOffRules)
+	pasted, err := s.typeIntoSession(ctx, l.Session, l.Seq, block, landing.HandOffRequest(s.logDir, l.Session))
 	if pasted && errors.Is(err, session.ErrWaiting) {
 		s.heldEnter[step] = block
 	}
@@ -450,7 +401,7 @@ func (s *server) openSuccessor(ctx context.Context, l landing.InProgress) (strin
 	}
 	old := l.Started
 	start := logline.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
-		Prompt: successorPrompt(old.Prompt, l.HandOff, handOffPath(s.logDir, l.Session), s.successorEnding(old.Token))}
+		Prompt: landing.SuccessorPrompt(old.Prompt, l.HandOff, landing.HandOffPath(s.logDir, l.Session), s.successorEnding(old.Token))}
 	if start.Window == "" {
 		if off, err := s.announceOpening(l, token); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
@@ -490,34 +441,6 @@ func (s *server) successorEnding(token string) string {
 		return scheduler.UnattendedEnding(bead)
 	}
 	return ""
-}
-
-// successorPrompt is the first prompt of the session that replaces one started
-// with first: the hand-off, after the slash command first begins with, if any.
-// With no such command, a hand-off that begins with a slash gets a lead-in, so
-// that it runs no command of its own. It ends with ending. When that is over
-// maxPromptBytes, a request to read file, which holds the hand-off, stands in
-// the hand-off's place.
-func successorPrompt(first, handOff, file, ending string) string {
-	command := ""
-	words := strings.FieldsFunc(first, isJavaScriptSpace)
-	if len(words) > 0 && strings.HasPrefix(words[0], "/") && words[0] != "/" {
-		command = words[0] + " "
-	}
-	lead := command
-	if command == "" && strings.HasPrefix(strings.TrimLeftFunc(handOff, isJavaScriptSpace), "/") {
-		lead = "First prompt: "
-	}
-	if len(lead)+len(handOff)+len(ending) > maxPromptBytes {
-		return command + "Your hand-off is in " + file + ". Read it and carry on from it." + ending
-	}
-	return lead + handOff + ending
-}
-
-// isJavaScriptSpace reports whether r is a space to JavaScript's \s and
-// trimStart, by which the mod finds a command in a first prompt.
-func isJavaScriptSpace(r rune) bool {
-	return r == '\uFEFF' || r != '\u0085' && unicode.IsSpace(r)
 }
 
 // findTab makes sure the docket session exists and returns the window of the tab

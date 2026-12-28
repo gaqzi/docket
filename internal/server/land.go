@@ -11,6 +11,7 @@ import (
 	"docket/internal/request"
 	"docket/internal/rex"
 	"docket/internal/session"
+	"docket/internal/session/landing"
 )
 
 // The texts a land that rex fails is answered with.
@@ -18,14 +19,6 @@ const (
 	tabGoneText    = "Docket cannot find this session's tab."
 	cannotTypeText = "Docket could not type into this session's tab."
 )
-
-// landMessage is what docket types into the tab of a landing session, whose
-// hand-off goes in the handovers folder of logDir.
-func landMessage(logDir, session string) string {
-	return "land the plane. This approves only the landings and pushes I have said yes to, and their cleanup; " +
-		"a yes to landing on main covers its push unless I said no. When the landing is finished, write your hand-off to " +
-		handOffPath(logDir, session) + handOffRules
-}
 
 // errStopped is why docket goes no further with a landing stopped meanwhile.
 var errStopped = errors.New("the session was removed or has ended")
@@ -142,9 +135,9 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 	if err := s.recordLandRequest(session, since); err != nil {
 		return false, err
 	}
-	err = removeHandOff(handOffPath(s.logDir, session))
+	err = removeHandOff(landing.HandOffPath(s.logDir, session))
 	if err == nil {
-		_, err = s.typeIntoSession(ctx, session, since, block, landMessage(s.logDir, session))
+		_, err = s.typeIntoSession(ctx, session, since, block, landing.LandMessage(s.logDir, session))
 	}
 	if err != nil {
 		if logErr := s.recordSessionStep(session, logline.ActionLandFailed, struct{}{}); logErr != nil {

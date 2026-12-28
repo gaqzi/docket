@@ -106,8 +106,7 @@ above, under `## Packages`.
 - `session/landing` holds what is kept of each landing, its stages, the
   rules between them and the notes the page shows. Its part of
   sessions.json is joined with the rest in sessions_file.go in `board`.
-  `board` puts what it answers into the page's view. The texts docket
-  types are still in `server`, in land.go and handoff.go. `server` keeps
+  `board` puts what it answers into the page's view. `server` keeps
   every step, the running marks and reading the hand-off file.
 - `thread` holds the card of an ask, whether an ask is complete,
   answering, parking, undoing and withdrawing, what a follow-up quotes,

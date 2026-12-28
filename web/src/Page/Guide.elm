@@ -46,6 +46,8 @@ view noop =
         , div [ class "samples" ]
             [ captioned "with answers" (StackView.send { answered = 1, sending = Nothing, refused = Nothing, onSend = noop })
             , captioned "nothing answered" (StackView.send { answered = 0, sending = Nothing, refused = Nothing, onSend = noop })
+            , captioned "sending answers" (StackView.send { answered = 2, sending = Just 2, refused = Nothing, onSend = noop })
+            , captioned "send refused" (StackView.send { answered = 1, sending = Nothing, refused = Just "docket is stopping", onSend = noop })
             ]
         , h3 [] [ text "Board" ]
         , div [ class "samples samples-wide" ]

@@ -50,6 +50,8 @@ suite =
                                 , "waiting, open"
                                 , "with answers"
                                 , "nothing answered"
+                                , "sending answers"
+                                , "send refused"
                                 , "default"
                                 , "removed"
                                 , "removed, not sent yet"
@@ -183,6 +185,7 @@ suite =
         , test "the Rendered text section holds two code blocks, only one of them highlighted" <|
             \_ ->
                 shown
+                    |> byCaption "markdown"
                     |> Query.findAll [ tag "pre" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
@@ -530,22 +533,38 @@ suite =
                         , Query.hasNot [ dataPart "text" ]
                         , Query.has [ dataPart "close" ]
                         ]
-        , test "the Key list heading follows the Keycap heading, the Bead panel and Started stack headings follow it, then Work and Rendered text come before Colours" <|
+        , test "each section is its heading, then the block that holds its samples, in this order" <|
             \_ ->
                 shown
+                    |> Query.children []
+                    |> sectionsAre
+                        [ ( "Card", sampleNamed "open" )
+                        , ( "Stack", sampleNamed "inactive" )
+                        , ( "Send", sampleNamed "with answers" )
+                        , ( "Board", sampleNamed "default" )
+                        , ( "Lanes", sampleNamed "two projects" )
+                        , ( "Masthead", sampleNamed "masthead" )
+                        , ( "Bar", sampleNamed "bar" )
+                        , ( "Reporter", sampleNamed "Report button" )
+                        , ( "Keycap", sampleNamed "keycap" )
+                        , ( "Key list", sampleNamed "key list" )
+                        , ( "Bead panel", sampleNamed "bead shown" )
+                        , ( "Started stack", sampleNamed "started, short prompt" )
+                        , ( "Work", sampleNamed "tree" )
+                        , ( "Feed", sampleNamed "feed" )
+                        , ( "Rendered text", sampleNamed "markdown" )
+                        , ( "Colours", class "swatch-row" )
+                        , ( "Connection line", sampleNamed "no connection" )
+                        ]
+        , test "the key list sample's groups are On the page, then On a thread" <|
+            \_ ->
+                shown
+                    |> byCaption "key list"
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
-                        [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
-                        , Query.index -15 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -14 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -13 >> Query.has [ exactText "Key list" ]
-                        , Query.index -12 >> Query.has [ exactText "On the page" ]
-                        , Query.index -11 >> Query.has [ exactText "On a thread" ]
-                        , Query.index -10 >> Query.has [ exactText "Bead panel" ]
-                        , Query.index -9 >> Query.has [ exactText "Started stack" ]
-                        , Query.index -5 >> Query.has [ exactText "Work" ]
-                        , Query.index -3 >> Query.has [ exactText "Rendered text" ]
-                        , Query.index -2 >> Query.has [ exactText "Colours" ]
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ exactText "On the page" ]
+                        , Query.index 1 >> Query.has [ exactText "On a thread" ]
                         ]
         , test "the keys hint sample is the keys hint piece, drawn in a guide-flow wrapper" <|
             \_ ->
@@ -670,15 +689,6 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Query.keep (exactText "Work")
                     |> Query.count (Expect.equal 1)
-        , test "the Keycap heading follows the Reporter heading" <|
-            \_ ->
-                shown
-                    |> Query.findAll [ tag "h3" ]
-                    |> Expect.all
-                        [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -15 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -14 >> Query.has [ exactText "Keycap" ]
-                        ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->
                 shown
@@ -715,23 +725,15 @@ suite =
                                 )
                                 paletteNames
                         )
-        , test "the Feed heading follows the Work heading, and its two samples stand under it" <|
+        , test "the Feed section holds its two samples, in a wide block" <|
             \_ ->
                 shown
-                    |> Query.children []
+                    |> Query.find [ class "samples-wide", containing [ sampleNamed "feed" ] ]
+                    |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.index -10 >> Query.has [ tag "h3", exactText "Work" ]
-                        , Query.index -8 >> Query.has [ tag "h3", exactText "Feed" ]
-                        , Query.index -7
-                            >> Expect.all
-                                [ Query.has [ class "samples-wide" ]
-                                , Query.findAll [ tag "figure" ]
-                                    >> Expect.all
-                                        [ Query.count (Expect.equal 2)
-                                        , sample 0 "feed"
-                                        , sample 1 "feed, nothing to read"
-                                        ]
-                                ]
+                        [ Query.count (Expect.equal 2)
+                        , sample 0 "feed"
+                        , sample 1 "feed, nothing to read"
                         ]
         , test "the feed sample is the feed with two entries, each with its title, session, project, time, text and Mark read" <|
             \_ ->
@@ -1045,6 +1047,51 @@ suite =
                 , ( "remove refused", [ "Removed session-a", "Not sent: docket is stopping" ] )
                 ]
             )
+        , test "the Send section holds its four samples, and the Board section follows it" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 6 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 4)
+                        , Query.index 7 >> Query.has [ tag "h3", exactText "Board" ]
+                        ]
+        , test "the sending answers sample is a disabled send button with the spinner, sending two answers" <|
+            \_ ->
+                shown
+                    |> byCaption "sending answers"
+                    |> Query.find [ dataPiece "send" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "sending" ]
+                        , Query.find [ tag "button" ]
+                            >> Expect.all
+                                [ Query.has [ disabledAttribute ]
+                                , Query.has [ exactText "Sending 2 answers…" ]
+                                , Query.findAll [ class "spinner" ] >> Query.count (Expect.equal 1)
+                                ]
+                        , Query.hasNot [ dataPart "refused" ]
+                        ]
+        , test "the send refused sample is a send button with an answer to send, over why it was not sent" <|
+            \_ ->
+                shown
+                    |> byCaption "send refused"
+                    |> Query.find [ dataPiece "send" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "with answers" ]
+                        , Query.find [ tag "button" ]
+                            >> Expect.all
+                                [ Query.has [ exactText "Send 1 answer" ]
+                                , Query.hasNot [ disabledAttribute ]
+                                , Query.hasNot [ class "spinner" ]
+                                ]
+                        , Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not sent: docket is stopping" ]
+                        ]
+        , test "a press on the send refused sample's button sends the guide's one message, which changes nothing" <|
+            \_ ->
+                shown
+                    |> byCaption "send refused"
+                    |> Query.find [ tag "button" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect ()
         ]
 
 
@@ -1053,6 +1100,7 @@ holds ( name, selectors ) =
     test name <|
         \_ ->
             shown
+                |> byCaption "markdown"
                 |> Query.findAll selectors
                 |> Query.count (Expect.atLeast 1)
 
@@ -1142,6 +1190,25 @@ linesRead lines =
     Expect.all
         (Query.count (Expect.equal (List.length lines))
             :: List.indexedMap (\index line -> Query.index index >> Query.has [ exactText line ]) lines
+        )
+
+
+{-| The guide's children after its title: for each section its heading, then
+the block under it, known by something it holds.
+-}
+sectionsAre : List ( String, Test.Html.Selector.Selector ) -> Query.Multiple msg -> Expect.Expectation
+sectionsAre sections =
+    Expect.all
+        (Query.count (Expect.equal (1 + 2 * List.length sections))
+            :: List.concat
+                (List.indexedMap
+                    (\index ( heading, held ) ->
+                        [ Query.index (1 + 2 * index) >> Query.has [ tag "h3", exactText heading ]
+                        , Query.index (2 + 2 * index) >> Query.has [ held ]
+                        ]
+                    )
+                    sections
+                )
         )
 
 

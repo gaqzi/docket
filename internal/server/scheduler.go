@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"docket/internal/backlog"
@@ -87,7 +85,7 @@ func (s *server) pass(ctx context.Context, now time.Time) {
 	s.observeUnits(ctx)
 	// Before rex is asked anything, so that its failures do not stop the flags.
 	s.round.RaiseIdleFlags(now)
-	if err := s.endRuns(ctx); err != nil {
+	if err := s.round.EndRuns(ctx); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, errStopping) {
 			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", errout.OneLine(rex.Text(err)))
 		}
@@ -220,57 +218,15 @@ func (s *server) schedulerOn() bool {
 	return s.board.Scheduler.On()
 }
 
-// endRuns logs the end of each unfinished run that has failed or whose tab rex no
-// longer lists. It asks rex only while a run is unfinished. It ends none when rex
-// cannot list its windows, and fails with errStopping once the server is
-// stopping.
-func (s *server) endRuns(ctx context.Context) error {
-	// Held so that no tab of a successor is logged between the listing and the
-	// decision.
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
-	if !s.hasUnfinishedRun() {
-		return nil
-	}
-	ctx, cancel := s.rex.Limited(ctx, "a check of the tabs of runs")
-	defer cancel()
-	if err := s.refuseStep(); err != nil {
-		return err
-	}
+// windowIDs returns the ids of the windows rex lists, as scheduler.Round asks
+// for them.
+func (s *server) windowIDs(ctx context.Context) ([]string, error) {
 	windows, err := s.rex.Windows(ctx)
-	// Without the session there is none of its windows.
-	if err != nil && !rex.NotFound(err) {
-		return err
+	ids := make([]string, 0, len(windows))
+	for _, w := range windows {
+		ids = append(ids, w.ID)
 	}
-	return s.logEndedRuns(windows)
-}
-
-// hasUnfinishedRun is scheduler.Runs.HasUnfinished. It takes mu.
-func (s *server) hasUnfinishedRun() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.board.Scheduler.HasUnfinished()
-}
-
-// logEndedRuns logs the end of each unfinished run that has ended, given the
-// windows rex lists. It takes mu. The caller is between rex.Limited and the call
-// of its func.
-func (s *server) logEndedRuns(windows []rex.Window) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, r := range s.board.Scheduler.Unfinished() {
-		open := func(window string) bool {
-			return slices.ContainsFunc(windows, func(w rex.Window) bool { return w.ID == window })
-		}
-		why, ended := scheduler.Ended(r, open)
-		if !ended {
-			continue
-		}
-		if _, err := s.recordStep(scheduler.Session, logline.ActionSchedulerEnded, logline.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
-			return fmt.Errorf("log the end of the run of %s: %w", r.Epic, err)
-		}
-	}
-	return nil
+	return ids, err
 }
 
 // readProjectBeads returns the beads of the known projects that a session can be

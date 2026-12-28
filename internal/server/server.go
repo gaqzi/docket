@@ -430,7 +430,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		MayHaveUnloggedTab: s.mayHaveUnloggedTab, Restart: s.restart, Memory: &landing.Memory{},
 		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,
-		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr}
+		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr,
+		Windows: s.windowIDs, NoSession: rex.NotFound, StartLock: &s.startMu}
 	s.unitsScanned.Store(set.sessionsDir == "")
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true

@@ -1,5 +1,5 @@
-// The steps of a round of the scheduler: the flags raised and the nudges typed,
-// with Rex handed in.
+// The steps of a round of the scheduler: the flags raised, the runs ended and the
+// nudges typed, with Rex handed in.
 
 package scheduler
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"sync"
 	"time"
 
 	"docket/internal/errout"
@@ -47,7 +48,8 @@ type Look func(f func(Held))
 
 // Round takes the steps of the scheduler's rounds. It is made once, with each
 // exported field set, and is not copied after a step, as it remembers what its
-// steps did. No step calls Rex in a look.
+// steps did. No step calls Rex in a look. Whoever hands in Rex has docket wait
+// for it before it exits, as a step that has begun is finished (dk-feh).
 type Round struct {
 	Typist Typist
 	Look   Look
@@ -61,6 +63,14 @@ type Round struct {
 	// RexText words an error of Rex.
 	RexText func(error) string
 	Stderr  io.Writer
+	// Windows returns the ids of the windows Rex has open.
+	Windows func(ctx context.Context) ([]string, error)
+	// NoSession reports whether an error of Windows says that there is no Rex
+	// session to list them from.
+	NoSession func(error) bool
+	// StartLock lets one start run at a time. It is taken before the state's lock,
+	// and before Limited, so that a start ahead does not use the limit up.
+	StartLock sync.Locker
 
 	// idleFlags holds, by bead, since when each run flagged as idle after its
 	// nudge has stood so. It is written and read with the state locked.

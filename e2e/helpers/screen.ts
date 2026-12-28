@@ -155,3 +155,19 @@ export const currentSection = (page: Page) => sectionLinks(page).and(page.locato
 // The line at the window's bottom about changes on their way to docket and
 // whether docket can be reached.
 export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');
+
+export const clockStart = new Date("2030-01-01T00:00:00Z");
+// The held page time at which the page loads, so its poll timer starts.
+export const loadedAt = clockStart.getTime() + 1000;
+
+// The page draws on animation frames, which only the held clock gives; a
+// response or an event may arrive before the page asks for its frame, so step
+// the clock until the assertion holds. The assertion passes notYet as its
+// timeout, so it gives up and lets the clock step: a timeout of 0 would wait
+// for ever.
+export const notYet = { timeout: 100 };
+export const drawn = (page: Page, assertion: () => Promise<void>) =>
+  expect(async () => {
+    await page.clock.runFor(16);
+    await assertion();
+  }).toPass();

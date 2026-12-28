@@ -15,7 +15,7 @@
 // to that session's stack: the flag of a waiting one with its last message, and
 // no flag for an idle one with a card open.
 
-import { test, expect, Locator, Page } from "@playwright/test";
+import { test, expect, Locator } from "@playwright/test";
 import {
   mkdtempSync,
   readdirSync,
@@ -25,7 +25,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { frames } from "../helpers/screen";
+import { clockStart, drawn, frames, loadedAt, notYet } from "../helpers/screen";
 import { restartServer, Server, startServer } from "../helpers/docket";
 import { session } from "../helpers/session";
 
@@ -189,22 +189,6 @@ test("a press on the quote opens the earlier card from a closed log file, and sa
     await expect(quote.locator('[data-part="follows-answer"]')).toHaveText("9090");
   });
 });
-
-const clockStart = new Date("2030-01-01T00:00:00Z");
-// The held page time at which the page loads, so its poll timer starts.
-const loadedAt = clockStart.getTime() + 1000;
-
-// The page draws on animation frames, which only the held clock gives; a
-// response or an event may arrive before the page asks for its frame, so step
-// the clock until the assertion holds. The assertion passes notYet as its
-// timeout, so it gives up and lets the clock step: a timeout of 0 would wait
-// for ever.
-const notYet = { timeout: 100 };
-const drawn = (page: Page, assertion: () => Promise<void>) =>
-  expect(async () => {
-    await page.clock.runFor(16);
-    await assertion();
-  }).toPass();
 
 // The flag's computed box and text size.
 const flagStyle = (flag: Locator) =>

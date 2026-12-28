@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBoardF } from "../board-f";
 import { restartServer, Server, startServer } from "../helpers/docket";
+import { clockStart, drawn, loadedAt, notYet } from "../helpers/screen";
 import { session } from "../helpers/session";
 
 let server: Server;
@@ -38,22 +39,6 @@ const servers: Server[] = [];
 test.afterEach(() => {
   for (const s of servers.splice(0)) s.stop();
 });
-
-const clockStart = new Date("2030-01-01T00:00:00Z");
-// The held page time at which the page loads, so its poll timer starts.
-const loadedAt = clockStart.getTime() + 1000;
-
-// The page draws on animation frames, which only the held clock gives; a
-// response or an event may arrive before the page asks for its frame, so step
-// the clock until the assertion holds. The assertion passes notYet as its
-// timeout, so it gives up and lets the clock step: a timeout of 0 would wait
-// for ever.
-const notYet = { timeout: 100 };
-const drawn = (page: Page, assertion: () => Promise<void>) =>
-  expect(async () => {
-    await page.clock.runFor(16);
-    await assertion();
-  }).toPass();
 
 // Runs the held clock up to the given time after the load.
 const runUntil = async (page: Page, sinceLoad: number) => {

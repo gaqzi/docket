@@ -93,6 +93,15 @@ suite =
                                 , "bead title error"
                                 , "file shown"
                                 , "file error"
+                                , "scheduler off"
+                                , "scheduler on"
+                                , "file image"
+                                , "file coloured"
+                                , "withdrawn while typing"
+                                , "sent while typing"
+                                , "bead loading"
+                                , "file loading"
+                                , "bead, every text"
                                 ]
                         )
         , test "each figure holds the card piece in the state its caption names" <|
@@ -1507,6 +1516,66 @@ suite =
                                 |> Event.expect ()
                 )
                 [ "key list, no threads", "key list, beads" ]
+            )
+        , test "the Bead panel section holds its fifteen samples, and the Started stack section follows it" <|
+            \_ ->
+                shown
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 24 >> Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 15)
+                        , Query.index 25 >> Query.has [ tag "h3", exactText "Started stack" ]
+                        ]
+        , describe "a loading sample is a panel in the flow holding what was asked for and Close, nothing else"
+            (List.map
+                (\( caption, ( piece, part ), asked ) ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ class "guide-flow" ]
+                                |> Query.find [ dataPiece piece ]
+                                |> Expect.all
+                                    [ Query.has [ dataState "loading" ]
+                                    , Query.children [] >> Query.count (Expect.equal 1)
+                                    , Query.children []
+                                        >> Query.index 0
+                                        >> Query.children []
+                                        >> Expect.all
+                                            [ Query.count (Expect.equal 2)
+                                            , Query.index 0 >> Query.has [ dataPart part, exactText asked ]
+                                            , Query.index 1 >> Query.has [ dataPart "close", exactText "Close" ]
+                                            ]
+                                    ]
+                )
+                [ ( "bead loading", ( "bead-panel", "id" ), "sh-12" )
+                , ( "file loading", ( "file-panel", "path" ), "notes.txt" )
+                ]
+            )
+        , test "the bead, every text sample is a shown bead in the flow with a description, a design, acceptance criteria and notes" <|
+            \_ ->
+                shown
+                    |> byCaption "bead, every text"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.find [ dataPiece "bead-panel" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "shown" ]
+                        , Query.find [ dataPart "description" ] >> Query.has [ exactText "Carts are kept a day." ]
+                        , Query.find [ dataPart "design" ] >> Query.has [ exactText "The server keeps the cart." ]
+                        , Query.find [ dataPart "acceptance-criteria" ] >> Query.has [ exactText "A reload keeps the cart." ]
+                        , Query.find [ dataPart "notes" ] >> Query.has [ exactText "The owner picked one day." ]
+                        ]
+        , describe "Close on a new bead panel section sample sends the guide's one message, which changes nothing"
+            (List.map
+                (\caption ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ dataPart "close" ]
+                                |> Event.simulate Event.click
+                                |> Event.expect ()
+                )
+                [ "bead loading", "file loading", "bead, every text" ]
             )
         ]
 

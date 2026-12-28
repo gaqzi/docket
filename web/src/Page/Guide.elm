@@ -122,6 +122,9 @@ view noop =
             , captioned "file coloured" (flowing (Modals.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
             , captioned "withdrawn while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
             , captioned "sent while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "", sent = True, onClose = noop }))
+            , captioned "bead loading" (flowing (Modals.beadPanel { id = "sh-12", content = Modals.BeadLoading, onClose = noop }))
+            , captioned "file loading" (flowing (Modals.filePanel { path = "notes.txt", content = FileContent.FileLoading, line = Nothing, onClose = noop }))
+            , captioned "bead, every text" (flowing (Modals.beadPanel { id = "sh-12", content = Modals.BeadShown sampleFullBead, onClose = noop }))
             ]
         , h3 [] [ text "Started stack" ]
         , div [ class "samples" ]
@@ -385,6 +388,16 @@ sampleBead =
     , acceptanceCriteria = Nothing
     , notes = Nothing
     , labels = [ "area:cart", "ready:dispatch", "triage" ]
+    }
+
+
+sampleFullBead : Bead
+sampleFullBead =
+    { sampleBead
+        | description = Just "Carts are kept a day."
+        , design = Just "The server keeps the cart."
+        , acceptanceCriteria = Just "A reload keeps the cart."
+        , notes = Just "The owner picked one day."
     }
 
 

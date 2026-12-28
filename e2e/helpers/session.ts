@@ -1,5 +1,9 @@
 // What a session does, posted to docket at the addresses and with the bodies
-// the mod uses. A post that docket refuses throws.
+// the mod uses. A post that docket refuses throws. Also the file Claude Code
+// keeps while a session runs.
+
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 // One ask. options, recommendation and why stand in for a test that reads none
 // of them.
@@ -18,6 +22,15 @@ export type Said = { lastMessage?: string; lastPrompt?: string };
 // What docket gives a session: a batch of answers or a message, with its text,
 // or a rename, with its name.
 export type Waiting = { kind?: "message" | "rename"; batch?: string; text?: string; name?: string; change?: string };
+
+// Writes the file that says a session runs, into the sessions folder docket
+// reads. Each session needs a live pid of its own.
+export function writeSessionFile(
+  sessions: string,
+  file: { pid: number; sessionId: string; name: string; cwd: string; status?: string },
+) {
+  writeFileSync(join(sessions, `${file.pid}.json`), JSON.stringify(file));
+}
 
 // The session id, whose project is the folder project, on the docket at url.
 export function session(url: string, id: string, project: string) {
@@ -42,6 +55,11 @@ export function session(url: string, id: string, project: string) {
   };
 
   return {
+    // Says that it runs in the Rex tab docket started under that name.
+    async reportsIn(tab: string) {
+      await post(`${own}/started`, { tab });
+    },
+
     // Puts asks on the docket, and returns their thread ids in their order.
     async asks(asks: Ask[], from: { source?: string; briefing?: string; kind?: string } = {}): Promise<string[]> {
       const body = {

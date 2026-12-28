@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 // Puts the stand-in rex into the directory rexDir, which it then reads and
 // writes, and returns the path to give docket as -rex.
+// A symlink, as a script written and then run could still be open for writing.
 export function rexStandIn(rexDir: string): string {
   mkdirSync(rexDir, { recursive: true });
   const rex = join(rexDir, "rex");

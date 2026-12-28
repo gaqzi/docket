@@ -164,6 +164,9 @@ export const underProject = (page: Page, project: string) =>
     has: page.getByRole("heading", { level: 2, name: project, exact: true }),
   });
 
+// The stacks of one project.
+export const stacksUnder = (project: Locator) => project.locator('[data-piece="stack"]');
+
 // The stack of a session under one project, by the session's whole name.
 export const stackIn = (project: Locator, session: string) =>
   project.locator('[data-piece="stack"]', {

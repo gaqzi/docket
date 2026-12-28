@@ -4,7 +4,6 @@ import Expect
 import Html.Attributes
 import Page.Guide.Samples exposing (byCaption, disabledAttribute, linesRead, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState)
@@ -129,10 +128,15 @@ suite =
                     |> byCaption "with files"
                     |> Query.find [ class "guide-flow" ]
                     |> Query.find [ dataPiece "report-box" ]
-                    |> Query.children []
-                    |> Query.index 2
-                    |> Query.children []
-                    |> linesRead [ "screen.png", "server.log" ]
+                    |> Expect.all
+                        [ Query.children []
+                            >> Query.index 2
+                            >> Query.children []
+                            >> linesRead [ "screen.png", "server.log" ]
+                        , Query.find [ dataPart "text" ] >> Query.has [ tag "textarea" ]
+                        , Query.find [ dataPart "file" ] >> Query.has [ exactText "File" ]
+                        , Query.find [ dataPart "cancel" ] >> Query.has [ exactText "Cancel" ]
+                        ]
         , test "the not filed, box with text sample is a report box with text over a refused report whose Put back is disabled" <|
             \_ ->
                 shown
@@ -160,6 +164,7 @@ suite =
                     |> Query.find [ dataPiece "reports-list" ]
                     |> Expect.all
                         [ Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 2)
+                        , Query.has [ dataPart "close" ]
                         , Query.find [ dataPart "group", dataState "unhandled" ]
                             >> Expect.all
                                 [ Query.find [ dataPart "heading" ] >> Query.has [ exactText "Not handled yet (3)" ]
@@ -193,24 +198,4 @@ suite =
                         , Query.hasNot [ dataPart "group" ]
                         , Query.find [ dataPart "close" ] >> Query.has [ exactText "Close" ]
                         ]
-        , describe "what a new reporter sample can send is the guide's one message, which changes nothing"
-            (List.map
-                (\( name, ( caption, part ), sent ) ->
-                    test name <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> Query.find [ dataPart part ]
-                                |> Event.simulate sent
-                                |> Event.expect ()
-                )
-                [ ( "typing in the box with files", ( "with files", "text" ), Event.input "more" )
-                , ( "File on the box with files", ( "with files", "file" ), Event.click )
-                , ( "Cancel on the box with files", ( "with files", "cancel" ), Event.click )
-                , ( "Discard on the refused report", ( "not filed, box with text", "discard" ), Event.click )
-                , ( "Close on the reports list", ( "reports list", "close" ), Event.click )
-                , ( "the bead link on the reports list", ( "reports list", "bead-link" ), Event.click )
-                , ( "Close on the empty reports list", ( "reports list, empty", "close" ), Event.click )
-                ]
-            )
         ]

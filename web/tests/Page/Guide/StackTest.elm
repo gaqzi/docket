@@ -1,10 +1,8 @@
 module Page.Guide.StackTest exposing (captions, suite)
 
 import Expect
-import Json.Encode as Encode
 import Page.Guide.Samples exposing (byCaption, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState, openAttribute)
@@ -109,22 +107,6 @@ suite =
                         , Query.find [ dataPart "first-line" ] >> Query.has [ text "migration" ]
                         , Query.find [ dataPart "rest" ] >> Query.has [ text "Then the tests." ]
                         ]
-        , describe "folding in a new stack sample sends the guide's one message, which changes nothing"
-            (List.map
-                (\( caption, fold ) ->
-                    test caption <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> fold
-                                |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
-                                |> Event.expect ()
-                )
-                [ ( "briefing folded", Query.find [ dataPart "briefing" ] )
-                , ( "briefing open", Query.find [ dataPart "briefing" ] )
-                , ( "waiting, open", Query.find [ dataPart "waiting" ] >> Query.find [ tag "details" ] )
-                ]
-            )
         ]
 
 

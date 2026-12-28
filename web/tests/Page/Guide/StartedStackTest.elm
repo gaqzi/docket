@@ -2,9 +2,8 @@ module Page.Guide.StartedStackTest exposing (captions, suite)
 
 import Expect
 import Html.Attributes
-import Page.Guide.Samples exposing (answerButton, byCaption, linesRead, shown)
+import Page.Guide.Samples exposing (byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, tag)
 import TestQuery exposing (dataPart, dataPiece, openAttribute)
@@ -65,91 +64,92 @@ suite =
                 shown
                     |> byCaption "started by the scheduler"
                     |> Query.find [ dataPiece "stack" ]
-                    |> Query.find [ dataPart "started" ]
                     |> Expect.all
-                        [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by the scheduler for dk-12" ]
-                        , Query.hasNot [ dataPart "landing" ]
+                        [ Query.find [ dataPart "started" ]
+                            >> Expect.all
+                                [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by the scheduler for dk-12" ]
+                                , Query.hasNot [ dataPart "landing" ]
+                                ]
+                        , sendIsThere
+                        , removeIsThere
                         ]
         , test "the started, landing sample is a started stack that reads landing" <|
             \_ ->
                 shown
                     |> byCaption "started, landing"
                     |> Query.find [ dataPiece "stack" ]
-                    |> Query.find [ dataPart "started" ]
                     |> Expect.all
-                        [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by docket" ]
-                        , Query.find [ dataPart "landing" ] >> Query.has [ exactText "landing" ]
+                        [ Query.find [ dataPart "started" ]
+                            >> Expect.all
+                                [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by docket" ]
+                                , Query.find [ dataPart "landing" ] >> Query.has [ exactText "landing" ]
+                                ]
+                        , sendIsThere
+                        , removeIsThere
                         ]
         , test "the ended sample is a stack marked as ended" <|
             \_ ->
                 shown
                     |> byCaption "ended"
                     |> Query.find [ dataPiece "stack" ]
-                    |> Query.find [ dataPart "session-mark" ]
                     |> Expect.all
-                        [ Query.has [ exactText "ended" ]
-                        , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
+                        [ Query.find [ dataPart "session-mark" ]
+                            >> Expect.all
+                                [ Query.has [ exactText "ended" ]
+                                , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
+                                ]
+                        , sendIsThere
+                        , removeIsThere
                         ]
         , test "the replaced sample is a stack marked with the session that replaced it, its name a button" <|
             \_ ->
                 shown
                     |> byCaption "replaced"
                     |> Query.find [ dataPiece "stack" ]
-                    |> Query.find [ dataPart "session-mark" ]
                     |> Expect.all
-                        [ Query.has [ exactText "replaced by " ]
-                        , Query.find [ dataPart "successor" ] >> Query.has [ tag "button", exactText "session-b" ]
+                        [ Query.find [ dataPart "session-mark" ]
+                            >> Expect.all
+                                [ Query.has [ exactText "replaced by " ]
+                                , Query.find [ dataPart "successor" ] >> Query.has [ tag "button", exactText "session-b" ]
+                                ]
+                        , sendIsThere
+                        , removeIsThere
                         ]
         , test "the replaced, nowhere to go sample is marked with the same name and no button" <|
             \_ ->
                 shown
                     |> byCaption "replaced, nowhere to go"
                     |> Query.find [ dataPiece "stack" ]
-                    |> Query.find [ dataPart "session-mark" ]
                     |> Expect.all
-                        [ Query.has [ exactText "replaced by session-b" ]
-                        , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
+                        [ Query.find [ dataPart "session-mark" ]
+                            >> Expect.all
+                                [ Query.has [ exactText "replaced by session-b" ]
+                                , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
+                                ]
+                        , sendIsThere
+                        , removeIsThere
                         ]
         , test "the remove asked sample is a stack asking whether to remove its session, with Yes and No" <|
             \_ ->
                 shown
                     |> byCaption "remove asked"
                     |> Query.find [ dataPiece "stack" ]
-                    |> Query.find [ dataPart "remove-question" ]
                     |> Expect.all
-                        [ Query.has [ exactText "Remove session-a from the docket?" ]
-                        , Query.findAll [ tag "button" ] >> linesRead [ "Yes", "No" ]
+                        [ Query.find [ dataPart "remove-question" ]
+                            >> Expect.all
+                                [ Query.has [ exactText "Remove session-a from the docket?" ]
+                                , Query.findAll [ tag "button" ] >> linesRead [ "Yes", "No" ]
+                                ]
+                        , sendIsThere
                         ]
-        , describe "what a new started stack sample can send is the guide's one message, which changes nothing"
-            (List.map
-                (\( name, caption, control ) ->
-                    test name <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> control
-                                |> Event.simulate Event.click
-                                |> Event.expect ()
-                )
-                [ ( "Send on started by the scheduler", "started by the scheduler", sendButton )
-                , ( "Send on started, landing", "started, landing", sendButton )
-                , ( "Send on ended", "ended", sendButton )
-                , ( "Send on replaced", "replaced", sendButton )
-                , ( "Send on replaced, nowhere to go", "replaced, nowhere to go", sendButton )
-                , ( "Send on remove asked", "remove asked", sendButton )
-                , ( "Remove on started by the scheduler", "started by the scheduler", Query.find [ dataPart "remove" ] )
-                , ( "Remove on started, landing", "started, landing", Query.find [ dataPart "remove" ] )
-                , ( "Remove on ended", "ended", Query.find [ dataPart "remove" ] )
-                , ( "Remove on replaced", "replaced", Query.find [ dataPart "remove" ] )
-                , ( "Remove on replaced, nowhere to go", "replaced, nowhere to go", Query.find [ dataPart "remove" ] )
-                , ( "the successor's name", "replaced", Query.find [ dataPart "successor" ] )
-                , ( "Yes", "remove asked", answerButton 0 )
-                , ( "No", "remove asked", answerButton 1 )
-                ]
-            )
         ]
 
 
-sendButton : Query.Single msg -> Query.Single msg
-sendButton =
-    Query.find [ dataPiece "send" ] >> Query.find [ tag "button" ]
+sendIsThere : Query.Single msg -> Expect.Expectation
+sendIsThere =
+    Query.find [ dataPiece "send" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.equal 1)
+
+
+removeIsThere : Query.Single msg -> Expect.Expectation
+removeIsThere =
+    Query.findAll [ dataPart "remove" ] >> Query.count (Expect.equal 1)

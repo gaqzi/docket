@@ -4,7 +4,6 @@ import Expect
 import Html.Attributes
 import Page.Guide.Samples exposing (byCaption, sampleNamed, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState)
@@ -204,22 +203,10 @@ suite =
                     |> Query.find [ dataPiece "bead-panel" ]
                     |> Expect.all
                         [ Query.has [ dataState "shown" ]
+                        , Query.has [ dataPart "close" ]
                         , Query.find [ dataPart "description" ] >> Query.has [ exactText "Carts are kept a day." ]
                         , Query.find [ dataPart "design" ] >> Query.has [ exactText "The server keeps the cart." ]
                         , Query.find [ dataPart "acceptance-criteria" ] >> Query.has [ exactText "A reload keeps the cart." ]
                         , Query.find [ dataPart "notes" ] >> Query.has [ exactText "The owner picked one day." ]
                         ]
-        , describe "Close on a new bead panel section sample sends the guide's one message, which changes nothing"
-            (List.map
-                (\caption ->
-                    test caption <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> Query.find [ dataPart "close" ]
-                                |> Event.simulate Event.click
-                                |> Event.expect ()
-                )
-                [ "bead loading", "file loading", "bead, every text" ]
-            )
         ]

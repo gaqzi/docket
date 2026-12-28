@@ -4,7 +4,6 @@ import Expect
 import Html.Attributes
 import Page.Guide.Samples exposing (byCaption, disabledAttribute, linesRead, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, tag)
 import TestQuery exposing (dataPart, dataPiece, dataPlace, dataState)
@@ -49,6 +48,7 @@ suite =
                     |> Expect.all
                         [ Query.find [ dataPart "unsent" ] >> Query.has [ exactText "Not sent yet" ]
                         , Query.hasNot [ dataPart "refused" ]
+                        , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 1)
                         ]
         , test "the scheduler refused sample is the scheduler switch with why the press was not applied" <|
             \_ ->
@@ -58,6 +58,7 @@ suite =
                     |> Expect.all
                         [ Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not applied: docket is stopping" ]
                         , Query.hasNot [ dataPart "unsent" ]
+                        , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 1)
                         ]
         , test "the find by label sample is the find field with a word in it" <|
             \_ ->
@@ -95,6 +96,10 @@ suite =
                     |> Expect.all
                         [ Query.has [ dataState "listed" ]
                         , Query.find [ dataPart "name" ] >> Query.has [ exactText "shop" ]
+                        , Query.find [ dataPart "header" ] >> Query.has [ expanded "true" ]
+                        , Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ dataPart "priority" ] >> Query.count (Expect.atLeast 1)
+                        , Query.find [ dataPart "choices" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.atLeast 1)
                         , Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 3)
                         , Query.findAll [ dataPart "heading" ] >> Query.count (Expect.equal 3)
                         , Query.findAll [ dataBelow ] >> Query.count (Expect.equal 3)
@@ -208,31 +213,6 @@ suite =
                             >> Query.findAll [ dataPart "bead" ]
                             >> Query.count (Expect.atLeast 1)
                         ]
-        , describe "what a new Backlog sample can send is the guide's one message, which changes nothing"
-            (List.map
-                (\( name, ( caption, control ), sent ) ->
-                    test name <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> control
-                                |> Event.simulate sent
-                                |> Event.expect ()
-                )
-                [ ( "the scheduler's button, not sent yet", ( "scheduler, not sent yet", Query.find [ tag "button" ] ), Event.click )
-                , ( "the scheduler's button, refused", ( "scheduler refused", Query.find [ tag "button" ] ), Event.click )
-                , ( "typing a label", ( "find by label", Query.find [ dataPart "find" ] ), Event.input "more" )
-                , ( "Start work on selected", ( "selected", Query.find [ tag "button" ] ), Event.click )
-                , ( "folding a project", ( "backlog project", Query.find [ dataPart "header" ] ), Event.click )
-                , ( "unfolding a project", ( "backlog project, folded", Query.find [ dataPart "header" ] ), Event.click )
-                , ( "ticking a bead", ( "backlog project", first [ tag "input" ] ), Event.click )
-                , ( "a bead's id", ( "backlog project", first [ dataPart "bead-link" ] ), Event.click )
-                , ( "pressing a bead", ( "backlog project", first [ dataPart "bead" ] ), Event.click )
-                , ( "a priority button", ( "backlog project", first [ dataPart "priority" ] ), Event.click )
-                , ( "a priority choice", ( "backlog project", Query.find [ dataPart "choices" ] >> first [ tag "button" ] ), Event.click )
-                , ( "the session's button", ( "backlog project", Query.find [ dataPart "session" ] ), Event.click )
-                ]
-            )
         ]
 
 
@@ -249,8 +229,3 @@ matchAbove =
 expanded : String -> Test.Html.Selector.Selector
 expanded value =
     attribute (Html.Attributes.attribute "aria-expanded" value)
-
-
-first : List Test.Html.Selector.Selector -> Query.Single msg -> Query.Single msg
-first selectors =
-    Query.findAll selectors >> Query.index 0

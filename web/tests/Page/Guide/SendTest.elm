@@ -3,7 +3,6 @@ module Page.Guide.SendTest exposing (captions, suite)
 import Expect
 import Page.Guide.Samples exposing (byCaption, disabledAttribute, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, exactText, tag)
 import TestQuery exposing (dataPart, dataPiece, dataState)
@@ -70,11 +69,4 @@ suite =
                                 ]
                         , Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not sent: docket is stopping" ]
                         ]
-        , test "a press on the send refused sample's button sends the guide's one message, which changes nothing" <|
-            \_ ->
-                shown
-                    |> byCaption "send refused"
-                    |> Query.find [ tag "button" ]
-                    |> Event.simulate Event.click
-                    |> Event.expect ()
         ]

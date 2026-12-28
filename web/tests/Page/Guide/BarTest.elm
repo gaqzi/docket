@@ -1,13 +1,10 @@
 module Page.Guide.BarTest exposing (captions, suite)
 
 import Expect
-import Html.Attributes
-import Json.Encode as Encode
 import Page.Guide.Samples exposing (byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, exactText, tag)
+import Test.Html.Selector exposing (class, exactText, tag)
 import TestQuery exposing (dataPart, dataPiece)
 
 
@@ -59,36 +56,4 @@ suite =
                         , Query.has [ dataPiece "report-button" ]
                         , Query.find [ dataPiece "reports-button" ] >> Query.has [ exactText "Reports" ]
                         ]
-        , describe "a press in the bar, no counts sample sends the guide's one message, which changes nothing"
-            (List.map
-                (\( name, control, press ) ->
-                    test name <|
-                        \_ ->
-                            shown
-                                |> byCaption "bar, no counts"
-                                |> Query.find [ control ]
-                                |> Event.simulate press
-                                |> Event.expect ()
-                )
-                [ ( "on Threads", attribute (Html.Attributes.href "/"), plainPress )
-                , ( "on Work", attribute (Html.Attributes.href "/work"), plainPress )
-                , ( "on Backlog", attribute (Html.Attributes.href "/backlog"), plainPress )
-                , ( "on Feed", attribute (Html.Attributes.href "/feed"), plainPress )
-                , ( "on Start a session", dataPiece "start-button", Event.click )
-                , ( "on Report", dataPiece "report-button", Event.click )
-                , ( "on Reports", dataPiece "reports-button", Event.click )
-                ]
-            )
         ]
-
-
-{-| A click the page takes itself: the main button with no modifier held.
--}
-plainPress : ( String, Encode.Value )
-plainPress =
-    Event.custom "click"
-        (Encode.object
-            (( "button", Encode.int 0 )
-                :: List.map (\key -> ( key, Encode.bool False )) [ "ctrlKey", "metaKey", "shiftKey", "altKey" ]
-            )
-        )

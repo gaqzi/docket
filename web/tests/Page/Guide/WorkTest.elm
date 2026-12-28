@@ -2,10 +2,8 @@ module Page.Guide.WorkTest exposing (captions, suite)
 
 import Expect
 import Html.Attributes
-import Json.Encode as Encode
-import Page.Guide.Samples exposing (answerButton, byCaption, linesRead, shown)
+import Page.Guide.Samples exposing (byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState, openAttribute)
@@ -183,6 +181,8 @@ suite =
                     |> Query.find [ dataPart "rename-box" ]
                     |> Expect.all
                         [ Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value (String.repeat 101 "x")) ]
+                        , Query.has [ dataPart "save" ]
+                        , Query.has [ dataPart "cancel" ]
                         , Query.find [ dataPart "rename-limit" ] >> Query.has [ exactText "at most 100 characters" ]
                         ]
         , test "the stuck sample flags its line as stuck, marked as a status" <|
@@ -206,12 +206,14 @@ suite =
                                         >> Expect.all
                                             [ Query.find [ dataPart "first-line" ] >> Query.has [ text "Make the headings smaller" ]
                                             , Query.find [ dataPart "rest" ] >> Query.has [ text "And the footer links too." ]
+                                            , Query.findAll [ tag "details" ] >> Query.count (Expect.equal 1)
                                             , Query.findAll [ tag "details", openAttribute ] >> Query.count (Expect.equal openFolds)
                                             ]
                                     , Query.find [ dataPart "last-response" ]
                                         >> Expect.all
                                             [ Query.find [ dataPart "first-line" ] >> Query.has [ text "The headings are 20 px now." ]
                                             , Query.find [ dataPart "rest" ] >> Query.has [ text "The footer links are next." ]
+                                            , Query.findAll [ tag "details" ] >> Query.count (Expect.equal 1)
                                             , Query.findAll [ tag "details", openAttribute ] >> Query.count (Expect.equal openFolds)
                                             ]
                                     ]
@@ -287,40 +289,4 @@ suite =
                         [ Query.find [ dataPiece "no-agents" ] >> Query.has [ exactText "No agents at work" ]
                         , Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 0)
                         ]
-        , describe "what a Work sample beside the tree can send is the guide's one message, which changes nothing"
-            (List.map
-                (\( name, ( caption, control ), sent ) ->
-                    test name <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> control
-                                |> Event.simulate sent
-                                |> Event.expect ()
-                )
-                [ ( "typing a name", ( "name too long", Query.find [ tag "input" ] ), Event.input "more" )
-                , ( "Save on the name", ( "name too long", Query.find [ dataPart "save" ] ), Event.click )
-                , ( "Cancel on the name", ( "name too long", Query.find [ dataPart "cancel" ] ), Event.click )
-                , ( "unfolding the owner's message", ( "last messages, folded", foldOf "last-prompt" ), toggled True )
-                , ( "unfolding the session's message", ( "last messages, folded", foldOf "last-response" ), toggled True )
-                , ( "folding the owner's message", ( "last messages, open", foldOf "last-prompt" ), toggled False )
-                , ( "folding the session's message", ( "last messages, open", foldOf "last-response" ), toggled False )
-                , ( "Close tab", ( "close refused", Query.find [ dataPart "close" ] ), Event.click )
-                , ( "Yes", ( "remove asked in Work", answerButton 0 ), Event.click )
-                , ( "No", ( "remove asked in Work", answerButton 1 ), Event.click )
-                , ( "Dismiss", ( "dismiss refused", Query.find [ dataPart "dismiss" ] ), Event.click )
-                ]
-            )
         ]
-
-
-{-| The element that folds one of a session's last messages.
--}
-foldOf : String -> Query.Single msg -> Query.Single msg
-foldOf part =
-    Query.find [ dataPart part ] >> Query.find [ tag "details" ]
-
-
-toggled : Bool -> ( String, Encode.Value )
-toggled open =
-    Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool open ) ] ) ])

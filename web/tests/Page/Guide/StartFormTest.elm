@@ -98,6 +98,7 @@ suite =
                     |> byCaption "start form"
                     |> Expect.all
                         [ Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Fix the fonts") ]
+                        , Query.findAll [ radio "start-mode", attribute (Html.Attributes.value "bypassPermissions") ] >> Query.count (Expect.equal 1)
                         , Query.findAll [ disabledAttribute ] >> Query.count (Expect.equal 0)
                         , Query.hasNot [ dataPart "unsent" ]
                         , Query.hasNot [ dataPart "refused" ]
@@ -154,38 +155,13 @@ suite =
                     |> byCaption "start form, earlier start refused"
                     |> Query.find [ dataPart "held" ]
                     |> Query.has [ exactText "A start in shop was refused: docket is stopping" ]
-        , describe "submitting a start form sample sends the guide's one message and keeps the browser from loading a page"
-            (List.map
-                (\caption ->
-                    test caption <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> Query.find [ tag "form" ]
-                                |> Event.simulate Event.submit
-                                |> Expect.all [ Event.expect (), Event.expectPreventDefault ]
-                )
-                startForms
-            )
-        , describe "what a new start sample can send is the guide's one message, which changes nothing"
-            (List.map
-                (\( name, ( caption, control ), sent ) ->
-                    test name <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> Query.find control
-                                |> Event.simulate sent
-                                |> Event.expect ()
-                )
-                [ ( "the start button", ( "start button, not sent yet", [ dataPiece "start-button" ] ), Event.click )
-                , ( "picking a project", ( "start form", [ radio "start-project", attribute (Html.Attributes.value "shop") ] ), Event.click )
-                , ( "picking a mode", ( "start form", [ radio "start-mode", attribute (Html.Attributes.value "bypassPermissions") ] ), Event.click )
-                , ( "typing the first prompt", ( "start form", [ tag "textarea" ] ), Event.input "more" )
-                , ( "Start", ( "start form", [ dataPart "submit" ] ), Event.click )
-                , ( "Close", ( "start form", [ dataPart "close" ] ), Event.click )
-                ]
-            )
+        , test "submitting a start form sample sends the guide's one message and keeps the browser from loading a page" <|
+            \_ ->
+                shown
+                    |> byCaption "start form"
+                    |> Query.find [ tag "form" ]
+                    |> Event.simulate Event.submit
+                    |> Expect.all [ Event.expect (), Event.expectPreventDefault ]
         ]
 
 

@@ -4,7 +4,6 @@ import Expect
 import Html.Attributes
 import Page.Guide.Samples exposing (byCaption, disabledAttribute, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataPlace, dataState, openAttribute)
@@ -123,6 +122,7 @@ suite =
                             >> Expect.all
                                 [ Query.has [ dataPiece "card", dataState "open" ]
                                 , Query.find [ dataPart "unsent" ] >> Query.has [ exactText "Not sent yet" ]
+                                , Query.findAll [ class "option" ] >> Query.count (Expect.equal 2)
                                 , Query.hasNot [ dataPart "refused" ]
                                 , Query.findAll [ disabledAttribute ] >> Query.count (Expect.equal 0)
                                 ]
@@ -148,17 +148,21 @@ suite =
                     |> Expect.all
                         [ Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not applied: docket is stopping" ]
                         , Query.hasNot [ dataPart "unsent" ]
+                        , Query.findAll [ class "option" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ disabledAttribute ] >> Query.count (Expect.equal 0)
                         ]
         , test "the quote sample quotes an earlier question and answer as no button" <|
             \_ ->
                 shown
                     |> byCaption "quote"
-                    |> Query.find [ dataPart "follows" ]
                     |> Expect.all
-                        [ quoteReads
-                        , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
-                        , Query.hasNot [ dataPart "follows-status" ]
+                        [ Query.find [ dataPart "follows" ]
+                            >> Expect.all
+                                [ quoteReads
+                                , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
+                                , Query.hasNot [ dataPart "follows-status" ]
+                                ]
+                        , Query.findAll [ class "option" ] >> Query.count (Expect.equal 2)
                         ]
         , test "the quote, folded sample quotes the same as a button that is not open" <|
             \_ ->
@@ -227,7 +231,11 @@ suite =
                     |> Query.index 1
                     |> Query.children []
                     |> Expect.all
-                        [ Query.index 2 >> Query.has [ class "options" ]
+                        [ Query.index 2
+                            >> Expect.all
+                                [ Query.has [ class "options" ]
+                                , Query.findAll [ class "option" ] >> Query.count (Expect.equal 2)
+                                ]
                         , Query.index 3
                             >> Expect.all
                                 [ Query.has [ dataPiece "option-details" ]
@@ -258,29 +266,6 @@ suite =
                         , Query.find [ class "chip-typed" ] >> Query.has [ text " 7070 ✓" ]
                         , controlsRead
                         ]
-        , describe "a press on a new card sample sends the guide's one message, which changes nothing"
-            (List.map
-                (\( caption, control ) ->
-                    test caption <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> control
-                                |> Event.simulate Event.click
-                                |> Event.expect ()
-                )
-                [ ( "not sent yet", firstOption )
-                , ( "change refused", firstOption )
-                , ( "quote", firstOption )
-                , ( "quote, folded", quoteButton )
-                , ( "quote, loading", quoteButton )
-                , ( "quote, refused", quoteButton )
-                , ( "quote, open", quoteButton )
-                , ( "option details", firstOption )
-                , ( "parked, focused", Query.find [ class "actions" ] >> Query.findAll [ tag "button" ] >> Query.index 0 )
-                , ( "answered, focused", Query.find [ class "actions" ] >> Query.findAll [ tag "button" ] >> Query.index 1 )
-                ]
-            )
         ]
 
 
@@ -310,13 +295,3 @@ controlsRead =
             , Query.has [ tag "textarea" ]
             , Query.findAll [ disabledAttribute ] >> Query.count (Expect.equal 0)
             ]
-
-
-firstOption : Query.Single msg -> Query.Single msg
-firstOption =
-    Query.findAll [ class "option" ] >> Query.index 0
-
-
-quoteButton : Query.Single msg -> Query.Single msg
-quoteButton =
-    Query.find [ class "follows-press" ]

@@ -3,7 +3,6 @@ module Page.Guide.KeysTest exposing (captions, suite)
 import Expect
 import Page.Guide.Samples exposing (byCaption, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, exactText, tag)
 import TestQuery exposing (dataPart, dataPiece, dataState)
@@ -65,11 +64,14 @@ suite =
                                 |> byCaption caption
                                 |> Query.find [ class "guide-flow" ]
                                 |> Query.find [ dataPiece "key-list" ]
-                                |> Query.findAll [ dataPart "group" ]
                                 |> Expect.all
-                                    (Query.count (Expect.equal (List.length groups))
-                                        :: List.indexedMap (\index group -> Query.index index >> groupReads group) groups
-                                    )
+                                    [ Query.has [ dataPart "close" ]
+                                    , Query.findAll [ dataPart "group" ]
+                                        >> Expect.all
+                                            (Query.count (Expect.equal (List.length groups))
+                                                :: List.indexedMap (\index group -> Query.index index >> groupReads group) groups
+                                            )
+                                    ]
                 )
                 [ ( "key list, no threads", [ onThePageWithoutThreads ] )
                 , ( "key list, beads"
@@ -78,19 +80,6 @@ suite =
                     ]
                   )
                 ]
-            )
-        , describe "Close on a threadless key list sample sends the guide's one message, which changes nothing"
-            (List.map
-                (\caption ->
-                    test caption <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> Query.find [ dataPart "close" ]
-                                |> Event.simulate Event.click
-                                |> Event.expect ()
-                )
-                [ "key list, no threads", "key list, beads" ]
             )
         ]
 

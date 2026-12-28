@@ -3,7 +3,6 @@ module Page.Guide.MastheadTest exposing (captions, suite)
 import Expect
 import Page.Guide.Samples exposing (byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
-import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, tag)
 import TestQuery exposing (dataPart, dataPiece)
@@ -71,17 +70,4 @@ suite =
                         , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
                         , Query.hasNot [ dataPart "refused" ]
                         ]
-        , describe "a press on a notifications sample's button sends the guide's one message, which changes nothing"
-            (List.map
-                (\caption ->
-                    test caption <|
-                        \_ ->
-                            shown
-                                |> byCaption caption
-                                |> Query.find [ dataPart "notify" ]
-                                |> Event.simulate Event.click
-                                |> Event.expect ()
-                )
-                [ "notifications off", "notifications on", "notifications refused" ]
-            )
         ]

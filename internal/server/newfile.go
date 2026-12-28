@@ -87,7 +87,7 @@ func (s *server) takeOutWhatIsOver(last log.Line, now time.Time) error {
 // logReviewed logs, with its outcome, each open report whose folder says it is
 // reviewed. The caller holds s.mu.
 func (s *server) logReviewed() error {
-	for _, report := range s.board.OpenReports() {
+	for _, report := range s.board.Report.Open() {
 		bead, reviewed := s.reviewOf(report)
 		if !reviewed {
 			continue
@@ -102,7 +102,7 @@ func (s *server) logReviewed() error {
 // deleteOld deletes the log files that are no longer kept, and the state files from
 // their start. The caller holds s.mu.
 func (s *server) deleteOld() error {
-	kept, err := s.log.DeleteOld(s.removeLog, s.board.OpenReportSeqs())
+	kept, err := s.log.DeleteOld(s.removeLog, s.board.Report.OpenSeqs())
 	if kept == nil {
 		return err
 	}
@@ -137,13 +137,13 @@ func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 
 // reviewOf returns what readReview does of an open report, and false, without
 // reading, when the reviewed file is an attachment of it. The caller holds s.mu.
-func (s *server) reviewOf(report string) (bead string, reviewed bool) {
-	data, ok := s.board.Report(report)
+func (s *server) reviewOf(id string) (bead string, reviewed bool) {
+	data, ok := s.board.Report.Filed(id)
 	var filed logline.Filed
 	if !ok || json.Unmarshal(data, &filed) != nil || slices.Contains(filed.Attachments, reviewedName) {
 		return "", false
 	}
-	return readReview(s.reportsDir, report)
+	return readReview(s.reportsDir, id)
 }
 
 // readReview returns what report.ParseOutcome does of the reviewed file in the

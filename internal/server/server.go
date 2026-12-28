@@ -40,6 +40,7 @@ import (
 	"docket/internal/metrics"
 	"docket/internal/notification"
 	"docket/internal/push"
+	"docket/internal/report"
 	"docket/internal/request"
 	"docket/internal/rex"
 	"docket/internal/richtext"
@@ -445,7 +446,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Projects()))
-	s.beaded.set(s.board.BeadedReports())
+	s.beaded.set(s.board.Report.InBeads())
 	if len(s.hosts) > 0 {
 		signer, err := s.signingKey()
 		if err != nil {
@@ -680,7 +681,7 @@ type boardReply struct {
 
 	Scheduler schedulerReply `json:"scheduler"`
 	// Reports are the reports not reviewed and those in a bead not closed.
-	Reports []board.ListedReport `json:"reports"`
+	Reports []report.Entry `json:"reports"`
 
 	Units    []work.Unit   `json:"units"`
 	Running  []runningLine `json:"running"`
@@ -788,7 +789,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.Scheduler.On = s.board.SchedulerOn()
 	body.Scheduler.Runs = s.shownRuns()
 	body.Feed = s.board.Feed.Unread()
-	body.Reports = s.board.ListedReports()
+	body.Reports = s.board.Report.Listed()
 	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
@@ -1457,7 +1458,7 @@ func (s *server) appendLine(session, action string, data any) (log.Line, error) 
 		return log.Line{}, fmt.Errorf("cannot apply logged line %d: %w", line.Seq, err)
 	}
 	s.lastSeq.Store(int64(line.Seq))
-	s.beaded.set(s.board.BeadedReports())
+	s.beaded.set(s.board.Report.InBeads())
 	s.saveState()
 	s.startNewFileIfDue(line)
 	return line, nil

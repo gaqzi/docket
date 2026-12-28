@@ -138,7 +138,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filed := logline.Filed{
-		Mark: logline.FiledMarkOf(mark.Change), ID: s.board.NextReportID(), Text: up.text,
+		Mark: logline.FiledMarkOf(mark.Change), ID: s.board.Report.NextID(), Text: up.text,
 		Build: s.build, PageCommit: up.pageCommit, Attachments: up.names, Page: logline.PageFolder,
 	}
 	// Once stopping, the line would be refused, so no folder is moved or placed:
@@ -330,7 +330,7 @@ func storeAttachment(dest string, r io.Reader, room int) (int, error) {
 func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.mu.Lock()
-	data, ok := s.board.Report(id)
+	data, ok := s.board.Report.Filed(id)
 	s.mu.Unlock()
 	if !ok {
 		request.Refuse(w, http.StatusNotFound, "No report "+id)

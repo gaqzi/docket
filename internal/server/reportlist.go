@@ -254,7 +254,7 @@ func (s *server) closeReports(ctx context.Context, closed map[string]bool) {
 func (s *server) logClosedReports(closed map[string]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	beaded := s.board.BeadedReports()
+	beaded := s.board.Report.InBeads()
 	for _, report := range slices.Sorted(maps.Keys(beaded)) {
 		if !closed[beaded[report]] {
 			continue
@@ -319,10 +319,10 @@ func (s *server) recoveryState() (lines []log.Line, held map[string]bool, done b
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	held = map[string]bool{}
-	for _, report := range s.board.ListedReports() {
+	for _, report := range s.board.Report.Listed() {
 		held[report.ID] = true
 	}
-	return s.log.Lines(), held, s.board.ReportsRecovered()
+	return s.log.Lines(), held, s.board.Report.AllRecovered()
 }
 
 // olderReports returns the bead of each report not held whose folder names one,
@@ -447,7 +447,7 @@ func (s *server) logRecovered(recovered []logline.ReportRecovered) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, report := range recovered {
-		if s.board.HoldsReport(report.ID) {
+		if s.board.Report.Holds(report.ID) {
 			continue
 		}
 		if _, err := s.record("", logline.ActionReportRecovered, report); err != nil {

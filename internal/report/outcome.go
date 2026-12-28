@@ -1,5 +1,3 @@
-// Package report is what you file about docket itself. What a review of one may
-// say became of it is here.
 package report
 
 import (

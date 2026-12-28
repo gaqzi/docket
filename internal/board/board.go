@@ -4,7 +4,6 @@ package board
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/notification"
+	"docket/internal/report"
 	"docket/internal/richtext"
 	"docket/internal/thread"
 )
@@ -184,6 +184,8 @@ type State struct {
 
 	// Change is which changes have been taken already.
 	Change *change.Seen
+	// Report is what you file about docket itself.
+	Report *report.Reports
 	// Feed is what you are told that needs no answer.
 	Feed *feed.Feed
 	// Notification is whom docket may tell, and the key that signs what they get.
@@ -221,7 +223,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Feed: feed.New(), Notification: notification.New()}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Notification: notification.New()}
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }
@@ -240,18 +242,6 @@ func (s *State) NextBatchID() string {
 	return fmt.Sprintf("b%d", s.answers.Last+1)
 }
 
-// NextReportID returns the id the next report gets.
-func (s *State) NextReportID() string {
-	return fmt.Sprintf("r%d", s.reports.Last+1)
-}
-
-// Report returns the data of the line that filed the report, until docket has
-// logged that it is reviewed.
-func (s *State) Report(id string) (json.RawMessage, bool) {
-	l, ok := s.reports.Open[id]
-	return l.Data, ok
-}
-
 // Marked returns the line logged for the change id, its data cut down to what
 // the reply takes, and whether one was: in this log file or the one before it,
 // or, for a report, while it is not reviewed.
@@ -259,7 +249,7 @@ func (s *State) Marked(id string) (log.Line, bool) {
 	if l, ok := s.Change.First(id); ok {
 		return l, true
 	}
-	return s.reports.markedLine(id)
+	return s.Report.FiledWith(id)
 }
 
 // LastChange returns the id of the card whose pick or park an undo would take

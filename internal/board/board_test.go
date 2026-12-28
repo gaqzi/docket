@@ -442,72 +442,10 @@ func reportFiled(seq int, id string) log.Line {
 		`"model":{"page":"p1"},"messages":[{"type":"Started"}],"scroll":{"x":0,"y":120}}`)
 }
 
-func TestState_NextReportID_counts_the_reports_held_plus_one(t *testing.T) {
-	empty := board.New()
-	one := apply(t, reportFiled(1, "r1"))
-	two := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"))
-
-	require.Equal(t, []string{"r1", "r2", "r3"}, []string{empty.NextReportID(), one.NextReportID(), two.NextReportID()}, "expected ids r1, r2 and r3")
-}
-
-func TestState_Report_returns_the_data_of_the_line_that_filed_it(t *testing.T) {
-	s := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"))
-
-	got, ok := s.Report("r2")
-
-	require.True(t, ok, "expected r2 to be held")
-	var want, have any
-	require.NoError(t, json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want), "expected the line's data to be JSON")
-	require.NoError(t, json.Unmarshal(got, &have), "expected report data to be JSON")
-	require.Equal(t, want, have, "expected the data of r2's line")
-}
-
-func TestState_Report_of_an_id_not_filed_is_not_found(t *testing.T) {
-	s := apply(t, reportFiled(1, "r1"))
-
-	_, ok := s.Report("r9")
-
-	require.False(t, ok, "expected r9 not to be held")
-}
-
 func TestState_Apply_of_a_report_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), reportFiled(2, "r1"))
 
 	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the report line")
-}
-
-func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T) {
-	cases := []struct {
-		name string
-		line log.Line
-		kind log.RefusalKind
-	}{
-		{"an id already held", reportFiled(2, "r1"), log.Conflict},
-		{"an empty id", line(2, "p1", "report.filed", `{"id":"","text":"look"}`), log.Invalid},
-		{"no id", line(2, "p1", "report.filed", `{"text":"look"}`), log.Invalid},
-		{"data of the wrong shape", line(2, "p1", "report.filed", `[1]`), log.Invalid},
-		{"a tarball page", line(2, "p1", "report.filed", `{"id":"r2","page":"tarball"}`), log.Invalid},
-		{"an empty page", line(2, "p1", "report.filed", `{"id":"r2","page":""}`), log.Invalid},
-		{"a null page", line(2, "p1", "report.filed", `{"id":"r2","page":null}`), log.Invalid},
-		{"the page-commit format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","format":"page-commit"}`), log.Invalid},
-		{"the page-commit-change format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","change":"p1:4","format":"page-commit-change"}`), log.Invalid},
-		{"the page-commit-change format with no change", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","pageCommit":"abc123","format":"page-commit-change"}`), log.Invalid},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, reportFiled(1, "r1"))
-
-			checked := s.Check(c.line)
-			applied := s.Apply(c.line)
-
-			var gotChecked, gotApplied *log.RefusalError
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
-			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
-			require.Equal(t, c.kind, gotApplied.Kind, "expected Apply's refusal kind")
-			require.Equal(t, "r2", s.NextReportID(), "expected the refused line not to be held")
-		})
-	}
 }
 
 func TestState_Apply_of_a_status_line_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {

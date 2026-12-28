@@ -511,7 +511,7 @@ func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 
 	require.NoError(t, err, "expected the files to be read")
 	require.Empty(t, damaged, "expected none damaged")
-	require.Empty(t, s.OpenReports(), "expected no report open")
+	require.Empty(t, s.Report.Open(), "expected no report open")
 }
 
 // A sample written by the docket that first had state files, with every file in

@@ -1,8 +1,8 @@
 module Threads.StackView exposing (Activity(..), FirstPrompt, Source, StackConfig, ViewConfig, board, lanes, send, stack, startedStack, viewBoard)
 
 {-| How a session's stack is drawn: its heading, what it says of its session,
-each source with its line and briefing, its send button, and the boards and
-lanes the stacks stand in. A stack is given its cards drawn, by viewBoard with
+each source with its line and briefing, its send button, and the projects the
+stacks stand in. A stack is given its cards drawn, by viewBoard with
 ThreadCard.elm. Every function here is pure.
 -}
 
@@ -556,7 +556,7 @@ sourceLineParts links name line =
            )
 
 
-{-| One project's board: its name over the stacks it is given, one under another,
+{-| One project: its name over the stacks it is given, one under another,
 each keyed by its session so a stack keeps its place in the page as others come and go.
 -}
 board : { project : String, stacks : List ( String, Html msg ) } -> Html msg
@@ -567,14 +567,14 @@ board config =
         ]
 
 
-{-| The projects' boards in a row that wraps: each board is one lane, keyed by its project.
+{-| The projects in a row that wraps, each under the key it is given.
 -}
 lanes : List ( String, Html msg ) -> Html msg
 lanes boards =
     Keyed.node "div" [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
 
 
-{-| The lanes of the threads; nothing while a report is being opened.
+{-| The threads' projects; nothing while a report is being opened.
 -}
 viewBoard : ViewConfig msg -> Threads.Context -> Threads.State -> List (Html msg)
 viewBoard config context state =

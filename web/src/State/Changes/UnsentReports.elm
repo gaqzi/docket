@@ -77,8 +77,8 @@ type Form
     | Whole
 
 
-{-| entries are oldest first; out is the report being read or sent, and wait the
-seconds left before the next attempt.
+{-| `entries` are oldest first; out is the report being read or sent, and wait
+the seconds left before the next attempt.
 -}
 type Queue
     = Queue
@@ -188,7 +188,7 @@ read id record boxFree (Queue queue) =
             ( Queue queue, [], Unused )
 
 
-{-| Uploads the report in the form its entry calls for. A record that still
+{-| Uploads the report in the form that report calls for. A record that still
 holds the reference form of a report to be sent whole is stored again without it.
 -}
 attempt : UnsentReport -> { page : String, refPage : Maybe String, files : List Attachment } -> Queue -> ( Queue, List Encode.Value, ReadResult )

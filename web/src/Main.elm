@@ -58,7 +58,7 @@ main =
 
 
 {-| The backlog's read interval in milliseconds. Each read runs bd list and bd
-ready once per known project, so it is far longer than the board's.
+ready once per known project, so it is far longer than the snapshot's.
 -}
 backlogInterval : Float
 backlogInterval =
@@ -103,8 +103,8 @@ beadClicksHeard model =
 
 
 {-| The page's reads by the clock, as each interval in milliseconds and the
-message it sends: the board poll and the backlog's read, on every tab, as each
-tab shows the count of ready beads.
+message it sends: the snapshot poll and the backlog's read, on every section, as
+each section shows the count of ready beads.
 -}
 ticks : List ( Float, Msg )
 ticks =
@@ -133,7 +133,7 @@ init flags =
         ( model, Cmd.none )
 
     else
-        -- A message kept in storage has its line before the first board.
+        -- A message kept in storage has its line before the first snapshot.
         ( Page.settleWorkTab model
         , SendingChanges.storingFirst (Page.unsentWritesAtStart flags)
             (Cmd.batch
@@ -237,9 +237,9 @@ type alias Handled =
 
 
 {-| Handles the message. The owner's change to a page restored from a report acts
-on the page without the saved changes, so that cards show the board's state:
-which card comes next depends on it, so the message is then handled again from
-there.
+on the page without the saved changes, so that cards show what the snapshot
+holds: which card comes next depends on it, so the message is then handled again
+from there.
 -}
 handled : Msg -> Model -> Handled
 handled msg model =
@@ -300,7 +300,7 @@ threadsStep threadsMsg model =
     ( { model | threads = threads }, List.map (Effect.map ThreadsMsg) effects )
 
 
-{-| Hands the Work tab its message.
+{-| Hands the Work section its message.
 -}
 workTabStep : WorkSection.Msg -> Model -> ( Model, List (Effect Msg) )
 workTabStep tabMsg model =
@@ -389,7 +389,7 @@ unsentWritesFor model msg =
 
 
 {-| How a report lists the message, given the page before it. Polling and
-dragging traffic is left out: a tick, an unchanged board or a dragover (the
+dragging traffic is left out: a tick, an unchanged snapshot or a dragover (the
 browser repeats it all the while a drag sits over the drop area) changes nothing
 a report needs to list. A second of a retry wait is left out too. A reply wrapped
 with what was read off it is listed as the reply.
@@ -588,7 +588,7 @@ step msg model =
             ( model, [] )
 
 
-{-| Hands the tab its message.
+{-| Hands the Backlog section its message.
 -}
 backlogStep : BacklogSection.Msg -> Model -> ( Model, List (Effect Msg) )
 backlogStep tabMsg model =
@@ -647,8 +647,8 @@ storageMsg =
     Reporter.reportStoredMsg >> Maybe.map ReporterMsg >> Maybe.withDefault NoOp
 
 
-{-| Stops waiting for a report, says why it is not shown and reads the board as
-on a normal start.
+{-| Stops waiting for a report, says why it is not shown and reads the snapshot
+as on a normal start.
 -}
 showPresentBoard : String -> Model -> ( Model, List (Effect Msg) )
 showPresentBoard why model =
@@ -691,7 +691,7 @@ effectsOf model msg =
 
 
 {-| What the page asks for as it starts: the report it restores, or else what it
-has yet to send, the board and the backlog.
+has yet to send, the snapshot and the backlog.
 -}
 startEffects : Model -> List (Effect Msg)
 startEffects model =

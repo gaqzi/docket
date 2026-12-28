@@ -3,9 +3,9 @@ module Connection.ConnectionRecord exposing (Event(..), Finding(..), Msg(..), Ou
 {-| The record of how the page's last loads got through to docket: when each
 load was hidden, shown or reloaded, and its runs of failed checks with the tests
 made during them. Every function here is pure and takes each time as an
-argument. A run is open while it is the load's newest entry and has no answer.
-Here too are its messages, what the shell is heard to say of it and how the
-page hands it to the shell to keep.
+argument. A run is open while it is the newest of its load's `entries` and has
+no answer. Here too are its messages, what the shell is heard to say of it and
+how the page hands it to the shell to keep.
 -}
 
 import Dict exposing (Dict)
@@ -54,7 +54,7 @@ type Finding
     | OtherAnswered Time.Posix
 
 
-{-| Times are milliseconds since 1970. entries are the newest first here, and
+{-| Times are milliseconds since 1970. `entries` are the newest first here, and
 the oldest first in JSON.
 -}
 type alias Load =
@@ -235,7 +235,7 @@ counted outcome sent ended run =
     }
 
 
-{-| Keeps the newest entries of those given, the newest first.
+{-| Keeps the newest of those given, the newest first.
 -}
 withEntries : List Entry -> Load -> Load
 withEntries entries current =

@@ -250,9 +250,9 @@ projectsResult response =
             Err "Cannot reach the server"
 
 
-{-| Reads the board: all the page shows when since is 0, otherwise what changed
-after that seq. The tag is the ETag of the last reply, for a 304. A poll with no
-reply in 10 s has failed.
+{-| Reads the snapshot: all the page shows when since is 0, otherwise what
+changed after that seq. The tag is the ETag of the last reply, for a 304. A poll
+with no reply in 10 s has failed.
 -}
 boardRequest : String -> Int -> Maybe String -> Request
 boardRequest page since tag =
@@ -280,7 +280,7 @@ reportFetchRequest page id =
 
 
 {-| Reads the unclosed beads of the known projects. The server runs bd for
-each, so it gets longer than a board poll.
+each, so it gets longer than a snapshot poll.
 -}
 backlogRequest : String -> Request
 backlogRequest page =

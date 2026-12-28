@@ -1,8 +1,8 @@
 module Page.CarryOut exposing (askForTest, carryOut, commandsOf, leaveReport, storeReports, testDueFor)
 
 {-| What is done about each effect: what it does to the page, and the command it
-becomes. It changes when a part can ask for something new, or when what is done
-about an ask changes.
+becomes. It changes when a component can ask for something new, or when what is
+done about an ask changes.
 -}
 
 import Connection.ConnectionRecord as ConnectionRecord
@@ -132,10 +132,10 @@ carry effect model =
 
 
 {-| The commands of the effects that carryOut left. The model is the one the
-message acted on: the board check goes on from its board, and `CheckEnded` finds
-the test due by adding the check to its connection record. The page carryOut gave
-has the check on its record already, so handing that one in would count the check
-twice.
+message acted on: the snapshot check goes on from its snapshot, and `CheckEnded`
+finds the test due by adding the check to its connection record. The page
+carryOut gave has the check on its record already, so handing that one in would
+count the check twice.
 -}
 commandsOf : Model -> List (Effect Msg) -> Cmd Msg
 commandsOf model effects =

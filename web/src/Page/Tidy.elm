@@ -1,6 +1,6 @@
 module Page.Tidy exposing (tidy)
 
-{-| What the parts of the page must do for each other after any message.
+{-| What the components of the page must do for each other after any message.
 -}
 
 import Backlog.BacklogSection as BacklogSection
@@ -19,11 +19,11 @@ import Threads.Threads as Threads
 import Work.WorkSection as WorkSection
 
 
-{-| Brings the parts up to each other, given the page before the message and the
-page the message acted on. The order is part of the behaviour. The threads
-follow the marks, whether a stack is gone is read off the threads once settled,
-and the Work tab keeps its lines in place while a rename box is open on it, so a
-gone box closes before the tab settles.
+{-| Brings the components up to each other, given the page before the message
+and the page the message acted on. The order is part of the behaviour. The
+threads follow the marks, whether a stack is gone is read off the threads once
+settled, and the Work section keeps its lines in place while a rename box is
+open on it, so a gone box closes before the section settles.
 -}
 tidy : { before : Model, acted : Model } -> Model -> Model
 tidy { before, acted } carried =

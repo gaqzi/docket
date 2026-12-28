@@ -2,7 +2,7 @@ module Sessions.StartForm exposing (Context, Msg(..), State, askProjects, decode
 
 {-| The form that starts a session: its messages, how they are handled, how it
 is saved and how it and the button that opens it are drawn. The rules of a
-start are Start.elm's, which other parts use without the form.
+start are Start.elm's, which other components use without the form.
 -}
 
 import Browser.Dom as Dom

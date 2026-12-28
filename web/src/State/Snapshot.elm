@@ -204,7 +204,7 @@ blockedCount board =
 
 
 {-| The sessions docket flags as idle that do not wait in a terminal, in the
-board's order. A flag held for a running session's former id is not counted.
+snapshot's order. A flag held for a running session's former id is not counted.
 -}
 idleSessions : Snapshot -> List Session
 idleSessions board =
@@ -322,7 +322,7 @@ type alias Card =
 
 
 {-| The question and answer of an earlier ask, as plain text; the answer is
-empty while there is none. card is that ask's id, empty on a board saved
+empty while there is none. card is that ask's id, empty on a snapshot saved
 without it.
 -}
 type alias Quote =
@@ -348,12 +348,13 @@ type Status
     | Withdrawn
 
 
-{-| The board with a changes reply merged in. The reply's seq, home, prefixes,
-undo, notifications, scheduler switch and runs, units, running sessions and reports
-replace the board's. Its cards replace those with the same id where they stand; new cards go after their session's, and new sessions after the rest. A
-session in the reply also replaces the session's project and what is said of it,
-such as what it waits for. A session the
-reply says was removed is dropped, and not added when the board has none.
+{-| The snapshot with a changes reply merged in. The reply's seq, home,
+prefixes, undo, notifications, scheduler switch and runs, units, running
+sessions and reports replace the snapshot's. Its cards replace those with the
+same id where they stand; new cards go after their session's, and new sessions
+after the rest. A session in the reply also replaces the session's project and
+what is said of it, such as what it waits for. A session the reply says was
+removed is dropped, and not added when the snapshot has none.
 
 What did not change stays the very same value, equal prefixes included: the
 view skips redrawing a card by comparing references, so a fresh copy would
@@ -440,22 +441,22 @@ decoder =
         (Decode.field "seq" Decode.int)
         (Decode.oneOf
             [ Decode.field "home" Decode.string
-            , Decode.succeed "" -- a board saved before home existed
+            , Decode.succeed "" -- a snapshot saved before home existed
             ]
         )
         (Decode.oneOf
             [ Decode.field "prefixes" (Decode.list Decode.string)
-            , Decode.succeed [] -- a board saved before prefixes existed
+            , Decode.succeed [] -- a snapshot saved before prefixes existed
             ]
         )
         (Decode.oneOf
             [ Decode.field "units" (Decode.list unitDecoder)
-            , Decode.succeed [] -- a board saved before units existed
+            , Decode.succeed [] -- a snapshot saved before units existed
             ]
         )
         (Decode.oneOf
             [ Decode.field "running" (Decode.list runningDecoder)
-            , Decode.succeed [] -- a board saved before running sessions existed
+            , Decode.succeed [] -- a snapshot saved before running sessions existed
             ]
         )
         (Decode.field "sessions" (Decode.list sessionDecoder))
@@ -464,20 +465,20 @@ decoder =
         |> Decode.map2 (|>)
             (Decode.oneOf
                 [ Decode.at [ "scheduler", "on" ] Decode.bool
-                , Decode.succeed False -- a board saved before the scheduler existed
+                , Decode.succeed False -- a snapshot saved before the scheduler existed
                 ]
             )
         |> Decode.map2 (|>) schedulerRunsDecoder
         |> Decode.map2 (|>)
             (Decode.oneOf
                 [ Decode.field "feed" (Decode.list entryDecoder)
-                , Decode.succeed [] -- a board saved before the feed existed
+                , Decode.succeed [] -- a snapshot saved before the feed existed
                 ]
             )
         |> andMap
             (Decode.oneOf
                 [ Decode.field "reports" (Decode.list listedReportDecoder)
-                , Decode.succeed [] -- a board saved before reports were listed
+                , Decode.succeed [] -- a snapshot saved before reports were listed
                 ]
             )
 
@@ -835,7 +836,7 @@ cardWith status answer briefing why =
         |> andMap (Decode.field "details" (Decode.list detailDecoder))
         |> andMap status
         |> andMap answer
-        -- "" on a board saved before kinds existed
+        -- "" on a snapshot saved before kinds existed
         |> andMap (optionalString "kind")
         |> andMap followsFieldDecoder
 
@@ -931,16 +932,16 @@ statusDecoder =
             )
 
 
-{-| The JSON the server serves for the board; the inverse of decoder.
+{-| The JSON the server serves for the snapshot; the inverse of decoder.
 -}
 encode : Snapshot -> Encode.Value
 encode =
     encodeWith encodeCard
 
 
-{-| The board as encode writes it, but with each card named by its id, status,
-while docket may not hold it, answer and, when it has a quote, the quote's
-answer. Docket fills the cards back in.
+{-| The snapshot as encode writes it, but with each card named by its id,
+status, while docket may not hold it, answer and, when it has a quote, the
+quote's answer. Docket fills the cards back in.
 -}
 encodeByRef : Snapshot -> Encode.Value
 encodeByRef =

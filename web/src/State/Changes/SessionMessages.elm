@@ -14,7 +14,7 @@ import State.Snapshot as Snapshot exposing (Snapshot)
 
 
 {-| A message not picked up, as the page shows it. name and project are "" for
-one the board holds.
+one the snapshot holds.
 -}
 type alias SessionMessage =
     { session : String
@@ -39,9 +39,9 @@ type MessageState
 
 {-| A refused message and docket's reason, shown until it is dismissed. batch
 and after keep its place among the messages docket took: the highest batch
-number on the board when it was refused, and the change ids of the messages then
-landed that the board did not show. A stored one is unplaced until the next board
-is shown, which sets its batch anew; a saved one counts as placed.
+number on the snapshot when it was refused, and the change ids of the messages
+then landed that the snapshot did not show. A stored one is unplaced until the
+next snapshot is shown, which sets its batch anew; a saved one counts as placed.
 -}
 type alias RefusedMessage =
     { change : Change
@@ -52,11 +52,11 @@ type alias RefusedMessage =
     }
 
 
-{-| The messages not picked up, in the order they were sent: those the board
+{-| The messages not picked up, in the order they were sent: those the snapshot
 holds, those docket took that it does not show yet, and the pending, with each
 refused one in the place it was refused at. A pending or landed message that a
-board shows, or has shown, is not repeated. A Dismiss or a Remove of a session
-hides what docket took for it before.
+snapshot shows, or has shown, is not repeated. A Dismiss or a Remove of a
+session hides what docket took for it before.
 -}
 messages :
     Snapshot
@@ -128,7 +128,7 @@ messages board queue =
 
 
 {-| A message with what places it among the refused ones: its batch number, when
-the board holds it, and its change id.
+the snapshot holds it, and its change id.
 -}
 type alias PlacedMessage =
     { batch : Maybe Int
@@ -180,9 +180,9 @@ highestBatch =
     List.map batchNumber >> List.maximum >> Maybe.withDefault 0
 
 
-{-| An unplaced refused message, placed by this board: behind the board's messages
-older than every one the page sent after it, whose change ids are among these and
-not in its after. A placed one is unchanged.
+{-| An unplaced refused message, placed by this snapshot: behind the snapshot's
+messages older than every one the page sent after it, whose change ids are among
+these and not in its after. A placed one is unchanged.
 -}
 placeRefused : Snapshot -> List String -> RefusedMessage -> RefusedMessage
 placeRefused board sent refused =
@@ -211,7 +211,7 @@ placeRefused board sent refused =
         refused
 
 
-{-| The change ids of the messages the board holds.
+{-| The change ids of the messages the snapshot holds.
 -}
 changesOn : Snapshot -> Set String
 changesOn board =

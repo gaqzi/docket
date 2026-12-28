@@ -25,10 +25,10 @@ type alias Mark =
 
 
 {-| The marks of the cards that have a change or a refusal on them, by card id.
-The newest change of a card wins; a card that left the board keeps its state. A
-card a landed Send took shows as sent, and one a landed Remove named as
-withdrawn. A card that follows one of the cards drawn otherwise than held
-quotes it as drawn, and is marked for that.
+The newest change of a card wins; a card that left the snapshot keeps its state.
+A card a landed Send took shows as sent, and one a landed Remove named as
+withdrawn. A card that follows one of the cards drawn otherwise than held quotes
+it as drawn, and is marked for that.
 -}
 marks :
     List Card

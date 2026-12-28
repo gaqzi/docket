@@ -11,7 +11,7 @@ import State.Snapshot as Snapshot exposing (Snapshot)
 
 {-| A session the page shows as removed, in place of its stack or under its Work
 line: whether docket has yet to take the
-remove, why it was refused, and whether it was pressed on the Work tab.
+remove, why it was refused, and whether it was pressed on the Work section.
 -}
 type alias RemovedSession =
     { session : String
@@ -34,10 +34,10 @@ nameOr session name =
         name
 
 
-{-| The stacks that show as removed on this board: those of a Remove that is
-pending, or taken and not yet passed by the board, and those of a refused one. A
-taken Remove shows none while the board holds a card of the session that is
-neither sent, withdrawn nor named by the Remove.
+{-| The stacks that show as removed on this snapshot: those of a Remove that is
+pending, or taken and not yet passed by the snapshot, and those of a refused
+one. A taken Remove shows none while the snapshot holds a card of the session
+that is neither sent, withdrawn nor named by the Remove.
 -}
 removals :
     Snapshot

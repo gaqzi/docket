@@ -1,6 +1,6 @@
 module State.Snapshot.FileContent exposing (FileContent(..), encodeFileContent, fileContentDecoder)
 
-{-| What the file panel holds, and how a saved page writes and reads it.
+{-| What the file modal holds, and how a saved page writes and reads it.
 -}
 
 import Json.Decode as Decode exposing (Decoder)
@@ -8,7 +8,7 @@ import Json.Encode as Encode
 import Kit.RichText as RichText
 
 
-{-| What the file panel holds: nothing yet, the file's text, the text with the tokens that colour it, an image as its type and base64 data, or why there is none.
+{-| What the file modal holds: nothing yet, the file's text, the text with the tokens that colour it, an image as its type and base64 data, or why there is none.
 -}
 type FileContent
     = FileLoading

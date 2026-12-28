@@ -1,6 +1,7 @@
 module Kit.Controls exposing (ShiftKey, boolText, ifElse, keycap, keycapIf, keycapOf, onEnterOrEsc, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel, viewHint)
 
-{-| Keycaps, folds, the keys of a text box and the like, which many parts of the page draw with.
+{-| Keycaps, folds, the keys of a text box and the like, which many components
+of the page draw with.
 -}
 
 import Html exposing (Attribute, Html, span, text)

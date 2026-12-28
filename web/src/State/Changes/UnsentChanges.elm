@@ -1,7 +1,7 @@
 module State.Changes.UnsentChanges exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
-first, each until docket takes it or refuses it, and laid over the board
+first, each until docket takes it or refuses it, and laid over the snapshot
 meanwhile. The pending ones are also kept in the page's storage, so that a
 reloaded page sends them. Every function here is pure; the page sends and stores
 what they return.
@@ -30,12 +30,13 @@ type alias LandedChange =
 
 
 {-| pending is oldest first; landed holds the changes docket took that the
-board does not show yet; past is every pick and park made since load whose take
-back docket has not yet settled, newest first; refusals holds why docket
+snapshot does not show yet; past is every pick and park made since load whose
+take back docket has not yet settled, newest first; refusals holds why docket
 refused changes, messages apart, and refusedMessages the refused messages,
 oldest first; stored names the pending changes an earlier load of the page left
-in storage. seen names the pending and landed messages that a board has shown; it is
-not saved. A paused queue was restored from a report and never sends its changes.
+in storage. seen names the pending and landed messages that a snapshot has
+shown; it is not saved. A paused queue was restored from a report and never
+sends its changes.
 -}
 type Queue
     = Queue
@@ -93,7 +94,7 @@ retryWait n =
 sessions, and forgets why the last one refused at its place was refused;
 returns the queue and the change to send now, if any. A kind asked once, such as
 a Close, leaves the queue as it was while an equal one is pending, or taken and
-not yet shown by the board.
+not yet shown by the snapshot.
 -}
 add : String -> List Snapshot.Running -> Change.Draft -> Queue -> ( Queue, Maybe Change )
 add page running draft (Queue queue) =
@@ -135,8 +136,8 @@ refusals (Queue queue) =
 
 
 {-| What SessionMessages, RemovedSessions and ChangedThreads read of the queue:
-the changes docket took that the board does not show yet and the pending ones,
-each oldest first, and what else they need.
+the changes docket took that the snapshot does not show yet and the pending
+ones, each oldest first, and what else they need.
 -}
 contents : Queue -> { landed : List Change, pending : List Change, paused : Bool, seen : Set String, refusedMessages : List RefusedMessage, refusals : Refusals }
 contents (Queue queue) =
@@ -149,7 +150,7 @@ contents (Queue queue) =
     }
 
 
-{-| The changes the board does not show yet, oldest first.
+{-| The changes the snapshot does not show yet, oldest first.
 -}
 unshown : Queue -> List Change
 unshown (Queue queue) =
@@ -163,7 +164,7 @@ pending (Queue queue) =
     queue.pending
 
 
-{-| What the newest SwitchScheduler the board does not show yet turns the
+{-| What the newest SwitchScheduler the snapshot does not show yet turns the
 scheduler to, and whether any switch is still to be taken; Nothing for the
 former when there is none.
 -}
@@ -189,7 +190,7 @@ switching queue =
 
 
 {-| Whether a Close of the session is pending, or taken and not yet shown by the
-board.
+snapshot.
 -}
 closeAsked : String -> Queue -> Bool
 closeAsked session queue =
@@ -248,17 +249,18 @@ follow running (Queue queue) =
         }
 
 
-{-| Whether a change docket took at this seq is one a board at boardSeq does not
-show yet. A removed stack's line stays on a board at the seq of the remove.
+{-| Whether a change docket took at this seq is one a snapshot at boardSeq does
+not show yet. A removed stack's line stays on a snapshot at the seq of the
+remove.
 -}
 stillUnshown : Int -> LandedChange -> Bool
 stillUnshown boardSeq landed =
     landed.seq > boardSeq || ((Change.about landed.change.action).unshownAtItsSeq && landed.seq == boardSeq)
 
 
-{-| Whether a change is still to be taken or to show on the board. Until the
-board shows it, the next board can still reshape a card, even with nothing left
-to send.
+{-| Whether a change is still to be taken or to show on the snapshot. Until the
+snapshot shows it, the next snapshot can still reshape a card, even with nothing
+left to send.
 -}
 unsettled : Queue -> Bool
 unsettled (Queue queue) =
@@ -486,10 +488,11 @@ without id =
 
 {-| Applies the reply to the attempt at the change with this id, on a page that
 shows `board`. A refusal drops the Sends it leaves with no card; a refused
-Send's or Close's reason is kept only while the board holds its stack; a stored
-change's refusal is held for placeRefusals, unless its kind's refusal waits for
-no board (Change.about). Nothing when that change is not the one out; otherwise
-the queue, the change replied to and the next change to send, if any.
+Send's or Close's reason is kept only while the snapshot holds its stack; a
+stored change's refusal is held for placeRefusals, unless its kind's refusal
+waits for no snapshot (Change.about). Nothing when that change is not the one
+out; otherwise the queue, the change replied to and the next change to send, if
+any.
 -}
 reply : String -> Reply -> Snapshot -> Queue -> Maybe ( Queue, Change, Maybe Change )
 reply id outcome board (Queue queue) =
@@ -583,8 +586,8 @@ showRefusal board why refused (Queue queue) =
         Queue { queue | refusals = Refusals.showRefusal board newerWaits why refused queue.refusals }
 
 
-{-| Places the held refusals on this board (Refusals.placeRefusals). Returns the
-queue and the reasons of those it does not show, oldest first.
+{-| Places the held refusals on this snapshot (Refusals.placeRefusals). Returns
+the queue and the reasons of those it does not show, oldest first.
 -}
 placeRefusals : Snapshot -> Queue -> ( Queue, List String )
 placeRefusals board (Queue queue) =
@@ -723,8 +726,8 @@ counting (Queue queue) =
             False
 
 
-{-| Forgets every landed change, as a whole board shows them all, but those of a
-kind that outlasts one (Change.about). Landed messages stay while a refused
+{-| Forgets every landed change, as a whole snapshot shows them all, but those
+of a kind that outlasts one (Change.about). Landed messages stay while a refused
 message is unplaced, for boardShown to place it by.
 -}
 dropLanded : Queue -> Queue
@@ -737,17 +740,18 @@ dropLanded (Queue queue) =
     Queue { queue | landed = List.filter (.change >> kept) queue.landed }
 
 
-{-| Forgets every landed change, as a whole board from another log says nothing
-of them, and the refusals that such a board ends (Refusals.forgetLog).
+{-| Forgets every landed change, as a whole snapshot from another log says
+nothing of them, and the refusals that such a snapshot ends
+(Refusals.forgetLog).
 -}
 forgetLog : Queue -> Queue
 forgetLog (Queue queue) =
     Queue { queue | landed = [], refusals = Refusals.forgetLog queue.refusals }
 
 
-{-| Forgets the landed changes this board shows and the refusals this board ends
-(Refusals.boardShown). Notes which pending and landed messages it shows, and
-places the unplaced refused messages.
+{-| Forgets the landed changes this snapshot shows and the refusals this
+snapshot ends (Refusals.boardShown). Notes which pending and landed messages it
+shows, and places the unplaced refused messages.
 -}
 boardShown : Snapshot -> Queue -> Queue
 boardShown board (Queue queue) =

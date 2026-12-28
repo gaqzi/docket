@@ -398,8 +398,8 @@ decoder =
         (Decode.oneOf [ Decode.field "reportList" Decode.bool, Decode.succeed False ])
 
 
-{-| The operations on the stored reports that the page starts with: every tab's
-page lists them.
+{-| The operations on the stored reports that the page starts with: every
+section's page lists them.
 -}
 reportStoreAtStart : Flags -> List Encode.Value
 reportStoreAtStart flags =
@@ -667,7 +667,7 @@ reportsButton config =
 
 
 {-| A report as its line in the list shows it. at is the time as shown, and
-status is the bead's state or why there is none; "" is a part not known.
+status is the bead's state or why there is none; "" is a field not known.
 -}
 type alias ReportLine =
     { id : String

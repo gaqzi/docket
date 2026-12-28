@@ -29,11 +29,11 @@ type alias SessionNode =
     , messages : List SessionMessages.SessionMessage
     , box : Maybe Box
     , idle : Maybe Snapshot.Session -- set when the session counts as idle
-    , removal : Maybe RemovedSessions.RemovedSession -- a remove of it pressed on the Work tab
+    , removal : Maybe RemovedSessions.RemovedSession -- a remove of it pressed on the Work section
     }
 
 
-{-| What the page shows of sessions beside the board.
+{-| What the page shows of sessions beside the snapshot.
 -}
 type alias Extra =
     { messages : List SessionMessages.SessionMessage
@@ -71,20 +71,20 @@ type alias KeptLine =
     }
 
 
-{-| Group the board's units and running sessions by project name, then by
+{-| Group the snapshot's units and running sessions by project name, then by
 session. A unit, message, box or removal under a running session's former id belongs to
 that session. A running session with units has a line in each of their projects;
 one with none is in its own project. A session that is idle, has a landing note,
 can have its tab closed or has a message, a box or a removal pressed on the
-Work tab, and no such line, gets one with no
+Work section, and no such line, gets one with no
 status, in the project of its box, else the first of its place, else its
-message's, else that of its board session's folder, else of its removal's. A
-session with a remove docket has not refused takes no message. A
+message's, else that of its session's folder in the snapshot, else of its
+removal's. A session with a remove docket has not refused takes no message. A
 session's messages show on each of its lines, and its box on the line in the
 box's project, or else on its first. Projects are ordered by name. A project's
-sessions with units come first, by where their first unit stands in the board,
-then those with none by label and id, with the "no session" line last; a
-session's units keep the board's order.
+sessions with units come first, by where their first unit stands in the
+snapshot, then those with none by label and id, with the "no session" line last;
+a session's units keep the snapshot's order.
 -}
 build : Extra -> Snapshot.Snapshot -> List Project
 build =
@@ -109,7 +109,8 @@ buildKeeping refused extra board =
 
 {-| The sessions that neither run nor have units and get a line for being idle,
 having a landing note or a closable tab, or having a message, a box or a removal
-pressed on the Work tab, and those of the refused renames that have no stack.
+pressed on the Work section, and those of the refused renames that have no
+stack.
 -}
 keptIds : List Refusals.RefusedRename -> Extra -> Snapshot.Snapshot -> List String
 keptIds refused extra board =
@@ -209,10 +210,10 @@ folderProject folder =
         |> Maybe.withDefault folder
 
 
-{-| What was last shown of each session: those the board gives a line, the
-running ones under their former ids too, as this board has them, and the others
-as before. A session that does not run is in its units' projects, and keeps the
-name kept before when its units have none.
+{-| What was last shown of each session: those the snapshot gives a line, the
+running ones under their former ids too, as this snapshot has them, and the
+others as before. A session that does not run is in its units' projects, and
+keeps the name kept before when its units have none.
 -}
 places : Snapshot.Snapshot -> Dict String Place -> Dict String Place
 places board before =
@@ -294,8 +295,8 @@ followBoxes running boxes =
     List.filterMap joined (unique (List.map .session moved))
 
 
-{-| The running session named on a bead: that of the board's first unit of the
-bead's id in the project, under its current id and labelled as its line is.
+{-| The running session named on a bead: that of the snapshot's first unit of
+the bead's id in the project, under its current id and labelled as its line is.
 None when there is no such unit or its session does not run.
 -}
 sessionOn : Snapshot.Snapshot -> String -> String -> Maybe { session : String, label : String }
@@ -431,8 +432,8 @@ withMessages extra board node =
     { node | messages = List.filter (\m -> lineId board.running m.session == node.id) extra.messages }
 
 
-{-| The line with the session's removal, if pressed on the Work tab, and taking
-no message while docket has not refused a remove of it.
+{-| The line with the session's removal, if pressed on the Work section, and
+taking no message while docket has not refused a remove of it.
 -}
 withRemoval : Extra -> Snapshot.Snapshot -> SessionNode -> SessionNode
 withRemoval extra board node =

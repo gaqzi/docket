@@ -62,7 +62,7 @@ empty =
 
 
 {-| The queue of a page that finds this in storage: the priority changes of a
-JSON array, oldest first. Any other entry, as a thread's change, is skipped, and
+JSON array, oldest first. Any other item, as a thread's change, is skipped, and
 a value that is no array holds none.
 -}
 fromStorage : String -> Queue

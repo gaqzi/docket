@@ -1,8 +1,8 @@
 module Page.TopBar exposing (Context, Msg(..), Shown, State, bar, decoder, encodePush, initial, masthead, notice, pushReportedMsg, reloadBar, reportStep, syncLine, tabs, update, viewBar, viewMasthead, viewSync)
 
-{-| What stays at the top of the window, the bar with its tabs, counts and
-notifications, and the lines that say how the page stands: the sync line, the
-notice of a filed report and the offer to reload.
+{-| What stays at the top of the window, the bar with its section links, counts
+and notifications, and the lines that say how the page stands: the sync line,
+the notice of a filed report and the offer to reload.
 -}
 
 import Connection.Connection as Connection
@@ -42,9 +42,9 @@ type alias Context =
     }
 
 
-{-| What the bar shows of the page's other parts: ready counts the ready beads,
-unread the Feed's unread entries, and the hint to the key list shows when hinted
-says so.
+{-| What the bar shows of the page's other components: ready counts the ready
+beads, unread the Feed's unread entries, and the hint to the key list shows when
+hinted says so.
 -}
 type alias Shown msg =
     { screen : String
@@ -124,7 +124,7 @@ reportStep msg =
 
 
 {-| Whether notifications show as on for this device: as the owner's newest
-change the board does not show says, else when docket holds the browser's
+change the snapshot does not show says, else when docket holds the browser's
 subscription.
 -}
 notificationsOn : UnsentChanges.Queue -> Snapshot.Notifications -> Push.Found -> Bool
@@ -139,7 +139,7 @@ notificationsOn sync held found =
                 |> Maybe.withDefault False
 
 
-{-| Whether the newest Notify the board does not show yet turns notifications
+{-| Whether the newest Notify the snapshot does not show yet turns notifications
 on; Nothing when there is none.
 -}
 notifying : UnsentChanges.Queue -> Maybe Bool
@@ -216,7 +216,7 @@ viewSync onReload page =
                 }
 
 
-{-| What stays at the top of the window on every tab.
+{-| What stays at the top of the window on every section.
 -}
 viewBar : Shown msg -> Html msg
 viewBar config =
@@ -244,7 +244,7 @@ viewBar config =
 
 
 {-| The stack counts over the threads, with the page's word on notifications
-where docket and the browser both can; nothing on the other tabs.
+where docket and the browser both can; nothing on the other sections.
 -}
 viewMasthead : (Msg -> msg) -> { screen : String, restoring : Maybe String, drawn : Snapshot, board : Snapshot, sync : UnsentChanges.Queue } -> State -> Html msg
 viewMasthead toMsg page state =
@@ -379,12 +379,12 @@ summaryLine counts =
         ++ " parked"
 
 
-{-| The links to the Threads, Work, Backlog and Feed tabs, the current screen's marked;
-Threads counts the threads waiting and Work the units and sessions that wait on
-the owner in their terminal, then the idle sessions, when there are any. Backlog counts the ready beads, none
-included, unless there is no count yet. Feed counts the unread entries, when
-there are any. A plain click sends
-`onOpen` with the tab's screen; any other click is the browser's.
+{-| The links to the Threads, Work, Backlog and Feed sections, the current
+screen's marked; Threads counts the threads waiting and Work the units and
+sessions that wait on the owner in their terminal, then the idle sessions, when
+there are any. Backlog counts the ready beads, none included, unless there is no
+count yet. Feed counts the unread entries, when there are any. A plain click
+sends `onOpen` with the section's screen; any other click is the browser's.
 -}
 tabs : { current : String, waiting : Maybe Int, blocked : Int, idle : Int, ready : Maybe Int, unread : Int, onOpen : String -> msg } -> Html msg
 tabs config =
@@ -460,7 +460,7 @@ tabs config =
         ]
 
 
-{-| Which widths the tabs' names, of this many characters together, need a
+{-| Which widths the section names, of this many characters together, need a
 second line at: "long" ones on any phone, "full" ones on a narrow phone only.
 -}
 namesLength : Int -> String
@@ -475,9 +475,9 @@ namesLength characters =
         "short"
 
 
-{-| The bar fixed at the top of the window: the page's heading, the tabs, the
-hint to the key list, the start button, the Report button and the Reports
-button.
+{-| The bar fixed at the top of the window: the page's heading, the section
+links, the hint to the key list, the start button, the Report button and the
+Reports button.
 -}
 bar : { tabs : Html msg, hint : Html msg, start : Html msg, report : Html msg, reports : Html msg } -> Html msg
 bar config =

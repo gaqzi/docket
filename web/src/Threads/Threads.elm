@@ -27,8 +27,8 @@ module Threads.Threads exposing
 on them, the order and the places they were last drawn in, what a press or a key
 does to them, where the page scrolls after it, and how they are saved. Which key
 gives which message is ThreadKeys.elm's, and which threads show ShownThreads.elm's.
-The board, the marks and the queue of changes are given to it: what it asks to be
-done to them is returned as effects.
+The snapshot, the marks and the queue of changes are given to it: what it asks
+to be done to them is returned as effects.
 -}
 
 import Browser.Dom as Dom
@@ -119,8 +119,8 @@ type Msg
 
 
 {-| What the threads read and do not own. page is the page's id, screen the open
-tab, and renamingStack whether the rename box is open on a stack, not on a Work
-line.
+section, and renamingStack whether the rename box is open on a stack, not on a
+Work line.
 -}
 type alias Context =
     { page : String
@@ -458,19 +458,20 @@ cardsToSend threads session =
         Just answered
 
 
-{-| Brings the layout and the slots up to what the page shows after a message,
+{-| Brings the layout and the seats up to what the page shows after a message,
 given what it was before it.
 -}
 settle : ( Context, State ) -> Context -> State -> State
 settle ( before, held ) context state =
-    -- The layout follows the marks, and the slots follow the layout.
+    -- The layout follows the marks, and the seats follow the layout.
     layoutAgainIfNeeded before context state
         |> updateSlots context
         |> forgetSlots (shown before held ()) context
 
 
 {-| Lays the page out again when the message changed the marks, which hide and
-show cards, or the stacks shown as removed, whose line can go with no new board.
+show cards, or the stacks shown as removed, whose line can go with no new
+snapshot.
 -}
 layoutAgainIfNeeded : Context -> Context -> State -> State
 layoutAgainIfNeeded before context state =
@@ -495,7 +496,7 @@ layoutDrawn context state =
     { state | layout = layout, groupKeys = PageOrder.groupKeys state.groupKeys layout }
 
 
-{-| Brings the slots up to what the page now shows.
+{-| Brings the seats up to what the page now shows.
 -}
 updateSlots : Context -> State -> State
 updateSlots context state =
@@ -526,8 +527,8 @@ seenProject threads ( project, entries ) =
     Seats.Seen project (List.map seenEntry entries)
 
 
-{-| Drops the empty slots when the message put a board on the page and found no
-shown card focused: a card that is not drawn has no field to blur. With the
+{-| Drops the empty seats when the message put a snapshot on the page and found
+no shown card focused: a card that is not drawn has no field to blur. With the
 rename box open on a stack they stay, as dropping one would move the stack and
 take the cursor from the box.
 -}
@@ -606,7 +607,7 @@ glideToFocused state =
 {-| Sends the session's answered cards. When that changes the card the owner is
 on, it ends any typing, blurs the buttons of the card moved from, as
 sendAndMoveOn does, glides to the new card, and has that scroll made again on a
-board shown once the sent cards have left the page.
+snapshot shown once the sent cards have left the page.
 -}
 sendStackAndMoveOn : Context -> String -> State -> ( State, List (Effect Msg) )
 sendStackAndMoveOn context session state =
@@ -865,9 +866,9 @@ leaveSession session board state =
         state
 
 
-{-| Clears focus and typing when the changes to the board remove the focused
+{-| Clears focus and typing when the changes to the snapshot remove the focused
 card's session, and says so of a card typed in, which opens the dialog of a lost
-thread, as a whole board without it does.
+thread, as a whole snapshot without it does.
 -}
 dropRemovedFocus : Snapshot -> Snapshot -> State -> ( State, Maybe { sent : Bool } )
 dropRemovedFocus changes board state =
@@ -906,7 +907,7 @@ dropGoneFocus board state =
         dropFocusIf (is Withdrawn) state
 
 
-{-| The same when a whole board does not hold the focused card at all, as it
+{-| The same when a whole snapshot does not hold the focused card at all, as it
 leaves withdrawn cards out. Not for changes, which leave out what did not change.
 -}
 dropMissingFocus : Snapshot -> State -> ( State, Maybe { sent : Bool } )
@@ -931,8 +932,8 @@ dropFocusIf gone state =
             ( state, Nothing )
 
 
-{-| Keeps open only the messages of sessions the board shows still waiting, so
-that the message of a later wait starts folded.
+{-| Keeps open only the messages of sessions the snapshot shows still waiting,
+so that the message of a later wait starts folded.
 -}
 stillWaiting : Snapshot -> State -> State
 stillWaiting board state =
@@ -966,7 +967,7 @@ withEarlierResult card result quotes =
             quotes
 
 
-{-| Leaves out the group keys and the slots, which come of what the page shows.
+{-| Leaves out the group keys and the seats, which come of what the page shows.
 -}
 encode : State -> List ( String, Encode.Value )
 encode state =
@@ -1064,7 +1065,7 @@ encodeEarlier content =
             Encode.object [ ( "error", Encode.string why ) ]
 
 
-{-| Reads what encode wrote; the group keys and the slots are left to be drawn up
+{-| Reads what encode wrote; the group keys and the seats are left to be drawn up
 from what the page shows.
 -}
 decoder : Decoder State

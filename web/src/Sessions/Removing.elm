@@ -61,8 +61,8 @@ type Msg
     | RemoveDeclined
 
 
-{-| What removing reads and does not own. screen is the open tab, and workLabel
-the name on the session's Work line.
+{-| What removing reads and does not own. screen is the open section, and
+workLabel the name on the session's Work line.
 -}
 type alias Context =
     { board : Snapshot
@@ -127,7 +127,7 @@ type Asked
 
 
 {-| How the question about removing the session is asked now, on this drawn
-board.
+snapshot.
 -}
 howAsked : Snapshot -> String -> Asked
 howAsked board session =
@@ -142,8 +142,8 @@ howAsked board session =
 
 
 {-| The question about removing a session, less one asked under a landing once
-the process that held the session on the old board is gone, or the session has
-ended since. What the new board alone tells is dropStaleQuestion's.
+the process that held the session on the old snapshot is gone, or the session
+has ended since. What the new snapshot alone tells is dropStaleQuestion's.
 -}
 stillHeld : Snapshot -> Snapshot -> State -> State
 stillHeld old new removing =
@@ -204,7 +204,7 @@ dropStaleQuestion hasStack context state =
             state
 
 
-{-| The owner's removing of a session the board holds, with the cards it has
+{-| The owner's removing of a session the snapshot holds, with the cards it has
 that are neither sent nor withdrawn.
 -}
 removeChange : Context -> String -> Maybe Change.Action
@@ -287,8 +287,8 @@ askedDecoder =
             )
 
 
-{-| The saved question, given the restored drawn board: a page saved without how
-it was asked takes that from the board.
+{-| The saved question, given the restored drawn snapshot: a page saved without
+how it was asked takes that from the snapshot.
 -}
 savedRemovingDecoder : Decoder (Maybe (Snapshot -> Removing))
 savedRemovingDecoder =
@@ -304,7 +304,7 @@ savedRemovingDecoder =
         (Decode.oneOf [ Decode.field "removingAsked" (Decode.map Just askedDecoder), Decode.succeed Nothing ])
 
 
-{-| The saved question, read against the drawn board.
+{-| The saved question, read against the drawn snapshot.
 -}
 withSavedQuestion : Maybe (Snapshot -> Removing) -> Context -> State
 withSavedQuestion saved context =
@@ -349,7 +349,7 @@ type alias Remove msg =
 
 {-| What closing a session's tab shows under its Work line: the button, when
 `close.onClose` holds its message, the mark of a close not yet sent and why the
-last one was not applied. Always three parts, keyed "close", "unsent" and
+last one was not applied. Always three elements, keyed "close", "unsent" and
 "refused", with an empty node for one not shown.
 -}
 viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List ( String, Html msg )

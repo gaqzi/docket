@@ -95,7 +95,7 @@ meaningOf action =
         |> Maybe.withDefault ""
 
 
-{-| The panel that lists every key the page takes, the page's keys then a card's,
+{-| The modal that lists every key the page takes, the page's keys then a card's,
 with a Close button.
 -}
 keyList : { onClose : msg } -> Html msg
@@ -106,7 +106,7 @@ keyList config =
         ]
 
 
-{-| The key list of a tab that shows no thread: only the report, key
+{-| The key list of a section that shows no thread: only the report, key
 list and close keys work there, and a bead's keys where beads are listed.
 -}
 threadlessKeyList : { onClose : msg, beads : Bool } -> Html msg

@@ -78,7 +78,7 @@ fromFoldEvent links onToggle event =
 
 
 {-| The page's message for a link event. Links make `LinkEvent`s inside the lazy
-parts, because the page's message functions are new each draw and would defeat them.
+nodes, because the page's message functions are new each draw and would defeat them.
 -}
 fromLinkEvent : Links msg -> LinkEvent -> msg
 fromLinkEvent links event =

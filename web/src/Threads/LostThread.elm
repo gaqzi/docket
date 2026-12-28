@@ -78,7 +78,7 @@ reportStep msg =
 
 
 {-| The dialog for the card being typed in, which goes now; the one already open
-when none is typed in. Read before the typing ends and while the page's board
+when none is typed in. Read before the typing ends and while the page's snapshot
 still holds the card.
 -}
 whenGone : Bool -> { page | board : Snapshot, typing : Maybe String, typed : Dict String String, lost : State } -> State
@@ -174,7 +174,7 @@ inertBehind lost =
 
 {-| The dialog that says the thread being typed in went, over the whole page, with
 its question, what was typed, if anything, and an OK button. The button is left
-out of the Tab order, so that Enter and Space never press it.
+out of the keyboard's focus order, so that Enter and Space never press it.
 -}
 dialog : { question : String, typed : String, sent : Bool, onClose : msg } -> Html msg
 dialog config =

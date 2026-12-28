@@ -15,7 +15,7 @@ import Threads.CardView as CardView
 import Threads.PageOrder exposing (PageOrder)
 
 
-{-| What a lane holds at a session's place: its stack, or the line of its
+{-| What a project holds at a session's place: its stack, or the line of its
 removal.
 -}
 type StackPlace
@@ -63,7 +63,7 @@ typedIn model card =
     Maybe.withDefault "" (Dict.get card model.typed)
 
 
-{-| The lanes the page draws, in the layout's order: each project with what
+{-| The projects the page draws, in the layout's order: each with what
 stands at its sessions' places.
 -}
 shownLanes : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, layout : PageOrder } -> List ( String, List ( String, StackPlace ) )
@@ -112,8 +112,8 @@ shownProjects model =
         |> List.filter (not << List.isEmpty << Tuple.second)
 
 
-{-| A stack with the cards the page draws; Nothing when the board no longer holds
-its session.
+{-| A stack with the cards the page draws; Nothing when the snapshot no longer
+holds its session.
 -}
 shownStack : { page | board : Snapshot } -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
 shownStack model project ( id, groups ) =

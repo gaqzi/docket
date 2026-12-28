@@ -26,10 +26,11 @@
 }
 
 /* The bar is fixed at the window's top, over the cards and their marks and
-   under the panels and the report box. Its height differs by width: the page
+   under the modals and the report box. Its height differs by width: the page
    starts below it, the browser's own scroll to a focused field stops below it,
-   and the panels, the key list and the report's pieces open below it. The page
-   scrolls a card clear of it by the height it reads from the bar. */
+   and the bead and file modals, the key list, the report box, the unsent reports
+   and the report list open below it. The page scrolls a card clear of it by the
+   height it reads from the bar. */
 :root {
   --top-bar-height: 48px;
   --below-bar: calc(var(--top-bar-height) + 8px);
@@ -127,9 +128,9 @@ body:has(> div > [data-piece="bar"]) {
 /* The sync line sits at the bottom, clear of the reload bar. --sync-room is
    the room for its longest form at phone width, 133px and the 8px under it. It
    is kept whether or not the line shows, so that no card moves when the line
-   comes or goes: the page ends with it, and the panels and the key list stop
-   above it. syncRoom in web/src/Kit/Scroll.elm, which scrolls a card clear of
-   the line, must match its 142px. While the reload bar shows,
+   comes or goes: the page ends with it, and the bead and file modals and the key
+   list stop above it. syncRoom in web/src/Kit/Scroll.elm, which scrolls a card
+   clear of the line, must match its 142px. While the reload bar shows,
    --reload-bar-height below lifts the line and adds to the room. */
 :root {
   --reload-bar-height: 0px;
@@ -156,8 +157,8 @@ body {
 
 /* The offer of a newer page, along the window's bottom edge. Its line break,
    shown on a phone, puts Reload at the reload bar's left end, away from Send
-   at a lane's right; on a wider window the first lane's Send is right of the
-   one line. */
+   at a project's right; on a wider window the first project's Send is right of
+   the one line. */
 .reload-bar {
   position: fixed;
   bottom: 0;
@@ -208,7 +209,7 @@ body {
 }
 
 /* Two rows where one does not fit: the heading with the buttons, then the
-   tabs. */
+   section links. */
 @media (max-width: 800px) {
   :root {
     --top-bar-height: 68px;
@@ -226,8 +227,8 @@ body {
   }
 }
 
-/* Long tab names that one line cannot hold on a phone take a second line, and
-   the bar grows by it. The names are "long" or "full" by their length. */
+/* Long section names that one line cannot hold on a phone take a second line,
+   and the bar grows by it. The names are "long" or "full" by their length. */
 @media (max-width: 480px) {
   :root:has([data-piece="tabs"][data-names="long"]) {
     --top-bar-height: 102px;
@@ -281,7 +282,7 @@ body {
   }
 }
 
-/* Long tab names on two lines make a fourth row of them, up to the same
+/* Long section names on two lines make a fourth row of them, up to the same
    width. */
 @media (max-width: 450px) and (hover: hover) and (pointer: fine) {
   :root:has([data-piece="tabs"][data-names="long"]) {
@@ -301,7 +302,7 @@ body {
   }
 }
 
-/* The one-row bar with long tab names is wider than a window well past the
+/* The one-row bar with long section names is wider than a window well past the
    two-row break. */
 @media (min-width: 801px) and (max-width: 1159px) {
   [data-piece="bar"] {
@@ -324,8 +325,8 @@ body {
   }
 }
 
-/* Where long tab names only just fit their line, on a phone and just past the
-   two-row break, the bar gives up some of its spacing. */
+/* Where long section names only just fit their line, on a phone and just past
+   the two-row break, the bar gives up some of its spacing. */
 @media (max-width: 420px), (min-width: 801px) and (max-width: 849px) {
   [data-piece="bar"] {
     padding: 0 4px;

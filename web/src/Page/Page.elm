@@ -1,7 +1,8 @@
 module Page.Page exposing (Model, Msg(..), Report, Scroll, beadTitlesStep, encodeModel, messages, modelDecoder, pressContext, removingContext, renameContext, reportDecoder, reportResult, reportedPage, restoreReport, settleWorkTab, shownThreads, starting, tabContext, threadsContext, titlesContext, unsentWritesAtStart, withThreads, workContext)
 
 {-| What the page holds, how it starts, how it is saved and how a saved page is
-opened again, with `Msg`, what can happen to it, and what a part of it is given.
+opened again, with `Msg`, what can happen to it, and what a component of it is
+given.
 -}
 
 import Backlog.BacklogSection as BacklogSection
@@ -52,7 +53,7 @@ type alias Model =
     , renameBox : Rename.State -- the open rename box
     , boardTag : Maybe String
     , boardRestored : Bool
-    , boardArrived : Bool -- a whole board has been read, even an empty log's at seq 0
+    , boardArrived : Bool -- a whole snapshot has been read, even an empty log's at seq 0
     , pressed : Press.State
     , history : List String -- the names of the last steps, newest first
     , restoring : Maybe String
@@ -60,7 +61,7 @@ type alias Model =
     , reporter : Reporter.State
     , modals : Modals.State
     , beadTitles : BeadTitles.State
-    , openMessages : LastMessages.State -- a session and the part of its open message
+    , openMessages : LastMessages.State -- a session and which of its messages is open
     , keyList : KeyList.State
     , sync : UnsentChanges.Queue
     , marks : Dict String ChangedThreads.Mark
@@ -81,8 +82,8 @@ type alias Model =
     }
 
 
-{-| What can happen to the page: a message for each part of it, and those of the
-page itself.
+{-| What can happen to the page: a message for each component of it, and those
+of the page itself.
 -}
 type Msg
     = Started
@@ -168,8 +169,8 @@ starting flags =
     }
 
 
-{-| What the page takes from storage, on every tab's page; restoring a report
-triggers nothing, so it leaves storage alone.
+{-| What the page takes from storage, on every section's page; restoring a
+report triggers nothing, so it leaves storage alone.
 -}
 storedAtStart : Flags -> String
 storedAtStart flags =
@@ -226,14 +227,14 @@ withThreads change model =
     { model | threads = change (threadsContext model) model.threads }
 
 
-{-| What the Work tab is given of the page.
+{-| What the Work section is given of the page.
 -}
 workContext : Model -> WorkSection.Context
 workContext model =
     { board = model.board, drawn = drawnBoard model, sync = model.sync, renaming = Maybe.map .project model.renameBox }
 
 
-{-| Brings the Work tab's boxes and slots up to what the page now shows.
+{-| Brings the Work section's boxes and seats up to what the page now shows.
 -}
 settleWorkTab : Model -> Model
 settleWorkTab model =
@@ -241,7 +242,8 @@ settleWorkTab model =
 
 
 {-| What the session's Work line calls it, the session being a parameter here so
-that the context, which draws the board, is built only when a name is asked for.
+that the context, which draws the snapshot, is built only when a name is asked
+for.
 -}
 workLineName : Model -> String -> Maybe String
 workLineName model session =
@@ -305,7 +307,7 @@ beadTitlesStep change model =
     ( { model | beadTitles = titles }, List.map (Effect.map BeadTitlesMsg) effects )
 
 
-{-| The model with the saved question, read against its drawn board.
+{-| The model with the saved question, read against its drawn snapshot.
 -}
 withQuestion : Maybe (Snapshot -> Removing.Removing) -> Model -> Model
 withQuestion saved model =
@@ -345,7 +347,7 @@ wholePage kept model scroll =
     pageObject model (encodeModel model) kept scroll
 
 
-{-| The page with the cards of each board docket served with an ETag named by
+{-| The page with the cards of each snapshot docket served with an ETag named by
 reference.
 -}
 referencePage : List String -> Model -> Scroll -> Encode.Value
@@ -409,10 +411,10 @@ encodeModel model =
     encodeModelWithBoard [ ( "board", Snapshot.encode model.board ) ] model
 
 
-{-| The model with its board's cards named by reference and the ETag that says
-which board they are of. The model as encodeModel writes it without an ETag, or
-while its board is one restored from a report: those cards were not served with
-the live docket's ETag.
+{-| The model with its snapshot's cards named by reference and the ETag that
+says which snapshot they are of. The model as encodeModel writes it without an
+ETag, or while its snapshot is one restored from a report: those cards were not
+served with the live docket's ETag.
 -}
 encodeReferenceModel : Model -> Encode.Value
 encodeReferenceModel model =
@@ -452,8 +454,9 @@ encodeModelWithBoard board model =
         )
 
 
-{-| That an empty log's board has been read. A seq above 0 says by itself that a
-board has been, so nothing else is written, as by a page saved before the flag.
+{-| That an empty log's snapshot has been read. A seq above 0 says by itself
+that a snapshot has been, so nothing else is written, as by a page saved before
+the flag.
 -}
 encodeBoardArrived : Int -> Bool -> List ( String, Encode.Value )
 encodeBoardArrived seq arrived =
@@ -464,7 +467,8 @@ encodeBoardArrived seq arrived =
         []
 
 
-{-| The screen, unless it is the board's, which a page saved without one is.
+{-| The screen, unless it is the Threads section's, which a page saved without
+one is.
 -}
 encodeScreen : String -> List ( String, Encode.Value )
 encodeScreen screen =
@@ -505,7 +509,7 @@ encodeConnection connection =
 
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
 and no bead requests in flight; a page saved before bead titles reads none, and
-one saved before the backlog is the board's.
+one saved before the backlog is on the Threads section.
 -}
 modelDecoder : Decoder Model
 modelDecoder =

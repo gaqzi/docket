@@ -26,7 +26,8 @@ import Time
 import Work.WorkSection as WorkSection
 
 
-{-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
+{-| The style guide. Every message its components could send is the given one,
+so the guide never changes the model.
 -}
 view : msg -> Html msg
 view noop =

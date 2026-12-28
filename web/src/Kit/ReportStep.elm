@@ -1,7 +1,7 @@
 module Kit.ReportStep exposing (Step(..), historyLimit, historyWith, name)
 
-{-| How a message shows in a report's list of steps. Each part of the page says
-so for its own messages, in its reportStep.
+{-| How a message shows in a report's list of steps. Each component of the page
+says so for its own messages, in its reportStep.
 -}
 
 

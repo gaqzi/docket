@@ -21,7 +21,7 @@ module Page.Modals exposing
     , viewFilePanel
     )
 
-{-| The panel of a bead and the panel of a file, which stand over the page in
+{-| The modal of a bead and the modal of a file, which stand over the page in
 the same place, one at a time: what they hold, what their messages do to that,
 how they are saved and how they are drawn.
 -}
@@ -64,13 +64,13 @@ type Msg
     | FileClosed
 
 
-{-| What the panels read and do not own.
+{-| What the modals read and do not own.
 -}
 type alias Context =
     { page : String }
 
 
-{-| The open bead panel: the id asked for and what is known of it.
+{-| The open bead modal: the id asked for and what is known of it.
 -}
 type alias BeadModal =
     { id : String
@@ -78,7 +78,7 @@ type alias BeadModal =
     }
 
 
-{-| What the bead panel holds: nothing yet, the bead, or why there is none.
+{-| What the bead modal holds: nothing yet, the bead, or why there is none.
 -}
 type BeadContent
     = BeadLoading
@@ -86,7 +86,7 @@ type BeadContent
     | BeadFailed String
 
 
-{-| The open file panel: the session and path asked for and what is known of it.
+{-| The open file modal: the session and path asked for and what is known of it.
 -}
 type alias FileModal =
     { session : String
@@ -158,7 +158,7 @@ reportStep msg =
             ReportStep.Listed "FileClosed"
 
 
-{-| Whether a click outside the bead has anything to close: a bead panel is open,
+{-| Whether a click outside the bead has anything to close: a bead modal is open,
 whatever it shows, and not behind the dialog of a lost thread.
 -}
 outsideClicksHeard : Bool -> State -> Bool
@@ -166,8 +166,8 @@ outsideClicksHeard lostThreadOpen state =
     state.bead /= Nothing && not lostThreadOpen
 
 
-{-| What the panel holds once a bead or an error arrives; a bead that is not
-the one the panel waits for, and an error of another id, are left out.
+{-| What the modal holds once a bead or an error arrives; a bead that is not
+the one the modal waits for, and an error of another id, are left out.
 -}
 withBeadResult : String -> Result String Bead -> BeadModal -> BeadModal
 withBeadResult id result panel =
@@ -187,8 +187,8 @@ withBeadResult id result panel =
                 { panel | content = BeadFailed error }
 
 
-{-| What the panel holds once a file or an error arrives; an answer for another
-session or path than the one the panel waits for is left out.
+{-| What the modal holds once a file or an error arrives; an answer for another
+session or path than the one the modal waits for is left out.
 -}
 withFileResult : String -> String -> Result String FileContent -> FileModal -> FileModal
 withFileResult session path result panel =
@@ -204,7 +204,7 @@ withFileResult session path result panel =
                 { panel | content = FileContent.FileFailed error }
 
 
-{-| Brings the asked line of an arrived file into view in the panel; nothing for
+{-| Brings the asked line of an arrived file into view in the modal; nothing for
 an error, an answer for another file, or a file asked with no line.
 -}
 scrollToFileLine : String -> String -> Result String FileContent -> Maybe FileModal -> List (Effect Msg)
@@ -217,7 +217,7 @@ scrollToFileLine session path result panel =
             []
 
 
-{-| The panel and line element to scroll to for an arrived file, or Nothing for
+{-| The modal and line element to scroll to for an arrived file, or Nothing for
 an error, an image, an answer for another session or path, a file asked with no
 line, or a line the file does not have.
 -}
@@ -253,7 +253,7 @@ textOfFile content =
             Nothing
 
 
-{-| The panels' fields of the page's saved state, each null when closed.
+{-| The modals' fields of the page's saved state, each null when closed.
 -}
 encode : State -> List ( String, Encode.Value )
 encode state =
@@ -341,8 +341,8 @@ viewBeadPanel toMsg panel =
             text ""
 
 
-{-| The panel over the board that shows a bead, its id first, a close button
-always, and the bead's parts when it has them.
+{-| The modal over the page that shows a bead, its id first, a close button
+always, and the bead's fields when it has them.
 -}
 beadPanel : { id : String, content : BeadContent, onClose : msg } -> Html msg
 beadPanel config =
@@ -428,7 +428,7 @@ viewFilePanel toMsg panel =
             text ""
 
 
-{-| The panel over the board that shows a file, its path first, a close button
+{-| The modal over the page that shows a file, its path first, a close button
 always, and the file's text in one block that keeps its line breaks.
 -}
 filePanel : { path : String, content : FileContent, line : Maybe Int, onClose : msg } -> Html msg
@@ -486,8 +486,8 @@ viewFileContent line content =
 
 
 {-| Lazy, because a big file is one element per line and the page renders on
-every poll and keystroke while the panel is open; the file and its marked line
-change only when the panel does.
+every poll and keystroke while the modal is open; the file and its marked line
+change only when the modal does.
 -}
 lazyViewFileText : Maybe Int -> String -> Html msg
 lazyViewFileText =

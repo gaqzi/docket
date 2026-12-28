@@ -35,7 +35,7 @@ import Set exposing (Set)
 import State.Snapshot exposing (Session, Snapshot)
 
 
-{-| The open messages: a session and the part of its open message.
+{-| The open messages: each a session and which of its messages.
 -}
 type alias State =
     Set ( String, String )
@@ -105,8 +105,8 @@ encodeOpenMessages openMessages =
         ]
 
 
-{-| The open messages of the sessions that the board shows still idle, so that
-the messages of a later idle time start folded. An open first prompt stays
+{-| The open messages of the sessions that the snapshot shows still idle, so
+that the messages of a later idle time start folded. An open first prompt stays
 whatever the session does; `forgetFirstPrompts` drops it.
 -}
 stillIdle : Snapshot -> State -> State

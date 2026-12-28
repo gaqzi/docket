@@ -75,7 +75,8 @@ type Msg
 
 
 {-| What the titles read and do not own: the id of the page, the prefixes of the
-board's bead ids, and each source the page draws with its project, in page order.
+snapshot's bead ids, and each source the page draws with its project, in page
+order.
 -}
 type alias Context =
     { page : String
@@ -150,7 +151,7 @@ ask page id project =
 page has not asked for; none while a source's title is on its way.
 
 Titles are asked one at a time because the server refuses more than four bead
-requests at once. A title that failed is not asked for again when the board
+requests at once. A title that failed is not asked for again when the snapshot
 changes.
 
 -}

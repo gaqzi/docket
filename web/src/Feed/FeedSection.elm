@@ -1,7 +1,7 @@
 module Feed.FeedSection exposing (Msg(..), holdingFeed, reportStep, unreadEntries, update, viewFeed)
 
-{-| The Feed tab: the entries the owner has not read, and what marks one read.
-It has no state of its own.
+{-| The Feed section: the entries the owner has not read, and what marks one
+read. It has no state of its own.
 -}
 
 import Connection.Connection as Connection
@@ -43,9 +43,9 @@ reportStep (EntryReadPressed _) =
     ReportStep.Listed "EntryReadPressed"
 
 
-{-| The entries the page shows as unread: those of the board without one whose
-ReadEntry is pending, or taken and not yet passed by the board, or was refused as
-docket no longer had it.
+{-| The entries the page shows as unread: those of the snapshot without one
+whose ReadEntry is pending, or taken and not yet passed by the snapshot, or was
+refused as docket no longer had it.
 -}
 unreadEntries : List Snapshot.Entry -> UnsentChanges.Queue -> List Snapshot.Entry
 unreadEntries entries queue =
@@ -79,7 +79,7 @@ holdingFeed before after cmd =
         Cmd.batch [ Ports.holdFeed (), cmd ]
 
 
-{-| The unread entries of the feed; nothing before the page has a board.
+{-| The unread entries of the feed; nothing before the page has a snapshot.
 -}
 viewFeed :
     { toMsg : Msg -> msg
@@ -166,8 +166,8 @@ viewFeedEntry prefixes time refused entry =
         }
 
 
-{-| The Feed tab: the given entries under their ids, or that there is nothing to
-read.
+{-| The Feed section: the given entries under their ids, or that there is
+nothing to read.
 -}
 feed : List ( String, Html msg ) -> Html msg
 feed entries =

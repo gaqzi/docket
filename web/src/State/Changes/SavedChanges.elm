@@ -15,7 +15,7 @@ import State.Changes.UnsentChanges as UnsentChanges exposing (LandedChange, Phas
 
 
 {-| The queue of a page that finds this in storage: the changes of a JSON array,
-oldest first, pending under their stored ids. An entry that is no change is
+oldest first, pending under their stored ids. An item that is no change is
 skipped, and a value that is no array holds none.
 -}
 fromStorage : String -> Queue

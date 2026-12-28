@@ -21,9 +21,10 @@ module Backlog.BacklogSection exposing
     , viewBacklog
     )
 
-{-| The backlog tab: what it holds, what its messages do to that, the keys it
-takes, how it is saved and how it is drawn. It sends nothing itself: its reads
-and what else a message needs from outside the tab are returned as effects.
+{-| The Backlog section: what it holds, what its messages do to that, the keys
+it takes, how it is saved and how it is drawn. It sends nothing itself: its
+reads and what else a message needs from outside the section are returned as
+effects.
 -}
 
 import Connection.Effect exposing (Effect(..))
@@ -47,7 +48,7 @@ import State.Snapshot.Backlog as Backlog exposing (Backlog)
 
 type alias State =
     { backlog : Maybe Backlog
-    , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the board's
+    , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the threads'
     , choosing : Maybe Backlog.Ref -- the bead whose priority choices are open
     , ticked : List Backlog.Ref -- the backlog's selection, in the order it shows them
     , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
@@ -80,8 +81,8 @@ type Msg
     | SelectionStartPressed
 
 
-{-| What the tab reads and does not own. The priorities are the queue's, which
-the tab draws over the backlog.
+{-| What the section reads and does not own. The priorities are the queue's,
+which the section draws over the backlog.
 -}
 type alias Context =
     { page : String
@@ -149,9 +150,10 @@ closeChoices state =
     { state | choosing = Nothing }
 
 
-{-| How a report lists the message, given what the tab held before it. A tick
-is left out, and so are a failed read of the backlog and one that leaves the
-backlog held as it is. The first answer is listed even when it lists no project.
+{-| How a report lists the message, given what the section held before it. A
+tick is left out, and so are a failed read of the backlog and one that leaves
+the backlog held as it is. The first answer is listed even when it lists no
+project.
 -}
 reportStep : Context -> Msg -> State -> ReportStep.Step
 reportStep context msg state =
@@ -475,7 +477,7 @@ beadRowId bead =
     "bead-" ++ bead.project ++ "-" ++ bead.id
 
 
-{-| The tab's fields of the page's saved state, each left out when empty.
+{-| The section's fields of the page's saved state, each left out when empty.
 -}
 encode : State -> List ( String, Encode.Value )
 encode state =
@@ -553,9 +555,9 @@ encodeTicked ticked =
         [ ( "ticked", Encode.list (beadRefFields >> Encode.object) ticked ) ]
 
 
-{-| The tab's page. It takes what wraps the tab's messages, the priority queue,
-the drawn scheduler switch, the sessions on beads and the messages of what the
-rest of the page handles.
+{-| The section's page. It takes what wraps the section's messages, the priority
+queue, the drawn scheduler switch, the sessions on beads and the messages of
+what the rest of the page handles.
 -}
 viewBacklog :
     { toMsg : Msg -> msg

@@ -1,6 +1,6 @@
 module Connection.Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, repliedAt, replyTimed, success, timeAhead, timeOrDate, timeSince, zoneOffset)
 
-{-| Whether the board polls get through, and what the page says when they do
+{-| Whether the snapshot polls get through, and what the page says when they do
 not. Every function here is pure.
 -}
 
@@ -101,7 +101,7 @@ failure error (State state) =
         State { state | failures = state.failures + 1 }
 
 
-{-| The sentence saying that the board may be old; Nothing until 2 polls in a
+{-| The sentence saying that the snapshot may be old; Nothing until 2 polls in a
 row have failed.
 -}
 line : State -> Maybe String
@@ -182,7 +182,8 @@ timeAhead (State state) time =
             dateAndTime (State state) time
 
 
-{-| The time whose parts in UTC are those of that time in the page's zone.
+{-| The time whose date and clock in UTC are those of that time in the page's
+zone.
 -}
 inZone : State -> Time.Posix -> Time.Posix
 inZone (State state) time =

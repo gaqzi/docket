@@ -100,7 +100,7 @@
 }
 
 /* The list of reports: over the cards and the bar's rows, under the bead and
-   file panels. */
+   file modals. */
 .report-list {
   position: fixed;
   top: var(--below-bar);

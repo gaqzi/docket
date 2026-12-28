@@ -9,7 +9,7 @@
   max-width: 800px;
 }
 
-/* The Work tab places its projects and lines by CSS order, so that the page
+/* The Work section places its projects and lines by CSS order, so that the page
    moves no line with an open message box. A flex column collapses no margins,
    so each project keeps only the one below it, for the same spacing. */
 [data-piece="work"],
@@ -77,7 +77,8 @@
   overflow: hidden;
 }
 
-/* A part moves to the next line whole; only one longer than a line breaks. */
+/* A `data-part` moves to the next line whole; only one longer than a line
+   breaks. */
 [data-piece="work-session"] .session-line [data-part] {
   min-width: 0;
   overflow-wrap: anywhere;

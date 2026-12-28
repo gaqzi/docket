@@ -1,8 +1,9 @@
 module Connection.SnapshotReads exposing (Came(..), Context, Msg(..), State, boardResponse, decodeErrorText, nextBoardRequest, pollInterval, reportStep, sendCheck, update)
 
-{-| Asking for the board and taking its replies: the messages of a read, what
+{-| Asking for the snapshot and taking its replies: the messages of a read, what
 they do to the fields of the page they name, and what a reply brought, which
-the page's other parts are then brought up to. It puts no new board in place.
+the page's other components are then brought up to. It puts no new snapshot in
+place.
 -}
 
 import Browser.Events
@@ -41,8 +42,8 @@ type alias Context =
     }
 
 
-{-| The fields of the page the reads work on. They write all but the board, and
-its tag only for a whole board equal to the one held.
+{-| The fields of the page the reads work on. They write all but the snapshot,
+and its tag only for a whole snapshot equal to the one held.
 -}
 type alias State page =
     { page
@@ -55,9 +56,10 @@ type alias State page =
     }
 
 
-{-| What a message brought: no reply with a board; nothing new, after a failed
-read or changes older than the board held; a whole board equal to the one held;
-another whole board, maybe of another log; or changes, with the board they make.
+{-| What a message brought: no reply with a snapshot; nothing new, after a
+failed read or changes older than the snapshot held; a whole snapshot equal to
+the one held; another whole snapshot, maybe of another log; or changes, with the
+snapshot they make.
 -}
 type Came
     = NoBoard
@@ -67,7 +69,8 @@ type Came
     | Merged { changes : Snapshot, board : Snapshot, tag : Maybe String }
 
 
-{-| The board poll's interval in milliseconds. At most 1.5 s, so a new ask shows within 3 seconds (story 11).
+{-| The snapshot poll's interval in milliseconds. At most 1.5 s, so a new ask
+shows within 3 seconds (story 11).
 -}
 pollInterval : Float
 pollInterval =
@@ -184,7 +187,7 @@ failedCheck reply =
             Nothing
 
 
-{-| A changes reply below the board's seq was overtaken by a later one.
+{-| A changes reply below the snapshot's seq was overtaken by a later one.
 -}
 isStale : Snapshot -> Snapshot -> Bool
 isStale changes board =
@@ -198,8 +201,8 @@ tagsDiffer held new =
     Maybe.map2 (/=) held new == Just True
 
 
-{-| What a board reply changes of the fields the reads write, and what it brought
-for the rest of the page.
+{-| What a snapshot reply changes of the fields the reads write, and what it
+brought for the rest of the page.
 -}
 takeReply : Msg -> State page -> ( State page, Came )
 takeReply msg page =
@@ -210,7 +213,7 @@ takeReply msg page =
                 held =
                     { page | boardArrived = True, connection = Connection.success page.connection }
             in
-            -- A whole board at the page's seq can still be another log's, which
+            -- A whole snapshot at the page's seq can still be another log's, which
             -- its tag shows.
             if board.seq == page.board.seq && board.home == page.board.home && board.units == page.board.units && board.running == page.board.running && board.prefixes == page.board.prefixes && board.notifications == page.board.notifications && board.schedulerOn == page.board.schedulerOn && board.schedulerRuns == page.board.schedulerRuns && board.feed == page.board.feed && board.reports == page.board.reports && not (tagsDiffer page.boardTag tag) then
                 ( { held | boardTag = tag }, SameBoard )
@@ -242,7 +245,7 @@ takeReply msg page =
             ( page, NoBoard )
 
 
-{-| The page's check for news of the board, which a page restoring a report
+{-| The page's check for news of the snapshot, which a page restoring a report
 does not make.
 -}
 boardCheck : Context -> List (Effect msg)
@@ -254,14 +257,14 @@ boardCheck context =
         [ CheckBoard ]
 
 
-{-| Asks for the changes since the board the page holds, or for the board.
+{-| Asks for the changes since the snapshot the page holds, or for the snapshot.
 -}
 nextBoardRequest : { model | page : String, board : Snapshot, boardTag : Maybe String } -> Requests.Request
 nextBoardRequest model =
     Requests.boardRequest model.page model.board.seq model.boardTag
 
 
-{-| Sends a check of the board, timed by the clock just before and after it.
+{-| Sends a check of the snapshot, timed by the clock just before and after it.
 -}
 sendCheck : Requests.Request -> Cmd Msg
 sendCheck request =
@@ -302,10 +305,10 @@ isLowerHex c =
     Char.isDigit c || (c >= 'a' && c <= 'f')
 
 
-{-| Reads the board's answer: a 304 is BoardUnchanged, a 200 the whole board
-(BoardLoaded) or the changes to it (BoardChanged), as the reply marks itself,
-with the ETag it came with (header names are lowercased by elm/http). A 200 or
-304 that names the page served comes wrapped in PageServed.
+{-| Reads a snapshot reply: a 304 is BoardUnchanged, a 200 the whole
+snapshot (BoardLoaded) or the changes to it (BoardChanged), as the reply marks
+itself, with the ETag it came with (header names are lowercased by elm/http). A
+200 or 304 that names the page served comes wrapped in PageServed.
 -}
 boardResponse : Http.Response String -> Msg
 boardResponse response =
@@ -343,7 +346,7 @@ namingPage metadata msg =
         |> Maybe.withDefault msg
 
 
-{-| The message a board reply makes once given its tag.
+{-| The message a snapshot reply makes once given its tag.
 -}
 boardReplyDecoder : Decoder (Maybe String -> Msg)
 boardReplyDecoder =

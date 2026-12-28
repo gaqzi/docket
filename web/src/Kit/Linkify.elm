@@ -110,7 +110,7 @@ dropWhile drop chars =
             []
 
 
-{-| A path has a "/" and no empty part, and ends in a name with an extension.
+{-| A path has a "/" and no empty segment, and ends in a name with an extension.
 An absolute path must be under the project.
 -}
 isFilePath : String -> String -> Bool
@@ -209,7 +209,7 @@ dropPrefix prefix chars =
             Nothing
 
 
-{-| The letters and digits after the hyphen, then the dotted digit parts.
+{-| The letters and digits after the hyphen, then the dotted digit groups.
 -}
 idTail : List Char -> Maybe ( List Char, List Char )
 idTail chars =

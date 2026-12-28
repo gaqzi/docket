@@ -13,13 +13,13 @@ port glide : Maybe Float -> Cmd msg
 
 
 {-| Has the shell keep the entry being read where it is through a draw that
-changes which entries the Feed tab holds. Sent while the old entries are still
-drawn.
+changes which entries the Feed section holds. Sent while the old entries are
+still drawn.
 -}
 port holdFeed : () -> Cmd msg
 
 
-{-| A click that began and ended outside the bead panel, the report box and the
+{-| A click that began and ended outside the bead modal, the report box and the
 report button.
 -}
 port clickedOutsideBead : (() -> msg) -> Sub msg
@@ -62,17 +62,17 @@ port push : Encode.Value -> Cmd msg
 port pushReported : (Encode.Value -> msg) -> Sub msg
 
 
-{-| Tells the shell that a tab's screen was opened, from the screen shown until
-then, which may be the same one, so that it sets the address, keeps the old
-screen's scroll position and returns to the new one's, once that screen has been
-read (screenRead). With fromTop it scrolls to the top at once instead, before
-any scroll the page's later commands make. Sent while the old screen is still
-drawn.
+{-| Tells the shell that a section's screen was opened, from the screen shown
+until then, which may be the same one, so that it sets the address, keeps the
+old screen's scroll position and returns to the new one's, once that screen has
+been read (screenRead). With fromTop it scrolls to the top at once instead,
+before any scroll the page's later commands make. Sent while the old screen is
+still drawn.
 -}
 port showScreen : { from : String, to : String, fromTop : Bool } -> Cmd msg
 
 
-{-| Tells the shell that content, empty or not, has been read: the board's,
+{-| Tells the shell that content, empty or not, has been read: the snapshot's,
 which Threads and Work both draw, or the backlog's. A screen's scroll position
 is returned to only from then on.
 -}
@@ -80,7 +80,7 @@ port screenRead : String -> Cmd msg
 
 
 {-| The screen the shell asks for: the address after Back or Forward, or the
-board after a pressed notification.
+Threads section after a pressed notification.
 -}
 port screenAsked : (String -> msg) -> Sub msg
 

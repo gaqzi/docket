@@ -1,6 +1,6 @@
 module Page.OpenSection exposing (openTab, openWorkAt)
 
-{-| What opening a tab does to the other parts of the page.
+{-| What opening a section does to the other components of the page.
 -}
 
 import Backlog.BacklogSection as BacklogSection
@@ -14,7 +14,7 @@ import Threads.Threads as Threads
 import Work.WorkSection as WorkSection
 
 
-{-| Shows a tab's screen, which ends any typing; opening the screen already
+{-| Shows a section's screen, which ends any typing; opening the screen already
 shown changes nothing in the model. The shell hears of both, as a report's
 address is not its screen's. With fromTop the screen is shown from its top and
 not where it was left.
@@ -41,7 +41,7 @@ openTab { screen, fromTop } model =
     )
 
 
-{-| Opens the Work tab at a session's line.
+{-| Opens the Work section at a session's line.
 -}
 openWorkAt : String -> String -> Model -> ( Model, List (Effect Msg) )
 openWorkAt project session model =

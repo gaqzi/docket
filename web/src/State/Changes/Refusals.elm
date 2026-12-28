@@ -1,8 +1,8 @@
 module State.Changes.Refusals exposing (Refusals, RefusedRename, boardShown, decoder, empty, encode, endRefusal, forgetLog, hold, placeRefusals, refusedRemoves, refusedRenames, showRefusal, unknownEntry, why, withoutHeld, withoutKeys)
 
 {-| Why docket refused the owner's changes: where each refusal shows, which
-boards end it, and how they are saved. A refused message is not here: the queue
-keeps it in its place among the messages. Every function here is pure.
+snapshots end it, and how they are saved. A refused message is not here: the
+queue keeps it in its place among the messages. Every function here is pure.
 -}
 
 import Dict exposing (Dict)
@@ -24,7 +24,8 @@ type alias RefusedRename =
     }
 
 
-{-| A refused remove as it is saved, at the seq of the board the page held then.
+{-| A refused remove as it is saved, at the seq of the snapshot the page held
+then.
 -}
 type alias RefusedRemove =
     { name : String
@@ -35,7 +36,7 @@ type alias RefusedRemove =
     }
 
 
-{-| A refused stored change and docket's reason, waiting for a board to say
+{-| A refused stored change and docket's reason, waiting for a snapshot to say
 where it shows.
 -}
 type alias HeldRefusal =
@@ -45,9 +46,9 @@ type alias HeldRefusal =
 
 
 {-| One refusal. It holds no more than is saved of it: a Remove has its action,
-with no cards, and the seq of the board shown then; a Rename its action; another
-of today's kinds neither. A later kind at any place, and any kind at a later
-place, has its card, its action, with no push keys, and the seq.
+with no cards, and the seq of the snapshot shown then; a Rename its action;
+another of today's kinds neither. A later kind at any place, and any kind at a
+later place, has its card, its action, with no push keys, and the seq.
 -}
 type alias Refusal =
     { place : Change.RefusedOn
@@ -58,7 +59,7 @@ type alias Refusal =
     }
 
 
-{-| entries holds the refusals by the text of their place, and held those of
+{-| `entries` holds the refusals by the text of their place, and held those of
 stored changes not yet placed, oldest first.
 -}
 type Refusals
@@ -152,7 +153,7 @@ endRefusal running place (Refusals refusals) =
         }
 
 
-{-| Keeps the refusal of a stored change until a board says where it shows.
+{-| Keeps the refusal of a stored change until a snapshot says where it shows.
 -}
 hold : String -> Change -> Refusals -> Refusals
 hold reason change (Refusals refusals) =
@@ -167,8 +168,8 @@ withoutHeld (Refusals refusals) =
 
 
 {-| Keeps why the change was refused, at its place: a Send's or a Close's only
-while the board holds that stack, and a Rename's not when a newer rename of the
-session waits, as renameUnsent says.
+while the snapshot holds that stack, and a Rename's not when a newer rename of
+the session waits, as renameUnsent says.
 -}
 showRefusal : Snapshot -> (String -> Bool) -> String -> Change -> Refusals -> Refusals
 showRefusal board renameUnsent reason refused refusals =
@@ -211,7 +212,7 @@ entryOf board place reason refused =
         whole =
             { bare | seq = board.seq, card = refused.card, action = Just (Change.withoutKeys refused).action }
     in
-    -- no saved field takes a later place, so only a whole entry is saved there
+    -- no saved field takes a later place, so only a whole refusal is saved there
     if fieldOf place == Nothing then
         whole
 
@@ -263,8 +264,8 @@ put entry (Refusals refusals) =
     Refusals { refusals | entries = Dict.insert (Change.placeText entry.place).text entry refusals.entries }
 
 
-{-| Places the held refusals on this board: one whose card or stack it shows is
-kept there. Returns the refusals and the reasons of the others, oldest first.
+{-| Places the held refusals on this snapshot: one whose card or stack it shows
+is kept there. Returns the refusals and the reasons of the others, oldest first.
 -}
 placeRefusals : (String -> Bool) -> Snapshot -> Refusals -> ( Refusals, List String )
 placeRefusals renameUnsent board (Refusals refusals) =
@@ -287,7 +288,7 @@ isOnBoard board c =
             False
 
 
-{-| Whether this board lets a refusal stand, one kept at this seq.
+{-| Whether this snapshot lets a refusal stand, one kept at this seq.
 -}
 stands : Snapshot -> Int -> Change.RefusedOn -> Bool
 stands board =
@@ -332,7 +333,7 @@ stands board =
                 True
 
 
-{-| Forgets the refusals that this board ends.
+{-| Forgets the refusals that this snapshot ends.
 -}
 boardShown : Snapshot -> Refusals -> Refusals
 boardShown board (Refusals refusals) =
@@ -344,7 +345,7 @@ boardShown board (Refusals refusals) =
     Refusals { refusals | entries = Dict.filter (\_ entry -> standsOn entry.seq entry.place) refusals.entries }
 
 
-{-| Forgets the refusals that a whole board from another log says nothing of.
+{-| Forgets the refusals that a whole snapshot from another log says nothing of.
 -}
 forgetLog : Refusals -> Refusals
 forgetLog (Refusals refusals) =
@@ -364,7 +365,7 @@ forgetLog (Refusals refusals) =
     Refusals { refusals | entries = Dict.filter outlasts refusals.entries }
 
 
-{-| The sessions whose stack the board holds: those with a thread.
+{-| The sessions whose stack the snapshot holds: those with a thread.
 -}
 stacksOn : Snapshot -> List String
 stacksOn board =
@@ -427,7 +428,7 @@ fieldOf place =
         |> Maybe.map Tuple.first
 
 
-{-| Which of the nine saved fields keeps the entry; Nothing for one of a later
+{-| Which of the nine saved fields keeps the refusal; Nothing for one of a later
 kind, whatever its place, or at a later place: it is saved in otherRefusals. Of
 today's kinds at today's places only a Remove and a Rename keep their action.
 -}

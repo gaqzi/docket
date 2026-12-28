@@ -87,10 +87,10 @@ draft action =
 it, Nothing for what the card showed. past says whether undo may go back to what
 it showed, answers whether it gives its card an answer. takes holds the cards it
 takes, what they then show, and whether one with no card left is dropped when a
-change ahead of it is refused. unshownAtItsSeq says that a board at the very seq
-it landed at does not show it yet, outlastsWholeBoard that it still counts after
-a whole board, once that one already asked is not asked again, and refusalWaits
-that the refusal of a stored one waits for a board.
+change ahead of it is refused. unshownAtItsSeq says that a snapshot at the very
+seq it landed at does not show it yet, outlastsWholeBoard that it still counts
+after a whole snapshot, once that one already asked is not asked again, and
+refusalWaits that the refusal of a stored one waits for a snapshot.
 -}
 type alias About =
     { shows : Maybe Shown
@@ -206,11 +206,11 @@ about action =
             , takes = Just { cards = removed.cards, shownAs = Withdrawn, goneWhenEmpty = False }
             , unshownAtItsSeq = True
 
-            -- a removed stack's line waits for a board past its seq
+            -- a removed stack's line waits for a snapshot past its seq
             , outlastsWholeBoard = True
             , once = False
 
-            -- a removed stack's line stands without the board
+            -- a removed stack's line stands without the snapshot
             , refusalWaits = False
             }
 
@@ -224,7 +224,7 @@ about action =
             , outlastsWholeBoard = False
             , once = False
 
-            -- a session's messages stand without the board
+            -- a session's messages stand without the snapshot
             , refusalWaits = False
             }
 
@@ -238,7 +238,7 @@ about action =
             , outlastsWholeBoard = False
             , once = False
 
-            -- a session's messages stand without the board
+            -- a session's messages stand without the snapshot
             , refusalWaits = False
             }
 
@@ -250,11 +250,11 @@ about action =
             , takes = Nothing
             , unshownAtItsSeq = False
 
-            -- a new name waits for a board at its seq
+            -- a new name waits for a snapshot at its seq
             , outlastsWholeBoard = True
             , once = False
 
-            -- a refused rename's line stands without the board
+            -- a refused rename's line stands without the snapshot
             , refusalWaits = False
             }
 
@@ -266,7 +266,7 @@ about action =
             , takes = Nothing
             , unshownAtItsSeq = False
 
-            -- a read entry waits for a board at its seq
+            -- a read entry waits for a snapshot at its seq
             , outlastsWholeBoard = True
             , once = False
 
@@ -393,8 +393,9 @@ placeText place =
             at "scheduler" ""
 
 
-{-| Which boards end a refusal. A new change at its place ends any of them.
-OnceStackHeldLater and UnlessMessagesHeld also end on a board from another log.
+{-| Which snapshots end a refusal. A new change at its place ends any of them.
+OnceStackHeldLater and UnlessMessagesHeld also end on a snapshot from another
+log.
 -}
 type Ends
     = UnlessCardHeld String

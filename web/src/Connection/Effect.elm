@@ -3,22 +3,22 @@ module Connection.Effect exposing (Effect(..), map, moveTo, requests)
 {-| What handling a message asks to be done, as a value, which
 CarryOut.carryOut does to the page and commandsOf turns into commands.
 
-Every part of the page that has a module has an `update` of this shape:
+Every component of the page that has a module has an `update` of this shape:
 
     update : Context -> Msg -> State -> ( State, List (Effect Msg) )
 
-`Context` is a record of what the part reads and does not own; `Msg` and
-`State` are the part's. A part that reads nothing of the page takes no
-`Context`. A part with no state of its own, as FeedSection, takes and gives no
-`State`.
+`Context` is a record of what the component reads and does not own; `Msg` is
+the component's, and `State` is the component's own state. A component that
+reads nothing of the page takes no `Context`. A component with no state of its
+own, as FeedSection, takes and gives no `State`.
 
-Three parts give something else. `SnapshotReads.update` also gives a `Came`,
-what the reply brought: NewSnapshot.elm acts on it, as it puts a new board in
-place. `ConnectionRecord.update` gives the record and the run a test is then
-due for, and no effects: this module imports that one for `CheckEnded`, so that
-one cannot import this. `HeldShift.update` gives its state alone: it never asks
-for anything to be done, and as a helper of the text boxes it does not import
-this module.
+Three give something else. `SnapshotReads.update` also gives a `Came`,
+what the reply brought: NewSnapshot.elm acts on it, as it puts a new
+snapshot in place. `ConnectionRecord.update` gives the record and the run a test
+is then due for, and no effects: this module imports that one for `CheckEnded`,
+so that one cannot import this. `HeldShift.update` gives its own state alone: it
+never asks for anything to be done, and as a helper of the text boxes it does
+not import this module.
 
 -}
 
@@ -40,8 +40,8 @@ no longer equals `Cmd.none`, which the tests compare with.
 -}
 type Effect msg
     = Ask Requests.Request (Http.Response String -> msg)
-    | CheckBoard -- the board's check, timed by the clock before and after
-    | TimeReply -- a good board reply came: read the clock for when
+    | CheckBoard -- the snapshot's check, timed by the clock before and after
+    | TimeReply -- a good snapshot reply came: read the clock for when
     | CheckEnded { sent : Time.Posix, ended : Time.Posix } (Maybe ConnectionRecord.Outcome) -- a check ran, and how it failed
     | Do (Cmd ()) -- sends nothing back and no test looks into it: a focus, a port
     | Run (Cmd msg) -- a command whose answer is a message

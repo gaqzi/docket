@@ -27,11 +27,11 @@ module Work.WorkSection exposing
     , workTree
     )
 
-{-| The Work tab: what is open and folded there, its message boxes and where its
-lines were drawn, what its messages do to them, how they are saved and how the
-tab is drawn, its sessions' units included. What the tab lists, and in what
-order, is WorkLines.elm's. It sends nothing itself: what it asks to be done is
-returned as effects.
+{-| The Work section: what is open and folded there, its message boxes and where
+its lines were drawn, what its messages do to them, how they are saved and how
+the section is drawn, its sessions' units included. What the section lists, and
+in what order, is WorkLines.elm's. It sends nothing itself: what it asks to be
+done is returned as effects.
 -}
 
 import Browser.Dom as Dom
@@ -67,7 +67,7 @@ import Work.WorkLines as WorkLines
 
 
 type alias State =
-    { workSlots : List Seats.Seat -- the tab's projects and lines, not saved
+    { workSlots : List Seats.Seat -- the section's projects and lines, not saved
     , messageBoxes : List WorkLines.Box -- the open message boxes
     , places : Dict String WorkLines.Place -- what was last shown of each session
     , openUnits : Set ( String, String )
@@ -96,8 +96,9 @@ type Msg
     | RefusedMessageDismissed String -- the change's id
 
 
-{-| What the tab reads and does not own. drawn is the board as the page draws
-it, and renaming the project of the open rename box, "" for one on a stack.
+{-| What the section reads and does not own. drawn is the snapshot as the page
+draws it, and renaming the project of the open rename box, "" for one on a
+stack.
 -}
 type alias Context =
     { board : Snapshot
@@ -196,7 +197,7 @@ unfold project state =
     { state | foldedProjects = Set.remove project state.foldedProjects }
 
 
-{-| Brings the boxes and the places up to a new board.
+{-| Brings the boxes and the places up to a new snapshot.
 -}
 followBoard : Snapshot -> State -> State
 followBoard board state =
@@ -236,7 +237,7 @@ encode context state =
         ++ encodeKeptPlaces context state
 
 
-{-| The Work tab's tree: the board's units and running sessions, with the
+{-| The Work section's tree: the snapshot's units and running sessions, with the
 messages not picked up and the open boxes.
 -}
 workTree : Context -> State -> List WorkLines.Project
@@ -249,10 +250,10 @@ workExtra context state =
     { messages = SessionMessages.messages context.board (UnsentChanges.contents context.sync), boxes = state.messageBoxes, places = state.places, removals = RemovedSessions.removals context.board (UnsentChanges.contents context.sync) }
 
 
-{-| Brings the open boxes' names and projects and the Work tab's slots up to the
-tree the page now shows. With no box open on the tab the slots are made anew, so that the
-page holds the lines in the order shown; with one, a line stays where it was
-drawn, as moving it would take the cursor from its box.
+{-| Brings the open boxes' names and projects and the Work section's seats up to
+the tree the page now shows. With no box open on the section the seats are made
+anew, so that the page holds the lines in the order shown; with one, a line
+stays where it was drawn, as moving it would take the cursor from its box.
 -}
 settleWork : Context -> State -> State
 settleWork context state =
@@ -292,7 +293,7 @@ boxAsShown tree box =
         |> Maybe.withDefault box
 
 
-{-| What a line's slot goes by: its session's box key while a box is open for it,
+{-| What a line's seat goes by: its session's box key while a box is open for it,
 so that the line stays put when the session gets a new id; else its session's
 id, marked when another session's box has that key.
 -}
@@ -476,8 +477,8 @@ encodeOpenUnits openUnits =
         ]
 
 
-{-| What the tab is drawn from beside its state. shift is what a box is told of
-Shift, links where a press in a session's text goes, and onBead with its two
+{-| What the section is drawn from beside its state. shift is what a box is told
+of Shift, links where a press in a session's text goes, and onBead with its two
 neighbours the presses on a unit's bead, given the bead and the project. Rename,
 Removing and LastMessages draw their parts of a line from their states and
 contexts.
@@ -526,7 +527,8 @@ viewWork config state =
         text ""
 
 
-{-| The project's piece, placed `order`th by CSS, with its lines in their slots.
+{-| The project's element, placed `order`th by CSS, with its lines in their
+seats.
 -}
 viewWorkProject : ViewConfig msg -> State -> Int -> WorkLines.Project -> List Seats.Seat -> Html msg
 viewWorkProject config state order project slots =
@@ -555,7 +557,7 @@ viewWorkProject config state order project slots =
         )
 
 
-{-| The piece at this place among its siblings, wherever the page holds it.
+{-| The element at this place among its siblings, wherever the page holds it.
 -}
 placed : Int -> Html msg -> Html msg
 placed order piece =
@@ -563,8 +565,8 @@ placed order piece =
 
 
 {-| What stands under a session's Work line: that it was removed there, then what
-`held`, the board's session the line shows, has: its messages when it is idle,
-what closing its tab shows, and Remove when the line offers it.
+`held`, the snapshot's session the line shows, has: its messages when it is
+idle, what closing its tab shows, and Remove when the line offers it.
 -}
 viewAbout : ViewConfig msg -> WorkLines.SessionNode -> Maybe Session -> List ( String, Html msg )
 viewAbout config node held =
@@ -603,8 +605,8 @@ viewAbout config node held =
                 Nothing ->
                     text ""
     in
-    -- Keyed, with a slot for every part and an empty node for one not shown, so
-    -- that a focused or pressed Remove never turns into Close tab.
+    -- Keyed, with a seat for every element and an empty node for one not shown,
+    -- so that a focused or pressed Remove never turns into Close tab.
     ( "removed", removed ) :: ( "messages", idleMessages ) :: close ++ [ ( "remove", remove ) ]
 
 
@@ -744,14 +746,14 @@ viewSessionMessage toMsg message =
             sessionMessage { bare | refused = Just why, onDismiss = Just (toMsg (RefusedMessageDismissed change)) }
 
 
-{-| What Work reads when the board has no units and no running sessions.
+{-| What Work reads when the snapshot has no units and no running sessions.
 -}
 noAgents : Html msg
 noAgents =
     p [ attribute "data-piece" "no-agents", attribute "data-state" "default" ] [ text "No agents at work" ]
 
 
-{-| The work section: a heading, then the given project pieces.
+{-| The work section: a heading, then the given projects.
 -}
 work : { projects : List ( String, Html msg ) } -> Html msg
 work config =
@@ -762,7 +764,7 @@ work config =
 
 {-| One project in the work section: a header button holding a chevron, the
 name, a summary of its units' states and, when folded, how many asks wait;
-then, unless folded, the given session pieces. The header says whether a unit
+then, unless folded, the given sessions. The header says whether a unit
 is blocked on the owner, a session waits in its terminal (`inTerminal`) or a
 session is idle (`idle`).
 -}
@@ -869,8 +871,8 @@ workSummary units =
 unless empty, and with `data-marked` when `marked`), whether it runs without
 docket, its landing note (with `note`), how many asks wait on the owner (shown
 only above zero) and, with
-`onMessage`, the Message button; then the given `about` pieces, messages,
-message box and unit pieces. `about`, the messages and the box keep their places
+`onMessage`, the Message button; then the given `about` elements, messages,
+message box and units. `about`, the messages and the box keep their places
 whatever comes and goes, so that the box keeps the cursor.
 -}
 workSession : WorkSessionConfig msg -> Html msg
@@ -889,7 +891,7 @@ type alias WorkSessionConfig msg =
     { label : String
     , status : String
     , marked : Bool
-    , about : List ( String, Html msg ) -- each part under a key of its own
+    , about : List ( String, Html msg ) -- each element under a key of its own
     , withoutDocket : Bool
     , waiting : Int
     , units : List (Html msg)
@@ -1061,10 +1063,10 @@ waitingText count =
         String.fromInt count ++ " threads waiting"
 
 
-{-| One unit of work, drawn from its board record: a row holding its icon, its
-id (a bead link when the id has a known prefix) and a button with its title,
-then its progress when it has one, and, when open, its details. A click on the
-row toggles the details; the bead link does not. The state and the icon's
+{-| One unit of work, drawn from its record in the snapshot: a row holding its
+icon, its id (a bead link when the id has a known prefix) and a button with its
+title, then its progress when it has one, and, when open, its details. A click
+on the row toggles the details; the bead link does not. The state and the icon's
 accessible name say how the owner should read it.
 -}
 unit :

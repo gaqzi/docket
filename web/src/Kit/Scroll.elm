@@ -1,7 +1,7 @@
 module Kit.Scroll exposing (Motion(..), Target(..), inContentY, jumpTo, openedScrollTarget, scrollIntoViewIn, scrollTarget, scrollTo)
 
 {-| How the page scrolls: to a card, to what a message opened on it, to another
-element, and within a panel.
+element, and within a modal.
 -}
 
 import Browser.Dom as Dom
@@ -228,7 +228,7 @@ scrollIntoViewIn containerId id =
         |> Task.attempt (\_ -> ())
 
 
-{-| The width of the scrolled panel's top border, in pixels. It must match the
+{-| The width of the scrolled modal's top border, in pixels. It must match the
 top border of .file-panel in web/style/Page/modals.css.
 -}
 panelBorder : Float

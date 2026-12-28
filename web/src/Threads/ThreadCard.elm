@@ -87,8 +87,8 @@ fromHome home path =
         path
 
 
-{-| The heading of the session with that id; the id itself when the board does
-not hold it or the page shows it removed.
+{-| The heading of the session with that id; the id itself when the snapshot
+does not hold it or the page shows it removed.
 -}
 calledBy : Threads.Context -> String -> String
 calledBy context id =
@@ -268,8 +268,8 @@ fromInputs inputs =
     { above = Maybe.withDefault RepeatedTitles.none above, shownOption = shownOption, typed = typed }
 
 
-{-| Takes a part written as its length, ":" and the part off the front; Nothing
-for one written with no length.
+{-| Takes a string written as its length, ":" and the string off the front;
+Nothing for one written with no length.
 -}
 takeSized : String -> ( Maybe String, String )
 takeSized inputs =

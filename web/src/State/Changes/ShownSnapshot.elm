@@ -1,7 +1,7 @@
 module State.Changes.ShownSnapshot exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, stackRemovals, workLineId)
 
-{-| The board with the owner's changes laid over it, as the page draws it. Every
-function here is pure.
+{-| The snapshot with the owner's changes laid over it, as the page draws it.
+Every function here is pure.
 -}
 
 import Dict exposing (Dict)
@@ -19,8 +19,8 @@ calledNow model session =
     Maybe.withDefault (headingOf session) (Dict.get session.session (newNames model.sync))
 
 
-{-| Draws up the marks of the model's queue over its board. A mark that did not
-change stays the very same value, so that typing does not redraw its card.
+{-| Draws up the marks of the model's queue over its snapshot. A mark that did
+not change stays the very same value, so that typing does not redraw its card.
 -}
 markCards : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark }
 markCards model =
@@ -50,8 +50,8 @@ drawnCard model card =
         |> Maybe.withDefault card
 
 
-{-| The board as the page draws it, without the sessions shown as removed. One
-whose removal was made under a former id stays, but does not count as idle
+{-| The snapshot as the page draws it, without the sessions shown as removed.
+One whose removal was made under a former id stays, but does not count as idle
 while that removal is pending or taken.
 -}
 drawnBoard : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> Snapshot
@@ -107,8 +107,8 @@ removedStacks model =
     List.map (\removal -> ( removal.project, removal.session )) (stackRemovals model)
 
 
-{-| The removals that have a line on the Threads tab: not one made on the Work
-tab of a session without threads, as that had no stack.
+{-| The removals that have a line on the Threads section: not one made on the
+Work section of a session without threads, as that had no stack.
 -}
 stackRemovals : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark } -> List RemovedSessions.RemovedSession
 stackRemovals model =
@@ -130,7 +130,7 @@ removalOf model session =
         |> List.head
 
 
-{-| What the card shows of its state; open when the board does not hold it.
+{-| What the card shows of its state; open when the snapshot does not hold it.
 -}
 shownOn : { page | board : Snapshot, marks : Dict String ChangedThreads.Mark } -> String -> Change.Shown
 shownOn model id =
@@ -141,7 +141,7 @@ shownOn model id =
         |> Maybe.withDefault { status = Open, answer = "" }
 
 
-{-| The element id of a session's line under a project on the Work tab.
+{-| The element id of a session's line under a project on the Work section.
 -}
 workLineId : String -> String -> String
 workLineId projectName session =
@@ -160,7 +160,7 @@ headingOf session =
     Maybe.withDefault session.session session.name
 
 
-{-| By session, the last name the owner gave it that the board does not show
+{-| By session, the last name the owner gave it that the snapshot does not show
 yet.
 -}
 newNames : UnsentChanges.Queue -> Dict String String
@@ -178,7 +178,7 @@ newNames queue =
         |> Dict.fromList
 
 
-{-| The board with its sessions called what newNames gives them.
+{-| The snapshot with its sessions called what newNames gives them.
 -}
 withNewNames : UnsentChanges.Queue -> Snapshot -> Snapshot
 withNewNames queue board =

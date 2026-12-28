@@ -1,6 +1,7 @@
 module Work.Progress exposing (line, shown)
 
-{-| What a unit's progress says on the Work tab. Every function here is pure.
+{-| What a unit's progress says on the Work section. Every function here is
+pure.
 -}
 
 import Connection.Connection as Connection
@@ -21,9 +22,9 @@ shown unit =
 
 
 {-| The unit's progress in words, its times counted to the time of the last
-board reply, ending with when it should be ready to land, the work left or why
-there is neither. With no reply yet, the times are as the record has them and
-that last part is left out.
+snapshot reply, ending with when it should be ready to land, the work left or
+why there is neither. With no reply yet, the times are as the record has them
+and that ending is left out.
 -}
 line : Connection.State -> Snapshot.Unit -> Snapshot.Progress -> String
 line connection unit progress =

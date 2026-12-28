@@ -1,6 +1,6 @@
 module Page.PageKeys exposing (cardKeyDecoder, choiceKeyGuard, closeOnEscape, keyDecoder)
 
-{-| Which part of the page a key goes to, and what Escape closes first.
+{-| Which component of the page a key goes to, and what Escape closes first.
 -}
 
 import Backlog.BacklogSection as BacklogSection

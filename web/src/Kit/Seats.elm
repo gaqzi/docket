@@ -1,15 +1,15 @@
 module Kit.Seats exposing (Seat(..), Seen(..), forget, inSlots, orEmptyNodes, update)
 
-{-| The slots the page has drawn things in, in drawing order: lanes, their
-stacks, their source groups and their cards. The slot of a thing that left
+{-| The seats the page has drawn things in, in drawing order: projects, their
+stacks, their source groups and their cards. The seat of a thing that left
 stays, empty, so that nothing after it moves in the page: Elm's keyed diff
 moves, and so blurs, what follows two neighbours that go at once.
 
-The live slots of a list must be in the order `PageOrder` gives the things in
-it: the page draws from the slots and the keyboard goes by the layout, so where
-the two part, the keyboard goes to the cards in another order than the page
+The live seats of a list must be in the order `PageOrder` gives the things in
+it: the page draws from the seats and the keyboard goes by the layout, so where
+the two differ, the keyboard goes to the cards in another order than the page
 shows. A new name goes last here and in `PageOrder`, so `PageOrder` must not
-give a new group a key that it had in use, as its slot would be taken over
+give a new group a key that it had in use, as its seat would be taken over
 where it stands.
 
 -}
@@ -23,16 +23,16 @@ type Seen
     = Seen String (List Seen)
 
 
-{-| A slot under its key in the page's list. It is live while what it was
+{-| A seat under its key in the page's list. It is live while what it was
 named for is shown there.
 -}
 type Seat
     = Seat { key : String, name : String, live : Bool, inside : List Seat }
 
 
-{-| The slots brought up to what is seen: a name no longer seen leaves its
-slot empty, and a name with no live slot, new or returning, gets one at the
-end under a key no other slot of the list has.
+{-| The seats brought up to what is seen: a name no longer seen leaves its
+seat empty, and a name with no live seat, new or returning, gets one at the
+end under a key no other seat of the list has.
 -}
 update : List Seen -> List Seat -> List Seat
 update seen slots =
@@ -50,14 +50,14 @@ update seen slots =
         |> List.foldl add kept
 
 
-{-| The slots without the empty ones, at every depth.
+{-| The seats without the empty ones, at every depth.
 -}
 forget : List Seat -> List Seat
 forget slots =
     List.filterMap forgetInside slots
 
 
-{-| Nothing for an empty slot; a live one without the empty slots inside it.
+{-| Nothing for an empty seat; a live one without the empty seats inside it.
 -}
 forgetInside : Seat -> Maybe Seat
 forgetInside (Seat slot) =
@@ -105,8 +105,8 @@ liveName (Seat slot) =
         Nothing
 
 
-{-| Each slot under its key, with what is drawn for its name inside its own
-slots; Nothing for an empty slot.
+{-| Each seat under its key, with what is drawn for its name inside its own
+seats; Nothing for an empty seat.
 -}
 inSlots : List Seat -> List ( String, List Seat -> a ) -> List ( String, Maybe a )
 inSlots slots drawn =

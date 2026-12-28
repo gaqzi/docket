@@ -89,7 +89,7 @@
   outline-offset: 2px;
 }
 
-/* The open quote's parts, apart from each other. */
+/* The open quote's elements, apart from each other. */
 [data-part="follows-briefing"],
 [data-part="follows-options"],
 [data-part="follows-suggestion"],

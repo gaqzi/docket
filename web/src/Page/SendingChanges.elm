@@ -1,6 +1,6 @@
 module Page.SendingChanges exposing (asksFor, attempt, choosePriority, noteHeldRefusals, priorityAsk, secondGone, storingFirst, takeReply, toSend, withQueue, writesAfter)
 
-{-| How the owner's changes to the board, the priorities and the starts are
+{-| How the owner's changes on the page, the priorities and the starts are
 queued, stored, sent, sent again and answered. What a queue holds is in
 UnsentChanges, UnsentPriorities and Start.
 -}
@@ -61,7 +61,8 @@ storingFirst writes cmd =
         Cmd.batch (List.map Ports.storeUnsent writes ++ [ cmd ])
 
 
-{-| Places held refusals on the page's board; notes why the rest did not apply.
+{-| Places held refusals on the page's snapshot; notes why the rest did not
+apply.
 -}
 noteHeldRefusals : Model -> Model
 noteHeldRefusals model =
@@ -129,7 +130,7 @@ takeChangeReply id reply model =
                 answered =
                     { model | sync = queue, threads = Threads.keepRefusedTyping reply replied model.threads }
             in
-            -- Before the first board nothing says what is on it.
+            -- Before the first snapshot nothing says what is on it.
             ( if model.board.seq > 0 then
                 noteHeldRefusals answered
 

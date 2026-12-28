@@ -1,7 +1,7 @@
 module Threads.PageOrder exposing (PageOrder, decoder, empty, encode, groupKeys, update, updateKeeping)
 
 {-| The order the page keeps: project, then session id, then source groups
-(the source and the ids of its cards). It is held in memory only. A lane,
+(the source and the ids of its cards). It is held in memory only. A project,
 stack, group or card that appears goes after every one of its kind already
 shown, so the card the owner is answering does not move.
 -}
@@ -83,7 +83,7 @@ threadsOf session =
 
 
 {-| Brings the layout up to the sessions: a session without threads is dropped, and
-what is new is added after what stays, in the board's order.
+what is new is added after what stays, in the snapshot's order.
 -}
 update : List Snapshot.Session -> PageOrder -> PageOrder
 update =
@@ -91,7 +91,7 @@ update =
 
 
 {-| As update, but the stacks named by project and session stay, or are added,
-whatever the board holds of them.
+whatever the snapshot holds of them.
 -}
 updateKeeping : List ( String, String ) -> List Snapshot.Session -> PageOrder -> PageOrder
 updateKeeping keep sessions layout =

@@ -1,6 +1,6 @@
 module Kit.SavedFields exposing (andMap, encodeFoldedProjects, encodeMaybe, foldedProjectsDecoder)
 
-{-| How the page's saved state holds what more than one of its parts keeps.
+{-| How the page's saved state holds what more than one of its components keeps.
 -}
 
 import Json.Decode as Decode exposing (Decoder)
@@ -8,8 +8,8 @@ import Json.Encode as Encode
 import Set exposing (Set)
 
 
-{-| The folded projects of one tab, under the field's name; nothing when none
-is, as a page saved before folding.
+{-| The folded projects of one section, under the field's name; nothing when
+none is, as a page saved before folding.
 -}
 encodeFoldedProjects : String -> Set String -> List ( String, Encode.Value )
 encodeFoldedProjects field folded =

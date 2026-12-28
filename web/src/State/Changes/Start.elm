@@ -106,8 +106,8 @@ empty =
     }
 
 
-{-| The state of a page that finds this in storage: the first start among the
-entries waiting, the others queued behind it, the refused ones held and the form
+{-| The state of a page that finds this in storage: the first of the starts
+waiting, the others queued behind it, the refused ones held and the form
 hidden. With none waiting, the form is shown and takes back the oldest held
 start.
 -}
@@ -196,7 +196,7 @@ writes before after =
         entryWrites (storedEntries before) (storedEntries after)
 
 
-{-| The entries storage holds for this state, each under its id.
+{-| What storage holds for this state, each under its id.
 -}
 storedEntries : State -> List ( String, Encode.Value )
 storedEntries state =
@@ -217,7 +217,8 @@ storedEntries state =
            )
 
 
-{-| The writes that turn the first stored entries into the second.
+{-| The writes that turn what storedEntries gave before into what it gives
+after.
 -}
 entryWrites : List ( String, Encode.Value ) -> List ( String, Encode.Value ) -> List Encode.Value
 entryWrites before after =
@@ -608,7 +609,7 @@ firstPrompt start =
             start.prompt
 
 
-{-| The stored entry. It has none of a change's fields, so UnsentChanges and
+{-| The start as stored. It has none of a change's fields, so UnsentChanges and
 UnsentPriorities skip it.
 -}
 encodePending : Pending -> Encode.Value
@@ -643,7 +644,7 @@ beadsFields beads =
             []
 
 
-{-| The stored entry of a held start: its pending one with docket's reason.
+{-| A held start as stored: its pending form with docket's reason.
 -}
 encodeRefusal : Refusal -> Encode.Value
 encodeRefusal refusal =

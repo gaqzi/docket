@@ -1,8 +1,8 @@
 module Page.PageView exposing (document, view)
 
-{-| What the page draws around its parts: which stand on a screen and in what
-order, what each is handed, and what the bar shows of the others. How a part is
-drawn is in its own module.
+{-| What the page draws around its components: which stand on a screen and in
+what order, what each is handed, and what the bar shows of the others. How a
+component is drawn is in its own module.
 -}
 
 import Backlog.BacklogSection as BacklogSection
@@ -53,7 +53,7 @@ view model =
         viewApp model
 
 
-{-| What the tabs share, over the screen's own content.
+{-| What the sections share, over the screen's own content.
 -}
 viewApp : Model -> Html Msg
 viewApp model =
@@ -144,8 +144,8 @@ viewScreen model =
                 model.threads
 
 
-{-| The scheduler's switch, as the owner's newest press the board does not show
-says, else as the board does; nothing before the page has a board.
+{-| The scheduler's switch, as the owner's newest press the snapshot does not
+show says, else as the snapshot does; nothing before the page has a snapshot.
 -}
 viewScheduler : Model -> Html Msg
 viewScheduler model =
@@ -174,7 +174,7 @@ sessionOf model projectName bead =
         |> Maybe.map (\on -> { label = on.label, onPress = WorkSessionPressed projectName on.session })
 
 
-{-| What the bar shows of the page's other parts.
+{-| What the bar shows of the page's other components.
 -}
 barShown : Model -> TopBar.Shown Msg
 barShown model =
@@ -213,7 +213,7 @@ sessionLinks prefixes session =
 
 viewReporter : Model -> Html Msg
 viewReporter model =
-    -- Each part keeps its place, an empty node standing in for an absent one:
+    -- Each child keeps its place, an empty node standing in for an absent one:
     -- a box redrawn because the notice came would lose the owner's cursor.
     div []
         [ Reporter.viewUnsent ReporterMsg model.reporter

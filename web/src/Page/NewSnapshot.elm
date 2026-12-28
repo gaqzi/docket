@@ -1,7 +1,7 @@
 module Page.NewSnapshot exposing (boardReadsStep)
 
-{-| What a new board from docket, or a change to it, does to the parts. How a
-board is asked for and read is in SnapshotReads.elm.
+{-| What a new snapshot from docket, or a change to it, does to the components.
+How a snapshot is asked for and read is in SnapshotReads.elm.
 -}
 
 import Connection.Effect as Effect exposing (Effect(..))
@@ -21,7 +21,7 @@ import Threads.Threads as Threads
 import Work.WorkSection as WorkSection
 
 
-{-| Hands the board reads their message, and acts on what came.
+{-| Hands the snapshot reads their message, and acts on what came.
 -}
 boardReadsStep : SnapshotReads.Msg -> Model -> ( Model, List (Effect Msg) )
 boardReadsStep boardMsg model =
@@ -35,7 +35,7 @@ boardReadsStep boardMsg model =
     ( taken, acting ++ List.map (Effect.map SnapshotReadsMsg) effects )
 
 
-{-| Takes what a board reply brought into the page, and asks for the next
+{-| Takes what a snapshot reply brought into the page, and asks for the next
 source's title.
 -}
 takeReplyAndAsk : SnapshotReads.Came -> Model -> ( Model, List (Effect Msg) )
@@ -90,10 +90,11 @@ askAfterReply before ( taken, scrolls ) =
     ( asked, asks ++ waits ++ scrolls )
 
 
-{-| Puts the board on the page, which ends the wait of a scroll pending on it,
-unless the scroll waits for a send whose cards are still on the page. The marks
-are brought up to the board before it is laid out, so that a card they no longer
-hide takes its place in the same pass as the board's new cards, not after them.
+{-| Puts the snapshot on the page, which ends the wait of a scroll pending on
+it, unless the scroll waits for a send whose cards are still on the page. The
+marks are brought up to the snapshot before it is laid out, so that a card they
+no longer hide takes its place in the same pass as the snapshot's new cards, not
+after them.
 -}
 showBoard : Maybe String -> Snapshot -> Model -> ( Model, List (Effect Msg) )
 showBoard tag board model =

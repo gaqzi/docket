@@ -1,4 +1,4 @@
-/* The Feed tab: the unread entries under each other, their words whole. The
+/* The Feed section: the unread entries under each other, their words whole. The
    page's script holds the entry being read, so the browser must not too. */
 [data-piece="feed"] {
   max-width: 800px;

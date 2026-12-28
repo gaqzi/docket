@@ -25,7 +25,7 @@ import State.Snapshot as Snapshot
 
 
 {-| What stands above a card, as one String, which lazy compares by its value: a
-line for each id, with a tab and its words after the id when only one title has
+line for each id, with `\t` and its words after the id when only one title has
 stood for it. seenIn reads it back.
 -}
 type alias Above =

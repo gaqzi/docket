@@ -4,7 +4,8 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 
 
-{-| The parts of a bead the panel shows. A part the bead lacks is Nothing, or no labels.
+{-| The fields of a bead the modal shows. A field the bead lacks is Nothing, or
+no labels.
 -}
 type alias Bead =
     { id : String
@@ -18,8 +19,8 @@ type alias Bead =
     }
 
 
-{-| Reads the JSON the server serves for a bead; a missing, null or empty part is Nothing,
-and missing labels are none.
+{-| Reads the JSON the server serves for a bead; a missing, null or empty field
+is Nothing, and missing labels are none.
 -}
 decoder : Decoder Bead
 decoder =

@@ -140,7 +140,7 @@ var checksAfterBootstrap = []string{
 	"go test ./...",
 	"elm-test --compiler ../node_modules/.bin/elm",
 	"claude plugin test mod",
-	"node --test e2e/*.test.ts test/script/*.test.ts",
+	"node --test e2e/helpers/*.test.ts test/script/*.test.ts",
 	"playwright test --reporter=list,json",
 }
 
@@ -598,7 +598,7 @@ var passingLog = []section{
 	{"go test", "go test ./..."},
 	{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 	{"mod tests", "claude plugin test mod"},
-	{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
+	{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 	{"browser test", "playwright test --reporter=list,json"},
 }
 
@@ -675,7 +675,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./...\nwarning: noisy\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\nwarning: noisy"},
 				{"mod tests", "claude plugin test mod\nwarning: noisy"},
-				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts\nwarning: noisy"},
+				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts\nwarning: noisy"},
 				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
 			},
 			wantCode: 1,
@@ -723,7 +723,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./..."},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 				{"mod tests", "claude plugin test mod"},
-				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
+				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
 			},
 			wantCode: 1,
@@ -826,7 +826,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./...\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\n--- FAIL: TestBoard"},
 				{"mod tests", "claude plugin test mod"},
-				{"node test", "node --test e2e/*.test.ts test/script/*.test.ts"},
+				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
 			},
 			wantCode: 1,
@@ -1009,7 +1009,7 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 				"fmt",
 				"elm make src/Main.elm --optimize --output=app.js",
 				"claude plugin test mod",
-				"node --test e2e/*.test.ts test/script/*.test.ts",
+				"node --test e2e/helpers/*.test.ts test/script/*.test.ts",
 			},
 		},
 		{

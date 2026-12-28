@@ -1,5 +1,5 @@
-// Board F, the full board of the owner's size that answer-textarea.spec.ts and
-// reporter.spec.ts time and restart under.
+// Board F, the full board of the owner's size that e2e/threads/answer-field.spec.ts and
+// e2e/reports/filing.spec.ts time and restart under.
 
 import { expect, APIRequestContext } from "@playwright/test";
 

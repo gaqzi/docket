@@ -46,9 +46,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		sess := s.session(id)
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
-	for _, bead := range s.scheduler.longOver(o.Now, onPage) {
-		lines = append(lines, log.Entry{Session: SchedulerSession, Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Epic: bead}})
-	}
+	lines = append(lines, s.scheduler.longOver(o.Now, onPage)...)
 	for _, project := range slices.Sorted(maps.Keys(s.units.Statuses)) {
 		for _, unit := range slices.Sorted(maps.Keys(s.units.Statuses[project])) {
 			if !o.Found(project, unit) {

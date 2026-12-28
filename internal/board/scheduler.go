@@ -229,16 +229,16 @@ func (s *scheduler) isUnderWay(session string) bool {
 	return slices.ContainsFunc(s.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
 }
 
-// longOver returns the bead of each run that is over, started more than runKept
+// longOver returns the line of each run that is over, started more than runKept
 // before now and with no session that onPage reports.
-func (s *scheduler) longOver(now time.Time, onPage func(session string) bool) []string {
-	var beads []string
+func (s *scheduler) longOver(now time.Time, onPage func(session string) bool) []log.Entry {
+	var lines []log.Entry
 	for _, r := range s.Runs {
 		if r.over() && now.Sub(r.StartedAt) > runKept && !slices.ContainsFunc(r.Sessions, onPage) {
-			beads = append(beads, r.Epic)
+			lines = append(lines, log.Entry{Session: SchedulerSession, Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Epic: r.Epic}})
 		}
 	}
-	return beads
+	return lines
 }
 
 // planSwitched takes a scheduler.switched line.

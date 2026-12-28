@@ -7,7 +7,13 @@
 // rows (CardViewTest.elm, ControlsTest.elm, AnswerTest.elm); using a typed
 // answer on a real page, with the new line kept in the used answer's chip, is
 // e2e/threads/type-answer.spec.ts; the stylesheet's fallback without field-sizing is a go
-// test (internal/server/styleguide_test.go). The widening test's step
+// test (internal/server/styleguide_test.go). The test of a phone's width alone
+// proves that a card and its answer field take it, with park and Use below the
+// field, and the size of the text there: 16 pixels or more in the answer field
+// and in a text input added to a card, upright and sideways, below which a
+// phone zooms in on the field; 14 pixels in the answer field with a mouse; and
+// a card's opened detail at 13 pixels under the question's 16, its size
+// adjustment, like the html element's, 100%. The widening test's step
 // "a key on a full board shows almost as fast as on a small one", alone
 // proves that a key typed into a shown card on a board of 364 cards (12
 // shown) reaches the next frame in at most twice the median time it takes on
@@ -29,6 +35,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBoardF } from "../board-f";
 import { Server, startServer } from "../helpers/docket";
+import { box, fontSize, openAtWidth, openOnPhone, sidewaysBy } from "../helpers/screen";
+import { session } from "../helpers/session";
 
 let server: Server;
 const servers: Server[] = [];
@@ -545,3 +553,185 @@ async function timedNewAsk(
   await context.close();
   return { stalls, apart: Math.round(watch.shown! - watch.response!) };
 }
+
+const phoneAnswer =
+  "port 8080 unless the proxy already holds it, in which case take 9090";
+
+const sizeAdjust = (l: Locator) =>
+  l.evaluate((el) => getComputedStyle(el).getPropertyValue("text-size-adjust"));
+
+const expectNoSidewaysScroll = async (page: Page) =>
+  expect(await sidewaysBy(page), "the page should not scroll sideways").toBe(0);
+
+// Chromium shows neither the phone's zoom on a small field, nor the enlarging of
+// text that an iPhone does by itself unless the size adjustment is 100%, nor the
+// iPhone's keyboard, which sends an Enter that carries Shift with no Shift
+// keydown before it when it turns Shift on by itself. The other cases of Enter
+// are elm-test (web/tests/Kit/ControlsTest.elm,
+// web/tests/Threads/CardViewTest.elm, web/tests/Threads/AnswerTest.elm).
+test("a card and its answer field take the screen's width", async ({
+  browser,
+  page: mouse,
+}) => {
+  server = await startServer();
+  servers.push(server);
+  const question = "Which port should the proxy listen on while the old one is still bound?";
+  await session(server.url, "s1", "/work/shop").asks([
+    { question, options: ["8080", "9090"], why: "Both are free; sh-12 holds the proxy." },
+  ]);
+  const { page, context } = await openOnPhone(browser, server.url);
+  await expect(card(page, "c1")).toContainText(question);
+
+  await field(page, "c1").tap();
+  await field(page, "c1").fill(phoneAnswer);
+
+  await expect(field(page, "c1")).toHaveValue(phoneAnswer);
+  const pad = await page.evaluate(() => {
+    const px = (e: Element, p: string) =>
+      parseFloat(getComputedStyle(e).getPropertyValue(p));
+    const side = (e: Element) => ({
+      left: px(e, "margin-left") + px(e, "padding-left"),
+      right: px(e, "margin-right") + px(e, "padding-right"),
+    });
+    const h = side(document.documentElement);
+    const b = side(document.body);
+    return { left: h.left + b.left, right: h.right + b.right };
+  });
+  const c = await box(card(page, "c1"));
+  expect(c.left, "c1 should start at the page's left padding").toBeCloseTo(
+    pad.left,
+    1,
+  );
+  expect(c.right, "c1 should end at the page's right padding").toBeCloseTo(
+    390 - pad.right,
+    1,
+  );
+  const column = await box(card(page, "c1").locator(":scope > div"));
+  const f = await box(field(page, "c1"));
+  expect(f.left, "the field should start at the text column").toBeCloseTo(
+    column.left,
+    1,
+  );
+  expect(f.right, "the field should end at the text column").toBeCloseTo(
+    column.right,
+    1,
+  );
+  const actions = card(page, "c1").locator(".actions button");
+  const p = await box(actions.filter({ hasText: "park" }));
+  const u = await box(actions.filter({ hasText: /^Use$/ }));
+  for (const [name, b] of [
+    ["park", p],
+    ["Use", u],
+  ] as const) {
+    expect(b.top, `${name} should be below the field`).toBeGreaterThanOrEqual(
+      f.bottom - 0.5,
+    );
+    expect(b.left, `${name} should be whole inside the page`).toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(b.right, `${name} should be whole inside the page`).toBeLessThanOrEqual(
+      390,
+    );
+  }
+  await expectNoSidewaysScroll(page);
+
+  for (const width of [1280, 390]) {
+    await test.step(`with a mouse at ${width}, the field's text stays 14 pixels`, async () => {
+      await openAtWidth(mouse, server.url, width);
+      await expect(card(mouse, "c1")).toContainText(question);
+
+      expect(await fontSize(field(mouse, "c1")), "the answer field's font size").toBe(14);
+    });
+  }
+
+  await test.step("the field's text is big enough not to zoom the phone", async () => {
+    expect(
+      await fontSize(field(page, "c1")),
+      "the answer field's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("a text input added to the card is big enough not to zoom the phone", async () => {
+    await card(page, "c1").evaluate((el) => {
+      const input = document.createElement("input");
+      input.type = "text";
+      el.append(input);
+    });
+
+    expect(
+      await fontSize(card(page, "c1").locator('input[type="text"]')),
+      "the added input's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("held sideways, the answer field's text is big enough not to zoom the phone", async () => {
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    expect(
+      await fontSize(field(page, "c1")),
+      "the answer field's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("Shift then Enter leaves a new line in the box", async () => {
+    await field(page, "c1").fill("port 8080");
+    await field(page, "c1").press("Shift");
+    await field(page, "c1").press("Enter");
+
+    await expect(field(page, "c1")).toHaveValue("port 8080\n");
+    await expect(card(page, "c1")).toHaveAttribute("data-state", "open");
+  });
+
+  await test.step("Enter with the phone's own Shift answers the card", async () => {
+    await field(page, "c1").fill("port 9090");
+    // press("Shift+Enter") would send a Shift keydown first, as a tap does.
+    await field(page, "c1").dispatchEvent("keydown", { key: "Enter", shiftKey: true });
+
+    await expect(card(page, "c1")).toHaveAttribute(
+      "data-state",
+      "answered, typed",
+    );
+  });
+
+  await session(server.url, "s2", "/work/shop").asks(
+    [
+      {
+        question: "Which port should the proxy listen on?",
+        details: [{ title: "Today", body: "We use 4747." }],
+      },
+    ],
+    { source: "story-2" },
+  );
+
+  for (const [way, viewport] of [
+    ["upright", { width: 390, height: 844 }],
+    ["sideways", { width: 844, height: 390 }],
+  ] as const) {
+    await test.step(`held ${way}, a card's opened detail keeps the size the page gives it`, async () => {
+      await page.setViewportSize(viewport);
+      await page.reload();
+      const detailed = card(page, "c2");
+      const paragraph = detailed.locator("details p", { hasText: "We use 4747." });
+
+      await detailed.locator("summary", { hasText: "Today" }).tap();
+
+      await expect(paragraph).toBeVisible();
+      expect
+        .soft(
+          {
+            sizeAdjust: await sizeAdjust(paragraph),
+            paragraphFontSize: await fontSize(paragraph),
+            questionFontSize: await fontSize(detailed.locator('[data-part="question"]')),
+          },
+          `the detail's paragraph and the question, held ${way}`,
+        )
+        .toEqual({ sizeAdjust: "100%", paragraphFontSize: 13, questionFontSize: 16 });
+    });
+  }
+
+  await test.step("the page's html element has the size adjustment 100%", async () => {
+    expect(await sizeAdjust(page.locator("html")), "the html element's size adjustment").toBe("100%");
+  });
+
+  await context.close();
+});

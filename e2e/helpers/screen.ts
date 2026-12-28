@@ -1,7 +1,40 @@
-// What your eye sees: where the bar ends and what is under it, sideways
-// scrolling, the page at rest or behind another app, and an outline.
+// What your eye sees: the page on a phone or in a window of a given width, a
+// part's box and the size of its text, where the bar ends and what is under it,
+// sideways scrolling, the page at rest or behind another app, and an outline.
 
-import { expect, Locator, Page } from "@playwright/test";
+import { expect, Browser, Locator, Page } from "@playwright/test";
+
+// The page at url on a phone. A phone is a context with isMobile (which is what
+// makes Chromium honour the viewport tag; that both shells carry the tag is a go
+// test, internal/server/styleguide_test.go), hasTouch and 390x844.
+export async function openOnPhone(browser: Browser, url: string) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await page.goto(`${url}/`);
+  return { page, context };
+}
+
+// Loads the page at url in page, its window that wide.
+export async function openAtWidth(page: Page, url: string, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto(`${url}/`);
+}
+
+export type Box = { left: number; right: number; top: number; bottom: number };
+
+// Where l is in the window, once it is visible.
+export async function box(l: Locator): Promise<Box> {
+  await expect(l).toBeVisible();
+  const b = (await l.boundingBox())!;
+  return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
+}
+
+export const fontSize = (l: Locator) =>
+  l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
 export const bar = (page: Page) => page.locator('[data-piece="bar"]');
 

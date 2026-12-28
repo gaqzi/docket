@@ -1,7 +1,9 @@
 // Browser tests of the board's lanes: each project's board is one lane, at
 // most 800 pixels wide, lanes in a row share it equally, 32 pixels apart, a
 // lane that does not fit wraps below, none goes under --lane-min, and on a
-// phone each is the full width. These alone prove that layout, one test per
+// phone each is the full width. A long path or URL in a question wraps there,
+// and at 600 pixels park and Use go below the answer field, at 601 they are on
+// its line. These alone prove that layout, one test per
 // rule with a step per window width or case; a layout is seen only by a
 // browser. --lane-min is read from the lanes, once, before the window is
 // resized. Which lane a stack is in, and l walking a lane's stacks before the
@@ -10,6 +12,8 @@
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
+import { openAtWidth, openOnPhone } from "../helpers/screen";
+import { session } from "../helpers/session";
 
 let server: Server;
 const servers: Server[] = [];
@@ -323,5 +327,76 @@ test("on a phone every lane is the full width", async ({ page }) => {
     near(shop.width, w, "the shop lane's width");
     near(till.width, w, "the till lane's width");
     await expectNoSidewaysScroll(page);
+  });
+});
+
+// A question long enough to wrap, and its ask.
+const longQuestion = "Which port should the proxy listen on while the old one is still bound?";
+const askLongQuestion = () =>
+  session(server.url, "s1", "/work/shop").asks([
+    { question: longQuestion, options: ["8080", "9090"], why: "Both are free; sh-12 holds the proxy." },
+  ]);
+
+test("a long path in a question does not push the page sideways", async ({
+  browser,
+}) => {
+  const path =
+    "/home/ba/workspace/docket/.claude/worktrees/feature-dk-5lb.43-phone-layout";
+  const ask = (id: string, question: string) =>
+    session(server.url, id, "/work/shop").asks(
+      [{ question, options: ["yes", "no"], why: "It is still in use." }],
+      { source: "story-2" },
+    );
+  await askLongQuestion();
+  await ask("s2", `Should ${path} be kept?`);
+  const { page, context } = await openOnPhone(browser, server.url);
+  await expect(page.locator("#card-c1")).toContainText(longQuestion);
+
+  await expect(page.locator("#card-c2")).toContainText(path);
+
+  await expectNoSidewaysScroll(page);
+
+  await test.step("a long URL", async () => {
+    const url = "https://example.com/" + "a".repeat(100);
+
+    await ask("s3", `Should ${url} be kept?`);
+
+    await expect(page.locator("#card-c3")).toContainText(url);
+    await expectNoSidewaysScroll(page);
+  });
+
+  await context.close();
+});
+
+test("park and Use are below the field at 600", async ({ page }) => {
+  await askLongQuestion();
+  await openAtWidth(page, server.url, 600);
+  await expect(page.locator("#card-c1")).toContainText(longQuestion);
+  const field = page.locator("#card-c1 textarea");
+  const park = page.locator("#card-c1 .actions button", { hasText: "park" });
+  const use = page.locator("#card-c1 .actions button", { hasText: /^Use$/ });
+
+  await field.focus();
+
+  await expect(field).toBeFocused();
+  const f = await box(field);
+  for (const b of [await box(park), await box(use)]) {
+    expect(b.top, "park and Use should be below the field").toBeGreaterThanOrEqual(
+      f.bottom - 0.5,
+    );
+  }
+
+  await test.step("601", async () => {
+    await page.setViewportSize({ width: 601, height: 800 });
+
+    const f = await box(field);
+    for (const b of [await box(park), await box(use)]) {
+      expect(b.top, "park and Use should share the field's line").toBeLessThan(
+        f.bottom,
+      );
+      expect(b.bottom, "park and Use should share the field's line").toBeGreaterThan(
+        f.top,
+      );
+    }
   });
 });

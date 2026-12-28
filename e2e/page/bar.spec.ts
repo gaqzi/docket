@@ -1,200 +1,44 @@
-// Browser tests of the page's layout on a phone: the layout viewport, the start
-// button clear of the bar's heading and the masthead's summary, with and without
-// its "Not sent yet" mark, a card
-// and its answer field at 390 pixels, long words that must wrap, the bead
-// panel and the report box 8 pixels inside each edge, where the narrow layout
-// starts (600 against 601 pixels), and the desktop report box that keeps its
-// width. Also the size of the text in the answer field and the report box's
-// field: 16 pixels or more on the phone, upright and sideways, below which a
-// phone zooms in on the field, and 14 pixels in the answer field with a mouse,
-// at 1280 and 390. And 16 pixels or more on the phone in a text input added to
-// a card, the page having none of its own. And, on the phone, upright and
-// sideways, a card's opened detail: its paragraph at 13 pixels under the
-// question's 16, and its size adjustment, like the html element's, 100%, without
-// which an iPhone enlarges text by itself. These alone prove that layout, those
-// sizes and that adjustment; all are seen only by a browser. The zoom and the
-// enlarging themselves Chromium does not show. A phone is a context with isMobile (which is what makes Chromium
-// honour the viewport tag), hasTouch and 390x844. That both shells carry the
-// viewport tag is a go test (internal/server/styleguide_test.go). park and Use
-// on the field's line in a wide window is e2e/threads/answer-field.spec.ts; which
-// keycaps show on a touch screen is e2e/kit/keycaps-by-device.spec.ts. The steps on
-// the bar alone prove its rows at 375, 800 and 801 with long tab names, each
-// name whole on one line at 375 and 801, the start button, with and without its
-// mark, on the heading's row at 375 and in the one row at 801, and that the bead panel and the report
-// box open below it on the phone. And that with a mouse at 390 and 360, with
-// every tab's name long, each part of the bar is inside it, the content below
-// it.
-//
-// And, with a mouse and twelve unhandled reports: at 1080 and 1141 the bar is
-// one row and each part inside it, with the longest names (an idle count,
-// "Feed (10)" and "Reports (12)"). At 437, below the 450 where the taller mouse
-// bar ends, the bar is 104 pixels with the usual names and 138 with
-// "Feed (10)". At 451 it is 68 with the usual names, and 102 with "Feed (10)"
-// and with the longest names: 102 is the height every "long" set of names gets
-// up to 480, which the longest names need and "Feed (10)" does not. At 481 the
-// bar is 68 with "Feed (10)". At each of these widths each part is inside it.
-//
-// Also, on the phone, that the page is told it is one: Shift then Enter leaves a
-// new line in the answer field, and an Enter that carries Shift with no Shift
-// keydown before it, which an iPhone sends when it turns Shift on by itself,
-// answers the card. Chromium does not show the iPhone's keyboard. The other
-// cases, in both text boxes, and Enter on a computer are elm-test
-// (web/tests/Kit/ControlsTest.elm, web/tests/Threads/CardViewTest.elm,
-// web/tests/Reports/ReporterViewTest.elm, web/tests/Threads/AnswerTest.elm,
-// web/tests/Reports/ReporterTest.elm).
+// Browser tests of the bar on a phone and at the widths where it changes its
+// rows. They alone prove the layout viewport and that each part of the bar is
+// inside it, whole and clear of the others.
+// The cases: the Elm and Go tests of page.
 
-import {
-  test,
-  expect,
-  APIRequestContext,
-  Browser,
-  Locator,
-  Page,
-} from "@playwright/test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { test, expect, Browser, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { bar, barBottom } from "../helpers/screen";
-
-// The stand-in bd of e2e/page/bead-modal.spec.ts: it knows prefix sh and bead sh-12.
-const standIn = `#!/bin/sh
-if [ "$1" = "config" ] && [ "$2" = "get" ] && [ "$3" = "issue_prefix" ]; then
-  cat .fixture/prefix
-  exit 0
-fi
-if [ "$1" = "show" ] && [ "$2" = "--json" ] && [ "$3" = "--" ]; then
-  if [ -f ".fixture/$4.json" ]; then
-    cat ".fixture/$4.json"
-    exit 0
-  fi
-  echo "Error: no issue found matching \\"$4\\" (not found)" >&2
-  exit 1
-fi
-echo "unexpected bd call: $*" >&2
-exit 2
-`;
+import { bar, barBottom, box, openAtWidth, openOnPhone, sidewaysBy } from "../helpers/screen";
+import { session } from "../helpers/session";
 
 const question =
   "Which port should the proxy listen on while the old one is still bound?";
-const longAnswer =
-  "port 8080 unless the proxy already holds it, in which case take 9090";
+const shop = "/work/shop";
 
 let server: Server;
-let tmp: string;
-let shop: string;
-const servers: Server[] = [];
 
-test.beforeAll(() => {
-  tmp = mkdtempSync(join(tmpdir(), "docket-phone-"));
-  const bin = join(tmp, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "bd"), standIn);
-  chmodSync(join(bin, "bd"), 0o755);
-  shop = join(tmp, "shop");
-  mkdirSync(join(shop, ".fixture"), { recursive: true });
-  writeFileSync(join(shop, ".fixture", "prefix"), "sh\n");
-  writeFileSync(
-    join(shop, ".fixture", "sh-12.json"),
-    JSON.stringify([
-      {
-        id: "sh-12",
-        title: "Ship the cart",
-        status: "open",
-        description: "Carts are kept a day.",
-        design: "",
-        acceptance_criteria: "",
-        notes: "",
-      },
-    ]),
-  );
+const ask = (question: string, options = ["yes", "no"], why = "It is still in use.") =>
+  session(server.url, "s1", shop).asks([{ question, options, why }]);
+
+test.beforeEach(async () => {
+  server = await startServer();
+  await ask(question, ["8080", "9090"], "Both are free; sh-12 holds the proxy.");
 });
 
-test.afterAll(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
-
-test.beforeEach(async ({ request }) => {
-  server = await startServer([], undefined, {
-    PATH: `${join(tmp, "bin")}:${process.env.PATH}`,
-  });
-  servers.push(server);
-  const posted = await request.post(`${server.url}/api/asks`, {
-    data: {
-      session: "s1",
-      project: shop,
-      source: "story-1",
-      kind: "story",
-      briefing: "the next step",
-      asks: [
-        {
-          question,
-          options: ["8080", "9090"],
-          recommendation: "8080",
-          why: "Both are free; sh-12 holds the proxy.",
-        },
-      ],
-    },
-  });
-  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
-});
-
-test.afterEach(() => {
-  for (const s of servers.splice(0)) s.stop();
-});
+test.afterEach(() => server?.stop());
 
 const card = (page: Page, id: string) => page.locator(`#card-${id}`);
-const field = (page: Page) => card(page, "c1").locator("textarea");
-const park = (page: Page) =>
-  card(page, "c1").locator(".actions button", { hasText: "park" });
-const use = (page: Page) =>
-  card(page, "c1").locator(".actions button", { hasText: /^Use$/ });
 
-async function openOnPhone(browser: Browser) {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  const page = await context.newPage();
-  await page.goto(`${server.url}/`);
-  await expect(card(page, "c1")).toContainText(question);
-  return { page, context };
+async function openPhone(browser: Browser) {
+  const phone = await openOnPhone(browser, server.url);
+  await expect(card(phone.page, "c1")).toContainText(question);
+  return phone;
 }
 
-async function openAtWidth(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 800 });
-  await page.goto(`${server.url}/`);
+async function openDocketAt(page: Page, width: number) {
+  await openAtWidth(page, server.url, width);
   await expect(card(page, "c1")).toContainText(question);
 }
 
-const fontSize = (l: Locator) =>
-  l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-
-const sizeAdjust = (l: Locator) =>
-  l.evaluate((el) => getComputedStyle(el).getPropertyValue("text-size-adjust"));
-
-type Box = { left: number; right: number; top: number; bottom: number };
-
-async function box(l: Locator): Promise<Box> {
-  await expect(l).toBeVisible();
-  const b = (await l.boundingBox())!;
-  return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
-}
-
-async function expectNoSidewaysScroll(page: Page) {
-  const w = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }));
-  expect(w.scroll, "the page should not scroll sideways").toBe(w.client);
-}
+const expectNoSidewaysScroll = async (page: Page) =>
+  expect(await sidewaysBy(page), "the page should not scroll sideways").toBe(0);
 
 // Whether the bar's start button is whole on the screen and covers none of the
 // text of the bar's heading and the masthead's summary line.
@@ -278,8 +122,8 @@ async function expectOneRow(page: Page, startLines: number[]) {
   await expectNoSidewaysScroll(page);
 }
 
-test("the page fits a phone's width", async ({ browser, request, page: mouse }) => {
-  const { page, context } = await openOnPhone(browser);
+test("the page fits a phone's width", async ({ browser, page: mouse }) => {
+  const { page, context } = await openPhone(browser);
 
   expect(
     await page.evaluate(() => window.innerWidth),
@@ -309,7 +153,7 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
   });
 
   await test.step("at 375 the long tab names are on one line, under Docket and the buttons", async () => {
-    for (let i = 0; i < 11; i++) await postQuestion(request, "s1", `Which one, ${i + 2}?`);
+    for (let i = 0; i < 11; i++) await ask(`Which one, ${i + 2}?`);
     await showLongTabNames(page);
     await page.setViewportSize({ width: 375, height: 812 });
 
@@ -342,7 +186,7 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
 
   await test.step("with a mouse the bar is two rows at 800 and one at 801, and with the longest names one at 1080 and 1141", async () => {
     await showLongTabNames(mouse);
-    await openAtWidth(mouse, 801);
+    await openDocketAt(mouse, 801);
     await expectTabNames(mouse);
 
     await test.step("801", async () => {
@@ -379,11 +223,7 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
   // Last, as the entries stay on the server and give the Feed tab a count.
   await test.step("at 390 and 360, with every tab's name long, the tabs and the entries are whole and clear of each other", async () => {
     for (let i = 1; i <= 10; i++) {
-      const posted = await request.post(`${server.url}/api/feed`, {
-        headers: { "Docket-Change": `setup:f${i}` },
-        data: { session: "s1", project: shop, title: `Landed sh-${i}`, text: "It is on main." },
-      });
-      expect(posted.status(), "POST /api/feed should succeed").toBe(200);
+      await session(server.url, "s1", shop).putsOnFeed(`Landed sh-${i}`, "It is on main.");
     }
 
     for (const width of [390, 360]) {
@@ -549,7 +389,7 @@ async function openWithNames(browser: Browser, width: number, names: Names) {
       })),
     );
   });
-  await openAtWidth(page, width);
+  await openDocketAt(page, width);
 
   const tabs = page.locator('[data-piece="bar"] [data-piece="tabs"]');
   await expect(tabs.locator("a")).toHaveText(names.tabs);
@@ -668,336 +508,3 @@ function expectTextFits(tab: Tab) {
     .soft(tab.textRight, `${tab.name}: the text should be clear of what follows`)
     .toBeLessThanOrEqual(tab.nextLeft + 0.5);
 }
-
-async function postQuestion(
-  request: APIRequestContext,
-  session: string,
-  question: string,
-) {
-  const posted = await request.post(`${server.url}/api/asks`, {
-    data: {
-      session,
-      project: shop,
-      source: "story-2",
-      kind: "story",
-      briefing: "the next step",
-      asks: [
-        {
-          question,
-          options: ["yes", "no"],
-          recommendation: "yes",
-          why: "It is still in use.",
-        },
-      ],
-    },
-  });
-  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
-}
-
-async function postDetail(
-  request: APIRequestContext,
-  session: string,
-  question: string,
-  detail: { title: string; body: string },
-) {
-  const posted = await request.post(`${server.url}/api/asks`, {
-    data: {
-      session,
-      project: shop,
-      source: "story-2",
-      kind: "story",
-      briefing: "the next step",
-      asks: [
-        {
-          question,
-          options: ["yes", "no"],
-          recommendation: "yes",
-          why: "It is still in use.",
-          details: [detail],
-        },
-      ],
-    },
-  });
-  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
-}
-
-test("a long path in a question does not push the page sideways", async ({
-  browser,
-  request,
-}) => {
-  const path =
-    "/home/ba/workspace/docket/.claude/worktrees/feature-dk-5lb.43-phone-layout";
-  await postQuestion(request, "s2", `Should ${path} be kept?`);
-  const { page, context } = await openOnPhone(browser);
-
-  await expect(card(page, "c2")).toContainText(path);
-
-  await expectNoSidewaysScroll(page);
-
-  await test.step("a long URL", async () => {
-    const url = "https://example.com/" + "a".repeat(100);
-
-    await postQuestion(request, "s3", `Should ${url} be kept?`);
-
-    await expect(card(page, "c3")).toContainText(url);
-    await expectNoSidewaysScroll(page);
-  });
-
-  await context.close();
-});
-
-test("a card and its answer field take the screen's width", async ({
-  browser,
-  request,
-  page: mouse,
-}) => {
-  const { page, context } = await openOnPhone(browser);
-
-  await field(page).tap();
-  await field(page).fill(longAnswer);
-
-  await expect(field(page)).toHaveValue(longAnswer);
-  const pad = await page.evaluate(() => {
-    const px = (e: Element, p: string) =>
-      parseFloat(getComputedStyle(e).getPropertyValue(p));
-    const side = (e: Element) => ({
-      left: px(e, "margin-left") + px(e, "padding-left"),
-      right: px(e, "margin-right") + px(e, "padding-right"),
-    });
-    const h = side(document.documentElement);
-    const b = side(document.body);
-    return { left: h.left + b.left, right: h.right + b.right };
-  });
-  const c = await box(card(page, "c1"));
-  expect(c.left, "c1 should start at the page's left padding").toBeCloseTo(
-    pad.left,
-    1,
-  );
-  expect(c.right, "c1 should end at the page's right padding").toBeCloseTo(
-    390 - pad.right,
-    1,
-  );
-  const column = await box(card(page, "c1").locator(":scope > div"));
-  const f = await box(field(page));
-  expect(f.left, "the field should start at the text column").toBeCloseTo(
-    column.left,
-    1,
-  );
-  expect(f.right, "the field should end at the text column").toBeCloseTo(
-    column.right,
-    1,
-  );
-  const p = await box(park(page));
-  const u = await box(use(page));
-  for (const [name, b] of [
-    ["park", p],
-    ["Use", u],
-  ] as const) {
-    expect(b.top, `${name} should be below the field`).toBeGreaterThanOrEqual(
-      f.bottom - 0.5,
-    );
-    expect(b.left, `${name} should be whole inside the page`).toBeGreaterThanOrEqual(
-      0,
-    );
-    expect(b.right, `${name} should be whole inside the page`).toBeLessThanOrEqual(
-      390,
-    );
-  }
-  await expectNoSidewaysScroll(page);
-
-  for (const width of [1280, 390]) {
-    await test.step(`with a mouse at ${width}, the field's text stays 14 pixels`, async () => {
-      await openAtWidth(mouse, width);
-
-      expect(await fontSize(field(mouse)), "the answer field's font size").toBe(14);
-    });
-  }
-
-  await test.step("the field's text is big enough not to zoom the phone", async () => {
-    expect(
-      await fontSize(field(page)),
-      "the answer field's font size",
-    ).toBeGreaterThanOrEqual(16);
-  });
-
-  await test.step("a text input added to the card is big enough not to zoom the phone", async () => {
-    await card(page, "c1").evaluate((el) => {
-      const input = document.createElement("input");
-      input.type = "text";
-      el.append(input);
-    });
-
-    expect(
-      await fontSize(card(page, "c1").locator('input[type="text"]')),
-      "the added input's font size",
-    ).toBeGreaterThanOrEqual(16);
-  });
-
-  await test.step("held sideways, the answer field's text is big enough not to zoom the phone", async () => {
-    await page.setViewportSize({ width: 844, height: 390 });
-
-    expect(
-      await fontSize(field(page)),
-      "the answer field's font size",
-    ).toBeGreaterThanOrEqual(16);
-  });
-
-  await test.step("Shift then Enter leaves a new line in the box", async () => {
-    await field(page).fill("port 8080");
-    await field(page).press("Shift");
-    await field(page).press("Enter");
-
-    await expect(field(page)).toHaveValue("port 8080\n");
-    await expect(card(page, "c1")).toHaveAttribute("data-state", "open");
-  });
-
-  await test.step("Enter with the phone's own Shift answers the card", async () => {
-    await field(page).fill("port 9090");
-    // press("Shift+Enter") would send a Shift keydown first, as a tap does.
-    await field(page).dispatchEvent("keydown", { key: "Enter", shiftKey: true });
-
-    await expect(card(page, "c1")).toHaveAttribute(
-      "data-state",
-      "answered, typed",
-    );
-  });
-
-  await postDetail(request, "s2", "Which port should the proxy listen on?", {
-    title: "Today",
-    body: "We use 4747.",
-  });
-
-  for (const [way, viewport] of [
-    ["upright", { width: 390, height: 844 }],
-    ["sideways", { width: 844, height: 390 }],
-  ] as const) {
-    await test.step(`held ${way}, a card's opened detail keeps the size the page gives it`, async () => {
-      await page.setViewportSize(viewport);
-      await page.reload();
-      const detailed = card(page, "c2");
-      const paragraph = detailed.locator("details p", { hasText: "We use 4747." });
-
-      await detailed.locator("summary", { hasText: "Today" }).tap();
-
-      await expect(paragraph).toBeVisible();
-      expect
-        .soft(
-          {
-            sizeAdjust: await sizeAdjust(paragraph),
-            paragraphFontSize: await fontSize(paragraph),
-            questionFontSize: await fontSize(detailed.locator('[data-part="question"]')),
-          },
-          `the detail's paragraph and the question, held ${way}`,
-        )
-        .toEqual({ sizeAdjust: "100%", paragraphFontSize: 13, questionFontSize: 16 });
-    });
-  }
-
-  await test.step("the page's html element has the size adjustment 100%", async () => {
-    expect(await sizeAdjust(page.locator("html")), "the html element's size adjustment").toBe("100%");
-  });
-
-  await context.close();
-});
-
-test("the bead panel fits a phone", async ({ browser }) => {
-  const { page, context } = await openOnPhone(browser);
-
-  await card(page, "c1")
-    .locator('a[data-part="bead-link"]', { hasText: /^sh-12$/ })
-    .tap();
-
-  const panel = page.locator('[data-piece="bead-panel"]');
-  await expect(panel).toHaveAttribute("data-state", "shown");
-  const b = await box(panel);
-  expect(b.left, "the panel should be 8 pixels inside the left edge").toBeCloseTo(
-    8,
-    1,
-  );
-  expect(
-    b.right,
-    "the panel should be 8 pixels inside the right edge",
-  ).toBeCloseTo(390 - 8, 1);
-  await expectNoSidewaysScroll(page);
-
-  await test.step("the bead panel opens below the bar", async () => {
-    const bottom = await barBottom(page);
-    expect((await box(panel)).top, "the panel's top").toBeGreaterThanOrEqual(bottom);
-  });
-
-  await test.step("the report box", async () => {
-    await panel.getByRole("button", { name: "Close" }).tap();
-    await expect(panel).toHaveCount(0);
-
-    await page.locator("#report-button").tap();
-
-    const b = await box(page.locator("#report-box"));
-    expect(b.left, "the box should be 8 pixels inside the left edge").toBeCloseTo(
-      8,
-      1,
-    );
-    expect(b.right, "the box should be 8 pixels inside the right edge").toBeCloseTo(
-      390 - 8,
-      1,
-    );
-    await expectNoSidewaysScroll(page);
-    expect(b.top, "the box should open below the bar").toBeGreaterThanOrEqual(await barBottom(page));
-  });
-
-  const reportText = page.locator('#report-box textarea[data-part="text"]');
-
-  await test.step("the report box's field is big enough not to zoom the phone", async () => {
-    expect(
-      await fontSize(reportText),
-      "the report field's font size",
-    ).toBeGreaterThanOrEqual(16);
-  });
-
-  await test.step("held sideways, the report box's field is big enough not to zoom the phone", async () => {
-    await page.setViewportSize({ width: 844, height: 390 });
-
-    expect(
-      await fontSize(reportText),
-      "the report field's font size",
-    ).toBeGreaterThanOrEqual(16);
-  });
-
-  await context.close();
-});
-
-test("park and Use are below the field at 600", async ({ page }) => {
-  await openAtWidth(page, 600);
-
-  await field(page).focus();
-
-  await expect(field(page)).toBeFocused();
-  const f = await box(field(page));
-  for (const b of [await box(park(page)), await box(use(page))]) {
-    expect(b.top, "park and Use should be below the field").toBeGreaterThanOrEqual(
-      f.bottom - 0.5,
-    );
-  }
-
-  await test.step("601", async () => {
-    await page.setViewportSize({ width: 601, height: 800 });
-
-    const f = await box(field(page));
-    for (const b of [await box(park(page)), await box(use(page))]) {
-      expect(b.top, "park and Use should share the field's line").toBeLessThan(
-        f.bottom,
-      );
-      expect(b.bottom, "park and Use should share the field's line").toBeGreaterThan(
-        f.top,
-      );
-    }
-  });
-});
-
-test("a desktop window keeps its report box width", async ({ page }) => {
-  await openAtWidth(page, 1280);
-
-  await page.locator("#report-button").click();
-
-  const b = await box(page.locator("#report-box"));
-  expect(b.right - b.left, "the report box should be 320 pixels wide").toBe(320);
-});

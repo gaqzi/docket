@@ -26,7 +26,9 @@
 // a bead is open, for an iPhone's sake. The order in which ESC closes the key
 // list, the bead and the report is tested in web/tests/Page/KeyHintsTest.elm,
 // what ESC does with only a bead open in web/tests/Page/BeadPanelTest.elm, and
-// ESC in a card's answer field in web/tests/Page/KeyboardTest.elm.
+// ESC in a card's answer field in web/tests/Page/KeyboardTest.elm. The test of
+// a phone alone proves that the panel is 8 pixels inside each edge there and
+// opens below the bar.
 
 import { test, expect, Page } from "@playwright/test";
 import {
@@ -39,6 +41,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
+import { bdStandIn, writeProject } from "../helpers/project";
+import { barBottom, box, openOnPhone, sidewaysBy } from "../helpers/screen";
+import { session } from "../helpers/session";
 
 // The stand-in answers `bd config get issue_prefix` from <cwd>/.fixture/prefix
 // and `bd show --json -- <id>` from <cwd>/.fixture/<id>.json, or "not found".
@@ -582,4 +587,64 @@ test.describe("closing an opened bead", () => {
       await expect(page.locator("#card-c1").getByRole("button", { name: "Yes (suggested) ✓" })).toBeVisible();
     });
   });
+});
+
+const expectNoSidewaysScroll = async (page: Page) =>
+  expect(await sidewaysBy(page), "the page should not scroll sideways").toBe(0);
+
+test("the bead panel fits a phone", async ({ browser }) => {
+  const dir = mkdtempSync(join(tmpdir(), "docket-bd-"));
+  let server: Server | undefined;
+  try {
+    const shop = join(dir, "shop");
+    writeProject(shop, "sh", [
+      {
+        id: "sh-12",
+        title: "Ship the cart",
+        status: "open",
+        description: "Carts are kept a day.",
+        design: "",
+        acceptance_criteria: "",
+        notes: "",
+      },
+    ]);
+    server = await startServer([], undefined, bdStandIn(dir));
+    const question = "Which port should the proxy listen on while the old one is still bound?";
+    await session(server.url, "s1", shop).asks([
+      { question, options: ["8080", "9090"], why: "Both are free; sh-12 holds the proxy." },
+    ]);
+    const { page, context } = await openOnPhone(browser, server.url);
+    const card = page.locator("#card-c1");
+    await expect(card).toContainText(question);
+
+    await card
+      .locator('a[data-part="bead-link"]', { hasText: /^sh-12$/ })
+      .tap();
+
+    const panel = page.locator('[data-piece="bead-panel"]');
+    await expect(panel).toHaveAttribute("data-state", "shown");
+    const b = await box(panel);
+    expect(b.left, "the panel should be 8 pixels inside the left edge").toBeCloseTo(
+      8,
+      1,
+    );
+    expect(
+      b.right,
+      "the panel should be 8 pixels inside the right edge",
+    ).toBeCloseTo(390 - 8, 1);
+    await expectNoSidewaysScroll(page);
+
+    await test.step("the bead panel opens below the bar", async () => {
+      const bottom = await barBottom(page);
+      expect((await box(panel)).top, "the panel's top").toBeGreaterThanOrEqual(bottom);
+    });
+
+    await panel.getByRole("button", { name: "Close" }).tap();
+    await expect(panel).toHaveCount(0);
+
+    await context.close();
+  } finally {
+    server?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

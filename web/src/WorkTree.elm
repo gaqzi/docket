@@ -1,4 +1,4 @@
-module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, buildKeeping, followBoxes, keptIds, offersRemove, places, removalsOf, sessionOn)
+module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, buildKeeping, followBoxes, keptIds, places, sessionOn)
 
 {-| The Work section's tree: projects, then the sessions that run, have units
 or have something to show, then those units.
@@ -125,36 +125,13 @@ keptIds refused extra board =
     (List.map .session extra.boxes
         ++ List.map .session extra.messages
         ++ List.map .session (Board.idleSessions board)
-        ++ List.map .session (List.filter followsLanding board.sessions)
+        ++ List.map .session (List.filter Removals.followsLanding board.sessions)
         ++ List.map .session (List.filter .onWork extra.removals)
         ++ List.filter (not << stacked) (List.map .session refused)
     )
         |> List.map (lineId board.running)
         |> unique
         |> List.filter (\id -> id /= "" && not (List.member id lined))
-
-
-{-| Whether docket says how the session's landing goes or that its tab can be
-closed.
--}
-followsLanding : Board.Session -> Bool
-followsLanding session =
-    Board.landingNote session /= Nothing || session.closable
-
-
-{-| Whether the Work line of the session with this current id offers Remove: it
-counts as idle, or it has a landing note or a closable tab and no thread. A
-thread under a former id does not count.
--}
-offersRemove : Board.Board -> String -> Bool
-offersRemove board id =
-    let
-        hasThreads : Bool
-        hasThreads =
-            List.any (\s -> s.session == id && Board.hasThreads s) board.sessions
-    in
-    List.any (\s -> s.session == id) (Board.idleSessions board)
-        || (List.any (\s -> s.session == id && followsLanding s) board.sessions && not hasThreads)
 
 
 keptLine : List Refusals.RefusedRename -> Extra -> Board.Board -> String -> KeptLine
@@ -462,20 +439,12 @@ withRemoval extra board node =
     let
         removals : List Removals.Removal
         removals =
-            removalsOf board.running extra.removals node.id
+            Removals.removalsOf board.running extra.removals node.id
     in
     { node
         | takesMessages = node.takesMessages && List.all (\r -> r.refused /= Nothing) removals
         , removal = List.head (List.filter .onWork removals)
     }
-
-
-{-| The removals of the session with this current id, made under it or under a
-former id of it.
--}
-removalsOf : List Board.Running -> List Removals.Removal -> String -> List Removals.Removal
-removalsOf running removals id =
-    List.filter (\r -> lineId running r.session == id) removals
 
 
 {-| The line in this project with the session's box, if it shows here; an open

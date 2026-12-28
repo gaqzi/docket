@@ -10,7 +10,6 @@ import Dict exposing (Dict)
 import Marks
 import Removals
 import Sync
-import WorkTree
 
 
 {-| What the session's stack calls it, with the owner's new name for it.
@@ -68,7 +67,7 @@ drawnBoard model =
 
         unflagRemoved : Session -> Session
         unflagRemoved session =
-            if List.any (\r -> r.refused == Nothing) (WorkTree.removalsOf board.running removals session.session) then
+            if List.any (\r -> r.refused == Nothing) (Removals.removalsOf board.running removals session.session) then
                 { session | idleSince = Nothing }
 
             else

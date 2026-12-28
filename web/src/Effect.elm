@@ -12,11 +12,13 @@ Every part of the page that has a module has an `update` of this shape:
 `Context`. A part with no state of its own, as FeedTab, takes and gives no
 `State`.
 
-Two parts give something else. `BoardReads.update` also gives a `Came`, what the
-reply brought: NewBoard.elm acts on it, as it puts a new board in place.
+Three parts give something else. `BoardReads.update` also gives a `Came`, what
+the reply brought: NewBoard.elm acts on it, as it puts a new board in place.
 `ConnectionRecord.update` gives the record and
 the run a test is then due for, and no effects: this module imports that one for
-`CheckEnded`, so that one cannot import this.
+`CheckEnded`, so that one cannot import this. `HeldShift.update` gives its state
+alone: it never asks for anything to be done, and as a helper of the text boxes
+it does not import this module.
 
 -}
 

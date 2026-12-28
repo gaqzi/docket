@@ -1,7 +1,7 @@
-module Removals exposing (Removal, removals)
+module Removals exposing (Removal, followsLanding, offersRemove, removals, removalsOf)
 
-{-| The sessions the page shows as removed. Sync.contents gives what is read
-here of the queue.
+{-| The sessions the page shows as removed, and which sessions it offers to
+remove. Sync.contents gives what is read here of the queue.
 -}
 
 import Board exposing (Board)
@@ -84,3 +84,34 @@ removals board queue =
                 |> List.map (\r -> { session = r.session, name = nameOr r.session r.name, project = r.project, unsent = False, refused = Just r.why, onWork = r.onWork })
     in
     asked ++ refused
+
+
+{-| Whether docket says how the session's landing goes or that its tab can be
+closed.
+-}
+followsLanding : Board.Session -> Bool
+followsLanding session =
+    Board.landingNote session /= Nothing || session.closable
+
+
+{-| Whether the Work line of the session with this current id offers Remove: it
+counts as idle, or it has a landing note or a closable tab and no thread. A
+thread under a former id does not count.
+-}
+offersRemove : Board -> String -> Bool
+offersRemove board id =
+    let
+        hasThreads : Bool
+        hasThreads =
+            List.any (\s -> s.session == id && Board.hasThreads s) board.sessions
+    in
+    List.any (\s -> s.session == id) (Board.idleSessions board)
+        || (List.any (\s -> s.session == id && followsLanding s) board.sessions && not hasThreads)
+
+
+{-| The removals of the session with this current id, made under it or under a
+former id of it.
+-}
+removalsOf : List Board.Running -> List Removal -> String -> List Removal
+removalsOf running shown id =
+    List.filter (\r -> Board.lineId running r.session == id) shown

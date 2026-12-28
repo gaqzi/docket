@@ -366,17 +366,6 @@ lostThreadStep lostThreadMsg model =
     ( { model | lost = lost }, List.map (Effect.map LostThreadMsg) effects )
 
 
-{-| Hands held Shift its message.
--}
-heldShiftStep : HeldShift.Msg -> Model -> ( Model, List (Effect Msg) )
-heldShiftStep heldShiftMsg model =
-    let
-        ( heldShift, effects ) =
-            HeldShift.update heldShiftMsg model.heldShift
-    in
-    ( { model | heldShift = heldShift }, List.map (Effect.map HeldShiftMsg) effects )
-
-
 {-| Hands the bar its message.
 -}
 topBarStep : TopBar.Msg -> Model -> ( Model, List (Effect Msg) )
@@ -552,7 +541,7 @@ step msg model =
             ( model, List.map (Effect.map FeedTabMsg) (FeedTab.update tabMsg) )
 
         HeldShiftMsg heldShiftMsg ->
-            heldShiftStep heldShiftMsg model
+            ( { model | heldShift = HeldShift.update heldShiftMsg model.heldShift }, [] )
 
         LastMessagesMsg lastMessagesMsg ->
             lastMessagesStep lastMessagesMsg model

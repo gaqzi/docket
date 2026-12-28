@@ -5,7 +5,6 @@ is: which they are, what a box is told of Shift and how that is saved.
 -}
 
 import Controls exposing (ShiftKey)
-import Effect exposing (Effect)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import ReportStep
@@ -31,14 +30,14 @@ type Msg
     | ShiftReleased String
 
 
-update : Msg -> State -> ( State, List (Effect Msg) )
+update : Msg -> State -> State
 update msg state =
     case msg of
         ShiftPressed box ->
-            ( { state | shiftHeld = Set.insert box state.shiftHeld, shiftPressed = Set.insert box state.shiftPressed }, [] )
+            { state | shiftHeld = Set.insert box state.shiftHeld, shiftPressed = Set.insert box state.shiftPressed }
 
         ShiftReleased box ->
-            ( { state | shiftHeld = Set.remove box state.shiftHeld }, [] )
+            { state | shiftHeld = Set.remove box state.shiftHeld }
 
 
 reportStep : Msg -> ReportStep.Step

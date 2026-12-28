@@ -37,7 +37,6 @@ import Refusals
 import Removals
 import ReportStep
 import Sync
-import WorkTree
 
 
 type alias State =
@@ -168,7 +167,7 @@ pending or taken.
 renamable : Context -> String -> Bool
 renamable context session =
     List.any (\r -> r.session == session && r.takesMessages) context.board.running
-        && List.all (\r -> r.refused /= Nothing) (WorkTree.removalsOf context.board.running (Removals.removals context.board (Sync.contents context.sync)) session)
+        && List.all (\r -> r.refused /= Nothing) (Removals.removalsOf context.board.running (Removals.removals context.board (Sync.contents context.sync)) session)
 
 
 {-| The name the page shows for the session on its stack, or with a project on

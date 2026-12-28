@@ -40,9 +40,9 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Marks
 import Refusals
+import Removals
 import ReportStep
 import Sync
-import WorkTree
 
 
 type alias State =
@@ -134,7 +134,7 @@ howAsked board session =
     if List.any (\s -> s.session == session) (Board.idleSessions board) then
         UnderIdleMark
 
-    else if WorkTree.offersRemove board session then
+    else if Removals.offersRemove board session then
         UnderLanding
 
     else

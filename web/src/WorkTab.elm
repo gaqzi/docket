@@ -594,7 +594,7 @@ viewAbout config node held =
         remove =
             case held of
                 Just session ->
-                    if WorkTree.offersRemove config.context.drawn node.id then
+                    if Removals.offersRemove config.context.drawn node.id then
                         Removing.viewRemove node.label (Removing.removeOf config.onRemoving config.removing session)
 
                     else

@@ -356,6 +356,19 @@ func (u *units) planLeft(l log.Line) (func(), error) {
 	}, nil
 }
 
+// leaving returns the line of each unit that found does not report.
+func (u *units) leaving(found func(project, unit string) bool) []log.Entry {
+	var lines []log.Entry
+	for _, project := range slices.Sorted(maps.Keys(u.Statuses)) {
+		for _, unit := range slices.Sorted(maps.Keys(u.Statuses[project])) {
+			if !found(project, unit) {
+				lines = append(lines, log.Entry{Action: logline.ActionUnitLeft, Data: logline.UnitLeft{Project: project, Unit: unit}})
+			}
+		}
+	}
+	return lines
+}
+
 // resends hold the line of each change id, its data cut down to what the reply
 // takes.
 type resends struct {

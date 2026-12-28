@@ -1,7 +1,6 @@
 package board
 
 import (
-	"maps"
 	"slices"
 	"time"
 
@@ -47,13 +46,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 		return sess != nil && sess.Removed == 0 && !left[id]
 	}
 	lines = append(lines, s.scheduler.longOver(o.Now, onPage)...)
-	for _, project := range slices.Sorted(maps.Keys(s.units.Statuses)) {
-		for _, unit := range slices.Sorted(maps.Keys(s.units.Statuses[project])) {
-			if !o.Found(project, unit) {
-				lines = append(lines, log.Entry{Action: logline.ActionUnitLeft, Data: logline.UnitLeft{Project: project, Unit: unit}})
-			}
-		}
-	}
+	lines = append(lines, s.units.leaving(o.Found)...)
 	known := slices.Clone(s.Folders)
 	for _, dir := range o.Projects {
 		if !slices.Contains(known, dir) {

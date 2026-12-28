@@ -99,8 +99,8 @@ above, under `## Packages`.
   changed.go in `work`. The kinds a log file starts with, and what
   `log.started` holds, stay in `log`, in started.go.
 - `work` keeps the units. It takes in the rest about units: from
-  `board`, `units` in projections.go and the units in leaving.go; from
-  `server`, the complaints about records in server.go.
+  `board`, `units` in projections.go; from `server`, the complaints
+  about records in server.go.
 - `server` keeps no rule and no word of its own; `changes`, under Words,
   only joins what the things say. It takes a request to the thing it is
   about and its line to the log, and then does what is to be done

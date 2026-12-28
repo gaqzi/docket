@@ -4,7 +4,7 @@
 // press its OK button, that the typed text can be selected, and that Esc and a
 // tap on OK close it. When the dialog opens, its other wording, the empty
 // field, the first 500 ms in which Esc is ignored and what a report keeps of it
-// are tested in web/tests/LostThreadTest.elm.
+// are tested in web/tests/Threads/LostThreadTest.elm.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

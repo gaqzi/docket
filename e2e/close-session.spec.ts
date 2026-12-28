@@ -15,9 +15,9 @@
 // recorded arguments are all the test sees of rex: no test runs rex or claude.
 //
 // Who is offered the button, the landing note, the refusals, the waits, a reload
-// and the typing field's focus are elm-test (web/tests/CloseTest.elm); the
-// server's refusals, rex's failures, the log line and a resend's reply are go
-// tests (internal/server).
+// and the typing field's focus are elm-test (web/tests/Sessions/CloseTest.elm);
+// the server's refusals, rex's failures, the log line and a resend's reply are
+// go tests (internal/server).
 
 import { test, expect } from "@playwright/test";
 import {

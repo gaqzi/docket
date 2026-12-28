@@ -4,9 +4,9 @@
 // that a real page, polling, lays each arrival out there on screen. The test
 // opens with s2 of /work/till and s5 of /work/shop answered and sent, and s1
 // of /work/shop holding two cards of two sources. The order's rules are tested
-// in web/tests/PageOrderTest.elm, l and j walking it in
-// web/tests/KeyboardTest.elm, and a later group's own briefing in
-// web/tests/StackAndCardTest.elm.
+// in web/tests/Threads/PageOrderTest.elm, l and j walking it in
+// web/tests/Page/KeyboardTest.elm, and a later group's own briefing in
+// web/tests/Threads/StackAndCardTest.elm.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

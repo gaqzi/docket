@@ -15,16 +15,16 @@
 //
 // Which message each focus event sends, the place each model gives a card, the
 // stack's activity and that no stack is active before a card is focused are
-// tested in web/tests/FocusTest.elm. What a folded card shows and which cards
-// fold are tested in web/tests/ParkedFoldTest.elm, and which cards a press
-// holds open, when the page listens and which mouse events count in
-// web/tests/ParkedHeldTest.elm. When an answered card shows its controls, what
-// its clicks send and how a press holds it are tested in
-// web/tests/AnsweredControlsTest.elm. The light scheme's values and the focused
-// rules' variables are tested in internal/server/styleguide_test.go. Typing in
-// a card's field is a step in e2e/keyboard.spec.ts. Drawing a report's saved
-// focus is tested in web/tests/ReporterTest.elm, and restoring a filed report's
-// focus end to end in e2e/reporter.spec.ts.
+// tested in web/tests/Threads/FocusTest.elm. What a folded card shows and which
+// cards fold are tested in web/tests/Threads/ParkedFoldTest.elm, and which
+// cards a press holds open, when the page listens and which mouse events count
+// in web/tests/Threads/ParkedHeldTest.elm. When an answered card shows its
+// controls, what its clicks send and how a press holds it are tested in
+// web/tests/Threads/AnsweredControlsTest.elm. The light scheme's values and the
+// focused rules' variables are tested in internal/server/styleguide_test.go.
+// Typing in a card's field is a step in e2e/keyboard.spec.ts. Drawing a
+// report's saved focus is tested in web/tests/Reports/ReporterTest.elm, and
+// restoring a filed report's focus end to end in e2e/reporter.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";

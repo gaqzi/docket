@@ -128,9 +128,9 @@ body:has(> div > [data-piece="bar"]) {
    the room for its longest form at phone width, 133px and the 8px under it. It
    is kept whether or not the line shows, so that no card moves when the line
    comes or goes: the page ends with it, and the panels and the key list stop
-   above it. syncRoom in web/src/Scroll.elm, which scrolls a card clear of the
-   line, must match its 142px. While the reload bar shows, --reload-bar-height
-   below lifts the line and adds to the room. */
+   above it. syncRoom in web/src/Kit/Scroll.elm, which scrolls a card clear of
+   the line, must match its 142px. While the reload bar shows,
+   --reload-bar-height below lifts the line and adds to the room. */
 :root {
   --reload-bar-height: 0px;
   --sync-room: calc(142px + var(--reload-bar-height));

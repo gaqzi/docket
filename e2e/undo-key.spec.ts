@@ -1,7 +1,7 @@
 // Browser test of u: only a browser and a server show that the real keydown
 // takes back the last change and moves the focus to the card it was made to.
 // When u is ignored (fields, modifiers, a held key) is tested in
-// web/tests/KeyboardTest.elm; what an undo restores in
+// web/tests/Page/KeyboardTest.elm; what an undo restores in
 // internal/board/board_test.go; nothing to undo, a sent card, a restart and
 // another page id (a reload) in internal/server/server_test.go. u typed in a
 // field is a step in keyboard.spec.ts.

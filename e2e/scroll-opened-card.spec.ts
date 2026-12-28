@@ -5,7 +5,7 @@
 // from its start. Closing a section does not move the page. Layout, scrolling
 // and the toggle event are seen only by a browser. Which messages scroll, and
 // where the page stops for each size and place of a card and its section, are
-// tested in web/tests/KeyboardTest.elm.
+// tested in web/tests/Page/KeyboardTest.elm.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

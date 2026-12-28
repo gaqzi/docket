@@ -4,15 +4,16 @@
 // field's real focus and blur lock the card in as typing and end it.
 // Which card j and k give for a model (the ends of a stack, parked, sent and
 // answered cards, nothing focused) and the keys ignored in fields or with a
-// modifier are tested in web/tests/KeyboardTest.elm and, for ?,
-// web/tests/ReporterTest.elm. Which message the field's focus and blur send
-// and the place each model gives a card are tested in web/tests/FocusTest.elm.
-// The two outline steps alone prove that a focused card's and a typing card's
-// outline shows below it, above the next card. The steps on the bar alone prove
-// that it stays at the window's top over the threads while the stacks line
-// scrolls away, and that a thread moved to by j or k, or a field moved to by
-// Shift+Tab, is left clear of it, by k also at 800 px, where the bar is taller.
-// What the bar holds on each tab is tested in web/tests.
+// modifier are tested in web/tests/Page/KeyboardTest.elm and, for ?,
+// web/tests/Reports/ReporterTest.elm. Which message the field's focus and blur
+// send and the place each model gives a card are tested in
+// web/tests/Threads/FocusTest.elm. The two outline steps alone prove that a
+// focused card's and a typing card's outline shows below it, above the next
+// card. The steps on the bar alone prove that it stays at the window's top over
+// the threads while the stacks line scrolls away, and that a thread moved to by
+// j or k, or a field moved to by Shift+Tab, is left clear of it, by k also at
+// 800 px, where the bar is taller. What the bar holds on each tab is tested in
+// web/tests.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

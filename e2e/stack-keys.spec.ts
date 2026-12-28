@@ -2,7 +2,7 @@
 // h move the focus from one session's stack to another's through a real page.
 // Which card each key gives for a model (the ends, sent cards, a session with
 // two sources, nothing focused) and the keys ignored in fields or with a
-// modifier are tested in web/tests/KeyboardTest.elm.
+// modifier are tested in web/tests/Page/KeyboardTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

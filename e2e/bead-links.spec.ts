@@ -5,28 +5,28 @@
 // click run also proves the pieces together: a known id opens its bead and one
 // bd cannot find says so in the panel.
 // Which texts of an ask hold bead links, other projects' and unknown prefixes
-// are tested in web/tests/LinkifyTest.elm, web/tests/RichViewBeadTest.elm,
-// web/tests/RichViewTest.elm and internal/server/beads_test.go. The 404
-// and 502 replies are tested in internal/server/beads_test.go and
-// web/tests/BeadTest.elm. Escape and the panel's states are tested in
-// web/tests/BeadPanelTest.elm, and kept titles, failed lookups asked again and
-// a title that arrives after the pointer left in web/tests/BeadHoverTest.elm.
-// The first test's last step, "a bead link still opens after typing in another
-// card", alone proves that after the owner types in c2, c1's why still shows a
-// bead id as a link that opens its bead and c2's field still holds the typing.
-// The step on the sync line proves that the panel ends above it, and alone that
-// a press on the line beside its Reload button closes the bead.
-// The test of closing an opened bead by a click outside it alone proves what
-// only a browser shows: that a click or a tap on a touch screen reaches the
-// page from empty ground and from an option that keeps its click to itself,
-// that a press on empty ground leaves the bead open until it is let go, that a
-// selection dragged out of the bead leaves it open, that the report box keeps
-// its text and cursor, and that on a touch screen the page's body fills the
-// screen and has a pointer cursor while a bead is open, for an iPhone's sake.
-// The order in which ESC closes the key list, the bead and the report is tested
-// in web/tests/KeyHintsTest.elm, what ESC does with only a bead open in
-// web/tests/BeadPanelTest.elm, and ESC in a card's answer field in
-// web/tests/KeyboardTest.elm.
+// are tested in web/tests/Kit/LinkifyTest.elm,
+// web/tests/Kit/RichViewBeadTest.elm, web/tests/Kit/RichViewTest.elm and
+// internal/server/beads_test.go. The 404 and 502 replies are tested in
+// internal/server/beads_test.go and web/tests/State/Snapshot/BeadTest.elm.
+// Escape and the panel's states are tested in web/tests/Page/BeadPanelTest.elm,
+// and kept titles, failed lookups asked again and a title that arrives after
+// the pointer left in web/tests/Page/BeadHoverTest.elm. The first test's last
+// step, "a bead link still opens after typing in another card", alone proves
+// that after the owner types in c2, c1's why still shows a bead id as a link
+// that opens its bead and c2's field still holds the typing. The step on the
+// sync line proves that the panel ends above it, and alone that a press on the
+// line beside its Reload button closes the bead. The test of closing an opened
+// bead by a click outside it alone proves what only a browser shows: that a
+// click or a tap on a touch screen reaches the page from empty ground and from
+// an option that keeps its click to itself, that a press on empty ground leaves
+// the bead open until it is let go, that a selection dragged out of the bead
+// leaves it open, that the report box keeps its text and cursor, and that on a
+// touch screen the page's body fills the screen and has a pointer cursor while
+// a bead is open, for an iPhone's sake. The order in which ESC closes the key
+// list, the bead and the report is tested in web/tests/Page/KeyHintsTest.elm,
+// what ESC does with only a bead open in web/tests/Page/BeadPanelTest.elm, and
+// ESC in a card's answer field in web/tests/Page/KeyboardTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import {

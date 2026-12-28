@@ -12,18 +12,19 @@
 // log lost and keeps the typed text.
 //
 // Its cases are tested in:
-// - web/tests/ReporterTest.elm: which keys open the box (the key left of 1
-//   typing § among them) and that they do nothing in a field; that the history
-//   holds no Tick or BoardUnchanged and a 304 is BoardUnchanged; which steps
-//   are listed, typing as one, and the newest 500 kept; a report too old to
-//   open; a project folded while every card was sent.
-// - web/tests/ReportQueueTest.elm: a refused report staying listed with the
-//   server's text, and the rest of the queue of unsent reports
+// - web/tests/Reports/ReporterTest.elm: which keys open the box (the key left
+//   of 1 typing § among them) and that they do nothing in a field; that the
+//   history holds no Tick or BoardUnchanged and a 304 is BoardUnchanged; which
+//   steps are listed, typing as one, and the newest 500 kept; a report too old
+//   to open; a project folded while every card was sent.
+// - web/tests/Reports/ReportQueueTest.elm: a refused report staying listed with
+//   the server's text, and the rest of the queue of unsent reports
 //   (report-queue.spec.ts is its browser test).
-// - web/tests/ReportSizeTest.elm: the form of an upload that names cards by
-//   reference, and reading a report's page.
-// - web/tests/StepNameTest.elm: the name of each step.
-// - web/tests/RequestsTest.elm: a refused filing is the server's error text.
+// - web/tests/Reports/ReportSizeTest.elm: the form of an upload that names
+//   cards by reference, and reading a report's page.
+// - web/tests/Page/StepNameTest.elm: the name of each step.
+// - web/tests/Connection/RequestsTest.elm: a refused filing is the server's
+//   error text.
 // - internal/server/report_refs_test.go: what is stored for each card named by
 //   reference, the uploads refused with 409, and a resent report.
 // - internal/server/board_since_test.go: which requests get the whole board.

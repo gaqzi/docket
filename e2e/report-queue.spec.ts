@@ -9,10 +9,11 @@
 // list sits, and the same file being choosable again.
 //
 // Its cases are tested in:
-// - web/tests/ReportQueueTest.elm: the order of reports, their ids, headers and
-//   timeout, the retry waits, the list's texts and buttons, Put back and
-//   Discard, what is stored, a page restored from a report.
-// - web/tests/RequestsTest.elm: which replies file, refuse or fail a report.
+// - web/tests/Reports/ReportQueueTest.elm: the order of reports, their ids,
+//   headers and timeout, the retry waits, the list's texts and buttons, Put
+//   back and Discard, what is stored, a page restored from a report.
+// - web/tests/Connection/RequestsTest.elm: which replies file, refuse or fail a
+//   report.
 // - internal/server/change_test.go: a resent report is filed once.
 // - e2e/style-guide.spec.ts: how the list's entries are painted.
 

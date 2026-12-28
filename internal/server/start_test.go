@@ -675,7 +675,8 @@ func TestServer_a_rex_run_over_its_time_limit_fails_the_start(t *testing.T) {
 	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
 }
 
-// pageLimit is how long the page waits for a reply: web/src/Requests.elm.
+// pageLimit is how long the page waits for a reply:
+// web/src/Connection/Requests.elm.
 const pageLimit = 10 * time.Second
 
 // Each rex run takes 6 s: under the page's limit alone, over it with one more.

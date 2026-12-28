@@ -2,12 +2,13 @@
 // the Close button open and close it and leave the focus on its card, and that
 // the keys hint is visible on the board with a mouse. What the decoders give for
 // ? and Escape (fields, modifiers, a held key) is tested in
-// web/tests/ReporterTest.elm; the card keys with the list open in
-// web/tests/KeyboardTest.elm; the list staying open in
-// web/tests/KeyHintsTest.elm and AnswerTest.elm; Escape's order with the report
-// box and when the page draws the keys hint in KeyHintsTest.elm;
-// its rows in web/tests/KeysTest.elm and KeyListTest.elm. ? typed in a field
-// is a step in keyboard.spec.ts; the hint hidden on a touch screen is in
+// web/tests/Reports/ReporterTest.elm; the card keys with the list open in
+// web/tests/Page/KeyboardTest.elm; the list staying open in
+// web/tests/Page/KeyHintsTest.elm and web/tests/Threads/AnswerTest.elm;
+// Escape's order with the report box and when the page draws the keys hint in
+// KeyHintsTest.elm; its rows in web/tests/Kit/KeysTest.elm and
+// web/tests/Page/KeyListTest.elm. ? typed in a field is a step in
+// keyboard.spec.ts; the hint hidden on a touch screen is in
 // keycaps-by-device.spec.ts. The step at 560 px high proves that the list's
 // last row can be scrolled clear of the sync line. The step on the Close
 // button's look proves that the style of a started session's "Close tab", which

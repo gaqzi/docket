@@ -7,10 +7,10 @@
 // motion. How a glide is interrupted is not tested in the browser (dk-gzc), but
 // for a switch of tab during one, which is a step of tabs.spec.ts.
 // Which actions ask for a glide is tested in web/tests, as are that a glide
-// measured for a card focus has left is not sent (web/tests/GlideTest.elm),
-// which card focus moves to and the offset rule (web/tests/KeyboardTest.elm)
-// and that only the board change an answer causes scrolls
-// (web/tests/FocusTest.elm).
+// measured for a card focus has left is not sent
+// (web/tests/Threads/GlideTest.elm), which card focus moves to and the offset
+// rule (web/tests/Page/KeyboardTest.elm) and that only the board change an
+// answer causes scrolls (web/tests/Threads/FocusTest.elm).
 // A click on an option, park and a typed answer move on as a does, and k, h and
 // l move as j does, so they are not repeated.
 

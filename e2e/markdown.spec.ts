@@ -6,13 +6,13 @@
 // auto, and that a wide one scrolls inside its card, not the page, with the next
 // paragraph 6 pixels below it. The parsing and its limits are tested in
 // internal/richtext/*_test.go, the elements each node is drawn as (links and bead
-// ids included) in web/tests/RichViewTest.elm, the prefix lookup behind bead
-// links in internal/server/beads_test.go, and the colour variables in
+// ids included) in web/tests/Kit/RichViewTest.elm, the prefix lookup behind
+// bead links in internal/server/beads_test.go, and the colour variables in
 // internal/server/styleguide_test.go. A source's line is proven here too: that a
 // briefing's rest opens on a click, that a link in the line leaves it folded, and
 // that a bead source gets its title from the server, also when a later board is
-// the first to bring the prefix. Its rules are in web/tests/SourceLineTest.elm and
-// StackSourceTest.elm.
+// the first to bring the prefix. Its rules are in
+// web/tests/Threads/SourceLineTest.elm and StackSourceTest.elm.
 
 import { test, expect, APIRequestContext } from "@playwright/test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

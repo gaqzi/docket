@@ -175,6 +175,8 @@ type State struct {
 	current
 	marks
 
+	// Thread is what sessions ask you, and what you answer.
+	Thread *thread.Threads
 	// Change is which changes have been taken already.
 	Change *change.Seen
 	// Report is what you file about docket itself.
@@ -213,7 +215,7 @@ type current struct {
 	// the session's card settled in an earlier log file, nil for none, and given
 	// reports whether the card id has been given.
 	onBoard        func(session string) bool
-	settledEarlier func(session, id string) *keptThread
+	settledEarlier func(session, id string) *thread.Kept
 	given          func(id string) bool
 }
 
@@ -235,12 +237,12 @@ func newCurrentCards() currentCards { return currentCards{cards: map[string]*ent
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), marks: newMarks(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	s := &State{projections: newProjections(), current: newCurrent(), marks: newMarks(), messageDocs: map[string]messageDoc{}, Thread: thread.New(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
 	// All that a session and its landing may ask each other in a plan.
 	s.landings.onBoard, s.landings.started = s.sessions.onBoard, s.sessions.started
 	s.landingTabs = s.tabs
 	// All that the threads of the current log file ask of sessions.json.
-	s.onBoard, s.settledEarlier, s.given = s.sessions.onBoard, s.keptThreads.settled, s.Given
+	s.onBoard, s.settledEarlier, s.given = s.sessions.onBoard, s.Thread.Settled, s.Thread.Given
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }
@@ -567,7 +569,7 @@ func (c *current) withdrawable(session string, ids []string) ([]*entry, error) {
 		case slices.Contains(cards, e):
 			return nil, log.Refuse(log.Invalid, "thread %s is named twice", id)
 		case !e.outstanding():
-			return nil, refuseSettled(keptThread{ID: id, Reply: thread.Reply(e.card), Settled: e.card.Status})
+			return nil, refuseSettled(thread.Kept{ID: id, Reply: thread.Reply(e.card), Settled: e.card.Status})
 		}
 		cards = append(cards, e)
 	}
@@ -575,11 +577,30 @@ func (c *current) withdrawable(session string, ids []string) ([]*entry, error) {
 }
 
 // refuseSettled is the refusal to withdraw a card already sent or withdrawn.
-func refuseSettled(c keptThread) error {
+func refuseSettled(c thread.Kept) error {
 	if c.Settled == "withdrawn" {
 		return log.Refuse(log.Conflict, "thread %s was already withdrawn", c.ID)
 	}
 	return log.Refuse(log.Conflict, "thread %s was already answered: %s", c.ID, c.Reply)
+}
+
+// settled returns the session's card settled in an earlier log file, nil for any
+// other. One of the current file is not looked for: after a start sessions.json may
+// hold it settled by a line not told here yet.
+func (c *current) settled(session, id string) *thread.Kept {
+	if c.cards[id] != nil {
+		return nil
+	}
+	return c.settledEarlier(session, id)
+}
+
+// notHeld is the refusal for a card the board does not hold: one whose number
+// was given before is gone, any other is unknown.
+func (c *current) notHeld(id string) error {
+	if c.given(id) {
+		return log.Refuse(log.Conflict, "thread %s was already sent or withdrawn", id)
+	}
+	return log.Refuse(log.NotFound, "unknown thread %s", id)
 }
 
 // ownCard returns the card, or the refusal for one that is unknown or another

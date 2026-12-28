@@ -1059,7 +1059,7 @@ func postedAnswer(url string) func(change.Reply) map[string]any {
 // refuses one that follows a card the session cannot name. The caller holds
 // s.mu.
 func (s *server) numberedAsks(session string, entries []askEntry) ([]logline.Ask, error) {
-	ids := s.board.NextCardIDs(len(entries))
+	ids := s.board.Thread.NextCardIDs(len(entries))
 	asks := make([]logline.Ask, len(entries))
 	for i, a := range entries {
 		asks[i] = a.ask()

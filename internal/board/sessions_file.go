@@ -1,5 +1,7 @@
 package board
 
+import "docket/internal/thread"
+
 // sessionsFile is what sessions.json holds: what the sessions, their landings and
 // what is kept of their threads hold, joined. Its fields and those of keptSession
 // stand in the order they have in the file, and each is exported, as encoding/json
@@ -21,7 +23,7 @@ type sessionsFile struct {
 type keptSession struct {
 	ID          string
 	Project     string
-	Threads     []keptThread
+	Threads     []thread.Kept
 	FirstAsk    string
 	Tab         string
 	FirstPrompt string
@@ -37,15 +39,16 @@ type keptSession struct {
 
 // emptySessionsFile returns what the file holds before any line.
 func emptySessionsFile() any {
-	s, ls, k := newSessions(), newLandings(), newKeptThreads()
-	return joinSessions(&s, &ls, &k)
+	s, ls := newSessions(), newLandings()
+	return joinSessions(&s, &ls, thread.New())
 }
 
 // joinSessions returns what the file is to hold of the three. A list that is nil
 // stays nil, as the file tells one from an empty one, and a nil session is
 // carried as a null entry.
-func joinSessions(s *sessions, ls *landings, k *keptThreads) *sessionsFile {
-	f := &sessionsFile{LastCard: k.LastCard, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
+func joinSessions(s *sessions, ls *landings, threads *thread.Threads) *sessionsFile {
+	last, threadsOf := threads.Part()
+	f := &sessionsFile{LastCard: last, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
 		EndedAt: s.EndedAt, Tabs: s.Tabs, Folders: s.Folders, LeftRemoved: s.LeftRemoved}
 	if s.Board != nil {
 		f.Board = make([]*keptSession, 0, len(s.Board))
@@ -56,7 +59,7 @@ func joinSessions(s *sessions, ls *landings, k *keptThreads) *sessionsFile {
 			continue
 		}
 		l := ls.landingOf(sess.ID)
-		f.Board = append(f.Board, &keptSession{ID: sess.ID, Project: sess.Project, Threads: k.threadsOf[sess.ID], FirstAsk: l.FirstAsk,
+		f.Board = append(f.Board, &keptSession{ID: sess.ID, Project: sess.Project, Threads: threadsOf[sess.ID], FirstAsk: l.FirstAsk,
 			Tab: sess.Tab, FirstPrompt: sess.FirstPrompt, Linked: sess.Linked, Land: l.Land, Ended: sess.Ended, ReplacedTab: sess.ReplacedTab,
 			Changed: max(sess.Changed, l.Changed), Removed: sess.Removed, LastStopped: l.LastStopped, MessageClaimed: sess.MessageClaimed})
 	}
@@ -68,12 +71,11 @@ func joinSessions(s *sessions, ls *landings, k *keptThreads) *sessionsFile {
 // session counts its open threads. A null entry of the Board is carried as a nil
 // session, and of an id that stands twice the first entry's landing and threads are
 // kept.
-func dealSessions(read any, s *sessions, ls *landings, k *keptThreads) {
+func dealSessions(read any, s *sessions, ls *landings, threads *thread.Threads) {
 	f, ok := read.(*sessionsFile)
 	if !ok {
 		panic("invariant: sessions.json is read into a sessionsFile")
 	}
-	k.LastCard = f.LastCard
 	s.States, s.Names, s.Stated, s.Off = f.States, f.Names, f.Stated, f.Off
 	s.EndedAt, s.Tabs, s.Folders, s.LeftRemoved = f.EndedAt, f.Tabs, f.Folders, f.LeftRemoved
 	s.Board = nil
@@ -81,7 +83,7 @@ func dealSessions(read any, s *sessions, ls *landings, k *keptThreads) {
 		s.Board = make([]*session, 0, len(f.Board))
 	}
 	ls.bySession = make(map[string]*landing, len(f.Board))
-	k.threadsOf = make(map[string][]keptThread, len(f.Board))
+	threadsOf := make(map[string][]thread.Kept, len(f.Board))
 	for _, held := range f.Board {
 		if held == nil {
 			s.Board = append(s.Board, nil)
@@ -92,13 +94,14 @@ func dealSessions(read any, s *sessions, ls *landings, k *keptThreads) {
 			Changed: held.Changed, Removed: held.Removed, MessageClaimed: held.MessageClaimed})
 		if ls.bySession[held.ID] == nil {
 			ls.bySession[held.ID] = &landing{Land: held.Land, FirstAsk: held.FirstAsk, LastStopped: held.LastStopped, Changed: held.Changed}
-			k.threadsOf[held.ID] = held.Threads
+			threadsOf[held.ID] = held.Threads
 		}
 	}
+	threads.SetPart(f.LastCard, threadsOf)
 }
 
 // openOf returns the id of each thread neither sent nor withdrawn.
-func openOf(threads []keptThread) map[string]bool {
+func openOf(threads []thread.Kept) map[string]bool {
 	open := map[string]bool{}
 	for _, t := range threads {
 		if t.Settled == "" {

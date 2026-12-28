@@ -732,7 +732,7 @@ func TestState_NextCardIDs_counts_a_withdrawn_card_so_its_id_is_not_reused(t *te
 		withdrawn(2, "s1", `["c1"]`),
 	)
 
-	require.Equal(t, []string{"c2", "c3"}, s.NextCardIDs(2), "expected ids after the withdrawn c1")
+	require.Equal(t, []string{"c2", "c3"}, s.Thread.NextCardIDs(2), "expected ids after the withdrawn c1")
 }
 
 func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T) {

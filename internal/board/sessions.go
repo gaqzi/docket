@@ -404,3 +404,17 @@ func (s *sessions) planProjectKnown(l log.Line) (func(), error) {
 	}
 	return func() { s.addFolder(d.Dir) }, nil
 }
+
+// planLogStarted takes a log.started line, which holds the project folders docket
+// knew.
+func (s *sessions) planLogStarted(l log.Line) (func(), error) {
+	var d log.Started
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() {
+		for _, dir := range d.Projects {
+			s.addFolder(dir)
+		}
+	}, nil
+}

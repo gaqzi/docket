@@ -31,7 +31,7 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.mu.Lock()
 	card, held := s.board.Card(id)
-	given := s.board.Given(id)
+	given := s.board.Thread.Given(id)
 	s.mu.Unlock()
 	if held {
 		request.Answer(w, http.StatusOK, cardReply{Card: card})

@@ -5,6 +5,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/thread"
 )
 
 // RemovedAt returns the seq of the line that removed the session, and whether
@@ -47,7 +48,7 @@ func (s *sessions) planRemoved(l log.Line) (func(), error) {
 			s.keptStated(d.Session).Removed = l.Seq
 			return
 		}
-		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return names(d, id) })
+		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return thread.Names(d, id) })
 		if len(sess.Open) == 0 {
 			delete(s.States, sess.ID)
 			sess.Removed = l.Seq

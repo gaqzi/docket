@@ -202,7 +202,7 @@ func zeroKept(s *board.State) []string {
 	for _, id := range bySession.MapKeys() {
 		zero = append(zero, zeroFields(bySession.MapIndex(id).Elem())...)
 	}
-	threads := kept.FieldByName("keptThreads")
+	threads := reflect.ValueOf(s).Elem().FieldByName("Thread").Elem().FieldByName("keptThreads")
 	zero = append(zero, zeroFields(threads)...)
 	threadsOf := threads.FieldByName("threadsOf")
 	for _, id := range threadsOf.MapKeys() {

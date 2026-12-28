@@ -39,9 +39,9 @@ func TestState_the_next_ids_go_on_from_those_of_a_started_line(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, c.lines...)
 
-			got := append(s.NextCardIDs(2), s.NextBatchID(), s.Report.NextID())
+			got := append(s.Thread.NextCardIDs(2), s.NextBatchID(), s.Report.NextID())
 			restarted := begun(t, texts(t, s), c.lines)
-			again := append(restarted.NextCardIDs(2), restarted.NextBatchID(), restarted.Report.NextID())
+			again := append(restarted.Thread.NextCardIDs(2), restarted.NextBatchID(), restarted.Report.NextID())
 
 			require.Equal(t, c.want, got, "expected the next two card ids, the batch id and the report id")
 			require.Equal(t, c.want, again, "expected the same ids after a restart")

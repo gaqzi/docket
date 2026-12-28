@@ -1,4 +1,4 @@
-package board
+package thread
 
 import (
 	"slices"
@@ -8,18 +8,19 @@ import (
 )
 
 // keptThreads is what docket keeps of the threads of each session, those of older
-// log files too. A field kept over a restart also goes into sessions_file.go.
+// log files too. A field kept over a restart also goes into sessions_file.go in
+// board.
 type keptThreads struct {
 	// LastCard is the number of the last card id given.
 	LastCard int
 	// threadsOf holds the threads of each session on the board, in the order they
 	// were posted.
-	threadsOf map[string][]keptThread
+	threadsOf map[string][]Kept
 }
 
-// keptThread is what is kept of a card until its session leaves: a later ask can
+// Kept is what is kept of a card until its session leaves: a later ask can
 // follow it.
-type keptThread struct {
+type Kept struct {
 	ID, Question string
 	// Settled is "sent" or "withdrawn", "" for a card that is neither.
 	Settled string
@@ -28,10 +29,10 @@ type keptThread struct {
 	Answer, Reply string
 }
 
-func newKeptThreads() keptThreads { return keptThreads{threadsOf: map[string][]keptThread{}} }
+func newKeptThreads() keptThreads { return keptThreads{threadsOf: map[string][]Kept{}} }
 
 // settle keeps that the session's card is sent or withdrawn. It may have none.
-func (k *keptThreads) settle(session string, settled keptThread) {
+func (k *keptThreads) settle(session string, settled Kept) {
 	threads := k.threadsOf[session]
 	for i, t := range threads {
 		if t.ID == settled.ID {
@@ -41,24 +42,14 @@ func (k *keptThreads) settle(session string, settled keptThread) {
 	}
 }
 
-// settled returns the session's card that is sent or withdrawn, nil for any other.
-func (k *keptThreads) settled(session, id string) *keptThread {
+// Settled returns the session's card that is sent or withdrawn, nil for any other.
+func (k *keptThreads) Settled(session, id string) *Kept {
 	threads := k.threadsOf[session]
-	i := slices.IndexFunc(threads, func(t keptThread) bool { return t.ID == id && t.Settled != "" })
+	i := slices.IndexFunc(threads, func(t Kept) bool { return t.ID == id && t.Settled != "" })
 	if i < 0 {
 		return nil
 	}
 	return &threads[i]
-}
-
-// settled returns the session's card settled in an earlier log file, nil for any
-// other. One of the current file is not looked for: after a start sessions.json may
-// hold it settled by a line not told here yet.
-func (c *current) settled(session, id string) *keptThread {
-	if c.cards[id] != nil {
-		return nil
-	}
-	return c.settledEarlier(session, id)
 }
 
 // planPosted takes an asks.posted line.
@@ -69,7 +60,7 @@ func (k *keptThreads) planPosted(l log.Line) (func(), error) {
 	}
 	return func() {
 		for _, a := range d.Asks {
-			k.threadsOf[l.Session] = append(k.threadsOf[l.Session], keptThread{ID: a.ID, Question: a.Question})
+			k.threadsOf[l.Session] = append(k.threadsOf[l.Session], Kept{ID: a.ID, Question: a.Question})
 		}
 		k.LastCard += len(d.Asks)
 	}, nil
@@ -83,7 +74,7 @@ func (k *keptThreads) planSent(l log.Line) (func(), error) {
 	}
 	return func() {
 		for _, a := range d.Answers {
-			k.settle(d.Session, keptThread{ID: a.Card, Settled: "sent", Answer: a.Answer, Reply: a.Reply})
+			k.settle(d.Session, Kept{ID: a.Card, Settled: "sent", Answer: a.Answer, Reply: a.Reply})
 		}
 	}, nil
 }
@@ -96,7 +87,7 @@ func (k *keptThreads) planWithdrawn(l log.Line) (func(), error) {
 	}
 	return func() {
 		for _, id := range d.Cards {
-			k.settle(l.Session, keptThread{ID: id, Settled: "withdrawn"})
+			k.settle(l.Session, Kept{ID: id, Settled: "withdrawn"})
 		}
 	}, nil
 }
@@ -111,16 +102,16 @@ func (k *keptThreads) planRemoved(l log.Line) (func(), error) {
 	return func() {
 		threads := k.threadsOf[d.Session]
 		for i, t := range threads {
-			if t.Settled == "" && names(d, t.ID) {
+			if t.Settled == "" && Names(d, t.ID) {
 				threads[i].Settled = "withdrawn"
 			}
 		}
 	}, nil
 }
 
-// names reports whether the remove is of the card: one that names none is of each
+// Names reports whether the remove is of the card: one that names none is of each
 // card of its session.
-func names(d logline.Removed, card string) bool {
+func Names(d logline.Removed, card string) bool {
 	return d.Cards == nil || slices.Contains(d.Cards, card)
 }
 

@@ -4,7 +4,9 @@ package board_test
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -172,6 +174,64 @@ func asText(files map[string][]byte) map[string]string {
 		got[name] = string(text)
 	}
 	return got
+}
+
+// The files in testdata/two-days hold what docket wrote of the two days before the
+// code that writes its state files moved. A story which moves code never changes
+// them. A story which changes a format on purpose adds a folder beside them.
+func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
+	t.Parallel()
+	folders := []string{"testdata/two-days/one", "testdata/two-days/two"}
+	for i, tt := range twoDays() {
+		t.Run(tt.name, func(t *testing.T) {
+			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
+			rows := linesOf(t, filepath.Join(folders[i], "lines.txt"))
+
+			after := written(t, tt.before(t), tt.lines)
+
+			got := keptDay{FirstDifference: firstDifference(rows, rowsOf(tt.lines, after)), AtTheEnd: asText(after[len(tt.lines)])}
+			require.Equal(t, want, got, "expected the state files as kept in %s; first difference in lines.txt: %s", folders[i], got.FirstDifference)
+		})
+	}
+}
+
+// keptDay is what is compared of one day: the first row of its lines.txt that
+// differs, and each state file's text at its end.
+type keptDay struct {
+	FirstDifference string
+	AtTheEnd        map[string]string
+}
+
+// rowsOf is the rows of lines.txt, "<seq> <kind> <file> <SHA-256 of its text>",
+// for the state files as written after each line.
+func rowsOf(lines []log.Line, after []map[string][]byte) []string {
+	var rows []string
+	for i, l := range lines {
+		files := after[i+1]
+		for _, name := range slices.Sorted(maps.Keys(files)) {
+			rows = append(rows, fmt.Sprintf("%d %s %s.json %x", l.Seq, l.Action, name, sha256.Sum256(files[name])))
+		}
+	}
+	return rows
+}
+
+// firstDifference quotes the first row that is not as kept, and gives "none" when
+// every row is.
+func firstDifference(kept, got []string) string {
+	for i := range max(len(kept), len(got)) {
+		if k, g := rowAt(kept, i), rowAt(got, i); k != g {
+			return fmt.Sprintf("kept %q, written %q", k, g)
+		}
+	}
+	return "none"
+}
+
+// rowAt is the row at i, empty past the last one.
+func rowAt(rows []string, i int) string {
+	if i < len(rows) {
+		return rows[i]
+	}
+	return ""
 }
 
 // A state file can stay behind: a kill comes before its write, or it cannot be

@@ -9,6 +9,7 @@ import Connection.Connection as Connection
 import Feed.FeedSection as FeedSection
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
+import Html.Events exposing (onSubmit)
 import Json.Decode as Decode
 import Kit.Controls as Controls
 import Kit.RichText as RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
@@ -97,6 +98,8 @@ view noop =
             , captioned "reports list" (flowing (sampleReportList noop))
             , captioned "reports list, empty" (flowing (Reporter.reportList { unhandled = [], inBead = [], links = sampleLinks noop, onClose = noop }))
             ]
+        , h3 [] [ text "Start form" ]
+        , div [ class "samples" ] (startSamples noop)
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
         , h3 [] [ text "Key list" ]
@@ -255,6 +258,75 @@ sampleBar noop { waiting, blocked, idle, ready, unread, unhandled } =
             , reports = Reporter.reportsButton { unhandled = unhandled, onPress = noop }
             }
         )
+
+
+startSamples : msg -> List (Html msg)
+startSamples noop =
+    let
+        base : StartBox msg
+        base =
+            sampleStartBox noop
+
+        -- Each sample has a form of its own because radio buttons with the
+        -- same name share one choice outside a form, and onSubmit keeps the
+        -- buttons from loading the page.
+        form : StartBox msg -> Html msg
+        form config =
+            flowing (Html.form [ onSubmit noop ] [ StartForm.startBox config ])
+
+        onBeads : List String -> Html msg
+        onBeads beads =
+            form { base | project = "shop", beads = Just beads }
+    in
+    [ captioned "start button, not sent yet" (flowing (StartForm.startButton { unsent = True, onOpen = noop }))
+    , captioned "start form" (form base)
+    , captioned "start form, not sent yet" (form { base | waiting = True })
+    , captioned "start form, refused" (form { base | refused = Just "docket is stopping" })
+    , captioned "start form, no projects" (form { base | projects = Err "docket is stopping", project = "" })
+    , captioned "start form, on beads" (onBeads [ "dk-12" ])
+    , captioned "start form, no bead left" (onBeads [])
+    , captioned "start form, earlier start refused" (form { base | held = [ { project = "shop", why = "docket is stopping" } ] })
+    ]
+
+
+{-| What StartForm.startBox draws a start form from.
+-}
+type alias StartBox msg =
+    { projects : Result String (List String)
+    , project : String
+    , mode : String
+    , prompt : String
+    , beads : Maybe (List String)
+    , waiting : Bool
+    , refused : Maybe String
+    , held : List { project : String, why : String }
+    , onProject : String -> msg
+    , onMode : String -> msg
+    , onPrompt : String -> msg
+    , onSubmit : msg
+    , onClose : msg
+    }
+
+
+{-| A start form that offers two projects, with nothing sent or refused. A
+sample sets what differs.
+-}
+sampleStartBox : msg -> StartBox msg
+sampleStartBox noop =
+    { projects = Ok [ "docket", "shop" ]
+    , project = "docket"
+    , mode = "auto"
+    , prompt = "Fix the fonts"
+    , beads = Nothing
+    , waiting = False
+    , refused = Nothing
+    , held = []
+    , onProject = \_ -> noop
+    , onMode = \_ -> noop
+    , onPrompt = \_ -> noop
+    , onSubmit = noop
+    , onClose = noop
+    }
 
 
 sampleCard : Snapshot.Card

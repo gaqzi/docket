@@ -1,11 +1,13 @@
 // Browser test of the style guide page: the guide paints each piece from the
 // palette in the dark and the light scheme, with the layout only a browser
 // shows.
-// It alone proves those computed styles. What the guide holds, its text, the
-// key list, the keys hint and the rendered text are elm-test rows
-// (GuideTest.elm); the palette's variables and their values are go tests
-// (internal/server/styleguide_test.go); filing a report and the notice's
-// fixed place are e2e/reports/filing.spec.ts.
+// It alone proves those computed styles.
+// It also alone proves that each start form keeps its own chosen radio
+// buttons, and that Start and Close do not load the page anew.
+// What the guide holds, its text, the key list, the keys hint and the rendered
+// text are elm-test rows (GuideTest.elm); the palette's variables and their
+// values are go tests (internal/server/styleguide_test.go); filing a report and
+// the notice's fixed place are e2e/reports/filing.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
@@ -219,6 +221,48 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     await expect(list).toHaveCSS("border-top-width", "1px");
     await expect(list).toHaveCSS("border-top-style", "solid");
     await expect(list).toHaveCSS("border-top-color", rule);
+  });
+
+  await piece(page, "the start form", async ({ cardGround, rule }) => {
+    const form = figure(page, "start form").locator('[data-piece="start-box"]');
+    await expect(form).toHaveCSS("position", "static");
+    await expect(form).toHaveCSS("background-color", cardGround);
+    await expect(form).toHaveCSS("border-top-width", "1px");
+    await expect(form).toHaveCSS("border-top-style", "solid");
+    await expect(form).toHaveCSS("border-top-color", rule);
+  });
+
+  await test.step("each start form keeps its own choices", async () => {
+    const forms = page.locator('[data-piece="start-box"]');
+    await expect(forms).toHaveCount(7);
+    for (const form of await forms.all()) {
+      await expect(form.locator('input[name="start-mode"]:checked')).toHaveCount(1);
+    }
+
+    const offering = forms.filter({ has: page.locator('input[name="start-project"]') });
+    await expect(offering).toHaveCount(4);
+    for (const form of await offering.all()) {
+      await expect(form.locator('input[name="start-project"]:checked')).toHaveCount(1);
+    }
+  });
+
+  await test.step("Start and Close do not load the page anew", async () => {
+    // Heard on the window, after the form's own listener has had its say. The
+    // list is lost if the page loads again.
+    await page.evaluate(() => {
+      const kept = window as unknown as { submitsStopped: boolean[] };
+      kept.submitsStopped = [];
+      window.addEventListener("submit", (event) => kept.submitsStopped.push(event.defaultPrevented));
+    });
+    const form = figure(page, "start form");
+
+    await form.getByRole("button", { name: "Start", exact: true }).click();
+    await form.getByRole("button", { name: "Close", exact: true }).click();
+
+    const stopped = await page.evaluate(
+      () => (window as unknown as { submitsStopped?: boolean[] }).submitsStopped,
+    );
+    expect(stopped).toEqual([true, true]);
   });
 
   await piece(page, "the notice", async ({ muted }) => {

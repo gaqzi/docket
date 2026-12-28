@@ -12,6 +12,10 @@
   border: 1px solid var(--rule);
 }
 
+.guide-flow .start-box {
+  position: static;
+}
+
 .start-box fieldset {
   border: 0;
   margin: 0 0 8px;

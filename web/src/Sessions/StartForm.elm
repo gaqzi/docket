@@ -1,4 +1,4 @@
-module Sessions.StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startButton, update, viewStart, withForm)
+module Sessions.StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startBox, startButton, update, viewStart, withForm)
 
 {-| The form that starts a session: its messages, how they are handled, how it
 is saved and how it and the button that opens it are drawn. The rules of a

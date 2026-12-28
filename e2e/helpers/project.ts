@@ -1,9 +1,13 @@
 // A project with its beads, on a stand-in for bd that lists, shows, readies and
-// sets a priority, and the wait until docket knows the project.
+// sets a priority, what that bd was asked to set, a docket that has one such
+// project, and the wait until docket knows the project.
 
 import { expect, APIRequestContext } from "@playwright/test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Server, startServer } from "./docket";
+import { session } from "./session";
 
 // The stand-in answers from the .fixture folder of the project it runs in, as
 // writeProject writes it. No bead is ready. It records each
@@ -56,6 +60,36 @@ export function writeProject(project: string, prefix: string, beads: Bead[]) {
   const lines = beads.map((bead) => JSON.stringify(bead));
   writeFileSync(join(fixture, "list.json"), `[${lines.join(",\n")}]\n`);
   beads.forEach((bead, i) => writeFileSync(join(fixture, `${bead.id}.json`), `[${lines[i]}]\n`));
+}
+
+// The calls of the stand-in that set a priority in the project, the oldest
+// first; none while there was none.
+export function priorityUpdates(project: string): string[] {
+  const updates = join(project, ".fixture", "updates");
+  return existsSync(updates) ? readFileSync(updates, "utf8").trim().split("\n") : [];
+}
+
+// Two beads for a project of the prefix al.
+export const loginBead = { id: "al-1", title: "Fix the login", status: "open", priority: 1, issue_type: "task" };
+export const fontBead = { id: "al-2", title: "Pick a font", status: "in_progress", priority: 2, issue_type: "task" };
+
+// Starts a docket that knows the project alpha, at the folder alpha, by an ask
+// of the session s1. Its bd is the stand-in, with the prefix al and those
+// beads. stop ends docket and removes the project.
+export async function startWithProject(beads: Bead[]): Promise<{ server: Server; alpha: string; stop: () => void }> {
+  const tmp = mkdtempSync(join(tmpdir(), "docket-bd-"));
+  const env = bdStandIn(tmp);
+  const alpha = join(tmp, "alpha");
+  writeProject(alpha, "al", beads);
+  const server = await startServer([], undefined, env);
+  await session(server.url, "s1", alpha).asks([{ question: "Which first?", options: ["Login", "Font"] }], {
+    briefing: "the login story",
+  });
+  const stop = () => {
+    server.stop();
+    rmSync(tmp, { recursive: true, force: true });
+  };
+  return { server, alpha, stop };
 }
 
 // Resolves once GET /api/backlog of the server at url lists a project of that

@@ -1,6 +1,6 @@
 // A bead's priority set with POST /api/beads/{id}/priority. The black-box pair
 // of this boundary, p and a number with its dropped connection and the tap on the
-// priority button, is in e2e/backlog/beads.spec.ts. Here each rule is one test: the bd
+// priority button, is in e2e/backlog/priority.spec.ts. Here each rule is one test: the bd
 // run, its project and its log line; the refusals; a change docket cannot
 // confirm the project of yet, the second lookup of a failed one, and one it
 // cannot confirm at all; a failed bd

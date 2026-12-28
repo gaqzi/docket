@@ -1,41 +1,19 @@
-// The browser test of starting a session on ticked beads, on a docket with a
-// stand-in bd on PATH and a stand-in rex (-rex) in a workspace of its own
-// (-workspace): it alone proves the wiring from the backlog's checkboxes,
-// through the start form, to the tab rex is asked for, and back to the cleared
-// ticks. It also proves what only a browser can: the start button stays in view
-// under the bar however far the backlog is scrolled, a bead scrolled into view
-// clears both, j and k work after a tick by mouse, and the form opened from a
-// selection focuses its mode.
-//
-// The start's dropped connection is e2e/sessions/start.spec.ts's. The other cases
-// of a selection are elm-test (web/tests) and go test (internal/server).
+// That a session you start on the beads you ticked gets your prompt and their
+// ids, and that the button stays in view while you scroll and move by key.
+// The cases: the Elm and Go tests of backlog.
 
-import { test, expect, Page } from "@playwright/test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { test, expect } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
+import { bdStandIn, projectKnown, writeProject } from "../helpers/project";
+import { rexCalls, rexStandIn } from "../helpers/rex";
 import { barBottom } from "../helpers/screen";
-import { rexCalls } from "../helpers/rex";
-import { projectKnown } from "../helpers/project";
+import { session } from "../helpers/session";
+import { bead as row, startForm, titleOf, whileOn } from "./you";
 
 const prompt = "/bjornstack:story-definition define these";
-
-const standIn = `#!/bin/sh
-case "$*" in
-"config get issue_prefix") cat .fixture/prefix ;;
-"list --json --limit 0") cat .fixture/list.json ;;
-"ready --json --limit 0") echo '[]' ;;
-*) echo "unexpected bd call: $*" >&2; exit 2 ;;
-esac
-`;
 
 const bead = (number: number, title: string, priority: number) => ({
   id: `al-${number}`,
@@ -59,46 +37,18 @@ let server: Server;
 
 test.beforeEach(async () => {
   tmp = mkdtempSync(join(tmpdir(), "docket-selection-"));
-  const bin = join(tmp, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "bd"), standIn);
-  chmodSync(join(bin, "bd"), 0o755);
+  const env = bdStandIn(tmp);
   const workspace = join(tmp, "workspace");
   alpha = join(workspace, "alpha");
-  const fixture = join(alpha, ".fixture");
-  mkdirSync(fixture, { recursive: true });
-  writeFileSync(join(fixture, "prefix"), "al\n");
-  writeFileSync(join(fixture, "list.json"), JSON.stringify(beads));
+  writeProject(alpha, "al", beads);
   rexDir = join(tmp, "rex");
-  mkdirSync(rexDir);
-  const rex = join(rexDir, "rex");
-  symlinkSync(resolve("internal/server/testdata/rex"), rex);
 
-  server = await startServer(["-rex", rex, "-workspace", workspace], undefined, {
-    PATH: `${bin}:${process.env.PATH}`,
-  });
+  server = await startServer(["-rex", rexStandIn(rexDir), "-workspace", workspace], undefined, env);
 
   // An ask is how docket comes to know the project.
-  const posted = await fetch(`${server.url}/api/asks`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      session: "s1",
-      project: alpha,
-      source: "story-1",
-      kind: "story",
-      briefing: "the login story",
-      asks: [
-        {
-          question: "Which first?",
-          options: ["Login", "Font"],
-          recommendation: "Login",
-          why: "It is quick.",
-        },
-      ],
-    }),
+  await session(server.url, "s1", alpha).asks([{ question: "Which first?", options: ["Login", "Font"] }], {
+    briefing: "the login story",
   });
-  expect(posted.status, "POST /api/asks should succeed").toBe(200);
 });
 
 test.afterEach(() => {
@@ -106,18 +56,13 @@ test.afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const row = (page: Page, id: string) =>
-  page.locator('[data-part="bead"]').filter({
-    has: page.locator('[data-part="id"]', { hasText: new RegExp(`^${id}$`) }),
-  });
-
-test("ticked beads start a session with the owner's prompt and their ids", async ({
+test("you start a session on the beads you ticked", async ({
   page,
   request,
 }) => {
   const work = page.getByRole("button", { name: /^Start work on selected/ });
   const tick = (id: string) => page.getByRole("checkbox", { name: `Select ${id}`, exact: true });
-  const form = page.locator('[data-piece="start-box"]');
+  const form = startForm(page);
   const auto = form.getByRole("radio", { name: "auto", exact: true });
   const firstPrompt = form.getByRole("textbox", { name: "First prompt" });
 
@@ -144,12 +89,12 @@ test("ticked beads start a session with the owner's prompt and their ids", async
   await page.setViewportSize({ width: 1000, height: 400 });
   await page.goto(`${server.url}/backlog`);
 
-  await test.step("ticking beads enables the button and counts them", async () => {
+  await test.step("you tick beads, and the button counts them", async () => {
     await expect(work).toHaveText("Start work on selected");
     await expect(work).toBeDisabled();
     // al-1 takes the bead focus, for j and k to move it from.
-    await row(page, "al-1").locator('[data-part="title"]').click();
-    await expect(row(page, "al-1")).toHaveAttribute("data-place", "focused");
+    await titleOf(row(page, "al-1")).click();
+    await expect(whileOn(row(page, "al-1"))).toHaveCount(1);
 
     await tick("al-2").check();
     await tick("al-1").check();
@@ -158,20 +103,20 @@ test("ticked beads start a session with the owner's prompt and their ids", async
     await expect(work).toBeEnabled();
   });
 
-  await test.step("after ticking with the mouse, j and k still move the bead focus", async () => {
+  await test.step("you tick with the mouse, and j and k still move you", async () => {
     // A key's jump can land after the press returns and undo a later scroll, so
     // each is waited for. From the end of the page only j's jump puts al-2 clear
     // of the button, and it leaves al-1 under it, so only k's puts al-1 clear.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.keyboard.press("j");
-    await expect(row(page, "al-2")).toHaveAttribute("data-place", "focused");
+    await expect(whileOn(row(page, "al-2"))).toHaveCount(1);
     await expectClearOfButton("al-2");
     await page.keyboard.press("k");
-    await expect(row(page, "al-1")).toHaveAttribute("data-place", "focused");
+    await expect(whileOn(row(page, "al-1"))).toHaveCount(1);
     await expectClearOfButton("al-1");
   });
 
-  await test.step("the button stays in view after scrolling", async () => {
+  await test.step("you scroll down, and the button stays in view", async () => {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
     await expect(row(page, "al-1")).not.toBeInViewport();
@@ -182,21 +127,21 @@ test("ticked beads start a session with the owner's prompt and their ids", async
     );
   });
 
-  await test.step("a bead scrolled into view by j clears the bar and the button", async () => {
+  await test.step("you press j, and see the bead clear of the bar and the button", async () => {
     await page.keyboard.press("j");
 
-    await expect(row(page, "al-2")).toHaveAttribute("data-place", "focused");
+    await expect(whileOn(row(page, "al-2"))).toHaveCount(1);
     await expect(row(page, "al-2")).toBeInViewport({ ratio: 1 });
     await expectClearOfButton("al-2");
   });
 
-  await test.step("the form opened from a selection focuses its mode", async () => {
+  await test.step("you press the button, and the form has your focus on its mode", async () => {
     await work.click();
 
     await expect(auto).toBeFocused();
   });
 
-  await test.step("the confirmed start opens a tab with the prompt and the ids, and clears the ticks", async () => {
+  await test.step("you press Start, a tab opens with your prompt and the ids, and your ticks are cleared", async () => {
     await firstPrompt.fill(prompt);
     await auto.check();
 

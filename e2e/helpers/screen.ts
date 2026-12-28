@@ -115,6 +115,10 @@ export const sectionLinks = (page: Page) => bar(page).locator('[data-piece="tabs
 export const stacksLine = (page: Page) => page.locator('[data-piece="masthead"] [data-part="summary"]');
 export const keyList = (page: Page) => page.locator('[data-piece="key-list"]');
 
+// The link to a section in the bar, and the one of the section you are on.
+export const sectionLink = (page: Page, name: string) => sectionLinks(page).and(page.getByRole("link", { name }));
+export const currentSection = (page: Page) => sectionLinks(page).and(page.locator('[aria-current="page"]'));
+
 // The line at the window's bottom about changes on their way to docket and
 // whether docket can be reached.
 export const syncLine = (page: Page) => page.locator('[data-piece="sync"]');

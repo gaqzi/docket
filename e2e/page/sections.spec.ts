@@ -37,7 +37,7 @@ import { projectKnown } from "../helpers/project";
 
 test.use({ viewport: { width: 1280, height: 600 } });
 
-// The stand-in bd of e2e/backlog/beads.spec.ts.
+// A stand-in bd that lists a project's prefix and beads, with no bead ready.
 const standIn = `#!/bin/sh
 if [ "$*" = "config get issue_prefix" ]; then
   cat .fixture/prefix

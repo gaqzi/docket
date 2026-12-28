@@ -39,6 +39,8 @@ func (s *State) subscribe() []projection.Projection {
 			logline.ActionLandRequested: s.planLandRequested, logline.ActionReplaced: s.planReplaced,
 		}},
 		{In: sessionsFile, Takes: map[string]projection.Plan{
+			logline.ActionStarted: s.landings.planStarted, logline.ActionClosed: s.landings.planClosed, logline.ActionEnded: s.landings.planEnded,
+			logline.ActionRemoved: s.landings.planRemoved, logline.ActionSessionLeft: s.planLeft,
 			logline.ActionLandRequested: s.planLand, logline.ActionLandTyped: s.planLand, logline.ActionLandFailed: s.planLand, logline.ActionLandCalledOff: s.planLand,
 			logline.ActionHandOffComplete: s.planLand, logline.ActionHandOffPasted: s.planLand, logline.ActionHandOffAskedAgain: s.planLand, logline.ActionHandOffAskFailed: s.planLand,
 			logline.ActionRestartOpening: s.planLand, logline.ActionRestartFailed: s.planLand, logline.ActionReplaced: s.planLand, logline.ActionCloseFailed: s.planLand, logline.ActionCloseLeft: s.planLand,

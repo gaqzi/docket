@@ -31,10 +31,10 @@ func (s *State) Removable(id string) bool {
 }
 
 // planRemoved takes a session.removed line. It withdraws the cards named, every
-// one of the session when none is, and ends a land still in progress. When that
-// leaves no card neither sent nor withdrawn, the session is taken off the board and
-// what it last said it is doing is forgotten; its tab is kept. Of a session the
-// board does not hold it forgets what the session last said and keeps it removed.
+// one of the session when none is. When that leaves no card neither sent nor
+// withdrawn, the session is taken off the board and what it last said it is doing
+// is forgotten; its tab is kept. Of a session the board does not hold it forgets
+// what the session last said and keeps it removed.
 func (s *sessions) planRemoved(l log.Line) (func(), error) {
 	var d logline.Removed
 	if err := logline.Read(l, &d); err != nil {
@@ -57,7 +57,6 @@ func (s *sessions) planRemoved(l log.Line) (func(), error) {
 				left = true
 			}
 		}
-		s.kept(sess.ID).stop(l.Seq, "")
 		if !left {
 			delete(s.States, sess.ID)
 			sess.Removed = l.Seq

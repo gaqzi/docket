@@ -354,3 +354,41 @@ func TestState_Check_and_Apply_refuse_a_line_of_a_landing_of_a_session_docket_di
 		})
 	}
 }
+
+func TestState_Apply_an_end_a_remove_and_a_close_of_a_session_never_heard_of_leave_its_landing_empty(t *testing.T) {
+	s := apply(t, ended(1, "s9"), removed(2, "s9"), closedByPage(3, "s9"), asked(4, "s9", "c1"))
+
+	got := boardText(t, s)
+
+	want := `[{"ID":"s9","Project":"/work/shop","Threads":[{"ID":"c1","Question":"Which port?","Settled":"","Answer":"","Reply":""}],` +
+		`"FirstAsk":"c1","Tab":"","FirstPrompt":"","Linked":0,` +
+		`"Land":{"Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Note":"","Asked":false,"Pasted":"","HandOff":"","Opening":"",` +
+		`"Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},` +
+		`"Ended":false,"ReplacedTab":"","Changed":0,"Removed":0,"LastStopped":0}]`
+	require.Equal(t, want, got, "expected the whole entry of s9 in sessions.json")
+}
+
+func TestState_Landings_names_a_successor_s_tab_only_of_a_session_with_a_hand_off(t *testing.T) {
+	started := logline.Started{Token: "dk-1", Window: "window:w1", Project: "shop", Dir: "/work/shop", Mode: "auto", Prompt: "Build it"}
+	successor := opened(0, "s1", "dk-2")
+	cases := []struct {
+		name string
+		// then follows the typed land of s1.
+		then []log.Line
+		want []board.Landing
+	}{
+		{"no hand-off yet", []log.Line{successor},
+			[]board.Landing{{Session: "s1", Seq: 4, Started: started}}},
+		{"a hand-off", []log.Line{complete(0, "s1", "go on"), successor},
+			[]board.Landing{{Session: "s1", Seq: 4, Started: started, HandOff: "go on", Next: "dk-2"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, numbered(append(landing("s1"), c.then...)...)...)
+
+			got := s.Landings()
+
+			require.Equal(t, c.want, got, "expected the landing of s1")
+		})
+	}
+}

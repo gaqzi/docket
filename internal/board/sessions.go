@@ -91,10 +91,6 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 	}
 	return func() {
 		s.Tabs[d.Token] = tab{Started: d}
-		// A start logged under a session with a hand-off is its successor's.
-		if s.landingOf(l.Session).Land.HandOff != "" {
-			s.kept(l.Session).Land.Next = d.Token
-		}
 	}, nil
 }
 
@@ -154,10 +150,9 @@ func (s *sessions) LinkedFrom(tab string) string {
 	return id
 }
 
-// planEnded takes a session.ended line. It stops a land not yet logged as
-// typed and a landing with no finished hand-off, and forgets what the session
-// last said it is doing. A session not on the board stays off it, but its end
-// is kept for EndedSince.
+// planEnded takes a session.ended line. It forgets what the session last said it is
+// doing. A session not on the board stays off it, but its end is kept for
+// EndedSince.
 func (s *sessions) planEnded(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := logline.Read(l, &d); err != nil {
@@ -166,12 +161,9 @@ func (s *sessions) planEnded(l log.Line) (func(), error) {
 	return func() {
 		s.changeState(l.Session, l.Seq, func() { delete(s.States, l.Session) })
 		s.EndedAt[l.Session] = l.Seq
-		sess := s.session(l.Session)
-		if sess == nil {
-			return
+		if sess := s.session(l.Session); sess != nil {
+			sess.end(l.Seq)
 		}
-		sess.end(l.Seq)
-		s.kept(l.Session).end(l.Seq)
 	}, nil
 }
 
@@ -251,7 +243,6 @@ func (s *sessions) planClosed(l log.Line) (func(), error) {
 			s.keptStated(id).Closed = true
 			return
 		}
-		s.kept(id).Land.Closed = true
 		sess.end(l.Seq)
 	}, nil
 }
@@ -347,7 +338,6 @@ func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
 		delete(s.Names, id)
 		delete(s.Off, id)
 		delete(s.EndedAt, id)
-		delete(s.bySession, id)
 	}, nil
 }
 

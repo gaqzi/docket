@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -391,6 +392,61 @@ func planAfterLand(l log.Line, kept *landing) (func(), error) {
 		kept.Land.Over = true
 		kept.label(l.Seq, d.CloseError)
 	}, nil
+}
+
+// planStarted takes a session.started line. One logged under a session with a
+// hand-off is the start of its successor.
+func (ls *landings) planStarted(l log.Line) (func(), error) {
+	var d logline.Started
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	if ls.landingOf(l.Session).Land.HandOff == "" {
+		return nil, nil
+	}
+	return func() { ls.kept(l.Session).Land.Next = d.Token }, nil
+}
+
+// planEnded takes a session.ended line.
+func (ls *landings) planEnded(l log.Line) (func(), error) {
+	if !ls.onBoard(l.Session) {
+		return nil, nil
+	}
+	return func() { ls.kept(l.Session).end(l.Seq) }, nil
+}
+
+// planClosed takes a session.closed line, also for a session that is not landing.
+func (ls *landings) planClosed(l log.Line) (func(), error) {
+	var d logline.Closed
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	id := cmp.Or(d.Session, l.Session)
+	if !ls.onBoard(id) {
+		return nil, nil
+	}
+	return func() {
+		kept := ls.kept(id)
+		kept.Land.Closed, kept.Changed = true, l.Seq
+	}, nil
+}
+
+// planRemoved takes a session.removed line, which stops the landing even when it
+// leaves the session on the board.
+func (ls *landings) planRemoved(l log.Line) (func(), error) {
+	var d logline.Removed
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	if !ls.onBoard(d.Session) {
+		return nil, nil
+	}
+	return func() { ls.kept(d.Session).stop(l.Seq, "") }, nil
+}
+
+// planLeft takes a session.left line.
+func (ls *landings) planLeft(l log.Line) (func(), error) {
+	return func() { delete(ls.bySession, l.Session) }, nil
 }
 
 // refuseNotStarted is the Conflict Refusal of a session docket has no tab of.

@@ -224,6 +224,7 @@ func newCurrent() current {
 // New returns an empty state.
 func New() *State {
 	s := &State{projections: newProjections(), current: newCurrent(), texts: thread.NewRenderer(), messageDocs: map[string]messageDoc{}, Change: change.New(), Report: report.New(), Feed: feed.New(), Notification: notification.New()}
+	s.landings.onBoard, s.landings.started = s.onBoard, s.started
 	s.told = projection.New(s.checkAndFillIn, s.subscribe()...)
 	return s
 }

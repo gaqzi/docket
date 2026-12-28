@@ -295,3 +295,62 @@ func TestState_Shown_does_not_flag_a_landed_session_as_idle_while_the_tab_docket
 	want := []idleMarks{{landNote: cause, closable: true}, {ended: true, idleSince: minute(50).UnixMilli()}}
 	require.Equal(t, want, []idleMarks{open, closed}, "expected s1 flagged only once its tab is closed")
 }
+
+func TestState_Check_and_Apply_refuse_an_unreadable_replacement_as_not_landing_before_its_data(t *testing.T) {
+	cases := []struct {
+		name string
+		// lines bring s1 to where the replacement comes.
+		lines []log.Line
+		// reason requires what the refusal says.
+		reason func(*testing.T, *log.RefusalError)
+	}{
+		{"of a session that is not landing", []log.Line{opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")},
+			func(t *testing.T, got *log.RefusalError) {
+				t.Helper()
+				want := &log.RefusalError{Kind: log.Conflict, Text: "session s1 is not landing"}
+				require.Equal(t, want, got, "expected the whole refusal")
+			}},
+		{"of a landing session", landing("s1"), func(t *testing.T, got *log.RefusalError) {
+			t.Helper()
+			require.Equal(t, log.Invalid, got.Kind, "expected the kind of the refusal")
+			require.ErrorContains(t, got, "data of session.replaced is not valid: ", "expected the reason of the refusal")
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, numbered(c.lines...)...)
+			unreadable := line(s.Seq()+1, "s1", logline.ActionReplaced, `{"tab":7}`)
+
+			checked := s.Check(unreadable)
+			applied := s.Apply(unreadable)
+
+			var refused *log.RefusalError
+			require.ErrorAs(t, applied, &refused, "expected Apply to refuse the line")
+			c.reason(t, refused)
+			require.Equal(t, applied, checked, "expected Check to refuse as Apply does")
+		})
+	}
+}
+
+func TestState_Check_and_Apply_refuse_a_line_of_a_landing_of_a_session_docket_did_not_start(t *testing.T) {
+	cases := []struct {
+		name string
+		line log.Line
+	}{
+		{"the request to land", requested(2, "s1")},
+		{"the typed land", typed(2, "s1")},
+		{"a line that follows a typed land", complete(2, "s1", "")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, asked(1, "s1", "c1"))
+
+			checked := s.Check(c.line)
+			applied := s.Apply(c.line)
+
+			want := &log.RefusalError{Kind: log.Conflict, Text: "Docket did not start this session, so it cannot land it."}
+			require.Equal(t, want, checked, "expected Check to refuse the line")
+			require.Equal(t, want, applied, "expected Apply to refuse the line")
+		})
+	}
+}

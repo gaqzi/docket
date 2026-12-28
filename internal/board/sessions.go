@@ -180,19 +180,14 @@ func (s *session) end(seq int) {
 	s.Ended, s.Changed = true, seq
 }
 
-// startedSession returns the session, or a Conflict Refusal when docket did not
-// start it.
-func (s *sessions) startedSession(id string) (*session, error) {
-	sess := s.session(id)
-	if sess == nil || sess.Tab == "" {
-		return nil, refuseNotStarted()
-	}
-	return sess, nil
-}
+// onBoard reports whether the board holds the session.
+func (s *sessions) onBoard(id string) bool { return s.session(id) != nil }
 
-// refuseNotStarted is the Conflict Refusal of a session docket has no tab of.
-func refuseNotStarted() error {
-	return log.Refuse(log.Conflict, "Docket did not start this session, so it cannot land it.")
+// started reports whether docket started the session: it has reported in from a tab
+// docket opened.
+func (s *sessions) started(id string) bool {
+	sess := s.session(id)
+	return sess != nil && sess.Tab != ""
 }
 
 // outstanding reports whether the card is neither sent nor withdrawn.
@@ -221,137 +216,23 @@ func (s *State) outstanding(id string) []string {
 	return cards
 }
 
-// planLand takes a line of a land or of what follows it.
-func (s *sessions) planLand(l log.Line) (func(), error) {
-	sess, err := s.startedSession(l.Session)
-	if err != nil {
-		return nil, err
-	}
-	switch l.Action {
-	case logline.ActionLandRequested:
-		return func() {
-			kept := s.kept(l.Session)
-			kept.Land.Requested, kept.FirstAsk = l.Seq, ""
-			delete(s.Off, l.Session)
-		}, nil
-	case logline.ActionLandTyped:
-		return func() {
-			kept := s.kept(l.Session)
-			// A stop since the request came while the land was still being typed.
-			if kept.LastStopped > kept.Land.Requested {
-				return
-			}
-			kept.Land = land{Requested: kept.Land.Requested, Typed: l.Seq, TypedAt: l.At}
-			kept.Changed = l.Seq
-		}, nil
-	case logline.ActionLandFailed:
-		return func() {}, nil
-	}
-	if s.landingOf(l.Session).Land.Typed == 0 {
-		return nil, log.Refuse(log.Conflict, "session %s is not landing", l.Session)
-	}
-	return s.planAfterLand(l, sess, s.kept(l.Session))
+// planLandRequested takes a land.requested line, with which docket is on in the
+// session again.
+func (s *sessions) planLandRequested(l log.Line) (func(), error) {
+	return func() { delete(s.Off, l.Session) }, nil
 }
 
-// planAfterLand takes a line that follows a typed land.
-func (s *sessions) planAfterLand(l log.Line, sess *session, kept *landing) (func(), error) {
-	switch l.Action {
-	case logline.ActionLandCalledOff:
-		var d logline.CalledOff
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		return func() {
-			kept.Land.Typed = 0
-			kept.label(l.Seq, "landing called off: new thread "+d.Card)
-		}, nil
-	case logline.ActionHandOffComplete:
-		var d logline.HandOffComplete
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		if card := kept.FirstAsk; card != "" {
-			return nil, log.Refuse(log.Conflict, "session %s posted thread %s since its land", l.Session, card)
-		}
-		return func() {
-			kept.Land.HandOff = d.HandOff
-			note := ""
-			if d.HandOff == "" {
-				kept.Land.Over, note = true, landedNote
-			}
-			kept.label(l.Seq, note)
-		}, nil
-	case logline.ActionCloseFailed:
-		var d logline.CloseFailed
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		return func() {
-			kept.Land.CloseFailed = true
-			kept.label(l.Seq, d.Error)
-		}, nil
-	case logline.ActionCloseLeft:
-		return func() { kept.Land.Left = true }, nil
-	case logline.ActionHandOffPasted:
-		var d logline.HandOffPasted
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		return func() { kept.Land.Pasted = d.Block }, nil
-	case logline.ActionHandOffAskedAgain:
-		return func() {
-			kept.Land.Asked = true
-			kept.label(l.Seq, waitingNote)
-		}, nil
-	case logline.ActionHandOffAskFailed:
-		var d logline.AskFailed
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		return func() {
-			kept.Land.Asked = true
-			kept.label(l.Seq, d.Error)
-		}, nil
-	case logline.ActionRestartOpening:
-		var d logline.RestartOpening
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		return func() { kept.Land.Opening = d.Tab }, nil
-	case logline.ActionRestartFailed:
-		var d logline.RestartFailed
-		if err := logline.Read(l, &d); err != nil {
-			return nil, err
-		}
-		return func() {
-			kept.Land.Over, kept.Land.Failed = true, true
-			kept.label(l.Seq, "restart failed: "+d.Error)
-		}, nil
-	}
+// planReplaced takes a session.replaced line. It refuses none, not even one it
+// cannot read: that is left to the landing, which first refuses a session that is
+// not landing.
+func (s *sessions) planReplaced(l log.Line) (func(), error) {
 	var d logline.Replaced
-	if err := logline.Read(l, &d); err != nil {
-		return nil, err
+	readable := logline.Read(l, &d) == nil
+	sess := s.session(l.Session)
+	if !readable || sess == nil {
+		return nil, nil
 	}
-	return func() {
-		kept.Land.Over = true
-		kept.label(l.Seq, d.CloseError)
-		sess.ReplacedTab = d.Tab
-	}, nil
-}
-
-// CheckClosing returns a Conflict Refusal unless a session.closed line of the
-// session would close it: for one docket did not start, and for one that is not
-// landing. Replay takes such a line all the same, so it is to be asked before
-// one is logged.
-func (s *sessions) CheckClosing(id string) error {
-	sess, err := s.startedSession(id)
-	if err != nil {
-		return err
-	}
-	if s.landingOf(sess.ID).Land.Typed == 0 {
-		return log.Refuse(log.Conflict, "session %s is not landing", id)
-	}
-	return nil
+	return func() { sess.ReplacedTab, sess.Changed = d.Tab, l.Seq }, nil
 }
 
 // planClosed takes a session.closed line. It asks for no tab and no typed

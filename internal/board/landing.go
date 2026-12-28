@@ -20,6 +20,9 @@ type landings struct {
 	// bySession holds the landing of each session on the board that has had a line
 	// change it.
 	bySession map[string]*landing
+	// onBoard reports whether the board holds the session, and started whether
+	// docket started it. Only a plan or the server asks them, never a change.
+	onBoard, started func(session string) bool
 }
 
 func newLandings() landings { return landings{bySession: map[string]*landing{}} }
@@ -181,12 +184,9 @@ func (s *State) ClaimedMessageSinceLand(id string) bool {
 // not start or that has ended since it last reported in, one already landing or
 // under way, and one with cards neither sent nor withdrawn.
 func (s *State) LandWindow(id string, underWay bool) (string, error) {
-	sess, err := s.startedSession(id)
-	if err != nil {
-		return "", err
-	}
-	// Its tab may run another session by now.
-	if s.EndedSince(id, sess.Linked) {
+	sess := s.session(id)
+	// The tab of one that has ended may run another session by now.
+	if !s.started(id) || s.EndedSince(id, sess.Linked) {
 		return "", refuseNotStarted()
 	}
 	if underWay || s.landingOf(id).Land.Typed > 0 {
@@ -276,4 +276,144 @@ func (s *State) Landings() []Landing {
 // no finished hand-off.
 func (ls *landings) LandStoppedSince(id string, seq int) bool {
 	return ls.landingOf(id).LastStopped > seq
+}
+
+// planLand takes a line of a land or of what follows it.
+func (ls *landings) planLand(l log.Line) (func(), error) {
+	if !ls.started(l.Session) {
+		return nil, refuseNotStarted()
+	}
+	switch l.Action {
+	case logline.ActionLandRequested:
+		return func() {
+			kept := ls.kept(l.Session)
+			kept.Land.Requested, kept.FirstAsk = l.Seq, ""
+		}, nil
+	case logline.ActionLandTyped:
+		return func() {
+			kept := ls.kept(l.Session)
+			// A stop since the request came while the land was still being typed.
+			if kept.LastStopped > kept.Land.Requested {
+				return
+			}
+			kept.Land = land{Requested: kept.Land.Requested, Typed: l.Seq, TypedAt: l.At}
+			kept.Changed = l.Seq
+		}, nil
+	case logline.ActionLandFailed:
+		return func() {}, nil
+	}
+	if err := ls.checkTyped(l.Session); err != nil {
+		return nil, err
+	}
+	return planAfterLand(l, ls.kept(l.Session))
+}
+
+// planAfterLand takes a line that follows the typed land kept.
+func planAfterLand(l log.Line, kept *landing) (func(), error) {
+	switch l.Action {
+	case logline.ActionLandCalledOff:
+		var d logline.CalledOff
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			kept.Land.Typed = 0
+			kept.label(l.Seq, "landing called off: new thread "+d.Card)
+		}, nil
+	case logline.ActionHandOffComplete:
+		var d logline.HandOffComplete
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		if card := kept.FirstAsk; card != "" {
+			return nil, log.Refuse(log.Conflict, "session %s posted thread %s since its land", l.Session, card)
+		}
+		return func() {
+			kept.Land.HandOff = d.HandOff
+			note := ""
+			if d.HandOff == "" {
+				kept.Land.Over, note = true, landedNote
+			}
+			kept.label(l.Seq, note)
+		}, nil
+	case logline.ActionCloseFailed:
+		var d logline.CloseFailed
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			kept.Land.CloseFailed = true
+			kept.label(l.Seq, d.Error)
+		}, nil
+	case logline.ActionCloseLeft:
+		return func() { kept.Land.Left = true }, nil
+	case logline.ActionHandOffPasted:
+		var d logline.HandOffPasted
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		return func() { kept.Land.Pasted = d.Block }, nil
+	case logline.ActionHandOffAskedAgain:
+		return func() {
+			kept.Land.Asked = true
+			kept.label(l.Seq, waitingNote)
+		}, nil
+	case logline.ActionHandOffAskFailed:
+		var d logline.AskFailed
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			kept.Land.Asked = true
+			kept.label(l.Seq, d.Error)
+		}, nil
+	case logline.ActionRestartOpening:
+		var d logline.RestartOpening
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		return func() { kept.Land.Opening = d.Tab }, nil
+	case logline.ActionRestartFailed:
+		var d logline.RestartFailed
+		if err := logline.Read(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			kept.Land.Over, kept.Land.Failed = true, true
+			kept.label(l.Seq, "restart failed: "+d.Error)
+		}, nil
+	}
+	var d logline.Replaced
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() {
+		kept.Land.Over = true
+		kept.label(l.Seq, d.CloseError)
+	}, nil
+}
+
+// refuseNotStarted is the Conflict Refusal of a session docket has no tab of.
+func refuseNotStarted() error {
+	return log.Refuse(log.Conflict, "Docket did not start this session, so it cannot land it.")
+}
+
+// CheckClosing returns a Conflict Refusal unless a session.closed line of the
+// session would close it: for one docket did not start, and for one that is not
+// landing. Replay takes such a line all the same, so it is to be asked before
+// one is logged.
+func (ls *landings) CheckClosing(id string) error {
+	if !ls.started(id) {
+		return refuseNotStarted()
+	}
+	return ls.checkTyped(id)
+}
+
+// checkTyped returns a Conflict Refusal unless the session is landing or has
+// landed.
+func (ls *landings) checkTyped(id string) error {
+	if ls.landingOf(id).Land.Typed == 0 {
+		return log.Refuse(log.Conflict, "session %s is not landing", id)
+	}
+	return nil
 }

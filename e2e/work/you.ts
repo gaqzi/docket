@@ -76,11 +76,23 @@ export const boxField = (box: Locator) => box.locator("textarea");
 export const boxCancel = (box: Locator) => box.locator('[data-part="cancel"]');
 
 // A message under a session, and what it says: its text, whether the session
-// has picked it up, and that docket does not have it yet.
+// has picked it up, that docket does not have it yet, and why docket refused it.
 export const messageOn = (session: Locator) => session.locator('[data-part="message"]');
 export const messageText = (message: Locator) => message.locator('[data-part="message-text"]');
 export const messageState = (message: Locator) => message.locator('[data-part="message-state"]');
 export const messageUnsent = (message: Locator) => message.locator('[data-part="unsent"]');
+export const messageRefused = (message: Locator) => message.locator('[data-part="refused"]');
+
+// The line drawn down the left side of a session: the session's left border.
+export const lineDownTheLeft = (session: Locator) =>
+  session.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      width: parseFloat(s.borderLeftWidth),
+      style: s.borderLeftStyle,
+      color: s.borderLeftColor,
+    };
+  });
 
 // What Work reads when no session has anything on it.
 export const noAgents = (page: Page) => page.locator('[data-piece="no-agents"]');

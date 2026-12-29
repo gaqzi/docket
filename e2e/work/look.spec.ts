@@ -1,12 +1,25 @@
-// How Work looks: its lines, its widths, what wraps on a phone, and that a
-// project that waits for you is marked, in light and dark.
+// How Work looks: its lines, its widths, what wraps on a phone, that a
+// project that waits for you is marked, in light and dark, and that each
+// session stands as one block: its name, what starts under it and the line
+// down its left side, in a wide window and on a phone's width.
 // The cases: the Elm and Go tests of work.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { outOfReach } from "../helpers/connection";
 import { Server, startServer } from "../helpers/docket";
-import { projectInWork, unitInWork } from "./you";
+import { box, sidewaysBy } from "../helpers/screen";
+import { session, writeSessionFile } from "../helpers/session";
+import {
+  closeTabOn, lastPromptOn, lastResponseOn, questionWords, removeOn, removeQuestion, renameButtonIn, saidBy,
+} from "../sessions/you";
+import {
+  boxField, lineDownTheLeft, messageBox, messageButton, messageOn, messageRefused,
+  messageText, messageUnsent, projectInWork, sessionInWork, sessionRow,
+  sessionStatus,
+  unitInWork, unitTitle,
+} from "./you";
 
 type FoldRecord = { project: string; title: string; lines: string[] };
 
@@ -490,6 +503,213 @@ test("a project that waits for you is marked, in light and dark", async ({
       });
     }
   } finally {
+    own.stop();
+  }
+});
+
+// Project shop: s1 "calm-otter-1a2b", busy, with unit sh-12 working; s2
+// "brave-finch-3c4d", idle, with your last message and its last reply; and s3
+// "quiet-heron-5e6f", waiting, with nothing under its name.
+async function startWithShop(): Promise<Server> {
+  const own = await startServer();
+  const cwd = join(own.dir, "p", "shop");
+  for (const [pid, sessionId, name, status] of [
+    [process.pid, "s1", "calm-otter-1a2b", "busy"],
+    [process.ppid, "s2", "brave-finch-3c4d", "idle"],
+    [1, "s3", "quiet-heron-5e6f", "waiting"],
+  ] as const) {
+    writeSessionFile(own.sessions, { pid, sessionId, name, cwd, status });
+  }
+  const records = join(cwd, ".dispatch/fold/work-status");
+  mkdirSync(records, { recursive: true });
+  writeFileSync(
+    join(records, "sh-12"),
+    [
+      "version: 1",
+      `project: ${cwd}`,
+      "title: Checkout",
+      "standing: working",
+      "session: s1",
+      `session pid: ${process.pid}`,
+      "",
+    ].join("\n"),
+  );
+  await session(own.url, "s1", cwd).goesBusy();
+  await session(own.url, "s2", cwd).goesIdle({ lastPrompt: "Make the headings smaller", lastMessage: "Done." });
+  await session(own.url, "s3", cwd).waits("permission prompt");
+  return own;
+}
+
+const colourAndWeight = (part: Locator) =>
+  part.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { color: s.color, weight: s.fontWeight };
+  });
+
+// Each part starts where the unit does, and that is further in than the names.
+async function expectOneIndent(unit: Locator, names: Locator[], parts: Record<string, Locator>, when: string) {
+  const indent = (await box(unit)).left;
+  for (const name of names) {
+    expect.soft(indent, `a unit should start further in than a name ${when}`).toBeGreaterThan(
+      (await box(name)).left + 1,
+    );
+  }
+  for (const [what, part] of Object.entries(parts)) {
+    expect.soft((await box(part)).left, `${what} should start where a unit does ${when}`).toBeCloseTo(indent, 0);
+  }
+}
+
+// A line runs down the left of the session, from its name to the last of what
+// belongs to it.
+async function expectLineBeside(place: Locator, name: Locator, things: Locator[], who: string) {
+  const line = await lineDownTheLeft(place);
+  expect.soft(line.width, `${who} should have a line down its left`).toBeGreaterThanOrEqual(1);
+  expect.soft(line.style, `the line of ${who} should be unbroken`).toBe("solid");
+  expect.soft(line.color, `the line of ${who} should be in --rule`).toBe("rgb(216, 216, 212)");
+  const beside = await box(place);
+  const own = await box(name);
+  expect.soft(own.left, `the line should be left of the name of ${who}`).toBeGreaterThanOrEqual(
+    beside.left + line.width,
+  );
+  expect.soft(beside.top, `the line of ${who} should start by its name`).toBeLessThanOrEqual(own.top + 0.5);
+  for (const thing of things) {
+    expect.soft(beside.bottom, `the line of ${who} should reach its last thing`).toBeGreaterThanOrEqual(
+      (await box(thing)).bottom - 0.5,
+    );
+  }
+}
+
+test("each session on Work stands as one block", async ({ browser }) => {
+  const own = await startWithShop();
+  // Without the service worker, so that page.route sees the page's requests.
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    // Docket offers Close tab only for a tab it started itself, so the page is
+    // told here that s2's can be closed.
+    await page.route(
+      (url) => url.pathname === "/api/snapshot",
+      async (route) => {
+        const reply = await route.fetch();
+        if (reply.status() !== 200) return route.fulfill({ response: reply });
+        const snapshot = await reply.json();
+        for (const s of snapshot.sessions) if (s.session === "s2") s.closable = true;
+        await route.fulfill({ response: reply, json: snapshot });
+      },
+    );
+    await outOfReach(page, "**/api/sessions/s2/message");
+    // The page sends no blank message, so s1's is blanked on its way for docket
+    // to refuse it.
+    await page.route("**/api/sessions/s1/message", (route) =>
+      route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), text: " " }) }),
+    );
+    await page.goto(`${own.url}/work`);
+
+    const busy = sessionInWork(page, "calm-otter-1a2b");
+    const idle = sessionInWork(page, "brave-finch-3c4d");
+    const bare = sessionInWork(page, "quiet-heron-5e6f");
+    const nameOf = (place: Locator) => place.locator('[data-part="label"]');
+    const names = [busy, idle, bare].map(nameOf);
+    const unit = unitInWork(page, "sh-12");
+    const message = messageOn(idle);
+    const refused = messageOn(busy);
+    const field = boxField(messageBox(idle));
+    const close = closeTabOn(idle);
+    const remove = removeOn(idle);
+    const question = removeQuestion(idle);
+    const widths = [1280, 390];
+
+    await test.step("a refused message stands under the busy session", async () => {
+      await messageButton(busy).click();
+      await boxField(messageBox(busy)).fill("Run the linter");
+      await boxField(messageBox(busy)).press("Enter");
+      await expect(messageRefused(refused)).toHaveText("Not sent: text must not be blank");
+    });
+
+    await test.step("a message not sent yet and an open message box stand under the idle session", async () => {
+      await messageButton(idle).click();
+      await field.fill("Continue with the tests");
+      await field.press("Enter");
+      await expect(messageUnsent(message)).toHaveText("Not sent yet");
+      await messageButton(idle).click();
+      await expect(field).toBeVisible();
+      await expect(close).toBeVisible();
+      await expect(remove).toBeVisible();
+    });
+
+    await test.step("a name is bold and in the ink of a unit's title, the rest of its line as before", async () => {
+      expect((await colourAndWeight(unitTitle(unit))).color, "a unit's title should be in --ink").toBe(
+        "rgb(17, 17, 17)",
+      );
+      for (const name of names) {
+        expect.soft(await colourAndWeight(name), "a name should be bold and in --ink").toEqual({
+          color: "rgb(17, 17, 17)",
+          weight: "700",
+        });
+      }
+      const muted = { color: "rgb(107, 107, 102)", weight: "400" };
+      const marked = { color: "rgb(192, 40, 28)", weight: "700" };
+      for (const [what, part, look] of [
+        ["a busy status", sessionStatus(sessionRow(busy)), muted],
+        ["the Rename button", renameButtonIn(sessionRow(busy)), muted],
+        ["the Message button", messageButton(busy), muted],
+        ["idle since", sessionStatus(sessionRow(idle)), marked],
+        ["a waiting status", sessionStatus(sessionRow(bare)), marked],
+      ] as const) {
+        expect.soft(await colourAndWeight(part), `${what} should keep its look`).toEqual(look);
+      }
+    });
+
+    for (const width of widths) {
+      await test.step(`at ${width} wide, what belongs to a session starts at one indent`, async () => {
+        await page.setViewportSize({ width, height: 900 });
+
+        await expectOneIndent(
+          unit,
+          names,
+          {
+            '"You:"': saidBy(lastPromptOn(idle)),
+            '"Session:"': saidBy(lastResponseOn(idle)),
+            "a message not sent yet": messageText(message),
+            "a refused message": messageText(refused),
+            "why it was refused": messageRefused(refused),
+            "the message box": field,
+            "Close tab": close,
+            Remove: remove,
+          },
+          `at ${width}`,
+        );
+      });
+
+      await test.step(`at ${width} wide, a line runs down each session, with a gap before the next`, async () => {
+        await expectLineBeside(busy, nameOf(busy), [unit], "a session with a unit");
+        await expectLineBeside(idle, nameOf(idle), [message, field, close, remove], "a session with messages");
+        await expectLineBeside(bare, nameOf(bare), [sessionRow(bare)], "a session with nothing under it");
+        const row = await box(sessionRow(bare));
+        expect.soft(
+          (await box(bare)).bottom - row.bottom,
+          "the line of a session with nothing under its name should end by its name",
+        ).toBeLessThan(row.bottom - row.top);
+
+        const blocks = [await box(busy), await box(idle), await box(bare)];
+        const [first, second, third] = blocks.sort((a, b) => a.top - b.top);
+        expect.soft(second.top - first.bottom, "the first two lines should have a gap").toBeGreaterThan(1);
+        expect.soft(third.top - second.bottom, "the last two lines should have a gap").toBeGreaterThan(1);
+        expect(await sidewaysBy(page), `the page should not scroll sideways at ${width}`).toBe(0);
+      });
+    }
+
+    await test.step("the question of a remove starts at the same indent", async () => {
+      await remove.click();
+      await expect(question).toBeVisible();
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+
+        await expectOneIndent(unit, names, { "the question of a remove": questionWords(question) }, `at ${width}`);
+      }
+    });
+  } finally {
+    await context.close();
     own.stop();
   }
 });

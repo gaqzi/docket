@@ -41,6 +41,16 @@ suite =
                         , Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.atLeast 1)
                         , Query.findAll [ dataPiece "unit" ] >> Query.count (Expect.atLeast 8)
                         ]
+        , test "a Work sample session has both a unit and the last messages under it" <|
+            \_ ->
+                shown
+                    |> Query.findAll
+                        [ dataPiece "work-session"
+                        , containing [ dataPiece "unit" ]
+                        , containing [ dataPart "last-prompt", containing [ text "You:" ] ]
+                        , containing [ dataPart "last-response", containing [ text "Session:" ] ]
+                        ]
+                    |> Query.count (Expect.atLeast 1)
         , test "the Work section shows a unit with progress" <|
             \_ ->
                 shown

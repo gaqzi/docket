@@ -940,6 +940,7 @@ sampleWorkTree noop =
             , sampleUnit "landed" "" "" False
             , sampleUnit "working" "" "" True
             , sampleUnit "paused" "" "" False
+            , sampleUnit "working" "" "" False
             ]
     in
     div [ class "guide-work" ]
@@ -1003,7 +1004,7 @@ sampleWorkTree noop =
                         , about = sampleIdle noop "Fix footer"
                         , withoutDocket = False
                         , waiting = 0
-                        , units = []
+                        , units = [ sampleLine noop False (withId "dk-20" (sampleUnit "working" "" "" False)) ]
                         , onMessage = Just noop
                         , messages = []
                         , box = Nothing

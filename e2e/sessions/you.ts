@@ -19,12 +19,17 @@ export const renameButtonIn = (place: Locator) => place.locator('[data-part="ren
 export const renameField = (box: Locator) => box.locator("input");
 export const renameSave = (box: Locator) => box.locator('[data-part="save"]');
 
-// The question a press on Remove asks, and what says that docket refused one.
+// The question a press on Remove asks, its words, and what says that docket
+// refused one.
 export const removeQuestion = (within: Locator) => within.locator('[data-part="remove-question"]');
+export const questionWords = (question: Locator) => question.locator("span").first();
 export const refusals = (page: Page) => page.locator('[data-part="refused"]');
 
-// What the line of an idle session shows: your last message, the session's, and
-// Remove.
+// What the line of an idle session shows: your last message, the session's, the
+// words that say who one is from, such as "You:", the button that closes its
+// tab, and Remove.
 export const lastPromptOn = (line: Locator) => line.locator('[data-part="last-prompt"]');
 export const lastResponseOn = (line: Locator) => line.locator('[data-part="last-response"]');
+export const saidBy = (message: Locator) => message.locator(".said-by");
+export const closeTabOn = (line: Locator) => line.locator('[data-part="close"]');
 export const removeOn = (line: Locator) => line.locator('[data-part="remove"]');

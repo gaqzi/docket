@@ -77,7 +77,17 @@
   font-weight: bold;
 }
 
+/* A session stands as one block: a rule down its left side, ending short of the
+   next one's. Its margin and padding leave a short line on a 360px phone on one
+   line. */
 [data-piece="work-session"] {
+  border-left: 3px solid var(--rule);
+  margin: 0 0 0.8em 0.5em;
+  padding: 0.55em 0 0.65em 0.5em;
+}
+
+/* Everything under a session's line starts at one indent. */
+[data-piece="work-session"] > :not(.session-line) {
   margin-left: 1.25em;
 }
 
@@ -99,6 +109,8 @@
 }
 
 [data-piece="work-session"] .session-line [data-part="label"] {
+  color: var(--ink);
+  font-weight: bold;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -141,7 +153,6 @@
   background: var(--card-ground);
   border: 1px solid var(--rule);
   color: var(--ink);
-  margin-left: 1.25em;
 }
 
 [data-piece="unit"] .unit-line {

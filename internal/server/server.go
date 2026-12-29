@@ -36,7 +36,8 @@
 //     internal/projectfile.
 //   - A report: reading and storing an upload and checking the saved page, in
 //     reports.go and internal/attachment; reading its folder and its bead, in
-//     reportlist.go and newfile.go.
+//     reportlist.go and newfile.go. Which reports are closed, as their bead is, is
+//     of report.
 //   - A unit: writing its status line, in this file; the standing last logged,
 //     there and in replay.go and newfile.go.
 package server

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -139,17 +138,13 @@ func (s *server) closeReports(ctx context.Context, closed map[string]bool) {
 }
 
 // logClosedReports logs a report.closed line for each report still in one of the
-// closed beads.
+// closed beads, and stops at the first line it cannot write.
 func (s *server) logClosedReports(closed map[string]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	beaded := s.board.Report.InBeads()
-	for _, report := range slices.Sorted(maps.Keys(beaded)) {
-		if !closed[beaded[report]] {
-			continue
-		}
-		if _, err := s.record("", logline.ActionReportClosed, logline.ReportClosed{ID: report, Bead: beaded[report]}); err != nil {
-			return fmt.Errorf("report %s, bead %s: %w", report, beaded[report], err)
+	for _, line := range s.board.Report.Closed(closed) {
+		if _, err := s.record("", logline.ActionReportClosed, line); err != nil {
+			return fmt.Errorf("report %s, bead %s: %w", line.ID, line.Bead, err)
 		}
 	}
 	return nil

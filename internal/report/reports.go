@@ -1,8 +1,8 @@
 // Package report is what you file about docket itself: the reports not reviewed
-// and those in a bead not closed, how the list shows them, what a report may hold
-// and what a review of one may say became of it. Reading a request, a report's
-// folder, a bead or the log's files is not of it, nor is storing what was
-// uploaded or checking what the saved page holds.
+// and those in a bead not closed, which of those a closed bead closes, how the
+// list shows them, what a report may hold and what a review of one may say became
+// of it. Reading a request, a report's folder, a bead or the log's files is not
+// of it, nor is storing what was uploaded or checking what the saved page holds.
 package report
 
 import (
@@ -253,6 +253,19 @@ func (r *Reports) InBeads() map[string]string {
 		beads[id] = held.Bead
 	}
 	return beads
+}
+
+// Closed returns, for each report in one of the closed beads, what the line that
+// says so holds, by report id. The caller holds the lock: Reports is not safe for
+// concurrent use.
+func (r *Reports) Closed(beads map[string]bool) []logline.ReportClosed {
+	var closed []logline.ReportClosed
+	for _, id := range slices.Sorted(maps.Keys(r.file.InBead)) {
+		if bead := r.file.InBead[id].Bead; beads[bead] {
+			closed = append(closed, logline.ReportClosed{ID: id, Bead: bead})
+		}
+	}
+	return closed
 }
 
 // Beads returns each bead of the reports once, sorted.

@@ -104,3 +104,22 @@ func TestReports_a_line_with_data_it_cannot_read_is_refused_and_changes_nothing(
 		})
 	}
 }
+
+// requireClosedEveryTime checks that Closed gives want time after time: the
+// reports are held in a map, whose order differs from one call to the next.
+func requireClosedEveryTime(t *testing.T, r *report.Reports, beads map[string]bool, want []logline.ReportClosed) {
+	t.Helper()
+	for range 200 {
+		require.Equal(t, want, r.Closed(beads), "expected Closed to give these lines in this order every time")
+	}
+}
+
+func TestReports_Closed_gives_a_line_by_report_id_for_each_report_in_a_closed_bead(t *testing.T) {
+	r := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"), reportFiled(3, "r3"), reportFiled(4, "r10"),
+		reviewed(5, "r2", "dk-7"), reviewed(6, "r3", "dk-9"), reviewed(7, "r10", "dk-8"))
+
+	closed := map[string]bool{"dk-7": true, "dk-8": true}
+
+	want := []logline.ReportClosed{{ID: "r10", Bead: "dk-8"}, {ID: "r2", Bead: "dk-7"}}
+	requireClosedEveryTime(t, r, closed, want)
+}

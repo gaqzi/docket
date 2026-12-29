@@ -148,6 +148,7 @@ These name a rule. A rule belongs with the thing it is about.
 | next | The bead that is started when a slot is free. | `backlog/scheduler` | `Runs.Next` |
 | taken | Someone works on this bead already: it has a unit that has not landed. | `backlog` | `Taken`, over the standings of the units `server` found |
 | missing | A bead bd once said it does not have; docket does not ask for it again. | `backlog` | `Missing` |
+| closed | A report whose bead is closed. | `report` | `Reports.Closed` |
 | settled | A thread is answered and sent, or withdrawn. | `thread` | the same |
 | known | Docket has met this folder as a project and reads its beads. | `project` | `Projects`, `Known` and `knownProjects` |
 | trusted | A work record in the folder names it as its project, so docket looks there also when no session runs in it. | `project` | the same |

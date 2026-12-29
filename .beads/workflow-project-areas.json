@@ -143,7 +143,8 @@
       "owns": {
         "report": "what you file about docket itself",
         "saved page": "the page as it was when a report was filed, kept with the report so that it can be opened again",
-        "step": "the name of one of the last things that happened on the page, kept in the saved page"
+        "step": "the name of one of the last things that happened on the page, kept in the saved page",
+        "closed": "a report whose bead is closed"
       },
       "borrows": ["bead", "connection", "change"],
       "loads": ["docket"],

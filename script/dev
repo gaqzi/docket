@@ -8,13 +8,13 @@
 # flags given, then checks once a second for a saved Go source (not a test),
 # go.mod, go.sum, web/src, web/elm.json, web/style,
 # web/manifest.webmanifest, web/sw.js or web/icon-*.png. For each one it prints
-# `script/dev: <path> changed; rebuilding`, rebuilds web/app.js when it is
-# missing or older than web/src or web/elm.json (so a failed Elm build is
-# retried on the next save of any path), builds the server to tmp/docket.new
-# and, only if that builds, stops the running docket and starts the new one. A
-# build that fails prints the compiler's output and leaves the previous docket
-# serving. A save made during a build is built right after it. Stop it with
-# Ctrl-C.
+# `script/dev: <path> changed; rebuilding at <time>`, the local time in ISO 8601
+# with its UTC offset, rebuilds web/app.js when it is missing or older than
+# web/src or web/elm.json (so a failed Elm build is retried on the next save of
+# any path), builds the server to tmp/docket.new and, only if that builds,
+# stops the running docket and starts the new one. A build that fails prints
+# the compiler's output and leaves the previous docket serving. A save made
+# during a build is built right after it. Stop it with Ctrl-C.
 # Enters docket's nix dev shell itself when run outside it.
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 . "$root/script/lib/dev-shell.sh"
@@ -87,9 +87,10 @@ while :; do
 	paths=$(changed_paths)
 	mv tmp/stamp.new tmp/stamp
 	[ -n "$paths" ] || continue
+	now=$(date -Iseconds)
 	for p in $paths; do
 		p=${p#./}
-		echo "script/dev: $p changed; rebuilding"
+		echo "script/dev: $p changed; rebuilding at $now"
 	done
 	rebuild "$@"
 done

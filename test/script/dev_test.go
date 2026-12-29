@@ -539,6 +539,11 @@ func TestScriptDev_RestartsDocketOnANewBuildWhenAServerSourceIsSaved(t *testing.
 				"expected script/dev to print %q within 3s; output:\n%s", want, d.out)
 			waitFor(t, 10*time.Second, d.servingAfter(saved),
 				"expected a docket built after the save to answer within 10s; output:\n%s", d.out)
+			_, rest, _ := strings.Cut(d.output(t), want+" at ")
+			stamp, _, _ := strings.Cut(rest, "\n")
+			printedAt, err := time.Parse(time.RFC3339, stamp)
+			require.NoError(t, err, "expected the rebuild line to end with an ISO 8601 time")
+			require.WithinDuration(t, time.Unix(0, saved), printedAt, 10*time.Second, "expected the rebuild line to carry the current time")
 			after, _ := d.serving(t)
 			require.False(t, alive(before.pid), "expected the docket that ran before to have exited")
 			require.True(t, exists(filepath.Join(state, "exited", strconv.Itoa(before.pid))), "expected the previous docket to have stopped on SIGTERM and finished exiting")

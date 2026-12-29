@@ -60,3 +60,41 @@ func TestState_Check_and_Apply_refuse_a_state_line_with_no_status(t *testing.T) 
 	_, held := s.SessionState("s1")
 	require.False(t, held, "expected no state of s1 held")
 }
+
+func TestState_News_reports_a_state_that_is_worth_a_line(t *testing.T) {
+	held := stateLine(1, "s1", `{"status":"waiting","waitingFor":"permission prompt","lastMessage":"Done.","lastPrompt":"Build it","project":"/work/shop"}`)
+	off := plain(2, "s1", logline.ActionDocketOff)
+	tests := []struct {
+		name   string
+		lines  []log.Line
+		change func(*logline.SessionState)
+		want   bool
+	}{
+		{name: "a session that has said nothing yet", lines: nil, change: func(*logline.SessionState) {}, want: true},
+		{name: "another status", lines: []log.Line{held},
+			change: func(s *logline.SessionState) { s.Status = logline.StatusBusy }, want: true},
+		{name: "another waitingFor", lines: []log.Line{held},
+			change: func(s *logline.SessionState) { s.WaitingFor = "plan approval" }, want: true},
+		{name: "another lastMessage", lines: []log.Line{held},
+			change: func(s *logline.SessionState) { s.LastMessage = "Pushed." }, want: true},
+		{name: "another lastPrompt", lines: []log.Line{held},
+			change: func(s *logline.SessionState) { s.LastPrompt = "Ship it" }, want: true},
+		{name: "the same one after docket was turned off", lines: []log.Line{held, off},
+			change: func(*logline.SessionState) {}, want: true},
+		{name: "nothing differs", lines: []log.Line{held}, change: func(*logline.SessionState) {}, want: false},
+		{name: "only another project", lines: []log.Line{held},
+			change: func(s *logline.SessionState) { s.Project = "/work/docs" }, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t, tt.lines...)
+			state := logline.SessionState{Status: logline.StatusWaiting, WaitingFor: "permission prompt",
+				LastMessage: "Done.", LastPrompt: "Build it", Project: "/work/shop"}
+			tt.change(&state)
+
+			got := s.News("s1", state)
+
+			require.Equal(t, tt.want, got, "expected whether the state of s1 is news")
+		})
+	}
+}

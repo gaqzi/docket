@@ -61,6 +61,15 @@ func (s *Sessions) StateOff(id string) bool {
 	return ok && held.Off
 }
 
+// News reports whether state, which the session says, is worth a line in the
+// log: the session holds no state, state differs from the one it holds in more
+// than its project, or docket was turned off in the session since. The caller
+// holds the Sessions' lock.
+func (s *Sessions) News(id string, state logline.SessionState) bool {
+	held, ok := s.SessionState(id)
+	return !ok || !sameButProject(held, state) || s.StateOff(id)
+}
+
 // OffSinceLand reports whether docket was turned off in the session since it
 // last asked to land.
 func (s *Sessions) OffSinceLand(id string) bool {
@@ -217,9 +226,9 @@ func LoggedState(held, state logline.SessionState) logline.SessionStateLine {
 	return line
 }
 
-// SameButProject reports whether the two states differ in nothing but their
+// sameButProject reports whether the two states differ in nothing but their
 // project, which alone is not worth a line in the log.
-func SameButProject(a, b logline.SessionState) bool {
+func sameButProject(a, b logline.SessionState) bool {
 	a.Project = b.Project
 	return a == b
 }

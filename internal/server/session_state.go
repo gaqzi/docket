@@ -13,10 +13,9 @@ import (
 	"docket/internal/sessionfile"
 )
 
-// postState logs what a session says it is doing, when that differs from what
-// it last said, or when docket was turned off in it since, and then its name
-// when that is new, also for a state that is not logged. A state that begins a
-// wait notifies the devices.
+// postState logs what a session says it is doing, when that is news, and then
+// its name when that is new, also for a state that is not logged. A state that
+// begins a wait notifies the devices.
 func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -34,8 +33,8 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	held, ok := s.board.Session.SessionState(id)
-	if ok && session.SameButProject(held, state) && !s.board.Session.StateOff(id) {
+	held, _ := s.board.Session.SessionState(id)
+	if !s.board.Session.News(id, state) {
 		s.logFileName(id)
 		request.Answer(w, http.StatusOK, map[string]string{})
 		return

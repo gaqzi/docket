@@ -1,12 +1,12 @@
 // Package session is one Claude Code session, from its start until nothing of it
 // is left: its name, its tab, the tab label every try of one start gets and
-// what it last said; idle, waiting, ended, gone, removed; whether a report from
-// its tab still has to link it; the prompts waiting for it; whether it takes a
-// message; and whether its tab is off limits to docket. The rest of whether
-// docket may type into its tab is of it too for a nudge, which is still asked
-// in server; for a landing's text it is in session/landing. The text of its
-// start is still in server. Its landing is not of it, nor is what it asks the
-// owner.
+// what it last said, and whether what it says now is news; idle, waiting, ended,
+// gone, removed; whether a report from its tab still has to link it; the
+// prompts waiting for it; whether it takes a message; and whether its tab is
+// off limits to docket. The rest of whether docket may type into its tab is of
+// it too for a nudge, which is still asked in server; for a landing's text it
+// is in session/landing. The text of its start is still in server. Its landing
+// is not of it, nor is what it asks the owner.
 package session
 
 import (

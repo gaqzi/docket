@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -16,17 +15,6 @@ import (
 	"docket/internal/cost"
 	"docket/internal/process"
 )
-
-// record is what is read of a bead as bd lists it.
-type record struct {
-	ID      string    `json:"id"`
-	Title   string    `json:"title"`
-	Type    string    `json:"issue_type"`
-	Status  string    `json:"status"`
-	Created time.Time `json:"created_at"`
-	Started time.Time `json:"started_at"`
-	Closed  time.Time `json:"closed_at"`
-}
 
 // selection is the beads whose lines are printed.
 type selection struct {
@@ -56,23 +44,7 @@ func listBeads(ctx context.Context, root string) ([]cost.Bead, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the beads of %s: %w", root, err)
 	}
-	return decodeBeads(out)
-}
-
-// decodeBeads reads bd's list; only a bead whose status is closed has Closed.
-func decodeBeads(list []byte) ([]cost.Bead, error) {
-	var records []record
-	if err := json.Unmarshal(list, &records); err != nil {
-		return nil, fmt.Errorf("read bd's list of beads: %w", err)
-	}
-	beads := make([]cost.Bead, len(records))
-	for i, r := range records {
-		beads[i] = cost.Bead{ID: r.ID, Title: r.Title, Type: r.Type, Created: r.Created.UTC(), Started: r.Started.UTC()}
-		if r.Status == "closed" {
-			beads[i].Closed = r.Closed.UTC()
-		}
-	}
-	return beads, nil
+	return cost.ReadBeads(out)
 }
 
 // pickBeads returns the closed beads the command asks for, by when they were

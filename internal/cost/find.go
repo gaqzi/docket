@@ -21,6 +21,19 @@ const (
 	worktreesPart = "--claude-worktrees-"
 )
 
+// ProjectsDir is the folder of Claude Code's transcripts: projects in
+// configDir, or in ~/.claude when that is empty.
+func ProjectsDir(configDir string) (string, error) {
+	if configDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find Claude Code's folder: %w", err)
+		}
+		configDir = filepath.Join(home, ".claude")
+	}
+	return filepath.Join(configDir, "projects"), nil
+}
+
 // Transcripts are a project's transcripts, each attributed to a bead or to none.
 type Transcripts struct {
 	beads map[string]Bead

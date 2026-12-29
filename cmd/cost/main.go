@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"docket/internal/clock"
 	"docket/internal/cost"
@@ -47,7 +46,7 @@ func runHere(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	projects, err := projectsDir(os.Getenv("CLAUDE_CONFIG_DIR"))
+	projects, err := cost.ProjectsDir(os.Getenv("CLAUDE_CONFIG_DIR"))
 	if err != nil {
 		return err
 	}
@@ -65,17 +64,4 @@ func runHere(ctx context.Context, args []string) error {
 		return fmt.Errorf("find the transcripts of %s: %w", root, err)
 	}
 	return errors.Join(missing, writeLines(os.Stdout, os.Stderr, found, picked))
-}
-
-// projectsDir is the folder of Claude Code's transcripts: projects in
-// configDir, or in ~/.claude when that is empty.
-func projectsDir(configDir string) (string, error) {
-	if configDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("find Claude Code's folder: %w", err)
-		}
-		configDir = filepath.Join(home, ".claude")
-	}
-	return filepath.Join(configDir, "projects"), nil
 }

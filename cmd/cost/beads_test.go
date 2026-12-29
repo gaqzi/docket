@@ -9,29 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDecodeBeads_gives_only_a_closed_bead_a_time_of_closing(t *testing.T) {
-	list := []byte(`[
-		{"id":"al-1","title":"Count","issue_type":"feature","status":"closed",
-		 "created_at":"2026-12-01T09:00:00Z","started_at":"2026-12-02T10:00:00Z","closed_at":"2026-12-02T12:00:00Z"},
-		{"id":"al-2","title":"Reopened","issue_type":"bug","status":"open",
-		 "created_at":"2026-12-01T09:00:00Z","started_at":"2026-12-02T10:00:00Z","closed_at":"2026-12-02T12:00:00Z"},
-		{"id":"al-3","title":"Never started","issue_type":"task","status":"closed",
-		 "created_at":"2026-12-01T09:00:00Z","closed_at":"2026-12-02T12:00:00Z"}
-	]`)
-	created := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
-	started := time.Date(2026, time.December, 2, 10, 0, 0, 0, time.UTC)
-	closed := time.Date(2026, time.December, 2, 12, 0, 0, 0, time.UTC)
-
-	got, err := decodeBeads(list)
-
-	require.NoError(t, err, "expected decodeBeads to read the list")
-	require.Equal(t, []cost.Bead{
-		{ID: "al-1", Title: "Count", Type: "feature", Created: created, Started: started, Closed: closed},
-		{ID: "al-2", Title: "Reopened", Type: "bug", Created: created, Started: started},
-		{ID: "al-3", Title: "Never started", Type: "task", Created: created, Closed: closed},
-	}, got, "expected the beads of the list")
-}
-
 // december is a time of December 2026, in UTC.
 func december(day, hour int) time.Time {
 	return time.Date(2026, time.December, day, hour, 0, 0, 0, time.UTC)

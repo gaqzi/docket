@@ -1,5 +1,5 @@
-# Sourced by script/test, script/server, script/dev, script/reports and
-# script/sniff.
+# Sourced by script/test, script/server, script/dev, script/reports,
+# script/sniff and script/cost.
 #
 # Their tools (go, elm, node) come from docket's flake dev shell, which sets
 # FLAKE_DEV_SHELL=docket; DOCKET_DEV_SHELL_ENTERED marks that nix develop has

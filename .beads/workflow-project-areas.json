@@ -245,7 +245,7 @@
       "loads": ["docket"],
       "rules": [],
       "side": true,
-      "dirs": []
+      "dirs": ["cmd/cost/", "internal/cost/"]
     }
   }
 }

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Print what each closed bead of the project holding the current directory took
+# in time and tokens, read from Claude Code's transcripts: one JSON line a bead,
+# and one for the work of no bead.
+#
+# Usage:
+#   script/cost [ID...] [--since WHEN]
+#
+# Give bead ids to print only those. Add --since 2026-12-20 or --since 14d for
+# only the beads closed from that day, or from that many days ago, in UTC.
+#
+# The transcripts are under $CLAUDE_CONFIG_DIR/projects, or ~/.claude/projects.
+#
+# Enters docket's nix dev shell itself when run outside it.
+
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+. "$root/script/lib/dev-shell.sh"
+enter_dev_shell cost "$root" "$@" || exit 2
+bin=$(mktemp) || exit 2
+trap 'rm -f "$bin"' EXIT
+(cd "$root" && go build -o "$bin" ./cmd/cost) || exit 2
+"$bin" "$@"

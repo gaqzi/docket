@@ -25,6 +25,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `change` | It takes a change once, however often it is sent. | What the change does: the thing. Reading the header it comes in: `request`. | log, log/projection, logline |
 | `clock` | Reads the system clock and measures elapsed time, so that code under test can be handed both instead. | When something is due: the thing that is due. | nothing |
 | `cmdline` | Parses docket's command line. | Doing what it asks for: `cmd/docket`. | nothing |
+| `cost` | What the Claude Code transcripts say a bead took in time and tokens. | Running bd for the beads, and printing: `cmd/cost`. The files in `~/.claude/sessions`: `sessionfile`. | nothing |
 | `errout` | Writes the lines docket puts on its stderr, and keeps a text on one of them. | What a line says: the code that writes it. | nothing |
 | `feed` | What the owner is told that needs no answer. | Finding out that something went wrong: the thing it went wrong in. Reading the request that posts an entry: `server`. Keeping the folder of a session that posts one: `session`. | log, log/projection, logline, richtext |
 | `listen` | Chooses the addresses docket listens on, with the host names and the page address that go with them. | Opening them: `cmd/docket`. Refusing a request made to another host: `request`. | nothing |
@@ -59,8 +60,8 @@ what has to be done outside.
 
 The things are `backlog`, `backlog/scheduler`, `feed`, `project`,
 `report`, `session`, `session/landing`, `thread` and `work`. `change`
-and `notification` help them. The edges are `bd`, `request`, `rex` and
-`sessionfile`.
+and `notification` help them. The edges are `bd`, `cost`, `request`,
+`rex` and `sessionfile`.
 
 To find where a rule goes, find the thing it is about: a rule that looks
 at several things belongs to the one it says something of. The comment
@@ -89,7 +90,7 @@ This is the limit. What a package really uses of it is in its row under
   `log/projection`, and no thing.
 - The edges use none of the things. `request` may use `log`, to know a
   refusal, and `errout`; `rex` and `bd` may use `process`, and
-  `sessionfile` may use `smallfile`.
+  `sessionfile` may use `smallfile`. `cost` uses nothing of docket.
 - Only `server` may use all of them, and nothing but the command uses
   `server`. `things` may use every thing, `change`, `notification`,
   `log`, `logline`, `log/projection` and `richtext`, to put them
@@ -120,6 +121,7 @@ in the code" says where another word, or none, stands for it now.
 | refuse | To say no to a line before it is written. | the thing | the same |
 | prompt | A text waiting for a session: the owner's answers or a message. | `session` | answers |
 | hand---off | What a landing session writes for the one that goes on. | `session/landing` | the same |
+| cost | What a bead took in time and tokens, read from the transcripts. | `cost` | the same |
 | record | The file a session keeps about one unit. | `work` | the same |
 | session file | The file Claude Code keeps about one session. | `sessionfile` | the same |
 | prefix | What the ids of a project's beads start with. | `project` | the same |

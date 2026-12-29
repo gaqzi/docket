@@ -14,18 +14,25 @@ import (
 )
 
 const (
-	outcomeLanded = "landed"
-	outcomeFailed = "failed"
+	outcomeLanded   = "landed"
+	outcomeFailed   = "failed"
+	outcomeConflict = "conflict"
 )
+
+// refusal is why a branch cannot be tried. Nothing has been made or run.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
 
 // outcome is what came of one branch in one run.
 type outcome struct {
-	Outcome string `json:"outcome"`
-	Branch  string `json:"branch"`
-	Commit  string `json:"commit,omitempty"`
-	Onto    string `json:"onto,omitempty"`
-	Log     string `json:"log,omitempty"`
-	Tests   int    `json:"tests"`
+	Outcome string   `json:"outcome"`
+	Branch  string   `json:"branch"`
+	Commit  string   `json:"commit,omitempty"`
+	Onto    string   `json:"onto,omitempty"`
+	Log     string   `json:"log,omitempty"`
+	Files   []string `json:"files,omitempty"` // those in conflict
+	Tests   int      `json:"tests"`
 }
 
 // verdict is what the checks said of a tree: whether they passed, the log of
@@ -49,39 +56,124 @@ type places struct {
 
 // land puts the branch of the repository holding the folder repo on main, when
 // check passes on the branch's commit rebased onto main. The branch itself is
-// not changed. A branch whose checks fail is an outcome and no error. A
-// worktree that cannot be removed after another error is written to warn.
+// not changed. A branch that conflicts with main or whose checks fail is an
+// outcome and no error. A branch that cannot be tried is a refusal. A worktree
+// that cannot be removed after another error is written to warn.
 func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.Writer) (outcome, error) {
 	at, err := findPlaces(git, cacheDir, repo)
 	if err != nil {
 		return outcome{}, err
 	}
-	commit, err := branchCommit(git, at.main, branch)
-	if err != nil {
-		return outcome{}, err
-	}
-	onto, err := branchCommit(git, at.main, "main")
+	commit, onto, err := findCommits(git, at.main, branch)
 	if err != nil {
 		return outcome{}, err
 	}
 	if err := addWorktree(git, at, commit, warn); err != nil {
 		return outcome{}, err
 	}
-	tested, got, err := tryOnto(git, check, at, onto)
+	attempted, err := tryOnto(git, check, at, onto)
 	if err != nil {
 		removeAfterFailure(git, at, warn)
-		return outcome{}, fmt.Errorf("try %s at %s on main at %s: %w", branch, commit, onto, err)
+		// The reason stays alone on the last line.
+		return outcome{}, fmt.Errorf("try %s at %s on main at %s:\n%w", branch, commit, onto, err)
 	}
 	if err := removeWorktree(git, at); err != nil {
 		return outcome{}, err
 	}
-	if !got.passed {
-		return outcome{Outcome: outcomeFailed, Branch: branch, Onto: onto, Log: got.log, Tests: got.runs}, nil
+	if got, stays := notLanded(branch, onto, attempted); stays {
+		return got, nil
 	}
-	if err := moveMain(git, at.main, tested); err != nil {
+	if err := moveMain(git, at.main, attempted.commit); err != nil {
 		return outcome{}, err
 	}
-	return outcome{Outcome: outcomeLanded, Branch: branch, Commit: tested, Tests: got.runs}, nil
+	return outcome{Outcome: outcomeLanded, Branch: branch, Commit: attempted.commit, Tests: attempted.verdict.runs}, nil
+}
+
+// notLanded is the outcome of a try that leaves main where it is, and whether
+// the try is such a one.
+func notLanded(branch, onto string, attempted trial) (outcome, bool) {
+	if len(attempted.conflicts) > 0 {
+		return outcome{Outcome: outcomeConflict, Branch: branch, Onto: onto, Files: attempted.conflicts}, true
+	}
+	if !attempted.verdict.passed {
+		return outcome{Outcome: outcomeFailed, Branch: branch, Onto: onto, Log: attempted.verdict.log, Tests: attempted.verdict.runs}, true
+	}
+	return outcome{}, false
+}
+
+// findCommits reads the commits of the branch and of main, and refuses a branch
+// that cannot be tried.
+func findCommits(git gitFunc, checkout, branch string) (commit, onto string, err error) {
+	if branch == "main" {
+		return "", "", refusal("main cannot be landed on main")
+	}
+	commit, err = askedCommit(git, checkout, branch)
+	if err != nil {
+		return "", "", err
+	}
+	head, err := checkedOut(git, checkout)
+	if err != nil {
+		return "", "", err
+	}
+	if err := checkMainOut(checkout, head); err != nil {
+		return "", "", refusal(err.Error())
+	}
+	onto, err = branchCommit(git, checkout, "main")
+	if err != nil {
+		return "", "", err
+	}
+	if err := checkHasScript(git, checkout, onto); err != nil {
+		return "", "", err
+	}
+	return commit, onto, nil
+}
+
+// askedCommit is the commit of the branch, and a refusal when there is none.
+// for-each-ref also lists the branches below the name, so only the name's own
+// line counts.
+func askedCommit(git gitFunc, checkout, branch string) (string, error) {
+	ref := "refs/heads/" + branch
+	out, err := git(checkout, "for-each-ref", "--format=%(objectname) %(refname)", ref)
+	if err != nil {
+		return "", fmt.Errorf("look for the branch %s in %s: %w", branch, checkout, err)
+	}
+	commit, found := commitOf(string(out), ref)
+	if !found {
+		return "", refusal("there is no branch " + branch)
+	}
+	return commit, nil
+}
+
+// commitOf is the commit of ref in lines of a commit and a ref each.
+func commitOf(list, ref string) (string, bool) {
+	for line := range strings.Lines(list) {
+		commit, name, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		if name == ref {
+			return commit, true
+		}
+	}
+	return "", false
+}
+
+// checkHasScript refuses a commit of main that has no file script/test.
+func checkHasScript(git gitFunc, checkout, onto string) error {
+	out, err := git(checkout, "ls-tree", "--format=%(objecttype)", onto, "--", "script/test")
+	if err != nil {
+		return fmt.Errorf("look for script/test at %s in %s: %w", onto, checkout, err)
+	}
+	if strings.TrimSuffix(string(out), "\n") != "blob" {
+		return refusal("main has no script/test")
+	}
+	return nil
+}
+
+// checkedOut is the full name of what the checkout has out.
+func checkedOut(git gitFunc, checkout string) (string, error) {
+	head, err := git(checkout, "rev-parse", "--symbolic-full-name", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("read what %s has checked out: %w", checkout, err)
+	}
+	return strings.TrimSuffix(string(head), "\n"), nil
 }
 
 // moveMain fast-forwards main in the main checkout to the commit tested. git
@@ -89,14 +181,14 @@ func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.W
 // reads main afterwards to see that it is there: git merge can succeed and
 // leave it.
 func moveMain(git gitFunc, checkout, tested string) error {
-	head, err := git(checkout, "rev-parse", "--symbolic-full-name", "HEAD")
+	head, err := checkedOut(git, checkout)
 	if err != nil {
-		return fmt.Errorf("read what %s has checked out: %w", checkout, err)
-	}
-	if err := checkMainOut(checkout, strings.TrimSuffix(string(head), "\n")); err != nil {
 		return err
 	}
-	if _, err := git(checkout, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", tested); err != nil {
+	if err := checkMainOut(checkout, head); err != nil {
+		return err
+	}
+	if _, err := git(checkout, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--quiet", tested); err != nil {
 		return fmt.Errorf("move main in %s to %s: %w", checkout, tested, err)
 	}
 	now, err := branchCommit(git, checkout, "main")
@@ -130,7 +222,7 @@ func checkMainAt(now, tested string) error {
 func findPlaces(git gitFunc, cacheDir, repo string) (places, error) {
 	out, err := git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return places{}, fmt.Errorf("find the repository of %s: %w", repo, err)
+		return places{}, noRepository(repo, err)
 	}
 	named := strings.TrimSuffix(string(out), "\n")
 	common, err := filepath.EvalSymlinks(named)
@@ -146,6 +238,19 @@ func findPlaces(git gitFunc, cacheDir, repo string) (places, error) {
 		return places{}, fmt.Errorf("find the main checkout of %s: %w", repo, err)
 	}
 	return placesFor(cacheDir, checkout, common), nil
+}
+
+// noRepository says why git found no repository for the folder repo: a refusal
+// when the folder is in none, else git's failure.
+func noRepository(repo string, failed error) error {
+	if !errors.Is(failed, errNotRepository) {
+		return fmt.Errorf("find the repository of %s: %w", repo, failed)
+	}
+	folder, err := filepath.Abs(repo)
+	if err != nil {
+		return fmt.Errorf("find the full path of %s: %w", repo, err)
+	}
+	return refusal(folder + " is not in a git repository")
 }
 
 // firstWorktree is the folder of the first entry of git's worktree list, which
@@ -215,21 +320,53 @@ func exists(path string) (bool, error) {
 	return true, nil
 }
 
+// trial is what came of trying a commit on main: the files in conflict, or else
+// the rebased commit and what the checks said of it.
+type trial struct {
+	conflicts []string
+	commit    string
+	verdict   verdict
+}
+
 // tryOnto rebases the worktree's commit onto the commit onto and runs check on
-// the result, which it returns with check's verdict.
-func tryOnto(git gitFunc, check checkFunc, at places, onto string) (string, verdict, error) {
-	if _, err := git(at.tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--reapply-cherry-picks", "--empty=drop", onto); err != nil {
-		return "", verdict{}, fmt.Errorf("rebase in %s: %w", at.tree, err)
+// the result, unless there is a conflict or the main checkout has uncommitted
+// work that landing the result would overwrite.
+func tryOnto(git gitFunc, check checkFunc, at places, onto string) (trial, error) {
+	conflicts, err := rebaseOnto(git, at.tree, onto)
+	if err != nil || len(conflicts) > 0 {
+		return trial{conflicts: conflicts}, err
 	}
 	out, err := git(at.tree, "rev-parse", "HEAD")
 	if err != nil {
-		return "", verdict{}, fmt.Errorf("read the rebased commit in %s: %w", at.tree, err)
+		return trial{}, fmt.Errorf("read the rebased commit in %s: %w", at.tree, err)
+	}
+	commit := strings.TrimSuffix(string(out), "\n")
+	if err := checkCommitted(git, at, onto, commit); err != nil {
+		return trial{}, err
 	}
 	got, err := check(at.tree, at.logs)
 	if err != nil {
-		return "", verdict{}, fmt.Errorf("check %s: %w", at.tree, err)
+		return trial{}, fmt.Errorf("check %s: %w", at.tree, err)
 	}
-	return strings.TrimSuffix(string(out), "\n"), got, nil
+	return trial{commit: commit, verdict: got}, nil
+}
+
+// rebaseOnto rebases what the worktree tree has out onto the commit onto. A
+// rebase that stops at a conflict returns the files in conflict and no error.
+func rebaseOnto(git gitFunc, tree, onto string) ([]string, error) {
+	_, rebaseErr := git(tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", onto)
+	if rebaseErr == nil {
+		return nil, nil
+	}
+	out, err := git(tree, "diff", "--name-only", "--diff-filter=U", "-z")
+	if err != nil {
+		return nil, errors.Join(rebaseErr, fmt.Errorf("list the files in conflict in %s: %w", tree, err))
+	}
+	files := nulList(out)
+	if len(files) == 0 {
+		return nil, fmt.Errorf("rebase in %s: %w", tree, rebaseErr)
+	}
+	return files, nil
 }
 
 func removeWorktree(git gitFunc, at places) error {

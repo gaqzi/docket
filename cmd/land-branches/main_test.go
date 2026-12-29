@@ -1,12 +1,15 @@
-// The black-box cases of the land-branches command live here, the story's two
-// scenarios, each by running the built binary on a throwaway repository: a
-// branch that passes lands and one that fails does not. The file is small
-// because the rest is tested in the package: the ways script/test can end in
-// check_test.go, the command line, its usage, a missing cache folder and an
-// unwritable stdout in run_test.go, what git itself does, conflicts and
-// rebase.updateRefs among it, in repo_test.go, the steps of a landing in
-// land_test.go, git's reason, also of a git that cannot be started, in
-// reason_test.go and the environments in env_test.go.
+// The black-box cases of the land-branches command live here, each running the
+// built binary on a throwaway repository: a branch that passes lands, one that
+// fails does not, one that conflicts with main is named with its files, and one
+// that is not there is refused. The file is small because the rest is tested in
+// the package: the ways script/test can end in check_test.go, the command line,
+// its usage, a missing cache folder and an unwritable stdout in run_test.go,
+// the other refusals, uncommitted work in the main checkout and what git itself
+// does, rerere and rebase.updateRefs among it, in repo_test.go, which paths are
+// in the way in uncommitted_test.go, the steps of a
+// landing in land_test.go, git's reason, also of a git that cannot be started,
+// and the language it answers in, in reason_test.go and the environments in
+// env_test.go.
 
 package main_test
 
@@ -307,4 +310,45 @@ func TestLandBranches_does_not_land_a_branch_that_fails(t *testing.T) {
 
 	require.NotEqual(t, first, outcome(t, again)["log"], "expected a new log for the next run")
 	require.Len(t, s.logs(t), 2, "expected the first run's log still there")
+}
+
+func TestLandBranches_names_the_files_a_branch_conflicts_with_main_in(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, "exit 0")
+	writeFile(t, filepath.Join(s.main, "a.txt"), "one\n", 0o600)
+	writeFile(t, filepath.Join(s.main, "docs", "b c.txt"), "one\n", 0o600)
+	s.commit(t, s.main, "both files")
+	s.git(t, s.fonts, "rebase", "-q", "main")
+	writeFile(t, filepath.Join(s.fonts, "a.txt"), "serif\n", 0o600)
+	writeFile(t, filepath.Join(s.fonts, "docs", "b c.txt"), "serif\n", 0o600)
+	s.commit(t, s.fonts, "serif")
+	writeFile(t, filepath.Join(s.main, "a.txt"), "slab\n", 0o600)
+	writeFile(t, filepath.Join(s.main, "docs", "b c.txt"), "slab\n", 0o600)
+	s.commit(t, s.main, "slab")
+	before := s.untouched(t)
+	onto := s.rev(t, "main")
+
+	got := s.land(t, s.main, nil, "fonts")
+
+	require.Equal(t, 1, got.status, "expected exit status 1, stderr %q", got.stderr)
+	require.Equal(t, map[string]any{"outcome": "conflict", "branch": "fonts", "onto": onto, "files": []any{"a.txt", "docs/b c.txt"}, "tests": 0.0}, outcome(t, got), "expected the conflict line")
+	require.Empty(t, s.runs(t), "expected script/test not run")
+	require.Equal(t, onto, s.rev(t, "main"), "expected main where it was")
+	require.Equal(t, before, s.untouched(t), "expected fonts, the worktrees and the branches as they were")
+	require.NoDirExists(t, filepath.Join(s.work(), "tree"), "expected the command's worktree removed")
+}
+
+func TestLandBranches_refuses_a_branch_that_is_not_there(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, "exit 0")
+	before := s.untouched(t)
+
+	got := s.land(t, s.main, nil, "nope")
+
+	require.Equal(t, 2, got.status, "expected exit status 2, stderr %q", got.stderr)
+	require.Regexp(t, `(\A|\n)there is no branch nope\n\z`, got.stderr, "expected the reason last on stderr")
+	require.Empty(t, got.stdout, "expected nothing on stdout")
+	require.Empty(t, s.runs(t), "expected script/test not run")
+	require.Equal(t, before, s.untouched(t), "expected fonts, the worktrees and the branches as they were")
+	require.NoDirExists(t, s.work(), "expected nothing made")
 }

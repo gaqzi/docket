@@ -4,14 +4,16 @@
 // there and fast-forwards main to what was tested. What came of the branch is
 // one JSON line on stdout.
 //
-// It exits with status 0 when the branch landed, 1 when its checks failed, 2
-// for a mistake in the command line and 4 when it could not go on, with the
-// reason last on stderr.
+// It exits with status 0 when the branch landed, 1 when it conflicts with main
+// or its checks failed, 2 for a mistake in the command line or a branch that
+// cannot be tried and 4 when it could not go on, with the reason last on
+// stderr.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -23,7 +25,7 @@ const usage = "usage: land-branches [--repo <folder>] <branch>"
 const (
 	statusLanded    = 0
 	statusNotLanded = 1
-	statusUsage     = 2
+	statusRefused   = 2
 	statusStopped   = 4
 )
 
@@ -52,7 +54,7 @@ func run(ctx context.Context, args, env []string, userCacheDir func() (string, e
 // report writes the error that stopped the command to stderr, and says on the
 // process's own stderr when it cannot.
 func report(stderr io.Writer, stopped error) {
-	if _, err := fmt.Fprintln(stderr, "land-branches:", stopped); err != nil {
+	if _, err := fmt.Fprintln(stderr, stopped); err != nil {
 		fmt.Fprintln(os.Stderr, "land-branches: could not write the reason:", err, stopped)
 	}
 }
@@ -62,7 +64,7 @@ func report(stderr io.Writer, stopped error) {
 func attempt(ctx context.Context, args, env []string, userCacheDir func() (string, error), stdout, stderr io.Writer) (int, error) {
 	asked, err := parseArgs(args)
 	if err != nil {
-		return statusUsage, fmt.Errorf("%w\n%s", err, usage)
+		return statusRefused, fmt.Errorf("%w\n%s", err, usage)
 	}
 	cacheDir, err := userCacheDir()
 	if err != nil {
@@ -72,12 +74,19 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 	check := scriptTest(ctx, scriptEnv(env))
 	got, err := land(git, check, cacheDir, asked.repo, asked.branch, stderr)
 	if err != nil {
-		return statusStopped, err
+		return errorStatus(err), err
 	}
 	if err := json.NewEncoder(stdout).Encode(got); err != nil {
 		return statusStopped, fmt.Errorf("write that %s %s: %w", got.Branch, got.Outcome, err)
 	}
 	return exitStatus(got), nil
+}
+
+func errorStatus(stopped error) int {
+	if _, refused := errors.AsType[refusal](stopped); refused {
+		return statusRefused
+	}
+	return statusStopped
 }
 
 func exitStatus(got outcome) int {

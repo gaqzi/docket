@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -12,12 +13,23 @@ import (
 // gitFunc runs git in the folder dir and returns what it wrote on stdout.
 type gitFunc func(dir string, args ...string) ([]byte, error)
 
+// errNotRepository is the identity of a git that failed because the folder is
+// in no repository. Only git's words tell it, so gitWith has git answer in
+// English: they must not be translated.
+var errNotRepository = errors.New("not a git repository")
+
+// notRepositoryError is a git failure with the identity errNotRepository and
+// the failure's own message.
+type notRepositoryError struct{ error }
+
+func (notRepositoryError) Is(target error) bool { return target == errNotRepository }
+
 // gitWith runs the git on PATH with the environment env.
 func gitWith(ctx context.Context, env []string) gitFunc {
 	return func(dir string, args ...string) ([]byte, error) {
 		var stdout, stderr bytes.Buffer
 		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = env
+		cmd.Env = append(slices.Clone(env), "LANGUAGE=en")
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 		if err := cmd.Run(); err != nil {
@@ -25,10 +37,19 @@ func gitWith(ctx context.Context, env []string) gitFunc {
 			if reason == "" {
 				reason = fmt.Sprintf("git -C %s %s: %v", dir, strings.Join(args, " "), err)
 			}
-			return nil, fmt.Errorf("git %s failed:\n%s", args[0], reason)
+			return nil, gitFailure(args[0], reason)
 		}
 		return stdout.Bytes(), nil
 	}
+}
+
+// gitFailure is the error of the git command that failed for reason.
+func gitFailure(command, reason string) error {
+	failed := fmt.Errorf("git %s failed:\n%s", command, reason)
+	if strings.HasPrefix(reason, "fatal: not a git repository") {
+		return notRepositoryError{failed}
+	}
+	return failed
 }
 
 // gitReason is the line of a failed git's output that says why: the first that

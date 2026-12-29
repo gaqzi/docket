@@ -26,18 +26,19 @@ const (
 // standIn stands for git and for script/test in one run of land, and keeps
 // their calls in one list, in the order they came.
 type standIn struct {
-	cacheDir string
-	common   string // what git says the common folder is
-	tree     string
-	logs     string
-	verdict  verdict
-	head     string           // what the main checkout has out, as git names it
-	fails    map[string]error // by call
-	moved    string           // where main is read to be after the merge
-	unread   error            // of the read of main after the merge
-	leaves   bool             // git worktree add makes the tree folder
-	calls    []string
-	warn     bytes.Buffer
+	cacheDir   string
+	common     string // what git says the common folder is
+	tree       string
+	logs       string
+	verdict    verdict
+	head       string         // what the main checkout has out, as git names it
+	headLater  string         // the same, once script/test has run
+	conflicted string         // git's list of the files in conflict
+	fails      map[step]error // by step
+	moved      string         // where main is read to be after the merge
+	leaves     bool           // git worktree add makes the tree folder
+	calls      []string
+	warn       bytes.Buffer
 }
 
 // newStandIn is a run in which every step works and script/test passes.
@@ -51,14 +52,15 @@ func newStandIn(t *testing.T) *standIn {
 	cacheDir := filepath.Join(root, "cache")
 	work := filepath.Join(cacheDir, "land-branches", "shop-"+hex.EncodeToString(sum[:])[:8])
 	return &standIn{
-		cacheDir: cacheDir,
-		common:   common,
-		tree:     filepath.Join(work, "tree"),
-		logs:     filepath.Join(work, "logs"),
-		verdict:  verdict{passed: true, log: logFile, runs: 1},
-		head:     "refs/heads/main",
-		fails:    map[string]error{},
-		moved:    testedCommit,
+		cacheDir:  cacheDir,
+		common:    common,
+		tree:      filepath.Join(work, "tree"),
+		logs:      filepath.Join(work, "logs"),
+		verdict:   verdict{passed: true, log: logFile, runs: 1},
+		head:      "refs/heads/main",
+		headLater: "refs/heads/main",
+		fails:     map[step]error{},
+		moved:     testedCommit,
 	}
 }
 
@@ -66,49 +68,55 @@ func call(dir string, args ...string) string {
 	return dir + ": git " + strings.Join(args, " ")
 }
 
-// step names one call of a landing.
+// step names one call of a landing, in the order they come.
 type step int
 
 const (
 	findCommon step = iota + 1
 	listWorktrees
-	readBranch
+	findBranch
+	readHead
 	readMain
+	findScript
 	addTree
 	rebase
+	listConflicts
 	readRebased
+	listChanged
+	readStatus
 	runCheck
 	removeTree
-	readHead
+	readHeadAgain
 	merge
 	readMainAgain
 )
 
 // added is the steps up to and with adding the worktree.
 func added() []step {
-	return []step{findCommon, listWorktrees, readBranch, readMain, addTree}
+	return []step{findCommon, listWorktrees, findBranch, readHead, readMain, findScript, addTree}
 }
 
 // tried is the steps of a try that gets through its check: up to and with the
 // worktree's removal.
 func tried() []step {
-	return slices.Concat(added(), []step{rebase, readRebased, runCheck, removeTree})
+	return slices.Concat(added(), []step{rebase, readRebased, listChanged, readStatus, runCheck, removeTree})
 }
 
-// headRead is the steps up to and with the read of what the main checkout has
-// out.
+// headRead is the steps up to and with the second read of what the main
+// checkout has out.
 func headRead() []step {
-	return slices.Concat(tried(), []step{readHead})
-}
-
-// merged is the steps up to and with the merge.
-func merged() []step {
-	return slices.Concat(headRead(), []step{merge})
+	return slices.Concat(tried(), []step{readHeadAgain})
 }
 
 // landed is every step of a branch that lands.
 func landed() []step {
-	return slices.Concat(merged(), []step{readMainAgain})
+	return slices.Concat(headRead(), []step{merge, readMainAgain})
+}
+
+// upTo is the steps of a branch that lands, up to and with last.
+func upTo(last step) []step {
+	all := landed()
+	return all[:slices.Index(all, last)+1]
 }
 
 // call is the call a step makes.
@@ -116,15 +124,20 @@ func (s *standIn) call(name step) string {
 	return map[step]string{
 		findCommon:    call(repoDir, "rev-parse", "--path-format=absolute", "--git-common-dir"),
 		listWorktrees: call(repoDir, "worktree", "list", "--porcelain", "-z"),
-		readBranch:    call(mainCheckout, "show-ref", "--verify", "--hash", "refs/heads/fonts"),
+		findBranch:    call(mainCheckout, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/fonts"),
+		readHead:      call(mainCheckout, "rev-parse", "--symbolic-full-name", "HEAD"),
 		readMain:      call(mainCheckout, "show-ref", "--verify", "--hash", "refs/heads/main"),
+		findScript:    call(mainCheckout, "ls-tree", "--format=%(objecttype)", mainCommit, "--", "script/test"),
 		addTree:       call(mainCheckout, "worktree", "add", "--quiet", "--detach", s.tree, fontsCommit),
-		rebase:        call(s.tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--reapply-cherry-picks", "--empty=drop", mainCommit),
+		rebase:        call(s.tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", mainCommit),
+		listConflicts: call(s.tree, "diff", "--name-only", "--diff-filter=U", "-z"),
 		readRebased:   call(s.tree, "rev-parse", "HEAD"),
+		listChanged:   call(s.tree, "diff-tree", "-r", "--no-renames", "--name-only", "-z", mainCommit, testedCommit),
+		readStatus:    call(mainCheckout, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored", "--no-renames", "--ignore-submodules=none"),
 		runCheck:      "check " + s.tree + " " + s.logs,
 		removeTree:    call(mainCheckout, "worktree", "remove", "--force", s.tree),
-		readHead:      call(mainCheckout, "rev-parse", "--symbolic-full-name", "HEAD"),
-		merge:         call(mainCheckout, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", testedCommit),
+		readHeadAgain: call(mainCheckout, "rev-parse", "--symbolic-full-name", "HEAD"),
+		merge:         call(mainCheckout, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--quiet", testedCommit),
 		readMainAgain: call(mainCheckout, "show-ref", "--verify", "--hash", "refs/heads/main"),
 	}[name]
 }
@@ -137,36 +150,60 @@ func (s *standIn) calling(names []step) []string {
 	return calls
 }
 
+// stepOf is the step a call is: of the steps that make the same call, the
+// first one for its first time, the next one for its second.
+func (s *standIn) stepOf(made string) step {
+	before := 0
+	for _, earlier := range s.calls {
+		if earlier == made {
+			before++
+		}
+	}
+	for name := findCommon; name <= readMainAgain; name++ {
+		if s.call(name) != made {
+			continue
+		}
+		if before == 0 {
+			return name
+		}
+		before--
+	}
+	return 0
+}
+
 func (s *standIn) git(t *testing.T) gitFunc {
 	t.Helper()
 	return func(dir string, args ...string) ([]byte, error) {
 		t.Helper()
 		made := call(dir, args...)
-		wasMerged := slices.Contains(s.calls, s.call(merge))
+		name := s.stepOf(made)
 		s.calls = append(s.calls, made)
-		if made == s.call(readMainAgain) && wasMerged {
-			return []byte(s.moved + "\n"), s.unread
-		}
-		if made == s.call(addTree) && s.leaves {
+		if name == addTree && s.leaves {
 			require.NoError(t, os.MkdirAll(s.tree, 0o700), "expected the tree folder to be made")
 		}
-		if err := s.fails[made]; err != nil {
+		if err := s.fails[name]; err != nil {
 			return nil, err
 		}
-		answers := map[string]string{
-			s.call(findCommon): s.common + "\n",
-			s.call(listWorktrees): "worktree " + mainCheckout + "\x00HEAD " + mainCommit + "\x00branch refs/heads/main\x00\x00" +
+		answers := map[step]string{
+			findCommon: s.common + "\n",
+			listWorktrees: "worktree " + mainCheckout + "\x00HEAD " + mainCommit + "\x00branch refs/heads/main\x00\x00" +
 				"worktree /owner/fonts\x00HEAD " + fontsCommit + "\x00branch refs/heads/fonts\x00\x00",
-			s.call(readBranch):  fontsCommit + "\n",
-			s.call(readMain):    mainCommit + "\n",
-			s.call(addTree):     "",
-			s.call(rebase):      "",
-			s.call(readRebased): testedCommit + "\n",
-			s.call(removeTree):  "",
-			s.call(readHead):    s.head + "\n",
-			s.call(merge):       "",
+			findBranch:    fontsCommit + " refs/heads/fonts\n",
+			readHead:      s.head + "\n",
+			readMain:      mainCommit + "\n",
+			findScript:    "blob\n",
+			addTree:       "",
+			rebase:        "",
+			listConflicts: s.conflicted,
+			readRebased:   testedCommit + "\n",
+			listChanged:   "fonts.txt\x00",
+			readStatus:    "",
+			removeTree:    "",
+			readHeadAgain: s.headLater + "\n",
+			merge:         "",
+			readMainAgain: s.moved + "\n",
 		}
-		answer, known := answers[made]
+		answer, known := answers[name]
 		if !known {
 			t.Errorf("expected no such git call, got %q", made)
 			return nil, errors.New("unknown git call")
@@ -176,9 +213,8 @@ func (s *standIn) git(t *testing.T) gitFunc {
 }
 
 func (s *standIn) check(tree, logs string) (verdict, error) {
-	made := "check " + tree + " " + logs
-	s.calls = append(s.calls, made)
-	if err := s.fails[made]; err != nil {
+	s.calls = append(s.calls, "check "+tree+" "+logs)
+	if err := s.fails[runCheck]; err != nil {
 		return verdict{}, err
 	}
 	return s.verdict, nil
@@ -212,28 +248,46 @@ func TestLand_does_not_merge_a_branch_whose_checks_fail(t *testing.T) {
 	require.Empty(t, s.warn.String(), "expected no warning")
 }
 
+func TestLand_says_which_files_a_branch_conflicts_in_without_checking_it(t *testing.T) {
+	s := newStandIn(t)
+	s.fails[rebase] = errors.New("the rebase stopped")
+	s.conflicted = "a.txt\x00docs/b c.txt\x00"
+
+	got, err := s.land(t)
+
+	require.NoError(t, err, "expected a conflict to be no error")
+	require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: mainCommit, Files: []string{"a.txt", "docs/b c.txt"}, Tests: 0}, got, "expected the conflict outcome")
+	require.Equal(t, s.calling(slices.Concat(upTo(rebase), []step{listConflicts, removeTree})), s.calls, "expected the worktree removed and no check")
+	require.Empty(t, s.warn.String(), "expected no warning")
+}
+
 func TestLand_stops_at_a_step_that_fails(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		step  step
 		calls []step
 	}{
-		{name: "finding the common folder", step: findCommon, calls: []step{findCommon}},
-		{name: "listing the worktrees", step: listWorktrees, calls: []step{findCommon, listWorktrees}},
-		{name: "reading the branch", step: readBranch, calls: []step{findCommon, listWorktrees, readBranch}},
-		{name: "reading main", step: readMain, calls: []step{findCommon, listWorktrees, readBranch, readMain}},
+		{name: "finding the common folder", step: findCommon, calls: upTo(findCommon)},
+		{name: "listing the worktrees", step: listWorktrees, calls: upTo(listWorktrees)},
+		{name: "looking for the branch", step: findBranch, calls: upTo(findBranch)},
+		{name: "reading what the main checkout has out", step: readHead, calls: upTo(readHead)},
+		{name: "reading main", step: readMain, calls: upTo(readMain)},
+		{name: "looking for the script of checks", step: findScript, calls: upTo(findScript)},
 		{name: "adding the worktree", step: addTree, calls: added()},
-		{name: "rebasing", step: rebase, calls: slices.Concat(added(), []step{rebase, removeTree})},
-		{name: "reading the rebased commit", step: readRebased, calls: slices.Concat(added(), []step{rebase, readRebased, removeTree})},
+		{name: "rebasing, with no file in conflict", step: rebase, calls: slices.Concat(upTo(rebase), []step{listConflicts, removeTree})},
+		{name: "reading the rebased commit", step: readRebased, calls: slices.Concat(upTo(readRebased), []step{removeTree})},
+		{name: "listing what the branch changes", step: listChanged, calls: slices.Concat(upTo(listChanged), []step{removeTree})},
+		{name: "reading the main checkout's status", step: readStatus, calls: slices.Concat(upTo(readStatus), []step{removeTree})},
 		{name: "running the checks", step: runCheck, calls: tried()},
 		{name: "removing the worktree", step: removeTree, calls: tried()},
-		{name: "reading what the main checkout has out", step: readHead, calls: headRead()},
-		{name: "moving main", step: merge, calls: merged()},
+		{name: "reading again what the main checkout has out", step: readHeadAgain, calls: headRead()},
+		{name: "moving main", step: merge, calls: upTo(merge)},
+		{name: "reading main after the merge", step: readMainAgain, calls: landed()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStandIn(t)
 			broke := errors.New("broke")
-			s.fails[s.call(tc.step)] = broke
+			s.fails[tc.step] = broke
 
 			got, err := s.land(t)
 
@@ -245,7 +299,21 @@ func TestLand_stops_at_a_step_that_fails(t *testing.T) {
 	}
 }
 
-func TestLand_does_not_merge_unless_the_main_checkout_has_main_out(t *testing.T) {
+func TestLand_stops_when_the_files_in_conflict_cannot_be_listed(t *testing.T) {
+	s := newStandIn(t)
+	stopped, broke := errors.New("the rebase stopped"), errors.New("broke")
+	s.fails[rebase] = stopped
+	s.fails[listConflicts] = broke
+
+	got, err := s.land(t)
+
+	require.ErrorIs(t, err, stopped, "expected the rebase's error kept")
+	require.ErrorIs(t, err, broke, "expected the list's error kept")
+	require.Equal(t, outcome{}, got, "expected no outcome")
+	require.Equal(t, s.calling(slices.Concat(upTo(rebase), []step{listConflicts, removeTree})), s.calls, "expected the worktree removed")
+}
+
+func TestLand_does_not_merge_unless_the_main_checkout_still_has_main_out(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		head   string
@@ -257,11 +325,12 @@ func TestLand_does_not_merge_unless_the_main_checkout_has_main_out(t *testing.T)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStandIn(t)
-			s.head = tc.head
+			s.headLater = tc.head
 
 			got, err := s.land(t)
 
 			require.ErrorContains(t, err, tc.reason, "expected the reason for %s", tc.head)
+			require.Equal(t, statusStopped, errorStatus(err), "expected status 4, not a refusal, for %s", tc.head)
 			require.Equal(t, outcome{}, got, "expected no outcome")
 			require.Equal(t, s.calling(headRead()), s.calls, "expected no merge")
 		})
@@ -283,23 +352,11 @@ func TestLand_does_not_say_landed_when_the_merge_left_main_elsewhere(t *testing.
 	require.Equal(t, s.calling(landed()), s.calls, "expected main read after the merge")
 }
 
-func TestLand_does_not_say_landed_when_main_cannot_be_read_after_the_merge(t *testing.T) {
-	s := newStandIn(t)
-	broke := errors.New("broke")
-	s.unread = broke
-
-	got, err := s.land(t)
-
-	require.ErrorIs(t, err, broke, "expected the read's error kept")
-	require.Equal(t, outcome{}, got, "expected no outcome")
-	require.Equal(t, s.calling(landed()), s.calls, "expected main read after the merge")
-}
-
 func TestLand_warns_of_a_removal_that_fails_after_a_failed_step(t *testing.T) {
 	s := newStandIn(t)
 	broke := errors.New("broke")
-	s.fails[s.call(rebase)] = broke
-	s.fails[s.call(removeTree)] = errors.New("the worktree is locked")
+	s.fails[rebase] = broke
+	s.fails[removeTree] = errors.New("the worktree is locked")
 
 	got, err := s.land(t)
 
@@ -321,7 +378,7 @@ func TestLand_removes_only_a_tree_folder_that_a_failed_add_made(t *testing.T) {
 			s := newStandIn(t)
 			makeFolderIf(t, tc.thereBefore, s.tree)
 			broke := errors.New("the post-checkout hook failed")
-			s.fails[s.call(addTree)] = broke
+			s.fails[addTree] = broke
 			s.leaves = true
 
 			_, err := s.land(t)

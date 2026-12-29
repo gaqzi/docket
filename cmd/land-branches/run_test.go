@@ -55,7 +55,7 @@ func TestRun_stops_when_there_is_no_cache_folder(t *testing.T) {
 	status := run(t.Context(), []string{"fonts"}, []string{}, noCache, &stdout, &stderr)
 
 	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
-	require.Equal(t, "land-branches: find the cache folder: $HOME is not defined", lastLine(stderr.String()), "expected the reason last")
+	require.Equal(t, "find the cache folder: $HOME is not defined", lastLine(stderr.String()), "expected the reason last")
 	require.Empty(t, stdout.String(), "expected nothing on stdout")
 }
 
@@ -84,7 +84,7 @@ func TestRun_stops_when_the_outcome_cannot_be_written(t *testing.T) {
 	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), fullDisk{}, &stderr)
 
 	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
-	require.Equal(t, "land-branches: write that fonts landed: no space left on device", lastLine(stderr.String()), "expected the reason last")
+	require.Equal(t, "write that fonts landed: no space left on device", lastLine(stderr.String()), "expected the reason last")
 }
 
 // cacheIn is a lookup of the user's cache folder that finds dir.

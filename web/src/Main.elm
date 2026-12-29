@@ -26,7 +26,7 @@ import Page.CarryOut as CarryOut
 import Page.KeyList as KeyList
 import Page.Modals as Modals
 import Page.NewSnapshot exposing (snapshotReadsStep)
-import Page.OpenSection exposing (openTab, openWorkAt)
+import Page.OpenSection exposing (openSection, openWorkAt)
 import Page.Page as Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
 import Page.PageKeys as PageKeys
 import Page.PageView as PageView
@@ -499,7 +499,7 @@ step msg model =
             backlogStep tabMsg model
 
         TabOpened screen ->
-            openTab { screen = screen, fromTop = False } model
+            openSection { screen = screen, fromTop = False } model
 
         WorkSessionPressed project session ->
             openWorkAt project session model

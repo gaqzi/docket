@@ -1,4 +1,4 @@
-module Page.OpenSection exposing (openTab, openWorkAt)
+module Page.OpenSection exposing (openSection, openWorkAt)
 
 {-| What opening a section does to the other components of the page.
 -}
@@ -19,8 +19,8 @@ shown changes nothing in the model. The shell hears of both, as a report's
 address is not its screen's. With fromTop the screen is shown from its top and
 not where it was left.
 -}
-openTab : { screen : String, fromTop : Bool } -> Model -> ( Model, List (Effect Msg) )
-openTab { screen, fromTop } model =
+openSection : { screen : String, fromTop : Bool } -> Model -> ( Model, List (Effect Msg) )
+openSection { screen, fromTop } model =
     let
         shown : Model
         shown =
@@ -47,5 +47,5 @@ openWorkAt : String -> String -> Model -> ( Model, List (Effect Msg) )
 openWorkAt project session model =
     -- From the top: a line that has gone by the time of the press then
     -- leaves Work at its top, not where it was left.
-    openTab { screen = "work", fromTop = True } { model | workSection = WorkSection.unfold project model.workSection }
+    openSection { screen = "work", fromTop = True } { model | workSection = WorkSection.unfold project model.workSection }
         |> Tuple.mapSecond (\effects -> effects ++ moveTo (Scroll.Element (workLineId project session)) Jump)

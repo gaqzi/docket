@@ -310,6 +310,10 @@ test("you type an answer from the keyboard, use it, and go on", async ({ page, r
     // An answered thread shows its field only while you are on it.
     await page.keyboard.press("k");
     await expect(whileOn(port)).toHaveCount(1);
+    // The focused field takes the old answer back on its next frame, which
+    // would move the cursor past what is filled in before that.
+    await fields(port).focus();
+    await expect(fields(port)).toHaveValue("Ledger\nor Journal");
     await fields(port).fill("Journal");
 
     await use(port);

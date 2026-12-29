@@ -1,4 +1,4 @@
-module State.Snapshot.Backlog exposing (Backlog, Found, Group, Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
+module State.Snapshot.Backlog exposing (Backlog, Found, Group(..), Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
 
 {-| The beads that are not closed, by project, as docket sends them to the
 page.
@@ -70,20 +70,22 @@ type alias Item =
     }
 
 
-{-| The beads shown together under one heading: an epic's, or those under no
-epic. below holds those one level under the heading.
+{-| The beads shown together: those that await use, those under no epic, or an
+epic with those under it.
 -}
-type alias Group =
-    { epic : Maybe Item
-    , below : List Node
-    }
+type Group
+    = AwaitingUse (List Item)
+    | NoEpic (List Node)
+    | UnderEpic Node
 
 
-{-| A listed bead or epic with those one level under it: the listed ones that
-name it as their parent.
+{-| A listed bead or epic. below holds those one level under it: the listed ones
+that name it as their parent, and in the place of one that awaits use those
+under that one. awaiting is how many it had there that stand in the group
+AwaitingUse instead.
 -}
 type Node
-    = Node Item (List Node)
+    = Node Item { below : List Node, awaiting : Int }
 
 
 {-| How many beads a project lists and how many of them are ready, epics
@@ -137,7 +139,7 @@ beadCount count =
 
 {-| What a search leaves of a project's beads: those to list, in the order
 given, the ids of those listed only because a match stands under them, and how
-many match.
+many match. A bead that awaits use and is in above is in no group.
 -}
 type alias Found =
     { beads : List Item
@@ -147,7 +149,8 @@ type alias Found =
 
 
 {-| The beads whose labels hold every word of the text, in either case, and
-those above them. A text with no word matches every bead.
+those above them. Above a match that awaits use, which is listed apart, stand
+only those that await use too. A text with no word matches every bead.
 -}
 find : String -> List Item -> Found
 find text items =
@@ -160,13 +163,18 @@ find text items =
         matching =
             List.filter (holdsEvery words) items
 
+        ( awaiting, inTree ) =
+            List.partition awaitsUse matching
+
         listed : Dict String Item
         listed =
             byId items
 
         shown : Set String
         shown =
-            List.foldl (withAncestors listed) Set.empty matching
+            Set.union
+                (List.foldl (withAncestors (always True) listed) Set.empty inTree)
+                (List.foldl (withAncestors awaitsUse listed) Set.empty awaiting)
     in
     { beads = List.filter (\item -> Set.member item.id shown) items
     , above = Set.diff shown (Set.fromList (List.map .id matching))
@@ -179,17 +187,18 @@ holdsEvery words item =
     List.all (\word -> List.any (String.toLower >> String.contains word) item.labels) words
 
 
-{-| Adds the bead and those above it to the ids found, up to one found already.
+{-| Adds the bead and those above it to the ids found, up to one found already
+or one that is not to be listed.
 -}
-withAncestors : Dict String Item -> Item -> Set String -> Set String
-withAncestors listed item found =
-    if Set.member item.id found then
+withAncestors : (Item -> Bool) -> Dict String Item -> Item -> Set String -> Set String
+withAncestors isWanted listed item found =
+    if Set.member item.id found || not (isWanted item) then
         found
 
     else
         case listedParent listed item of
             Just parent ->
-                withAncestors listed parent (Set.insert item.id found)
+                withAncestors isWanted listed parent (Set.insert item.id found)
 
             Nothing ->
                 Set.insert item.id found
@@ -200,22 +209,24 @@ byId items =
     Dict.fromList (List.map (\item -> ( item.id, item )) items)
 
 
-{-| A project's beads as trees: first the group of the beads under no epic, when
-there are any, then a group for each epic without a parent, in the order given.
-A bead whose parent is not listed counts as without one. In a ring of parents
-the one given first stands at the top. Beads with the same parent, and those
-under no epic, have the ready ones first, then the rest, each in the order given.
+{-| A project's beads as groups: first those that await use, in the order given,
+then the trees of those under no epic, each when there are any, then the tree of
+each epic without a parent, in the order given. A bead whose parent is not listed
+counts as without one. In a ring of parents the one given first stands at the
+top. Beads with the same parent, and those under no epic, have the ready ones
+first, then the rest, each in the order given. The beads under one that awaits
+use stand one level up, in its place.
 -}
-groups : List Item -> List Group
-groups items =
+groups : { a | beads : List Item, above : Set String } -> List Group
+groups { beads, above } =
     let
         listed : Dict String Item
         listed =
-            byId items
+            byId beads
 
         tops : Set String
         tops =
-            ringTops listed items
+            ringTops listed beads
 
         parentOf : Item -> Maybe String
         parentOf item =
@@ -237,43 +248,87 @@ groups items =
                             found
                 )
                 Dict.empty
-                items
+                beads
+
+        isCounted : Item -> Bool
+        isCounted item =
+            awaitsUse item && not (Set.member item.id above)
 
         ( epics, loose ) =
-            List.partition isEpic (List.filter (\item -> parentOf item == Nothing) items)
+            List.partition isEpic (List.filter (\item -> parentOf item == Nothing) beads)
 
-        epicGroups : List Group
-        epicGroups =
-            List.map (\epic -> { epic = Just epic, below = nodesBelow children epic }) epics
+        unlessEmpty : (List b -> Group) -> List b -> List Group
+        unlessEmpty group members =
+            if List.isEmpty members then
+                []
+
+            else
+                [ group members ]
     in
-    case readyFirst loose of
+    unlessEmpty AwaitingUse (List.filter isCounted beads)
+        ++ unlessEmpty NoEpic (nodesOf isCounted children loose).below
+        ++ List.map (node isCounted children >> UnderEpic) epics
+
+
+node : (Item -> Bool) -> Dict String (List Item) -> Item -> Node
+node isCounted children item =
+    Node item (nodesOf isCounted children (childrenOf children item))
+
+
+{-| Beads of one level as nodes, with those under one that awaits use in its
+place, and how many that await use are left out.
+-}
+nodesOf : (Item -> Bool) -> Dict String (List Item) -> List Item -> { below : List Node, awaiting : Int }
+nodesOf isCounted children items =
+    let
+        level : List Item
+        level =
+            unwrapAwaiting children (readyFirst items) []
+    in
+    { below = List.map (node isCounted children) (List.filter (not << awaitsUse) level)
+    , awaiting = List.length (List.filter isCounted level)
+    }
+
+
+{-| The pending beads, with those under one that awaits use right after it. found
+holds those already taken, the latest first.
+-}
+unwrapAwaiting : Dict String (List Item) -> List Item -> List Item -> List Item
+unwrapAwaiting children pending found =
+    case pending of
         [] ->
-            epicGroups
+            List.reverse found
 
-        first ->
-            { epic = Nothing, below = List.map (node children) first } :: epicGroups
+        item :: rest ->
+            if awaitsUse item then
+                unwrapAwaiting children (readyFirst (childrenOf children item) ++ rest) (item :: found)
+
+            else
+                unwrapAwaiting children rest (item :: found)
 
 
-node : Dict String (List Item) -> Item -> Node
-node children item =
-    Node item (nodesBelow children item)
-
-
-nodesBelow : Dict String (List Item) -> Item -> List Node
-nodesBelow children item =
-    Dict.get item.id children
-        |> Maybe.withDefault []
-        |> readyFirst
-        |> List.map (node children)
+childrenOf : Dict String (List Item) -> Item -> List Item
+childrenOf children item =
+    Maybe.withDefault [] (Dict.get item.id children)
 
 
 {-| The beads in the order the groups show them, each ahead of those below it.
 -}
-inOrder : List Item -> List Item
-inOrder items =
-    groups items
-        |> List.concatMap
-            (\group -> List.filterMap identity [ group.epic ] ++ flatten group.below [])
+inOrder : { a | beads : List Item, above : Set String } -> List Item
+inOrder shown =
+    List.concatMap
+        (\group ->
+            case group of
+                AwaitingUse beads ->
+                    beads
+
+                NoEpic nodes ->
+                    flatten nodes []
+
+                UnderEpic epic ->
+                    flatten [ epic ] []
+        )
+        (groups shown)
 
 
 {-| The beads of the pending nodes, each ahead of those below it. found holds
@@ -285,8 +340,8 @@ flatten pending found =
         [] ->
             List.reverse found
 
-        (Node item below) :: rest ->
-            flatten (below ++ rest) (item :: found)
+        (Node item under) :: rest ->
+            flatten (under.below ++ rest) (item :: found)
 
 
 listedParent : Dict String Item -> Item -> Maybe Item
@@ -391,6 +446,14 @@ readyFirst items =
 isEpic : Item -> Bool
 isEpic item =
     item.kind == "epic"
+
+
+{-| Whether a bead has landed and waits for the owner to try it, and so is listed
+apart. An epic with the label stays a heading.
+-}
+awaitsUse : Item -> Bool
+awaitsUse item =
+    List.member "awaiting-use" item.labels && not (isEpic item)
 
 
 {-| Reads the whole reply of GET /api/backlog.

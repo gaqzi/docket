@@ -20,6 +20,7 @@ suite =
     describe "BacklogTree"
         [ drawing
         , grouping
+        , awaitingUse
         , tree
         , typeMarks
         , labelTags
@@ -319,6 +320,83 @@ typeMarks =
                     |> Query.findAll [ tag "span" ]
                     |> Query.count (Expect.equal 0)
         ]
+
+
+awaitingUse : Test
+awaitingUse =
+    describe "the beads that await use"
+        [ describe "stand in a group of their own, ahead of every other"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listing row.beads
+                                |> viewing
+                                |> drawnAs row.want
+                )
+                [ { name = "a bead that awaits use is listed first and not under its epic, which reads how many it has there"
+                  , beads = [ crash, phoneApp, awaits install ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.1" ], NoEpic [ Bead "al-9" [] ], HeadedReading "al-e" "1 awaiting use" ]
+                  }
+                , { name = "they keep the server's order, by priority and then id, a ready one too"
+                  , beads = [ awaits (item "al-4" 0), awaits (item "al-2" 1), awaits (ready (item "al-3" 1)) ]
+                  , want = [ AwaitingUse "Awaiting use (3)" [ "al-4", "al-2", "al-3" ] ]
+                  }
+                , { name = "an epic with another bead lists that one and counts nothing"
+                  , beads = [ phoneApp, awaits install, item "al-e.2" 2 |> under "al-e" ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.1" ], Headed "al-e" [ Bead "al-e.2" [] ] ]
+                  }
+                , { name = "the beads under one stay in its epic's group, one level up, in its place"
+                  , beads = [ phoneApp, item "al-e.0" 1 |> under "al-e", awaits install, item "al-e.2" 2 |> under "al-e", item "al-e.1.1" 3 |> under "al-e.1", ready (item "al-e.1.2" 3 |> under "al-e.1") ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.1" ], Headed "al-e" [ Bead "al-e.0" [], Bead "al-e.1.2" [], Bead "al-e.1.1" [], Bead "al-e.2" [] ] ]
+                  }
+                , { name = "a ready one leaves its place among the ready beads to those under it"
+                  , beads = [ phoneApp, item "al-e.0" 1 |> under "al-e", ready (awaits install), item "al-e.1.1" 3 |> under "al-e.1" ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.1" ], Headed "al-e" [ Bead "al-e.1.1" [], Bead "al-e.0" [] ] ]
+                  }
+                , { name = "one under another is listed beside it, and their epic counts both"
+                  , beads = [ awaits icon, phoneApp, awaits install ]
+                  , want = [ AwaitingUse "Awaiting use (2)" [ "al-e.1.1", "al-e.1" ], HeadedReading "al-e" "2 awaiting use" ]
+                  }
+                , { name = "a nested epic counts its own"
+                  , beads = [ phoneApp, offline, awaits (item "al-e.2.1" 3 |> under "al-e.2") ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.2.1" ], Headed "al-e" [ EpicReading "al-e.2" "1 awaiting use" ] ]
+                  }
+                , { name = "the beads under one with no epic stay under \"No epic\""
+                  , beads = [ awaits (item "al-7" 1), item "al-8" 1 |> under "al-7", crash ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-7" ], NoEpic [ Bead "al-8" [], Bead "al-9" [] ] ]
+                  }
+                , { name = "in a ring of parents each is listed once"
+                  , beads = [ awaits (item "al-11" 1 |> under "al-12"), item "al-12" 1 |> under "al-11" ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-11" ], NoEpic [ Bead "al-12" [] ] ]
+                  }
+                , { name = "an epic with the label stays a heading"
+                  , beads = [ awaits phoneApp, install ]
+                  , want = [ Headed "al-e" [ Bead "al-e.1" [] ] ]
+                  }
+                ]
+            )
+        , test "a press on the id of one opens it with its project" <|
+            \_ ->
+                listing [ phoneApp, awaits install ]
+                    |> viewing
+                    |> Query.find [ tag "a", dataPart "bead-link", containing [ exactText "al-e.1" ] ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Page.ModalsMsg (Modals.BeadOpened "al-e.1" "/w/alpha"))
+        , test "j goes to the first of them first" <|
+            \_ ->
+                listing [ crash, phoneApp, awaits install ]
+                    |> pressJ
+                    |> viewing
+                    |> Query.find [ dataPlace "focused" ]
+                    |> Query.find [ dataPart "id" ]
+                    |> Query.has [ exactText "al-e.1" ]
+        ]
+
+
+awaits : Backlog.Item -> Backlog.Item
+awaits =
+    labelled [ "awaiting-use" ]
 
 
 labelTags : Test

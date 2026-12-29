@@ -351,7 +351,7 @@ backlogSamples noop =
             , error = Nothing
             , readyError = Nothing
             , cannotStartOutside = Nothing
-            , count = "9 beads, 1 ready"
+            , count = "11 beads, 1 ready"
             , folded = False
             }
 
@@ -386,7 +386,7 @@ backlogSamples noop =
             | beads = [ sampleEpic, sampleEpicBead ]
             , above = Set.singleton sampleEpic.id
             , searching = True
-            , count = "1 of 9 beads"
+            , count = "1 of 11 beads"
         }
     ]
 
@@ -457,7 +457,8 @@ sampleBacklogProject noop listing =
         }
 
 
-{-| Two epics, one with a bead that has a bead under it, and beads under no epic.
+{-| Three epics, one with a bead that has a bead under it and one whose only bead
+awaits use, and beads under no epic.
 -}
 sampleBeads : List Backlog.Item
 sampleBeads =
@@ -466,6 +467,8 @@ sampleBeads =
     , { sampleLooseBead | id = "sh-10", title = "Empty the cart", parent = Just sampleEpic.id }
     , { sampleLooseBead | id = "sh-4", title = "Sum the rows", status = "in_progress", parent = Just "sh-3" }
     , { sampleEpic | id = "sh-2", title = "Fonts" }
+    , { sampleEpic | id = "sh-11", title = "Checkout" }
+    , { sampleLooseBead | id = "sh-13", title = "Pay by card", status = "in_progress", parent = Just "sh-11", labels = [ "awaiting-use" ] }
     , { sampleLooseBead | id = "sh-5", labels = [ "triage", "needs-definition", "awaiting-use" ] }
     , { sampleLooseBead | id = "sh-6", title = "Wait for the designer", kind = "gate" }
     , { sampleLooseBead | id = "sh 7", title = "Imported by hand", kind = "bug" }

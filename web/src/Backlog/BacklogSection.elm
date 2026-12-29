@@ -337,7 +337,7 @@ listedBeads priorities state =
         |> List.filter (\( project, _ ) -> not (Set.member project.project state.foldedBacklogProjects))
         |> List.concatMap
             (\( project, found ) ->
-                List.map (\item -> ( { project = project.project, id = item.id }, item )) (Backlog.inOrder found.beads)
+                List.map (\item -> ( { project = project.project, id = item.id }, item )) (Backlog.inOrder found)
             )
 
 
@@ -412,7 +412,7 @@ stillListed projects ticked =
                 List.filter (.project >> (==) project.project) ticked
 
             else
-                Backlog.inOrder project.beads
+                Backlog.inOrder { beads = project.beads, above = Set.empty }
                     |> List.map (\item -> { project = project.project, id = item.id })
                     |> List.filter (\bead -> List.member bead ticked)
         )
@@ -878,7 +878,7 @@ backlogBeads config =
         [ noUnclosedBeads [] ]
 
     else
-        List.map (backlogGroup config) (Backlog.groups config.beads)
+        List.map (backlogGroup config) (Backlog.groups config)
 
 
 {-| What the page knows of a listed bead beyond what bd does: whether it has the
@@ -923,20 +923,28 @@ type alias BeadConfig a msg =
     }
 
 
-{-| A group: the "No epic" heading over its lines, or a level 0 epic as the one
-line of a list of its own, so that a line's list depth is its level + 1.
+{-| A group: the "Awaiting use" or "No epic" heading over its lines, or a level 0
+epic as the one line of a list of its own, so that a line's list depth is its
+level + 1.
 -}
 backlogGroup : BeadConfig a msg -> Backlog.Group -> Html msg
 backlogGroup config group =
+    let
+        headed : String -> List (Html msg) -> List (Html msg)
+        headed heading lines =
+            [ h3 [ attribute "data-part" "heading" ] [ text heading ], ul [] lines ]
+    in
     div [ attribute "data-part" "group" ]
-        (case group.epic of
-            Just epic ->
-                [ ul [] [ backlogItem config (Backlog.Node epic group.below) ] ]
+        (case group of
+            Backlog.AwaitingUse beads ->
+                headed ("Awaiting use (" ++ String.fromInt (List.length beads) ++ ")")
+                    (List.map (\bead -> li [] [ backlogRow config bead ]) beads)
 
-            Nothing ->
-                [ h3 [ attribute "data-part" "heading" ] [ text "No epic" ]
-                , ul [] (List.map (backlogItem config) group.below)
-                ]
+            Backlog.NoEpic nodes ->
+                headed "No epic" (List.map (backlogItem config) nodes)
+
+            Backlog.UnderEpic epic ->
+                [ ul [] [ backlogItem config epic ] ]
         )
 
 
@@ -945,26 +953,35 @@ below it. The row does not hold what is below, so a press there is not a press
 on the row.
 -}
 backlogItem : BeadConfig a msg -> Backlog.Node -> Html msg
-backlogItem config (Backlog.Node bead below) =
+backlogItem config (Backlog.Node bead under) =
     li []
         (if Backlog.isEpic bead then
-            [ epicHeading config bead, belowEpic config below ]
+            [ epicHeading config bead, belowEpic config under ]
 
-         else if List.isEmpty below then
+         else if List.isEmpty under.below then
             [ backlogRow config bead ]
 
          else
-            [ backlogRow config bead, listBelow config below ]
+            [ backlogRow config bead, listBelow config under.below ]
         )
 
 
-belowEpic : BeadConfig a msg -> List Backlog.Node -> Html msg
-belowEpic config below =
-    if List.isEmpty below && not config.searching then
-        noUnclosedBeads [ attribute "data-below" "" ]
+{-| What stands below an epic. One left with no bead says how many await use, or
+that it has none, which a search cannot tell.
+-}
+belowEpic : BeadConfig a msg -> { below : List Backlog.Node, awaiting : Int } -> Html msg
+belowEpic config { below, awaiting } =
+    if not (List.isEmpty below) then
+        listBelow config below
+
+    else if awaiting > 0 then
+        p [ attribute "data-below" "" ] [ text (String.fromInt awaiting ++ " awaiting use") ]
+
+    else if config.searching then
+        listBelow config []
 
     else
-        listBelow config below
+        noUnclosedBeads [ attribute "data-below" "" ]
 
 
 {-| The lines one level in from the one above them.

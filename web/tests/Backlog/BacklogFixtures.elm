@@ -212,19 +212,24 @@ icon =
     item "al-e.1.1" 0 |> under "al-e.1"
 
 
-{-| A group as drawn: the beads under no epic, or a level 0 epic as the one item
+{-| A group as drawn: the beads that await use, under a heading that counts them,
+the beads under no epic, or a level 0 epic as the one item
 of a list, with the lines below it, so that a line's list depth is its level + 1.
 -}
 type Section
-    = NoEpic (List Line)
+    = AwaitingUse String (List String)
+    | NoEpic (List Line)
     | Headed String (List Line)
+    | HeadedReading String String
 
 
-{-| A listed line with the lines below it: a bead's row, or an epic's heading.
+{-| A listed line with the lines below it: a bead's row, or an epic's heading,
+which with no bead below it can read how many await use.
 -}
 type Line
     = Bead String (List Line)
     | Epic String (List Line)
+    | EpicReading String String
 
 
 {-| The page's groups in order, each line nested as deep as its level.
@@ -248,21 +253,37 @@ drawnAs sections page =
 sectionReads : Section -> Query.Single msg -> Expect.Expectation
 sectionReads section =
     case section of
+        AwaitingUse heading beadIds ->
+            headedBy heading (List.map (\beadId -> Bead beadId []) beadIds)
+
         NoEpic lines ->
-            Expect.all
-                [ Query.children [] >> Query.count (Expect.equal 2)
-                , Query.children [] >> Query.index 0 >> Query.has [ tag "h3", dataPart "heading", exactText "No epic" ]
-                , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
-                , Query.children [] >> Query.index 1 >> listReads lines
-                ]
+            headedBy "No epic" lines
 
         Headed epicId lines ->
-            Expect.all
-                [ Query.children [] >> Query.count (Expect.equal 1)
-                , Query.children [ tag "ul" ] >> Query.count (Expect.equal 1)
-                , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
-                , Query.children [] >> Query.index 0 >> listReads [ Epic epicId lines ]
-                ]
+            standsAlone (Epic epicId lines)
+
+        HeadedReading epicId sentence ->
+            standsAlone (EpicReading epicId sentence)
+
+
+standsAlone : Line -> Query.Single msg -> Expect.Expectation
+standsAlone line =
+    Expect.all
+        [ Query.children [] >> Query.count (Expect.equal 1)
+        , Query.children [ tag "ul" ] >> Query.count (Expect.equal 1)
+        , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
+        , Query.children [] >> Query.index 0 >> listReads [ line ]
+        ]
+
+
+headedBy : String -> List Line -> Query.Single msg -> Expect.Expectation
+headedBy heading lines =
+    Expect.all
+        [ Query.children [] >> Query.count (Expect.equal 2)
+        , Query.children [] >> Query.index 0 >> Query.has [ tag "h3", dataPart "heading", exactText heading ]
+        , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
+        , Query.children [] >> Query.index 1 >> listReads lines
+        ]
 
 
 headingReads : String -> Query.Single msg -> Expect.Expectation
@@ -328,6 +349,13 @@ lineReads line =
                 [ Query.children [] >> Query.count (Expect.equal 2)
                 , Query.children [] >> Query.index 0 >> headingReads epicId
                 , Query.children [] >> Query.index 1 >> belowReads lines
+                ]
+
+        EpicReading epicId sentence ->
+            Expect.all
+                [ Query.children [] >> Query.count (Expect.equal 2)
+                , Query.children [] >> Query.index 0 >> headingReads epicId
+                , Query.children [] >> Query.index 1 >> Query.has [ tag "p", belowMark, exactText sentence ]
                 ]
 
 

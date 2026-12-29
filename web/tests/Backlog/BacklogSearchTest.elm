@@ -99,6 +99,50 @@ searching =
                     |> update (Page.BacklogSectionMsg (BacklogSection.BacklogLabelsTyped "triage"))
                     |> viewing
                     |> drawnAs [ Headed "al-e" [ Bead "al-e.1" [ Bead "al-e.1.1" [] ] ] ]
+        , describe "\"Awaiting use\" lists and counts only the matches"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            List.foldl
+                                (BacklogSection.BacklogLabelsTyped >> Page.BacklogSectionMsg >> update)
+                                (listingProjects [ { alphaProject | beads = row.beads } ])
+                                row.typed
+                                |> viewing
+                                |> drawnAs row.want
+                )
+                [ { name = "one that does not match is left out, and the epic of the match is not shown"
+                  , beads = waitingBeads
+                  , typed = [ "cart" ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.1" ] ]
+                  }
+                , { name = "with no match in it the group is not shown"
+                  , beads = waitingBeads
+                  , typed = [ "web" ]
+                  , want = [ Headed "al-f" [ Bead "al-f.1" [] ] ]
+                  }
+                , { name = "an emptied field brings back the full list and its number"
+                  , beads = waitingBeads
+                  , typed = [ "cart", "" ]
+                  , want = [ AwaitingUse "Awaiting use (2)" [ "al-e.1", "al-9" ], HeadedReading "al-e" "1 awaiting use", Headed "al-f" [ Bead "al-f.1" [] ] ]
+                  }
+                , { name = "a task whose only match awaits use is not shown either"
+                  , beads = [ item "al-7" 1, labelled [ "cart", "awaiting-use" ] (item "al-8" 1) |> under "al-7" ]
+                  , typed = [ "cart" ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-8" ] ]
+                  }
+                , { name = "one that does not match is not listed for a match under it, which keeps its epic"
+                  , beads = [ phoneApp, labelled [ "awaiting-use" ] install, labelled [ "cart" ] icon ]
+                  , typed = [ "cart" ]
+                  , want = [ Headed "al-e" [ Bead "al-e.1.1" [] ] ]
+                  }
+                , { name = "an epic that matches counts the matches that await use, one under one that does not match too"
+                  , beads = [ labelled [ "cart" ] phoneApp, labelled [ "awaiting-use" ] install, labelled [ "cart", "awaiting-use" ] icon ]
+                  , typed = [ "cart" ]
+                  , want = [ AwaitingUse "Awaiting use (1)" [ "al-e.1.1" ], HeadedReading "al-e" "1 awaiting use" ]
+                  }
+                ]
+            )
         , describe "an epic that matches with no match under it does not say it has no beads"
             (List.map
                 (\row ->
@@ -380,6 +424,19 @@ searchBeads =
     , labelled [ "area:mail" ] (item "al-3" 1) |> under "al-1"
     , labelled [ "area:mail", "awaiting-use" ] (item "al-4" 1)
     , epic "al-5" "Sync" 1
+    ]
+
+
+{-| Two beads that await use, one of them its epic's only bead, and an epic with a
+bead that does not.
+-}
+waitingBeads : List Backlog.Item
+waitingBeads =
+    [ phoneApp
+    , labelled [ "area:cart", "awaiting-use" ] install
+    , labelled [ "area:mail", "awaiting-use" ] (item "al-9" 2)
+    , epic "al-f" "Sync" 2
+    , labelled [ "area:web" ] (item "al-f.1" 2) |> under "al-f"
     ]
 
 

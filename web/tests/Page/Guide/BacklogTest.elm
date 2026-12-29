@@ -80,7 +80,7 @@ suite =
                         [ Query.has [ exactText "Start work on selected (2)" ]
                         , Query.hasNot [ disabledAttribute ]
                         ]
-        , test "the backlog project sample has two epics and No epic, one epic's bead with a bead under it" <|
+        , test "the backlog project sample has Awaiting use, No epic and three epics, one epic's bead with a bead under it" <|
             \_ ->
                 shown
                     |> byCaption "backlog project"
@@ -92,9 +92,10 @@ suite =
                         , Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.atLeast 1)
                         , Query.findAll [ dataPart "priority" ] >> Query.count (Expect.atLeast 1)
                         , Query.find [ dataPart "choices" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.atLeast 1)
-                        , Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 3)
-                        , Query.findAll [ dataPart "heading" ] >> Query.count (Expect.equal 3)
-                        , Query.findAll [ dataBelow ] >> Query.count (Expect.equal 3)
+                        , Query.findAll [ dataPart "group" ] >> Query.count (Expect.equal 5)
+                        , Query.findAll [ dataPart "group" ] >> Query.index 0 >> Query.find [ dataPart "heading" ] >> Query.has [ exactText "Awaiting use (2)" ]
+                        , Query.findAll [ dataPart "heading" ] >> Query.count (Expect.equal 5)
+                        , Query.findAll [ dataBelow ] >> Query.count (Expect.equal 4)
 
                         -- The first list below is the epic's own, as the epic with beads
                         -- stands before the one without.
@@ -104,7 +105,7 @@ suite =
                                 [ Query.children [ containing [ dataPart "bead" ] ] >> Query.count (Expect.atLeast 2)
                                 , Query.children [ containing [ dataBelow ] ] >> Query.count (Expect.equal 1)
                                 ]
-                        , Query.findAll [ tag "p", dataBelow ] >> linesRead [ "No unclosed beads" ]
+                        , Query.findAll [ tag "p", dataBelow ] >> linesRead [ "No unclosed beads", "1 awaiting use" ]
                         , Query.find [ dataPart "group", containing [ exactText "No epic" ] ]
                             >> Query.findAll [ dataPart "bead" ]
                             >> Query.count (Expect.atLeast 1)

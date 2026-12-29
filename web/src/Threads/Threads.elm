@@ -20,7 +20,7 @@ module Threads.Threads exposing
     , shown
     , stillWaiting
     , update
-    , updateSlots
+    , updateSeats
     )
 
 {-| The threads: which card the owner is on or types in, what is typed and open
@@ -57,7 +57,7 @@ import Threads.ShownThreads exposing (StackPlace(..), answerOf, cardAfter, group
 type alias State =
     { layout : PageOrder
     , groupKeys : Dict String String -- PageOrder.groupKeys of the layout, not saved
-    , slots : List Seats.Seat -- where the page draws what it shows, not saved
+    , seats : List Seats.Seat -- where the page draws what it shows, not saved
     , typed : Dict String String
     , open : Set ( String, String )
     , optionDetails : Dict String String
@@ -75,7 +75,7 @@ initial : State
 initial =
     { layout = PageOrder.empty
     , groupKeys = Dict.empty
-    , slots = []
+    , seats = []
     , typed = Dict.empty
     , open = Set.empty
     , optionDetails = Dict.empty
@@ -465,8 +465,8 @@ settle : ( Context, State ) -> Context -> State -> State
 settle ( before, held ) context state =
     -- The layout follows the marks, and the seats follow the layout.
     layoutAgainIfNeeded before context state
-        |> updateSlots context
-        |> forgetSlots (shown before held ()) context
+        |> updateSeats context
+        |> forgetSeats (shown before held ()) context
 
 
 {-| Lays the page out again when the message changed the marks, which hide and
@@ -498,14 +498,14 @@ layoutDrawn context state =
 
 {-| Brings the seats up to what the page now shows.
 -}
-updateSlots : Context -> State -> State
-updateSlots context state =
+updateSeats : Context -> State -> State
+updateSeats context state =
     let
         threads : Shown ()
         threads =
             shown context state ()
     in
-    { state | slots = Seats.update (List.map (seenProject threads) (shownLanes threads)) state.slots }
+    { state | seats = Seats.update (List.map (seenProject threads) (shownLanes threads)) state.seats }
 
 
 seenProject : Shown pressed -> ( String, List ( String, StackPlace ) ) -> Seats.Seen
@@ -532,10 +532,10 @@ no shown card focused: a card that is not drawn has no field to blur. With the
 rename box open on a stack they stay, as dropping one would move the stack and
 take the cursor from the box.
 -}
-forgetSlots : Shown pressed -> Context -> State -> State
-forgetSlots before context state =
+forgetSeats : Shown pressed -> Context -> State -> State
+forgetSeats before context state =
     if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && not context.renamingStack && before.board /= context.board then
-        { state | slots = Seats.forget state.slots }
+        { state | seats = Seats.forget state.seats }
 
     else
         state

@@ -18,7 +18,7 @@ import Kit.HeldShift as HeldShift
 import Kit.Keys as Keys
 import Kit.RichText as RichText exposing (Inline)
 import Kit.RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, viewBlocks, viewInlines)
-import Kit.Seats as Seats exposing (inSlots, orEmptyNodes)
+import Kit.Seats as Seats exposing (inSeats, orEmptyNodes)
 import Sessions.LastMessages as LastMessages exposing (firstPromptOf, messageEvents)
 import Sessions.Removing as Removing exposing (Remove, removeOf, removedLine, viewRemove)
 import Sessions.Rename as Rename exposing (Naming, nameParts, namingOf, renameBoxKey, renameButton, unnamed)
@@ -250,7 +250,7 @@ stackUnder heading naming mark foot config =
             :: heading
             ++ viewFlag config
             :: ( "mark", viewMark mark )
-            :: List.map (viewSourceSlot config.links config.onToggleBriefing) config.sources
+            :: List.map (viewSourceSeat config.links config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
             ++ foot
         )
@@ -458,8 +458,8 @@ activeLabel =
 
 {-| A source under its key in the stack; an empty node for Nothing.
 -}
-viewSourceSlot : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> ( String, Html msg )
-viewSourceSlot links onToggle ( key, held ) =
+viewSourceSeat : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> ( String, Html msg )
+viewSourceSeat links onToggle ( key, held ) =
     ( "source-" ++ key, Maybe.withDefault (text "") (Maybe.map (viewSource links onToggle) held) )
 
 
@@ -579,30 +579,30 @@ lanes boards =
 viewBoard : ViewConfig msg -> Threads.Context -> Threads.State -> List (Html msg)
 viewBoard config context state =
     if not config.restoring then
-        [ lanes (orEmptyNodes (inSlots state.slots (List.map (\( project, entries ) -> ( project, viewProject config context state ( project, entries ) )) (shownLanes (Threads.shown context state config.press))))) ]
+        [ lanes (orEmptyNodes (inSeats state.seats (List.map (\( project, entries ) -> ( project, viewProject config context state ( project, entries ) )) (shownLanes (Threads.shown context state config.press))))) ]
 
     else
         []
 
 
 viewProject : ViewConfig msg -> Threads.Context -> Threads.State -> ( String, List ( String, StackPlace ) ) -> List Seats.Seat -> Html msg
-viewProject config context state ( project, entries ) slots =
+viewProject config context state ( project, entries ) seats =
     board
-        { project = fromHome context.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry config context state)) entries)) }
+        { project = fromHome context.board.home project, stacks = orEmptyNodes (inSeats seats (List.map (Tuple.mapSecond (viewEntry config context state)) entries)) }
 
 
 viewEntry : ViewConfig msg -> Threads.Context -> Threads.State -> StackPlace -> List Seats.Seat -> Html msg
-viewEntry config context state entry slots =
+viewEntry config context state entry seats =
     case entry of
         Stacked session sources ->
-            viewSession config context state session sources slots
+            viewSession config context state session sources seats
 
         Gone removal ->
             removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
 
 
 viewSession : ViewConfig msg -> Threads.Context -> Threads.State -> Session -> List ( Card, List Card ) -> List Seats.Seat -> Html msg
-viewSession config context state session sources slots =
+viewSession config context state session sources seats =
     let
         page : Threads.Shown Press.State
         page =
@@ -619,7 +619,7 @@ viewSession config context state session sources slots =
                 |> Dict.fromList
 
         viewGroup : ( Card, List Card ) -> List Seats.Seat -> Source msg
-        viewGroup ( first, members ) cardSlots =
+        viewGroup ( first, members ) cardSeats =
             let
                 above : RepeatedTitles.Above
                 above =
@@ -632,7 +632,7 @@ viewSession config context state session sources slots =
             , title = Dict.get first.source config.beadTitles
             , briefing = first.briefingDoc
             , open = Set.member ( session.session, first.source ) state.openBriefings
-            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
             }
     in
     (session.firstPrompt
@@ -662,7 +662,7 @@ viewSession config context state session sources slots =
 
             else
                 Inactive
-        , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf page first, viewGroup group )) sources)
+        , sources = inSeats seats (List.map (\(( first, _ ) as group) -> ( groupKeyOf page first, viewGroup group )) sources)
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)

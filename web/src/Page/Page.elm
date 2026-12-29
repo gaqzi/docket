@@ -516,7 +516,7 @@ modelDecoder =
     Decode.succeed
         (\page board threads workSection modals keyList beadTitles queue connection reporter pressed push heldShift screen backlogSection boardArrived priorities start removing openMessages lost renameBox ->
             settleWorkTab <|
-                withThreads Threads.updateSlots <|
+                withThreads Threads.updateSeats <|
                     withThreads Threads.layoutDrawn <|
                         withQuestion removing <|
                             markCards

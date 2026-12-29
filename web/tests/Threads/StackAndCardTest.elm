@@ -248,7 +248,7 @@ suite =
                     |> Query.find [ tag "button", containing [ text "park" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Page.ThreadsMsg (Threads.LaterPressed "c1"))
-        , describe "empty slots"
+        , describe "empty seats"
             [ describe "keep what comes after them where it is"
                 (List.map
                     (\row ->
@@ -311,7 +311,7 @@ suite =
                       }
                     ]
                 )
-            , test "the empty slots left while c3 was focused are gone after a board update with no card focused" <|
+            , test "the empty seats left while c3 was focused are gone after a board update with no card focused" <|
                 \_ ->
                     let
                         left : Page.Model
@@ -337,7 +337,7 @@ suite =
                                 >> Query.find [ dataPart "source" ]
                                 >> childrenAre [ Holds (dataPart "briefing"), Holds (id "card-c3") ]
                             ]
-            , test "the empty slots left while c3 was focused are gone after a board update that follows c3's clicked Send landing" <|
+            , test "the empty seats left while c3 was focused are gone after a board update that follows c3's clicked Send landing" <|
                 \_ ->
                     let
                         answeredC3 : Snapshot.Card

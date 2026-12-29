@@ -50,7 +50,7 @@ import Kit.Controls exposing (ShiftKey, boolText, ifElse, onPlainEnter, unsentLa
 import Kit.ReportStep as ReportStep
 import Kit.RichView as RichView exposing (Anchor, textLinks)
 import Kit.SavedFields as SavedFields
-import Kit.Seats as Seats exposing (inSlots, orEmptyNodes)
+import Kit.Seats as Seats exposing (inSeats, orEmptyNodes)
 import Sessions.LastMessages as LastMessages
 import Sessions.Removing as Removing
 import Sessions.Rename as Rename exposing (Naming, nameParts, renameButton, unnamed)
@@ -69,7 +69,7 @@ import Work.WorkLines as WorkLines
 
 
 type alias State =
-    { workSlots : List Seats.Seat -- the section's projects and lines, not saved
+    { workSeats : List Seats.Seat -- the section's projects and lines, not saved
     , messageBoxes : List WorkLines.Box -- the open message boxes
     , places : Dict String WorkLines.Place -- what was last shown of each session
     , openUnits : Set ( String, String )
@@ -79,7 +79,7 @@ type alias State =
 
 initial : State
 initial =
-    { workSlots = []
+    { workSeats = []
     , messageBoxes = []
     , places = Dict.empty
     , openUnits = Set.empty
@@ -278,9 +278,9 @@ settleWork context state =
                 []
 
             else
-                state.workSlots
+                state.workSeats
     in
-    { state | messageBoxes = boxes, workSlots = Seats.update seen kept }
+    { state | messageBoxes = boxes, workSeats = Seats.update seen kept }
 
 
 {-| The box with the name and project of the line it shows on.
@@ -517,7 +517,7 @@ viewWork config state =
         work
             { projects =
                 orEmptyNodes
-                    (inSlots state.workSlots
+                    (inSeats state.workSeats
                         (List.indexedMap (\order project -> ( project.name, viewWorkProject config state order project )) tree)
                     )
             }
@@ -533,7 +533,7 @@ viewWork config state =
 seats.
 -}
 viewWorkProject : ViewConfig msg -> State -> Int -> WorkLines.Project -> List Seats.Seat -> Html msg
-viewWorkProject config state order project slots =
+viewWorkProject config state order project seats =
     placed order
         (workProject
             { name = project.name
@@ -545,7 +545,7 @@ viewWorkProject config state order project slots =
             , onToggle = config.toMsg (ProjectToggled project.name)
             , sessions =
                 orEmptyNodes
-                    (inSlots slots
+                    (inSeats seats
                         (List.indexedMap
                             (\index node ->
                                 ( lineName state.messageBoxes node

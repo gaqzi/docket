@@ -355,19 +355,19 @@ last one was not applied. Always three elements, keyed "close", "unsent" and
 viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List ( String, Html msg )
 viewClose close =
     let
-        slot : String -> Maybe (Html msg) -> ( String, Html msg )
-        slot key part =
+        seat : String -> Maybe (Html msg) -> ( String, Html msg )
+        seat key part =
             ( key, Maybe.withDefault (text "") part )
     in
-    [ slot "close" (Maybe.map (\onClose -> button [ attribute "data-part" "close", onClick onClose ] [ text "Close tab" ]) close.onClose)
-    , slot "unsent"
+    [ seat "close" (Maybe.map (\onClose -> button [ attribute "data-part" "close", onClick onClose ] [ text "Close tab" ]) close.onClose)
+    , seat "unsent"
         (if close.unsent then
             Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
 
          else
             Nothing
         )
-    , slot "refused" (Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) close.refused)
+    , seat "refused" (Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) close.refused)
     ]
 
 

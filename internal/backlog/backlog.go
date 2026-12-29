@@ -1,8 +1,8 @@
 // Package backlog is the beads that are not closed, by project: which of them
 // are shown, in what order, which are ready or taken, and the priority and epic
 // of each. It also finds a report's bead among them, reads one opened bead, holds
-// the reasons told why one could not be read and says which priority one can be
-// set to.
+// the reasons told why one could not be read and the beads bd said it does not
+// have, and says which priority one can be set to.
 //
 // Running bd is not of it. Which project a bead's id belongs to is of project,
 // and which bead is started is the scheduler's.

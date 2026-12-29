@@ -78,28 +78,26 @@ func (s *server) readReportBeads(ctx context.Context, index backlog.Index, ids [
 	return out
 }
 
-// showReportBead reads the bead with bd show in the project. A bead bd once said
-// is not found is not asked for again.
+// showReportBead reads the bead with bd show in the project, unless
+// s.missingBeads holds it.
 func (s *server) showReportBead(ctx context.Context, project, id string) backlog.Found {
-	if _, gone := s.goneBeads.Load(id); gone {
-		return backlog.Found{ID: id, Error: backlog.NotFound}
-	}
-	out, err := s.runBacklogBd(ctx, project, "show", "--json", "--", id)
-	if failed, ok := errors.AsType[*bd.Error](err); ok && strings.Contains(failed.Stderr, "not found") {
-		s.goneBeads.Store(id, true)
-		return backlog.Found{ID: id, Error: backlog.NotFound}
-	}
-	if err == nil {
-		var shown backlog.Found
-		if shown, err = backlog.ReadFound(id, out); err == nil {
-			return shown
+	return s.missingBeads.Ask(id, func() (backlog.Found, bool) {
+		out, err := s.runBacklogBd(ctx, project, "show", "--json", "--", id)
+		if failed, ok := errors.AsType[*bd.Error](err); ok && strings.Contains(failed.Stderr, "not found") {
+			return backlog.Found{}, true
 		}
-	}
-	// A run that was ended says nothing of bd or its bead.
-	if ctx.Err() == nil && !errors.Is(err, errStopping) && !errors.Is(err, context.Canceled) {
-		s.reportUnreadBead(project, id, err)
-	}
-	return backlog.Found{ID: id, Error: backlog.Unread}
+		if err == nil {
+			var shown backlog.Found
+			if shown, err = backlog.ReadFound(id, out); err == nil {
+				return shown, false
+			}
+		}
+		// A run that was ended says nothing of bd or its bead.
+		if ctx.Err() == nil && !errors.Is(err, errStopping) && !errors.Is(err, context.Canceled) {
+			s.reportUnreadBead(project, id, err)
+		}
+		return backlog.Found{ID: id, Error: backlog.Unread}, false
+	})
 }
 
 // reportUnreadBead writes to stderr why the bead of a report could not be read,

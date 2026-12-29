@@ -83,7 +83,8 @@ This is the limit. What a package really uses of it is in its row under
   it is handed, and looks at the disk itself to see which folders are
   there.
 - `backlog` hears no line: what it shows is handed to it, and `server`
-  tells its reasons of a bead with a plain call.
+  tells its reasons of a bead, and its missing beads (`Missing`), with a
+  plain call.
 - `change` and `notification` may use `log`, `logline` and
   `log/projection`, and no thing.
 - The edges use none of the things. `request` may use `log`, to know a
@@ -101,8 +102,9 @@ answers, and it looks at the disk itself, as said above. And the parts
 of one state file (`File` in `log/projection`) may ask each other while
 a line is being looked at, before anything changes, and never in a
 change. They have always come equally far, so each replay gives the same
-answer. And the reasons of `backlog` (`Reasons`) change with a plain
-call from `server` when bd could not read a bead; no line tells of them.
+answer. And the reasons of `backlog` (`Reasons`) and its missing beads
+(`Missing`) change with a plain call from `server`, when bd could not
+read a bead or said it does not have it; no line tells of them.
 
 ## Words
 
@@ -145,6 +147,7 @@ These name a rule. A rule belongs with the thing it is about.
 | stuck | A run's session is idle, and nothing is on its way that would move the run on. | `backlog/scheduler` | `Runs.Stuck`, and `StuckRun` |
 | next | The bead that is started when a slot is free. | `backlog/scheduler` | `Runs.Next` |
 | taken | Someone works on this bead already: it has a unit that has not landed. | `backlog` | `Taken`, over the standings of the units `server` found |
+| missing | A bead bd once said it does not have; docket does not ask for it again. | `backlog` | `Missing` |
 | settled | A thread is answered and sent, or withdrawn. | `thread` | the same |
 | known | Docket has met this folder as a project and reads its beads. | `project` | `Projects`, `Known` and `knownProjects` |
 | trusted | A work record in the folder names it as its project, so docket looks there also when no session runs in it. | `project` | the same |

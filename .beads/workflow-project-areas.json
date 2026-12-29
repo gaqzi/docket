@@ -107,7 +107,8 @@
         "bead": "one piece of tracked work, kept by bd",
         "priority": "how soon a bead should be done, P0 first; you set it here",
         "run": "one bead the scheduler started a session for, until that work has landed or the run has ended",
-        "slot": "a place for one run whose work is not done yet; the scheduler has a set number"
+        "slot": "a place for one run whose work is not done yet; the scheduler has a set number",
+        "missing": "a bead bd once said it does not have; docket does not ask for it again"
       },
       "borrows": ["session", "project", "start", "change", "modal"],
       "loads": ["docket"],

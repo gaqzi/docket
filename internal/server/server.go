@@ -23,7 +23,8 @@
 //   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
 //     priority.go and reportlist.go; the request that sets a priority, in
 //     priority.go; which project has a bead, handed to the backlog, in
-//     reportlist.go.
+//     reportlist.go. Which bead bd does not have, and so is not asked for again,
+//     is of backlog.
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, in feed.go.
@@ -236,8 +237,8 @@ type server struct {
 	known projectSnapshot
 	// beaded is what the board last held of the reports in beads, for the backlog.
 	beaded reportSnapshot
-	// goneBeads holds the beads of reports that bd said are not found.
-	goneBeads sync.Map
+	// missingBeads holds the beads of reports that bd said it does not have.
+	missingBeads backlog.Missing
 	// unreadBeads holds why beads of reports could not be read, as far as
 	// written to stderr.
 	unreadBeads backlog.Reasons

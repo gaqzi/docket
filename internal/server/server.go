@@ -6,8 +6,10 @@
 // A rule about a thing is not of it. What of each thing is here:
 //
 //   - A session: the locks and waits, beside what takes them; what a claim says
-//     and the session's use of docket, in docket_use.go; opening its tab and the
-//     text of its start, in sessions.go; what holds back a nudge, in nudge.go.
+//     and the session's use of docket, in docket_use.go; opening its tab, its
+//     random tab label and the text of its start, in sessions.go; what the tab
+//     label of a run's start is made of, in scheduler.go; what holds back a
+//     nudge, in nudge.go.
 //   - A landing: the handler of a land, in land.go; the running marks, there and
 //     where a session ends, is removed or leaves, in sessions.go, remove.go and
 //     newfile.go; the poll and the hand-off's file, in handoff.go; the owner's

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +22,7 @@ import (
 	"docket/internal/project"
 	"docket/internal/request"
 	"docket/internal/rex"
+	"docket/internal/session"
 )
 
 // absoluteFolder returns the named folder as an absolute path, and "" for "".
@@ -136,7 +136,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	tabLabel, earlier := newTabLabel(), ""
 	if mark.Change != "" {
-		tabLabel = changeToken(mark.Change)
+		tabLabel = session.TabLabelOf(mark.Change)
 		earlier = tabLabel
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
@@ -288,13 +288,6 @@ func (s *server) findTab(ctx context.Context, tabLabel string) (string, error) {
 		return "", nil
 	}
 	return s.rex.TabLabelled(ctx, tabLabel)
-}
-
-// changeToken returns "dk-" and 8 hex digits of the change id's SHA-256, so
-// that every try of a start names its tab alike.
-func changeToken(change string) string {
-	sum := sha256.Sum256([]byte(change))
-	return fmt.Sprintf("dk-%x", sum[:4])
 }
 
 // newTabLabel returns "dk-" and 8 random hex digits.

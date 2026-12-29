@@ -13,6 +13,7 @@ import (
 	"docket/internal/logline"
 	"docket/internal/project"
 	"docket/internal/request"
+	"docket/internal/session"
 )
 
 // passInterval is how often the scheduler passes when no passes are given.
@@ -199,5 +200,5 @@ func (s *server) runStart(b scheduler.Bead) logline.Started {
 // runTabLabel is the tab label of the run of the bead in the project, the same
 // at every try, so that an open tab is found again.
 func runTabLabel(project, bead string) string {
-	return changeToken(project + "\n" + bead)
+	return session.TabLabelOf(project + "\n" + bead)
 }

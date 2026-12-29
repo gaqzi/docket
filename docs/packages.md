@@ -151,6 +151,7 @@ These name a rule. A rule belongs with the thing it is about.
 | changes | What is new on the page since it last asked. Each thing says what of its own changed, and `server` joins the parts; `request` only answers that nothing is new. | `server` | `ChangedSince` in `session`, for the sessions, and in `thread`, for their threads; `ChangedSince` in `things` joins them, and `snapshotBody` in `server` adds the rest whole |
 | over | Nothing is left to do with it, for docket or the owner, so it may leave the state files. | each thing, for its own | left, gone, over and ended; an ended session can still have open threads |
 | notifiable | A device turned on at a name that notifies now, which is also the only place where notifications can be turned on. | `notification` | `Names.Notifies`, `Names.Violation` and `Devices.Notifiable` |
+| as seen | A thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer. | `thread` | `AsSeen` |
 
 ## When something fits nowhere
 

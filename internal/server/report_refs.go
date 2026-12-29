@@ -178,23 +178,18 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 	return ref, nil
 }
 
-// heldThread encodes the thread the reference names under the reference's status
-// and answer; a sent or withdrawn thread keeps its own answer. The quote of a
-// thread that has one takes the answer the reference gives for it, whatever the
-// status.
+// heldThread encodes the thread the reference names as seen with the status and
+// answers the reference gives.
 func heldThread(held *things.Things, ref cardRef) (json.RawMessage, error) {
 	thread, ok := held.Thread.View(*ref.Ref)
 	if !ok {
 		return nil, &log.RefusalError{Kind: log.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}
 	}
-	thread.Status = ref.Status
-	if ref.Status != "sent" && ref.Status != "withdrawn" {
-		thread.Answer = ref.Answer
+	var quoted *string
+	if ref.Follows != nil {
+		quoted = &ref.Follows.Answer
 	}
-	if thread.Follows != nil && ref.Follows != nil {
-		thread.Follows.Answer = ref.Follows.Answer
-	}
-	encoded, err := json.Marshal(thread)
+	encoded, err := json.Marshal(thread.AsSeen(ref.Status, ref.Answer, quoted))
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode card %s: %w", thread.ID, err)
 	}

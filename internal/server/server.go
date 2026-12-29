@@ -15,8 +15,9 @@
 //     newfile.go; the poll and the hand-off's file, in handoff.go; the owner's
 //     close, in close.go.
 //   - A thread: the lengths and signs of an ask, in this file; reading a thread of a
-//     closed log file, in earlier.go; putting held threads back into a saved page,
-//     in report_refs.go, as neither may use the other.
+//     closed log file, in earlier.go; finding and decoding the card references of a
+//     saved page, in report_refs.go, as a report and a thread may not use each
+//     other. What a thread shows as seen is of thread.
 //   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
 //     priority.go and reportlist.go; the request that sets a priority, in
 //     priority.go; which project has a bead, handed to the backlog, in

@@ -158,7 +158,8 @@
         "thread": "a matter a session opens with you: its ask and your answer; what comes back about it is a new thread, which quotes this one",
         "ask": "the question a thread needs you to settle, with its options",
         "stack": "one session's threads, under their project",
-        "park": "to put a thread aside, to answer or leave later; the log says \"later\""
+        "park": "to put a thread aside, to answer or leave later; the log says \"later\"",
+        "as seen": "a thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer"
       },
       "borrows": ["session", "prompt", "project", "change", "log line"],
       "loads": ["docket"],

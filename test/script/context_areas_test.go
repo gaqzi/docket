@@ -182,6 +182,7 @@ func TestContext_a_bead_about_threads_that_changes_the_page_is_told_of_both(t *t
 		"  - ask: the question a thread needs you to settle, with its options",
 		"  - stack: one session's threads, under their project",
 		"  - park: to put a thread aside, to answer or leave later; the log says \"later\"",
+		"  - as seen: a thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer",
 		"",
 		"  Words it borrows:",
 		"  - session (sessions): one Claude Code session, whether it runs or has ended",

@@ -170,10 +170,6 @@ func sent(seq int, session, batch string) log.Line {
 	return line(seq, "p1", "session.sent", `{"session":"`+session+`","batch":"`+batch+`"}`)
 }
 
-func claimed(seq int, session, batch string) log.Line {
-	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`"}`)
-}
-
 func ask(id, question string) string {
 	return `{"id":"` + id + `","question":"` + question + `","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.",` +

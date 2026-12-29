@@ -24,34 +24,9 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-py1s | Each component of the page has a module that owns its state, messages, saving and drawing | ui |
 | dk-46uk | Docket reaches each outside program through one small interface, and its stand-in passes the same shared tests as the real program | server, sessions |
 | dk-4k0k | The log is the source of truth, and what is still open is kept in state files that only its lines change | server |
+| dk-fvoj | A change to the log's lines raises the version each line carries, and every older line is still read | server, state |
 
 ## Accepted
-
-### dk-2c9: A change to the log's line format marks the new lines and keeps reading every older line
-
-Areas: server
-
-\## Context
-
-The log is docket's only state and is replayed on start (decision dk-ep5). dk-5lb.33 is the first change to the line format, moving the page snapshot out of report.filed. The owner said "a format change should be possible to distinguish and keep working".
-
-\## Decision
-
-A change to the data an action's log line carries adds a format field to the new lines, and the server goes on reading every line written before the change, without rewriting them. A line whose format the server does not know makes the server refuse to start, naming the line, rather than skip it. Each story that changes the line format has a scenario where the server starts on a log holding both the old and the new lines.
-
-\## Rationale
-
-A restart after an update must not lose history or fail to start. Refusing an unknown format follows dk-ep5 and ruling dk-5rx (report loudly).
-
-\## Alternatives Considered
-
-\- Infer the format from which fields are present: breaks silently when a later change adds or drops a field.
-\- Rewrite old lines on upgrade: risks the only state docket has, and a failed upgrade leaves a mixed log.
-\- Keep the rule to dk-5lb.33 only: the next format change would meet the same question again.
-
-#### How it was decided
-
-Decided by the owner on 2026-12-20 in a majordomo session: 'Record as worded' (docket card c63).
 
 ### dk-gzc: Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser
 
@@ -475,9 +450,12 @@ kept (dk-6bb).
 
 The server appends one JSON line for each action to the current log file: a
 session posting asks, the owner answering, setting a card aside or sending,
-a batch claimed, a report filed. Each line is {seq, at, session, action,
+a batch claimed, a report filed. Each line is {v, seq, at, session, action,
 data}:
 
+\- `v` is the version of how the log's lines are written: what the actions and
+  the fields of their data are called, and what they hold (dk-fvoj). A line without
+  it is of version 1.
 \- `seq` counts from 1 and runs on from file to file.
 \- `at` is RFC 3339 UTC.
 \- `session` is the Claude session id for a session's action, the page's id
@@ -534,7 +512,7 @@ next, and one that filed a report until the report is reviewed.
 This limits dk-sp8's "applies an action id once", as the owner chose ("One
 more file").
 
-dk-2c9 holds for every line and every state file the server reads. A log
+dk-fvoj holds for every line and every state file the server reads. A log
 from before this decision, whose first line points to rows of older files,
 is still read with those rows, and the state files are made from it.
 
@@ -596,6 +574,60 @@ start, recreates the server's state, and `page.json` recreates the page.
 #### How it was decided
 
 Supersedes dk-6bb. What changed is that no log file is deleted, nor the copies of the state files beside them; the rest is dk-6bb's text. The owner said yes to stop deleting, and approved this text, on 2026-12-28 in a bjornstack session.
+Changed by the owner on 2026-12-29 (docket thread c1695): a line carries v, and the rule on older lines is dk-fvoj, which replaced dk-2c9. The code writes no v until the epic that moves the old words has landed.
+
+### dk-fvoj: A change to the log's lines raises the version each line carries, and every older line is still read
+
+Areas: server, state
+
+\## Context
+
+The log is docket's record and is replayed on start (dk-4k0k). Under dk-2c9 a
+change to the data of a kind of line gave the new lines a `format` field in that
+data. Each kind grew values of its own, eight for asks.posted, and nothing told
+which names a line uses. Moving the log's old words (card, batch, epic, window)
+to today's (thread, prompt, bead, tab) needs that, as `tab` means the tab label
+in old lines and the tab in new ones. The owner asked: "why isn't v together
+with the name of the data event to figure out how to handle it?"
+
+\## Decision
+
+Each log line carries `v`, the version of how the log's lines are written: the
+names of the actions, and the names and meaning of the fields in their data. It
+is one number for the whole log. The action and `v` together say how to read a
+line; nothing in its data does. A line without `v` is of version 1, and its data
+can have a `format` field, which later versions do not use.
+
+A change to any of this raises `v`. An optional part of a line is a field that
+is there or not.
+
+The server goes on reading every older line, without rewriting it. It turns the
+line into the newest version as it is read, one version at a time, before
+anything else in the server sees it.
+
+A line whose version the server does not know makes it refuse to start, naming
+the line, rather than skip it. So does a line of version 1 with a format it does
+not know. Each story that raises the version has a scenario where the server
+starts on a log holding both older and new lines.
+
+\## Rationale
+
+A restart after an update must not lose history or fail to start. One version is
+one thing to look at, and the code that knows old forms stands in one place.
+
+\## Alternatives Considered
+
+\- **A format in each kind of line's data (dk-2c9):** each kind grew values of its
+  own, eight for asks.posted, and most only repeated which fields are there.
+\- **Both a format and a version:** two marks for one question.
+\- **Telling the version from the fields:** `tab` means the tab label in old lines
+  and the tab in new ones.
+\- **Rewriting old lines on an update:** a failed update could lose what the log
+  holds.
+
+#### How it was decided
+
+Replaces dk-2c9. Decided by the owner on 2026-12-29 on docket threads c1694 (the text) and c1695: 'v covers the action+data and when either change it get sa new version. and then in code it's responsible for knowing how to transform the old ones to the new equivalents.' The code still writes version 1, with formats, until the epic that moves the old words has landed; until then a change to a kind of line gives it a new format value, as the code does today.
 
 ## To decide
 
@@ -680,6 +712,34 @@ A line is flushed before its request is answered and is never rewritten. The log
 #### How it was decided
 
 Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
+
+### dk-2c9: A change to the log's line format marks the new lines and keeps reading every older line
+
+Areas: server  
+Closed: accepted  
+Superseded by: dk-fvoj
+
+\## Context
+
+The log is docket's only state and is replayed on start (decision dk-ep5). dk-5lb.33 is the first change to the line format, moving the page snapshot out of report.filed. The owner said "a format change should be possible to distinguish and keep working".
+
+\## Decision
+
+A change to the data an action's log line carries adds a format field to the new lines, and the server goes on reading every line written before the change, without rewriting them. A line whose format the server does not know makes the server refuse to start, naming the line, rather than skip it. Each story that changes the line format has a scenario where the server starts on a log holding both the old and the new lines.
+
+\## Rationale
+
+A restart after an update must not lose history or fail to start. Refusing an unknown format follows dk-ep5 and ruling dk-5rx (report loudly).
+
+\## Alternatives Considered
+
+\- Infer the format from which fields are present: breaks silently when a later change adds or drops a field.
+\- Rewrite old lines on upgrade: risks the only state docket has, and a failed upgrade leaves a mixed log.
+\- Keep the rule to dk-5lb.33 only: the next format change would meet the same question again.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-20 in a majordomo session: 'Record as worded' (docket card c63).
 
 ### dk-96j: Every action is logged as an append-only JSON line tagged with its session, in a new file each day
 

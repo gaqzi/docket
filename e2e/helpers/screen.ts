@@ -1,6 +1,7 @@
 // What your eye sees: the page on a phone or in a window of a given width, a
 // part's box and the size of its text, where the bar ends and what is under it,
-// sideways scrolling, the page at rest or behind another app, and an outline.
+// whether a part is painted over, sideways scrolling, the page at rest or behind
+// another app, and an outline.
 
 import { expect, Browser, Locator, Page } from "@playwright/test";
 
@@ -60,6 +61,18 @@ export async function whollyInView(target: Locator): Promise<boolean> {
     under,
   );
 }
+
+// Whether nothing is painted over target: at points across it, up to 2 px from
+// its edges, the topmost element is target or part of it. A point outside the
+// window has none.
+export const uncovered = (target: Locator) =>
+  target.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const across = (from: number, to: number) => [0, 0.25, 0.5, 0.75, 1].map((f) => from + 2 + f * (to - from - 4));
+    return across(r.left, r.right).every((x) =>
+      across(r.top, r.bottom).every((y) => el.contains(document.elementFromPoint(x, y))),
+    );
+  });
 
 // How many pixels the page scrolls sideways, 0 when nothing reaches past the
 // window.

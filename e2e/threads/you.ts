@@ -115,6 +115,20 @@ export const fields = (thread: Locator) => thread.locator("textarea");
 export const detail = (thread: Locator) => thread.locator("details");
 export const detailToggle = (thread: Locator) => thread.locator("summary");
 
+// What the window shows of a part of the page, as it is and with the text of
+// every detail made invisible, its room kept: the two differ when some of that
+// text shows there.
+export async function seenWithAndWithoutDetails(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+) {
+  const shown = await page.screenshot({ clip });
+  const hiding = await page.addStyleTag({ content: "details > * { visibility: hidden !important }" });
+  const hidden = await page.screenshot({ clip });
+  await hiding.evaluate((style) => (style as Element).remove());
+  return { shown, hidden };
+}
+
 // A path to a file, named in a thread.
 export const fileLink = (thread: Locator) => thread.locator('[data-part="file-link"]');
 

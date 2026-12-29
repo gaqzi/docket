@@ -82,6 +82,12 @@ suite =
                                 , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
                                 ]
                         ]
+        , test "the typing sample is a card in the flow, in a guide-flow wrapper" <|
+            \_ ->
+                shown
+                    |> byCaption "typing"
+                    |> Query.find [ class "guide-flow" ]
+                    |> Query.has [ dataPiece "card", dataPlace "typing" ]
         , test "a sample card shows a kind tag" <|
             \_ ->
                 shown

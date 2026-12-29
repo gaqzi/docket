@@ -182,7 +182,7 @@ cardSamples noop =
     , captioned "details closed" (CardView.card base)
     , captioned "details open" (CardView.card { base | details = \_ -> True })
     , captioned "focused" (CardView.card { base | place = Focused })
-    , captioned "typing" (CardView.card { base | place = Typing "Retry twice, then flag" })
+    , captioned "typing" (flowing (CardView.card { base | place = Typing "Retry twice, then flag" }))
     , captioned "start here" (CardView.card { base | place = StartHere })
     , captioned "not sent yet" (CardView.notedCard { unmarked | unsent = True } base)
     , captioned "sending" (CardView.notedCard { unmarked | unsent = True, sending = True, locked = True } base)

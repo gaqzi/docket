@@ -311,6 +311,22 @@
   outline: 1px solid var(--typing-card-line);
 }
 
+/* The row typed in stays under the bar while its thread scrolls. The 2px keep
+   the field's outline clear of the bar; the shadow and ground hide the text
+   passing behind, without moving the layout. */
+.card[data-place="typing"] .actions {
+  position: sticky;
+  top: calc(var(--top-bar-height) + 2px);
+  z-index: 1;
+  background: var(--card-ground);
+  box-shadow: 0 0 0 2px var(--card-ground);
+}
+
+/* The guide's sample lies in the page: its row stands in the flow. */
+.guide-flow .card[data-place="typing"] .actions {
+  position: static;
+}
+
 @supports not (field-sizing: content) {
   .card textarea {
     flex: 1 1 auto;

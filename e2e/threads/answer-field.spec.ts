@@ -1,5 +1,6 @@
 // That the answer field grows with what you type and fits its thread, in a
-// window and on a phone, and that typing in it stays fast on a full docket.
+// window and on a phone, that it stays under the bar while you scroll through
+// the thread you type in, and that typing in it stays fast on a full docket.
 // The cases: the Elm and Go tests of threads.
 
 import { test, expect, APIRequestContext, Page, Locator, Browser } from "@playwright/test";
@@ -8,11 +9,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { fillDocket } from "../helpers/full-docket";
-import { box, fontSize, openAtWidth, openOnPhone, sidewaysBy } from "../helpers/screen";
+import {
+  barBottom, box, fontSize, frames, openAtWidth, openOnPhone, restingY, sidewaysBy, uncovered,
+} from "../helpers/screen";
 import { session } from "../helpers/session";
 import {
-  detailText, detailToggle, fields, fileLink, hints, parkButton, questionLine, textColumn, thread,
-  useButton, whileOn, whileOpen, whileTypeAnswered,
+  detail, detailText, detailToggle, fields, fileLink, hints, openDetails, parkButton, questionLine,
+  seenWithAndWithoutDetails, textColumn, thread, type, useButton, whileOn, whileOpen, whileTypeAnswered,
+  whileTypingIn,
 } from "./you";
 
 let server: Server;
@@ -725,4 +729,175 @@ test("on a phone a thread and its answer field take the screen's width", async (
   });
 
   await context.close();
+});
+
+// A server with a thread whose one detail is long, each of its lines reaching
+// across the thread, and after it a thread taller than the window.
+async function startWithLongPort() {
+  server = await startServer();
+  servers.push(server);
+  const line = "- " + "MMMMMMM ".repeat(12);
+  await session(server.url, "s1", "/work/shop").asks([
+    {
+      question: "Which port?",
+      options: ["8080", "9090"],
+      why: "It is the simplest.",
+      details: [{ title: "Why 8080", body: Array(100).fill(line).join("\n") }],
+    },
+    { question: "Which host?", options: ["localhost", "0.0.0.0"], why: "MMMMMMM ".repeat(500) },
+  ]);
+}
+
+async function scrollDownTo(page: Page, y: number) {
+  await page.evaluate((y) => window.scrollTo(0, y), y);
+  expect(await restingY(page), "the page should stand where it was scrolled to").toBe(y);
+}
+
+// Opens the thread's detail and goes back to the page's top.
+async function openPortDetail(page: Page) {
+  await expect(port(page)).toHaveCount(1);
+  await detailToggle(port(page)).click();
+  await expect(openDetails(port(page))).toHaveCount(1);
+  // Opening a long detail scrolls to it some frames later.
+  await frames(page, 6);
+  await restingY(page);
+  await scrollDownTo(page, 0);
+  const open = await box(detail(port(page)));
+  expect(open.bottom - open.top, "the open detail should be long").toBeGreaterThanOrEqual(1600);
+}
+
+// The field, park and Use are whole on the screen, under the bar, the field
+// right below it, and nothing of the details shows through or above them.
+async function expectRowUnderBar(page: Page) {
+  const under = await barBottom(page);
+  const height = page.viewportSize()!.height;
+  const parts = { field: portField(page), park: parkButton(port(page)), Use: useButton(port(page)) };
+  const field = await box(parts.field);
+  // The outline lies 2 px outside the box, and the box is measured to half a pixel.
+  expect(field.top - under, "the field's outline should not be behind the bar").toBeGreaterThanOrEqual(1.5);
+  expect(field.top - under, "the field should start right below the bar").toBeLessThanOrEqual(8);
+  let rowBottom = 0;
+  for (const [name, part] of Object.entries(parts)) {
+    const b = await box(part);
+    expect(b.top, `${name} should be below the bar`).toBeGreaterThanOrEqual(under - 0.5);
+    expect(b.bottom, `${name} should be inside the window`).toBeLessThanOrEqual(height);
+    expect(await uncovered(part), `nothing should be painted over ${name}`).toBe(true);
+    rowBottom = Math.max(rowBottom, b.bottom);
+  }
+
+  const card = await box(port(page));
+  const details = await box(detail(port(page)));
+  expect(details.top, "the details should reach above the row").toBeLessThan(under);
+  expect(details.bottom, "the details should reach below the row").toBeGreaterThan(rowBottom);
+  // From the bar down, so that the strip above the field is looked at too.
+  const y = Math.ceil(under);
+  const seen = await seenWithAndWithoutDetails(page, {
+    x: card.left, y, width: card.right - card.left, height: Math.floor(rowBottom) - y,
+  });
+  expect(seen.shown.equals(seen.hidden), "no text of the details should show through or above the row").toBe(true);
+}
+
+async function expectFieldGone(page: Page) {
+  await expect
+    .poll(async () => (await box(portField(page))).bottom - (await barBottom(page)), {
+      message: "the field should be above the room under the bar",
+    })
+    .toBeLessThanOrEqual(0);
+}
+
+test("the field you type in stays under the bar while you scroll through its thread", { tag: "@long" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await startWithLongPort();
+  await page.goto(`${server.url}/`);
+  await openPortDetail(page);
+  const field = portField(page);
+  await type(port(page), "8080, because");
+  await expect(whileTypingIn(port(page))).toHaveCount(1);
+  const stood = await box(field);
+
+  await test.step("you scroll down, and the field stays with park and Use beside it", async () => {
+    await scrollDownTo(page, 800);
+
+    await expectRowUnderBar(page);
+    const typed = await box(field);
+    const park = await box(parkButton(port(page)));
+    const use = await box(useButton(port(page)));
+    expect(park.right, "park should be beside the field").toBeLessThanOrEqual(typed.left);
+    expect(use.left, "Use should be beside the field").toBeGreaterThanOrEqual(typed.right);
+    for (const button of [park, use]) {
+      expect(button.top, "the button should be in the field's row").toBeLessThan(typed.bottom);
+      expect(button.bottom, "the button should be in the field's row").toBeGreaterThan(typed.top);
+    }
+  });
+
+  await test.step("you type on, and the page does not move", async () => {
+    await page.keyboard.type(" it is free");
+
+    await expect(field).toHaveValue("8080, because it is free");
+    await frames(page, 6);
+    expect(await restingY(page), "the page should not have scrolled").toBe(800);
+  });
+
+  await test.step("you scroll back to the top, and the field stands where it stood", async () => {
+    await scrollDownTo(page, 0);
+
+    expect(await box(field)).toEqual(stood);
+  });
+
+  await test.step("you scroll on to the next thread, and the field leaves with its own", async () => {
+    const host = thread(page, "Which host?");
+    await scrollDownTo(page, Math.round((await box(host)).top - (await barBottom(page))));
+
+    await expectFieldGone(page);
+    expect(await uncovered(questionLine(host)), "nothing should cover the next question").toBe(true);
+  });
+
+  await test.step("you leave the field with Escape, and it scrolls with its thread", async () => {
+    await scrollDownTo(page, 0);
+    await field.focus();
+    await scrollDownTo(page, 800);
+
+    await page.keyboard.press("Escape");
+
+    await expect(field).not.toBeFocused();
+    await expectFieldGone(page);
+  });
+
+  await test.step("you click elsewhere, and the field scrolls with its thread", async () => {
+    await scrollDownTo(page, 0);
+    await field.focus();
+    await scrollDownTo(page, 800);
+
+    // On the details, well below the field.
+    await page.mouse.click(600, 500);
+
+    await expect(field).not.toBeFocused();
+    await expectFieldGone(page);
+  });
+
+  await test.step("you scroll with eight lines typed, and the row stays whole", async () => {
+    await scrollDownTo(page, 0);
+    await type(port(page), Array.from({ length: 8 }, (_, i) => `line ${i + 1}`).join("\n"));
+    const grown = await box(field);
+    expect(grown.bottom - grown.top, "the field should have grown to eight lines").toBeGreaterThan(8 * 18);
+
+    await scrollDownTo(page, 800);
+
+    await expectRowUnderBar(page);
+  });
+
+  await test.step("you scroll 390 px wide, and the field and the buttons under it stay below the bar", async () => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.reload();
+    await openPortDetail(page);
+    await type(port(page), "8080, because");
+
+    await scrollDownTo(page, 800);
+
+    await expectRowUnderBar(page);
+    const typed = await box(field);
+    for (const button of [parkButton(port(page)), useButton(port(page))]) {
+      expect((await box(button)).top, "the button should be under the field").toBeGreaterThanOrEqual(typed.bottom);
+    }
+  });
 });

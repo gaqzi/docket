@@ -1,7 +1,7 @@
 // Black-box budget: the epic's pairs, a switched-on scheduler that opens the
 // top ready epic's tab at a pass and one that is off and asks rex nothing, are
 // the happy and unhappy paths of the scheduler. Each further rule is one test:
-// switching off, when the last run is finished, which bead is next, the mode,
+// switching off, when the last run is finished, which bead is next, a sub-epic, the mode,
 // what a failing bd or rex leaves, a lookup not finished or failed, a bead whose
 // id is not of its project's prefix, control characters on stderr, a stop, the
 // switch, the board, what a new log file and a restart keep, when a run leaves,
@@ -130,12 +130,20 @@ type readyBead struct {
 	Title    string   `json:"title"`
 	Status   string   `json:"status"`
 	Priority int      `json:"priority"`
+	Type     string   `json:"issue_type,omitempty"`
 	Parent   string   `json:"parent,omitempty"`
 	Labels   []string `json:"labels"`
 }
 
 func epic(id, title string, priority int) readyBead {
 	return readyBead{ID: id, Title: title, Status: "open", Priority: priority, Labels: []string{"ready:dispatch"}}
+}
+
+// ofType is b with its type, which epic leaves out: to docket such a bead is no
+// epic, and needs no open child to be started.
+func ofType(beadType string, b readyBead) readyBead {
+	b.Type = beadType
+	return b
 }
 
 func childOf(parent string, b readyBead) readyBead {
@@ -445,6 +453,23 @@ func TestScheduler_switched_on_opens_a_tab_for_the_top_ready_epic_at_once_and_lo
 		{"scheduler", "session.started", map[string]any{"token": tabLabel, "window": "window:w1", "project": "alpha", "dir": e.alpha, "mode": "bypassPermissions", "prompt": promptFor("al-e")}},
 		{"scheduler", "scheduler.started", map[string]any{"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": tabLabel, "window": "window:w1"}},
 	}, e.startLines(), "expected the start logged")
+}
+
+func TestScheduler_starts_a_ready_sub_epic_and_not_the_feature_epic_above_it(t *testing.T) {
+	t.Parallel()
+	e := newScheduler(t, "linux")
+	e.beads(e.alpha,
+		ofType("epic", epic("al-e", "Phone app", 0)),
+		childOf("al-e", ofType("epic", epic("al-e.1", "Install it", 2))),
+		childOf("al-e.1", ofType("story", unlabelled(epic("al-e.1.1", "Add the icon", 2)))))
+	e.knowProjects("al")
+
+	e.switchOn()
+	e.settle()
+
+	require.Equal(t, []opening{dispatched(e.alpha, "al-e.1")}, e.openings(), "expected one tab, for al-e.1")
+	require.Equal(t, []string{"session.started", "scheduler.started"}, e.startActions(), "expected one start logged")
+	require.Equal(t, "al-e.1", e.startLines()[1].Data["epic"], "expected it to be the start of al-e.1")
 }
 
 func TestScheduler_that_was_never_switched_on_asks_rex_and_bd_nothing_at_a_pass(t *testing.T) {

@@ -80,7 +80,7 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 			StartedTab:      func(string) (logline.Started, bool) { return logline.Started{}, false },
 			LinkedFrom:      func(string) string { return "" },
 			LinkEarlyReport: func(string) error { return nil },
-			Taken:           func(string, string) bool { return false },
+			Taken:           func(_, bead string) bool { return slices.Contains(m.taken, bead) },
 		})
 	}
 	round.Slots = 3

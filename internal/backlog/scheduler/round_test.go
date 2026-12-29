@@ -36,6 +36,8 @@ type madeUp struct {
 	afterPaste func()
 	// held is whether something holds back a nudge.
 	held bool
+	// taken are the beads with a unit that has not landed.
+	taken []string
 	// refusal is Rex's error for a look for the focused block.
 	refusal error
 	// writeErr fails each line that is to be written.

@@ -26,15 +26,57 @@ func Sort(beads []Bead) {
 	})
 }
 
-// Candidates returns the ready beads that have no parent.
+// typeEpic is the type of a bead that is an epic.
+const typeEpic = "epic"
+
+// Candidates returns the ready beads a run can be started of, in the order of
+// beads: each epic with an open child and no open child that is an epic,
+// whatever its parent, and each other bead that has no parent. beads are all
+// those of a round, as an epic's children are looked for among them.
 func Candidates(beads []Bead) []Bead {
+	children := openChildren(beads)
 	var candidates []Bead
 	for _, b := range beads {
-		if b.Bead.Ready && b.Bead.Parent == "" {
+		if b.Bead.Ready && canStart(b.Bead, children[beadKey{b.Project, b.Bead.ID}]) {
 			candidates = append(candidates, b)
 		}
 	}
 	return candidates
+}
+
+// canStart reports whether a run can be started of the ready bead with these
+// open children. An epic with an open epic under it is a feature, which is built
+// by the runs of its sub-epics.
+func canStart(b backlog.Bead, children []backlog.Bead) bool {
+	if b.Type != typeEpic {
+		return b.Parent == ""
+	}
+	isEpic := func(child backlog.Bead) bool { return child.Type == typeEpic }
+	return len(children) > 0 && !slices.ContainsFunc(children, isEpic)
+}
+
+// beadKey names a bead among those of all projects.
+type beadKey struct{ project, id string }
+
+// openChildren returns the open beads that have a parent, by that parent.
+func openChildren(beads []Bead) map[beadKey][]backlog.Bead {
+	children := map[beadKey][]backlog.Bead{}
+	for _, b := range beads {
+		if b.Bead.Parent != "" && isOpen(b.Bead.Status) {
+			parent := beadKey{b.Project, b.Bead.Parent}
+			children[parent] = append(children[parent], b.Bead)
+		}
+	}
+	return children
+}
+
+// isOpen reports whether dispatch counts a bead of the status as open.
+func isOpen(status string) bool {
+	switch status {
+	case "open", "in_progress", "blocked", "hooked":
+		return true
+	}
+	return false
 }
 
 // Next returns the first candidate the scheduler has never started and worked

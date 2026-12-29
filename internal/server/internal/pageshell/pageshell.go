@@ -435,6 +435,32 @@ window.addEventListener("click", (e) => {
   if (e.target.closest(keepsBeadOpen) || (e.detail > 0 && pressKeepsBeadOpen)) return;
   app.ports.clickedOutsideBead.send(null);
 }, {capture: true});
+// The width the owner dragged the modal of a bead or a file to, one for both,
+// kept for this browser. The browser itself resizes the modal, by its CSS, and
+// writes the width on the element; once the drag ends it moves to the page, so
+// that the next modal has it too.
+const modalWidthKey = "docket.modal-width";
+function showModalWidth(width) {
+  if (Number.isFinite(width) && width > 0) document.documentElement.style.setProperty("--modal-width", width + "px");
+}
+try {
+  showModalWidth(Number(localStorage.getItem(modalWidthKey)));
+} catch (err) {
+  console.warn("cannot read " + modalWidthKey, err);
+}
+window.addEventListener("pointerup", () => {
+  const modal = document.querySelector(".bead-panel, .file-panel");
+  if (!modal || !modal.style.width) return;
+  // What is drawn, as the drag may have gone past the widest or the narrowest.
+  const {width} = modal.getBoundingClientRect();
+  modal.style.width = "";
+  showModalWidth(width);
+  try {
+    localStorage.setItem(modalWidthKey, String(width));
+  } catch (err) {
+    console.warn("cannot write " + modalWidthKey, err);
+  }
+}, {capture: true, passive: true});
 // Docket takes an empty report for none.
 const onReport = () => Boolean(new URLSearchParams(location.search).get("report"));
 // A report and the style guide keep no record, and read none. This must match

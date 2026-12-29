@@ -1,9 +1,21 @@
+/* Where a bead and a file stand, and how wide. The left edge is the fixed one,
+   as the grip at the bottom right corner moves the right one. The shell sets
+   --modal-width to the width the owner last dragged either to; a window with
+   less room cuts it. */
+.file-panel,
 .bead-panel {
+  --modal-left: max(20px, calc(100% - 820px));
+  --modal-unwidened: min(480px, calc(100vw - 360px));
   position: fixed;
   top: var(--below-bar);
-  right: 340px;
-  width: 480px;
-  max-width: calc(100vw - 360px);
+  left: var(--modal-left);
+  width: var(--modal-width, var(--modal-unwidened));
+  min-width: min(320px, var(--modal-unwidened));
+  max-width: calc(100% - var(--modal-left) - 8px);
+  resize: horizontal;
+}
+
+.bead-panel {
   max-height: calc(100vh - var(--below-bar) - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
@@ -86,11 +98,6 @@
 /* panelBorder in web/src/Kit/Scroll.elm, which scrolls a line of a file into
    view, must match the width of .file-panel's top border. */
 .file-panel {
-  position: fixed;
-  top: var(--below-bar);
-  right: 340px;
-  width: 480px;
-  max-width: calc(100vw - 360px);
   max-height: calc(100vh - var(--below-bar) - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
@@ -152,16 +159,13 @@
   color: var(--error-ink);
 }
 
+.guide-flow .bead-panel,
 .guide-flow .file-panel {
   position: static;
   width: auto;
+  min-width: 0;
   max-width: none;
-}
-
-.guide-flow .bead-panel {
-  position: static;
-  width: auto;
-  max-width: none;
+  resize: none;
 }
 
 /* A tag looks the same in an epic's heading as on a bead's row, and wraps
@@ -181,6 +185,8 @@
     left: 8px;
     right: 8px;
     width: auto;
+    min-width: 0;
     max-width: none;
+    resize: none;
   }
 }

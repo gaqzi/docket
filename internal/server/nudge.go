@@ -1,11 +1,6 @@
 package server
 
-import (
-	"slices"
-
-	"docket/internal/backlog/scheduler"
-	"docket/internal/session/landing"
-)
+import "docket/internal/backlog/scheduler"
 
 // liveUnit is what the last scan found of the unit of a run. The caller holds
 // s.mu.
@@ -23,17 +18,12 @@ func (s *server) liveUnit(project, bead string) scheduler.LiveUnit {
 	return live
 }
 
-// holdNudge is scheduler.ErrHeld when the session waits on the owner or has
-// docket turned off, is landing, or is no longer in the tab of tabLabel. It
-// takes mu.
+// holdNudge is scheduler.ErrHeld when docket types no nudge into the session in
+// the tab of tabLabel for now. It takes mu.
 func (s *server) holdNudge(session, tabLabel string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.Session.OffLimits(session) != nil {
-		return scheduler.ErrHeld
-	}
-	typedLand := slices.ContainsFunc(s.board.Landing.Open(), func(l landing.InProgress) bool { return l.Session == session })
-	if s.landingNow.Is(session) || typedLand || !s.board.Session.IsLinked(session, tabLabel) {
+	if s.board.Landing.HeldBack(session, tabLabel, &s.landingNow) {
 		return scheduler.ErrHeld
 	}
 	return nil

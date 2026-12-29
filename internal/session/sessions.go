@@ -4,10 +4,9 @@
 // gone, removed, running; whether a report from its tab still has to link it;
 // the prompts waiting for it, and which prompt or rename is next in line;
 // whether it takes a message; and whether its tab is off limits to docket. The
-// rest of whether docket may type into its tab is of it too for a nudge, which
-// is still asked in server; for a landing's text it is in session/landing. The
-// text of its start is still in server. Its landing is not of it, nor is what it
-// asks the owner.
+// rest of whether docket may type into its tab is in session/landing, for a nudge
+// as for a landing's text. The text of its start is still in server. Its landing
+// is not of it, nor is what it asks the owner.
 package session
 
 import (

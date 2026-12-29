@@ -8,9 +8,8 @@
 //   - A session: the locks and waits, beside what takes them; what a claim says
 //     and the session's use of docket, in docket_use.go; opening its tab, its
 //     random tab label and the text of its start, in sessions.go; what the tab
-//     label of a run's start is made of, in scheduler.go; what holds back a
-//     nudge, in nudge.go; the reports that came in before their tab was logged,
-//     in sessions.go.
+//     label of a run's start is made of, in scheduler.go; the reports that came
+//     in before their tab was logged, in sessions.go.
 //   - A landing: the handler of a land, in land.go; the poll and the hand-off's
 //     file, in handoff.go; the owner's close, in close.go.
 //   - A thread: the lengths and signs of an ask, in this file; reading a thread of a

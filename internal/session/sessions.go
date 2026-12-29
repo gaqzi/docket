@@ -61,8 +61,8 @@ type Sessions struct {
 	// landingTokens returns the tokens of the tabs the landings name. Only a plan
 	// asks it.
 	landingTokens func() []string
-	// names reports whether a remove is of the thread. It reads the line alone.
-	names func(d logline.Removed, thread string) bool
+	// removeCovers reports whether a remove is of the thread. It reads the line alone.
+	removeCovers func(d logline.Removed, thread string) bool
 }
 
 // Kept is what the Sessions keep in their part of sessions.json. A field of it
@@ -100,11 +100,11 @@ type Tab struct {
 }
 
 // New returns Sessions with none. landingTokens returns the tokens of the tabs
-// the landings name, and names reports whether a remove is of the thread.
-func New(landingTokens func() []string, names func(d logline.Removed, thread string) bool) *Sessions {
+// the landings name, and removeCovers reports whether a remove is of the thread.
+func New(landingTokens func() []string, removeCovers func(d logline.Removed, thread string) bool) *Sessions {
 	return &Sessions{States: map[string]*HeldState{}, Names: map[string]GivenName{}, Off: map[string]bool{},
 		EndedAt: map[string]int{}, Tabs: map[string]Tab{}, LeftRemoved: map[string]bool{},
-		messageDocs: map[string]messageDoc{}, landingTokens: landingTokens, names: names}
+		messageDocs: map[string]messageDoc{}, landingTokens: landingTokens, removeCovers: removeCovers}
 }
 
 // Projection returns what the Sessions take of the log, their part of the state

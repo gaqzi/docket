@@ -102,16 +102,16 @@ func (k *keptThreads) planRemoved(l log.Line) (func(), error) {
 	return func() {
 		threads := k.threadsOf[d.Session]
 		for i, t := range threads {
-			if t.Settled == "" && Names(d, t.ID) {
+			if t.Settled == "" && RemoveCovers(d, t.ID) {
 				threads[i].Settled = "withdrawn"
 			}
 		}
 	}, nil
 }
 
-// Names reports whether the remove is of the thread: one that names none is of each
-// thread of its session.
-func Names(d logline.Removed, id string) bool {
+// RemoveCovers reports whether the remove is of the thread: one that names none
+// is of each thread of its session.
+func RemoveCovers(d logline.Removed, id string) bool {
 	return d.Threads == nil || slices.Contains(d.Threads, id)
 }
 

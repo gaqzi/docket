@@ -47,7 +47,7 @@ func (s *Sessions) planRemoved(l log.Line) (func(), error) {
 			s.keptStated(d.Session).Removed = l.Seq
 			return
 		}
-		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return s.names(d, id) })
+		maps.DeleteFunc(sess.Open, func(id string, _ bool) bool { return s.removeCovers(d, id) })
 		if len(sess.Open) == 0 {
 			delete(s.States, sess.ID)
 			sess.Removed = l.Seq

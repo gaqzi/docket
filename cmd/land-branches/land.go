@@ -36,7 +36,7 @@ type outcome struct {
 }
 
 // verdict is what the checks said of a tree: whether they passed, the log of
-// what they wrote and how many times they were started.
+// what they wrote and how many times they were started for the try at hand.
 type verdict struct {
 	passed bool
 	log    string
@@ -55,10 +55,12 @@ type places struct {
 }
 
 // land puts the branch of the repository holding the folder repo on main, when
-// check passes on the branch's commit rebased onto main. The branch itself is
-// not changed. A branch that conflicts with main or whose checks fail is an
-// outcome and no error. A branch that cannot be tried is a refusal. A worktree
-// that cannot be removed after another error is written to warn.
+// check passes on the branch's commit rebased onto main. It tries again for as
+// long as it is overtaken, which is when somebody else moves main meanwhile, and
+// checks no commit twice. The branch itself is not changed. A branch that
+// conflicts with main or whose checks fail is an outcome and no error. A branch
+// that cannot be tried is a refusal. A worktree that cannot be removed after
+// another error, or once the branch has landed, is written to warn.
 func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.Writer) (outcome, error) {
 	at, err := findPlaces(git, cacheDir, repo)
 	if err != nil {
@@ -71,22 +73,89 @@ func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.W
 	if err := addWorktree(git, at, commit, warn); err != nil {
 		return outcome{}, err
 	}
-	attempted, err := tryOnto(git, check, at, onto)
+	got, err := tryUntilSettled(git, check, at, branch, commit, onto)
 	if err != nil {
 		removeOrWarn(git, at, warn)
-		// The reason stays alone on the last line.
-		return outcome{}, fmt.Errorf("try %s at %s on main at %s:\n%w", branch, commit, onto, err)
+		return outcome{}, err
+	}
+	if got.Outcome == outcomeLanded {
+		removeOrWarn(git, at, warn)
+		return got, nil
 	}
 	if err := removeWorktree(git, at); err != nil {
 		return outcome{}, err
 	}
-	if got, stays := notLanded(branch, onto, attempted); stays {
-		return got, nil
+	return got, nil
+}
+
+// record is what a run has tried: the commit made on each commit of main, and
+// the verdict of each commit checked.
+type record struct {
+	made     map[string]string  // by the commit of main it was made on
+	verdicts map[string]verdict // by the commit checked, with no runs to count
+}
+
+// tryUntilSettled tries the branch's commit on main, first on the commit onto,
+// and again for as long as it is overtaken. The outcome counts the checks of
+// every try.
+func tryUntilSettled(git gitFunc, check checkFunc, at places, branch, commit, onto string) (outcome, error) {
+	tests := 0
+	seen := record{made: map[string]string{}, verdicts: map[string]verdict{}}
+	for {
+		got, overtaken, err := tryRound(git, check, at, branch, onto, seen)
+		if err != nil {
+			// The reason stays alone on the last line.
+			return outcome{}, fmt.Errorf("try %s at %s on main at %s:\n%w", branch, commit, onto, err)
+		}
+		tests += got.Tests
+		if !overtaken {
+			got.Tests = tests
+			return got, nil
+		}
+		onto, err = startAnew(git, at, commit)
+		if err != nil {
+			return outcome{}, fmt.Errorf("try %s at %s again:\n%w", branch, commit, err)
+		}
 	}
-	if err := moveMain(git, at.main, attempted.commit); err != nil {
-		return outcome{}, err
+}
+
+// tryRound tries the branch on main at the commit onto, once. The worktree has
+// the branch's commit out.
+// The outcome counts this try's checks. When the try was overtaken, somebody
+// else having moved main from onto, that count is all the outcome holds and the
+// branch is to be tried again.
+func tryRound(git gitFunc, check checkFunc, at places, branch, onto string, seen record) (got outcome, overtaken bool, err error) {
+	attempted, err := tryOnto(git, check, at, onto, seen)
+	if err != nil {
+		return outcome{}, false, err
 	}
-	return outcome{Outcome: outcomeLanded, Branch: branch, Commit: attempted.commit, Tests: attempted.verdict.runs}, nil
+	got, overtaken, err = settle(git, at, branch, onto, attempted)
+	if err != nil {
+		return outcome{}, false, err
+	}
+	got.Tests = attempted.verdict.runs
+	return got, overtaken, nil
+}
+
+// settle does with a try on main at onto what it calls for, and returns what
+// came of the branch, unless the try was overtaken. A conflict stands without a
+// look at main.
+func settle(git gitFunc, at places, branch, onto string, attempted trial) (got outcome, overtaken bool, err error) {
+	got, stays := notLanded(branch, onto, attempted)
+	if len(attempted.conflicts) == 0 {
+		overtaken, err = isOvertaken(git, at.main, onto)
+	}
+	if err != nil || overtaken {
+		return outcome{}, overtaken, err
+	}
+	if stays {
+		return got, false, nil
+	}
+	overtaken, err = putOnMain(git, at, onto, attempted.commit)
+	if err != nil || overtaken {
+		return outcome{}, overtaken, err
+	}
+	return outcome{Outcome: outcomeLanded, Branch: branch, Commit: attempted.commit}, false, nil
 }
 
 // notLanded is the outcome of a try that leaves main where it is, and whether
@@ -96,9 +165,49 @@ func notLanded(branch, onto string, attempted trial) (outcome, bool) {
 		return outcome{Outcome: outcomeConflict, Branch: branch, Onto: onto, Files: attempted.conflicts}, true
 	}
 	if !attempted.verdict.passed {
-		return outcome{Outcome: outcomeFailed, Branch: branch, Onto: onto, Log: attempted.verdict.log, Tests: attempted.verdict.runs}, true
+		return outcome{Outcome: outcomeFailed, Branch: branch, Onto: onto, Log: attempted.verdict.log}, true
 	}
 	return outcome{}, false
+}
+
+// isOvertaken says whether main is no longer at the commit onto.
+func isOvertaken(git gitFunc, checkout, onto string) (bool, error) {
+	now, err := branchCommit(git, checkout, "main")
+	if err != nil {
+		return false, err
+	}
+	return now != onto, nil
+}
+
+// startAnew readies the next try: it returns the commit main is at now, with
+// the worktree back at the branch's commit.
+func startAnew(git gitFunc, at places, commit string) (string, error) {
+	if err := checkStillOnMain(git, at.main); err != nil {
+		return "", err
+	}
+	onto, err := branchCommit(git, at.main, "main")
+	if err != nil {
+		return "", err
+	}
+	if err := resetWorktree(git, at.tree, commit); err != nil {
+		return "", err
+	}
+	return onto, nil
+}
+
+// resetWorktree checks out commit in the worktree tree, detached, and leaves
+// nothing else there but the files git ignores.
+func resetWorktree(git gitFunc, tree, commit string) error {
+	for _, args := range [][]string{
+		{"reset", "--quiet", "--hard", "--no-recurse-submodules"},
+		{"clean", "--quiet", "-d", "--force", "--force"},
+		{"checkout", "--quiet", "--detach", "--no-recurse-submodules", commit},
+	} {
+		if _, err := git(tree, args...); err != nil {
+			return fmt.Errorf("%s the worktree %s for %s: %w", args[0], tree, commit, err)
+		}
+	}
+	return nil
 }
 
 // findCommits reads the commits of the branch and of main, and refuses a branch
@@ -176,26 +285,62 @@ func checkedOut(git gitFunc, checkout string) (string, error) {
 	return strings.TrimSuffix(string(head), "\n"), nil
 }
 
-// moveMain fast-forwards main in the main checkout to the commit tested. git
-// merge moves whatever is checked out, so it reads first that this is main, and
-// reads main afterwards to see that it is there: git merge can succeed and
-// leave it.
-func moveMain(git gitFunc, checkout, tested string) error {
+// checkStillOnMain says why when the main checkout no longer has main out.
+func checkStillOnMain(git gitFunc, checkout string) error {
 	head, err := checkedOut(git, checkout)
 	if err != nil {
 		return err
 	}
-	if err := checkMainOut(checkout, head); err != nil {
-		return err
+	return checkMainOut(checkout, head)
+}
+
+// putOnMain fast-forwards main from onto to the commit tested, unless the main
+// checkout no longer has main out or has uncommitted work that this would
+// overwrite. It says when it was overtaken instead.
+func putOnMain(git gitFunc, at places, onto, tested string) (overtaken bool, err error) {
+	if err := checkStillOnMain(git, at.main); err != nil {
+		return false, err
+	}
+	if err := checkCommitted(git, at, onto, tested); err != nil {
+		return false, err
+	}
+	return moveMain(git, at.main, onto, tested)
+}
+
+// moveMain fast-forwards main in the main checkout to the commit tested. git
+// merge moves whatever is checked out, so it reads first that this is main. It
+// is overtaken, and no error, when main is no longer at onto, read right before
+// the merge or again after a merge that failed. It reads main after the merge to
+// see that it is there: git merge can succeed and leave it.
+func moveMain(git gitFunc, checkout, onto, tested string) (overtaken bool, err error) {
+	if err := checkStillOnMain(git, checkout); err != nil {
+		return false, err
+	}
+	overtaken, err = isOvertaken(git, checkout, onto)
+	if err != nil || overtaken {
+		return overtaken, err
 	}
 	if _, err := git(checkout, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--quiet", tested); err != nil {
-		return fmt.Errorf("move main in %s to %s: %w", checkout, tested, err)
+		return failedMerge(git, checkout, onto, fmt.Errorf("move main in %s to %s: %w", checkout, tested, err))
 	}
 	now, err := branchCommit(git, checkout, "main")
 	if err != nil {
-		return fmt.Errorf("see that main moved to %s: %w", tested, err)
+		return false, fmt.Errorf("see that main moved to %s: %w", tested, err)
 	}
-	return checkMainAt(now, tested)
+	return false, checkMainAt(now, tested)
+}
+
+// failedMerge says whether a merge that failed was overtaken: main is no longer
+// at onto. With main still there it returns the merge's error.
+func failedMerge(git gitFunc, checkout, onto string, failed error) (overtaken bool, err error) {
+	overtaken, err = isOvertaken(git, checkout, onto)
+	if err != nil {
+		return false, errors.Join(failed, err)
+	}
+	if overtaken {
+		return true, nil
+	}
+	return false, failed
 }
 
 // checkMainOut refuses a main checkout that does not have main out. head is
@@ -264,11 +409,16 @@ func firstWorktree(list string) (string, error) {
 	return folder, nil
 }
 
+// ownFolder is the command's folder below cacheDir, which holds all it makes.
+func ownFolder(cacheDir string) string {
+	return filepath.Join(cacheDir, "land-branches")
+}
+
 // placesFor names the run's own folder for the main checkout, told apart from
 // others of the same name by the git common folder.
 func placesFor(cacheDir, checkout, common string) places {
 	sum := sha256.Sum256([]byte(common))
-	work := filepath.Join(cacheDir, "land-branches", filepath.Base(checkout)+"-"+hex.EncodeToString(sum[:])[:8])
+	work := filepath.Join(ownFolder(cacheDir), filepath.Base(checkout)+"-"+hex.EncodeToString(sum[:])[:8])
 	return places{main: checkout, tree: filepath.Join(work, "tree"), logs: filepath.Join(work, "logs")}
 }
 
@@ -328,27 +478,46 @@ type trial struct {
 	verdict   verdict
 }
 
-// tryOnto rebases the worktree's commit onto the commit onto and runs check on
-// the result, unless there is a conflict or the main checkout has uncommitted
-// work that landing the result would overwrite.
-func tryOnto(git gitFunc, check checkFunc, at places, onto string) (trial, error) {
-	conflicts, err := rebaseOnto(git, at.tree, onto)
-	if err != nil || len(conflicts) > 0 {
-		return trial{conflicts: conflicts}, err
+// tryOnto rebases the worktree's commit onto the commit onto, unless seen has
+// what that made, and gets the verdict of the result, unless there is a
+// conflict.
+func tryOnto(git gitFunc, check checkFunc, at places, onto string, seen record) (trial, error) {
+	commit, made := seen.made[onto]
+	if !made {
+		conflicts, err := rebaseOnto(git, at.tree, onto)
+		if err != nil || len(conflicts) > 0 {
+			return trial{conflicts: conflicts}, err
+		}
+		out, err := git(at.tree, "rev-parse", "HEAD")
+		if err != nil {
+			return trial{}, fmt.Errorf("read the rebased commit in %s: %w", at.tree, err)
+		}
+		commit = strings.TrimSuffix(string(out), "\n")
+		seen.made[onto] = commit
 	}
-	out, err := git(at.tree, "rev-parse", "HEAD")
+	got, err := verdictOf(git, check, at, onto, commit, seen)
 	if err != nil {
-		return trial{}, fmt.Errorf("read the rebased commit in %s: %w", at.tree, err)
-	}
-	commit := strings.TrimSuffix(string(out), "\n")
-	if err := checkCommitted(git, at, onto, commit); err != nil {
 		return trial{}, err
+	}
+	return trial{commit: commit, verdict: got}, nil
+}
+
+// verdictOf is the verdict seen has of commit. Without one it runs check on the
+// worktree, which has commit out, unless the main checkout has uncommitted work
+// that landing commit on onto would overwrite.
+func verdictOf(git gitFunc, check checkFunc, at places, onto, commit string, seen record) (verdict, error) {
+	if known, found := seen.verdicts[commit]; found {
+		return known, nil
+	}
+	if err := checkCommitted(git, at, onto, commit); err != nil {
+		return verdict{}, err
 	}
 	got, err := check(at.tree, at.logs)
 	if err != nil {
-		return trial{}, fmt.Errorf("check %s: %w", at.tree, err)
+		return verdict{}, fmt.Errorf("check %s: %w", at.tree, err)
 	}
-	return trial{commit: commit, verdict: got}, nil
+	seen.verdicts[commit] = verdict{passed: got.passed, log: got.log, runs: 0}
+	return got, nil
 }
 
 // rebaseOnto rebases what the worktree tree has out onto the commit onto. A

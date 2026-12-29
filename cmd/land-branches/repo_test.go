@@ -474,48 +474,180 @@ func TestRun_lands_beside_uncommitted_work_the_branch_does_not_touch(t *testing.
 	}
 }
 
-// What is done in the main checkout while script/test runs is found only when
-// main is to be moved.
-func TestRun_moves_nothing_over_what_was_done_during_the_checks(t *testing.T) {
+// git merge would do each of these without a word: stash the edit and leave it
+// in conflict, or overwrite the ignored file.
+func TestMoveMain_keeps_main_and_the_file_that_the_merge_would_change(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		during string // shell, in which $shop is the main checkout
-		path   string
-		want   string // what path holds afterwards
-		reason string // a pattern
+		name      string
+		autoStash string // merge.autoStash in the owner's settings
+		exclude   string // the main checkout's own list of ignored files
+		path      string // written before the merge, and fonts changes or adds it
 	}{
-		{
-			name:   "an edit, with merge.autoStash",
-			during: `echo mine >"$shop/a.txt"`,
-			path:   "a.txt",
-			want:   "mine\n",
-			reason: `\Aerror: Your local changes to the following files would be overwritten by merge`,
-		},
-		{
-			name:   "an ignored file",
-			during: `echo f.txt >>"$shop/.git/info/exclude"; echo mine >"$shop/f.txt"`,
-			path:   "f.txt",
-			want:   "mine\n",
-			reason: `\Aerror: The following untracked working tree files would be overwritten by merge`,
-		},
+		{name: "an edit, with merge.autoStash", autoStash: "true", exclude: "", path: "a.txt"},
+		{name: "an ignored file", autoStash: "false", exclude: "f.txt\n", path: "f.txt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, runs := newWorkRepository(t, tc.during)
-			r.git(t, "config", "merge.autoStash", "true")
-			main, worktrees := r.git(t, "rev-parse", "main"), r.git(t, "worktree", "list", "--porcelain")
-			var stdout, stderr bytes.Buffer
+			r, _ := newWorkRepository(t, "")
+			r.git(t, "rebase", "-q", "main", "fonts")
+			r.git(t, "switch", "-q", "main")
+			r.git(t, "config", "merge.autoStash", tc.autoStash)
+			r.write(t, ".git/info/exclude", tc.exclude)
+			r.write(t, tc.path, "mine\n")
+			onto, tested := r.git(t, "rev-parse", "main"), r.git(t, "rev-parse", "fonts")
 
-			status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+			overtaken, err := moveMain(gitWith(t.Context(), r.env), r.dir, onto, tested)
 
-			require.Equal(t, 4, status, "expected exit status 4, stdout %q, stderr %q", stdout.String(), stderr.String())
-			require.Regexp(t, tc.reason, lastLine(stderr.String()), "expected the reason last")
-			require.Empty(t, stdout.String(), "expected nothing on stdout")
-			require.Equal(t, 1, runCount(t, runs), "expected script/test run once")
-			require.Equal(t, main, r.git(t, "rev-parse", "main"), "expected main where it was")
-			require.Equal(t, tc.want, r.files(t)[tc.path], "expected the file as it was left")
-			require.Equal(t, worktrees, r.git(t, "worktree", "list", "--porcelain"), "expected no worktree left")
+			require.Error(t, err, "expected the merge to be refused")
+			require.False(t, overtaken, "expected no new try, as main has not moved")
+			require.Equal(t, onto, r.git(t, "rev-parse", "main"), "expected main where it was")
+			require.Equal(t, "mine\n", r.files(t)[tc.path], "expected the file as it was left")
 		})
 	}
+}
+
+// The commit to main comes after the last read of main, so only git's own
+// refusal of the fast-forward can see it.
+func TestLand_tests_again_when_git_refuses_to_move_a_main_that_just_moved(t *testing.T) {
+	r := newRepository(t)
+	realGit := gitWith(t.Context(), r.env)
+	moved := false
+	movingBeforeMerge := func(dir string, args ...string) ([]byte, error) {
+		t.Helper()
+		commitBeforeFirstMerge(t, r, args[0], &moved)
+		return realGit(dir, args...)
+	}
+	runs := 0
+	passes := func(string, string) (verdict, error) {
+		runs++
+		return verdict{passed: true, runs: 1}, nil
+	}
+
+	got, err := land(movingBeforeMerge, passes, t.TempDir(), r.dir, "fonts", io.Discard)
+
+	require.NoError(t, err, "expected the branch to land")
+	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: r.git(t, "rev-parse", "main"), Tests: 2}, got, "expected the landed outcome")
+	require.Equal(t, 2, runs, "expected two runs of the checks")
+	require.Equal(t, "fonts\nAdd the cart\nnewest\ninitial", r.git(t, "log", "--format=%s", "main"), "expected fonts on top of the other commit")
+}
+
+// commitBeforeFirstMerge commits to main when command is the first merge.
+func commitBeforeFirstMerge(t *testing.T, r repository, command string, done *bool) {
+	t.Helper()
+	if command != "merge" || *done {
+		return
+	}
+	*done = true
+	r.commit(t, "cart.txt", "cart\n", "Add the cart")
+}
+
+// duringFirstRun is shell for the script/test of a work repository that does
+// first in its first run only, and then what later says in the ones after it.
+// Each run adds the commit it is on to the file heads, beside the repository.
+func duringFirstRun(first, later string) string {
+	return `git rev-parse HEAD >>"$shop/../heads"
+if [ ! -e "$shop/../ran" ]; then
+: >"$shop/../ran"
+` + first + `
+else
+` + later + `
+fi`
+}
+
+// commitToMain is shell that commits a file to main in the main checkout.
+// script/test has no GIT_ variables, so the commit is told who makes it.
+func commitToMain(path, subject string) string {
+	return fmt.Sprintf(`echo theirs >"$shop/%[1]s"
+git -C "$shop" add %[1]s
+git -C "$shop" -c user.name=Other -c user.email=other@example.com -c commit.gpgsign=false commit -q -m '%[2]s'`, path, subject)
+}
+
+// beside is what the file name beside the repository holds.
+func (r repository) beside(t *testing.T, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(filepath.Dir(r.dir), name))
+	require.NoError(t, err, "expected %s to be read", name)
+	return string(content)
+}
+
+func TestRun_tests_again_on_the_new_main_when_main_moves_during_the_checks(t *testing.T) {
+	r, runs := newWorkRepository(t, duringFirstRun(commitToMain("cart.txt", "Add the cart"), ":"))
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	landed := r.git(t, "rev-parse", "main")
+	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+landed+`","tests":2}`+"\n", stdout.String(), "expected the landed line")
+	require.Equal(t, 2, runCount(t, runs), "expected script/test run twice")
+	heads := strings.Fields(r.beside(t, "heads"))
+	require.Equal(t, landed, heads[len(heads)-1], "expected the second run on the commit that landed")
+	require.Equal(t, "fonts\nAdd the cart", r.git(t, "log", "-2", "--format=%s", "main"), "expected fonts on top of the other commit")
+}
+
+// fonts is built on cart, so once main is at cart's commit, the rebase onto it
+// makes the commit that was already tested.
+func TestRun_does_not_test_again_when_main_moves_to_what_the_branch_was_built_on(t *testing.T) {
+	r, runs := newWorkRepository(t, `git -C "$shop" merge -q --ff-only cart
+exit 1`)
+	r.git(t, "switch", "-q", "-c", "cart")
+	r.commit(t, "cart.txt", "cart\n", "Add the cart")
+	r.git(t, "switch", "-q", "-C", "fonts")
+	r.commit(t, "f.txt", "fonts\n", "fonts")
+	r.git(t, "switch", "-q", "main")
+	cart, cache := r.git(t, "rev-parse", "cart"), t.TempDir()
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), &stdout, &stderr)
+
+	require.Equal(t, 1, status, "expected exit status 1, stderr %q", stderr.String())
+	require.Equal(t, 1, runCount(t, runs), "expected script/test run once")
+	logs, err := filepath.Glob(filepath.Join(cache, "land-branches", "*", "logs", "*.log"))
+	require.NoError(t, err, "expected the logs to be listed")
+	require.Len(t, logs, 1, "expected one log")
+	require.JSONEq(t, `{"outcome":"failed","branch":"fonts","onto":"`+cart+`","log":"`+logs[0]+`","tests":1}`, stdout.String(), "expected the failed line")
+}
+
+// Without its file .git the worktree is, to git, a folder of whatever
+// repository holds the cache folder.
+func TestRun_leaves_a_repository_around_the_cache_folder_alone(t *testing.T) {
+	r, _ := newWorkRepository(t, "rm .git\n"+commitToMain("cart.txt", "Add the cart"))
+	outer := repository{dir: t.TempDir(), env: r.env}
+	outer.git(t, "init", "-q", "-b", "main")
+	outer.commit(t, "notes.txt", "saved\n", "notes")
+	outer.write(t, "notes.txt", "saved\nunsaved\n")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(filepath.Join(outer.dir, "cache")), &stdout, &stderr)
+
+	require.Equal(t, "saved\nunsaved\n", outer.files(t)["notes.txt"], "expected the outer repository's unsaved line kept")
+	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
+	require.Regexp(t, `\Afatal: not a git repository`, lastLine(stderr.String()), "expected git's reason last")
+	require.Empty(t, stdout.String(), "expected nothing on stdout")
+}
+
+// The first run leaves an ignored file, which shows the worktree is the same,
+// and what git does not ignore: a file, a folder, a repository of its own and
+// an edit of a tracked file, which would stop the next rebase.
+func TestRun_runs_the_second_checks_in_the_same_worktree_with_only_ignored_files_left(t *testing.T) {
+	leave := `echo built >kept.cache
+echo junk >junk.txt
+mkdir junk
+echo junk >junk/n.txt
+git init -q nested
+echo spoiled >a.txt
+` + commitToMain("cart.txt", "Add the cart")
+	look := `for left in kept.cache junk.txt junk nested; do
+if [ -e "$left" ]; then echo "$left"; fi
+done >"$shop/../seen"
+cat a.txt >>"$shop/../seen"`
+	r, _ := newWorkRepository(t, duringFirstRun(leave, look))
+	r.write(t, ".git/info/exclude", "*.cache\n")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	require.Equal(t, "kept.cache\n2\n", r.beside(t, "seen"), "expected only the ignored file left, and fonts' own a.txt")
 }
 
 // newSubmoduleRepository is a repository whose main has the submodule lib,

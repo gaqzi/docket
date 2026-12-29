@@ -6,6 +6,16 @@ of its own, runs `script/test` there and fast-forwards main to exactly
 the commit that was tested. The branch and its worktree are left as they
 are.
 
+When somebody else moves main while the checks run, or right before the
+command moves it, the branch is rebased onto the new main and tested
+again, whether the checks passed or not. There is no limit to how often.
+
+No commit is tested twice in a run. When main goes back to where the
+branch was already tried, or moves so that the rebase makes a commit
+that was already tested, such as by a fast-forward to what the branch is
+built on, the result of that test stands: a commit that passed lands,
+and one that failed is reported with the log of that run.
+
 What lands is the branch as it was when the run began. A commit added
 later is not landed, nor is anything uncommitted.
 
@@ -26,9 +36,14 @@ land-branches [--repo <folder>] <branch>
 `--repo` is any folder of the repository, the current one when left out.
 main is the branch named `main`, and it has to be the one checked out in
 the main checkout. With another branch or none checked out, the branch
-is refused. The command looks again after the tests, right before it
-moves main: if that changed meanwhile, it moves no branch and ends with
-status 4, saying which.
+is refused. The command looks again before each further try and before
+it moves main: if that changed meanwhile, it moves no branch and ends
+with status 4, saying which.
+
+The command reads main once more right before it moves it, and tries
+again if main moved. One moment is left, between that read and the
+merge: a main reset to an older commit then is brought forward again by
+the fast-forward.
 
 The checks are `script/test` at the root of the branch, run with no
 arguments, with `CI=1`, `PWD` set to that folder, no `OLDPWD`, an empty
@@ -52,12 +67,13 @@ stderr:
 
 ## Uncommitted work
 
-Uncommitted work in the main checkout stops the run before the checks,
-with status 4, when landing the branch would overwrite it: a file the
-branch changes, adds, removes or renames, a file where it needs a
-folder, or a file below where it puts a file. A file that git ignores
-counts as uncommitted when the branch changes it. The last line of
-stderr names them all:
+Uncommitted work in the main checkout stops the command, with status 4,
+when landing the branch would overwrite it: a file the branch changes,
+adds, removes or renames, a file where it needs a folder, or a file
+below where it puts a file. A file that git ignores counts as
+uncommitted when the branch changes it. The command looks before each
+run of the checks and again before it moves main; when it is found then,
+the checks are not run again. The last line of stderr names them all:
 
 ```
 <file> has uncommitted changes in <main checkout>
@@ -65,15 +81,17 @@ stderr names them all:
 ```
 
 Other uncommitted work stays as it is and does not stop the branch. What
-is done in the main checkout while the checks run is left to git, which
-refuses to overwrite it when main is moved, with status 4. The exception
-is work inside a submodule that the branch replaces with a file: it can
-be deleted. So can files ignored inside such a submodule, which the look
-before the checks does not see either.
+the look cannot see, or what is done between the last look and the move
+of main, is left to git, which refuses to overwrite it, with status 4.
+The exception is a submodule that the branch replaces with a file: files
+ignored inside it, which the look does not see, and work done in it
+between the last look and the move can be deleted. The largest loss is a
+submodule with its `.git` folder inside it: the whole repository is then
+deleted, including commits on branches never pushed.
 
 ## Logs
 
-What `script/test` prints goes to a new file for each run, in
+What `script/test` prints goes to a new file for each run of it, in
 
 ```
 <cache folder>/land-branches/<main checkout's name>-<8 hex digits>/logs/
@@ -81,7 +99,11 @@ What `script/test` prints goes to a new file for each run, in
 
 The cache folder is `$XDG_CACHE_HOME`, else `~/.cache` (on macOS
 `~/Library/Caches`). The digits tell apart repositories of the same
-name. The worktree, `tree`, is beside `logs` while a run lasts.
+name. The worktree, `tree`, is beside `logs` until the command ends.
+Every run of the checks is in that worktree. Before a further run, all
+that the earlier one left there is removed but the files git ignores.
+Submodules are an exception: what an earlier run changed inside them is
+still there.
 
 ## Output
 
@@ -94,16 +116,18 @@ stdout has one line of JSON for the branch, or nothing:
 ```
 
 `commit` is what main holds now and `onto` is the commit of main the
-branch was tried on, both as full ids. `log` is an absolute path.
-`files` are the files in conflict when the branch was rebased onto main:
-only those of the first commit the rebase stops at, so later commits may
-have more. `tests` is how many times `script/test` was started.
+branch was last tried on, both as full ids. `log` is the absolute path
+of the log of the run that gave the result. `files` are the files in
+conflict when the branch was rebased onto main: only those of the first
+commit the rebase stops at, so later commits may have more. `tests` is
+how many times `script/test` was started, over all runs, so a conflict
+found after main moved has a count above 0.
 
 ## Exit status
 
 | Status | Meaning |
 | -- | -- |
 | 0 | the branch landed |
-| 1 | the branch conflicts with main or the checks failed; main has not moved |
+| 1 | the branch conflicts with main or the checks failed; the command has not moved main |
 | 2 | the command line was wrong or the branch was refused; nothing was done |
 | 4 | it could not go on, such as when a git command failed, uncommitted work was in the way, the main checkout did not have main checked out or main did not end at the tested commit; the last line of stderr says why |

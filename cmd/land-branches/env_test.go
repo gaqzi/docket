@@ -41,3 +41,11 @@ func TestOwnGitEnv_drops_only_what_points_git_at_another_repository(t *testing.T
 
 	require.ElementsMatch(t, []string{"GIT_CONFIG_GLOBAL=/config", "GIT_AUTHOR_NAME=Hook", "CI=false", "PATH=/bin"}, got, "expected the rest of the environment")
 }
+
+func TestWithCeiling_puts_the_folder_first_in_the_caller_s_list(t *testing.T) {
+	env := []string{"GIT_CEILING_DIRECTORIES=:/home", "PATH=/bin"}
+
+	got := withCeiling(env, "/cache/land-branches")
+
+	require.Equal(t, []string{"PATH=/bin", "GIT_CEILING_DIRECTORIES=/cache/land-branches::/home"}, got, "expected one list with the folder first")
+}

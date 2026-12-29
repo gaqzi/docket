@@ -1,8 +1,9 @@
 // Command land-branches puts a branch of a git repository on its main branch,
 // only when the repository's script/test passes on the two together. It rebases
 // the branch's commit onto main in a worktree of its own, runs script/test
-// there and fast-forwards main to what was tested. What came of the branch is
-// one JSON line on stdout.
+// there and fast-forwards main to what was tested. When main has moved
+// meanwhile, it does this again on the new main, without testing a commit twice.
+// What came of the branch is one JSON line on stdout.
 //
 // It exits with status 0 when the branch landed, 1 when it conflicts with main
 // or its checks failed, 2 for a mistake in the command line or a branch that
@@ -70,7 +71,7 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 	if err != nil {
 		return statusStopped, fmt.Errorf("find the cache folder: %w", err)
 	}
-	git := gitWith(ctx, ownGitEnv(env))
+	git := gitWith(ctx, withCeiling(ownGitEnv(env), ownFolder(cacheDir)))
 	check := scriptTest(ctx, scriptEnv(env))
 	got, err := land(git, check, cacheDir, asked.repo, asked.branch, stderr)
 	if err != nil {

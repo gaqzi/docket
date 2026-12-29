@@ -82,3 +82,21 @@ func ownGitEnv(env []string) []string {
 		return false
 	})
 }
+
+// withCeiling is env with git told not to search for a repository above the
+// folder dir from below it. dir goes first in the list, as git reads the entries
+// after an empty one differently.
+func withCeiling(env []string, dir string) []string {
+	const prefix = "GIT_CEILING_DIRECTORIES="
+	ceilings := dir
+	var kept []string
+	for _, entry := range env {
+		set, found := strings.CutPrefix(entry, prefix)
+		if !found {
+			kept = append(kept, entry)
+			continue
+		}
+		ceilings = dir + ":" + set
+	}
+	return append(kept, prefix+ceilings)
+}

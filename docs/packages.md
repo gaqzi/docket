@@ -28,6 +28,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `cost` | What the Claude Code transcripts say a bead took in time and tokens. | Running bd for the beads: `cmd/cost`, and `server` for its cost looks. Printing: `cmd/cost`. The files in `~/.claude/sessions`: `sessionfile`. | nothing |
 | `errout` | Writes the lines docket puts on its stderr, and keeps a text on one of them. | What a line says: the code that writes it. | nothing |
 | `feed` | What the owner is told that needs no answer. | Finding out that something went wrong: the thing it went wrong in. Reading the request that posts an entry: `server`. Keeping the folder of a session that posts one: `session`. | log, log/projection, logline, richtext |
+| `git` | Runs git in a folder, and says what came of it. | Why it is run: `server`. | nothing |
 | `listen` | Chooses the addresses docket listens on, with the host names and the page address that go with them. | Opening them: `cmd/docket`. Refusing a request made to another host: `request`. | nothing |
 | `log` | Docket's session log: one JSON line per action, in a new file for a new day. All that can be asked of it is to write a line, to tell the lines again, and to be told each new one. | What a line means: the thing it is about. The state files: `log/projection`. | clock |
 | `log/projection` | It tells each projection the lines it asked for, again when docket starts, keeps on disk what it knows, so that a start need not read everything, and starts a new log file once no projection needs the current one; its `Keeper` is what the log asks and tells. | What is in the file: the thing it belongs to. | log |
@@ -41,7 +42,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `request` | Who may call, how a request is read, how a no is said, and "nothing new since you last asked". | What is asked for: the thing. What decides from more than the request: `server`. Decoding a body, and the words that refuse a wrong content type: each handler in `server`. | errout, log |
 | `rex` | Runs rex and says what came of it. | Why it is run: `server`, for a land, the request for its hand-off, its closes and its restart `session/landing`, or in the scheduler's round `backlog/scheduler`. | process |
 | `richtext` | Turns text into a tree of blocks and coloured tokens that a page can draw without parsing anything itself, and says which paths of a text the page links to files. | Which text is shown: the thing it is part of. Drawing it: the page, in `web/`. | nothing |
-| `server` | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd and git, sends notifications, follows landings and starts the scheduler's runs. | Any rule about a thing: the package of that thing. | backlog, backlog/scheduler, bd, change, clock, cost, errout, feed, log, log/projection, logline, metrics, notification, process, project, push, report, request, rex, richtext, session, session/landing, sessionfile, things, thread, trend, web, work |
+| `server` | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd and git, sends notifications, follows landings and starts the scheduler's runs. | Any rule about a thing: the package of that thing. | backlog, backlog/scheduler, bd, change, clock, cost, errout, feed, git, log, log/projection, logline, metrics, notification, process, project, push, report, request, rex, richtext, session, session/landing, sessionfile, things, thread, trend, web, work |
 | `session` | One Claude Code session, from its start until nothing of it is left. | Its landing: `session/landing`. What Claude Code's own files say: `sessionfile`. Which bead it was started for: `backlog/scheduler`. Typing into the tab: `rex`, run by `session/landing`, `backlog/scheduler` and `server`. What it asks you, and your answers: `thread`. | log, log/projection, logline, richtext |
 | `session/landing` | How a session finishes: from "I want to land" until its tab is closed or another session has taken over. | Running rex, to type and to close: `rex`, which `server` runs or hands in. Merging a branch to main: a thing of its own, when docket does that. | errout, log, log/projection, logline, session |
 | `sessionfile` | What Claude Code's own files say about its sessions. | What docket makes of it: `session` and `server`. | smallfile |
@@ -62,7 +63,7 @@ what has to be done outside.
 The things are `backlog`, `backlog/scheduler`, `feed`, `project`,
 `report`, `session`, `session/landing`, `thread`, `trend` and `work`.
 `change` and `notification` help them. The edges are `bd`, `cost`,
-`request`, `rex` and `sessionfile`.
+`git`, `request`, `rex` and `sessionfile`.
 
 To find where a rule goes, find the thing it is about: a rule that looks
 at several things belongs to the one it says something of. The comment
@@ -90,7 +91,7 @@ This is the limit. What a package really uses of it is in its row under
 - `change` and `notification` may use `log`, `logline` and
   `log/projection`, and no thing.
 - The edges use none of the things. `request` may use `log`, to know a
-  refusal, and `errout`; `rex` and `bd` may use `process`, and
+  refusal, and `errout`; `rex`, `bd` and `git` may use `process`, and
   `sessionfile` may use `smallfile`. `cost` uses nothing of docket.
 - Only `server` may use all of them, and nothing but the command uses
   `server`. `things` may use every thing, `change`, `notification`,

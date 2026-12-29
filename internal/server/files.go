@@ -1,16 +1,15 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
 	"time"
 
 	"docket/internal/errout"
+	"docket/internal/git"
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/process"
@@ -168,60 +167,21 @@ func (s *server) colouredReply(asked, text, rel string) textReply {
 	return textReply{Path: asked, Kind: "text", Text: text, Tokens: tokenLengths(s.colours.FileTokens(rel, text))}
 }
 
-// gitError is a failed git run holding git's stderr.
-type gitError struct {
-	args   []string
-	stderr string
-	cause  error
-}
-
-func (e *gitError) Error() string {
-	return fmt.Sprintf("git %s failed: %v: %s", strings.Join(e.args, " "), e.cause, e.stderr)
-}
-func (e *gitError) Unwrap() error { return e.cause }
-
-// NotRepository tells that git exited non-zero because the directory is in no
-// work tree.
-func (e *gitError) NotRepository() bool {
-	var exited *exec.ExitError
-	return errors.As(e.cause, &exited) && strings.Contains(e.stderr, "not a git repository")
-}
-
-// runGit runs git with an argument list in dir, under the git time limit, and
-// returns its stdout. A failure is a *gitError.
-func (s *server) runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
-	ctx, cancel := context.WithTimeout(ctx, s.gitTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, s.git, args...)
-	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.WaitDelay = time.Second
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, &gitError{args: args, stderr: "git did not answer in time", cause: ctx.Err()}
-		}
-		return nil, &gitError{args: args, stderr: stderr.String(), cause: err}
-	}
-	return stdout.Bytes(), nil
-}
-
 // gitFailure answers 502 without git's stderr, whose first line goes in the
 // answer's gitError; a failure with blank stderr is written to the server's
 // stderr. A git that did not answer in time says so.
 func (s *server) gitFailure(err error, dir string) fileAnswer {
-	var failed *gitError
+	var failed *git.Error
 	if !errors.As(err, &failed) {
 		return deny(http.StatusBadGateway, "%v", err)
 	}
-	if errors.Is(failed.cause, context.DeadlineExceeded) || errors.Is(failed.cause, context.Canceled) {
-		return deny(http.StatusBadGateway, "%s", failed.stderr)
+	if errors.Is(failed.Cause, context.DeadlineExceeded) || errors.Is(failed.Cause, context.Canceled) {
+		return deny(http.StatusBadGateway, "git did not answer in time")
 	}
 	answer := deny(http.StatusBadGateway, "git could not list the files in %s", dir)
-	answer.gitError = process.FirstLine(failed.stderr)
+	answer.gitError = process.FirstLine(failed.Stderr)
 	if answer.gitError == "" {
-		errout.Printf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.args, " "), dir, failed.cause)
+		errout.Printf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.Args, " "), dir, failed.Cause)
 	}
 	return answer
 }

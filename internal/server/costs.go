@@ -12,6 +12,7 @@ import (
 	"docket/internal/bd"
 	"docket/internal/cost"
 	"docket/internal/errout"
+	"docket/internal/git"
 	"docket/internal/logline"
 	"docket/internal/server/internal/costlog"
 	"docket/internal/trend"
@@ -106,14 +107,14 @@ func (s *server) scanForCosts(ctx context.Context) (known, reports []string) {
 // gitCommonDir is what git prints of the common git folder of the repository
 // holding dir.
 func (s *server) gitCommonDir(ctx context.Context, dir string) (string, error) {
-	out, err := s.runGit(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	out, err := s.git.Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	return string(out), err
 }
 
 // notRepository reports whether git failed because the folder is in no
 // repository.
 func notRepository(err error) bool {
-	failed, ok := errors.AsType[*gitError](err)
+	failed, ok := errors.AsType[*git.Error](err)
 	return ok && failed.NotRepository()
 }
 

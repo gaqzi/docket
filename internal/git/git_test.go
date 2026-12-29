@@ -1,0 +1,97 @@
+// What a run of git gives back, and how a failed one says why, for each way a
+// caller tells apart.
+
+package git_test
+
+import (
+	"context"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/git"
+	"docket/internal/testsetup"
+)
+
+// standIn is a git that runs body, under a limit it keeps well within unless
+// body waits.
+func standIn(t *testing.T, body string) git.Program {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "git")
+	testsetup.WriteScript(t, path, "#!/bin/sh\n"+body+"\n")
+	return git.Program{Path: path, Limit: 5 * time.Second}
+}
+
+func TestProgram_Run_returns_what_git_wrote_to_stdout(t *testing.T) {
+	program := standIn(t, "echo web/cart.go\necho 'warning: slow' >&2")
+
+	out, err := program.Run(t.Context(), t.TempDir(), "ls-files")
+
+	require.NoError(t, err, "expected the run to succeed")
+	require.Equal(t, "web/cart.go\n", string(out), "expected stdout alone")
+}
+
+func TestProgram_Run_keeps_the_reason_git_gave_on_stderr_with_its_exit(t *testing.T) {
+	program := standIn(t, "echo 'fatal: bad revision' >&2\nexit 128")
+
+	_, err := program.Run(t.Context(), t.TempDir(), "ls-files")
+
+	var failed *git.Error
+	require.ErrorAs(t, err, &failed, "expected a failed run of git")
+	var exited *exec.ExitError
+	require.ErrorAs(t, err, &exited, "expected the exit of git")
+	require.Equal(t, "fatal: bad revision\n", failed.Stderr, "expected what git wrote to stderr")
+	require.False(t, failed.NotRepository(), "expected a failure other than no repository")
+}
+
+func TestProgram_Run_tells_apart_a_folder_in_no_repository(t *testing.T) {
+	dir := t.TempDir()
+	// git stops looking here, wherever the temporary folders are.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+	program := git.Program{Path: "git", Limit: 5 * time.Second}
+
+	_, err := program.Run(t.Context(), dir, "ls-files")
+
+	var failed *git.Error
+	require.ErrorAs(t, err, &failed, "expected a failed run of git")
+	var exited *exec.ExitError
+	require.ErrorAs(t, err, &exited, "expected the exit of git")
+	require.True(t, failed.NotRepository(), "expected no repository, got: %s", failed.Stderr)
+}
+
+func TestProgram_Run_ends_a_git_past_its_limit_and_says_it_did_not_answer(t *testing.T) {
+	// sleep runs as a child of the stand-in, and keeps the output open when the
+	// stand-in is killed.
+	program := standIn(t, "sleep 10\n:")
+	program.Limit = 100 * time.Millisecond
+
+	start := time.Now()
+	_, err := program.Run(t.Context(), t.TempDir(), "ls-files")
+	took := time.Since(start)
+
+	var failed *git.Error
+	require.ErrorAs(t, err, &failed, "expected a failed run of git")
+	require.ErrorIs(t, err, context.DeadlineExceeded, "expected the limit to be the cause")
+	require.Equal(t, "git did not answer in time", failed.Stderr, "expected the words for a git with no answer")
+	require.False(t, failed.NotRepository(), "expected a failure other than no repository")
+	// The limit and the wait for the output come to 1.1 s.
+	require.Less(t, took, 3*time.Second, "expected the run to end soon after its limit")
+}
+
+func TestProgram_Run_tells_a_caller_that_cancels_apart_from_the_limit(t *testing.T) {
+	program := standIn(t, "exec sleep 10")
+	ctx, cancel := context.WithCancel(t.Context())
+	// The outcome is the same when the cancel comes before git has started.
+	time.AfterFunc(100*time.Millisecond, cancel)
+
+	_, err := program.Run(ctx, t.TempDir(), "ls-files")
+
+	var failed *git.Error
+	require.ErrorAs(t, err, &failed, "expected a failed run of git")
+	require.ErrorIs(t, err, context.Canceled, "expected the caller to be the cause")
+	require.Equal(t, "git did not answer in time", failed.Stderr, "expected the words for a git with no answer")
+	require.False(t, failed.NotRepository(), "expected a failure other than no repository")
+}

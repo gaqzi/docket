@@ -78,6 +78,7 @@ import (
 	"docket/internal/clock"
 	"docket/internal/errout"
 	"docket/internal/feed"
+	"docket/internal/git"
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/metrics"
@@ -255,10 +256,9 @@ type server struct {
 	// reads limits the file reads in flight.
 	reads chan struct{}
 	// colours colours the files read.
-	colours    *richtext.Colourer
-	files      *projectfile.Reader
-	git        string
-	gitTimeout time.Duration
+	colours *richtext.Colourer
+	files   *projectfile.Reader
+	git     git.Program
 
 	sessionsDir string
 	home        string
@@ -396,7 +396,7 @@ func (s *Server) Close() {
 // pageURL is the address of the page, given back to a session that posts asks.
 // reportsDir holds one folder per filed report; it must not be empty.
 // pushClient reaches the push services.
-func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, rexRuns Rex, pushClient *http.Client, opts ...Option) (*Server, error) {
+func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns Git, rexRuns Rex, pushClient *http.Client, opts ...Option) (*Server, error) {
 	if reportsDir == "" {
 		return nil, errors.New("reports folder is empty")
 	}
@@ -448,8 +448,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		// cannot pile up reads. With none free the request is answered 503.
 		reads:        make(chan struct{}, maxFileReads),
 		colours:      richtext.NewColourer(cmp.Or(set.colourLimit, colourTime)),
-		git:          git.Path,
-		gitTimeout:   git.Limit,
+		git:          git.Program(gitRuns),
 		sessionsDir:  set.sessionsDir,
 		home:         set.home,
 		logged:       map[[2]string]work.Standing{},
@@ -470,7 +469,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		goos:         cmp.Or(set.goos, runtime.GOOS),
 		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(cores)),
 	}
-	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
+	s.files = projectfile.NewReader(projectfile.OS{}, s.git.Run)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.failures = request.Failures{Stderr: s.stderr, Stopping: errStopping}
 	s.steps = landing.Steps{Typist: s.rex, Look: s.look, LogDir: s.logDir, RefuseStep: s.refuseStep, RemoveHandOff: removeHandOff,

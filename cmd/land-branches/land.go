@@ -73,7 +73,7 @@ func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.W
 	}
 	attempted, err := tryOnto(git, check, at, onto)
 	if err != nil {
-		removeAfterFailure(git, at, warn)
+		removeOrWarn(git, at, warn)
 		// The reason stays alone on the last line.
 		return outcome{}, fmt.Errorf("try %s at %s on main at %s:\n%w", branch, commit, onto, err)
 	}
@@ -305,7 +305,7 @@ func removeIfMade(git gitFunc, at places, before bool, warn io.Writer) {
 		return
 	}
 	if after {
-		removeAfterFailure(git, at, warn)
+		removeOrWarn(git, at, warn)
 	}
 }
 
@@ -376,9 +376,9 @@ func removeWorktree(git gitFunc, at places) error {
 	return nil
 }
 
-// removeAfterFailure removes the worktree on the way out of a failed step,
-// whose error is the one to report, so a failure here is only a warning.
-func removeAfterFailure(git gitFunc, at places, warn io.Writer) {
+// removeOrWarn removes the worktree where a failure to do so is not what there
+// is to report, so it is only a warning.
+func removeOrWarn(git gitFunc, at places, warn io.Writer) {
 	if err := removeWorktree(git, at); err != nil {
 		writeWarning(warn, err)
 	}

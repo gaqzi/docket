@@ -25,6 +25,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-46uk | Docket reaches each outside program through one small interface, and its stand-in passes the same shared tests as the real program | server, sessions |
 | dk-4k0k | The log is the source of truth, and what is still open is kept in state files that only its lines change | server |
 | dk-fvoj | A change to the log's lines raises the version each line carries, and every older line is still read | server, state |
+| dk-pjds | Work reaches main by rebase and fast-forward, and a branch with a merge commit is refused | docket, harness |
 
 ## Accepted
 
@@ -628,6 +629,33 @@ one thing to look at, and the code that knows old forms stands in one place.
 #### How it was decided
 
 Replaces dk-2c9. Decided by the owner on 2026-12-29 on docket threads c1694 (the text) and c1695: 'v covers the action+data and when either change it get sa new version. and then in code it's responsible for knowing how to transform the old ones to the new equivalents.' The code still writes version 1, with formats, until the epic that moves the old words has landed; until then a change to a kind of line gives it a new format value, as the code does today.
+
+### dk-pjds: Work reaches main by rebase and fast-forward, and a branch with a merge commit is refused
+
+Areas: docket, harness
+
+\## Context
+
+land-branches rebases a branch on main. A rebase drops merge commits, and with them anything changed only inside one, so a branch could be told as landed while its work was not on main. The owner was asked on 2026-12-29 (c1799) and answered: "send back, no merge commits, they're sinful and bad. we never allow merge commits and always fast-forward".
+
+\## Decision
+
+Main moves only by fast-forward to commits that were rebased on it. A branch that has a merge commit which is not on main is refused before any test runs, whether or not the merge changed anything itself. Nothing makes a merge commit on main or on a branch that is to land.
+
+\## Rationale
+
+\- History on main stays one straight line.
+\- No work can be lost inside a merge commit without a word.
+\- One simple rule needs no guess at what a merge commit holds.
+
+\## Alternatives Considered
+
+\- **Say landed when the rebase leaves no commit:** work that is only in a merge commit is lost.
+\- **Send back only merge commits that hold work of their own:** git cannot always tell, and the owner wants none at all.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-29: the rule in the answer to c1799, the text approved on c1801.
 
 ## To decide
 

@@ -766,13 +766,13 @@ func startLanded(t *testing.T) (*running, string) {
 	}
 	base := "http://127.0.0.1:" + m[2]
 	var started struct {
-		Token string `json:"token"`
+		TabLabel string `json:"token"`
 	}
 	body := postAsPage(t, base+"/api/sessions/start", `{"project":"shop","mode":"auto","prompt":"fix it"}`)
 	if err := json.Unmarshal([]byte(body), &started); err != nil {
 		t.Fatalf("expected a started session, got %q", body)
 	}
-	postAsPage(t, base+"/api/sessions/claude-1/started", `{"tab":"`+started.Token+`"}`)
+	postAsPage(t, base+"/api/sessions/claude-1/started", `{"tab":"`+started.TabLabel+`"}`)
 	postAsPage(t, base+"/api/sessions/claude-1/land", `{}`)
 	return r, rexDir
 }

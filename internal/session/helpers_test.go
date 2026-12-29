@@ -73,11 +73,11 @@ func plain(seq int, session, action string) log.Line {
 	return line(seq, session, action, `{}`)
 }
 
-// opened is a tab docket opened under token, logged under the id by.
-func opened(seq int, by, token string) log.Line {
-	return line(seq, by, logline.ActionStarted, `{"token":"`+token+`","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`)
+// opened is a tab docket opened under tabLabel, logged under the id by.
+func opened(seq int, by, tabLabel string) log.Line {
+	return line(seq, by, logline.ActionStarted, `{"token":"`+tabLabel+`","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`)
 }
 
-func linked(seq int, session, token string) log.Line {
-	return line(seq, session, logline.ActionLinked, `{"tab":"`+token+`"}`)
+func linked(seq int, session, tabLabel string) log.Line {
+	return line(seq, session, logline.ActionLinked, `{"tab":"`+tabLabel+`"}`)
 }

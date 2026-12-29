@@ -427,12 +427,12 @@ func TestScheduler_switched_on_opens_a_tab_for_the_top_ready_epic_at_once_and_lo
 
 	asked := e.windowsAsked()
 	require.Len(t, asked, 1, "expected rex asked for one tab")
-	token := after(asked[0], "docket")
-	require.Regexp(t, tokenPattern, token, "expected the tab labelled with a token")
-	require.Equal(t, windowArgs(token, e.alpha, "bypassPermissions", promptFor("al-e")), asked[0], "expected al-e's tab")
+	tabLabel := after(asked[0], "docket")
+	require.Regexp(t, tabLabelPattern, tabLabel, "expected the tab labelled with a tab label")
+	require.Equal(t, windowArgs(tabLabel, e.alpha, "bypassPermissions", promptFor("al-e")), asked[0], "expected al-e's tab")
 	require.Equal(t, []loggedLine{
-		{"scheduler", "session.started", map[string]any{"token": token, "window": "window:w1", "project": "alpha", "dir": e.alpha, "mode": "bypassPermissions", "prompt": promptFor("al-e")}},
-		{"scheduler", "scheduler.started", map[string]any{"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": token, "window": "window:w1"}},
+		{"scheduler", "session.started", map[string]any{"token": tabLabel, "window": "window:w1", "project": "alpha", "dir": e.alpha, "mode": "bypassPermissions", "prompt": promptFor("al-e")}},
+		{"scheduler", "scheduler.started", map[string]any{"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": tabLabel, "window": "window:w1"}},
 	}, e.startLines(), "expected the start logged")
 }
 
@@ -950,8 +950,8 @@ func TestScheduler_logs_no_missing_line_of_a_bead_that_is_not_of_its_projects_pr
 func TestScheduler_marks_the_session_of_its_tab_on_the_board_also_after_a_new_file_and_a_restart(t *testing.T) {
 	t.Parallel()
 	e := startedPhone(t, dailyLog)
-	token := after(e.windowsAsked()[0], "docket")
-	e.requireOK(e.reportIn("claude-7", token))
+	tabLabel := after(e.windowsAsked()[0], "docket")
+	e.requireOK(e.reportIn("claude-7", tabLabel))
 	want := []any{map[string]any{"session": "claude-7", "project": e.alpha, "cards": []any{}, "firstPrompt": promptFor("al-e"), "scheduledFor": "al-e"}}
 	linked := e.onBoard("sessions")
 
@@ -1172,11 +1172,11 @@ func TestScheduler_takes_an_open_tab_as_its_run_before_a_bead_of_a_higher_priori
 func TestScheduler_logs_a_start_late_with_the_session_that_reported_in_since(t *testing.T) {
 	t.Parallel()
 	e := startedPhone(t)
-	token := after(e.windowsAsked()[0], "docket")
+	tabLabel := after(e.windowsAsked()[0], "docket")
 	want := e.startLines()
 	want[1].Data["session"] = "claude-7"
 	e.dieBefore("scheduler.started")
-	e.requireOK(e.reportIn("claude-7", token))
+	e.requireOK(e.reportIn("claude-7", tabLabel))
 	seq := mustJSONString(e.onBoard("seq"))
 
 	e.settle()
@@ -1192,11 +1192,11 @@ func TestScheduler_logs_a_start_late_with_the_session_that_reported_in_since(t *
 func TestScheduler_links_the_session_that_reported_in_before_its_tab_was_logged(t *testing.T) {
 	t.Parallel()
 	e := startedPhone(t)
-	token := after(e.windowsAsked()[0], "docket")
+	tabLabel := after(e.windowsAsked()[0], "docket")
 	want := e.startLines()
 	want[1].Data["session"] = "claude-7"
 	e.dieBefore("session.started")
-	early := e.reportIn("claude-7", token)
+	early := e.reportIn("claude-7", tabLabel)
 
 	e.settle()
 
@@ -1209,10 +1209,10 @@ func TestScheduler_links_the_session_that_reported_in_before_its_tab_was_logged(
 func TestScheduler_links_no_session_that_ended_after_it_reported_in_before_its_tab_was_logged(t *testing.T) {
 	t.Parallel()
 	e := startedPhone(t)
-	token := after(e.windowsAsked()[0], "docket")
+	tabLabel := after(e.windowsAsked()[0], "docket")
 	want := e.startLines()
 	e.dieBefore("session.started")
-	early := e.reportIn("claude-7", token)
+	early := e.reportIn("claude-7", tabLabel)
 	ended := e.do("POST", "/api/sessions/claude-7/ended", "", `{}`)
 
 	e.settle()
@@ -1322,7 +1322,7 @@ func TestScheduler_tells_a_successors_successor_to_run_unattended_once_also_afte
 	e.requireOK(e.reportIn("claude-7", after(e.windowsAsked()[1], "docket")))
 	e.landed("claude-7")
 	e.restartFrom(logDir, "claude-7", "carry on with al-f.3")
-	e.requireOK(e.reportIn("claude-8", e.openedToken()))
+	e.requireOK(e.reportIn("claude-8", e.openedTabLabel()))
 	e.reboot()
 	e.landed("claude-8")
 
@@ -1339,13 +1339,13 @@ func TestScheduler_tells_the_successor_of_a_run_started_with_the_old_prompt_the_
 		logDir = filepath.Dir(s.home)
 		s.logDir = logDir
 	})
-	token := after(e.windowsAsked()[0], "docket")
+	tabLabel := after(e.windowsAsked()[0], "docket")
 	e.stop()
 	log := strings.ReplaceAll(readText(t, e.path), mustJSONString(promptFor("al-e")), mustJSONString(oldPrompt))
 	require.Contains(t, log, mustJSONString(oldPrompt), "setup: the run logged with the old prompt")
 	writeFile(t, e.path, log)
 	e.reboot()
-	e.requireOK(e.reportIn("claude-7", token))
+	e.requireOK(e.reportIn("claude-7", tabLabel))
 	kept := e.onBoard("sessions")
 	e.landed("claude-7")
 
@@ -1364,7 +1364,7 @@ func TestScheduler_adds_no_line_for_the_successor_of_a_session_it_did_not_start(
 		s.logDir = logDir
 	})
 	byHand := e.started(startRequest("p1:1", "docket", "auto", firstPrompt))
-	e.requireOK(e.reportIn("claude-1", byHand.Token))
+	e.requireOK(e.reportIn("claude-1", byHand.TabLabel))
 	e.landed("claude-1")
 
 	e.restartFrom(logDir, "claude-1", handedOff)
@@ -1376,7 +1376,7 @@ func TestScheduler_marks_the_successor_of_its_runs_session_also_after_a_new_file
 	t.Parallel()
 	e, logDir := landedRun(t, dailyLog)
 	e.restartFrom(logDir, "claude-7", "carry on with al-e.3")
-	e.requireOK(e.reportIn("claude-8", e.openedToken()))
+	e.requireOK(e.reportIn("claude-8", e.openedTabLabel()))
 	linked := e.scheduledFor("claude-8")
 
 	e.startNewFile()

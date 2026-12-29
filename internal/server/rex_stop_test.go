@@ -191,7 +191,7 @@ func queuedEnv(t *testing.T) *rexEnv {
 	t.Helper()
 	e := closableEnv(t)
 	second := e.started(startRequest("p1:4", "docket", "auto", firstPrompt))
-	e.requireOK(e.reportIn("claude-2", second.Token))
+	e.requireOK(e.reportIn("claude-2", second.TabLabel))
 	e.landed("claude-2")
 	e.writeHandOff(e.setup.logDir, "claude-2", nothingFile)
 	e.pollAfterLandOf("claude-2", 0)

@@ -8,7 +8,7 @@ import "time"
 // nor withdrawn in the current log file, and hidden whether its landing hides
 // that it is idle, given whether it has ended.
 func (s *Sessions) IdleSince(sess *Session, openThread func(session string) bool, hidden func(session string, ended bool) bool) int64 {
-	if openThread(sess.ID) || sess.ReplacedToken != "" || hidden(sess.ID, sess.Ended) {
+	if openThread(sess.ID) || sess.ReplacedTabLabel != "" || hidden(sess.ID, sess.Ended) {
 		return 0
 	}
 	return s.States[sess.ID].IdleFlag()

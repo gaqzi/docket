@@ -82,7 +82,7 @@ func (e *rexEnv) replaced(logDir string) {
 	e.poll(0)
 }
 
-func (e *rexEnv) replacedByTab() marks { return marks{"replacedBy": e.openedToken()} }
+func (e *rexEnv) replacedByTab() marks { return marks{"replacedBy": e.openedTabLabel()} }
 
 func TestServer_an_ended_post_marks_the_session_ended_keeps_its_cards_and_logs_one_line(t *testing.T) {
 	t.Parallel()
@@ -504,7 +504,7 @@ func TestServer_a_poll_under_way_at_an_end_records_the_hand_off_once(t *testing.
 			t.Parallel()
 			e, logDir := landedEnv(t)
 			second := e.started(startRequest("p1:2", "docket", "auto", firstPrompt))
-			e.requireOK(e.reportIn("claude-2", second.Token))
+			e.requireOK(e.reportIn("claude-2", second.TabLabel))
 			e.landed("claude-2")
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.writeHandOff(logDir, "claude-2", tt.file)
@@ -663,7 +663,7 @@ func TestServer_a_report_held_when_the_end_of_its_session_is_posted_does_not_und
 			e.standIn("hold", "")
 			start := e.inBackground(t.Context(), okStart())
 			e.awaitCommand("window new")
-			report := e.heldReport("claude-1", e.openedToken())
+			report := e.heldReport("claude-1", e.openedTabLabel())
 			tt.given(e)
 
 			e.ends("claude-1")

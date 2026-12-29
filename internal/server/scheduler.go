@@ -85,8 +85,8 @@ func (s *server) roundHeld() scheduler.Held {
 		},
 		// Not the methods of s.board.Session, as a new log file can put new Things
 		// in place during a look.
-		StartedTab:      func(token string) (logline.Started, bool) { return s.board.Session.StartedTab(token) },
-		LinkedFrom:      func(token string) string { return s.board.Session.LinkedFrom(token) },
+		StartedTab:      func(tabLabel string) (logline.Started, bool) { return s.board.Session.StartedTab(tabLabel) },
+		LinkedFrom:      func(tabLabel string) string { return s.board.Session.LinkedFrom(tabLabel) },
 		LinkEarlyReport: s.linkEarlyReport,
 		Taken:           s.isTaken,
 	}
@@ -192,12 +192,12 @@ func (s *server) isTaken(project, bead string) bool {
 // runStart is the start of the tab of the run of the bead, the tab itself not
 // yet known.
 func (s *server) runStart(b scheduler.Bead) logline.Started {
-	return logline.Started{Token: runToken(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
+	return logline.Started{TabLabel: runTabLabel(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
 		Mode: scheduler.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}
 }
 
-// runToken is the token of the tab of the run of the bead in the project, the
-// same at every try, so that an open tab is found again.
-func runToken(project, bead string) string {
+// runTabLabel is the tab label of the run of the bead in the project, the same
+// at every try, so that an open tab is found again.
+func runTabLabel(project, bead string) string {
 	return changeToken(project + "\n" + bead)
 }

@@ -411,7 +411,7 @@ func TestServer_a_removed_session_still_claims_its_answers_reports_in_and_ends(t
 	e.requireOK(e.answer("c1", "8080"))
 	e.requireOK(e.send("claude-1"))
 	e.removed(removeChange, "claude-1")
-	tab := e.started(startRequest("p1:5", "docket", "auto", firstPrompt)).Token
+	tab := e.started(startRequest("p1:5", "docket", "auto", firstPrompt)).TabLabel
 	lines := len(e.lines())
 
 	claimed := e.claim("claude-1")

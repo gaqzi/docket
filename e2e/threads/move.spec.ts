@@ -370,12 +370,12 @@ test.describe(() => {
 
     // A session docket started, which reported in, was told to land and wrote
     // its hand-off, so that docket opens a successor and replaces it.
-    const { token } = await post(
+    const { token: tabLabel } = await post(
       "/api/sessions/start",
       { project: "docket", mode: "auto", prompt: "fix the flaky test" },
       { "Docket-Page": "setup", "Docket-Change": "setup:s1" },
     );
-    await post(`/api/sessions/${replaced}/started`, { tab: token });
+    await post(`/api/sessions/${replaced}/started`, { tab: tabLabel });
     await post(`/api/sessions/${replaced}/land`, {});
     const handOvers = join(dirname(server.log), "handovers");
     mkdirSync(handOvers, { recursive: true });

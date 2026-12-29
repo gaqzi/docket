@@ -114,23 +114,23 @@ type Messaged struct {
 	Text    string `json:"text"`
 }
 
-// Started is the data of a session.started line: the tab and its token,
+// Started is the data of a session.started line: the tab and its tab label,
 // the project by name and directory, and how claude was run in it.
 type Started struct {
 	Mark
 
-	Token   string `json:"token"`
-	Tab     string `json:"window"`
-	Project string `json:"project"`
-	Dir     string `json:"dir"`
-	Mode    string `json:"mode"`
-	Prompt  string `json:"prompt"`
+	TabLabel string `json:"token"`
+	Tab      string `json:"window"`
+	Project  string `json:"project"`
+	Dir      string `json:"dir"`
+	Mode     string `json:"mode"`
+	Prompt   string `json:"prompt"`
 }
 
 // Linked is the data of a session.linked line, logged under the Claude session
-// id: the token of the tab the session runs in.
+// id: the tab label of the tab the session runs in.
 type Linked struct {
-	Tab string `json:"tab"`
+	TabLabel string `json:"tab"`
 }
 
 // FormatPrompt is the SessionStateLine.Format of a line that holds the owner's

@@ -46,7 +46,7 @@ type madeUp struct {
 	whileListing func()
 	// closeErr fails each close of a window.
 	closeErr error
-	// tabs is the window of each tab Rex has under a token, and whileOpening
+	// tabs is the window of each tab Rex has under a tab label, and whileOpening
 	// runs while it opens one.
 	tabs         map[string]string
 	whileOpening func()
@@ -83,7 +83,7 @@ func (m *madeUp) steps() landing.Steps {
 		FindTab:       m.findTab,
 		OpenTab:       m.openTab,
 		MarkOpening:   func(string) func() { return func() {} },
-		NewToken:      func() string { return "dk-2" },
+		NewTabLabel:   func() string { return "dk-2" },
 		Ending:        func(string) string { return "" },
 		Now:           func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
 		SinceStart:    func() time.Duration { return time.Minute },
@@ -186,13 +186,13 @@ func (m *madeUp) CloseTab(_ context.Context, window string) error {
 	return m.closeErr
 }
 
-func (m *madeUp) findTab(_ context.Context, token string) (string, error) {
-	m.did = append(m.did, fmt.Sprintf("looked for the tab %q", token))
-	return m.tabs[token], nil
+func (m *madeUp) findTab(_ context.Context, tabLabel string) (string, error) {
+	m.did = append(m.did, fmt.Sprintf("looked for the tab %q", tabLabel))
+	return m.tabs[tabLabel], nil
 }
 
 func (m *madeUp) openTab(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
-	m.did = append(m.did, "asked to open "+start.Token)
+	m.did = append(m.did, "asked to open "+start.TabLabel)
 	m.whileOpening()
 	start.Tab = "window:w2"
 	return start, nil

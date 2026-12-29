@@ -14,14 +14,14 @@ type LiveUnit struct {
 }
 
 // StuckRun is a run that sits idle with nothing on the docket and no dispatcher
-// working. Session and Token are those of its last tab, and Tab is the id Rex
+// working. Session and TabLabel are those of its last tab, and Tab is the id Rex
 // gave that tab. Since is when the session went idle and Nudged when docket
 // nudged the run, zero before that. Block is the block that holds a pasted and
 // unsubmitted nudge, "" when there is none.
 type StuckRun struct {
-	Bead, Session, Token, Tab string
-	Since, Nudged             time.Time
-	Block                     string
+	Bead, Session, TabLabel, Tab string
+	Since, Nudged                time.Time
+	Block                        string
 }
 
 // NudgeDue reports whether the run is to be nudged at now: it has not been, and
@@ -55,12 +55,12 @@ func (rs *Runs) Stuck(unit func(project, bead string) LiveUnit) []StuckRun {
 			continue
 		}
 		tab := r.lastTab()
-		session := rs.linkedFrom(tab.Token)
+		session := rs.linkedFrom(tab.TabLabel)
 		since := rs.idleSince(session)
 		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Bead)) {
 			continue
 		}
-		stuck = append(stuck, StuckRun{Bead: r.Bead, Session: session, Token: tab.Token, Tab: tab.Tab,
+		stuck = append(stuck, StuckRun{Bead: r.Bead, Session: session, TabLabel: tab.TabLabel, Tab: tab.Tab,
 			Since: since, Nudged: r.Nudged, Block: r.Block})
 	}
 	return stuck

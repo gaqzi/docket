@@ -22,16 +22,16 @@ import (
 
 const noRexServer = "rex could not close the tab: no server running"
 
-// landedInTab is closableEnv that returns the log's folder and the token of the
-// session's tab too. The session has said nothing of its state.
-func landedInTab(t *testing.T, change ...func(*rexSetup)) (e *rexEnv, logDir, token string) {
+// landedInTab is closableEnv that returns the log's folder and the tab label of
+// the session's tab too. The session has said nothing of its state.
+func landedInTab(t *testing.T, change ...func(*rexSetup)) (e *rexEnv, logDir, tabLabel string) {
 	t.Helper()
 	e, logDir = startLand(t, change...)
-	token = e.linked("claude-1").Token
+	tabLabel = e.linked("claude-1").TabLabel
 	e.landed("claude-1")
 	e.writeHandOff(logDir, "claude-1", nothingFile)
 	e.poll(0)
-	return e, logDir, token
+	return e, logDir, tabLabel
 }
 
 // prompting is a state post of the status that names the last message typed into
@@ -215,7 +215,7 @@ func TestServer_docket_leaves_the_tab_to_the_owner(t *testing.T) {
 	tests := []struct {
 		name string
 		// given brings the landed session claude-1 to the situation.
-		given func(e *rexEnv, logDir, token string)
+		given func(e *rexEnv, logDir, tabLabel string)
 		// refusal is what the owner's close is then refused with, "" when it works.
 		refusal string
 	}{
@@ -279,9 +279,9 @@ func TestServer_docket_leaves_the_tab_to_the_owner(t *testing.T) {
 			e.ends("claude-1")
 			e.says("claude-1", e.onLandMessage(idle))
 		}, ""},
-		{"it ended and has linked again from the same tab", func(e *rexEnv, _, token string) {
+		{"it ended and has linked again from the same tab", func(e *rexEnv, _, tabLabel string) {
 			e.ends("claude-1")
-			e.requireOK(e.reportIn("claude-1", token))
+			e.requireOK(e.reportIn("claude-1", tabLabel))
 			e.says("claude-1", e.onLandMessage(idle))
 		}, ""},
 		{"the owner removed it", func(e *rexEnv, _, _ string) {
@@ -305,8 +305,8 @@ func TestServer_docket_leaves_the_tab_to_the_owner(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			e, logDir, token := landedInTab(t)
-			tt.given(e, logDir, token)
+			e, logDir, tabLabel := landedInTab(t)
+			tt.given(e, logDir, tabLabel)
 			calls, lines := len(e.rexCalls()), len(e.lines())
 
 			e.looks()
@@ -341,11 +341,11 @@ func TestServer_a_message_the_owner_wrote_before_the_hand_off_was_complete_keeps
 func TestServer_a_session_that_ended_after_its_land_and_before_docket_read_the_hand_off_keeps_its_tab(t *testing.T) {
 	t.Parallel()
 	e, logDir := startLand(t)
-	token := e.linked("claude-1").Token
+	tabLabel := e.linked("claude-1").TabLabel
 	e.landed("claude-1")
 	e.writeHandOff(logDir, "claude-1", nothingFile)
 	e.ends("claude-1")
-	e.requireOK(e.reportIn("claude-1", token))
+	e.requireOK(e.reportIn("claude-1", tabLabel))
 	e.says("claude-1", e.onLandMessage(idle))
 	calls := len(e.rexCalls())
 
@@ -931,7 +931,7 @@ func TestServer_after_a_new_log_file_and_a_restart_a_tab_left_to_the_owner_is_st
 	landing := func(logDir string) string { return prompting("idle", landMessage(logDir, "claude-1")) }
 	tests := []struct {
 		name  string
-		given func(e *rexEnv, logDir, token string)
+		given func(e *rexEnv, logDir, tabLabel string)
 		// after is what the session says in the new file.
 		after func(logDir string) string
 	}{
@@ -950,9 +950,9 @@ func TestServer_after_a_new_log_file_and_a_restart_a_tab_left_to_the_owner_is_st
 			e.messaged("claude-1", "/compact")
 			e.claimsAndFinishes("claude-1")
 		}, landing},
-		{"it ended and has linked again", func(e *rexEnv, _, token string) {
+		{"it ended and has linked again", func(e *rexEnv, _, tabLabel string) {
 			e.ends("claude-1")
-			e.requireOK(e.reportIn("claude-1", token))
+			e.requireOK(e.reportIn("claude-1", tabLabel))
 		}, landing},
 		{"docket failed to close it", func(e *rexEnv, _, _ string) {
 			e.says("claude-1", e.onLandMessage(idle))
@@ -972,8 +972,8 @@ func TestServer_after_a_new_log_file_and_a_restart_a_tab_left_to_the_owner_is_st
 			t.Parallel()
 			sessions := t.TempDir()
 			runningFile(t, sessions, "claude-1")
-			e, logDir, token := landedInTab(t, dailyRex(sessions))
-			tt.given(e, logDir, token)
+			e, logDir, tabLabel := landedInTab(t, dailyRex(sessions))
+			tt.given(e, logDir, tabLabel)
 			e.startNewFile()
 			e.restarted()
 			e.says("claude-1", tt.after(logDir))

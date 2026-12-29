@@ -45,8 +45,8 @@ type scheduledRun struct {
 }
 
 type runTab struct {
-	Token  string `json:"Token"`
-	Window string `json:"Window"`
+	TabLabel string `json:"Token"`
+	Window   string `json:"Window"`
 }
 
 type runStatus struct {
@@ -57,8 +57,8 @@ type runStatus struct {
 
 // runStarted is the start of a run of the bead in /work/shop, with no session in
 // the line when session is "".
-func runStarted(seq int, bead, token, session string) log.Line {
-	data := `{"epic":"` + bead + `","title":"Phone app","project":"/work/shop","token":"` + token + `","window":"window:w1"`
+func runStarted(seq int, bead, tabLabel, session string) log.Line {
+	data := `{"epic":"` + bead + `","title":"Phone app","project":"/work/shop","token":"` + tabLabel + `","window":"window:w1"`
 	if session != "" {
 		data += `,"session":"` + session + `"`
 	}
@@ -82,9 +82,9 @@ func runLeft(seq int, bead string) log.Line {
 }
 
 // aRun is what the file holds of the run that runStarted starts.
-func aRun(seq int, bead, token string, sessions ...string) scheduledRun {
+func aRun(seq int, bead, tabLabel string, sessions ...string) scheduledRun {
 	return scheduledRun{Epic: bead, Title: "Phone app", Project: "/work/shop", StartedAt: minute(seq),
-		Tabs: []runTab{{token, "window:w1"}}, Sessions: sessions}
+		Tabs: []runTab{{tabLabel, "window:w1"}}, Sessions: sessions}
 }
 
 func inFile(seq int, on bool, started []string, runs ...scheduledRun) schedulerFile {

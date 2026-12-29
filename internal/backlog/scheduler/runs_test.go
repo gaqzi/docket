@@ -25,9 +25,9 @@ func line(seq int, session, action, data string) log.Line {
 func minute(n int) time.Time { return time.Date(2026, time.December, 25, 10, n, 0, 0, time.UTC) }
 
 // runStarted is the start of a run of the bead in /work/shop, under session.
-func runStarted(seq int, bead, token, session string) log.Line {
+func runStarted(seq int, bead, tabLabel, session string) log.Line {
 	l := line(seq, "scheduler", logline.ActionSchedulerStarted,
-		`{"epic":"`+bead+`","title":"Phone app","project":"/work/shop","token":"`+token+`","window":"window:w1","session":"`+session+`"}`)
+		`{"epic":"`+bead+`","title":"Phone app","project":"/work/shop","token":"`+tabLabel+`","window":"window:w1","session":"`+session+`"}`)
 	l.At = minute(seq)
 	return l
 }
@@ -131,7 +131,7 @@ func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *
 		{"no project", `["al-e"]`, `{"Epic":"al-e","Project":"","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
 		{"a tab of nothing", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{}]}`},
 		{"a tab of null", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[null]}`},
-		{"a tab with an empty token", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"","Window":"window:w1"}]}`},
+		{"a tab with an empty tab label", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"","Window":"window:w1"}]}`},
 		{"a tab with an empty window", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":""}]}`},
 		{"a later tab that is not whole", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"},{"Token":"dk-2","Window":""}]}`},
 		{"an epic that was never started", `["al-f"]`, whole},

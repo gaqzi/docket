@@ -663,13 +663,15 @@ func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_withdrawn_card_
 func everyRow() []row {
 	of := func(session, action string) row { return row{session, action, `{}`} }
 	state := func(session, data string) row { return row{session, "session.state", data} }
-	tab := func(by, token string) row {
-		return row{by, "session.started", `{"token":"` + token + `","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`}
+	tab := func(by, tabLabel string) row {
+		return row{by, "session.started", `{"token":"` + tabLabel + `","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`}
 	}
-	linked := func(session, token string) row { return row{session, "session.linked", `{"tab":"` + token + `"}`} }
+	linked := func(session, tabLabel string) row {
+		return row{session, "session.linked", `{"tab":"` + tabLabel + `"}`}
+	}
 	// typed is a session in a tab of its own with "land the plane" typed into it.
-	typed := func(session, token string) []row {
-		return []row{tab("p1", token), linked(session, token), of(session, "land.requested"), of(session, "land.typed")}
+	typed := func(session, tabLabel string) []row {
+		return []row{tab("p1", tabLabel), linked(session, tabLabel), of(session, "land.requested"), of(session, "land.typed")}
 	}
 	complete := func(session, handOff string) row {
 		return row{session, "handoff.complete", `{"handoff":"` + handOff + `"}`}

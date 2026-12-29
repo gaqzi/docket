@@ -47,8 +47,8 @@ type runEnv struct {
 	*schedEnv
 
 	// logged dates the log's lines, nil where the time of day does.
-	logged *testClock
-	token  string
+	logged   *testClock
+	tabLabel string
 }
 
 // runOn is a runEnv. before, unless nil, runs before the run starts.
@@ -63,9 +63,9 @@ func runOn(t *testing.T, before func(*schedEnv), change ...func(*rexSetup)) *run
 	e.switchOn()
 	e.awaitStarts(1)
 	runningFile(t, e.sessions, "claude-7")
-	token := after(e.windowsAsked()[0], "docket")
-	e.requireOK(e.reportIn("claude-7", token))
-	return &runEnv{schedEnv: e, token: token}
+	tabLabel := after(e.windowsAsked()[0], "docket")
+	e.requireOK(e.reportIn("claude-7", tabLabel))
+	return &runEnv{schedEnv: e, tabLabel: tabLabel}
 }
 
 // startedRun is runOn with the log dated by the test, at ten o'clock.
@@ -116,7 +116,7 @@ func (e *runEnv) nudgeLines() []loggedLine {
 }
 
 func (e *runEnv) nudgedLine() loggedLine {
-	return loggedLine{"scheduler", "scheduler.nudged", map[string]any{"epic": "al-e", "token": e.token}}
+	return loggedLine{"scheduler", "scheduler.nudged", map[string]any{"epic": "al-e", "token": e.tabLabel}}
 }
 
 func pasteLine() loggedLine {
@@ -196,7 +196,7 @@ func TestScheduler_says_that_it_cannot_type_the_nudge_and_tries_again_at_the_nex
 			e.record(e.alpha, "al-e", done)
 			e.idleAt(tenOClock)
 			e.standIn(tt.file, tt.content)
-			line := "scheduler cannot type into " + e.token + ": "
+			line := "scheduler cannot type into " + e.tabLabel + ": "
 			calls := len(e.rexCalls())
 
 			e.settleAt(twentyPast)
@@ -640,7 +640,7 @@ func TestScheduler_flags_a_run_idle_again_20_minutes_after_its_nudge_and_types_n
 
 	require.Empty(t, e.typedAfter(calls), "expected nothing typed")
 	require.Equal(t, map[string]any{"on": true, "runs": []any{map[string]any{
-		"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": e.token, "startedAt": "2020-01-01T10:00:00Z",
+		"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": e.tabLabel, "startedAt": "2020-01-01T10:00:00Z",
 		"standing": "starting", "flag": stuckFlag("2020-01-01T10:20:00Z"),
 	}}}, e.schedulerShown(), "expected the run flagged on the board")
 }

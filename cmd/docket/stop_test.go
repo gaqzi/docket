@@ -753,11 +753,11 @@ func TestDocket_at_a_Ctrl_C_during_a_step_of_a_restart_finishes_and_logs_it(t *t
 			log := filepath.Join(t.TempDir(), "log.jsonl")
 			first := x.start(t, log)
 			var started struct {
-				Token string `json:"token"`
+				TabLabel string `json:"token"`
 			}
 			body := first.postAsPage(t, "/api/sessions/start", startShop)
 			require.NoError(t, json.Unmarshal([]byte(body), &started), "expected a started session, got %q", body)
-			first.postAsPage(t, "/api/sessions/claude-1/started", `{"tab":"`+started.Token+`"}`)
+			first.postAsPage(t, "/api/sessions/claude-1/started", `{"tab":"`+started.TabLabel+`"}`)
 			first.postAsPage(t, "/api/sessions/claude-1/land", `{}`)
 			first.signalGroup(t, syscall.SIGINT)
 			first.awaitEnd(t, 5*time.Second)

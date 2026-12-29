@@ -119,7 +119,7 @@ func TestState_Shown_names_the_session_latest_linked_from_the_tab_of_a_replaced_
 	back := idleMarksOf(t, restarted(t, lines...), "s1").replacedBy
 
 	require.Equal(t, []string{"dk-2", "s2", "s3", "s3"}, []string{before, first, second, back},
-		"expected the token, then the session linked from the tab last, also after a restart")
+		"expected the tab label, then the session linked from the tab last, also after a restart")
 }
 
 func TestState_ChangedSince_carries_a_session_whose_mark_changed_after_the_seq(t *testing.T) {

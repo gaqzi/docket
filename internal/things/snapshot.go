@@ -16,7 +16,7 @@ import (
 // Ended says that the session has ended or docket has closed its tab, and it has
 // posted no ask since. ReplacedBy, empty unless a successor replaced the
 // session, is the session that last reported in from the successor's tab, else
-// that tab's token. A replaced session is not
+// that tab's tab label. A replaced session is not
 // marked Ended and, once it has ended, shows neither Landing nor LandNote; any
 // other ended session shows no Landing, and no LandNote of having landed or of
 // waiting for its hand-off. IdleSince is 0 unless the session is flagged: it
@@ -99,7 +99,7 @@ func (t *Things) joined(parts []session.Part, threads func(session string) []thr
 		if p.Held != nil {
 			sp.Threads = threads(p.Session)
 			sp.Landing, sp.LandNote, sp.Closable = t.Landing.Shown(p.Held)
-			sp.ScheduledFor = t.Scheduler.ScheduledFor(p.Held.Token)
+			sp.ScheduledFor = t.Scheduler.ScheduledFor(p.Held.TabLabel)
 		}
 		snapshot.Sessions = append(snapshot.Sessions, sp)
 	}

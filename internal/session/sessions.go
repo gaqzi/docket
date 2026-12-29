@@ -28,16 +28,16 @@ type Session struct {
 	// the threads the file holds.
 	Asked bool
 	Open  map[string]bool
-	// Token is the token of the tab docket started the session in, Linked the
+	// TabLabel is that of the tab docket started the session in, Linked the
 	// seq of the line that linked them; zero values for any other session.
-	Token       string
+	TabLabel    string
 	FirstPrompt string
 	Linked      int
 	// Ended says that the session has ended or its tab is closed, until it posts
-	// an ask. ReplacedToken is the token of the successor's tab, "" for a session
+	// an ask. ReplacedTabLabel is that of the successor's tab, "" for a session
 	// not replaced.
-	Ended         bool
-	ReplacedToken string
+	Ended            bool
+	ReplacedTabLabel string
 	// Changed is the seq of the last line that changed what the board shows of
 	// the session besides its cards, its state and its landing.
 	Changed int
@@ -58,9 +58,9 @@ type Sessions struct {
 	// messageDocs holds the last message of each session that was asked for,
 	// rendered. It is in no file.
 	messageDocs map[string]messageDoc
-	// landingTokens returns the tokens of the tabs the landings name. Only a plan
-	// asks it.
-	landingTokens func() []string
+	// landingTabLabels returns the tab labels of the tabs the landings name. Only
+	// a plan asks it.
+	landingTabLabels func() []string
 	// removeCovers reports whether a remove is of the thread. It reads the line alone.
 	removeCovers func(d logline.Removed, thread string) bool
 }
@@ -82,7 +82,7 @@ type Kept struct {
 	// EndedAt holds the seq of each session's last session.ended line, also for a
 	// session not on the board.
 	EndedAt map[string]int
-	// Tabs holds each tab docket opened, by token.
+	// Tabs holds each tab docket opened, by tab label.
 	Tabs map[string]Tab
 	// Folders are the project folders docket knows.
 	Folders []string
@@ -99,12 +99,13 @@ type Tab struct {
 	Unused bool
 }
 
-// New returns Sessions with none. landingTokens returns the tokens of the tabs
-// the landings name, and removeCovers reports whether a remove is of the thread.
-func New(landingTokens func() []string, removeCovers func(d logline.Removed, thread string) bool) *Sessions {
+// New returns Sessions with none. landingTabLabels returns the tab labels of the
+// tabs the landings name, and removeCovers reports whether a remove is of the
+// thread.
+func New(landingTabLabels func() []string, removeCovers func(d logline.Removed, thread string) bool) *Sessions {
 	return &Sessions{States: map[string]*HeldState{}, Names: map[string]GivenName{}, Off: map[string]bool{},
 		EndedAt: map[string]int{}, Tabs: map[string]Tab{}, LeftRemoved: map[string]bool{},
-		messageDocs: map[string]messageDoc{}, landingTokens: landingTokens, removeCovers: removeCovers}
+		messageDocs: map[string]messageDoc{}, landingTabLabels: landingTabLabels, removeCovers: removeCovers}
 }
 
 // Projection returns what the Sessions take of the log, their part of the state
@@ -125,8 +126,8 @@ func (s *Sessions) Projection(in *projection.File) projection.Projection {
 
 // StartedTab returns the data of the session.started line of the tab, and
 // whether the state holds it.
-func (s *Sessions) StartedTab(token string) (logline.Started, bool) {
-	t, ok := s.Tabs[token]
+func (s *Sessions) StartedTab(tabLabel string) (logline.Started, bool) {
+	t, ok := s.Tabs[tabLabel]
 	return t.Started, ok
 }
 
@@ -169,7 +170,7 @@ func (s *Sessions) Projects() []string { return append([]string{}, s.Folders...)
 // planOpened takes a log.opened line, with which a tab no session used is
 // forgotten in time.
 func (s *Sessions) planOpened(log.Line) (func(), error) {
-	named := s.landingTokens()
+	named := s.landingTabLabels()
 	return func() { s.dropUnusedTabs(named) }, nil
 }
 
@@ -177,16 +178,16 @@ func (s *Sessions) planOpened(log.Line) (func(), error) {
 // started either, one a landing names aside. One opened since may still be
 // starting.
 func (s *Sessions) dropUnusedTabs(named []string) {
-	for token, t := range s.Tabs {
-		used := slices.Contains(named, token) || slices.ContainsFunc(s.Board, func(sess *Session) bool {
-			return slices.Contains([]string{sess.Token, sess.ReplacedToken}, token)
+	for tabLabel, t := range s.Tabs {
+		used := slices.Contains(named, tabLabel) || slices.ContainsFunc(s.Board, func(sess *Session) bool {
+			return slices.Contains([]string{sess.TabLabel, sess.ReplacedTabLabel}, tabLabel)
 		})
 		if !used && t.Unused {
-			delete(s.Tabs, token)
+			delete(s.Tabs, tabLabel)
 			continue
 		}
 		t.Unused = !used
-		s.Tabs[token] = t
+		s.Tabs[tabLabel] = t
 	}
 }
 
@@ -265,11 +266,11 @@ func (s *Sessions) addFolder(dir string) {
 	}
 }
 
-// IsLinked reports whether the session has reported in from the tab of the token
-// and has not ended since. No session has reported in from the empty token.
-func (s *Sessions) IsLinked(id, token string) bool {
+// IsLinked reports whether the session has reported in from the tab of tabLabel
+// and has not ended since. No session has reported in from the empty tab label.
+func (s *Sessions) IsLinked(id, tabLabel string) bool {
 	sess := s.Find(id)
-	return sess != nil && token != "" && sess.Token == token && !s.EndedSince(id, sess.Linked)
+	return sess != nil && tabLabel != "" && sess.TabLabel == tabLabel && !s.EndedSince(id, sess.Linked)
 }
 
 // EndedSince reports whether a session.ended line of the session was applied
@@ -284,11 +285,11 @@ func (s *Sessions) planStarted(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	if d.Token == "" || d.Dir == "" {
+	if d.TabLabel == "" || d.Dir == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s needs a token and a dir", l.Action)
 	}
 	return func() {
-		s.Tabs[d.Token] = Tab{Started: d}
+		s.Tabs[d.TabLabel] = Tab{Started: d}
 	}, nil
 }
 
@@ -298,9 +299,9 @@ func (s *Sessions) planLinked(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	start, ok := s.Tabs[d.Tab]
+	start, ok := s.Tabs[d.TabLabel]
 	if !ok {
-		return nil, log.Refuse(log.NotFound, "no session was started as tab %s", d.Tab)
+		return nil, log.Refuse(log.NotFound, "no session was started as tab %s", d.TabLabel)
 	}
 	return func() { s.link(l.Session, start.Started, l.Seq) }, nil
 }
@@ -318,30 +319,30 @@ func (s *Sessions) link(sessionID string, start logline.Started, seq int) {
 		s.Board = append(s.Board, sess)
 		s.addFolder(start.Dir)
 	}
-	sess.Token, sess.FirstPrompt = start.Token, start.Prompt
+	sess.TabLabel, sess.FirstPrompt = start.TabLabel, start.Prompt
 	sess.Linked, sess.Changed = seq, seq
 	for _, old := range s.Board {
-		if old.ReplacedToken == start.Token {
+		if old.ReplacedTabLabel == start.TabLabel {
 			old.Changed = seq
 		}
 	}
 }
 
 // ReplacedBy returns the session that last reported in from the tab of the
-// successor of sess, else that tab's token; "" for a session not replaced.
+// successor of sess, else that tab's tab label; "" for a session not replaced.
 func (s *Sessions) ReplacedBy(sess *Session) string {
-	if sess.ReplacedToken == "" {
+	if sess.ReplacedTabLabel == "" {
 		return ""
 	}
-	return cmp.Or(s.LinkedFrom(sess.ReplacedToken), sess.ReplacedToken)
+	return cmp.Or(s.LinkedFrom(sess.ReplacedTabLabel), sess.ReplacedTabLabel)
 }
 
-// LinkedFrom returns the session that last reported in from the tab of the token,
-// "" when none has.
-func (s *Sessions) LinkedFrom(token string) string {
+// LinkedFrom returns the session that last reported in from the tab of
+// tabLabel, "" when none has.
+func (s *Sessions) LinkedFrom(tabLabel string) string {
 	id, linked := "", 0
 	for _, sess := range s.Board {
-		if sess.Token == token && sess.Linked > linked {
+		if sess.TabLabel == tabLabel && sess.Linked > linked {
 			id, linked = sess.ID, sess.Linked
 		}
 	}
@@ -374,7 +375,7 @@ func (s *Session) end(seq int) {
 // docket opened.
 func (s *Sessions) Started(id string) bool {
 	sess := s.Find(id)
-	return sess != nil && sess.Token != ""
+	return sess != nil && sess.TabLabel != ""
 }
 
 // planLandRequested takes a land.requested line, with which docket is on in the
@@ -393,7 +394,7 @@ func (s *Sessions) planReplaced(l log.Line) (func(), error) {
 	if !readable || sess == nil {
 		return nil, nil
 	}
-	return func() { sess.ReplacedToken, sess.Changed = d.Token, l.Seq }, nil
+	return func() { sess.ReplacedTabLabel, sess.Changed = d.TabLabel, l.Seq }, nil
 }
 
 // planClosed takes a session.closed line. It asks for no tab and no typed

@@ -110,14 +110,14 @@ func (ls *Landings) kept(id string) *Kept {
 	return kept
 }
 
-// Tokens returns the tokens each landing names of its successor's tab, opened or
-// to be opened, "" for one that names none.
-func (ls *Landings) Tokens() []string {
-	var tokens []string
+// TabLabels returns the tab labels each landing names of its successor's tab,
+// opened or to be opened, "" for one that names none.
+func (ls *Landings) TabLabels() []string {
+	var tabLabels []string
 	for _, l := range ls.bySession {
-		tokens = append(tokens, l.Land.Opening, l.Land.Next)
+		tabLabels = append(tabLabels, l.Land.Opening, l.Land.Next)
 	}
-	return tokens
+	return tabLabels
 }
 
 // Progress is how far the last land of a session has come.
@@ -227,7 +227,7 @@ func (l Progress) shown(ended, replaced bool) (landing bool, note string) {
 // open and each of its threads is sent or withdrawn.
 func (ls *Landings) Shown(sess *session.Session) (landing bool, note string, closable bool) {
 	land := ls.landingOf(sess.ID).Land
-	landing, note = land.shown(sess.Ended, sess.ReplacedToken != "")
+	landing, note = land.shown(sess.Ended, sess.ReplacedTabLabel != "")
 	return landing, note, land.succeeded() && !land.Closed && !ls.hasOutstanding(sess.ID)
 }
 
@@ -260,15 +260,15 @@ func (ls *Landings) HidesIdle(id string, ended bool) bool {
 	return landing || note == landedNote || note == waitingNote || kept.closeFailed()
 }
 
-// RestartPending reports whether a restart has logged the token for its
+// RestartPending reports whether a restart has logged tabLabel for its
 // successor's tab, has not logged that tab, and has neither failed nor been
 // called off. It is never true for "".
-func (ls *Landings) RestartPending(token string) bool {
-	if token == "" {
+func (ls *Landings) RestartPending(tabLabel string) bool {
+	if tabLabel == "" {
 		return false
 	}
 	for _, l := range ls.bySession {
-		if l.Land.Opening == token && l.Land.Next == "" && l.Land.inProgress() {
+		if l.Land.Opening == tabLabel && l.Land.Next == "" && l.Land.inProgress() {
 			return true
 		}
 	}
@@ -393,7 +393,7 @@ func planAfterLand(l log.Line, kept *Kept) (func(), error) {
 		if err := logline.Read(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { kept.Land.Opening = d.Token }, nil
+		return func() { kept.Land.Opening = d.TabLabel }, nil
 	case logline.ActionRestartFailed:
 		var d logline.RestartFailed
 		if err := logline.Read(l, &d); err != nil {
@@ -424,7 +424,7 @@ func (ls *Landings) planStarted(l log.Line) (func(), error) {
 	if ls.landingOf(l.Session).Land.HandOff == "" {
 		return nil, nil
 	}
-	return func() { ls.kept(l.Session).Land.Next = d.Token }, nil
+	return func() { ls.kept(l.Session).Land.Next = d.TabLabel }, nil
 }
 
 // planEnded takes a session.ended line.

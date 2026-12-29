@@ -63,9 +63,10 @@ type HandOffPasted struct {
 	Block string `json:"block"`
 }
 
-// RestartOpening is the data of a restart.opening line: the successor's token.
+// RestartOpening is the data of a restart.opening line: the successor's tab
+// label.
 type RestartOpening struct {
-	Token string `json:"tab"`
+	TabLabel string `json:"tab"`
 }
 
 // AskFailed is the data of a handoff.ask-failed line.
@@ -88,12 +89,12 @@ type Closed struct {
 	Tab     string `json:"window"`
 }
 
-// Replaced is the data of a session.replaced line: the successor's token, and
-// why the old tab is still open, when rex could not list its blocks or close it.
-// A tab left to the owner has a session.close-left line before this one, and no
-// CloseError.
+// Replaced is the data of a session.replaced line: the successor's tab label,
+// and why the old tab is still open, when rex could not list its blocks or
+// close it. A tab left to the owner has a session.close-left line before this
+// one, and no CloseError.
 type Replaced struct {
-	Token      string `json:"tab"`
+	TabLabel   string `json:"tab"`
 	CloseError string `json:"closeError,omitempty"`
 }
 

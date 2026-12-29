@@ -109,13 +109,13 @@ func plain(seq int, session, action string) log.Line {
 	return line(seq, session, action, `{}`)
 }
 
-// opened is a tab docket opened under token, logged under the id by.
-func opened(seq int, by, token string) log.Line {
-	return line(seq, by, logline.ActionStarted, `{"token":"`+token+`","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`)
+// opened is a tab docket opened under tabLabel, logged under the id by.
+func opened(seq int, by, tabLabel string) log.Line {
+	return line(seq, by, logline.ActionStarted, `{"token":"`+tabLabel+`","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}`)
 }
 
-func linked(seq int, session, token string) log.Line {
-	return line(seq, session, logline.ActionLinked, `{"tab":"`+token+`"}`)
+func linked(seq int, session, tabLabel string) log.Line {
+	return line(seq, session, logline.ActionLinked, `{"tab":"`+tabLabel+`"}`)
 }
 
 // leftRemoved is the line of a session that left while it was removed.
@@ -141,8 +141,8 @@ func calledOff(seq int, session, card string) log.Line {
 	return line(seq, session, logline.ActionLandCalledOff, `{"card":"`+card+`"}`)
 }
 
-func opening(seq int, session, token string) log.Line {
-	return line(seq, session, logline.ActionRestartOpening, `{"tab":"`+token+`"}`)
+func opening(seq int, session, tabLabel string) log.Line {
+	return line(seq, session, logline.ActionRestartOpening, `{"tab":"`+tabLabel+`"}`)
 }
 
 // closedByDocket is a close docket made on its own, closedByPage one the owner
@@ -155,8 +155,8 @@ func closedByPage(seq int, session string) log.Line {
 	return line(seq, "p1", logline.ActionClosed, `{"session":"`+session+`","window":"window:w1"}`)
 }
 
-func replacedBy(seq int, session, token string) log.Line {
-	return line(seq, session, logline.ActionReplaced, `{"tab":"`+token+`"}`)
+func replacedBy(seq int, session, tabLabel string) log.Line {
+	return line(seq, session, logline.ActionReplaced, `{"tab":"`+tabLabel+`"}`)
 }
 
 // sentWith is a send of the one answer, as docket now logs it.
@@ -257,8 +257,8 @@ func failedAsk(seq int, session, cause string) log.Line {
 }
 
 // replacedTabOpen is a replacement whose old tab could not be closed.
-func replacedTabOpen(seq int, session, token, cause string) log.Line {
-	return line(seq, session, logline.ActionReplaced, `{"tab":"`+token+`","closeError":"`+cause+`"}`)
+func replacedTabOpen(seq int, session, tabLabel, cause string) log.Line {
+	return line(seq, session, logline.ActionReplaced, `{"tab":"`+tabLabel+`","closeError":"`+cause+`"}`)
 }
 
 // idleStack is a shown session's idle time and its cards, as "<id>:<status>".

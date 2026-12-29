@@ -229,7 +229,7 @@ func TestServer_a_card_posted_before_a_resumed_restart_finds_the_new_tab_open_li
 	e, logDir := landedEnv(t)
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	e.stopAt(logDir, "restart.opening")
-	token := e.openingToken()
+	tabLabel := e.openingTabLabel()
 	e.asks("claude-1", "Which port?")
 	calls, lines := len(e.commands()), len(e.lines())
 
@@ -237,10 +237,10 @@ func TestServer_a_card_posted_before_a_resumed_restart_finds_the_new_tab_open_li
 	e.restarted()
 	e.poll(time.Hour)
 	commands, logged := e.newCommands(calls), e.newLines(lines)
-	got := e.reportIn("claude-2", token)
+	got := e.reportIn("claude-2", tabLabel)
 
 	require.Equal(t, []loggedLine{
-		{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
+		{"claude-1", "session.started", map[string]any{"token": tabLabel, "window": "window:w2",
 			"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": restartPrompt}},
 		{"claude-1", "land.called-off", map[string]any{"card": "c1"}},
 	}, logged, "the new tab logged, then the landing called off")
@@ -288,7 +288,7 @@ func TestServer_a_window_rex_no_longer_finds_counts_as_closed(t *testing.T) {
 
 			require.Equal(t, tt.commands, e.newCommands(calls), "no close asked of a tab the list did not find")
 			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "closed and replaced")
-			require.Equal(t, marks{"replacedBy": e.openedToken()}, e.marks("claude-1"), "not closable and no failure shown")
+			require.Equal(t, marks{"replacedBy": e.openedTabLabel()}, e.marks("claude-1"), "not closable and no failure shown")
 		})
 	}
 }
@@ -333,8 +333,8 @@ func TestServer_a_tab_docket_cannot_list_or_close_at_a_restart_is_replaced_shows
 
 			require.Equal(t, tt.commands, commands, "each tried once")
 			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.replaced", "session.state"}, actions, "replaced, neither closed nor left")
-			require.Equal(t, map[string]any{"tab": e.openedToken(), "closeError": tt.want}, replaced, "the replacement")
-			require.Equal(t, marks{"replacedBy": e.openedToken(), "landNote": tt.want, "closable": true}, shown, "the failure shown, and the tab closable")
+			require.Equal(t, map[string]any{"tab": e.openedTabLabel(), "closeError": tt.want}, replaced, "the replacement")
+			require.Equal(t, marks{"replacedBy": e.openedTabLabel(), "landNote": tt.want, "closable": true}, shown, "the failure shown, and the tab closable")
 			require.Equal(t, shown, shownBack, "the same after a docket restart")
 			e.requireJSON(`{}`, closed, 200)
 		})
@@ -381,17 +381,17 @@ func TestServer_a_restart_leaves_the_old_tab_open_and_closable_when_it_is_split_
 			calls := len(e.rexCalls())
 
 			e.poll(0)
-			token := e.openedToken()
+			tabLabel := e.openedTabLabel()
 
 			replaced := e.linkedSession("claude-1")
-			replaced["replacedBy"], replaced["closable"] = token, true
-			require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), blockListArgs("window:w1")},
+			replaced["replacedBy"], replaced["closable"] = tabLabel, true
+			require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(tabLabel, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), blockListArgs("window:w1")},
 				e.rexCallsAfter(calls), "the new tab, then the blocks of the old one, and no close")
 			require.Equal(t, []string{"session.started", "session.close-left", "session.replaced"}, e.actions()[len(e.actions())-3:], "left, then replaced")
 			require.NotContains(t, e.actions(), "session.closed", "no close logged")
 			require.Equal(t, "claude-1", e.lines()[len(e.lines())-3].Session, "the session of the session.started line")
 			require.Equal(t, closeLeftLine("claude-1"), e.lines()[len(e.lines())-2], "the line of the tab left")
-			require.Equal(t, loggedLine{"claude-1", "session.replaced", map[string]any{"tab": token}}, e.lines()[len(e.lines())-1], "replaced with no closeError")
+			require.Equal(t, loggedLine{"claude-1", "session.replaced", map[string]any{"tab": tabLabel}}, e.lines()[len(e.lines())-1], "replaced with no closeError")
 			require.Equal(t, bare(replaced), e.bareSessions("/api/board"), "replaced, closable, not ended and nothing flagged")
 		})
 	}
@@ -446,7 +446,7 @@ func TestServer_a_split_tab_left_at_a_restart_stays_left(t *testing.T) {
 			e.docket.Poll(t.Context())
 
 			require.Equal(t, [][]string{}, e.rexCallsAfter(calls), "rex asked nothing about the old tab")
-			require.Equal(t, marks{"replacedBy": e.openedToken(), "closable": true}, e.marks("claude-1"), "still replaced and closable")
+			require.Equal(t, marks{"replacedBy": e.openedTabLabel(), "closable": true}, e.marks("claude-1"), "still replaced and closable")
 		})
 	}
 }
@@ -462,7 +462,7 @@ func TestServer_the_owner_closes_the_split_tab_a_restart_left(t *testing.T) {
 	e.requireJSON(`{}`, got, 200)
 	require.Equal(t, [][]string{closeArgs("window:w1")}, e.rexCallsAfter(calls), "the whole tab closed once, its blocks not listed")
 	require.Equal(t, []loggedLine{closeLine("p1:9", "claude-1", "window:w1")}, e.newLines(lines), "one line, under the page's id")
-	require.Equal(t, marks{"replacedBy": e.openedToken()}, e.marks("claude-1"), "replaced and not closable")
+	require.Equal(t, marks{"replacedBy": e.openedTabLabel()}, e.marks("claude-1"), "replaced and not closable")
 	e.requireNotClosed("claude-1 is already closed", again)
 }
 

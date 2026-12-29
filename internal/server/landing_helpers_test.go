@@ -193,19 +193,19 @@ func (e *rexEnv) lastWindowNew() []string {
 	return args
 }
 
-// openedToken is the token of the last tab rex was asked to open.
-func (e *rexEnv) openedToken() string {
+// openedTabLabel is the tab label of the last tab rex was asked to open.
+func (e *rexEnv) openedTabLabel() string {
 	e.t.Helper()
-	token := ""
+	tabLabel := ""
 	for _, c := range e.rexCalls() {
 		if len(c) > 4 && c[0] == "window" && c[1] == "new" {
-			token = c[4]
+			tabLabel = c[4]
 		}
 	}
-	if !tokenPattern.MatchString(token) {
+	if !tabLabelPattern.MatchString(tabLabel) {
 		e.t.Fatalf("expected rex to have opened a tab labelled dk-<8 hex digits>, got %q", e.rexCalls())
 	}
-	return token
+	return tabLabel
 }
 
 // newLines is the lines logged after the first n.
@@ -382,19 +382,19 @@ func (e *rexEnv) stopWithNoTab(logDir, action string) {
 	e.removeStandIn("fail-window")
 }
 
-// openingToken is the token of the last restart.opening line.
-func (e *rexEnv) openingToken() string {
+// openingTabLabel is the tab label of the last restart.opening line.
+func (e *rexEnv) openingTabLabel() string {
 	e.t.Helper()
-	token := ""
+	tabLabel := ""
 	for _, l := range e.lines() {
 		if l.Action == "restart.opening" {
-			token, _ = l.Data["tab"].(string)
+			tabLabel, _ = l.Data["tab"].(string)
 		}
 	}
-	if !tokenPattern.MatchString(token) {
-		e.t.Fatalf("expected a restart.opening line with a token, got %q", e.actions())
+	if !tabLabelPattern.MatchString(tabLabel) {
+		e.t.Fatalf("expected a restart.opening line with a tab label, got %q", e.actions())
 	}
-	return token
+	return tabLabel
 }
 
 // endedWithin is how the request ended, with a reply or without one.

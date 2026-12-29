@@ -58,7 +58,7 @@ type Things struct {
 // New returns Things that have applied no line.
 func New() *Things {
 	t := &Things{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
-	t.Session = session.New(func() []string { return t.Landing.Tokens() }, thread.RemoveCovers)
+	t.Session = session.New(func() []string { return t.Landing.TabLabels() }, thread.RemoveCovers)
 	t.Thread = thread.New(t.Session.Knows)
 	t.Prompts = session.NewPrompts(thread.TextOf)
 	t.Scheduler = scheduler.New(t.Session.LinkedFrom, t.idleWithNothingDue)

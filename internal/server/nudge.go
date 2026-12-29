@@ -24,16 +24,16 @@ func (s *server) liveUnit(project, bead string) scheduler.LiveUnit {
 }
 
 // holdNudge is scheduler.ErrHeld when the session waits on the owner or has
-// docket turned off, is landing, or is no longer in the tab of token. It takes
-// mu.
-func (s *server) holdNudge(session, token string) error {
+// docket turned off, is landing, or is no longer in the tab of tabLabel. It
+// takes mu.
+func (s *server) holdNudge(session, tabLabel string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.board.Session.OffLimits(session) != nil {
 		return scheduler.ErrHeld
 	}
 	typedLand := slices.ContainsFunc(s.board.Landing.Open(), func(l landing.InProgress) bool { return l.Session == session })
-	if s.runningLandings[session] || typedLand || !s.board.Session.IsLinked(session, token) {
+	if s.runningLandings[session] || typedLand || !s.board.Session.IsLinked(session, tabLabel) {
 		return scheduler.ErrHeld
 	}
 	return nil

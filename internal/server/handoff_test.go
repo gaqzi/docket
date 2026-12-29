@@ -29,34 +29,34 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 		s.logDir = logDir
 	})
 	old := e.started(startRequest("p1:1", "docket", "bypassPermissions", firstPrompt))
-	e.requireOK(e.reportIn("claude-1", old.Token))
+	e.requireOK(e.reportIn("claude-1", old.TabLabel))
 	e.landed("claude-1")
 	dir := filepath.Join(e.workspace, "docket")
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	calls, lines := len(e.rexCalls()), len(e.lines())
 
 	e.poll(4 * time.Minute)
-	token := e.openedToken()
+	tabLabel := e.openedTabLabel()
 	gotCalls, gotLines, shown := e.rexCallsAfter(calls), e.newLines(lines), e.load()
 	e.poll(10 * time.Minute)
 	e.poll(time.Hour)
 
-	require.NotEqual(t, old.Token, token, "expected a token of its own")
-	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", restartPrompt), blockListArgs("window:w1"), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
+	require.NotEqual(t, old.TabLabel, tabLabel, "expected a tab label of its own")
+	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(tabLabel, dir, "bypassPermissions", restartPrompt), blockListArgs("window:w1"), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
 	require.Equal(t, []loggedLine{
 		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
-		{"claude-1", "restart.opening", map[string]any{"tab": token}},
-		{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
+		{"claude-1", "restart.opening", map[string]any{"tab": tabLabel}},
+		{"claude-1", "session.started", map[string]any{"token": tabLabel, "window": "window:w2",
 			"project": "docket", "dir": dir, "mode": "bypassPermissions", "prompt": restartPrompt}},
 		{"claude-1", "session.closed", map[string]any{"window": "window:w1"}},
-		{"claude-1", "session.replaced", map[string]any{"tab": token}},
+		{"claude-1", "session.replaced", map[string]any{"tab": tabLabel}},
 	}, gotLines, "the lines of the restart")
 	replaced := e.linkedSession("claude-1")
-	replaced["replacedBy"] = token
+	replaced["replacedBy"] = tabLabel
 	e.requireJSON(e.loadedBoard(9, replaced), shown, 200)
 	require.Equal(t, gotCalls, e.rexCallsAfter(calls), "no rex call by later polls")
 	require.Equal(t, gotLines, e.newLines(lines), "nothing logged by later polls")
-	e.requireJSON(`{}`, e.reportIn("claude-2", token), 200)
+	e.requireJSON(`{}`, e.reportIn("claude-2", tabLabel), 200)
 }
 
 func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_it_replaces(t *testing.T) {
@@ -85,13 +85,13 @@ func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_
 				s.logDir = logDir
 			})
 			start := e.started(startRequest("p1:1", "docket", "auto", tt.first))
-			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.requireOK(e.reportIn("claude-1", start.TabLabel))
 			e.landed("claude-1")
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.lastWindowNew(), "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.lastWindowNew(), "the new tab's prompt")
 		})
 	}
 }
@@ -123,7 +123,7 @@ func TestServer_a_hand_off_that_begins_with_a_slash_runs_no_command_of_its_own(t
 				s.logDir = logDir
 			})
 			start := e.started(startRequest("p1:1", "docket", "auto", tt.first))
-			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.requireOK(e.reportIn("claude-1", start.TabLabel))
 			e.landed("claude-1")
 			e.writeHandOff(logDir, "claude-1", tt.handOff+"\nEND OF HANDOVER\n")
 
@@ -142,14 +142,14 @@ func TestServer_a_session_that_replaced_another_hands_the_command_on_when_restar
 	e, logDir := landedEnv(t)
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	e.poll(0)
-	e.requireOK(e.reportIn("claude-2", e.openedToken()))
+	e.requireOK(e.reportIn("claude-2", e.openedTabLabel()))
 	e.restarted()
 	e.landed("claude-2")
 	e.writeHandOff(logDir, "claude-2", "land it\nEND OF HANDOVER\n")
 
 	e.pollAfterLandOf("claude-2", 0)
 
-	require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo land it"), e.lastWindowNew(), "the new tab's prompt")
+	require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo land it"), e.lastWindowNew(), "the new tab's prompt")
 }
 
 func TestServer_a_restart_creates_the_docket_session_when_rex_lists_none(t *testing.T) {
@@ -184,7 +184,7 @@ func TestServer_the_hand_off_is_the_file_without_its_sentinel_and_trailing_blank
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo "+tt.want), e.lastWindowNew(), "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo "+tt.want), e.lastWindowNew(), "the new tab's prompt")
 			require.Equal(t, loggedLine{"claude-1", "handoff.complete", map[string]any{"handoff": tt.want}}, e.lines()[lines], "the hand-off logged")
 		})
 	}
@@ -447,7 +447,7 @@ func TestServer_a_first_prompt_over_102400_bytes_names_the_hand_off_file_instead
 				s.logDir = logDir
 			})
 			start := e.started(startRequest("p1:1", "docket", "auto", tt.first))
-			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.requireOK(e.reportIn("claude-1", start.TabLabel))
 			e.landed("claude-1")
 			e.writeHandOff(logDir, "claude-1", tt.handOff+"\nEND OF HANDOVER\n")
 			file := handOffPath(logDir, "claude-1")
@@ -500,7 +500,7 @@ func TestServer_a_session_started_from_a_hand_off_file_keeps_the_command_and_nam
 	e, logDir := landedEnv(t)
 	e.writeHandOff(logDir, "claude-1", overLimit+"\nEND OF HANDOVER\n")
 	e.poll(0)
-	e.requireOK(e.reportIn("claude-2", e.openedToken()))
+	e.requireOK(e.reportIn("claude-2", e.openedTabLabel()))
 	e.restarted()
 	e.landed("claude-2")
 	e.writeHandOff(logDir, "claude-2", overLimit+"\nEND OF HANDOVER\n")

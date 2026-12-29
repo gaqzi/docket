@@ -22,10 +22,10 @@ type InProgress struct {
 	Pasted string
 	// HandOff is "" until the hand-off is complete.
 	HandOff string
-	// Opening is the token rex was to be asked to open the successor's tab
+	// Opening is the tab label rex was to be asked to open the successor's tab
 	// under, "" before that.
 	Opening string
-	// Next is the token of the successor's tab, "" before it is opened.
+	// Next is the tab label of the successor's tab, "" before it is opened.
 	Next string
 	// Closed says that the session's tab is closed.
 	Closed bool
@@ -68,7 +68,7 @@ func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
 	}
-	return ls.sessions.Tabs[sess.Token].Started.Tab, nil
+	return ls.sessions.Tabs[sess.TabLabel].Started.Tab, nil
 }
 
 // MayClose returns the tab docket opened for the session, to close it. It
@@ -79,7 +79,7 @@ func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 func (ls *Landings) MayClose(id string) (string, error) {
 	sess, land := ls.sessions.Find(id), ls.landingOf(id).Land
 	switch {
-	case sess == nil || sess.Token == "":
+	case sess == nil || sess.TabLabel == "":
 		return "", log.Refuse(log.Conflict, "%s was not opened by docket", id)
 	case land.Closed:
 		return "", log.Refuse(log.Conflict, "%s is already closed", id)
@@ -89,7 +89,7 @@ func (ls *Landings) MayClose(id string) (string, error) {
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "%s has outstanding threads: %s", id, names)
 	}
-	return ls.sessions.Tabs[sess.Token].Started.Tab, nil
+	return ls.sessions.Tabs[sess.TabLabel].Started.Tab, nil
 }
 
 // Open returns, in board order, each land docket typed and still has
@@ -101,7 +101,7 @@ func (ls *Landings) Open() []InProgress {
 		if !d.inProgress() {
 			continue
 		}
-		open = append(open, InProgress{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: ls.sessions.Tabs[sess.Token].Started,
+		open = append(open, InProgress{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: ls.sessions.Tabs[sess.TabLabel].Started,
 			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
 	}
 	return open

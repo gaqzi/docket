@@ -23,13 +23,13 @@ const (
 	runKept = 7 * 24 * time.Hour
 )
 
-// Run is a run of the scheduler as the page shows it. Token is that of its last
-// tab, and StartedAt is in UTC, to the second.
+// Run is a run of the scheduler as the page shows it. TabLabel is that of its
+// last tab, and StartedAt is in UTC, to the second.
 type Run struct {
 	Bead      string    `json:"epic"`
 	Title     string    `json:"title"`
 	Project   string    `json:"project"`
-	Token     string    `json:"token"`
+	TabLabel  string    `json:"token"`
 	StartedAt time.Time `json:"startedAt"`
 	Standing  string    `json:"standing"`
 	Flag      *RunFlag  `json:"flag,omitempty"`
@@ -53,15 +53,15 @@ type Runs struct {
 	// Marks are all in the current log file.
 	marks map[string]int
 	// linkedFrom and idleSince are what New was handed.
-	linkedFrom func(token string) string
+	linkedFrom func(tabLabel string) string
 	idleSince  func(session string) time.Time
 }
 
 // New returns a scheduler that is off and has started nothing. linkedFrom
-// returns the session that last reported in from the tab of a token, and
+// returns the session that last reported in from the tab of a tab label, and
 // idleSince since when the session has been idle with nothing on its way to it,
 // zero when it is not.
-func New(linkedFrom func(token string) string, idleSince func(session string) time.Time) *Runs {
+func New(linkedFrom func(tabLabel string) string, idleSince func(session string) time.Time) *Runs {
 	return &Runs{marks: map[string]int{}, linkedFrom: linkedFrom, idleSince: idleSince}
 }
 
@@ -115,11 +115,11 @@ type run struct {
 }
 
 // whole fails unless each run has a bead, a project and a tab, each of its
-// tabs has a token and a place in Rex, and its bead is among those started.
+// tabs has a tab label and a place in Rex, and its bead is among those started.
 func (s *kept) whole() error {
 	broken := slices.ContainsFunc(s.Runs, func(r run) bool {
 		return r.Bead == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Bead) ||
-			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Tab == "" })
+			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.TabLabel == "" || t.Tab == "" })
 	})
 	if broken {
 		return errors.New("holds a run that is not whole")
@@ -127,10 +127,10 @@ func (s *kept) whole() error {
 	return nil
 }
 
-// runTab is one tab of a run: its token, and as Tab the id Rex gave it.
+// runTab is one tab of a run: its tab label, and as Tab the id Rex gave it.
 type runTab struct {
-	Token string
-	Tab   string `json:"Window"`
+	TabLabel string `json:"Token"`
+	Tab      string `json:"Window"`
 }
 
 type runStatus struct {
@@ -170,9 +170,9 @@ func (rs *Runs) Scheduled(bead string) bool {
 }
 
 // ScheduledFor returns the bead of the run the scheduler holds that the tab of
-// token is of, as its first tab or one of a successor, "" for any other tab.
-func (rs *Runs) ScheduledFor(token string) string {
-	if r := rs.kept.runOfToken(token); r != nil {
+// tabLabel is of, as its first tab or one of a successor, "" for any other tab.
+func (rs *Runs) ScheduledFor(tabLabel string) string {
+	if r := rs.kept.runOfTabLabel(tabLabel); r != nil {
 		return r.Bead
 	}
 	return ""
@@ -209,7 +209,7 @@ func (rs *Runs) List() []Run {
 
 // shown is the run as the page shows it.
 func (r run) shown() Run {
-	shown := Run{Bead: r.Bead, Title: r.Title, Project: r.Project, Token: r.lastTab().Token,
+	shown := Run{Bead: r.Bead, Title: r.Title, Project: r.Project, TabLabel: r.lastTab().TabLabel,
 		StartedAt: toSecond(r.StartedAt), Standing: r.standing()}
 	if !r.Ended.IsZero() {
 		shown.Flag = &RunFlag{Kind: "ended", At: toSecond(r.Ended), Why: r.Why}
@@ -244,11 +244,11 @@ func (rs *Runs) UnderWay(session string) bool {
 	return slices.ContainsFunc(rs.kept.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
 }
 
-// runOfToken returns the run one of whose tabs has the token, nil when there is
-// none.
-func (s *kept) runOfToken(token string) *run {
+// runOfTabLabel returns the run one of whose tabs has the tab label, nil when
+// there is none.
+func (s *kept) runOfTabLabel(tabLabel string) *run {
 	for i, r := range s.Runs {
-		if slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == token }) {
+		if slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.TabLabel == tabLabel }) {
 			return &s.Runs[i]
 		}
 	}
@@ -282,10 +282,10 @@ func (s *kept) planStarted(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	if d.Bead == "" || d.Project == "" || d.Token == "" {
+	if d.Bead == "" || d.Project == "" || d.TabLabel == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a project and a token", l.Action)
 	}
-	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Tab}}}
+	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.TabLabel, d.Tab}}}
 	if d.Session != "" {
 		started.Sessions = []string{d.Session}
 	}
@@ -304,7 +304,7 @@ func (s *kept) planLinked(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	r := s.runOfToken(d.Tab)
+	r := s.runOfTabLabel(d.TabLabel)
 	if r == nil || slices.Contains(r.Sessions, l.Session) {
 		return nil, nil
 	}
@@ -319,11 +319,11 @@ func (s *kept) planSuccessor(l log.Line) (func(), error) {
 		return nil, err
 	}
 	i := slices.IndexFunc(s.Runs, func(r run) bool { return slices.Contains(r.Sessions, l.Session) })
-	if i < 0 || s.runOfToken(d.Token) != nil {
+	if i < 0 || s.runOfTabLabel(d.TabLabel) != nil {
 		return nil, nil
 	}
 	return func() {
-		s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.Token, d.Tab})
+		s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.TabLabel, d.Tab})
 		// A text pasted into the tab before is not to be submitted in this one.
 		s.Runs[i].Pasted, s.Runs[i].Block = "", ""
 	}, nil

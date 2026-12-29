@@ -76,9 +76,9 @@ func (m *madeUp) round() *scheduler.Round {
 	}
 }
 
-func (m *madeUp) hold(session, token string) error {
+func (m *madeUp) hold(session, tabLabel string) error {
 	m.t.Helper()
-	assert.Equal(m.t, []string{"s1", "dk-30"}, []string{session, token}, "expected Hold to be asked of the run's tab")
+	assert.Equal(m.t, []string{"s1", "dk-30"}, []string{session, tabLabel}, "expected Hold to be asked of the run's tab")
 	if m.held {
 		return scheduler.ErrHeld
 	}

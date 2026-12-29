@@ -134,14 +134,14 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
-	token, earlier := newToken(), ""
+	tabLabel, earlier := newTabLabel(), ""
 	if mark.Change != "" {
-		token = changeToken(mark.Change)
-		earlier = token
+		tabLabel = changeToken(mark.Change)
+		earlier = tabLabel
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
-	defer s.markOpening(token)()
-	started, err := s.openSessionTab(ctx, logline.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
+	defer s.markOpening(tabLabel)()
+	started, err := s.openSessionTab(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
 	if err != nil {
 		request.Refuse(w, http.StatusBadRequest, rex.Text(err))
 		return
@@ -157,22 +157,22 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	s.writeChangeReply(w, line)
 }
 
-// startedAnswer names the token of the session started and its tab.
+// startedAnswer names the tab label of the session started and its tab.
 func startedAnswer(d change.Reply) map[string]any {
-	return map[string]any{"token": d.Token, "window": d.Tab}
+	return map[string]any{"token": d.TabLabel, "window": d.Tab}
 }
 
-// markOpening records that the start of the token's tab is running, until the
+// markOpening records that the start of tabLabel's tab is running, until the
 // returned func is called. It takes mu, as the returned func does.
-func (s *server) markOpening(token string) (done func()) {
+func (s *server) markOpening(tabLabel string) (done func()) {
 	ended := make(chan struct{})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.opening[token] = ended
+	s.opening[tabLabel] = ended
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		delete(s.opening, token)
+		delete(s.opening, tabLabel)
 		close(ended)
 	}
 }
@@ -180,13 +180,13 @@ func (s *server) markOpening(token string) (done func()) {
 // pendingCheck is how often a wait looks whether a pending restart has settled.
 const pendingCheck = 50 * time.Millisecond
 
-// awaitOpening returns true once no start of the token's tab is running or
+// awaitOpening returns true once no start of tabLabel's tab is running or
 // pending, and false for a restart still pending after the rex time limit, as
 // one can be after a docket restart.
-func (s *server) awaitOpening(token string) bool {
+func (s *server) awaitOpening(tabLabel string) bool {
 	limit := time.After(s.rex.Limit)
 	for {
-		ended, pending := s.openingState(token)
+		ended, pending := s.openingState(tabLabel)
 		if !pending {
 			if ended != nil {
 				<-ended
@@ -215,18 +215,19 @@ func dropUnanswered(w http.ResponseWriter) {
 	}
 }
 
-// openingState returns the channel closed when the running start of the token's
+// openingState returns the channel closed when the running start of tabLabel's
 // tab ends, nil when none runs, and whether a restart is pending for it. It
 // takes mu.
-func (s *server) openingState(token string) (ended <-chan struct{}, pending bool) {
+func (s *server) openingState(tabLabel string) (ended <-chan struct{}, pending bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.opening[token], s.board.Landing.RestartPending(token)
+	return s.opening[tabLabel], s.board.Landing.RestartPending(tabLabel)
 }
 
-// openSessionTab has rex open the tab of a new claude session, as the token,
-// directory, mode and prompt of start say, and returns start with its tab. A
-// tab rex already has under the token earlier is returned in place of a new one.
+// openSessionTab has rex open the tab of a new claude session, as the tab
+// label, directory, mode and prompt of start say, and returns start with its
+// tab. A tab rex already has under the tab label earlier is returned in place
+// of a new one.
 func (s *server) openSessionTab(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
 	tab, err := s.findTab(ctx, earlier)
 	if err != nil {
@@ -245,18 +246,18 @@ func (s *server) openSessionTab(ctx context.Context, start logline.Started, earl
 const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
 
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
-// session known to exist. Its session is called name, or by its token when name
-// is "".
+// session known to exist. Its session is called name, or by its tab label when
+// name is "".
 func (s *server) openTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
-	naming := []string{"-n", start.Token}
+	naming := []string{"-n", start.TabLabel}
 	if name != "" {
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
 	tab, err := s.rex.OpenTab(ctx, rex.Tab{
-		Label:   start.Token,
+		Label:   start.TabLabel,
 		Dir:     start.Dir,
-		Env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
+		Env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.TabLabel, "DOCKET_URL=" + s.url},
 		Command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings}, naming...),
 	})
 	if err != nil {
@@ -267,26 +268,26 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 }
 
 // successorEnding is what ends the first prompt of the session that replaces
-// the one in the tab of token. It takes mu.
-func (s *server) successorEnding(token string) string {
+// the one in the tab of tabLabel. It takes mu.
+func (s *server) successorEnding(tabLabel string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if bead := s.board.Scheduler.ScheduledFor(token); bead != "" {
+	if bead := s.board.Scheduler.ScheduledFor(tabLabel); bead != "" {
 		return scheduler.UnattendedEnding(bead)
 	}
 	return ""
 }
 
 // findTab makes sure the docket session exists and returns the id of the tab rex
-// has under the token, "" when it has none or the token is "".
-func (s *server) findTab(ctx context.Context, token string) (string, error) {
+// has under tabLabel, "" when it has none or tabLabel is "".
+func (s *server) findTab(ctx context.Context, tabLabel string) (string, error) {
 	if err := s.rex.EnsureSession(ctx); err != nil {
 		return "", err
 	}
-	if token == "" {
+	if tabLabel == "" {
 		return "", nil
 	}
-	return s.rex.TabLabelled(ctx, token)
+	return s.rex.TabLabelled(ctx, tabLabel)
 }
 
 // changeToken returns "dk-" and 8 hex digits of the change id's SHA-256, so
@@ -296,8 +297,8 @@ func changeToken(change string) string {
 	return fmt.Sprintf("dk-%x", sum[:4])
 }
 
-// newToken returns "dk-" and 8 random hex digits.
-func newToken() string {
+// newTabLabel returns "dk-" and 8 random hex digits.
+func newTabLabel() string {
 	var b [4]byte
 	_, _ = rand.Read(b[:]) // never fails since Go 1.24
 	return fmt.Sprintf("dk-%x", b)
@@ -324,16 +325,16 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arrived := s.seqNow()
-	if !s.awaitOpening(req.Tab) {
+	if !s.awaitOpening(req.TabLabel) {
 		dropUnanswered(w)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	linked := s.board.Session.IsLinked(session, req.Tab)
+	linked := s.board.Session.IsLinked(session, req.TabLabel)
 	if !s.board.Session.EndedSince(session, arrived) && !linked {
 		if _, err := s.record(session, logline.ActionLinked, req); err != nil {
-			s.rememberIfTokenUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
+			s.rememberIfTabLabelUnknown(err, req.TabLabel, earlyReport{session: session, arrived: arrived})
 			s.failures.Write(w, err)
 			return
 		}
@@ -348,24 +349,24 @@ type earlyReport struct {
 	arrived int
 }
 
-// rememberIfTokenUnknown keeps the report when err says that the log does not have
-// its tab. The mod takes that answer as final, so a scheduled run whose tab is
-// logged later would otherwise never get its session. The caller holds s.mu.
-func (s *server) rememberIfTokenUnknown(err error, token string, report earlyReport) {
+// rememberIfTabLabelUnknown keeps the report when err says that the log does not
+// have its tab. The mod takes that answer as final, so a scheduled run whose tab
+// is logged later would otherwise never get its session. The caller holds s.mu.
+func (s *server) rememberIfTabLabelUnknown(err error, tabLabel string, report earlyReport) {
 	if refusal, ok := errors.AsType[*log.RefusalError](err); ok && refusal.Kind == log.NotFound {
-		s.earlyReports[token] = report
+		s.earlyReports[tabLabel] = report
 	}
 }
 
 // linkEarlyReport logs the link of the session that reported in from the tab of
-// the token before the log had it, unless none did or it has ended since. The
+// tabLabel before the log had it, unless none did or it has ended since. The
 // caller holds s.mu, and is between rex.Limited and the call of its func.
-func (s *server) linkEarlyReport(token string) error {
-	report, found := s.earlyReports[token]
+func (s *server) linkEarlyReport(tabLabel string) error {
+	report, found := s.earlyReports[tabLabel]
 	if !found || s.board.Session.EndedSince(report.session, report.arrived) {
 		return nil
 	}
-	_, err := s.recordStep(report.session, logline.ActionLinked, logline.Linked{Tab: token})
+	_, err := s.recordStep(report.session, logline.ActionLinked, logline.Linked{TabLabel: tabLabel})
 	return err
 }
 

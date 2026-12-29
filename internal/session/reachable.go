@@ -11,7 +11,7 @@ func (s *Sessions) Reachable(id string) error {
 	if _, removed := s.RemovedAt(id); removed || s.LeftRemoved[id] || !s.heardFrom(id) {
 		return log.Refuse(log.NotFound, "unknown session %s", id)
 	}
-	if sess := s.Find(id); sess != nil && sess.ReplacedToken != "" {
+	if sess := s.Find(id); sess != nil && sess.ReplacedTabLabel != "" {
 		return log.Refuse(log.Conflict, "session %s was replaced", id)
 	}
 	if s.endedLast(id) {

@@ -16,7 +16,7 @@ import (
 )
 
 // ls --json and restart.opening are left out of what is compared: a resume may
-// look for the docket session and log its token more than once.
+// look for the docket session and log its tab label more than once.
 func TestServer_a_docket_restart_resumes_a_session_restart_from_the_last_logged_step(t *testing.T) {
 	t.Parallel()
 	all := []string{"session.started", "session.closed", "session.replaced"}
@@ -66,13 +66,13 @@ func TestServer_a_docket_restart_resumes_a_session_restart_from_the_last_logged_
 
 			require.Equal(t, tt.calls, without(e.newCommands(calls), "ls --json"), "the rex calls left to make")
 			require.Equal(t, tt.actions, without(e.newActions(lines), "restart.opening"), "the lines left to log")
-			require.Equal(t, map[string]any{"tab": e.openedToken()}, e.lines()[len(e.lines())-1].Data, "replaced by the last tab opened")
+			require.Equal(t, map[string]any{"tab": e.openedTabLabel()}, e.lines()[len(e.lines())-1].Data, "replaced by the last tab opened")
 			require.Equal(t, tt.closable, e.closables(), "what is offered to close")
 		})
 	}
 }
 
-func TestServer_a_resumed_restart_records_the_tab_under_the_token_logged_before_the_stop(t *testing.T) {
+func TestServer_a_resumed_restart_records_the_tab_under_the_tab_label_logged_before_the_stop(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -87,14 +87,14 @@ func TestServer_a_resumed_restart_records_the_tab_under_the_token_logged_before_
 			e, logDir := landedEnv(t)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			tt.stop(e, logDir)
-			token, lines := e.openingToken(), len(e.lines())
+			tabLabel, lines := e.openingTabLabel(), len(e.lines())
 
 			e.poll(time.Minute)
 
 			started := slices.DeleteFunc(e.newLines(lines), func(l loggedLine) bool { return l.Action != "session.started" })
-			require.Equal(t, []loggedLine{{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
+			require.Equal(t, []loggedLine{{"claude-1", "session.started", map[string]any{"token": tabLabel, "window": "window:w2",
 				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": restartPrompt}}}, started, "the new tab")
-			require.Equal(t, windowArgs(token, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), e.lastWindowNew(), "the last tab rex was asked to open")
+			require.Equal(t, windowArgs(tabLabel, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), e.lastWindowNew(), "the last tab rex was asked to open")
 		})
 	}
 }
@@ -124,14 +124,14 @@ func TestServer_a_report_from_the_new_tab_sent_while_a_resumed_restart_looks_for
 	e, logDir := landedEnv(t)
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	e.stopAt(logDir, "restart.opening")
-	token := e.openingToken()
+	tabLabel := e.openingTabLabel()
 	e.standIn("hold-window-ls", "")
 	rexCalls := len(e.rexCalls())
 	wait := e.pollInBackground(time.Minute)
 	// The list of sessions, then that of the windows.
 	e.awaitCalls(rexCalls + 2)
 
-	report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": token})))
+	report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": tabLabel})))
 	// Time for a server that does not make the report wait to answer it.
 	require.Never(t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer while the windows are listed")
 	e.removeStandIn("hold-window-ls")
@@ -141,7 +141,7 @@ func TestServer_a_report_from_the_new_tab_sent_while_a_resumed_restart_looks_for
 	e.requireJSON(`{}`, got, 200)
 }
 
-func TestServer_rex_is_not_asked_for_the_new_tab_until_its_token_is_logged(t *testing.T) {
+func TestServer_rex_is_not_asked_for_the_new_tab_until_its_tab_label_is_logged(t *testing.T) {
 	t.Parallel()
 	e, logDir := landedEnv(t)
 	e.writeHandOff(logDir, "claude-1", handOffFile)
@@ -221,9 +221,9 @@ func (e *rexEnv) allowWindowList() {
 
 // report sends the report of the new tab's session, claude-2, on its own
 // goroutine.
-func (e *rexEnv) report(token string) <-chan sentReply {
+func (e *rexEnv) report(tabLabel string) <-chan sentReply {
 	e.t.Helper()
-	return e.inBackground(e.t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": token})))
+	return e.inBackground(e.t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": tabLabel})))
 }
 
 func TestServer_a_report_from_a_tab_asked_for_before_a_docket_restart_waits_until_the_tab_is_logged(t *testing.T) {
@@ -245,10 +245,10 @@ func TestServer_a_report_from_a_tab_asked_for_before_a_docket_restart_waits_unti
 			e, logDir := landedEnv(t)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.stopAt(logDir, "restart.opening")
-			token := e.openingToken()
+			tabLabel := e.openingTabLabel()
 			tt.before(e)
 
-			report := e.report(token)
+			report := e.report(tabLabel)
 			// Time for a server that does not make the report wait to answer it.
 			require.Never(t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer before the tab is logged")
 			e.allowWindowList()
@@ -267,13 +267,13 @@ func TestServer_a_report_still_waiting_after_the_rex_time_limit_gets_no_response
 	e, logDir := landedEnv(t, func(s *rexSetup) { s.rex.Limit = limit })
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	e.stopAt(logDir, "restart.opening")
-	token := e.openingToken()
+	tabLabel := e.openingTabLabel()
 
 	sent := time.Now()
-	first := e.endedWithin(e.report(token), limit+5*time.Second)
+	first := e.endedWithin(e.report(tabLabel), limit+5*time.Second)
 	waited := time.Since(sent)
 	e.poll(time.Minute)
-	again := e.received(e.report(token))
+	again := e.received(e.report(tabLabel))
 	counted := e.scrape()
 
 	require.Error(t, first.err, "no response, got "+strconv.Itoa(first.reply.status)+" "+first.reply.body)
@@ -301,17 +301,17 @@ func TestServer_a_report_from_a_tab_whose_restart_ended_without_it_is_refused(t 
 			e, logDir := landedEnv(t)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.stopWithNoTab(logDir, "restart.opening")
-			token := e.openingToken()
+			tabLabel := e.openingTabLabel()
 			tt.end(e)
 			e.poll(time.Minute)
 			ended := e.actions()
 
-			got := e.received(e.report(token))
+			got := e.received(e.report(tabLabel))
 			e.restarted()
-			replayed := e.received(e.report(token))
+			replayed := e.received(e.report(tabLabel))
 
 			require.Equal(t, tt.last, ended[len(ended)-1], "the restart ended")
-			want := mustJSONString(map[string]string{"error": "no session was started as tab " + token})
+			want := mustJSONString(map[string]string{"error": "no session was started as tab " + tabLabel})
 			e.requireJSON(want, got, 404)
 			e.requireJSON(want, replayed, 404)
 		})

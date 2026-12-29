@@ -24,7 +24,7 @@ func (m *madeUp) handedOver(more ...log.Line) {
 	}
 }
 
-func TestSteps_Follow_logs_the_tab_open_under_the_token_of_a_restart_docket_was_killed_in(t *testing.T) {
+func TestSteps_Follow_logs_the_tab_open_under_the_tab_label_of_a_restart_docket_was_killed_in(t *testing.T) {
 	m := newMadeUp(t)
 	m.handedOver(opening(6, "s1", "dk-7"))
 	m.tabs["dk-7"] = "window:w2"
@@ -36,7 +36,7 @@ func TestSteps_Follow_logs_the_tab_open_under_the_token_of_a_restart_docket_was_
 		"asked to close window:w1", "wrote session.closed", "wrote session.replaced"},
 		m.did, "expected the open tab to be logged and no second one asked for")
 	require.JSONEq(t, `{"token":"dk-7","window":"window:w2","project":"shop","dir":"/work/shop","mode":"auto","prompt":"go on"}`,
-		m.data[logline.ActionStarted], "expected the tab found under the token to be logged")
+		m.data[logline.ActionStarted], "expected the tab found under the tab label to be logged")
 }
 
 func TestSteps_Follow_calls_the_landing_off_for_a_card_posted_while_the_successor_opens(t *testing.T) {

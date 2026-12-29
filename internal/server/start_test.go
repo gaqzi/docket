@@ -1,7 +1,7 @@
 // Black-box budget: a start that opens a tab whose session reports in and shows
 // on the board is the happy path of the start boundary, and a tab rex cannot
 // open (the first row of the rex failures) is the unhappy path. Each further
-// rule is one test: the projects list, the token and mode, creating the rex
+// rule is one test: the projects list, the tab label and mode, creating the rex
 // session, resends, finding the tab an earlier try left, a start with no change
 // id, refusals, the time limit and the page's, the log write, linking a session,
 // the board and replaying the log, and two are of a start whose body stalls.
@@ -60,7 +60,7 @@ import (
 
 const firstPrompt = "/workflow:majordomo fix the flaky test"
 
-var tokenPattern = regexp.MustCompile(`^dk-[0-9a-f]{8}$`)
+var tabLabelPattern = regexp.MustCompile(`^dk-[0-9a-f]{8}$`)
 
 // rexEnv is a server with the stand-in rex, a home folder and a workspace
 // folder under it that holds the project "docket".
@@ -251,11 +251,11 @@ func (e *rexEnv) awaitCommand(command string) {
 	require.NoError(e.t, failed, "expected the rex calls to be read")
 }
 
-func windowArgs(token, dir, mode, prompt string) []string {
-	return []string{"window", "new", "-s", "docket", token, "-c", dir, "--focus=false", "--json",
-		"--env", "DOCKET_START_ON=1", "--env", "DOCKET_FIRST_PROMPT=" + prompt, "--env", "DOCKET_TAB=" + token,
+func windowArgs(tabLabel, dir, mode, prompt string) []string {
+	return []string{"window", "new", "-s", "docket", tabLabel, "-c", dir, "--focus=false", "--json",
+		"--env", "DOCKET_START_ON=1", "--env", "DOCKET_FIRST_PROMPT=" + prompt, "--env", "DOCKET_TAB=" + tabLabel,
 		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode,
-		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "-n", token}
+		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "-n", tabLabel}
 }
 
 var windowListArgs = []string{"window", "ls", "-s", "docket", "--json"}
@@ -267,8 +267,8 @@ func startRequest(change, project, mode, prompt string) request {
 func okStart() request { return startRequest("p1:1", "docket", "auto", firstPrompt) }
 
 type startReply struct {
-	Token  string `json:"token"`
-	Window string `json:"window"`
+	TabLabel string `json:"token"`
+	Window   string `json:"window"`
 }
 
 // started sends the start r, requires it to succeed and returns its reply.
@@ -280,11 +280,11 @@ func (e *rexEnv) started(r request) startReply {
 // startReplyOf requires got to be a successful start's reply and returns it.
 func (e *rexEnv) startReplyOf(got reply) startReply {
 	e.t.Helper()
-	const want = "expected the start to answer 200 with a token dk-<8 hex digits>, got %d %s"
+	const want = "expected the start to answer 200 with a tab label dk-<8 hex digits>, got %d %s"
 	require.Equal(e.t, 200, got.status, want, got.status, got.body)
 	var start startReply
 	require.NoError(e.t, json.Unmarshal([]byte(got.body), &start), want, got.status, got.body)
-	require.Regexp(e.t, tokenPattern, start.Token, want, got.status, got.body)
+	require.Regexp(e.t, tabLabelPattern, start.TabLabel, want, got.status, got.body)
 	return start
 }
 
@@ -298,7 +298,7 @@ func (e *rexEnv) reportIn(session, tab string) reply {
 func (e *rexEnv) linked(session string) startReply {
 	e.t.Helper()
 	start := e.started(okStart())
-	if got := e.reportIn(session, start.Token); got.status != 200 {
+	if got := e.reportIn(session, start.TabLabel); got.status != 200 {
 		e.t.Fatalf("expected the session to be linked, got %d %s", got.status, got.body)
 	}
 	return start
@@ -334,22 +334,22 @@ func TestServer_a_started_session_opens_a_docket_tab_and_shows_on_the_board_once
 	start := e.startReplyOf(posted)
 	calls := e.rexCalls()
 	before := e.load()
-	linked := e.reportIn("claude-1", start.Token)
+	linked := e.reportIn("claude-1", start.TabLabel)
 	after := e.load()
 
-	e.requireJSON(`{"token":"`+start.Token+`","window":"window:w1"}`, posted, 200)
-	require.Equal(t, [][]string{{"ls", "--json"}, windowListArgs, windowArgs(start.Token, dir, "auto", firstPrompt)}, calls, "the rex calls of the start")
+	e.requireJSON(`{"token":"`+start.TabLabel+`","window":"window:w1"}`, posted, 200)
+	require.Equal(t, [][]string{{"ls", "--json"}, windowListArgs, windowArgs(start.TabLabel, dir, "auto", firstPrompt)}, calls, "the rex calls of the start")
 	e.requireJSON(e.loadedBoard(1), before, 200)
 	e.requireJSON(`{}`, linked, 200)
 	require.Equal(t, []loggedLine{
-		{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": start.Token, "window": "window:w1",
+		{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": start.TabLabel, "window": "window:w1",
 			"project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt}},
-		{"claude-1", "session.linked", map[string]any{"tab": start.Token}},
+		{"claude-1", "session.linked", map[string]any{"tab": start.TabLabel}},
 	}, e.lines(), "one line for the start and one for the link")
 	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), after, 200)
 }
 
-func TestServer_each_start_opens_a_tab_of_its_own_token_in_the_mode_asked(t *testing.T) {
+func TestServer_each_start_opens_a_tab_of_its_own_tab_label_in_the_mode_asked(t *testing.T) {
 	t.Parallel()
 	e := startRex(t)
 	dir := filepath.Join(e.workspace, "docket")
@@ -357,11 +357,11 @@ func TestServer_each_start_opens_a_tab_of_its_own_token_in_the_mode_asked(t *tes
 	first := e.started(okStart())
 	second := e.started(startRequest("p1:2", "docket", "bypassPermissions", firstPrompt))
 
-	require.NotEqual(t, first.Token, second.Token, "expected two starts to get two tokens")
+	require.NotEqual(t, first.TabLabel, second.TabLabel, "expected two starts to get two tab labels")
 	require.Equal(t, "window:w2", second.Window, "the second start's own window")
 	require.Equal(t, [][]string{
-		{"ls", "--json"}, windowListArgs, windowArgs(first.Token, dir, "auto", firstPrompt),
-		{"ls", "--json"}, windowListArgs, windowArgs(second.Token, dir, "bypassPermissions", firstPrompt),
+		{"ls", "--json"}, windowListArgs, windowArgs(first.TabLabel, dir, "auto", firstPrompt),
+		{"ls", "--json"}, windowListArgs, windowArgs(second.TabLabel, dir, "bypassPermissions", firstPrompt),
 	}, e.rexCalls(), "the rex calls of both starts")
 }
 
@@ -469,9 +469,9 @@ func TestServer_a_resent_start_logs_the_tab_an_earlier_try_opened_and_opens_no_o
 			require.Equal(t, 400, failed.status, "the first try to be refused: %s", failed.body)
 			require.Equal(t, []logged(nil), lines, "nothing logged by the first try")
 			require.Equal(t, []string{"ls --json", "window ls", "window new", "ls --json", "window ls"}, e.commands(), "one tab opened, and found by the resend")
-			token := e.openedToken()
-			e.requireJSON(`{"token":"`+token+`","window":"window:w1"}`, got, 200)
-			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": token, "window": "window:w1",
+			tabLabel := e.openedTabLabel()
+			e.requireJSON(`{"token":"`+tabLabel+`","window":"window:w1"}`, got, 200)
+			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": tabLabel, "window": "window:w1",
 				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "the tab logged as this start's")
 		})
 	}
@@ -486,7 +486,7 @@ func TestServer_a_start_with_no_change_id_opens_a_tab_of_its_own_without_looking
 	first := e.started(unmarked)
 	second := e.started(unmarked)
 
-	require.NotEqual(t, first.Token, second.Token, "expected two starts to get two tokens")
+	require.NotEqual(t, first.TabLabel, second.TabLabel, "expected two starts to get two tab labels")
 	require.Equal(t, []string{"ls --json", "window new", "ls --json", "window new"}, e.commands(), "the rex calls of both starts")
 }
 
@@ -523,7 +523,7 @@ func TestServer_a_resend_after_the_connection_dropped_during_a_start_opens_one_t
 	got := e.received(resend)
 
 	require.Equal(t, []string{"ls --json", "window ls", "window new"}, e.commands(), "one tab opened")
-	e.requireJSON(`{"token":"`+e.openedToken()+`","window":"window:w1"}`, got, 200)
+	e.requireJSON(`{"token":"`+e.openedTabLabel()+`","window":"window:w1"}`, got, 200)
 	require.Len(t, e.logged(), 1, "one session.started line")
 }
 
@@ -817,7 +817,7 @@ func TestServer_refuses_a_report_from_a_tab_it_did_not_open(t *testing.T) {
 		name string
 		tab  string
 	}{
-		{"a token no start holds", "dk-00000000"},
+		{"a tab label no start holds", "dk-00000000"},
 		{"an empty tab from a session on the board and never linked", ""},
 	}
 	for _, tt := range tests {
@@ -854,15 +854,15 @@ func TestServer_a_report_sent_while_its_tab_is_still_opening_waits_for_the_start
 		// during steers the stand-in while "window new" is running.
 		during func(e *rexEnv)
 		status int
-		// body is the report's reply for the tab of the token.
-		body    func(token string) map[string]string
+		// body is the report's reply for the tab of tabLabel.
+		body    func(tabLabel string) map[string]string
 		actions []string
 	}{
 		{"the start succeeds and the session is linked after it", func(*rexEnv) {}, 200,
 			func(string) map[string]string { return map[string]string{} }, []string{"session.started", "session.linked"}},
 		{"the start fails and the report is refused", func(e *rexEnv) { e.standIn("fail-window", "Error: no server\n") }, 404,
-			func(token string) map[string]string {
-				return map[string]string{"error": "no session was started as tab " + token}
+			func(tabLabel string) map[string]string {
+				return map[string]string{"error": "no session was started as tab " + tabLabel}
 			}, nil},
 	}
 	for _, tt := range tests {
@@ -872,9 +872,9 @@ func TestServer_a_report_sent_while_its_tab_is_still_opening_waits_for_the_start
 			e.standIn("hold", "")
 			start := e.inBackground(t.Context(), okStart())
 			e.awaitCommand("window new")
-			token := e.openedToken()
+			tabLabel := e.openedTabLabel()
 
-			report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/started", mustJSONString(map[string]string{"tab": token})))
+			report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/started", mustJSONString(map[string]string{"tab": tabLabel})))
 			// Time for a server that does not make the report wait to answer it.
 			require.Never(t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer while the tab is opening")
 			tt.during(e)
@@ -882,7 +882,7 @@ func TestServer_a_report_sent_while_its_tab_is_still_opening_waits_for_the_start
 			got := e.received(report)
 			e.received(start)
 
-			e.requireJSON(mustJSONString(tt.body(token)), got, tt.status)
+			e.requireJSON(mustJSONString(tt.body(tabLabel)), got, tt.status)
 			require.Equal(t, tt.actions, e.actions(), "the logged actions, in order")
 		})
 	}
@@ -905,7 +905,7 @@ func TestServer_a_repeated_report_from_a_linked_session_logs_nothing(t *testing.
 			tt.between(e)
 			lines := e.logged()
 
-			got := e.reportIn("claude-1", start.Token)
+			got := e.reportIn("claude-1", start.TabLabel)
 
 			e.requireJSON(`{}`, got, 200)
 			require.Equal(t, lines, e.logged(), "nothing logged by the repeat")
@@ -919,7 +919,7 @@ func TestServer_a_session_reporting_in_after_a_restart_is_still_linked(t *testin
 	start := e.started(okStart())
 	e.restarted()
 
-	got := e.reportIn("claude-1", start.Token)
+	got := e.reportIn("claude-1", start.TabLabel)
 
 	e.requireJSON(`{}`, got, 200)
 	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), e.load(), 200)

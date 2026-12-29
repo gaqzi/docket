@@ -290,7 +290,7 @@ func dailyRex(sessions string) func(*rexSetup) {
 func (e *rexEnv) linkedAs(change, session string) {
 	e.t.Helper()
 	start := e.started(startRequest(change, "docket", "auto", firstPrompt))
-	e.requireOK(e.reportIn(session, start.Token))
+	e.requireOK(e.reportIn(session, start.TabLabel))
 }
 
 func TestServer_after_a_new_file_a_restart_keeps_the_tab_of_a_running_session_alone(t *testing.T) {
@@ -315,19 +315,19 @@ func TestServer_after_a_new_file_a_restart_keeps_the_tab_of_a_running_session_al
 func TestServer_refuses_a_report_from_a_tab_only_after_a_second_new_file_with_no_session_in_it(t *testing.T) {
 	t.Parallel()
 	e := startRex(t, dailyRex(t.TempDir()))
-	token := e.linked("claude-1").Token
+	tabLabel := e.linked("claude-1").TabLabel
 	e.startNewFile()
 	e.restarted()
-	afterOne := e.reportIn("claude-2", token)
+	afterOne := e.reportIn("claude-2", tabLabel)
 	// The restart has set the clock back.
 	e.clock.advance(aDayOn)
 	e.startNewFiles(3)
 	e.restarted()
 
-	afterMore := e.reportIn("claude-3", token)
+	afterMore := e.reportIn("claude-3", tabLabel)
 
 	e.requireJSON(`{}`, afterOne, 200)
-	e.requireJSON(mustJSONString(map[string]string{"error": "no session was started as tab " + token}), afterMore, 404)
+	e.requireJSON(mustJSONString(map[string]string{"error": "no session was started as tab " + tabLabel}), afterMore, 404)
 	require.NotContains(t, e.fileActions(), "session.linked", "expected no link written")
 }
 
@@ -336,11 +336,11 @@ func TestServer_after_a_new_file_writes_the_link_of_a_session_that_left_again(t 
 	sessions := t.TempDir()
 	onlyRunning(t, sessions, "claude-1", nil)
 	e := startRex(t, dailyRex(sessions))
-	token := e.linked("claude-1").Token
-	e.requireOK(e.reportIn("claude-2", token))
+	tabLabel := e.linked("claude-1").TabLabel
+	e.requireOK(e.reportIn("claude-2", tabLabel))
 	e.startNewFile()
 
-	got := e.reportIn("claude-2", token)
+	got := e.reportIn("claude-2", tabLabel)
 	actions := e.fileActions()
 	e.restarted()
 
@@ -389,7 +389,7 @@ func TestServer_after_a_new_file_lands_a_session_that_left_and_came_back_in_a_ne
 	e.startNewFile()
 	require.Equal(t, []string{"log.opened", "session.left"}, e.fileActions(), "setup: expected claude-1 to leave")
 	start := e.started(startRequest("p1:2", "docket", "auto", firstPrompt))
-	e.requireOK(e.reportIn("claude-1", start.Token))
+	e.requireOK(e.reportIn("claude-1", start.TabLabel))
 
 	got := e.land("claude-1")
 
@@ -598,7 +598,7 @@ func TestServer_after_a_new_file_a_restart_keeps_the_first_prompt_of_a_session_s
 	runningFile(t, sessions, "claude-1")
 	e := startRex(t, dailyRex(sessions))
 	start := e.started(startRequest("p1:1", "docket", "auto", prompt))
-	e.requireOK(e.reportIn("claude-1", start.Token))
+	e.requireOK(e.reportIn("claude-1", start.TabLabel))
 	before := e.bareSessions("/api/board")
 	e.startNewFile()
 

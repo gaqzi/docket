@@ -50,8 +50,8 @@ test("you close a landed session's tab, once", async ({
     data: { project: "docket", mode: "auto", prompt: "fix the flaky test" },
   });
   expect(started.status(), "POST /api/sessions/start should succeed").toBe(200);
-  const { token } = await started.json();
-  await session(server.url, id, join(tmp, "workspace", "docket")).reportsIn(token);
+  const { token: tabLabel } = await started.json();
+  await session(server.url, id, join(tmp, "workspace", "docket")).reportsIn(tabLabel);
   const land = await request.post(`${server.url}/api/sessions/${id}/land`, { data: {} });
   expect(land.status(), "POST .../land should succeed").toBe(200);
   const context = await browser.newContext({

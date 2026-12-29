@@ -83,7 +83,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
       cwd: join(workspace, "docket"),
     });
   const claude = (id: string) => session(server.url, id, join(workspace, "docket"));
-  let token = "";
+  let tabLabel = "";
   let reachAgain: () => Promise<void>;
 
   const expectFrozen = async () => {
@@ -198,8 +198,8 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
       .poll(() => keptChanges(page), { message: "the confirmed start should leave storage" })
       .toEqual([]);
     const calls = rexCalls(rexDir);
-    token = calls[2]?.[4] ?? "";
-    expect(token, "the tab's name should be docket's token").toMatch(/^dk-[0-9a-f]{8}$/);
+    tabLabel = calls[2]?.[4] ?? "";
+    expect(tabLabel, "the tab's name should be docket's tab label").toMatch(/^dk-[0-9a-f]{8}$/);
     expect(calls, "rex should be asked for one tab in session docket").toEqual([
       ["ls", "--json"],
       ["window", "ls", "-s", "docket", "--json"],
@@ -208,7 +208,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
         "new",
         "-s",
         "docket",
-        token,
+        tabLabel,
         "-c",
         join(workspace, "docket"),
         "--focus=false",
@@ -218,7 +218,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
         "--env",
         `DOCKET_FIRST_PROMPT=${prompt}`,
         "--env",
-        `DOCKET_TAB=${token}`,
+        `DOCKET_TAB=${tabLabel}`,
         "--env",
         `DOCKET_URL=${server.url}/`,
         "--",
@@ -228,13 +228,13 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
         "--settings",
         '{"permissions":{"denyInsteadOfPrompting":true}}',
         "-n",
-        token,
+        tabLabel,
       ],
     ]);
   });
 
   await test.step("your session reports in, and you see it under its project and its ask under started by docket", async () => {
-    await claude("s-claude-1").reportsIn(token);
+    await claude("s-claude-1").reportsIn(tabLabel);
 
     running();
     await page.goto(`${server.url}/work`);

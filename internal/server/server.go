@@ -301,10 +301,10 @@ type server struct {
 	// time, the owner's or docket's own of a landed one, so that a resend or a
 	// second close waits for the first; it is taken after pollMu and before mu.
 	closeMu sync.Mutex
-	// opening holds, by token, a channel for each start now running, closed
+	// opening holds, by tab label, a channel for each start now running, closed
 	// when it ends; guarded by mu.
 	opening map[string]chan struct{}
-	// earlyReports holds, by token, the last report of a tab the log did not
+	// earlyReports holds, by tab label, the last report of a tab the log did not
 	// have; guarded by mu.
 	earlyReports map[string]earlyReport
 	logDir       string
@@ -457,7 +457,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		Closer: s.rex, CloseMu: &s.closeMu,
 		ReadHandOff: func(session string) (string, error) { return readHandOff(landing.HandOffPath(s.logDir, session)) },
 		Stderr:      s.stderr, Now: s.clock.Now, SinceStart: func() time.Duration { return s.clock.Since(s.started) },
-		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openTab, MarkOpening: s.markOpening, NewToken: newToken,
+		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openTab, MarkOpening: s.markOpening, NewTabLabel: newTabLabel,
 		Ending: s.successorEnding, Memory: &landing.Memory{},
 		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,

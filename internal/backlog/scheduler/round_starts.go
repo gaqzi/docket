@@ -138,7 +138,7 @@ func (rd *Round) unscheduled(beads []Bead) []Bead {
 // and is between Limited and the call of its func.
 func (rd *Round) logRunsOfLoggedTabs(held Held, beads []Bead) (unlogged []Bead, err error) {
 	for _, b := range beads {
-		started, logged := held.StartedTab(rd.Start(b).Token)
+		started, logged := held.StartedTab(rd.Start(b).TabLabel)
 		if !logged {
 			unlogged = append(unlogged, b)
 			continue
@@ -157,7 +157,7 @@ func (rd *Round) logRunsOfLoggedTabs(held Held, beads []Bead) (unlogged []Bead, 
 func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) error {
 	for _, b := range beads {
 		started := rd.Start(b)
-		tab, open := tabs[started.Token]
+		tab, open := tabs[started.TabLabel]
 		if !open {
 			continue
 		}
@@ -166,7 +166,7 @@ func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) 
 			return err
 		}
 		// Before the run's line, so that it carries the session.
-		if err := held.LinkEarlyReport(started.Token); err != nil {
+		if err := held.LinkEarlyReport(started.TabLabel); err != nil {
 			return err
 		}
 		if err := recordRun(held, started, b); err != nil {
@@ -193,7 +193,7 @@ func (rd *Round) startRun(ctx context.Context, b Bead) error {
 	}
 	start := rd.Start(b)
 	// Deferred before the look, so that it runs once the lines are logged.
-	defer rd.MarkOpening(start.Token)()
+	defer rd.MarkOpening(start.TabLabel)()
 	started, err := rd.Open(ctx, start, "")
 	if err != nil {
 		return err
@@ -216,6 +216,6 @@ func recordTabAndRun(held Held, started logline.Started, b Bead) error {
 // gave it held, and is between Limited and the call of its func.
 func recordRun(held Held, started logline.Started, b Bead) error {
 	return held.RecordBegun(Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
-		Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, Token: started.Token, Tab: started.Tab,
-		Session: held.LinkedFrom(started.Token)})
+		Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, TabLabel: started.TabLabel, Tab: started.Tab,
+		Session: held.LinkedFrom(started.TabLabel)})
 }

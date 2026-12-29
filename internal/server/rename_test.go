@@ -19,8 +19,8 @@ import (
 
 const (
 	chosen = "Beads order"
-	// tokenName is what Claude calls a session before it is renamed.
-	tokenName = "dk-f7192d9d"
+	// tabLabelName is what Claude calls a session before it is renamed.
+	tabLabelName = "dk-f7192d9d"
 	// claimsRenames is the claim of a mod that says it renames.
 	claimsRenames = `{"on":true,"renames":true}`
 	// year2100 is a time past every line of a test, in unix milliseconds.
@@ -245,7 +245,7 @@ func TestServer_a_claim_that_renames_is_given_the_last_rename_until_it_names_it(
 func TestServer_a_rename_back_to_the_name_claude_still_has_replaces_a_claimed_one(t *testing.T) {
 	t.Parallel()
 	sessions := t.TempDir()
-	writeSession(t, sessions, os.Getpid(), `"sessionId":"s1","cwd":"/w/shop","name":`+mustJSONString(tokenName))
+	writeSession(t, sessions, os.Getpid(), `"sessionId":"s1","cwd":"/w/shop","name":`+mustJSONString(tabLabelName))
 	e := startRex(t, scanning(sessions))
 	e.asks("s1", "Which port?")
 	e.requireOK(e.state("s1", busyShop))
@@ -253,14 +253,14 @@ func TestServer_a_rename_back_to_the_name_claude_still_has_replaces_a_claimed_on
 	e.rename("p1:1", "s1", chosen)
 	e.requireJSON(renameOf("p1:1", chosen), e.claimWith("s1", claimsRenames), 200)
 
-	e.rename("p1:2", "s1", tokenName)
+	e.rename("p1:2", "s1", tabLabelName)
 	claimed := e.claimWith("s1", claimsRenames)
 	shown, running := e.sessionsAt("/api/board"), e.running()
 
-	e.requireJSON(renameOf("p1:2", tokenName), claimed, 200)
-	require.Equal(t, []string{"s1: " + tokenName}, headings(shown), "expected the last name on the stack of s1")
+	e.requireJSON(renameOf("p1:2", tabLabelName), claimed, 200)
+	require.Equal(t, []string{"s1: " + tabLabelName}, headings(shown), "expected the last name on the stack of s1")
 	require.Len(t, running, 1, "expected the line of s1")
-	require.Equal(t, tokenName, running[0]["name"], "expected the last name on the line of s1")
+	require.Equal(t, tabLabelName, running[0]["name"], "expected the last name on the line of s1")
 }
 
 func TestServer_a_claim_that_does_not_say_it_renames_is_given_no_rename(t *testing.T) {
@@ -378,7 +378,7 @@ func TestServer_the_running_list_shows_a_renamed_session_by_the_right_name(t *te
 		{"once Claude has refused it", func(e *rexEnv, _ func(string)) {
 			e.claimWith("claude-1", ran("p1:2"))
 			e.scan()
-		}, tokenName},
+		}, tabLabelName},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -387,7 +387,7 @@ func TestServer_the_running_list_shows_a_renamed_session_by_the_right_name(t *te
 			fileNames := func(name string) {
 				writeSession(t, sessions, os.Getpid(), `"sessionId":"claude-1","cwd":"/w/docket","name":`+mustJSONString(name))
 			}
-			fileNames(tokenName)
+			fileNames(tabLabelName)
 			e := startRex(t, scanning(sessions))
 			e.requireOK(e.state("claude-1", busyShop))
 			e.scan()
@@ -403,11 +403,11 @@ func TestServer_the_running_list_shows_a_renamed_session_by_the_right_name(t *te
 }
 
 // renamedAbout is a server on which s1, which the session files call by its
-// token, has a thread and was renamed, the rename not yet run.
+// tab label, has a thread and was renamed, the rename not yet run.
 func renamedAbout(t *testing.T) *aboutEnv {
 	t.Helper()
 	e := startAbout(t, "")
-	e.file("1.json", fileNaming("s1", tokenName))
+	e.file("1.json", fileNaming("s1", tabLabelName))
 	e.post("s1", "story-1", "Which port?")
 	e.posts([]string{busy})
 	e.load()
@@ -441,7 +441,7 @@ func TestServer_the_session_files_change_no_name_while_a_rename_waits(t *testing
 			got := e.named("/api/board")
 
 			require.Equal(t, []string{"s1: " + chosen}, got, "expected the chosen name")
-			require.Equal(t, []addedLine{namedLine("s1", tokenName)}, e.namedLines(), "expected no name logged after the rename")
+			require.Equal(t, []addedLine{namedLine("s1", tabLabelName)}, e.namedLines(), "expected no name logged after the rename")
 		})
 	}
 }
@@ -456,15 +456,15 @@ func TestServer_every_name_in_the_session_files_counts_once_a_rename_is_settled(
 		want      string
 		wantLines []addedLine
 	}{
-		{"the chosen one", chosen, func(*aboutEnv) {}, chosen, []addedLine{namedLine("s1", tokenName)}},
+		{"the chosen one", chosen, func(*aboutEnv) {}, chosen, []addedLine{namedLine("s1", tabLabelName)}},
 		{"a later one", "Scheduler", func(*aboutEnv) {}, "Scheduler",
-			[]addedLine{namedLine("s1", tokenName), namedLine("s1", "Scheduler")}},
+			[]addedLine{namedLine("s1", tabLabelName), namedLine("s1", "Scheduler")}},
 		{"a later one after a restart", "Scheduler", func(e *aboutEnv) { e.restarted() }, "Scheduler",
-			[]addedLine{namedLine("s1", tokenName), namedLine("s1", "Scheduler")}},
-		{"the old token name, typed again", tokenName, func(*aboutEnv) {}, tokenName,
-			[]addedLine{namedLine("s1", tokenName), namedLine("s1", tokenName)}},
-		{"the old name of a refused rename, at a posted state", tokenName, func(e *aboutEnv) { e.posts([]string{idle}) }, tokenName,
-			[]addedLine{namedLine("s1", tokenName), namedLine("s1", tokenName)}},
+			[]addedLine{namedLine("s1", tabLabelName), namedLine("s1", "Scheduler")}},
+		{"the old tab label name, typed again", tabLabelName, func(*aboutEnv) {}, tabLabelName,
+			[]addedLine{namedLine("s1", tabLabelName), namedLine("s1", tabLabelName)}},
+		{"the old name of a refused rename, at a posted state", tabLabelName, func(e *aboutEnv) { e.posts([]string{idle}) }, tabLabelName,
+			[]addedLine{namedLine("s1", tabLabelName), namedLine("s1", tabLabelName)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -524,7 +524,7 @@ func TestServer_a_rename_does_not_keep_the_tab_of_a_landed_session_open(t *testi
 }
 
 // namedArgs is the arguments of windowArgs with the session started by the name
-// in place of its token.
+// in place of its tab label.
 func namedArgs(args []string, name string) []string {
 	return append(args[:len(args)-2], "--name="+name)
 }
@@ -568,13 +568,13 @@ func TestServer_the_session_that_takes_over_is_started_with_the_name(t *testing.
 
 			e.replaced(logDir)
 
-			want := namedArgs(windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", restartPrompt), tt.want)
-			require.Equal(t, want, e.lastWindowNew(), "the new tab, labelled by its token")
+			want := namedArgs(windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", restartPrompt), tt.want)
+			require.Equal(t, want, e.lastWindowNew(), "the new tab, labelled by its tab label")
 		})
 	}
 }
 
-func TestServer_the_session_that_takes_over_one_named_by_its_token_is_called_by_its_own(t *testing.T) {
+func TestServer_the_session_that_takes_over_one_named_by_its_tab_label_is_called_by_its_own(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
@@ -592,14 +592,14 @@ func TestServer_the_session_that_takes_over_one_named_by_its_token_is_called_by_
 			sessions := t.TempDir()
 			e, logDir := landedEnv(t, scanning(sessions))
 			e.requireOK(e.state("claude-1", busyShop))
-			tt.given(e, e.openedToken(), func(name string) {
+			tt.given(e, e.openedTabLabel(), func(name string) {
 				writeSession(t, sessions, os.Getpid(), `"sessionId":"claude-1","cwd":"/w/docket","name":`+mustJSONString(name))
 			})
 
 			e.replaced(logDir)
 
-			want := windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", restartPrompt)
-			require.Equal(t, want, e.lastWindowNew(), "the new tab, its session called by its token")
+			want := windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", restartPrompt)
+			require.Equal(t, want, e.lastWindowNew(), "the new tab, its session called by its tab label")
 		})
 	}
 }
@@ -609,7 +609,7 @@ func TestServer_a_log_of_older_lines_and_a_renamed_one_starts_with_the_name_to_g
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	writeFile(t, path, logText(1, "2026-03-10", []row{
 		{"s1", "session.state", `{"status":"idle","project":"/work/shop"}`},
-		{"s1", "session.named", `{"name":"` + tokenName + `"}`},
+		{"s1", "session.named", `{"name":"` + tabLabelName + `"}`},
 		askRow("c1"),
 		{"p1", "session.renamed", `{"change":"p1:1","format":"change","session":"s1","name":"` + chosen + `"}`},
 	}))
@@ -631,7 +631,7 @@ func TestServer_a_new_log_file_keeps_the_chosen_name_and_whether_it_is_run(t *te
 		file string
 		want func(e *rexEnv, got reply)
 	}{
-		{"not yet run", func(*rexEnv) {}, tokenName,
+		{"not yet run", func(*rexEnv) {}, tabLabelName,
 			func(e *rexEnv, got reply) { e.requireJSON(renameOf("p1:2", chosen), got, 200) }},
 		{"run", func(e *rexEnv) { e.claimWith("s1", ran("p1:2")) }, chosen,
 			func(e *rexEnv, got reply) {

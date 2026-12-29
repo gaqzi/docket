@@ -28,15 +28,15 @@ type SchedulerSwitched struct {
 }
 
 // SchedulerStarted is the data of a scheduler.started line: the bead and its
-// title, the directory of its project, the run's tab and its token
+// title, the directory of its project, the run's tab and its tab label
 // and the session that has reported in from it, "" when none has.
 type SchedulerStarted struct {
-	Bead    string `json:"epic"`
-	Title   string `json:"title"`
-	Project string `json:"project"`
-	Token   string `json:"token"`
-	Tab     string `json:"window"`
-	Session string `json:"session,omitempty"`
+	Bead     string `json:"epic"`
+	Title    string `json:"title"`
+	Project  string `json:"project"`
+	TabLabel string `json:"token"`
+	Tab      string `json:"window"`
+	Session  string `json:"session,omitempty"`
 }
 
 // SchedulerEnded is the data of a scheduler.ended line: the bead of the run and
@@ -60,8 +60,8 @@ type SchedulerPasted struct {
 }
 
 // SchedulerNudged is the data of a scheduler.nudged line: the bead of the run
-// and the token of its last tab.
+// and the tab label of its last tab.
 type SchedulerNudged struct {
-	Bead  string `json:"epic"`
-	Token string `json:"token"`
+	Bead     string `json:"epic"`
+	TabLabel string `json:"token"`
 }

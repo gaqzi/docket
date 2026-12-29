@@ -117,7 +117,7 @@ func TestServer_a_land_types_the_land_message_into_the_sessions_tab_and_shows_it
 	e, logDir := startLand(t)
 	e.started(okStart())
 	start := e.started(startRequest("p1:2", "docket", "auto", firstPrompt))
-	e.requireOK(e.reportIn("claude-1", start.Token))
+	e.requireOK(e.reportIn("claude-1", start.TabLabel))
 	calls, lines := len(e.rexCalls()), len(e.lines())
 
 	got := e.land("claude-1")
@@ -273,7 +273,7 @@ func TestServer_refuses_a_land_of_a_session_that_ended_since_it_last_reported_in
 			e, _ := startLand(t)
 			start := e.linked("claude-1")
 			e.ends("claude-1")
-			tt.given(e, start.Token)
+			tt.given(e, start.TabLabel)
 			calls, lines := e.commands(), e.logged()
 
 			got := e.land("claude-1")
@@ -308,14 +308,14 @@ func TestServer_an_ended_session_that_reports_in_again_from_its_tab_can_land(t *
 			tt.before(e)
 			lines := len(e.lines())
 
-			e.requireOK(e.reportIn("claude-1", start.Token))
-			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.requireOK(e.reportIn("claude-1", start.TabLabel))
+			e.requireOK(e.reportIn("claude-1", start.TabLabel))
 			logged := e.newLines(lines)
 			tt.after(e)
 			calls := len(e.commands())
 			got := e.land("claude-1")
 
-			require.Equal(t, []loggedLine{{"claude-1", "session.linked", map[string]any{"tab": start.Token}}}, logged, "linked again, once")
+			require.Equal(t, []loggedLine{{"claude-1", "session.linked", map[string]any{"tab": start.TabLabel}}}, logged, "linked again, once")
 			e.requireJSON(`{}`, got, 200)
 			require.Equal(t, typingCommands, e.newCommands(calls), "the land message typed")
 		})
@@ -521,7 +521,7 @@ func TestServer_refuses_a_session_id_that_is_not_one_before_linking_or_landing_i
 			start := e.started(okStart())
 			calls, lines := e.commands(), e.logged()
 
-			got := tt.post(e, start.Token)
+			got := tt.post(e, start.TabLabel)
 
 			e.requireRefused(got, 400, badSession)
 			require.Equal(t, calls, e.commands(), "no rex call")

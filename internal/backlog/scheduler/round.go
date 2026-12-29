@@ -41,15 +41,15 @@ type Held struct {
 	Unit func(project, bead string) LiveUnit
 	// RecordBegun writes a line of a step that has begun, also while docket stops.
 	RecordBegun func(session, kind string, data any) error
-	// StartedTab returns what the log holds of the tab of token, and whether it
-	// holds it, and LinkedFrom the session that last reported in from it. Both
-	// ask as of the call, as a line written in the look can put new Things in
-	// place.
-	StartedTab func(token string) (logline.Started, bool)
-	LinkedFrom func(token string) string
+	// StartedTab returns what the log holds of the tab of tabLabel, and whether
+	// it holds it, and LinkedFrom the session that last reported in from it.
+	// Both ask as of the call, as a line written in the look can put new Things
+	// in place.
+	StartedTab func(tabLabel string) (logline.Started, bool)
+	LinkedFrom func(tabLabel string) string
 	// LinkEarlyReport writes the link of a session that reported in from the tab
-	// of token before the log had it.
-	LinkEarlyReport func(token string) error
+	// of tabLabel before the log had it.
+	LinkEarlyReport func(tabLabel string) error
 	// Taken reports whether a unit that has not landed works on the bead of the
 	// project.
 	Taken func(project, bead string) bool
@@ -70,9 +70,9 @@ type Round struct {
 	Limited func(ctx context.Context, step string) (context.Context, context.CancelFunc)
 	// RefuseStep fails once docket is stopping, as no step with Rex begins then.
 	RefuseStep func() error
-	// Hold is nil when nothing holds back a nudge into the tab of token, the
+	// Hold is nil when nothing holds back a nudge into the tab of tabLabel, the
 	// session's, and ErrHeld when something does. It is not called in a look.
-	Hold func(session, token string) error
+	Hold func(session, tabLabel string) error
 	// RexText words an error of Rex.
 	RexText func(error) string
 	Stderr  io.Writer
@@ -90,11 +90,11 @@ type Round struct {
 	// yet known.
 	Start func(b Bead) logline.Started
 	// Open opens the tab of start and returns start with its tab. A tab open
-	// under the token earlier is taken in place of a new one; a run has none.
+	// under the tab label earlier is taken in place of a new one; a run has none.
 	Open func(ctx context.Context, start logline.Started, earlier string) (logline.Started, error)
-	// MarkOpening records that the start of the tab of token is running, until
-	// the returned func is called. Neither is called in a look.
-	MarkOpening func(token string) (done func())
+	// MarkOpening records that the start of the tab of tabLabel is running,
+	// until the returned func is called. Neither is called in a look.
+	MarkOpening func(tabLabel string) (done func())
 	// Slots is how many runs the scheduler has unfinished at once.
 	Slots int
 	// Stopping is the error of RefuseStep and of Rex once docket is stopping.
@@ -108,10 +108,10 @@ type Round struct {
 	// idleFlags holds, by bead, since when each run flagged as idle after its
 	// nudge has stood so. It is written and read with the state locked.
 	idleFlags map[string]time.Time
-	// heldNudges holds, by token, the block a nudge was pasted into and not
+	// heldNudges holds, by tab label, the block a nudge was pasted into and not
 	// submitted in, which covers a scheduler.pasted line that could not be
-	// logged, and unloggedNudges each token typed into whose scheduler.nudged
-	// line could not be. Only the scheduler's loop touches them.
+	// logged, and unloggedNudges each tab label typed into whose
+	// scheduler.nudged line could not be. Only the scheduler's loop touches them.
 	heldNudges     map[string]string
 	unloggedNudges map[string]bool
 }
@@ -175,7 +175,7 @@ func (rd *Round) ShownRuns(held Held) []Run {
 func (rd *Round) nudgeStuckRuns(ctx context.Context, now time.Time) {
 	for _, r := range rd.dueNudges(now) {
 		// A nudge that could not be logged was typed all the same.
-		if !rd.unloggedNudges[r.Token] {
+		if !rd.unloggedNudges[r.TabLabel] {
 			rd.nudge(ctx, now, r)
 		}
 	}
@@ -199,7 +199,7 @@ func (rd *Round) nudge(ctx context.Context, now time.Time, r StuckRun) {
 		return
 	}
 	var err error
-	if block := cmp.Or(r.Block, rd.heldNudges[r.Token]); block != "" {
+	if block := cmp.Or(r.Block, rd.heldNudges[r.TabLabel]); block != "" {
 		err = rd.enterNudge(ctx, now, r, block)
 	} else {
 		err = rd.typeNudge(ctx, now, r)
@@ -208,7 +208,7 @@ func (rd *Round) nudge(ctx context.Context, now time.Time, r StuckRun) {
 	case err == nil:
 		rd.recordNudge(r)
 	case !errors.Is(err, ErrHeld):
-		errout.Printf(rd.Stderr, "scheduler cannot type into %s: %s\n", errout.OneLine(r.Token), errout.OneLine(rd.RexText(err)))
+		errout.Printf(rd.Stderr, "scheduler cannot type into %s: %s\n", errout.OneLine(r.TabLabel), errout.OneLine(rd.RexText(err)))
 	}
 }
 
@@ -233,7 +233,7 @@ func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StuckRun) error
 		return err
 	}
 	// Once pasted, the text itself can be why the run is no longer idle.
-	pasted, err := rd.Typist.TypeUnlessHeld(ctx, block, NudgeText, func() error { return rd.Hold(r.Session, r.Token) })
+	pasted, err := rd.Typist.TypeUnlessHeld(ctx, block, NudgeText, func() error { return rd.Hold(r.Session, r.TabLabel) })
 	if pasted && err != nil {
 		rd.recordPastedNudge(r, block)
 	}
@@ -243,10 +243,10 @@ func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StuckRun) error
 // nudgeStillDue is Hold, and ErrHeld too when the run is no longer due for its
 // nudge at now. It takes a look after Hold.
 func (rd *Round) nudgeStillDue(now time.Time, r StuckRun) error {
-	if err := rd.Hold(r.Session, r.Token); err != nil {
+	if err := rd.Hold(r.Session, r.TabLabel); err != nil {
 		return err
 	}
-	due := func(idle StuckRun) bool { return idle.Token == r.Token && idle.NudgeDue(now) }
+	due := func(idle StuckRun) bool { return idle.TabLabel == r.TabLabel && idle.NudgeDue(now) }
 	var still bool
 	rd.Look(func(held Held) { still = slices.ContainsFunc(held.Runs.Stuck(held.Unit), due) })
 	if !still {
@@ -262,7 +262,7 @@ func (rd *Round) recordPastedNudge(r StuckRun, block string) {
 	if rd.heldNudges == nil {
 		rd.heldNudges = map[string]string{}
 	}
-	rd.heldNudges[r.Token] = block
+	rd.heldNudges[r.TabLabel] = block
 	err := rd.recordBegun(logline.ActionSchedulerPasted,
 		logline.SchedulerPasted{Bead: r.Bead, Block: block, Text: NudgeText})
 	if err != nil {
@@ -274,14 +274,14 @@ func (rd *Round) recordPastedNudge(r StuckRun, block string) {
 // recordNudge logs that the run was nudged. A run whose line cannot be written
 // is not typed into again.
 func (rd *Round) recordNudge(r StuckRun) {
-	delete(rd.heldNudges, r.Token)
+	delete(rd.heldNudges, r.TabLabel)
 	err := rd.recordBegun(logline.ActionSchedulerNudged,
-		logline.SchedulerNudged{Bead: r.Bead, Token: r.Token})
+		logline.SchedulerNudged{Bead: r.Bead, TabLabel: r.TabLabel})
 	if err != nil {
 		if rd.unloggedNudges == nil {
 			rd.unloggedNudges = map[string]bool{}
 		}
-		rd.unloggedNudges[r.Token] = true
+		rd.unloggedNudges[r.TabLabel] = true
 		errout.Printf(rd.Stderr, "scheduler cannot log the nudge of %s, and does not type it again: %v\n", errout.OneLine(r.Bead), err)
 	}
 }

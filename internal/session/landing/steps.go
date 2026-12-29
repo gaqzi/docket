@@ -100,18 +100,18 @@ type Steps struct {
 	Now        func() time.Time
 	SinceStart func() time.Duration
 	// FindTab makes sure Rex's session is there and returns the id of the tab
-	// it has under the token, "" when it has none or the token is "".
-	FindTab func(ctx context.Context, token string) (string, error)
+	// it has under tabLabel, "" when it has none or tabLabel is "".
+	FindTab func(ctx context.Context, tabLabel string) (string, error)
 	// OpenTab has Rex open the tab start describes, its session called name, or
-	// by the token when name is "", and returns start with its tab.
+	// by its tab label when name is "", and returns start with its tab.
 	OpenTab func(ctx context.Context, start logline.Started, name string) (logline.Started, error)
-	// MarkOpening says that the token's tab is being opened, until done is called.
-	MarkOpening func(token string) (done func())
-	// NewToken returns the token of a new tab.
-	NewToken func() string
+	// MarkOpening says that tabLabel's tab is being opened, until done is called.
+	MarkOpening func(tabLabel string) (done func())
+	// NewTabLabel returns the tab label of a new tab.
+	NewTabLabel func() string
 	// Ending is what ends the first prompt of the session that replaces the one
-	// in the tab of token. It is not called in a look.
-	Ending func(token string) string
+	// in the tab of tabLabel. It is not called in a look.
+	Ending func(tabLabel string) string
 	// Memory is what was tried and pasted of each request for a hand-off, and the
 	// steps Rex was asked for.
 	Memory *Memory

@@ -35,9 +35,9 @@ func (s Steps) restart(ctx context.Context, l InProgress) error {
 }
 
 // openSuccessor has the tab of a new session that starts from the hand-off
-// opened and logged, once, and returns its token, "" when there is no tab. A
-// token logged before a docket restart is used again, for the tab rex has under
-// it if there is one.
+// opened and logged, once, and returns its tab label, "" when there is no tab.
+// A tab label logged before a docket restart is used again, for the tab rex has
+// under it if there is one.
 func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) {
 	step := openStep(l)
 	if s.Memory.taken[step] {
@@ -51,8 +51,8 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 	if err := s.RefuseStep(); err != nil {
 		return "", err
 	}
-	token := cmp.Or(l.Opening, s.NewToken())
-	defer s.MarkOpening(token)()
+	tabLabel := cmp.Or(l.Opening, s.NewTabLabel())
+	defer s.MarkOpening(tabLabel)()
 	tab, err := s.FindTab(ctx, l.Opening)
 	// Not knowing whether the tab is open, look again at the next poll.
 	if err != nil && l.Opening != "" {
@@ -63,32 +63,32 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 		return "", s.failRestart(l, err)
 	}
 	old := l.Started
-	start := logline.Started{Token: token, Tab: tab, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
-		Prompt: SuccessorPrompt(old.Prompt, l.HandOff, HandOffPath(s.LogDir, l.Session), s.Ending(old.Token))}
+	start := logline.Started{TabLabel: tabLabel, Tab: tab, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
+		Prompt: SuccessorPrompt(old.Prompt, l.HandOff, HandOffPath(s.LogDir, l.Session), s.Ending(old.TabLabel))}
 	if start.Tab == "" {
-		if off, err := s.announceOpening(l, token); off || err != nil {
+		if off, err := s.announceOpening(l, tabLabel); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
 			if err != nil {
 				s.Memory.forgetTaken(step)
 			}
 			return "", err
 		}
-		if start, err = s.OpenTab(ctx, start, s.successorName(l.Session, old.Token)); err != nil {
+		if start, err = s.OpenTab(ctx, start, s.successorName(l.Session, old.TabLabel)); err != nil {
 			return "", s.failRestart(l, err)
 		}
 	}
 	if err := s.recordBegun(l.Session, logline.ActionStarted, start); err != nil {
 		return "", err
 	}
-	return token, nil
+	return tabLabel, nil
 }
 
 // successorName is the name the session that takes over from session id, which
-// ran in the tab of token, is started with: "" for one with no name but that
-// token. It takes a look.
-func (s Steps) successorName(id, token string) (name string) {
+// ran in the tab of tabLabel, is started with: "" for one with no name but that
+// tab label. It takes a look.
+func (s Steps) successorName(id, tabLabel string) (name string) {
 	err := s.Look(func(held Held) error {
-		if given := held.Sessions.Name(id); given != token {
+		if given := held.Sessions.Name(id); given != tabLabel {
 			name = given
 		}
 		return nil
@@ -99,10 +99,10 @@ func (s Steps) successorName(id, token string) (name string) {
 	return name
 }
 
-// announceOpening records that rex is about to be asked for the tab of the
-// token, unless the landing was stopped or a card calls it off. It takes one
+// announceOpening records that rex is about to be asked for the tab of
+// tabLabel, unless the landing was stopped or a card calls it off. It takes one
 // look, so that neither happens between check and line.
-func (s Steps) announceOpening(l InProgress, token string) (off bool, err error) {
+func (s Steps) announceOpening(l InProgress, tabLabel string) (off bool, err error) {
 	err = s.Look(func(held Held) error {
 		if held.Landings.LandStoppedSince(l.Session, l.Seq) {
 			off = true
@@ -111,7 +111,7 @@ func (s Steps) announceOpening(l InProgress, token string) (off bool, err error)
 		if off, err = held.callOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
-		return held.RecordBegun(l.Session, logline.ActionRestartOpening, logline.RestartOpening{Token: token})
+		return held.RecordBegun(l.Session, logline.ActionRestartOpening, logline.RestartOpening{TabLabel: tabLabel})
 	})
 	return off, err
 }
@@ -152,7 +152,7 @@ func (s Steps) replace(ctx context.Context, l InProgress) error {
 	if err := s.RefuseStep(); err != nil {
 		return err
 	}
-	replaced := logline.Replaced{Token: l.Next}
+	replaced := logline.Replaced{TabLabel: l.Next}
 	if !settled {
 		s.Memory.markTaken(step)
 		closeError, halted, err := s.closeReplaced(ctx, l)

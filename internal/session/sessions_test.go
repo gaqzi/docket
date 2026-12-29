@@ -6,6 +6,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
+	"docket/internal/session"
 )
 
 const briefing = "the server story; the docs carry on"
@@ -41,4 +43,46 @@ func TestState_a_tab_no_session_uses_goes_with_the_second_new_file(t *testing.T)
 
 	require.NoError(t, afterOne, "expected the tab known after one new file")
 	require.Error(t, afterTwo, "expected the tab gone after two")
+}
+
+func TestState_Unlinked_reports_a_session_that_still_has_to_be_linked_to_the_tab(t *testing.T) {
+	tests := []struct {
+		name    string
+		lines   []log.Line
+		arrived int
+		want    bool
+	}{
+		{name: "a session not linked to the tab", lines: []log.Line{opened(1, "p1", "dk-1")}, arrived: 1, want: true},
+		{name: "a session linked to the tab", lines: []log.Line{opened(1, "p1", "dk-1"), linked(2, "s1", "dk-1")},
+			arrived: 2, want: false},
+		{name: "a session that ended after the report arrived",
+			lines:   []log.Line{opened(1, "p1", "dk-1"), plain(2, "s1", logline.ActionEnded)},
+			arrived: 1, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t, tt.lines...)
+
+			got := s.Unlinked("s1", "dk-1", tt.arrived)
+
+			require.Equal(t, tt.want, got, "expected whether Unlinked has s1 still to link to dk-1")
+		})
+	}
+}
+
+func TestIsTabUnknown_is_true_for_the_refusal_of_a_link_to_a_tab_no_line_started(t *testing.T) {
+	refusal := newState().Check(linked(1, "s1", "dk-1"))
+
+	got := session.IsTabUnknown(refusal)
+
+	require.True(t, got, "expected IsTabUnknown to know the refusal %v", refusal)
+}
+
+func TestIsTabUnknown_is_false_for_another_error(t *testing.T) {
+	refusal := newState().Check(line(1, "p1", logline.ActionStarted, `{"token":"dk-1"}`))
+	require.Error(t, refusal, "expected a start without a dir to be refused")
+
+	got := session.IsTabUnknown(refusal)
+
+	require.False(t, got, "expected IsTabUnknown not to take the refusal %v", refusal)
 }

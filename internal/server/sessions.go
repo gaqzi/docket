@@ -312,8 +312,8 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		request.RefuseBody(w, err)
 		return
 	}
-	session := r.PathValue("session")
-	if v := request.SessionViolation(session); v != "" {
+	id := r.PathValue("session")
+	if v := request.SessionViolation(id); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
@@ -324,10 +324,9 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	linked := s.board.Session.IsLinked(session, req.TabLabel)
-	if !s.board.Session.EndedSince(session, arrived) && !linked {
-		if _, err := s.record(session, logline.ActionLinked, req); err != nil {
-			s.rememberIfTabLabelUnknown(err, req.TabLabel, earlyReport{session: session, arrived: arrived})
+	if s.board.Session.Unlinked(id, req.TabLabel, arrived) {
+		if _, err := s.record(id, logline.ActionLinked, req); err != nil {
+			s.rememberIfTabLabelUnknown(err, req.TabLabel, earlyReport{session: id, arrived: arrived})
 			s.failures.Write(w, err)
 			return
 		}
@@ -346,14 +345,17 @@ type earlyReport struct {
 // have its tab. The mod takes that answer as final, so a scheduled run whose tab
 // is logged later would otherwise never get its session. The caller holds s.mu.
 func (s *server) rememberIfTabLabelUnknown(err error, tabLabel string, report earlyReport) {
-	if refusal, ok := errors.AsType[*log.RefusalError](err); ok && refusal.Kind == log.NotFound {
+	if session.IsTabUnknown(err) {
 		s.earlyReports[tabLabel] = report
 	}
 }
 
 // linkEarlyReport logs the link of the session that reported in from the tab of
-// tabLabel before the log had it, unless none did or it has ended since. The
-// caller holds s.mu, and is between rex.Limited and the call of its func.
+// tabLabel before the log had it, unless none did or it has ended since. It
+// does not ask Unlinked: a round of the scheduler that could not write the run's
+// line writes the tab's start and the link again the next time, and asking
+// Unlinked there would drop that second link line. The caller holds s.mu, and is
+// between rex.Limited and the call of its func.
 func (s *server) linkEarlyReport(tabLabel string) error {
 	report, found := s.earlyReports[tabLabel]
 	if !found || s.board.Session.EndedSince(report.session, report.arrived) {

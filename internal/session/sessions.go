@@ -1,15 +1,17 @@
 // Package session is one Claude Code session, from its start until nothing of it
 // is left: its name, its tab, the tab label every try of one start gets and
-// what it last said; idle, waiting, ended, gone, removed; the prompts waiting
-// for it; whether it takes a message; and whether its tab is off limits to
-// docket. The rest of whether docket may type into its tab is of it too for a
-// nudge, which is still asked in server; for a landing's text it is in
-// session/landing. The text of its start is still in server. Its landing is
-// not of it, nor is what it asks the owner.
+// what it last said; idle, waiting, ended, gone, removed; whether a report from
+// its tab still has to link it; the prompts waiting for it; whether it takes a
+// message; and whether its tab is off limits to docket. The rest of whether
+// docket may type into its tab is of it too for a nudge, which is still asked
+// in server; for a landing's text it is in session/landing. The text of its
+// start is still in server. Its landing is not of it, nor is what it asks the
+// owner.
 package session
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"slices"
 
@@ -274,6 +276,14 @@ func (s *Sessions) IsLinked(id, tabLabel string) bool {
 	return sess != nil && tabLabel != "" && sess.TabLabel == tabLabel && !s.EndedSince(id, sess.Linked)
 }
 
+// Unlinked reports whether the session, which reported in from the tab of
+// tabLabel when the last line was the one at arrived, is still to be linked to
+// that tab: it has not ended since that line, and is not linked to it. The
+// caller holds the Sessions' lock.
+func (s *Sessions) Unlinked(id, tabLabel string, arrived int) bool {
+	return !s.EndedSince(id, arrived) && !s.IsLinked(id, tabLabel)
+}
+
 // EndedSince reports whether a session.ended line of the session was applied
 // after the line at seq, also for a session not on the board.
 func (s *Sessions) EndedSince(id string, seq int) bool {
@@ -292,6 +302,14 @@ func (s *Sessions) planStarted(l log.Line) (func(), error) {
 	return func() {
 		s.Tabs[d.TabLabel] = Tab{Started: d}
 	}, nil
+}
+
+// IsTabUnknown reports whether err is, or wraps, a refusal of the kind
+// NotFound. err must come from writing a session.linked line, where that kind
+// means that no line started the line's tab.
+func IsTabUnknown(err error) bool {
+	refusal, ok := errors.AsType[*log.RefusalError](err)
+	return ok && refusal.Kind == log.NotFound
 }
 
 // planLinked takes a session.linked line.

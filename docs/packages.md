@@ -153,6 +153,7 @@ These name a rule. A rule belongs with the thing it is about.
 | notifiable | A device turned on at a name that notifies now, which is also the only place where notifications can be turned on. | `notification` | `Names.Notifies`, `Names.Violation` and `Devices.Notifiable` |
 | as seen | A thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer. | `thread` | `AsSeen` |
 | last change | The latest pick or park that can still be undone, what an undo naming no thread takes back. | `thread` | `LastChange`, and `ToUndo` for an undo |
+| unlinked | A session that reported in and still has to be tied to its tab; tied only if it has not ended since. | `session` | `Unlinked` |
 
 ## When something fits nowhere
 

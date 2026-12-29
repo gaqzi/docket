@@ -83,7 +83,8 @@
         "prompt": "what a session is given next: its first prompt, your answers, or a message",
         "landing": "getting finished work onto main, and the session's clean-up after it",
         "hand-off": "what a landing session writes for the one that goes on from it; a word of the server",
-        "tab label": "the label docket gives a Rex tab it opens, the same for every try of one start"
+        "tab label": "the label docket gives a Rex tab it opens, the same for every try of one start",
+        "unlinked": "a session that reported in and still has to be tied to its tab; tied only if it has not ended since"
       },
       "borrows": ["thread", "stack", "unit", "change", "log line"],
       "loads": ["docket"],

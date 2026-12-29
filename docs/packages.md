@@ -162,6 +162,7 @@ These name a rule. A rule belongs with the thing it is about.
 | news | A state that differs from the session's last in more than its project, or the first after docket was turned off in it. | `session` | `News` |
 | next in line | The one prompt or rename a session gets now: the oldest waiting prompt, a rename only when no prompt waits. | `session` | `NextInLine` |
 | running | A process holds the session, or it wrote the latest line and that line is not its end. | `session` | `Running` |
+| prefix pending | Docket may yet learn the project's prefix: a lookup runs, or the first units scan has not ended. | `project` | `Lookups.PrefixPending` |
 
 ## When something fits nowhere
 

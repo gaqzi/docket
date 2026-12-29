@@ -137,6 +137,27 @@ func TestLookups_Owner_with_a_project_asked(t *testing.T) {
 	}
 }
 
+func TestLookups_PrefixPending(t *testing.T) {
+	quiet := seen(map[string]string{tides: "dk"}, idle())
+	busy := seen(map[string]string{tides: "dk"}, map[string]int{moon: 1})
+	for name, tc := range map[string]struct {
+		lookups project.Lookups
+		scanned bool
+		want    bool
+	}{
+		"is true while a lookup runs":                {lookups: busy, scanned: true, want: true},
+		"is true before the scan has ended":          {lookups: quiet, scanned: false, want: true},
+		"is true while both hold":                    {lookups: busy, scanned: false, want: true},
+		"is false with no lookup and the scan ended": {lookups: quiet, scanned: true, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := tc.lookups.PrefixPending(tc.scanned)
+
+			require.Equal(t, tc.want, got, "expected the answer of PrefixPending()")
+		})
+	}
+}
+
 // fit is what PrefixOf answers.
 type fit struct {
 	prefix string

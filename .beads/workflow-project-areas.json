@@ -39,7 +39,8 @@
         "refusal": "docket's no to a change, shown where you made it",
         "project": "one folder of code, with its sessions and beads",
         "log line": "one thing that happened, written down before docket changes what it holds, and never rewritten",
-        "state file": "what is still open of one kind, kept so that docket need not read the whole log; a word of the server"
+        "state file": "what is still open of one kind, kept so that docket need not read the whole log; a word of the server",
+        "prefix pending": "docket may yet learn the project's prefix: a lookup runs, or the first units scan has not ended"
       },
       "borrows": ["session", "thread", "bead"],
       "loads": ["docket"],

@@ -1,11 +1,11 @@
 // Package project is about a folder of code that docket knows, and which beads
 // are its. What belongs here is which folders are known, trusted and can be
-// started in, each one's bead prefix, and which project a bead id belongs to.
-// The beads themselves are not of it, nor the units found in a folder, nor
-// running bd: what a lookup asks bd with is handed to it. Nor does it keep the
-// folders: those of sessions, and the trusted ones of units found as a new log
-// file started, are in session, that of each unit's last status in work, and the
-// trusted ones in server.
+// started in, each one's bead prefix and whether docket may yet learn it, and
+// which project a bead id belongs to. The beads themselves are not of it, nor
+// the units found in a folder, nor running bd: what a lookup asks bd with is
+// handed to it. Nor does it keep the folders: those of sessions, and the trusted
+// ones of units found as a new log file started, are in session, that of each
+// unit's last status in work, and the trusted ones in server.
 package project
 
 import (

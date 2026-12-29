@@ -74,6 +74,12 @@ type Refusal struct {
 	NotYet bool
 }
 
+// PrefixPending says that docket may yet learn the project's prefix: a lookup
+// runs, or the first units scan has not ended, which scanned false says.
+func (l Lookups) PrefixPending(scanned bool) bool {
+	return len(l.Running) > 0 || !scanned
+}
+
 // Owner picks the project whose beads the bead id is one of, for a change to
 // it: the asked one when its prefix fits the id, or, with none asked, the
 // first by path that uses the id's prefix. When there is none, it refuses: not
@@ -87,7 +93,7 @@ func (l Lookups) Owner(id, asked string, scanned bool) (project string, refused 
 			first, _ := ForPrefix(prefix, "", l.Prefixes)
 			return first, nil
 		}
-		if len(l.Running) > 0 || !scanned {
+		if l.PrefixPending(scanned) {
 			return "", notYet
 		}
 		return "", &Refusal{Text: "docket does not know the beads of " + unknownPrefix(id)}

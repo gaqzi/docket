@@ -59,7 +59,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	sections := s.listBacklog(r.Context(), shown, failures)
 	names := s.startableNames()
 	backlog.NameStarts(sections, func(dir string) bool { return project.CanStart(dir, s.workspace, names) })
-	looking := !scanned || len(lookups.Running) > 0
+	looking := lookups.PrefixPending(scanned)
 	index := newIndex(sections, lookups.Prefixes, looking)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})

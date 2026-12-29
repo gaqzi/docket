@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -80,16 +79,9 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusNotFound, session+" is not a session on the docket")
 		return
 	}
-	var plan projectfile.Plan
-	var answer fileAnswer
 	runs, unreadable := sessionfile.RunsIn(s.sessionsDir, session, project)
 	s.reportUnreadable(unreadable)
-	refused := !runs
-	if refused {
-		answer = deny(http.StatusForbidden, "%s is not running in %s", session, project)
-	} else {
-		plan, answer, refused = planRead(project, path)
-	}
+	plan, answer, refused := planRead(session, project, path, runs)
 	if !refused {
 		select {
 		case s.reads <- struct{}{}:
@@ -128,13 +120,12 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	send()
 }
 
-// planRead plans the path and checks the project, the checks that come before
-// a read slot is taken. It reports true with the refusal when one fails.
-func planRead(dir, asked string) (projectfile.Plan, fileAnswer, bool) {
-	if filepath.Clean(dir) == "/" {
-		return projectfile.Plan{}, deny(http.StatusForbidden, "/ is not a project docket reads files from"), true
-	}
-	plan, refusal := projectfile.PlanPath(dir, asked)
+// planRead runs the checks that come before a read slot is taken: what
+// projectfile.Readable refuses, then a project that is no directory. runs says
+// that the session runs in the project now. It reports true with the refusal
+// when one fails.
+func planRead(session, dir, asked string, runs bool) (projectfile.Plan, fileAnswer, bool) {
+	plan, refusal := projectfile.Readable(session, dir, asked, runs)
 	if refusal != nil {
 		return projectfile.Plan{}, deny(refusal.Status, "%s", refusal.Text), true
 	}

@@ -33,7 +33,8 @@
 //   - A change: what each kind answers, beside its handler.
 //   - A project: the trusted folders, in this file and replay.go, which of them
 //     are remembered after a restart being of project; what makes a folder
-//     absolute, in sessions.go; its files, in files.go and internal/projectfile.
+//     absolute, in sessions.go; its files, in files.go and internal/projectfile,
+//     which of them the page may read being of projectfile.
 //   - A report: reading and storing an upload and checking the saved page, in
 //     reports.go and internal/attachment; reading its folder and its bead, in
 //     reportlist.go and newfile.go. Which reports are closed, as their bead is, is

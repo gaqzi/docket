@@ -164,6 +164,7 @@ These name a rule. A rule belongs with the thing it is about.
 | running | A process holds the session, or it wrote the latest line and that line is not its end. | `session` | `Running` |
 | prefix pending | Docket may yet learn the project's prefix: a lookup runs, or the first units scan has not ended. | `project` | `Lookups.PrefixPending` |
 | remembered | A folder docket trusts after a restart, as it still holds a record of a unit logged for it. | `project` | `Remembered` |
+| readable | A file or folder of a project the page may read: never of /, and only for a session that runs there now. | `server` | `Readable` in `internal/server/internal/projectfile` |
 
 ## When something fits nowhere
 

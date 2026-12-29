@@ -64,3 +64,30 @@ func TestPlanPath_names_the_relative_path_and_the_area_of_a_path_or_refuses_it(t
 		})
 	}
 }
+
+func TestReadable_plans_a_path_or_refuses_the_session_the_project_or_the_path(t *testing.T) {
+	cases := []struct {
+		name    string
+		project string
+		path    string
+		runs    bool
+		want    projectfile.Plan
+		refusal *projectfile.Refusal
+	}{
+		{"a path in the project of a session that runs there is planned", "/work/shop", "tmp/story.md", true, projectfile.Plan{Rel: "tmp/story.md", Area: "scratch"}, nil},
+		{"a session that does not run in the project is refused", "/work/shop", "web/cart.go", false, projectfile.Plan{}, &projectfile.Refusal{Status: 403, Text: "s1 is not running in /work/shop"}},
+		{"the project / is refused", "/", "etc/hosts", true, projectfile.Plan{}, &projectfile.Refusal{Status: 403, Text: "/ is not a project docket reads files from"}},
+		{"a path outside the project is refused", "/work/shop", "../x", true, projectfile.Plan{}, &projectfile.Refusal{Status: 403, Text: "../x is outside /work/shop"}},
+		{"a session that does not run in the project / is refused as not running", "/", "etc/hosts", false, projectfile.Plan{}, &projectfile.Refusal{Status: 403, Text: "s1 is not running in /"}},
+		{"a session that does not run in the project of a path outside it is refused as not running", "/work/shop", "../x", false, projectfile.Plan{}, &projectfile.Refusal{Status: 403, Text: "s1 is not running in /work/shop"}},
+		{"a path outside the project / is refused for the project", "/", "../x", true, projectfile.Plan{}, &projectfile.Refusal{Status: 403, Text: "/ is not a project docket reads files from"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, refusal := projectfile.Readable("s1", c.project, c.path, c.runs)
+
+			require.Equal(t, c.refusal, refusal, "expected the refusal")
+			require.Equal(t, c.want, got, "expected the plan")
+		})
+	}
+}

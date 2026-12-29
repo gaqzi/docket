@@ -41,7 +41,8 @@
         "log line": "one thing that happened, written down before docket changes what it holds, and never rewritten",
         "state file": "what is still open of one kind, kept so that docket need not read the whole log; a word of the server",
         "prefix pending": "docket may yet learn the project's prefix: a lookup runs, or the first units scan has not ended",
-        "remembered": "a folder docket trusts after a restart, as it still holds a record of a unit logged for it"
+        "remembered": "a folder docket trusts after a restart, as it still holds a record of a unit logged for it",
+        "readable": "a file or folder of a project the page may read: never of /, and only for a session that runs there now"
       },
       "borrows": ["session", "thread", "bead"],
       "loads": ["docket"],

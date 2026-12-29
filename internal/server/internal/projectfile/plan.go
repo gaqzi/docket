@@ -1,5 +1,6 @@
-// Package projectfile reads one file of a project for the file route: where the
-// path asked for lies, the walk to it, whether git shows it and what it holds.
+// Package projectfile reads one file of a project for the file route: whether
+// the page may read it, where the path asked for lies, the walk to it, whether
+// git shows it and what it holds.
 package projectfile
 
 import (
@@ -31,7 +32,7 @@ type Plan struct {
 	Dotted   bool
 }
 
-// Refusal is an answer the path alone decides.
+// Refusal is an answer decided before the file system is looked at.
 type Refusal struct {
 	Status int
 	Text   string
@@ -43,6 +44,20 @@ func CheckPath(path string) *Refusal {
 		return &Refusal{Status: http.StatusBadRequest, Text: "path is not a file path"}
 	}
 	return nil
+}
+
+// Readable is the plan of a file or folder of a project the page may read: never
+// of /, and only for a session that runs there now, which runs tells. It refuses
+// a session that does not run in the project, then the project /, and then what
+// PlanPath refuses.
+func Readable(session, project, path string, runs bool) (Plan, *Refusal) {
+	if !runs {
+		return Plan{}, &Refusal{Status: http.StatusForbidden, Text: fmt.Sprintf("%s is not running in %s", session, project)}
+	}
+	if filepath.Clean(project) == "/" {
+		return Plan{}, &Refusal{Status: http.StatusForbidden, Text: "/ is not a project docket reads files from"}
+	}
+	return PlanPath(project, path)
 }
 
 // PlanPath makes the path relative to the project and names its area, refusing

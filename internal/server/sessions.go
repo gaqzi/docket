@@ -247,7 +247,8 @@ const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
 
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
 // session known to exist. Its session is called name, or by its tab label when
-// name is "".
+// name is "", and gets an id of its own at every try, as claude can refuse one
+// that was used before.
 func (s *server) openTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
 	naming := []string{"-n", start.TabLabel}
 	if name != "" {
@@ -258,7 +259,7 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 		Label:   start.TabLabel,
 		Dir:     start.Dir,
 		Env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.TabLabel, "DOCKET_URL=" + s.url},
-		Command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings}, naming...),
+		Command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...),
 	})
 	if err != nil {
 		return logline.Started{}, err
@@ -290,11 +291,10 @@ func (s *server) findTab(ctx context.Context, tabLabel string) (string, error) {
 	return s.rex.TabLabelled(ctx, tabLabel)
 }
 
-// newTabLabel returns "dk-" and 8 random hex digits.
+// newTabLabel returns the tab label of a start that has no text of its own to
+// name it by, another each time.
 func newTabLabel() string {
-	var b [4]byte
-	_, _ = rand.Read(b[:]) // never fails since Go 1.24
-	return fmt.Sprintf("dk-%x", b)
+	return session.TabLabelOf(rand.Text())
 }
 
 // postStarted links the Claude session id to the tab it runs in. A report that

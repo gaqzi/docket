@@ -199,7 +199,11 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
       .toEqual([]);
     const calls = rexCalls(rexDir);
     tabLabel = calls[2]?.[4] ?? "";
-    expect(tabLabel, "the tab's name should be docket's tab label").toMatch(/^dk-[0-9a-f]{8}$/);
+    expect(tabLabel, "the tab's name should be docket's tab label").toMatch(/^[a-z]+-[a-z]+-[0-9a-f]{4}$/);
+    const sessionID = calls[2]?.[(calls[2]?.indexOf("--session-id") ?? -1) + 1] ?? "";
+    expect(sessionID.slice(0, 4), "the session's id should begin with the four digits").toBe(
+      tabLabel.slice(-4),
+    );
     expect(calls, "rex should be asked for one tab in session docket").toEqual([
       ["ls", "--json"],
       ["window", "ls", "-s", "docket", "--json"],
@@ -227,6 +231,8 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
         "auto",
         "--settings",
         '{"permissions":{"denyInsteadOfPrompting":true}}',
+        "--session-id",
+        sessionID,
         "-n",
         tabLabel,
       ],

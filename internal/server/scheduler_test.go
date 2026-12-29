@@ -355,6 +355,17 @@ func (e *schedEnv) openings() []opening {
 	return openings
 }
 
+// labelsAsked is the label of each tab rex was asked for, one for a run of the
+// same.
+func (e *schedEnv) labelsAsked() []string {
+	e.t.Helper()
+	var labels []string
+	for _, c := range e.windowsAsked() {
+		labels = append(labels, c[4])
+	}
+	return slices.Compact(labels)
+}
+
 // startLines is the log's session.started and scheduler.started lines.
 func (e *schedEnv) startLines() []loggedLine {
 	e.t.Helper()
@@ -856,6 +867,7 @@ func TestScheduler_tries_a_start_rex_refuses_again_at_the_next_pass_and_logs_not
 
 	require.Empty(t, refused, "expected nothing logged for a refused start")
 	require.Greater(t, again, asked, "expected the next pass to ask rex again")
+	require.Equal(t, []string{e.openedTabLabel()}, e.labelsAsked(), "expected the same name at every try")
 	require.Equal(t, []string{"scheduler cannot start al-e: rex could not open the tab: " + `rex is \x1b[2Jnot\nrunning`}, e.distinctStderr(), "expected the refusal on stderr")
 	require.Equal(t, []string{"session.started", "scheduler.started"}, e.startActions(), "expected the start once rex allows it")
 }

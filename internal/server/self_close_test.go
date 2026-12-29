@@ -130,6 +130,29 @@ func TestServer_docket_closes_the_tab_of_a_landed_session_once_it_says_it_is_idl
 	require.Equal(t, bare(e.endedSession("claude-1")), e.bareSessions("/api/board"), "the same after a docket restart")
 }
 
+// Sessions were labelled "dk-" and 8 hex digits before dk-ohe1.
+func TestServer_a_session_labelled_before_the_words_is_shown_landed_and_closed(t *testing.T) {
+	t.Parallel()
+	e, logDir := startLand(t)
+	e.srv.Close()
+	writeFile(t, e.path, `{"seq":1,"at":"2026-12-24T10:00:00Z","session":"p1","action":"session.started","data":{"change":"p1:1","format":"change","token":"dk-b59ae005","window":"window:w7","project":"docket","dir":"`+filepath.Join(e.workspace, "docket")+`","mode":"auto","prompt":"`+firstPrompt+`"}}`+"\n"+
+		`{"seq":2,"at":"2026-12-24T10:00:01Z","session":"claude-1","action":"session.linked","data":{"tab":"dk-b59ae005"}}`+"\n")
+	e.standIn("windows.json", `{"windows":[{"window_id":"window:w7","label":"dk-b59ae005","focused_block_id":"block:b7"}]}`)
+	e.serve()
+
+	shown := e.load()
+	e.landed("claude-1")
+	landing := e.rexCalls()
+	e.writeHandOff(logDir, "claude-1", nothingFile)
+	e.poll(0)
+	e.says("claude-1", e.onLandMessage(idle))
+	e.looks()
+
+	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), shown, 200)
+	require.Equal(t, typingCalls("block:b7", landMessage(logDir, "claude-1")), landing, "the land typed into its tab")
+	require.Equal(t, ownClose("window:w7"), e.rexCallsAfter(len(landing)), "its tab closed")
+}
+
 func TestServer_dockets_own_messages_do_not_keep_the_tab_open(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

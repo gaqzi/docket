@@ -60,7 +60,14 @@ import (
 
 const firstPrompt = "/workflow:majordomo fix the flaky test"
 
-var tabLabelPattern = regexp.MustCompile(`^dk-[0-9a-f]{8}$`)
+var tabLabelPattern = regexp.MustCompile(`^[a-z]+-[a-z]+-[0-9a-f]{4}$`)
+
+// sessionIDPattern is a version 4 UUID, which claude takes as a session id.
+var sessionIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// anyID stands in rexCalls for a session id that begins with the digits of its
+// tab's label.
+const anyID = "<session id>"
 
 // rexEnv is a server with the stand-in rex, a home folder and a workspace
 // folder under it that holds the project "docket".
@@ -197,7 +204,8 @@ func (e *rexEnv) removeStandIn(name string) {
 	}
 }
 
-// rexCalls lists the arguments of each call of the stand-in, in order.
+// rexCalls lists the arguments of each call of the stand-in, in order, with
+// anyID for each session id that is as it should be.
 func (e *rexEnv) rexCalls() [][]string {
 	e.t.Helper()
 	calls, err := e.readRexCalls()
@@ -207,6 +215,36 @@ func (e *rexEnv) rexCalls() [][]string {
 
 // readRexCalls is rexCalls that is safe to call off the test's goroutine.
 func (e *rexEnv) readRexCalls() ([][]string, error) {
+	calls, err := e.readRawRexCalls()
+	for _, c := range calls {
+		i := slices.Index(c, "--session-id") + 1
+		if i == 0 || i == len(c) {
+			continue
+		}
+		digits := c[4][strings.LastIndex(c[4], "-")+1:]
+		if sessionIDPattern.MatchString(c[i]) && strings.HasPrefix(c[i], digits) {
+			c[i] = anyID
+		}
+	}
+	return calls, err
+}
+
+// sessionIDs is the session id of each tab rex was asked to open.
+func (e *rexEnv) sessionIDs() []string {
+	e.t.Helper()
+	calls, err := e.readRawRexCalls()
+	require.NoError(e.t, err, "expected the rex calls to be read")
+	var ids []string
+	for _, c := range calls {
+		if i := slices.Index(c, "--session-id"); i >= 0 {
+			ids = append(ids, c[i+1])
+		}
+	}
+	return ids
+}
+
+// readRawRexCalls is readRexCalls with the session ids as rex got them.
+func (e *rexEnv) readRawRexCalls() ([][]string, error) {
 	raw, err := os.ReadFile(filepath.Join(e.rex, "calls"))
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -255,7 +293,7 @@ func windowArgs(tabLabel, dir, mode, prompt string) []string {
 	return []string{"window", "new", "-s", "docket", tabLabel, "-c", dir, "--focus=false", "--json",
 		"--env", "DOCKET_START_ON=1", "--env", "DOCKET_FIRST_PROMPT=" + prompt, "--env", "DOCKET_TAB=" + tabLabel,
 		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode,
-		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "-n", tabLabel}
+		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "--session-id", anyID, "-n", tabLabel}
 }
 
 var windowListArgs = []string{"window", "ls", "-s", "docket", "--json"}
@@ -280,7 +318,7 @@ func (e *rexEnv) started(r request) startReply {
 // startReplyOf requires got to be a successful start's reply and returns it.
 func (e *rexEnv) startReplyOf(got reply) startReply {
 	e.t.Helper()
-	const want = "expected the start to answer 200 with a tab label dk-<8 hex digits>, got %d %s"
+	const want = "expected the start to answer 200 with a tab label of two words and 4 hex digits, got %d %s"
 	require.Equal(e.t, 200, got.status, want, got.status, got.body)
 	var start startReply
 	require.NoError(e.t, json.Unmarshal([]byte(got.body), &start), want, got.status, got.body)
@@ -475,6 +513,23 @@ func TestServer_a_resent_start_logs_the_tab_an_earlier_try_opened_and_opens_no_o
 				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "the tab logged as this start's")
 		})
 	}
+}
+
+func TestServer_a_resent_start_that_opened_no_tab_keeps_its_name_and_gets_a_new_session_id(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.standIn("fail-window", "Error: no server\n")
+	failed := e.exec(okStart())
+	first := e.openedTabLabel()
+	e.removeStandIn("fail-window")
+
+	start := e.started(okStart())
+
+	require.Equal(t, 400, failed.status, "the first try to be refused: %s", failed.body)
+	require.Equal(t, first, start.TabLabel, "the same name at both tries")
+	ids := e.sessionIDs()
+	require.Len(t, ids, 2, "a session id at each try")
+	require.NotEqual(t, ids[0], ids[1], "claude can refuse an id it has seen")
 }
 
 // With no change id no start can be a second try, so there is no tab to look for.

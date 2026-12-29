@@ -203,7 +203,7 @@ func (e *rexEnv) openedTabLabel() string {
 		}
 	}
 	if !tabLabelPattern.MatchString(tabLabel) {
-		e.t.Fatalf("expected rex to have opened a tab labelled dk-<8 hex digits>, got %q", e.rexCalls())
+		e.t.Fatalf("expected rex to have opened a tab labelled with two words and 4 hex digits, got %q", e.rexCalls())
 	}
 	return tabLabel
 }

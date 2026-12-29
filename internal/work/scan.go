@@ -116,16 +116,16 @@ type ScanStats struct {
 // a caller can inspect each one. It does not dedupe records of one unit; UnitsOf
 // does. A record or a directory that cannot be read is skipped. Each directory
 // that could not be listed is handed back, except one that does not exist or is
-// not a directory; what was listed of it still counts. Each remembered project
+// not a directory; what was listed of it still counts. Each trusted project
 // path is scanned as well, once even when a session works there, so a unit
 // survives its session's end. It also returns the counts of the session files it
 // was given and of what it read.
-func ScanLocated(files sessionfile.Files, remembered ...string) ([]Located, ScanStats, []*fs.PathError) {
+func ScanLocated(files sessionfile.Files, trusted ...string) ([]Located, ScanStats, []*fs.PathError) {
 	stats := ScanStats{SessionFiles: files.Len()}
 	var found []Located
 	var unreadable []*fs.PathError
 	seen := map[string]bool{}
-	cwds := append(files.Folders(), remembered...)
+	cwds := append(files.Folders(), trusted...)
 	for _, cwd := range cwds {
 		if seen[cwd] {
 			continue

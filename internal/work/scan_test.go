@@ -279,7 +279,7 @@ func scanLocated(sessionsDir string, remembered ...string) ([]work.Located, work
 }
 
 // scan makes the calls the server makes to list the units of the sessions of
-// sessionsDir and of the remembered projects.
+// sessionsDir and of the trusted projects.
 func scan(sessionsDir string, remembered ...string) []work.Unit {
 	located, _, _ := scanLocated(sessionsDir, remembered...)
 	return work.Order(work.UnitsOf(located))

@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,20 @@ func Known(ofSessions, ofUnits []string, trusted map[string]bool) []string {
 func Trusts(project, record string) bool {
 	rel, err := filepath.Rel(project, record)
 	return err == nil && filepath.IsAbs(project) && rel != ".." && !strings.HasPrefix(rel, "../")
+}
+
+// Remembered gives, never nil, the folders docket trusts after a restart, as each
+// still holds a record of a unit logged for it. units holds the project path and
+// unit of each status logged; hasRecord says whether the folder holds a record of
+// the unit, and is asked of every one of them.
+func Remembered(units iter.Seq[[2]string], hasRecord func(project, unit string) bool) map[string]bool {
+	remembered := map[string]bool{}
+	for unit := range units {
+		if hasRecord(unit[0], unit[1]) {
+			remembered[unit[0]] = true
+		}
+	}
+	return remembered
 }
 
 // Startable returns the names of the directories directly in workspace that

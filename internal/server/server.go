@@ -31,9 +31,9 @@
 //   - The devices to notify: reading the name of a request, sending and the line
 //     of a new key, in notifications.go.
 //   - A change: what each kind answers, beside its handler.
-//   - A project: the trusted folders, in this file and replay.go; what makes a
-//     folder absolute, in sessions.go; its files, in files.go and
-//     internal/projectfile.
+//   - A project: the trusted folders, in this file and replay.go, which of them
+//     are remembered after a restart being of project; what makes a folder
+//     absolute, in sessions.go; its files, in files.go and internal/projectfile.
 //   - A report: reading and storing an upload and checking the saved page, in
 //     reports.go and internal/attachment; reading its folder and its bead, in
 //     reportlist.go and newfile.go. Which reports are closed, as their bead is, is
@@ -862,15 +862,15 @@ func (s *server) refreshProjects(ctx context.Context) {
 	s.unitsScanned.Store(true)
 }
 
-// scanUnits reads the units of the sessions' folders and of the remembered
-// projects, trusts their projects, and keeps the sessions that run, marking
+// scanUnits reads the units of the sessions' folders and of the trusted
+// folders, trusts their projects, and keeps the sessions that run, marking
 // when each was first found. It returns the names the session files give and the
 // folders it could not read, which it leaves to the caller to report. The
 // caller holds s.mu.
 func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 	start := s.clock.Start()
 	files, unreadable := sessionfile.Read(s.sessionsDir)
-	located, stats, unlisted := work.ScanLocated(files, s.rememberedProjects()...)
+	located, stats, unlisted := work.ScanLocated(files, s.trustedProjects()...)
 	unreadable = append(unreadable, unlisted...)
 	s.located = located
 	names := files.Names()
@@ -913,9 +913,9 @@ func (s *server) knownProjects(sessionProjects []string) []string {
 	return project.Known(sessionProjects, ofUnits, s.trusted)
 }
 
-// rememberedProjects lists the project paths with a logged standing, sorted
-// and without repeats. The caller holds s.mu.
-func (s *server) rememberedProjects() []string {
+// trustedProjects lists every trusted folder, sorted and without repeats. The
+// caller holds s.mu.
+func (s *server) trustedProjects() []string {
 	paths := []string{}
 	for project := range s.trusted {
 		paths = append(paths, project)
@@ -941,7 +941,7 @@ func (s *server) logStatuses() {
 	}
 }
 
-// trustProjects remembers the project of each scanned unit whose record makes
+// trustProjects trusts the project of each scanned unit whose record makes
 // it one to trust, as project.Trusts says. The caller holds s.mu.
 func (s *server) trustProjects() {
 	for _, l := range s.located {

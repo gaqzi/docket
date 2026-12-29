@@ -3,10 +3,12 @@ package server
 import (
 	"crypto/rand"
 	"fmt"
+	"maps"
 
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/project"
 	"docket/internal/things"
 	"docket/internal/work"
 )
@@ -36,13 +38,11 @@ func (s *server) replayLog() error {
 		s.startSeq = uint64(first.Seq)
 	}
 	s.logged = s.board.Work.Standings()
-	for unit := range s.logged {
-		has, unreadable := work.HasRecord(unit[0], unit[1])
+	s.trusted = project.Remembered(maps.Keys(s.logged), func(dir, unit string) bool {
+		has, unreadable := work.HasRecord(dir, unit)
 		s.reportUnreadable(unreadable)
-		if has {
-			s.trusted[unit[0]] = true
-		}
-	}
+		return has
+	})
 	return nil
 }
 

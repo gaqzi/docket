@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 
@@ -124,6 +125,21 @@ func TestTrusts(t *testing.T) {
 			require.Equal(t, tc.want, got, "expected the answer of Trusts()")
 		})
 	}
+}
+
+func TestRemembered_gives_once_each_folder_that_holds_a_record_of_a_unit_logged_for_it(t *testing.T) {
+	units := [][2]string{{"/ws/api", "tide"}, {"/ws/api", "reef"}, {"/ws/api", "kelp"}, {"/ws/web", "tide"}, {"/ws/docs", "moon"}}
+	records := map[[2]string]bool{{"/ws/api", "reef"}: true, {"/ws/api", "kelp"}: true, {"/ws/docs", "moon"}: true}
+	var asked [][2]string
+	hasRecord := func(dir, unit string) bool {
+		asked = append(asked, [2]string{dir, unit})
+		return records[[2]string{dir, unit}]
+	}
+
+	got := project.Remembered(slices.Values(units), hasRecord)
+
+	require.Equal(t, map[string]bool{"/ws/api": true, "/ws/docs": true}, got, "expected the folders of Remembered()")
+	require.ElementsMatch(t, units, asked, "expected Remembered() to ask hasRecord of every unit")
 }
 
 func TestStartable_lists_the_folders_directly_in_the_workspace_that_are_not_hidden_sorted(t *testing.T) {

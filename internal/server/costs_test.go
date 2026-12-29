@@ -1,5 +1,5 @@
 // The cost looks, which log what closed beads took. Black-box budget: a landed
-// bead logged with what script/cost prints is the happy path, and a project
+// bead logged with what it took is the happy path, and a project
 // whose bd fails is the unhappy one. The others are what only a running server
 // shows: a restart, a stop halfway, a new log file, requests and cost looks at
 // the same time, a hung bd, git and the cost look at start. The order of a cost
@@ -205,17 +205,34 @@ func requireDone(t *testing.T, done <-chan struct{}, what string) {
 	}
 }
 
-func TestLogCosts_logs_what_script_cost_prints_for_a_landed_bead_that_has_a_transcript(t *testing.T) {
+func TestLogCosts_logs_what_a_landed_bead_that_has_a_transcript_took(t *testing.T) {
 	t.Parallel()
 	e := startCosts(t)
 	alpha := e.knownProject("alpha")
 	e.lists(alpha, closedAt("al-1", landedAt), closedAt("al-2", landedAt))
 	e.transcribed(alpha, "al-1")
+	agent := filepath.Join(e.transcriptDir(alpha, "al-1"), "s", "subagents", "agent-a1")
+	writeFile(t, agent+".meta.json", `{"agentType":"bjornstack:green","description":"Make al-1 pass"}`)
+	writeFile(t, agent+".jsonl", `{"type":"user","timestamp":"2026-12-20T09:20:00Z"}
+{"type":"assistant","timestamp":"2026-12-20T09:23:00Z","message":{"id":"m2","model":"sonnet","usage":{"input_tokens":11,"cache_creation_input_tokens":2,"cache_read_input_tokens":17,"output_tokens":19}}}
+`)
 	e.clock.hold(landedAt.Add(61 * time.Minute))
 
 	e.logCosts()
 
-	require.Equal(t, []costLine{e.printed(alpha, "al-1")}, e.costLines(), "expected one line, for al-1")
+	want := costLine{Data: decodeMap(t, `{
+		"project":`+mustJSONString(alpha)+`,
+		"bead":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z",
+		"deliveryMinutes":60,"workingMinutes":7,
+		"models":{
+			"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":3},
+			"sonnet":{"outputTokens":19,"freshInputTokens":13,"cachedInputTokens":17}},
+		"roles":[
+			{"role":"main","runs":1,"workingMinutes":4,"purposes":[],
+				"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":3}}},
+			{"role":"bjornstack:green","runs":1,"workingMinutes":3,"purposes":["Make al-1 pass"],
+				"models":{"sonnet":{"outputTokens":19,"freshInputTokens":13,"cachedInputTokens":17}}}]}`)}
+	require.Equal(t, []costLine{want}, e.costLines(), "expected one line, for al-1")
 }
 
 func TestLogCosts_logs_a_bead_closed_just_now_at_the_first_cost_look_an_hour_after(t *testing.T) {

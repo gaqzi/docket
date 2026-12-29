@@ -45,7 +45,7 @@ export const whileOpen = (thread: Locator) => thread.and(thread.page().locator('
 
 // What an answered thread shows, and the typed answer on it.
 export const answeredLabel = (thread: Locator) => thread.locator(".answered-label");
-export const typedAnswer = (thread: Locator) => thread.locator(".chip-typed");
+export const typedAnswer = (thread: Locator) => thread.locator(".typed-answer");
 
 export const parkedTag = (thread: Locator) => thread.locator('[data-part="tag"]', { hasText: "parked" });
 

@@ -247,11 +247,12 @@ test("you type an answer from the keyboard, use it, and go on", async ({ page, r
       r.selectNodeContents(el);
       return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
     });
-    expect(lines, "the typed chip shows the answer on exactly two lines").toBe(2);
+    expect(lines, "the typed answer shows on exactly two lines").toBe(2);
   });
 
-  // The first typed answer adds the chip, which redraws the actions row and
-  // drops the focus by itself, so only a second Use shows where the click leaves it.
+  // The first typed answer is drawn on the thread, which redraws the actions row
+  // and drops the focus by itself, so only a second Use shows where the click
+  // leaves it.
   await test.step("you click Use a second time, and the thread keeps no focus", async () => {
     // An answered thread shows its field only while you are on it.
     await page.keyboard.press("k");
@@ -276,7 +277,7 @@ test("you open an answer you typed, and change it", async ({ page, request }) =>
   await fields(title).fill("Ledger\nor Journal");
   await page.keyboard.press("Enter");
   await expect(whileOn(port)).toHaveCount(1);
-  await expect.soft(typedAnswer(title), "the chip shows a pointer under a mouse").toHaveCSS("cursor", "pointer");
+  await expect.soft(typedAnswer(title), "the typed answer shows a pointer under a mouse").toHaveCSS("cursor", "pointer");
 
   await typedAnswer(title).click();
 

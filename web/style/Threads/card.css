@@ -193,7 +193,7 @@
 }
 
 .card .option-picked,
-.chip-typed {
+.typed-answer {
   background: var(--picked-ground);
   color: var(--picked-ink);
   border-color: var(--picked-ground);
@@ -217,7 +217,7 @@
   opacity: 0.6;
 }
 
-.chip-typed {
+.typed-answer {
   white-space: pre-wrap;
   display: inline-block;
   margin-top: 6px;
@@ -227,12 +227,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .chip-typed {
+  .typed-answer {
     cursor: pointer;
   }
 }
 
-.chip-name {
+.typed-answer-name {
   margin-right: 6px;
   opacity: 0.7;
 }

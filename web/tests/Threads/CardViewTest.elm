@@ -24,7 +24,7 @@ type Msg
     | EnteredMsg
     | ToggledMsg String Bool
     | FocusedMsg
-    | ChipMsg
+    | TypedAnswerMsg
     | FieldFocusedMsg
     | FieldBlurredMsg
     | OtherMsg
@@ -216,21 +216,21 @@ cardSuite =
                             [ Query.hasNot [ class "option-picked" ]
                             , Query.hasNot [ class "option-dimmed" ]
                             ]
-            , test "the chip reads Typed, then the answer, then a tick" <|
+            , test "the typed answer reads Typed, then the answer, then a tick" <|
                 \_ ->
                     cardIn (Typed "7070")
-                        |> Query.find [ class "chip-typed" ]
+                        |> Query.find [ class "typed-answer" ]
                         |> Expect.all
                             [ Query.has [ text "Typed" ]
                             , Query.has [ text "7070 ✓" ]
                             ]
-            , test "a click on the chip sends onChip and goes on to the card" <|
+            , test "a click on the typed answer sends onTypedAnswer and goes on to the card" <|
                 \_ ->
                     cardIn (Typed "7070")
-                        |> Query.find [ class "chip-typed" ]
+                        |> Query.find [ class "typed-answer" ]
                         |> Event.simulate Event.click
                         |> Expect.all
-                            [ Event.expect ChipMsg
+                            [ Event.expect TypedAnswerMsg
                             , Event.expectNotStopPropagation
                             ]
             , test "the label Answered is shown" <|
@@ -720,7 +720,7 @@ cardConfig place details answer =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
-        , onChip = ChipMsg
+        , onTypedAnswer = TypedAnswerMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , shift = Nothing

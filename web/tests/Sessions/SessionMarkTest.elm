@@ -191,7 +191,7 @@ beside =
                 loaded [ replacedBy "tab-9" (startedByDocket "s1" [ { base | answer = "a" } ]) ]
                     |> stackOf "s1"
                     |> Query.find [ Selector.id "card-c1" ]
-                    |> Query.find [ Selector.class "chip-typed" ]
+                    |> Query.find [ Selector.class "typed-answer" ]
                     |> Query.has [ Selector.exactText " a ✓" ]
         , test "an ended stack shows ended and the land note together" <|
             \_ ->

@@ -111,7 +111,7 @@ type Msg
     | OptionDetailsKeyed String String
     | TypeKeyed String
     | TypingLeft String
-    | ChipPressed String
+    | TypedAnswerPressed String
     | FieldFocused String
     | FieldBlurred String
     | EarlierPressed String String -- the follow-up's card id and the earlier card's
@@ -237,7 +237,7 @@ update context msg state =
         TypeKeyed card ->
             endingPress (unlessLocked context card (typeIn context card) state)
 
-        ChipPressed card ->
+        TypedAnswerPressed card ->
             unlessLocked context card (typeIn context card) state
 
         TypingLeft card ->
@@ -375,7 +375,7 @@ reportStep msg =
         TypingLeft _ ->
             ReportStep.Listed "TypingLeft"
 
-        ChipPressed _ ->
+        TypedAnswerPressed _ ->
             ReportStep.Listed "ChipPressed"
 
         FieldFocused _ ->

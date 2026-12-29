@@ -254,7 +254,7 @@ suite =
                     |> byCaption "answered, focused"
                     |> Expect.all
                         [ Query.has [ dataPiece "card", dataState "answered, typed", dataPlace "focused" ]
-                        , Query.find [ class "chip-typed" ] >> Query.has [ text " 7070 ✓" ]
+                        , Query.find [ class "typed-answer" ] >> Query.has [ text " 7070 ✓" ]
                         , controlsRead
                         ]
         ]

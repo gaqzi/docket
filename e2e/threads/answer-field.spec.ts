@@ -338,7 +338,7 @@ test("past eight lines the field stops growing and scrolls", async ({ page }) =>
   expect(later.scrollHeight, "the field scrolls").toBeGreaterThan(later.clientHeight);
 });
 
-// A used answer's new line, kept in its chip, is in e2e/threads/answer.spec.ts.
+// A used answer's new line, kept in its typed answer, is in e2e/threads/answer.spec.ts.
 test("Shift+Enter starts a new line in the field", async ({ page }) => {
   await startWithPort();
   await focused(page);

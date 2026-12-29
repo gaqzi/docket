@@ -1267,7 +1267,7 @@ ownersWords =
             [ { name = "a typed answer"
               , cards = [ answered "dk-1 (Fix the fonts)" (card "c1" |> asks "Land dk-1 (Fix the fonts)?" |> offers [ "Yes" ]) ]
               , open = []
-              , find = viewing >> Query.find [ id "card-c1" ] >> Query.find [ class "chip-typed" ]
+              , find = viewing >> Query.find [ id "card-c1" ] >> Query.find [ class "typed-answer" ]
               , want = "Typed dk-1 (Fix the fonts) ✓"
               }
             , { name = "the earlier answer in the quote"

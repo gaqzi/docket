@@ -319,7 +319,7 @@ suite =
                     gesturedModel [ Focuses "c1", ShiftDown "c1", Leaves "c1" ] (twoCardsOn TestPage.phone)
                         |> shiftOf
                         |> Expect.equal ( [], [ "c1" ] )
-            , test "a field filled from the card's typed chip no longer counts Shift as pressed" <|
+            , test "a field filled from the card's typed answer no longer counts Shift as pressed" <|
                 \_ ->
                     TestPage.phone
                         |> apply
@@ -327,7 +327,7 @@ suite =
                             , Page.ThreadsMsg (Threads.CardFocused "c1")
                             , Page.HeldShiftMsg (HeldShift.ShiftPressed "c1")
                             , Page.HeldShiftMsg (HeldShift.ShiftReleased "c1")
-                            , Page.ThreadsMsg (Threads.ChipPressed "c1")
+                            , Page.ThreadsMsg (Threads.TypedAnswerPressed "c1")
                             ]
                         |> (\m -> ( Dict.get "c1" m.threads.typed, shiftOf m ))
                         |> Expect.equal ( Just "no, drop it", ( [], [] ) )

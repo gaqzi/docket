@@ -130,9 +130,9 @@ test("the Report button stays on top of what scrolls under it", async ({
   await expect(typingTag(flag)).toHaveCount(0);
   await restingY(page);
   await useButton(flag).click();
-  await expect(flag.locator(".chip-name")).toBeVisible();
+  await expect(flag.locator(".typed-answer-name")).toBeVisible();
 
-  for (const target of [".option-dimmed", ".chip-name"]) {
+  for (const target of [".option-dimmed", ".typed-answer-name"]) {
     const topmost = await page.evaluate((selector) => {
       const button = document.getElementById("report-button")!;
       const element = document.querySelector(selector)!;

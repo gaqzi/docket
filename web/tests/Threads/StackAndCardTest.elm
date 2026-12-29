@@ -183,10 +183,10 @@ suite =
                         [ Query.hasNot [ class "answered-label" ]
                         , Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "parked" ]
                         ]
-        , test "a typed answer shows as the chip Typed with the text and a tick" <|
+        , test "a typed answer shows as Typed with the text and a tick" <|
             \_ ->
                 viewingSessions [ session [ { card | status = Answered, answer = "no, drop it" } ] ]
-                    |> Query.find [ class "chip-typed" ]
+                    |> Query.find [ class "typed-answer" ]
                     |> Query.has [ text "Typed", text "no, drop it ✓" ]
         , test "an answer equal to an option shows that option picked" <|
             \_ ->
@@ -724,7 +724,7 @@ suite =
                     , { name = "the field holds all of it beside a shown option whose text holds a colon", shown = [ Page.ThreadsMsg (Threads.OptionDetailsKeyed "c2" "use http://y:90") ], answer = "retry" }
                     ]
                 )
-            , test "text typed in a field and left answers nothing, and shows no Answered label and no typed chip" <|
+            , test "text typed in a field and left answers nothing, and shows no Answered label and no typed answer" <|
                 \_ ->
                     let
                         focused : Page.Model
@@ -748,7 +748,7 @@ suite =
                                 |> Expect.all
                                     [ Query.has [ dataState "open" ]
                                     , Query.hasNot [ class "answered-label" ]
-                                    , Query.hasNot [ class "chip-typed" ]
+                                    , Query.hasNot [ class "typed-answer" ]
                                     , Query.hasNot [ text "retry twice" ]
                                     , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "retry twice") ]
                                     ]

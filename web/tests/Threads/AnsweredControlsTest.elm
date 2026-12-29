@@ -42,7 +42,7 @@ suite =
         , heldWithout
         , undoMidPress
         , answeredElsewhere
-        , typedChip
+        , typedAnswer
         , listening
         , savedPages
         ]
@@ -83,11 +83,11 @@ whenShown =
             \_ ->
                 cardIn "c1" (modelAfter [])
                     |> Expect.all [ keepsPickedAnswer, hasNoControls "c1" ]
-        , test "the typed c4 shows none, and keeps its Typed chip and options" <|
+        , test "the typed c4 shows none, and keeps its typed answer and options" <|
             \_ ->
                 cardIn "c4" (modelAfter [ Page.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> Expect.all
-                        [ Query.find [ class "chip-typed" ] >> Query.has [ text "Five years of hand-written SQL ✓" ]
+                        [ Query.find [ class "typed-answer" ] >> Query.has [ text "Five years of hand-written SQL ✓" ]
                         , hasTwoOptions
                         , hasNoControls "c4"
                         ]
@@ -192,31 +192,31 @@ answeredElsewhere =
         ]
 
 
-typedChip : Test
-typedChip =
-    describe "the Typed chip when a reply lands during a press"
+typedAnswer : Test
+typedAnswer =
+    describe "the typed answer when a reply lands during a press"
         (List.map
             (\row ->
-                test (row.name ++ ": the chip shows at once, and stays through a press the answer lands in") <|
+                test (row.name ++ ": the typed answer shows at once, and stays through a press the answer lands in") <|
                     \_ ->
                         cardIn "c2" (modelAfter (row.msgs ++ [ Page.PressMsg Press.PressStarted, landed 1, changed [ answered "c2" "maybe" ] ]))
-                            |> Query.find [ class "chip-typed" ]
+                            |> Query.find [ class "typed-answer" ]
                             |> Query.has [ text "maybe ✓" ]
             )
             [ { name = "typed, by the Use button", msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Page.ThreadsMsg (Threads.TypedUsed "c2") ] }
             , { name = "typed, by Enter", msgs = [ Page.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Page.ThreadsMsg (Threads.TypedKeyed "c2") ] }
             ]
-            ++ [ test "a typed answer changed to a pick elsewhere keeps its chip while the button is down" <|
+            ++ [ test "a typed answer changed to a pick elsewhere stays drawn while the button is down" <|
                     \_ ->
                         cardIn "c1" (modelAfter typedToPickedMidPress)
                             |> Expect.all
                                 [ hasState "answered, picked"
-                                , Query.find [ class "chip-typed" ] >> Query.has [ text "Round none ✓" ]
+                                , Query.find [ class "typed-answer" ] >> Query.has [ text "Round none ✓" ]
                                 ]
-               , test "that chip goes once the press ends" <|
+               , test "that typed answer goes once the press ends" <|
                     \_ ->
                         cardIn "c1" (modelAfter (typedToPickedMidPress ++ [ Page.PressMsg Press.PressEnded ]))
-                            |> Query.hasNot [ class "chip-typed" ]
+                            |> Query.hasNot [ class "typed-answer" ]
                ]
         )
 

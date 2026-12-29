@@ -223,13 +223,13 @@ suite =
                         |> Query.find [ id "card-c2" ]
                         |> Event.simulate (Event.custom "focusin" (Encode.object []))
                         |> Event.expect (Page.ThreadsMsg (Threads.CardFocused "c2"))
-            , test "a click on a card's typed chip sends ChipPressed with its id" <|
+            , test "a click on a card's typed answer sends TypedAnswerPressed with its id" <|
                 \_ ->
                     focusView [] [ { card | status = Answered, answer = "Ledger" } ]
                         |> Query.find [ id "card-c1" ]
-                        |> Query.find [ class "chip-typed" ]
+                        |> Query.find [ class "typed-answer" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Page.ThreadsMsg (Threads.ChipPressed "c1"))
+                        |> Event.expect (Page.ThreadsMsg (Threads.TypedAnswerPressed "c1"))
             , test "focus on a card's field sends FieldFocused with its id" <|
                 \_ ->
                     focusView [] threeCards

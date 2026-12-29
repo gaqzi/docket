@@ -1057,7 +1057,7 @@ suite =
                     Main.requestsFor (focusedOn "c1") (Page.ThreadsMsg (Threads.TypeKeyed "c1"))
                         |> Expect.equal []
             ]
-        , describe "what t, the chip and the box taking the cursor put in the box, and where the cursor is"
+        , describe "what t, the typed answer and the box taking the cursor put in the box, and where the cursor is"
             (List.map
                 (\{ name, before, msg, want, typing } ->
                     test name <|
@@ -1082,9 +1082,9 @@ suite =
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
-                , { name = "a tap on the chip puts the typed answer in the box"
+                , { name = "a tap on the typed answer puts it in the box"
                   , before = ledgerAnswered
-                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedAnswerPressed "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
@@ -1106,9 +1106,9 @@ suite =
                   , want = [ ( "c1", "Neither" ) ]
                   , typing = Just "c1"
                   }
-                , { name = "a tap on the chip keeps the text the box holds"
+                , { name = "a tap on the typed answer keeps the text the box holds"
                   , before = neitherInBox
-                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedAnswerPressed "c1")
                   , want = [ ( "c1", "Neither" ) ]
                   , typing = Just "c1"
                   }
@@ -1124,9 +1124,9 @@ suite =
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
-                , { name = "a tap on the chip fills an emptied box again"
+                , { name = "a tap on the typed answer fills an emptied box again"
                   , before = emptiedBox
-                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedAnswerPressed "c1")
                   , want = [ ( "c1", ledger ) ]
                   , typing = Just "c1"
                   }
@@ -1142,9 +1142,9 @@ suite =
                   , want = []
                   , typing = Nothing
                   }
-                , { name = "a tap on the chip leaves a locked card's box empty, with the cursor not in it"
+                , { name = "a tap on the typed answer leaves a locked card's box empty, with the cursor not in it"
                   , before = ledgerLocked
-                  , msg = Page.ThreadsMsg (Threads.ChipPressed "c1")
+                  , msg = Page.ThreadsMsg (Threads.TypedAnswerPressed "c1")
                   , want = []
                   , typing = Nothing
                   }
@@ -1168,9 +1168,9 @@ suite =
                   }
                 ]
             )
-        , test "a tap on the chip of another card focuses it and takes the cursor" <|
+        , test "a tap on the typed answer of another card focuses it and takes the cursor" <|
             \_ ->
-                apply [ Page.ThreadsMsg (Threads.CardFocused "c2"), Page.ThreadsMsg (Threads.ChipPressed "c1"), Page.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
+                apply [ Page.ThreadsMsg (Threads.CardFocused "c2"), Page.ThreadsMsg (Threads.TypedAnswerPressed "c1"), Page.ThreadsMsg (Threads.CardFocused "c1") ] ledgerAnswered
                     |> focusAndTyping
                     |> Expect.equal (Ok ( Just "c1", Just "c1" ))
         , test "Enter on the text t put back answers with it again and moves on" <|
@@ -1183,7 +1183,7 @@ suite =
                     |> Expect.all
                         [ viewing
                             >> Query.find [ id "card-c1" ]
-                            >> Query.find [ class "chip-typed" ]
+                            >> Query.find [ class "typed-answer" ]
                             >> Query.has [ text (" " ++ ledger ++ " ✓") ]
                         , .threads >> .typed >> Expect.equal (Dict.fromList [ ( "c1", ledger ++ " (or both)" ) ])
                         ]

@@ -95,7 +95,7 @@ suite =
                 , ( Page.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "7070"), "OptionDetailsKeyed" )
                 , ( Page.ThreadsMsg (Threads.TypeKeyed "c1"), "TypeKeyed" )
                 , ( Page.ThreadsMsg (Threads.TypingLeft "c1"), "TypingLeft" )
-                , ( Page.ThreadsMsg (Threads.ChipPressed "c1"), "ChipPressed" )
+                , ( Page.ThreadsMsg (Threads.TypedAnswerPressed "c1"), "ChipPressed" )
                 , ( Page.ThreadsMsg (Threads.FieldFocused "c1"), "FieldFocused" )
                 , ( Page.ThreadsMsg (Threads.FieldBlurred "c1"), "FieldBlurred" )
                 , ( Page.ReporterMsg Reporter.ReportOpened, "ReportOpened" )

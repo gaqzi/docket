@@ -82,21 +82,57 @@ func TestLand_leaves_the_branch_where_it_was_with_rebase_updateRefs(t *testing.T
 	require.Equal(t, fonts, r.git(t, "rev-parse", "fonts"), "expected fonts where it was")
 }
 
-func TestLand_lands_a_branch_holding_a_merge_without_it_with_rebase_rebaseMerges(t *testing.T) {
+// main has a merge commit when the run begins, and the checks move main back
+// to before it, so that the next rebase would leave it out.
+func TestLand_stops_at_a_merge_commit_once_the_checks_have_moved_main_back_past_it(t *testing.T) {
+	r := newRepository(t)
+	before := r.git(t, "rev-parse", "main")
+	r.git(t, "switch", "-q", "-c", "icons")
+	r.commit(t, "icons.txt", "star\n", "icons")
+	r.git(t, "switch", "-q", "main")
+	r.git(t, "merge", "-q", "--no-ff", "-m", "merge icons", "icons")
+	merged := r.git(t, "rev-parse", "main")
+	r.git(t, "switch", "-q", "-C", "fonts")
+	r.commit(t, "fonts.txt", "serif\n", "fonts")
+	r.git(t, "switch", "-q", "main")
+	runs, cache := 0, t.TempDir()
+	movesMainBack := func(string, string) (verdict, error) {
+		runs++
+		r.git(t, "reset", "-q", "--hard", before)
+		return verdict{passed: true, runs: 1}, nil
+	}
+
+	got, err := land(gitWith(t.Context(), r.env), movesMainBack, cache, r.dir, "fonts", io.Discard)
+
+	reason := "fonts has a merge commit, " + merged[:8] + ". Rebase it on main without losing what that commit changed"
+	require.Error(t, err, "expected the run stopped at the merge commit")
+	require.Equal(t, reason, lastLine(err.Error()), "expected the reason last")
+	require.Equal(t, statusStopped, errorStatus(err), "expected status 4, not a refusal")
+	require.Equal(t, outcome{}, got, "expected no outcome")
+	require.Equal(t, 1, runs, "expected one run of the checks")
+	require.Equal(t, before, r.git(t, "rev-parse", "main"), "expected main where the checks moved it")
+	require.Empty(t, r.git(t, "rev-list", "--merges", "main"), "expected no merge commit on main")
+	trees, err := filepath.Glob(filepath.Join(cache, "land-branches", "*", "tree"))
+	require.NoError(t, err, "expected the worktrees to be listed")
+	require.Empty(t, trees, "expected the worktree removed")
+}
+
+// With rebase.rebaseMerges, a rebase of a branch that shares no commit with
+// main makes a commit that is not on main.
+func TestLand_lands_a_branch_that_shares_no_commit_with_main_with_rebase_rebaseMerges(t *testing.T) {
 	r := newRepository(t)
 	r.git(t, "config", "rebase.rebaseMerges", "true")
-	r.git(t, "switch", "-q", "-c", "icons", "fonts")
-	r.commit(t, "icons.txt", "star\n", "icons")
-	r.git(t, "switch", "-q", "fonts")
-	r.commit(t, "sizes.txt", "12\n", "sizes")
-	r.git(t, "merge", "-q", "--no-ff", "-m", "merge icons", "icons")
+	r.git(t, "switch", "-q", "--orphan", "icons")
+	r.commit(t, "icons.txt", "star\n", "add a star")
+	r.commit(t, "icons.txt", "moon\n", "change to a moon")
 	r.git(t, "switch", "-q", "main")
 	passes := func(string, string) (verdict, error) { return verdict{passed: true, runs: 1}, nil }
 
-	_, err := land(gitWith(t.Context(), r.env), passes, t.TempDir(), r.dir, "fonts", io.Discard)
+	got, err := land(gitWith(t.Context(), r.env), passes, t.TempDir(), r.dir, "icons", io.Discard)
 
 	require.NoError(t, err, "expected the branch to land")
-	require.Empty(t, r.git(t, "rev-list", "--merges", "main"), "expected no merge commit on main")
+	require.Equal(t, outcome{Outcome: "landed", Branch: "icons", Commit: r.git(t, "rev-parse", "main"), Tests: 1}, got, "expected the landed outcome")
+	require.Equal(t, "change to a moon\nadd a star\nnewest\ninitial", r.git(t, "log", "--format=%s", "main"), "expected the two commits on main's newest")
 }
 
 // refs is where main, fonts and the main checkout's HEAD are, and what HEAD
@@ -191,7 +227,7 @@ func TestRun_refuses_a_call_with_nothing_to_try(t *testing.T) {
 		name    string
 		arrange func(*testing.T, repository)
 		branch  string
-		reason  string // {shop} stands for the main checkout's folder
+		reason  string // {shop} stands for the main checkout's folder, {merge} for the commit before fonts' last
 	}{
 		{
 			name:    "main itself is given",
@@ -231,6 +267,23 @@ func TestRun_refuses_a_call_with_nothing_to_try(t *testing.T) {
 			reason: "main has no script/test",
 		},
 		{
+			name: "the branch has merged main into itself twice and gone on",
+			arrange: func(t *testing.T, r repository) {
+				t.Helper()
+				r.git(t, "switch", "-q", "fonts")
+				r.git(t, "merge", "-q", "--no-ff", "-m", "merge main", "main")
+				r.git(t, "switch", "-q", "main")
+				r.commit(t, "prices.txt", "apple 3\n", "newer")
+				r.git(t, "switch", "-q", "fonts")
+				r.git(t, "merge", "-q", "--no-ff", "--no-commit", "main")
+				r.commit(t, "labels.txt", "kg\n", "merge main again")
+				r.commit(t, "sizes.txt", "12\n", "sizes")
+				r.git(t, "switch", "-q", "main")
+			},
+			branch: "fonts",
+			reason: "fonts has a merge commit, {merge}. Rebase it on main without losing what that commit changed",
+		},
+		{
 			name: "the main checkout has another branch checked out",
 			arrange: func(t *testing.T, r repository) {
 				t.Helper()
@@ -258,7 +311,8 @@ func TestRun_refuses_a_call_with_nothing_to_try(t *testing.T) {
 			status := run(t.Context(), []string{"--repo", r.dir, tc.branch}, r.env, cacheIn(cache), &stdout, &stderr)
 
 			require.Equal(t, 2, status, "expected exit status 2, stdout %q, stderr %q", stdout.String(), stderr.String())
-			require.Equal(t, strings.ReplaceAll(tc.reason, "{shop}", r.path(t)), lastLine(stderr.String()), "expected the reason last")
+			want := strings.NewReplacer("{shop}", r.path(t), "{merge}", r.git(t, "rev-parse", "fonts~1")[:8]).Replace(tc.reason)
+			require.Equal(t, want, lastLine(stderr.String()), "expected the reason last")
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 			require.NoDirExists(t, filepath.Join(cache, "land-branches"), "expected no worktree, no log and so no run of script/test")
 			require.Equal(t, refs, r.refs(t), "expected every branch and HEAD where it was")
@@ -698,6 +752,185 @@ func TestRun_stops_at_uncommitted_work_in_a_submodule_that_git_is_told_to_ignore
 			require.Equal(t, 0, runCount(t, runs), "expected script/test not run")
 			require.Equal(t, refs, r.refs(t), "expected every branch and HEAD where it was")
 			require.Equal(t, files, r.files(t), "expected the main checkout's files kept")
+		})
+	}
+}
+
+// newLandingRepository is a repository whose branch fonts has two commits made
+// before main's newest: the first adds f.txt and the second changes a line of
+// it. Its script/test adds a line to the file runs, outside the repository.
+func newLandingRepository(t *testing.T) (repository, string) {
+	t.Helper()
+	r := newRepository(t)
+	runs := filepath.Join(t.TempDir(), "runs")
+	r.commit(t, "script/test", fmt.Sprintf("#!/bin/sh\necho run >>'%s'\n", runs), "record the runs")
+	r.git(t, "switch", "-q", "-C", "fonts")
+	r.commit(t, "f.txt", "serif\nsans\n", "add f")
+	r.commit(t, "f.txt", "serif\nmono\n", "change f")
+	r.git(t, "switch", "-q", "main")
+	r.commit(t, "prices.txt", "apple 3\n", "newer")
+	return r, runs
+}
+
+// main has the two commits as other ones, on which the rebase of fonts would
+// stop at a conflict.
+func TestRun_says_landed_without_a_run_beside_an_uncommitted_edit_of_a_file_the_branch_changes(t *testing.T) {
+	r, runs := newLandingRepository(t)
+	r.git(t, "cherry-pick", "main..fonts")
+	r.write(t, "f.txt", "mine\n")
+	main := r.git(t, "rev-parse", "main")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stdout %q, stderr %q", stdout.String(), stderr.String())
+	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+main+`","tests":0}`+"\n", stdout.String(), "expected the landed line")
+	require.Equal(t, 0, runCount(t, runs), "expected script/test not run")
+	require.Equal(t, main, r.git(t, "rev-parse", "main"), "expected main where it was")
+	require.Equal(t, "mine\n", r.files(t)["f.txt"], "expected the uncommitted edit kept")
+}
+
+// Merged by the driver the untracked file names, doc.txt would stay as main has
+// it, and so would every file of main.
+func TestRun_merges_by_main_s_committed_attributes_not_the_main_checkout_s(t *testing.T) {
+	r := newRepository(t)
+	runs := filepath.Join(t.TempDir(), "runs")
+	r.commit(t, "script/test", fmt.Sprintf("#!/bin/sh\necho run >>'%s'\n", runs), "record the runs")
+	r.commit(t, "doc.txt", "one\ntwo\nthree\nfour\nfive\n", "add doc")
+	r.git(t, "switch", "-q", "-C", "fonts")
+	r.commit(t, "doc.txt", "ONE\ntwo\nthree\nfour\nfive\n", "the branch's line")
+	r.git(t, "switch", "-q", "main")
+	r.commit(t, "doc.txt", "one\ntwo\nthree\nfour\nFIVE\n", "main's line")
+	r.git(t, "config", "merge.ours.driver", "true")
+	r.write(t, ".gitattributes", "doc.txt merge=ours\n")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", "main")+`","tests":1}`+"\n", stdout.String(), "expected the landed line")
+	require.Equal(t, 1, runCount(t, runs), "expected script/test run once")
+	require.Equal(t, "ONE\ntwo\nthree\nfour\nFIVE\n", r.files(t)["doc.txt"], "expected the branch's edit on main")
+}
+
+func TestRun_lands_again_a_change_that_was_landed_and_then_taken_back(t *testing.T) {
+	r, runs := newLandingRepository(t)
+	r.git(t, "cherry-pick", "main..fonts")
+	r.git(t, "revert", "--no-edit", "HEAD~2..HEAD")
+	before := r.git(t, "rev-parse", "main")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", "main")+`","tests":1}`+"\n", stdout.String(), "expected the landed line")
+	require.Equal(t, 1, runCount(t, runs), "expected script/test run once")
+	require.Equal(t, "change f\nadd f", r.git(t, "log", "--format=%s", before+"..main"), "expected two new commits on main")
+	require.Equal(t, "serif\nmono\n", r.files(t)["f.txt"], "expected fonts' change on main")
+}
+
+// main has the first two commits of fonts as other ones. The third takes the
+// line of the first back, which leaves f.txt as it was where fonts began, so
+// merging fonts into main would keep main's line.
+func TestRun_lands_a_commit_that_takes_back_part_of_what_the_branch_landed(t *testing.T) {
+	r := newRepository(t)
+	runs := filepath.Join(t.TempDir(), "runs")
+	r.commit(t, "script/test", fmt.Sprintf("#!/bin/sh\necho run >>'%s'\n", runs), "record the runs")
+	r.commit(t, "f.txt", "serif\n", "add f")
+	r.git(t, "switch", "-q", "-C", "fonts")
+	r.commit(t, "f.txt", "serif\nsans\n", "add sans")
+	r.commit(t, "g.txt", "mono\n", "add g")
+	r.git(t, "switch", "-q", "main")
+	r.commit(t, "prices.txt", "apple 3\n", "newer")
+	r.git(t, "cherry-pick", "main..fonts")
+	r.git(t, "switch", "-q", "fonts")
+	r.commit(t, "f.txt", "serif\n", "take sans back")
+	r.git(t, "switch", "-q", "main")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", "main")+`","tests":1}`+"\n", stdout.String(), "expected the landed line")
+	require.Equal(t, 1, runCount(t, runs), "expected script/test run once")
+	require.Equal(t, "serif\n", r.files(t)["f.txt"], "expected the line gone from main")
+}
+
+// main has the first two commits of fonts as other ones. The third takes the
+// line back to where fonts began, so merging fonts into main would keep main's
+// line, and neither landed commit's look leaves f.txt as main has it.
+func TestLand_says_conflict_for_work_taken_back_on_a_line_a_later_landed_commit_changed(t *testing.T) {
+	r := newRepository(t)
+	r.commit(t, "f.txt", "roman\n", "add f")
+	r.git(t, "switch", "-q", "-C", "fonts")
+	r.commit(t, "f.txt", "serif\n", "change f")
+	r.commit(t, "f.txt", "sans\n", "change f again")
+	r.git(t, "switch", "-q", "main")
+	r.commit(t, "prices.txt", "apple 3\n", "newer")
+	r.git(t, "cherry-pick", "main..fonts")
+	r.git(t, "switch", "-q", "fonts")
+	r.commit(t, "f.txt", "roman\n", "take the change back")
+	r.git(t, "switch", "-q", "main")
+	onto := r.git(t, "rev-parse", "main")
+	unwanted := func(string, string) (verdict, error) {
+		t.Errorf("expected no check of a branch that conflicts")
+		return verdict{}, errors.New("unwanted check")
+	}
+
+	got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+
+	require.NoError(t, err, "expected a conflict to be no error")
+	require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: onto, Files: []string{"f.txt"}}, got, "expected the conflict outcome")
+}
+
+func TestLand_says_landed_without_a_check_for_a_branch_with_no_commit_of_its_own(t *testing.T) {
+	r := newRepository(t)
+	r.git(t, "branch", "-f", "fonts", "main~1")
+	unwanted := func(string, string) (verdict, error) {
+		t.Errorf("expected no check of a branch with no commit of its own")
+		return verdict{}, errors.New("unwanted check")
+	}
+
+	got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+
+	require.NoError(t, err, "expected the branch to have landed")
+	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: r.git(t, "rev-parse", "main")}, got, "expected the landed outcome")
+}
+
+// At each of these git merge-tree writes main's own tree, and ends with status
+// 1.
+func TestLand_says_conflict_where_merging_would_change_no_file_of_main(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fonts func(*testing.T, repository) // makes the branch's change
+	}{
+		{name: "a binary file both changed", fonts: func(t *testing.T, r repository) {
+			t.Helper()
+			r.write(t, "logo.bin", "\x00 red\n")
+		}},
+		{name: "a file the branch deletes and main has edited", fonts: func(t *testing.T, r repository) {
+			t.Helper()
+			r.git(t, "rm", "-q", "logo.bin")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRepository(t)
+			r.commit(t, "logo.bin", "\x00\n", "logo")
+			r.git(t, "switch", "-q", "-C", "fonts")
+			tc.fonts(t, r)
+			r.git(t, "commit", "-q", "-a", "-m", "the branch's logo")
+			r.git(t, "switch", "-q", "main")
+			r.commit(t, "logo.bin", "\x00 blue\n", "main's logo")
+			onto := r.git(t, "rev-parse", "main")
+			unwanted := func(string, string) (verdict, error) {
+				t.Errorf("expected no check of a branch that conflicts")
+				return verdict{}, errors.New("unwanted check")
+			}
+
+			got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+
+			require.NoError(t, err, "expected a conflict to be no error")
+			require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: onto, Files: []string{"logo.bin"}}, got, "expected the conflict outcome")
 		})
 	}
 }

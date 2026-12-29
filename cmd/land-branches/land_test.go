@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,8 @@ const (
 	repoDir      = "/owner/fonts/script"
 	mainCheckout = "/owner/shop"
 	fontsCommit  = "1111111111111111111111111111111111111111"
+	secondCommit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" // the commit of fonts below its tip
+	firstCommit  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" // the one below that
 	mainCommit   = "2222222222222222222222222222222222222222"
 	testedCommit = "3333333333333333333333333333333333333333"
 	logFile      = "/logs/run-1"
@@ -29,6 +32,11 @@ const (
 	latestMain     = "6666666666666666666666666666666666666666"
 	lastCommit     = "7777777777777777777777777777777777777777"
 	secondLog      = "/logs/run-2"
+
+	// The tree of every commit of main, and the one merging fonts into main
+	// gives, from either start, while main does not have its work.
+	mainTree   = "8888888888888888888888888888888888888888"
+	mergedTree = "9999999999999999999999999999999999999999"
 )
 
 // standIn stands for git and for script/test in one run of land, and keeps
@@ -42,8 +50,11 @@ type standIn struct {
 	verdicts   []verdict
 	heads      []string      // what the main checkout has out, as git names it
 	mains      []string      // where each read finds main, those after a merge too
+	merged     []string      // the trees that merging fonts into main gives, from any start
 	rebased    []string      // the commits the rebases make
 	statuses   []string      // git's status of the main checkout
+	merges     string        // git's list of the merge commits of fonts that main has not
+	own        string        // git's list of the commits of fonts below its tip that main has not, newest first
 	conflicted string        // git's list of the files in conflict
 	fails      map[int]error // by the call's place in calls
 	leaves     bool          // git worktree add makes the tree folder
@@ -70,8 +81,10 @@ func newStandIn(t *testing.T) *standIn {
 		verdicts: []verdict{{passed: true, log: logFile, runs: 1}},
 		heads:    []string{"refs/heads/main"},
 		mains:    []string{mainCommit, mainCommit, mainCommit, testedCommit},
+		merged:   []string{mergedTree},
 		rebased:  []string{testedCommit, retestedCommit, lastCommit},
 		statuses: []string{""},
+		own:      secondCommit + "\n" + firstCommit + "\n",
 		fails:    map[int]error{},
 	}
 }
@@ -90,7 +103,13 @@ const (
 	readHead
 	readMain
 	findScript
+	listMerges
 	addTree
+	mergeBranch
+	readMainTree
+	listOwn
+	lookFromSecond
+	lookFromFirst
 	rebase
 	listConflicts
 	readRebased
@@ -125,12 +144,28 @@ var (
 
 // started is the steps up to and with adding the worktree.
 func started() []step {
-	return []step{findCommon, listWorktrees, findBranch, readHead, readMain, findScript, addTree}
+	return []step{findCommon, listWorktrees, findBranch, readHead, readMain, findScript, listMerges, addTree}
+}
+
+// looked is the steps of the look whether main has the branch's work already.
+func looked() []step {
+	return []step{mergeBranch, readMainTree}
+}
+
+// lookedThrough is the steps of the look that finds main has the work of the
+// branch: of its whole, then from each of its commits below its tip.
+func lookedThrough() []step {
+	return append(looked(), listOwn, lookFromSecond, lookFromFirst)
+}
+
+// rebasing is the steps of a round up to and with its rebase.
+func rebasing() []step {
+	return append(looked(), rebase)
 }
 
 // tried is the steps of a round up to and with the look at main after its check.
 func tried() []step {
-	return []step{rebase, readRebased, listChanged, readStatus, runCheck, readMainChecked}
+	return []step{mergeBranch, readMainTree, rebase, readRebased, listChanged, readStatus, runCheck, readMainChecked}
 }
 
 // moving is the steps that put a round's commit on main.
@@ -138,9 +173,11 @@ func moving() []step {
 	return []step{readHeadToMove, listChangedAgain, readStatusAgain, readHeadAtMerge, readMainToMove, merge, readMainMerged}
 }
 
-// anew is the steps between a round that main overtook and the next rebase.
+// anew is the steps between a round that main overtook and the next rebase. They
+// are called for the round they start, whose main the look for a merge commit is
+// against.
 func anew() []step {
-	return []step{readHeadAnew, readMainAnew, resetTree, cleanTree, checkOutBranch}
+	return []step{readHeadAnew, readMainAnew, listMerges, resetTree, cleanTree, checkOutBranch}
 }
 
 func removal() []step {
@@ -152,9 +189,9 @@ func landed() []step {
 	return slices.Concat(started(), tried(), moving(), removal())
 }
 
-// overtaken is every step up to the rebase of the second round.
+// overtaken is every step of a first round that main overtook during its check.
 func overtaken() []step {
-	return slices.Concat(started(), tried(), anew())
+	return slices.Concat(started(), tried())
 }
 
 // upTo is the steps of all up to and with last.
@@ -175,7 +212,13 @@ func (s *standIn) call(name step, at round) string {
 		readHead:         headName,
 		readMain:         showMain,
 		findScript:       call(mainCheckout, "ls-tree", "--format=%(objecttype)", at.onto, "--", "script/test"),
+		listMerges:       call(mainCheckout, "rev-list", "--merges", "--date-order", "--max-count=1", fontsCommit, "^"+at.onto),
 		addTree:          call(mainCheckout, "worktree", "add", "--quiet", "--detach", s.tree, fontsCommit),
+		mergeBranch:      call(mainCheckout, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--allow-unrelated-histories", at.onto, fontsCommit),
+		readMainTree:     call(mainCheckout, "rev-parse", at.onto+"^{tree}"),
+		listOwn:          call(mainCheckout, "rev-list", "--skip=1", fontsCommit, "^"+at.onto),
+		lookFromSecond:   s.lookFrom(at, secondCommit),
+		lookFromFirst:    s.lookFrom(at, firstCommit),
 		rebase:           call(s.tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", at.onto),
 		listConflicts:    call(s.tree, "diff", "--name-only", "--diff-filter=U", "-z"),
 		readRebased:      call(s.tree, "rev-parse", "HEAD"),
@@ -197,6 +240,12 @@ func (s *standIn) call(name step, at round) string {
 		checkOutBranch:   call(s.tree, "checkout", "--quiet", "--detach", "--no-recurse-submodules", fontsCommit),
 		removeTree:       call(mainCheckout, "worktree", "remove", "--force", s.tree),
 	}[name]
+}
+
+// lookFrom is the look at what merging into main would change of what fonts
+// changed from the commit start to its tip.
+func (s *standIn) lookFrom(at round, start string) string {
+	return call(mainCheckout, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--merge-base="+start, at.onto, fontsCommit)
 }
 
 // calling is the calls the steps make in the round at.
@@ -245,7 +294,7 @@ func (s *standIn) git(t *testing.T) gitFunc {
 // answer is what a git that works writes for args.
 func (s *standIn) answer(t *testing.T, args []string) string {
 	t.Helper()
-	switch args[0] {
+	switch gitCommand(args) {
 	case "rev-parse":
 		return s.revParse(args[1])
 	case "worktree":
@@ -256,12 +305,16 @@ func (s *standIn) answer(t *testing.T, args []string) string {
 		return next(&s.mains) + "\n"
 	case "ls-tree":
 		return "blob\n"
+	case "rev-list":
+		return s.revList(args[1])
 	case "diff":
 		return s.conflicted
 	case "diff-tree":
 		return "fonts.txt\x00"
 	case "status":
 		return next(&s.statuses)
+	case "merge-tree":
+		return next(&s.merged) + "\n"
 	case "merge":
 		return ""
 	case "rebase", "reset", "clean", "checkout":
@@ -271,12 +324,22 @@ func (s *standIn) answer(t *testing.T, args []string) string {
 	return ""
 }
 
+func (s *standIn) revList(what string) string {
+	if what == "--merges" {
+		return s.merges
+	}
+	return s.own
+}
+
 func (s *standIn) revParse(what string) string {
 	switch what {
 	case "--path-format=absolute":
 		return s.common + "\n"
 	case "--symbolic-full-name":
 		return next(&s.heads) + "\n"
+	}
+	if strings.HasSuffix(what, "^{tree}") {
+		return mainTree + "\n"
 	}
 	return next(&s.rebased) + "\n"
 }
@@ -324,16 +387,187 @@ func TestLand_does_not_merge_a_branch_whose_checks_fail(t *testing.T) {
 	require.Empty(t, s.warn.String(), "expected no warning")
 }
 
-func TestLand_says_which_files_a_branch_conflicts_in_without_checking_it(t *testing.T) {
+// main has the work too, which a look at that would find.
+func TestLand_refuses_a_branch_with_a_merge_commit_before_it_makes_anything(t *testing.T) {
 	s := newStandIn(t)
-	s.failLast(s.calling(first, started(), []step{rebase}), errors.New("the rebase stopped"))
-	s.conflicted = "a.txt\x00docs/b c.txt\x00"
+	s.merges = "1a2b3c4d5e6f70819203a4b5c6d7e8f901234567\n"
+	s.merged = []string{mainTree}
 
 	got, err := s.land(t)
 
-	require.NoError(t, err, "expected a conflict to be no error")
-	require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: mainCommit, Files: []string{"a.txt", "docs/b c.txt"}, Tests: 0}, got, "expected the conflict outcome")
-	require.Equal(t, s.calling(first, started(), []step{rebase, listConflicts, removeTree}), s.calls, "expected the worktree removed and no check")
+	const reason = "fonts has a merge commit, 1a2b3c4d. Rebase it on main without losing what that commit changed"
+	require.ErrorIs(t, err, refusal(reason), "expected the branch refused")
+	require.Equal(t, reason, lastLine(err.Error()), "expected the reason last")
+	require.Equal(t, statusRefused, errorStatus(err), "expected status 2")
+	require.Equal(t, outcome{}, got, "expected no outcome")
+	require.Equal(t, s.calling(first, upTo(started(), listMerges)), s.calls, "expected nothing after the look for a merge commit")
+}
+
+// A merge that conflicts may still give main's tree, so it does not say that
+// main has the branch's work.
+func TestLand_says_which_files_a_branch_conflicts_in_without_checking_it(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fails []step // the steps that fail, the rebase last
+		err   error  // what each of them fails with
+		steps []step // from the worktree to the rebase
+	}{
+		{name: "merging it into main is clean", fails: []step{rebase}, err: errors.New("the rebase stopped"), steps: rebasing()},
+		{name: "merging it into main conflicts too", fails: []step{mergeBranch, rebase}, err: fmt.Errorf("stopped: %w", errStatusOne), steps: []step{mergeBranch, rebase}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			all := slices.Concat(started(), tc.steps)
+			s.stopAt(all, tc.fails, tc.err)
+			s.conflicted = "a.txt\x00docs/b c.txt\x00"
+
+			got, err := s.land(t)
+
+			require.NoError(t, err, "expected a conflict to be no error")
+			require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: mainCommit, Files: []string{"a.txt", "docs/b c.txt"}, Tests: 0}, got, "expected the conflict outcome")
+			require.Equal(t, s.calling(first, all, []step{listConflicts, removeTree}), s.calls, "expected the worktree removed and no check")
+			require.Empty(t, s.warn.String(), "expected no warning")
+		})
+	}
+}
+
+func TestLand_says_landed_without_a_check_when_main_has_the_branch_s_work(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		merged  string // the tree that every look gives
+		rebased string // the commit the rebase makes
+		steps   []step // from the worktree to the removal
+	}{
+		{name: "merging it changes no file, from any start", merged: mainTree, rebased: testedCommit, steps: lookedThrough()},
+		{name: "its rebase leaves no commit", merged: mergedTree, rebased: mainCommit, steps: append(rebasing(), readRebased)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.merged = []string{tc.merged}
+			s.rebased = []string{tc.rebased}
+
+			got, err := s.land(t)
+
+			require.NoError(t, err, "expected the branch to have landed")
+			require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: mainCommit, Tests: 0}, got, "expected main's commit landed")
+			require.Equal(t, s.calling(first, started(), tc.steps, []step{readMainChecked, removeTree}), s.calls, "expected main read again, and no check or merge")
+			require.Empty(t, s.warn.String(), "expected no warning")
+		})
+	}
+}
+
+// Merging the whole branch into main changes no file, and a look from one of its
+// commits says otherwise.
+func TestLand_checks_a_branch_that_a_look_from_one_of_its_commits_does_not_find_on_main(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		merged []string // the tree of each look, in order
+		fails  []step   // the looks that end with status 1
+		looks  []step   // from the worktree to the rebase
+	}{
+		{
+			name:   "the first look gives another tree",
+			merged: []string{mainTree, mergedTree},
+			fails:  []step{},
+			looks:  append(looked(), listOwn, lookFromSecond),
+		},
+		{
+			name:   "the first look ends with status 1",
+			merged: []string{mainTree},
+			fails:  []step{lookFromSecond},
+			looks:  append(looked(), listOwn, lookFromSecond),
+		},
+		{
+			name:   "the last look gives another tree",
+			merged: []string{mainTree, mainTree, mergedTree},
+			fails:  []step{},
+			looks:  lookedThrough(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.merged = tc.merged
+			steps := slices.Concat(started(), tc.looks, []step{rebase, readRebased, listChanged, readStatus, runCheck, readMainChecked}, moving(), removal())
+			s.stopAt(steps, tc.fails, fmt.Errorf("stopped: %w", errStatusOne))
+
+			got, err := s.land(t)
+
+			require.NoError(t, err, "expected the branch to land")
+			require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: testedCommit, Tests: 1}, got, "expected the rebased commit landed")
+			require.Equal(t, s.calling(first, steps), s.calls, "expected no further look, and the branch rebased and checked")
+		})
+	}
+}
+
+func TestLand_stops_at_a_step_of_the_looks_from_each_commit_that_fails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		step step
+	}{
+		{name: "listing the commits of the branch", step: listOwn},
+		{name: "looking from a commit, other than at status 1", step: lookFromFirst},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.merged = []string{mainTree}
+			broke := errors.New("broke")
+			failing := s.calling(first, started(), upTo(lookedThrough(), tc.step))
+			s.failLast(failing, broke)
+
+			got, err := s.land(t)
+
+			require.ErrorIs(t, err, broke, "expected the step's error kept")
+			require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+			require.Equal(t, outcome{}, got, "expected no outcome")
+			require.Equal(t, slices.Concat(failing, s.calling(first, removal())), s.calls, "expected the worktree removed")
+			require.Empty(t, s.warn.String(), "expected no warning")
+		})
+	}
+}
+
+// The first round finds the branch's work on a main that somebody has moved back
+// before it says so.
+func TestLand_tries_again_when_main_moved_after_the_branch_s_work_was_found_on_it(t *testing.T) {
+	s := newStandIn(t)
+	s.mains = []string{mainCommit, laterMain, laterMain, laterMain, laterMain, retestedCommit}
+	s.merged = []string{mainTree, mainTree, mainTree, mergedTree}
+	s.rebased = []string{retestedCommit}
+
+	got, err := s.land(t)
+
+	require.NoError(t, err, "expected the branch to land")
+	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: retestedCommit, Tests: 1}, got, "expected the second round's commit landed")
+	want := slices.Concat(s.calling(first, started(), lookedThrough(), []step{readMainChecked}), s.calling(second, anew(), tried(), moving(), removal()))
+	require.Equal(t, want, s.calls, "expected a second round")
+}
+
+func TestLand_stops_when_main_cannot_be_read_after_the_branch_s_work_was_found_on_it(t *testing.T) {
+	s := newStandIn(t)
+	s.merged = []string{mainTree}
+	broke := errors.New("broke")
+	failing := s.calling(first, started(), lookedThrough(), []step{readMainChecked})
+	s.failLast(failing, broke)
+
+	got, err := s.land(t)
+
+	require.ErrorIs(t, err, broke, "expected the read's error kept")
+	require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+	require.Equal(t, outcome{}, got, "expected no outcome")
+	require.Equal(t, slices.Concat(failing, s.calling(first, removal())), s.calls, "expected the worktree removed")
+}
+
+func TestLand_says_landed_when_main_moves_during_the_checks_to_hold_the_branch_s_work(t *testing.T) {
+	s := newStandIn(t)
+	s.mains = []string{mainCommit, laterMain}
+	s.merged = []string{mergedTree, mainTree}
+	s.verdicts = []verdict{{passed: false, log: logFile, runs: 1}}
+
+	got, err := s.land(t)
+
+	require.NoError(t, err, "expected the branch to have landed")
+	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: laterMain, Tests: 1}, got, "expected the new main landed")
+	want := slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), lookedThrough(), []step{readMainChecked, removeTree}))
+	require.Equal(t, want, s.calls, "expected no second run")
 	require.Empty(t, s.warn.String(), "expected no warning")
 }
 
@@ -354,7 +588,7 @@ func TestLand_tests_the_branch_again_when_main_moved_during_the_checks(t *testin
 
 			require.NoError(t, err, "expected the branch to land")
 			require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: retestedCommit, Tests: 2}, got, "expected the second round's commit landed")
-			want := slices.Concat(s.calling(first, overtaken()), s.calling(second, tried(), moving(), removal()))
+			want := slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), tried(), moving(), removal()))
 			require.Equal(t, want, s.calls, "expected a second round in the same worktree")
 			require.Empty(t, s.warn.String(), "expected no warning")
 		})
@@ -369,7 +603,7 @@ func TestLand_goes_on_for_as_long_as_main_moves_during_the_checks(t *testing.T) 
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: lastCommit, Tests: 3}, got, "expected the third round's commit landed")
-	want := slices.Concat(s.calling(first, overtaken()), s.calling(second, tried(), anew()), s.calling(third, tried(), moving(), removal()))
+	want := slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), tried()), s.calling(third, anew(), tried(), moving(), removal()))
 	require.Equal(t, want, s.calls, "expected three rounds")
 }
 
@@ -382,7 +616,7 @@ func TestLand_says_failed_with_the_last_run_s_log_and_every_run_counted(t *testi
 
 	require.NoError(t, err, "expected a failed branch to be no error")
 	require.Equal(t, outcome{Outcome: "failed", Branch: "fonts", Onto: laterMain, Log: secondLog, Tests: 2}, got, "expected the failed outcome of the second round")
-	want := slices.Concat(s.calling(first, overtaken()), s.calling(second, tried(), removal()))
+	want := slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), tried(), removal()))
 	require.Equal(t, want, s.calls, "expected no third run and no merge")
 }
 
@@ -390,7 +624,7 @@ func TestLand_says_conflict_with_the_new_main_and_the_runs_before_it(t *testing.
 	s := newStandIn(t)
 	s.mains = []string{mainCommit, laterMain}
 	s.conflicted = "fonts.txt\x00"
-	rebased := slices.Concat(s.calling(first, overtaken()), s.calling(second, []step{rebase}))
+	rebased := slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), rebasing()))
 	s.failLast(rebased, errors.New("the rebase stopped"))
 
 	got, err := s.land(t)
@@ -431,7 +665,7 @@ func TestLand_does_not_check_again_a_commit_that_a_later_rebase_makes(t *testing
 
 			require.NoError(t, err, "expected the branch to be settled")
 			require.Equal(t, tc.want, got, "expected the verdict of the only run")
-			want := slices.Concat(s.calling(first, overtaken()), s.calling(again, []step{rebase, readRebased, readMainChecked}, tc.then))
+			want := slices.Concat(s.calling(first, overtaken()), s.calling(again, anew(), rebasing(), []step{readRebased, readMainChecked}, tc.then))
 			require.Equal(t, want, s.calls, "expected no second check")
 		})
 	}
@@ -469,7 +703,7 @@ func TestLand_takes_what_it_found_on_a_main_that_is_back_where_it_was(t *testing
 
 			require.NoError(t, err, "expected the branch to be settled")
 			require.Equal(t, tc.want, got, "expected the verdict of the first run")
-			want := slices.Concat(s.calling(first, overtaken()), s.calling(second, tried(), anew()), s.calling(first, []step{readMainChecked}, tc.then))
+			want := slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), tried()), s.calling(first, anew(), []step{readMainChecked}, tc.then))
 			require.Equal(t, want, s.calls, "expected no third rebase or check")
 		})
 	}
@@ -483,7 +717,7 @@ func TestLand_does_not_merge_over_a_main_moved_back_after_the_look_for_uncommitt
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: retestedCommit, Tests: 2}, got, "expected the second round's commit landed")
-	want := slices.Concat(s.calling(first, started(), tried(), upTo(moving(), readMainToMove), anew()), s.calling(second, tried(), moving(), removal()))
+	want := slices.Concat(s.calling(first, started(), tried(), upTo(moving(), readMainToMove)), s.calling(second, anew(), tried(), moving(), removal()))
 	require.Equal(t, want, s.calls, "expected no merge in the first round")
 }
 
@@ -497,7 +731,7 @@ func TestLand_tests_the_branch_again_when_main_moved_before_the_merge(t *testing
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: retestedCommit, Tests: 2}, got, "expected the second round's commit landed")
-	want := slices.Concat(refused, s.calling(first, []step{readMainMerged}, anew()), s.calling(second, tried(), moving(), removal()))
+	want := slices.Concat(refused, s.calling(first, []step{readMainMerged}), s.calling(second, anew(), tried(), moving(), removal()))
 	require.Equal(t, want, s.calls, "expected a second round")
 }
 
@@ -529,7 +763,10 @@ func TestLand_stops_at_a_step_that_fails(t *testing.T) {
 		{name: "reading what the main checkout has out", step: readHead},
 		{name: "reading main", step: readMain},
 		{name: "looking for the script of checks", step: findScript},
+		{name: "looking for a merge commit on the branch", step: listMerges},
 		{name: "adding the worktree", step: addTree},
+		{name: "merging the branch into main, other than at a conflict", step: mergeBranch, then: removal()},
+		{name: "reading main's tree", step: readMainTree, then: removal()},
 		{name: "rebasing, with no file in conflict", step: rebase, then: []step{listConflicts, removeTree}},
 		{name: "reading the rebased commit", step: readRebased, then: removal()},
 		{name: "listing what the branch changes", step: listChanged, then: removal()},
@@ -554,6 +791,7 @@ func TestLand_stops_at_a_step_that_fails(t *testing.T) {
 			got, err := s.land(t)
 
 			require.ErrorIs(t, err, broke, "expected the step's error kept")
+			require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
 			require.Equal(t, outcome{}, got, "expected no outcome")
 			require.Equal(t, slices.Concat(failing, s.calling(first, tc.then)), s.calls, "expected these steps")
 			require.Empty(t, s.warn.String(), "expected no warning")
@@ -568,6 +806,7 @@ func TestLand_stops_at_a_step_of_the_new_start_that_fails(t *testing.T) {
 	}{
 		{name: "reading what the main checkout has out", step: readHeadAnew},
 		{name: "reading the new main", step: readMainAnew},
+		{name: "looking for a merge commit on the branch", step: listMerges},
 		{name: "resetting the worktree", step: resetTree},
 		{name: "cleaning the worktree", step: cleanTree},
 		{name: "checking out the branch's commit", step: checkOutBranch},
@@ -576,7 +815,7 @@ func TestLand_stops_at_a_step_of_the_new_start_that_fails(t *testing.T) {
 			s := newStandIn(t)
 			s.mains = []string{mainCommit, laterMain}
 			broke := errors.New("broke")
-			failing := s.calling(first, upTo(overtaken(), tc.step))
+			failing := slices.Concat(s.calling(first, overtaken()), s.calling(second, upTo(anew(), tc.step)))
 			s.failLast(failing, broke)
 
 			got, err := s.land(t)
@@ -592,15 +831,15 @@ func TestLand_stops_at_a_step_of_the_new_start_that_fails(t *testing.T) {
 func TestLand_stops_when_the_files_in_conflict_cannot_be_listed(t *testing.T) {
 	s := newStandIn(t)
 	stopped, broke := errors.New("the rebase stopped"), errors.New("broke")
-	s.failLast(s.calling(first, started(), []step{rebase}), stopped)
-	s.failLast(s.calling(first, started(), []step{rebase, listConflicts}), broke)
+	s.failLast(s.calling(first, started(), rebasing()), stopped)
+	s.failLast(s.calling(first, started(), rebasing(), []step{listConflicts}), broke)
 
 	got, err := s.land(t)
 
 	require.ErrorIs(t, err, stopped, "expected the rebase's error kept")
 	require.ErrorIs(t, err, broke, "expected the list's error kept")
 	require.Equal(t, outcome{}, got, "expected no outcome")
-	require.Equal(t, s.calling(first, started(), []step{rebase, listConflicts, removeTree}), s.calls, "expected the worktree removed")
+	require.Equal(t, s.calling(first, started(), rebasing(), []step{listConflicts, removeTree}), s.calls, "expected the worktree removed")
 }
 
 func TestLand_looks_for_uncommitted_work_again_after_a_run(t *testing.T) {
@@ -620,7 +859,7 @@ func TestLand_looks_for_uncommitted_work_again_after_a_run(t *testing.T) {
 			name:  "before the next run",
 			mains: []string{mainCommit, laterMain},
 			calls: func(s *standIn) []string {
-				return slices.Concat(s.calling(first, overtaken()), s.calling(second, upTo(tried(), readStatus), removal()))
+				return slices.Concat(s.calling(first, overtaken()), s.calling(second, anew(), upTo(tried(), readStatus), removal()))
 			},
 		},
 	} {
@@ -643,7 +882,7 @@ func TestLand_looks_for_uncommitted_work_again_after_a_run(t *testing.T) {
 func TestLand_goes_no_further_unless_the_main_checkout_still_has_main_out(t *testing.T) {
 	toMove := slices.Concat(upTo(landed(), readHeadToMove), removal())
 	toMerge := slices.Concat(upTo(landed(), readHeadAtMerge), removal())
-	toStartAnew := slices.Concat(upTo(overtaken(), readHeadAnew), removal())
+	toStartAnew := slices.Concat(overtaken(), []step{readHeadAnew}, removal())
 	const main, older = "refs/heads/main", "refs/heads/older"
 	olderOut := mainCheckout + " has older checked out, not main"
 	for _, tc := range []struct {
@@ -705,11 +944,11 @@ func TestLand_says_landed_with_a_warning_when_the_worktree_cannot_be_removed(t *
 	require.Contains(t, s.warn.String(), "the worktree is locked", "expected the removal's failure as a warning")
 }
 
-// stopAt makes git stop, as at a conflict, at each of names in the steps of the
-// first round.
-func (s *standIn) stopAt(steps, names []step) {
+// stopAt makes git stop with err at each of names in the steps of the first
+// round.
+func (s *standIn) stopAt(steps, names []step, err error) {
 	for _, name := range names {
-		s.failLast(s.calling(first, upTo(steps, name)), errors.New("stopped"))
+		s.failLast(s.calling(first, upTo(steps, name)), err)
 	}
 }
 
@@ -720,13 +959,13 @@ func TestLand_stops_when_the_worktree_of_a_branch_that_did_not_land_cannot_be_re
 		steps []step
 	}{
 		{name: "after checks that failed", steps: slices.Concat(started(), tried(), removal())},
-		{name: "after a conflict", fails: []step{rebase}, steps: slices.Concat(started(), []step{rebase, listConflicts, removeTree})},
+		{name: "after a conflict", fails: []step{rebase}, steps: slices.Concat(started(), rebasing(), []step{listConflicts, removeTree})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStandIn(t)
 			s.verdicts = []verdict{{passed: false, log: logFile, runs: 1}}
 			s.conflicted = "fonts.txt\x00"
-			s.stopAt(tc.steps, tc.fails)
+			s.stopAt(tc.steps, tc.fails, errors.New("stopped"))
 			broke := errors.New("the worktree is locked")
 			s.failLast(s.calling(first, tc.steps), broke)
 
@@ -742,8 +981,8 @@ func TestLand_stops_when_the_worktree_of_a_branch_that_did_not_land_cannot_be_re
 func TestLand_warns_of_a_removal_that_fails_after_a_failed_step(t *testing.T) {
 	s := newStandIn(t)
 	broke := errors.New("broke")
-	s.failLast(s.calling(first, started(), []step{rebase}), broke)
-	s.failLast(s.calling(first, started(), []step{rebase, listConflicts, removeTree}), errors.New("the worktree is locked"))
+	s.failLast(s.calling(first, started(), rebasing()), broke)
+	s.failLast(s.calling(first, started(), rebasing(), []step{listConflicts, removeTree}), errors.New("the worktree is locked"))
 
 	got, err := s.land(t)
 

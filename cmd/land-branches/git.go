@@ -18,6 +18,10 @@ type gitFunc func(dir string, args ...string) ([]byte, error)
 // English: they must not be translated.
 var errNotRepository = errors.New("not a git repository")
 
+// errStatusOne is the identity of a git that ran and ended with status 1, as
+// git does to say no, so that it can be told from one that could not tell.
+var errStatusOne = errors.New("git ended with status 1")
+
 // identifiedError is a git failure with an identity and the failure's own
 // message.
 type identifiedError struct {
@@ -41,17 +45,33 @@ func gitWith(ctx context.Context, env []string) gitFunc {
 			if reason == "" {
 				reason = fmt.Sprintf("git -C %s %s: %v", dir, strings.Join(args, " "), err)
 			}
-			return nil, gitFailure(args[0], reason)
+			return nil, gitFailure(gitCommand(args), reason, err)
 		}
 		return stdout.Bytes(), nil
 	}
 }
 
-// gitFailure is the error of the git command that failed for reason.
-func gitFailure(command, reason string) error {
+// gitCommand is the git command of args, past the options that may go before
+// it: the first argument that does not begin with "-".
+func gitCommand(args []string) string {
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			return arg
+		}
+	}
+	return ""
+}
+
+// gitFailure is the error of the git command that failed for reason, where
+// running it ended with the error ended.
+func gitFailure(command, reason string, ended error) error {
 	failed := fmt.Errorf("git %s failed:\n%s", command, reason)
 	if strings.HasPrefix(reason, "fatal: not a git repository") {
 		return identifiedError{failed, errNotRepository}
+	}
+	var exit *exec.ExitError
+	if errors.As(ended, &exit) && exit.ExitCode() == 1 {
+		return identifiedError{failed, errStatusOne}
 	}
 	return failed
 }

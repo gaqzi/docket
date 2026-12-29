@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ func TestGitWith_says_why_a_git_that_cannot_be_started_failed(t *testing.T) {
 
 	require.Error(t, err, "expected git to fail with none on PATH")
 	require.Contains(t, lastLine(err.Error()), "executable file not found", "expected the reason last")
+	require.NotErrorIs(t, err, errStatusOne, "expected no status of a git that did not run")
 }
 
 // git's words are read to tell a folder that is in no repository, so a locale
@@ -68,6 +70,40 @@ func TestGitWith_knows_a_folder_in_no_repository_by_how_the_reason_begins(t *tes
 
 			require.Error(t, err, "expected the alias to fail")
 			require.Equal(t, tc.want, errors.Is(err, errNotRepository), "expected whether %v says there is no repository", err)
+		})
+	}
+}
+
+func TestGitWith_names_the_git_command_that_failed_past_an_option_before_it(t *testing.T) {
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1"}
+
+	_, err := gitWith(t.Context(), env)(t.TempDir(), "--attr-source=HEAD", "merge-tree", "--write-tree", "main", "fonts")
+
+	require.ErrorIs(t, err, errNotRepository, "expected git to find no repository")
+	first, _, _ := strings.Cut(err.Error(), "\n")
+	require.Equal(t, "git merge-tree failed:", first, "expected the command named")
+}
+
+// git ends with status 1 to say no, as merge-tree does at a conflict, and with
+// another when it could not tell.
+func TestGitWith_knows_a_git_that_ended_with_status_1(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		alias string // the git command that fails
+		want  bool
+	}{
+		{name: "status 1", alias: `alias.stop=!echo 'error: no' >&2; exit 1`, want: true},
+		{name: "status 128", alias: `alias.stop=!echo 'error: no' >&2; exit 128`, want: false},
+		{name: "status 129", alias: `alias.stop=!echo 'error: no' >&2; exit 129`, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1"}
+
+			_, err := gitWith(t.Context(), env)(t.TempDir(), "-c", tc.alias, "stop")
+
+			require.Error(t, err, "expected the alias to fail")
+			require.Equal(t, tc.want, errors.Is(err, errStatusOne), "expected whether %v says git ended with status 1", err)
+			require.Equal(t, "error: no", lastLine(err.Error()), "expected git's reason still last")
 		})
 	}
 }

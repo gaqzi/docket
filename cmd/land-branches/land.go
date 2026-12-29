@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -57,9 +58,13 @@ type places struct {
 // land puts the branch of the repository holding the folder repo on main, when
 // check passes on the branch's commit rebased onto main. It tries again for as
 // long as it is overtaken, which is when somebody else moves main meanwhile, and
-// checks no commit twice. The branch itself is not changed. A branch that
+// checks no commit twice. A branch whose work main has already has landed, with
+// main's commit and no check. The branch itself is not changed. A branch that
 // conflicts with main or whose checks fail is an outcome and no error. A branch
-// that cannot be tried is a refusal. A worktree that cannot be removed after
+// that cannot be tried is a refusal, as is one with a merge commit that main
+// does not have, whether or not main has its work; one that main no longer has
+// when a try is begun again, because main was moved back past it, stops the run
+// with that reason, as no refusal. A worktree that cannot be removed after
 // another error, or once the branch has landed, is written to warn.
 func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.Writer) (outcome, error) {
 	at, err := findPlaces(git, cacheDir, repo)
@@ -102,7 +107,7 @@ func tryUntilSettled(git gitFunc, check checkFunc, at places, branch, commit, on
 	tests := 0
 	seen := record{made: map[string]string{}, verdicts: map[string]verdict{}}
 	for {
-		got, overtaken, err := tryRound(git, check, at, branch, onto, seen)
+		got, overtaken, err := tryRound(git, check, at, branch, commit, onto, seen)
 		if err != nil {
 			// The reason stays alone on the last line.
 			return outcome{}, fmt.Errorf("try %s at %s on main at %s:\n%w", branch, commit, onto, err)
@@ -112,7 +117,7 @@ func tryUntilSettled(git gitFunc, check checkFunc, at places, branch, commit, on
 			got.Tests = tests
 			return got, nil
 		}
-		onto, err = startAnew(git, at, commit)
+		onto, err = startAnew(git, at, branch, commit)
 		if err != nil {
 			return outcome{}, fmt.Errorf("try %s at %s again:\n%w", branch, commit, err)
 		}
@@ -120,12 +125,12 @@ func tryUntilSettled(git gitFunc, check checkFunc, at places, branch, commit, on
 }
 
 // tryRound tries the branch on main at the commit onto, once. The worktree has
-// the branch's commit out.
+// the branch's commit, commit, out.
 // The outcome counts this try's checks. When the try was overtaken, somebody
 // else having moved main from onto, that count is all the outcome holds and the
 // branch is to be tried again.
-func tryRound(git gitFunc, check checkFunc, at places, branch, onto string, seen record) (got outcome, overtaken bool, err error) {
-	attempted, err := tryOnto(git, check, at, onto, seen)
+func tryRound(git gitFunc, check checkFunc, at places, branch, commit, onto string, seen record) (got outcome, overtaken bool, err error) {
+	attempted, err := tryOnto(git, check, at, onto, commit, seen)
 	if err != nil {
 		return outcome{}, false, err
 	}
@@ -138,8 +143,9 @@ func tryRound(git gitFunc, check checkFunc, at places, branch, onto string, seen
 }
 
 // settle does with a try on main at onto what it calls for, and returns what
-// came of the branch, unless the try was overtaken. A conflict stands without a
-// look at main.
+// came of the branch, unless the try was overtaken. Only a conflict stands
+// without a look at main: a branch whose work the commit onto has, has landed
+// only while main is still there.
 func settle(git gitFunc, at places, branch, onto string, attempted trial) (got outcome, overtaken bool, err error) {
 	got, stays := notLanded(branch, onto, attempted)
 	if len(attempted.conflicts) == 0 {
@@ -148,6 +154,9 @@ func settle(git gitFunc, at places, branch, onto string, attempted trial) (got o
 	if err != nil || overtaken {
 		return outcome{}, overtaken, err
 	}
+	if attempted.commit == onto {
+		return landedAt(branch, onto), false, nil
+	}
 	if stays {
 		return got, false, nil
 	}
@@ -155,7 +164,12 @@ func settle(git gitFunc, at places, branch, onto string, attempted trial) (got o
 	if err != nil || overtaken {
 		return outcome{}, overtaken, err
 	}
-	return outcome{Outcome: outcomeLanded, Branch: branch, Commit: attempted.commit}, false, nil
+	return landedAt(branch, attempted.commit), false, nil
+}
+
+// landedAt is the outcome of a branch whose work main has at commit.
+func landedAt(branch, commit string) outcome {
+	return outcome{Outcome: outcomeLanded, Branch: branch, Commit: commit}
 }
 
 // notLanded is the outcome of a try that leaves main where it is, and whether
@@ -180,13 +194,21 @@ func isOvertaken(git gitFunc, checkout, onto string) (bool, error) {
 }
 
 // startAnew readies the next try: it returns the commit main is at now, with
-// the worktree back at the branch's commit.
-func startAnew(git gitFunc, at places, commit string) (string, error) {
+// the worktree back at the branch's commit. It fails when the branch has a merge
+// commit that this main does not have, which the next rebase would leave out.
+func startAnew(git gitFunc, at places, branch, commit string) (string, error) {
 	if err := checkStillOnMain(git, at.main); err != nil {
 		return "", err
 	}
 	onto, err := branchCommit(git, at.main, "main")
 	if err != nil {
+		return "", err
+	}
+	merge, err := newestMergeCommit(git, at.main, commit, onto)
+	if err != nil {
+		return "", err
+	}
+	if err := checkNoMergeCommit(branch, merge); err != nil {
 		return "", err
 	}
 	if err := resetWorktree(git, at.tree, commit); err != nil {
@@ -234,6 +256,13 @@ func findCommits(git gitFunc, checkout, branch string) (commit, onto string, err
 	if err := checkHasScript(git, checkout, onto); err != nil {
 		return "", "", err
 	}
+	merge, err := newestMergeCommit(git, checkout, commit, onto)
+	if err != nil {
+		return "", "", err
+	}
+	if err := checkNoMergeCommit(branch, merge); err != nil {
+		return "", "", refusal(err.Error())
+	}
 	return commit, onto, nil
 }
 
@@ -274,6 +303,26 @@ func checkHasScript(git gitFunc, checkout, onto string) error {
 		return refusal("main has no script/test")
 	}
 	return nil
+}
+
+// newestMergeCommit is the newest merge commit that the branch at commit has and
+// the commit of main, onto, does not, or empty when there is none.
+func newestMergeCommit(git gitFunc, checkout, commit, onto string) (string, error) {
+	out, err := git(checkout, "rev-list", "--merges", "--date-order", "--max-count=1", commit, "^"+onto)
+	if err != nil {
+		return "", fmt.Errorf("look for a merge commit at %s that main at %s has not, in %s: %w", commit, onto, checkout, err)
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// checkNoMergeCommit says why the branch cannot be tried when merge, its newest
+// merge commit that main does not have, is not empty. A rebase would leave that
+// commit out, and with it what only it changed.
+func checkNoMergeCommit(branch, merge string) error {
+	if merge == "" {
+		return nil
+	}
+	return fmt.Errorf("%s has a merge commit, %.8s. Rebase it on main without losing what that commit changed", branch, merge)
 }
 
 // checkedOut is the full name of what the checkout has out.
@@ -471,32 +520,44 @@ func exists(path string) (bool, error) {
 }
 
 // trial is what came of trying a commit on main: the files in conflict, or else
-// the rebased commit and what the checks said of it.
+// the rebased commit and what the checks said of it. When main has the branch's
+// work already, the commit is main's and there is no verdict.
 type trial struct {
 	conflicts []string
 	commit    string
 	verdict   verdict
 }
 
-// tryOnto rebases the worktree's commit onto the commit onto and gets the
-// verdict of the result, unless there is a conflict.
-func tryOnto(git gitFunc, check checkFunc, at places, onto string, seen record) (trial, error) {
-	commit, conflicts, err := rebasedOn(git, at, onto, seen)
+// tryOnto rebases the worktree's commit, commit, onto the commit onto and gets
+// the verdict of the result, unless there is a conflict or nothing to check.
+func tryOnto(git gitFunc, check checkFunc, at places, onto, commit string, seen record) (trial, error) {
+	rebased, conflicts, err := rebasedOn(git, at, onto, commit, seen)
 	if err != nil || len(conflicts) > 0 {
 		return trial{conflicts: conflicts}, err
 	}
-	got, err := verdictOf(git, check, at, onto, commit, seen)
+	if rebased == onto {
+		return trial{commit: onto}, nil
+	}
+	got, err := verdictOf(git, check, at, onto, rebased, seen)
 	if err != nil {
 		return trial{}, err
 	}
-	return trial{commit: commit, verdict: got}, nil
+	return trial{commit: rebased, verdict: got}, nil
 }
 
-// rebasedOn is the commit that rebasing the worktree's commit onto the commit
-// onto makes, or the files in conflict. It takes the commit seen has of that.
-func rebasedOn(git gitFunc, at places, onto string, seen record) (rebased string, conflicts []string, err error) {
+// rebasedOn is the commit that rebasing the worktree's commit, commit, onto the
+// commit onto makes, or the files in conflict. It takes the commit seen has of
+// that. It is onto itself, with no rebase, when onto has the work of commit.
+func rebasedOn(git gitFunc, at places, onto, commit string, seen record) (rebased string, conflicts []string, err error) {
 	if made, found := seen.made[onto]; found {
 		return made, nil, nil
+	}
+	landed, err := mainHasWork(git, at.main, onto, commit)
+	if err != nil {
+		return "", nil, err
+	}
+	if landed {
+		return onto, nil, nil
 	}
 	conflicts, err = rebaseOnto(git, at.tree, onto)
 	if err != nil || len(conflicts) > 0 {
@@ -509,6 +570,62 @@ func rebasedOn(git gitFunc, at places, onto string, seen record) (rebased string
 	rebased = strings.TrimSuffix(string(out), "\n")
 	seen.made[onto] = rebased
 	return rebased, nil, nil
+}
+
+// mainHasWork says whether the commit of main, onto, has the work of the branch
+// at commit: whether merging into onto what the branch changed up to commit,
+// from where it started and from each of its own commits below its tip, gives no
+// conflict and the files of onto. The looks from its own commits find what the
+// branch took back after main got it, which the merge of the whole branch does
+// not show. It stops at the first look that says otherwise. It moves no branch.
+func mainHasWork(git gitFunc, checkout, onto, commit string) (bool, error) {
+	// A branch may share no history with main.
+	merged, clean, err := mergeTree(git, checkout, onto, commit, "--allow-unrelated-histories")
+	if err != nil || !clean {
+		return false, err
+	}
+	tree, err := git(checkout, "rev-parse", onto+"^{tree}")
+	if err != nil {
+		return false, fmt.Errorf("read the tree of %s in %s: %w", onto, checkout, err)
+	}
+	if !bytes.Equal(merged, tree) {
+		return false, nil
+	}
+	return eachCommitGivesTree(git, checkout, onto, commit, tree)
+}
+
+// eachCommitGivesTree says whether, from each commit of the branch at commit that
+// onto does not have, merging into onto what the branch changed since then gives
+// no conflict and tree. The tip is skipped: nothing has changed since it.
+func eachCommitGivesTree(git gitFunc, checkout, onto, commit string, tree []byte) (bool, error) {
+	list, err := git(checkout, "rev-list", "--skip=1", commit, "^"+onto)
+	if err != nil {
+		return false, fmt.Errorf("list the commits of %s that %s has not, in %s: %w", commit, onto, checkout, err)
+	}
+	for start := range strings.FieldsSeq(string(list)) {
+		merged, clean, err := mergeTree(git, checkout, onto, commit, "--merge-base="+start)
+		if err != nil || !clean || !bytes.Equal(merged, tree) {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// mergeTree merges commit into the commit onto, moving no branch, and returns
+// git's line naming the merged tree. option is one more option of git
+// merge-tree. A conflict is not clean and no error. The merge goes by the
+// .gitattributes files committed at onto, not those the checkout holds. A merge
+// driver that is configured runs with the checkout as its current folder, and
+// git puts its .merge_file_* files there while it runs.
+func mergeTree(git gitFunc, checkout, onto, commit, option string) (tree []byte, clean bool, err error) {
+	tree, err = git(checkout, "--attr-source="+onto, "merge-tree", "--write-tree", "--no-messages", option, onto, commit)
+	if errors.Is(err, errStatusOne) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("merge %s into %s with %s in %s: %w", commit, onto, option, checkout, err)
+	}
+	return tree, true, nil
 }
 
 // verdictOf is the verdict seen has of commit. Without one it runs check on the

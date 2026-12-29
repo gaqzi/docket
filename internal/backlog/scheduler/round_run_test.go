@@ -195,3 +195,22 @@ func TestRound_Run_says_nothing_when_docket_stops_before_a_start(t *testing.T) {
 	require.Equal(t, []string{"looked for tabs by label"}, m.did, "expected no tab to be opened")
 	require.Empty(t, m.stderr.String(), "expected nothing on stderr")
 }
+
+func TestRound_Run_names_the_bead_held_back_when_the_tabs_cannot_be_listed_after_a_refused_start(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, map[string]error{"tab-dk-5": errors.New("refused")})
+	listed := round.LabelledTabs
+	round.LabelledTabs = func(ctx context.Context) (map[string]string, error) {
+		if slices.Contains(m.did, "looked for tabs by label") {
+			return nil, errors.New("no answer")
+		}
+		return listed(ctx)
+	}
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"looked for tabs by label", "opened tab-dk-5"}, m.did, "expected no tab to be opened for dk-6")
+	require.Equal(t, "scheduler cannot start dk-5: refused\nscheduler cannot start dk-6: no answer\n",
+		m.stderr.String(), "expected the refused start and then the bead held back on stderr")
+}

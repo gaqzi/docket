@@ -18,11 +18,15 @@ type gitFunc func(dir string, args ...string) ([]byte, error)
 // English: they must not be translated.
 var errNotRepository = errors.New("not a git repository")
 
-// notRepositoryError is a git failure with the identity errNotRepository and
-// the failure's own message.
-type notRepositoryError struct{ error }
+// identifiedError is a git failure with an identity and the failure's own
+// message.
+type identifiedError struct {
+	error
 
-func (notRepositoryError) Is(target error) bool { return target == errNotRepository }
+	identity error
+}
+
+func (e identifiedError) Is(target error) bool { return target == e.identity }
 
 // gitWith runs the git on PATH with the environment env.
 func gitWith(ctx context.Context, env []string) gitFunc {
@@ -47,7 +51,7 @@ func gitWith(ctx context.Context, env []string) gitFunc {
 func gitFailure(command, reason string) error {
 	failed := fmt.Errorf("git %s failed:\n%s", command, reason)
 	if strings.HasPrefix(reason, "fatal: not a git repository") {
-		return notRepositoryError{failed}
+		return identifiedError{failed, errNotRepository}
 	}
 	return failed
 }

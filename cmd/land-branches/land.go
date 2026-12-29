@@ -478,28 +478,37 @@ type trial struct {
 	verdict   verdict
 }
 
-// tryOnto rebases the worktree's commit onto the commit onto, unless seen has
-// what that made, and gets the verdict of the result, unless there is a
-// conflict.
+// tryOnto rebases the worktree's commit onto the commit onto and gets the
+// verdict of the result, unless there is a conflict.
 func tryOnto(git gitFunc, check checkFunc, at places, onto string, seen record) (trial, error) {
-	commit, made := seen.made[onto]
-	if !made {
-		conflicts, err := rebaseOnto(git, at.tree, onto)
-		if err != nil || len(conflicts) > 0 {
-			return trial{conflicts: conflicts}, err
-		}
-		out, err := git(at.tree, "rev-parse", "HEAD")
-		if err != nil {
-			return trial{}, fmt.Errorf("read the rebased commit in %s: %w", at.tree, err)
-		}
-		commit = strings.TrimSuffix(string(out), "\n")
-		seen.made[onto] = commit
+	commit, conflicts, err := rebasedOn(git, at, onto, seen)
+	if err != nil || len(conflicts) > 0 {
+		return trial{conflicts: conflicts}, err
 	}
 	got, err := verdictOf(git, check, at, onto, commit, seen)
 	if err != nil {
 		return trial{}, err
 	}
 	return trial{commit: commit, verdict: got}, nil
+}
+
+// rebasedOn is the commit that rebasing the worktree's commit onto the commit
+// onto makes, or the files in conflict. It takes the commit seen has of that.
+func rebasedOn(git gitFunc, at places, onto string, seen record) (rebased string, conflicts []string, err error) {
+	if made, found := seen.made[onto]; found {
+		return made, nil, nil
+	}
+	conflicts, err = rebaseOnto(git, at.tree, onto)
+	if err != nil || len(conflicts) > 0 {
+		return "", conflicts, err
+	}
+	out, err := git(at.tree, "rev-parse", "HEAD")
+	if err != nil {
+		return "", nil, fmt.Errorf("read the rebased commit in %s: %w", at.tree, err)
+	}
+	rebased = strings.TrimSuffix(string(out), "\n")
+	seen.made[onto] = rebased
+	return rebased, nil, nil
 }
 
 // verdictOf is the verdict seen has of commit. Without one it runs check on the

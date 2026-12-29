@@ -59,7 +59,7 @@ def subject_lines(areas, name, server_line, modules):
         lines += [f"  - {each}: {other}" for each in ([what] if isinstance(what, str) else what)]
     lines += ["", f"  Folders: {', '.join(area['dirs'])}"]
     if server_line and not any(d.startswith("internal/") for d in area["dirs"]):
-        lines.append("  On the server it has no folder of its own yet: docs/packages.md says where its code stands.")
+        lines.append("  On the server it has no folder of its own.")
     lines += ["", "  Words it owns:"] + [f"  - {word}: {says}" for word, says in area["owns"].items()]
     lines += ["", "  Words it borrows:"] + word_lines(areas, area["borrows"])
     may_use = ", ".join(area["may_use"]) or "no other area"

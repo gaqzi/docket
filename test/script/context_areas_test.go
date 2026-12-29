@@ -29,7 +29,7 @@ const (
 	beadID    = "dk-1"
 	areasFile = ".beads/workflow-project-areas.json"
 
-	noServerFolder = "  On the server it has no folder of its own yet: docs/packages.md says where its code stands."
+	noServerFolder = "  On the server it has no folder of its own."
 	whichSide      = "  Which side does it change? Label it ui, server, session-mod or harness too: their decisions are printed only then."
 	doesNotFit     = "━━ When something does not fit\n\n" +
 		"  A thing that no area has a place for, or no word for, is a find, and worth as" +
@@ -246,7 +246,7 @@ func TestContext_a_bead_about_sessions_that_changes_only_the_server_is_not_told_
 	require.Equal(t, []string{
 		"  Folders: web/src/Sessions/, web/tests/Sessions/, web/style/Sessions/, e2e/sessions/",
 		noServerFolder,
-	}, fromTo(area, "  Folders: "), "expected its folders, then the line that sends to docs/packages.md")
+	}, fromTo(area, "  Folders: "), "expected its folders, then the line that says it has none on the server")
 	require.Contains(t, area, "  Its modules, one line each: script/context --area sessions,ui", "expected the command for the modules whatever the sides")
 	require.Equal(t, []string{
 		"━━ Side: server",

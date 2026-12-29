@@ -218,18 +218,18 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(await sidewaysBy(page), "the page should not scroll sideways").toBe(0);
 }
 
-// The narrowest a project gets, the page's --lane-min. Read it before resizing
+// The narrowest a project gets, the page's --project-min. Read it before resizing
 // the window to fit it.
 async function projectMin(page: Page): Promise<number> {
   const min = await page.evaluate(() =>
     parseFloat(
       getComputedStyle(document.querySelector('[data-piece="lanes"]')!).getPropertyValue(
-        "--lane-min",
+        "--project-min",
       ),
     ),
   );
-  expect(min, "--lane-min should be set around the projects, between 420 and 600 pixels").toBeGreaterThan(420);
-  expect(min, "--lane-min should be set around the projects, between 420 and 600 pixels").toBeLessThanOrEqual(600);
+  expect(min, "--project-min should be set around the projects, between 420 and 600 pixels").toBeGreaterThan(420);
+  expect(min, "--project-min should be set around the projects, between 420 and 600 pixels").toBeLessThanOrEqual(600);
   return min;
 }
 

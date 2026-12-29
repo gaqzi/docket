@@ -1,11 +1,11 @@
 /* The projects share a row equally, 32px apart, and one that would be under
-   --lane-min wraps below. --lane-min is the narrowest width that keeps a
+   --project-min wraps below. --project-min is the narrowest width that keeps a
    card's action row (park, a 20ch answer field, Use and the d and u hints) on
    one line, 562px measured (after dk-5lb.50's wider hints), rounded up to 570.
-   A project is at most 800px wide, and a window narrower than --lane-min gives
+   A project is at most 800px wide, and a window narrower than --project-min gives
    a project the full width. */
 [data-piece="lanes"] {
-  --lane-min: 570px;
+  --project-min: 570px;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -13,8 +13,8 @@
 }
 
 [data-piece="lanes"] > [data-piece="board"] {
-  flex: 1 1 min(100%, var(--lane-min));
-  min-width: min(100%, var(--lane-min));
+  flex: 1 1 min(100%, var(--project-min));
+  min-width: min(100%, var(--project-min));
   max-width: 800px;
 }
 

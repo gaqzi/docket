@@ -59,7 +59,7 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The land the removal ended no longer keeps the session from landing.
-	delete(s.landings, session)
+	delete(s.runningLandings, session)
 	s.writeChangeReply(w, line)
 }
 

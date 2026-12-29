@@ -31,7 +31,7 @@ func (s *server) held() landing.Held {
 			_, err := s.recordStep(session, kind, data)
 			return err
 		},
-		Release: func(session string) { delete(s.landings, session) },
+		Release: func(session string) { delete(s.runningLandings, session) },
 	}
 }
 
@@ -83,18 +83,18 @@ func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 func (s *server) beginLand(session string) (tab string, since int, release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tab, err = s.board.Landing.MayLand(session, s.landings[session])
+	tab, err = s.board.Landing.MayLand(session, s.runningLandings[session])
 	if err != nil {
 		return "", 0, nil, err
 	}
-	s.landings[session] = true
+	s.runningLandings[session] = true
 	since = s.board.Seq()
 	return tab, since, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		// After a stop the mark, if any, is a later land's.
 		if !s.board.Landing.LandStoppedSince(session, since) {
-			delete(s.landings, session)
+			delete(s.runningLandings, session)
 		}
 	}, nil
 }

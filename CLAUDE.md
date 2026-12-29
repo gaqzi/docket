@@ -32,11 +32,10 @@ nowhere.
 ## CHECKS
 
 On each commit, run `script/test --target=<name>` for each language the
-commit changes. Run the full `script/test` once before the work lands on
-main. When the work changes Go code, also run
-`nix develop --command go tool bs-guards-go ci ./...` twice: on the
-finished build before any review, and after the full `script/test`,
-never beside it.
+commit changes; the fast guards run with it. When the work changes Go
+code, run `script/test --target=guards`, which has the slow ones too, on
+the finished build before any review. Run the full `script/test`, which
+runs everything, once before the work lands on main.
 
 ## LANDING
 

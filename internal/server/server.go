@@ -526,11 +526,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/threads/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/threads/{id}/park", s.postParked)
-	// A page opened before the addresses above were renamed still asks here.
-	mux.HandleFunc("GET /api/board", s.getSnapshot)
-	mux.HandleFunc("GET /api/cards/{id}", s.getThread)
-	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
-	mux.HandleFunc("POST /api/cards/{id}/later", s.postParked)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
 	mux.HandleFunc("POST /api/scheduler", s.postScheduler)
 	mux.HandleFunc("GET /api/projects", s.getProjects)

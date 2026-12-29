@@ -256,6 +256,11 @@ func (r *Reports) InBeads() map[string]string {
 	return beads
 }
 
+// Beads returns each bead of the reports once, sorted.
+func Beads(byReport map[string]string) []string {
+	return slices.Compact(slices.Sorted(maps.Values(byReport)))
+}
+
 // Holds reports whether the report is not reviewed or in a bead.
 func (r *Reports) Holds(id string) bool {
 	_, open := r.file.Open[id]

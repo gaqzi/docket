@@ -10,11 +10,6 @@ import (
 	"docket/internal/logline"
 )
 
-// Beads returns each bead of the reports once, sorted.
-func Beads(byReport map[string]string) []string {
-	return slices.Compact(slices.Sorted(maps.Values(byReport)))
-}
-
 // Recovered returns what to log of the older reports, those reviewed before
 // docket kept reports in beads, by id: older holds the bead of each, filed the
 // line that filed it, where a log file kept holds one, and closed the beads that

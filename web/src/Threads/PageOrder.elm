@@ -1,10 +1,12 @@
-module Threads.PageOrder exposing (Group, PageOrder, decoder, empty, encode, groupKeys, update, updateKeeping)
+module Threads.PageOrder exposing (Group, Layout(..), PageOrder, decoder, empty, encode, groupKeys, updateKeeping)
 
 {-| The order the page keeps: project, then session id, then source groups
 (the source and the ids of its cards). It is held in memory only. A project,
 stack, group or card that appears goes after every one of its kind already
 shown, so the card the owner is answering does not move. The cards of a group
-have the same source and the same topic.
+have the same source and the same topic. In the first layout of a page, a
+follow-up that appears together with the thread it continues goes right after
+that thread, in a group of its own.
 -}
 
 import Dict exposing (Dict)
@@ -18,12 +20,22 @@ type alias PageOrder =
     List ( String, List ( String, List Group ) )
 
 
-{-| Cards of one source that stand together.
+{-| Cards of one source that stand together. follows is the thread a follow-up
+was put under, when it was.
 -}
 type alias Group =
     { source : String
     , ids : List String
+    , follows : Maybe String
     }
+
+
+{-| FirstLayout lays out a page that is being opened, LaterLayout one that is
+open, where nothing new is put under a thread.
+-}
+type Layout
+    = FirstLayout
+    | LaterLayout
 
 
 empty : PageOrder
@@ -48,9 +60,11 @@ encode order =
                                   , Encode.list
                                         (\group ->
                                             Encode.object
-                                                [ ( "source", Encode.string group.source )
-                                                , ( "ids", Encode.list Encode.string group.ids )
-                                                ]
+                                                ([ ( "source", Encode.string group.source )
+                                                 , ( "ids", Encode.list Encode.string group.ids )
+                                                 ]
+                                                    ++ (group.follows |> Maybe.map (\thread -> [ ( "follows", Encode.string thread ) ]) |> Maybe.withDefault [])
+                                                )
                                         )
                                         groupList
                                   )
@@ -74,9 +88,11 @@ decoder =
                         (Decode.field "session" Decode.string)
                         (Decode.field "groups"
                             (Decode.list
-                                (Decode.map2 Group
+                                (Decode.map3 Group
                                     (Decode.field "source" Decode.string)
                                     (Decode.field "ids" (Decode.list Decode.string))
+                                    -- missing on a group under no thread, and on a page saved before there were any
+                                    (Decode.maybe (Decode.field "follows" Decode.string))
                                 )
                             )
                         )
@@ -92,18 +108,12 @@ threadsOf session =
 
 
 {-| Brings the order up to the sessions: a session without threads is dropped, and
-what is new is added after what stays, in the snapshot's order.
--}
-update : List Snapshot.Session -> PageOrder -> PageOrder
-update =
-    updateKeeping []
-
-
-{-| As update, but the stacks named by project and session stay, or are added,
+what is new is added after what stays, in the snapshot's order, laid out as the
+layout says. The stacks named by project and session stay, or are added,
 whatever the snapshot holds of them.
 -}
-updateKeeping : List ( String, String ) -> List Snapshot.Session -> PageOrder -> PageOrder
-updateKeeping keep sessions order =
+updateKeeping : Layout -> List ( String, String ) -> List Snapshot.Session -> PageOrder -> PageOrder
+updateKeeping layout keep sessions order =
     let
         kept : Snapshot.Session -> Bool
         kept s =
@@ -139,7 +149,8 @@ updateKeeping keep sessions order =
     List.map
         (\project ->
             ( project
-            , lane (Maybe.withDefault [] (lookup project order))
+            , lane layout
+                (Maybe.withDefault [] (lookup project order))
                 (live
                     |> List.filter (\( ( held, _ ), _ ) -> held == project)
                     |> List.map (\( ( _, id ), cards ) -> ( id, cards ))
@@ -206,15 +217,15 @@ unused taken key =
         key
 
 
-lane : List ( String, List Group ) -> List ( String, List Snapshot.Card ) -> List ( String, List Group )
-lane stacks members =
+lane : Layout -> List ( String, List Group ) -> List ( String, List Snapshot.Card ) -> List ( String, List Group )
+lane layout stacks members =
     shownFirst (List.map Tuple.first stacks) (List.map Tuple.first members)
         |> List.filterMap
             (\id ->
                 members
                     |> List.filter (\( member, _ ) -> member == id)
                     |> List.head
-                    |> Maybe.map (\( _, cards ) -> ( id, groups (Maybe.withDefault [] (lookup id stacks)) cards ))
+                    |> Maybe.map (\( _, cards ) -> ( id, groups layout (Maybe.withDefault [] (lookup id stacks)) cards ))
             )
 
 
@@ -222,10 +233,11 @@ lane stacks members =
 by topic and source in order of first appearance, the groups of a topic one
 after another, each group placed in turn against the stack as it stands, joining
 the last group when that has its source and topic and otherwise opening a group
-at the end.
+at the end. In the first layout, a new card that continues another new card is
+left out of that and put under its thread afterwards.
 -}
-groups : List Group -> List Snapshot.Card -> List Group
-groups shown cards =
+groups : Layout -> List Group -> List Snapshot.Card -> List Group
+groups layout shown cards =
     let
         kept : List Group
         kept =
@@ -236,10 +248,68 @@ groups shown cards =
         placed : List String
         placed =
             List.concatMap .ids kept
+
+        new : List Snapshot.Card
+        new =
+            List.filter (\c -> not (List.member c.id placed)) cards
+
+        continuesNew : Snapshot.Card -> Bool
+        continuesNew card =
+            layout == FirstLayout && List.any (\c -> Maybe.map .card card.follows == Just c.id) new
+
+        ( followUps, others ) =
+            List.partition continuesNew new
+
+        stacked : List Group
+        stacked =
+            byTopic others
+                |> List.concatMap bySource
+                |> List.foldl (place (topicIn cards)) kept
     in
-    byTopic (List.filter (\c -> not (List.member c.id placed)) cards)
-        |> List.concatMap bySource
-        |> List.foldl (place (topicIn cards)) kept
+    putFollowUps followUps (List.map .id others) stacked
+
+
+{-| The stack with the follow-ups of the threads under them, in their order, each
+with its own follow-ups under it in turn.
+-}
+putFollowUps : List Snapshot.Card -> List String -> List Group -> List Group
+putFollowUps followUps threads stack =
+    case threads of
+        thread :: later ->
+            let
+                own : List Snapshot.Card
+                own =
+                    List.filter (\c -> Maybe.map .card c.follows == Just thread) followUps
+            in
+            -- from the last, as each goes in right after the thread
+            putFollowUps followUps (List.map .id own ++ later) (List.foldr (putAfter thread) stack own)
+
+        [] ->
+            stack
+
+
+{-| The stack with the follow-up right after its thread, in a group of its own,
+which splits the thread's group when cards come after the thread there.
+-}
+putAfter : String -> Snapshot.Card -> List Group -> List Group
+putAfter thread followUp =
+    List.concatMap
+        (\group ->
+            case List.filter (\( _, id ) -> id == thread) (List.indexedMap Tuple.pair group.ids) of
+                ( index, _ ) :: _ ->
+                    { group | ids = List.take (index + 1) group.ids }
+                        :: { source = followUp.source, ids = [ followUp.id ], follows = Just thread }
+                        :: (case List.drop (index + 1) group.ids of
+                                [] ->
+                                    []
+
+                                rest ->
+                                    [ { group | ids = rest, follows = Nothing } ]
+                           )
+
+                [] ->
+                    [ group ]
+        )
 
 
 {-| The topic of a group, that of its first card.
@@ -256,7 +326,7 @@ place : (List String -> Maybe String) -> Group -> List Group -> List Group
 place topicOf group stack =
     case List.reverse stack of
         last :: before ->
-            if last.source == group.source && topicOf last.ids == topicOf group.ids then
+            if last.follows == Nothing && last.source == group.source && topicOf last.ids == topicOf group.ids then
                 List.reverse ({ last | ids = last.ids ++ group.ids } :: before)
 
             else
@@ -300,7 +370,7 @@ bySource cards =
                     found
 
             else
-                found ++ [ { source = c.source, ids = [ c.id ] } ]
+                found ++ [ { source = c.source, ids = [ c.id ], follows = Nothing } ]
         )
         []
         cards

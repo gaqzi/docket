@@ -228,6 +228,8 @@ drawnSource source =
                         , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ]
                         , topic = Nothing
                         , indented = False
+                        , followUp = False
+                        , named = True
                         }
                   )
                 ]

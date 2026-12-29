@@ -30,7 +30,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Status(..))
 import Threads.Press as Press
 import Threads.RepeatedTitles as RepeatedTitles
-import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, startHere, topicPlaces)
+import Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), drawnBriefings, groupKeyOf, shownLanes, sourceLines, startHere, topicPlaces)
 import Threads.ThreadCard as ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads.Threads as Threads
 
@@ -476,7 +476,8 @@ viewTopic heading =
 {-| A source of a stack: its name, its
 title when it is a bead that has one, its briefing, whether the rest of the
 briefing is open, and its cards. topic is the heading of its topic, when it is
-the first under it; indented, whether it stands under one.
+the first under it; indented, whether it stands under one; followUp, whether it
+stands under the thread it continues; named, whether it has a source line.
 -}
 type alias Source msg =
     { name : String
@@ -486,6 +487,8 @@ type alias Source msg =
     , cards : List ( String, Html msg )
     , topic : Maybe String
     , indented : Bool
+    , followUp : Bool
+    , named : Bool
     }
 
 
@@ -494,8 +497,16 @@ viewSource links onToggle source =
     -- Keyed so a card keeps its DOM nodes when another is inserted before it
     -- within the source.
     Keyed.node "div"
-        [ attribute "data-part" "source", classList [ ( "src", True ), ( "under-topic", source.indented ) ] ]
-        (( "briefing", lazyBriefing links onToggle source ) :: source.cards)
+        [ attribute "data-part" "source", classList [ ( "src", True ), ( "under-topic", source.indented ), ( "follow-up", source.followUp ) ] ]
+        (( "briefing"
+         , if source.named then
+            lazyBriefing links onToggle source
+
+           else
+            text ""
+         )
+            :: source.cards
+        )
 
 
 {-| A source's line and briefing, drawn lazily like `lazyRichText`. The title
@@ -633,21 +644,37 @@ viewSession config context state session sources seats =
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
 
-        viewGroup : ( TopicPlace, ShownGroup ) -> List Seats.Seat -> Source msg
-        viewGroup ( place, { first, cards } ) cardSeats =
+        lines : List SourceLine
+        lines =
+            sourceLines sources
+
+        viewGroup : ( TopicPlace, ShownGroup ) -> ( SourceLine, RichText.Doc ) -> List Seats.Seat -> Source msg
+        viewGroup ( place, group ) ( line, briefingAbove ) cardSeats =
             let
+                first : Card
+                first =
+                    group.first
+
+                drawnBriefing : RichText.Doc
+                drawnBriefing =
+                    if line == WholeLine then
+                        first.briefingDoc
+
+                    else
+                        []
+
                 above : RepeatedTitles.Above
                 above =
                     RepeatedTitles.above { project = session.project, prefixes = context.board.prefixes }
                         first.source
                         (Maybe.withDefault "" (Dict.get first.source config.beadTitles))
-                        first.briefingDoc
+                        briefingAbove
             in
             { name = first.source
             , title = Dict.get first.source config.beadTitles
-            , briefing = first.briefingDoc
+            , briefing = drawnBriefing
             , open = Set.member ( session.session, first.source ) state.openBriefings
-            , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) cards))
+            , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) group.cards))
             , topic =
                 case place of
                     FirstOfTopic topic ->
@@ -656,6 +683,8 @@ viewSession config context state session sources seats =
                     _ ->
                         Nothing
             , indented = place /= NoTopic
+            , followUp = group.under /= Nothing
+            , named = line /= NoLine
             }
     in
     (session.firstPrompt
@@ -685,7 +714,7 @@ viewSession config context state session sources seats =
 
             else
                 Inactive
-        , sources = inSeats seats (List.map (\(( _, { first } ) as group) -> ( groupKeyOf page first, viewGroup group )) (topicPlaces sources))
+        , sources = inSeats seats (List.map2 (\(( _, group ) as placed) line -> ( groupKeyOf page group.first, viewGroup placed line )) (topicPlaces sources) (List.map2 Tuple.pair lines (drawnBriefings (List.map2 Tuple.pair sources lines))))
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)

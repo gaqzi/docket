@@ -1440,6 +1440,20 @@ suite =
                         ( press (focusedIn shown "c1") "j", press (focusedIn shown "c2") "k" )
                             |> Expect.equal
                                 ( Ok (Page.ThreadsMsg (Threads.CardMoved "c3")), Ok (Page.ThreadsMsg (Threads.CardMoved "c3")) )
+                , test "j and k go to a follow-up right under its thread, though the board lists another card between them" <|
+                    \_ ->
+                        let
+                            shown : Page.Model
+                            shown =
+                                withCards
+                                    [ open "c1"
+                                    , open "c2"
+                                    , { card | id = "c3", follows = Just { card = "c1", question = "Which port?", answer = "" } }
+                                    ]
+                        in
+                        ( press (focusedIn shown "c1") "j", press (focusedIn shown "c2") "k" )
+                            |> Expect.equal
+                                ( Ok (Page.ThreadsMsg (Threads.CardMoved "c3")), Ok (Page.ThreadsMsg (Threads.CardMoved "c3")) )
                 , test "j from the last shown card goes to a card of an earlier source drawn below it, though the board lists it higher" <|
                     \_ ->
                         let

@@ -315,7 +315,7 @@ everyField =
         , board = boardWith [ Open ]
         , threads =
             { threads
-                | order = PageOrder.update (boardWith [ Open ]).sessions PageOrder.empty
+                | order = PageOrder.updateKeeping PageOrder.FirstLayout [] (boardWith [ Open ]).sessions PageOrder.empty
                 , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
                 , open = Set.singleton ( "c1", "Today" )
                 , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]

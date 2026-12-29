@@ -57,6 +57,7 @@ import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), answerOf, card
 type alias State =
     { order : PageOrder
     , groupKeys : Dict String String -- PageOrder.groupKeys of the order, not saved
+    , laidOut : Bool -- an order was drawn from an arrived board since the page opened, not saved
     , seats : List Seats.Seat -- where the page draws what it shows, not saved
     , typed : Dict String String
     , open : Set ( String, String )
@@ -75,6 +76,7 @@ initial : State
 initial =
     { order = PageOrder.empty
     , groupKeys = Dict.empty
+    , laidOut = False
     , seats = []
     , typed = Dict.empty
     , open = Set.empty
@@ -120,13 +122,14 @@ type Msg
 
 
 {-| What the threads read and do not own. page is the page's id, screen the open
-section, and renamingStack whether the rename box is open on a stack, not on a
-Work line.
+section, boardArrived whether a whole snapshot has been read, and renamingStack
+whether the rename box is open on a stack, not on a Work line.
 -}
 type alias Context =
     { page : String
     , screen : String
     , board : Snapshot
+    , boardArrived : Bool
     , sync : UnsentChanges.Queue
     , marks : Dict String ChangedThreads.Mark
     , renamingStack : Bool
@@ -500,16 +503,25 @@ orderAgainIfNeeded before context state =
 
 {-| Brings the order the keyboard goes up to the cards the page draws, so that it
 holds no hidden card. A stack shown as removed keeps its cards
-here, so that a refused remove finds them in their places.
+here, so that a refused remove finds them in their places. The first order drawn
+from an arrived board is the first layout of the page.
 -}
 orderDrawn : Context -> State -> State
 orderDrawn context state =
     let
+        layout : PageOrder.Layout
+        layout =
+            if state.laidOut then
+                PageOrder.LaterLayout
+
+            else
+                PageOrder.FirstLayout
+
         order : PageOrder
         order =
-            PageOrder.updateKeeping (removedStacks context) (List.map (drawnSession context) context.board.sessions) state.order
+            PageOrder.updateKeeping layout (removedStacks context) (List.map (drawnSession context) context.board.sessions) state.order
     in
-    { state | order = order, groupKeys = PageOrder.groupKeys state.groupKeys order }
+    { state | order = order, groupKeys = PageOrder.groupKeys state.groupKeys order, laidOut = state.laidOut || context.boardArrived }
 
 
 {-| Brings the seats up to what the page now shows.

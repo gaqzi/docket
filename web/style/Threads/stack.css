@@ -1,11 +1,13 @@
 /* The projects share a row equally, 32px apart, and one that would be under
    --project-min wraps below. --project-min is the narrowest width that keeps a
    card's action row (park, a 20ch answer field, Use and the d and u hints) on
-   one line, 562px measured (after dk-5lb.50's wider hints), rounded up to 570.
+   one line, also indented twice, as a follow-up under a topic is: 562px measured
+   without an indent (after dk-5lb.50's wider hints) and 16px of indent, rounded
+   up to 580.
    A project is at most 800px wide, and a window narrower than --project-min gives
    a project the full width. */
 [data-piece="lanes"] {
-  --project-min: 570px;
+  --project-min: 580px;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -71,8 +73,9 @@
   font-size: 14px;
 }
 
-/* A topic's heading, and the sources that stand under it. The indent is as wide
-   as --project-min leaves beside a card's action row. */
+/* A topic's heading, the sources that stand under it, and a follow-up under its
+   thread, indented once more under a topic. --project-min counts both indents
+   beside a card's action row. */
 [data-part="topic"] {
   margin: 12px 0 4px;
   font-size: 16px;
@@ -81,9 +84,14 @@
   overflow-wrap: anywhere;
 }
 
-.src.under-topic {
+.src.under-topic,
+.src.follow-up {
   padding-left: 6px;
   border-left: 2px solid var(--rule);
+}
+
+.src.under-topic.follow-up {
+  margin-left: 8px;
 }
 
 .count {

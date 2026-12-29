@@ -196,6 +196,18 @@ standsAbove =
               , find = question "c2"
               , want = "Land dk-1?"
               }
+            , { name = "the first line of the briefing counts for the question of the follow-up, which has no source line of its own"
+              , cards = aroundFollowUp
+              , open = []
+              , find = question "c3"
+              , want = "Land dk-1?"
+              }
+            , { name = "the first line of the briefing counts for the question of the thread after that follow-up, which has no source line of its own"
+              , cards = aroundFollowUp
+              , open = []
+              , find = question "c2"
+              , want = "Land dk-1?"
+              }
             , { name = "two different brackets in the first line of the briefing keep one of them whole in the question of the source's second card"
               , cards =
                     [ card "c1" |> briefed [ para "dk-1 (A) or dk-1 (B) is built." ]
@@ -461,6 +473,17 @@ standsAbove =
 underBriefing : Snapshot.Card
 underBriefing =
     card "c1" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> follows "c0" "Which?" ""
+
+
+{-| A source's thread c1 with the briefing, its follow-up c3 and another thread
+c2, which the page draws in that order with one source line.
+-}
+aroundFollowUp : List Snapshot.Card
+aroundFollowUp =
+    [ card "c1" |> from "build" |> briefed [ para "dk-1 (Fix the fonts) is built." ]
+    , card "c2" |> from "build" |> asks "Land dk-1 (Fix the fonts)?"
+    , card "c3" |> from "build" |> follows "c1" "Which?" "" |> asks "Land dk-1 (Fix the fonts)?"
+    ]
 
 
 partReads :

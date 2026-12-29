@@ -19,6 +19,7 @@ captions =
     , "briefing folded"
     , "briefing open"
     , "topic"
+    , "follow-up"
     , "waiting, open"
     ]
 
@@ -97,6 +98,36 @@ suite =
                         [ Query.find [ dataPart "topic" ] >> Query.has [ exactText "sh-3: Ship the cart" ]
                         , Query.findAll [ class "under-topic" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 3)
+                        ]
+        , test "the follow-up sample is a thread, an indented follow-up of another source under its own line, and the first source's name alone" <|
+            \_ ->
+                shown
+                    |> byCaption "follow-up"
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 3)
+                        , Query.findAll [ class "follow-up" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPart "source" ]
+                            >> Query.index 0
+                            >> Expect.all
+                                [ Query.hasNot [ class "follow-up" ]
+                                , Query.find [ dataPart "source-name" ] >> Query.has [ exactText "story-1" ]
+                                , Query.has [ dataPart "first-line" ]
+                                ]
+                        , Query.findAll [ dataPart "source" ]
+                            >> Query.index 1
+                            >> Expect.all
+                                [ Query.has [ class "follow-up" ]
+                                , Query.find [ dataPart "source-name" ] >> Query.has [ exactText "story-2" ]
+                                , Query.has [ dataPart "first-line" ]
+                                ]
+                        , Query.findAll [ dataPart "source" ]
+                            >> Query.index 2
+                            >> Expect.all
+                                [ Query.hasNot [ class "follow-up" ]
+                                , Query.find [ dataPart "source-name" ] >> Query.has [ exactText "story-1" ]
+                                , Query.hasNot [ dataPart "first-line" ]
+                                ]
                         ]
         , test "the waiting, open sample is the long waiting message with its fold open" <|
             \_ ->

@@ -245,6 +245,16 @@ stackSamples noop =
                     ]
             }
         )
+    , captioned "follow-up"
+        (StackView.stack
+            { base
+                | sources =
+                    [ ( "story-1", Just { source | cards = List.take 1 source.cards } )
+                    , ( "story-2", Just { source | name = "story-2", followUp = True, cards = List.take 1 (List.drop 1 source.cards) } )
+                    , ( "story-1-again", Just { source | briefing = [], cards = List.drop 2 source.cards } )
+                    ]
+            }
+        )
     , captioned "waiting, open" (StackView.stack { base | waiting = Just sampleLongWaiting, waitingOpen = True })
     ]
 
@@ -695,6 +705,8 @@ sampleSource noop =
     , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
     , topic = Nothing
     , indented = False
+    , followUp = False
+    , named = True
     }
 
 

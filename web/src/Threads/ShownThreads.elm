@@ -1,4 +1,4 @@
-module Threads.ShownThreads exposing (ShownGroup, StackPlace(..), TopicPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, topicPlaces, typedIn)
+module Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), answerOf, cardAfter, drawnBriefings, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, topicPlaces, typedIn)
 
 {-| Which threads the page shows and in which order, and where the owner's
 attention is among their cards. Every function here is pure.
@@ -6,6 +6,8 @@ attention is among their cards. Every function here is pure.
 
 import Dict exposing (Dict)
 import Kit.Keys as Keys
+import Kit.RichText as RichText
+import Set exposing (Set)
 import State.Changes.ChangedThreads as ChangedThreads
 import State.Changes.RemovedSessions as RemovedSessions
 import State.Changes.ShownSnapshot exposing (drawnCard, stackRemovals)
@@ -23,11 +25,15 @@ type StackPlace
     | Gone RemovedSessions.RemovedSession
 
 
-{-| A source group the page draws: its cards, led by the first.
+{-| A source group the page draws: its cards, led by the first; the thread it
+stands under, when that one is drawn above it; and whether the page's order put
+it under a thread, drawn or not.
 -}
 type alias ShownGroup =
     { first : Card
     , cards : List Card
+    , under : Maybe String
+    , placedUnderThread : Bool
     }
 
 
@@ -128,17 +134,47 @@ shownStack model project ( id, groups ) =
     model.board.sessions
         |> List.filter (\s -> s.session == id && s.project == project)
         |> List.head
-        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
+        |> Maybe.map (\s -> ( s, shownGroups s groups ))
 
 
-shownGroup : Session -> Group -> Maybe ShownGroup
-shownGroup session group =
+shownGroups : Session -> List Group -> List ShownGroup
+shownGroups session =
+    List.foldl
+        (\group above -> Maybe.withDefault above (Maybe.map (\shown -> shown :: above) (shownGroup session above group)))
+        []
+        >> List.reverse
+
+
+{-| The group as drawn below the groups above it; Nothing when the session holds
+none of its cards.
+-}
+shownGroup : Session -> List ShownGroup -> Group -> Maybe ShownGroup
+shownGroup session above group =
+    let
+        drawnAbove : String -> Bool
+        drawnAbove thread =
+            List.any (\g -> List.any (\c -> c.id == thread) g.cards) above
+    in
     case
         group.ids
             |> List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards))
     of
         first :: rest ->
-            Just { first = first, cards = first :: rest }
+            Just
+                { first = first
+                , cards = first :: rest
+                , under =
+                    group.follows
+                        |> Maybe.andThen
+                            (\thread ->
+                                if drawnAbove thread then
+                                    Just thread
+
+                                else
+                                    Nothing
+                            )
+                , placedUnderThread = group.follows /= Nothing
+                }
 
         [] ->
             Nothing
@@ -155,10 +191,53 @@ type TopicPlace
 
 {-| Each source group of a stack with its place. A topic has one heading over the
 groups that stand one after another, and none when its only source there has its
-name.
+name. A group under a thread counts for no heading and ends no run of a topic: it
+is indented when its thread is.
 -}
 topicPlaces : List ShownGroup -> List ( TopicPlace, ShownGroup )
 topicPlaces groups =
+    let
+        headings : Dict String TopicPlace
+        headings =
+            groups
+                |> List.filter (\group -> group.under == Nothing)
+                |> headedRuns
+                |> List.map (\( place, group ) -> ( group.first.id, place ))
+                |> Dict.fromList
+
+        placeGroup : ShownGroup -> ( List ( TopicPlace, ShownGroup ), Set String ) -> ( List ( TopicPlace, ShownGroup ), Set String )
+        placeGroup group ( placed, indented ) =
+            let
+                place : TopicPlace
+                place =
+                    case group.under of
+                        Just thread ->
+                            if Set.member thread indented then
+                                WithinTopic
+
+                            else
+                                NoTopic
+
+                        Nothing ->
+                            Maybe.withDefault NoTopic (Dict.get group.first.id headings)
+            in
+            ( ( place, group ) :: placed
+            , if place == NoTopic then
+                indented
+
+              else
+                List.foldl (.id >> Set.insert) indented group.cards
+            )
+    in
+    List.foldl placeGroup ( [], Set.empty ) groups
+        |> Tuple.first
+        |> List.reverse
+
+
+{-| The places of the groups under no thread.
+-}
+headedRuns : List ShownGroup -> List ( TopicPlace, ShownGroup )
+headedRuns groups =
     let
         placed : List ShownGroup -> List ( TopicPlace, ShownGroup )
         placed run =
@@ -191,6 +270,125 @@ joinTopic group runs =
 
         _ ->
             [ group ] :: runs
+
+
+{-| What a source group has over its cards: no line, its source's name, or its
+source's name with its briefing.
+-}
+type SourceLine
+    = NoLine
+    | NameAlone
+    | WholeLine
+
+
+{-| The source line of each group of a stack, so that a follow-up between the
+groups of a source does not repeat that source's briefing.
+-}
+sourceLines : List ShownGroup -> List SourceLine
+sourceLines =
+    List.foldl (\group ( above, lines ) -> ( group :: above, sourceLine above group :: lines )) ( [], [] )
+        >> Tuple.second
+        >> List.reverse
+
+
+{-| For each group of a stack with its source line, the briefing that stands
+drawn for it: its own under a whole line, otherwise that of the nearest whole
+line above with its source and topic, and an empty one when there is no such
+line.
+-}
+drawnBriefings : List ( ShownGroup, SourceLine ) -> List RichText.Doc
+drawnBriefings =
+    let
+        add : ( ShownGroup, SourceLine ) -> ( Dict ( String, String ) RichText.Doc, List RichText.Doc ) -> ( Dict ( String, String ) RichText.Doc, List RichText.Doc )
+        add ( group, line ) ( drawn, found ) =
+            let
+                key : ( String, String )
+                key =
+                    ( group.first.source, group.first.topic )
+            in
+            if line == WholeLine then
+                ( Dict.insert key group.first.briefingDoc drawn, group.first.briefingDoc :: found )
+
+            else
+                ( drawn, Maybe.withDefault [] (Dict.get key drawn) :: found )
+    in
+    List.foldl add ( Dict.empty, [] )
+        >> Tuple.second
+        >> List.reverse
+
+
+{-| The source line of a group under the groups above it, nearest first.
+-}
+sourceLine : List ShownGroup -> ShownGroup -> SourceLine
+sourceLine above group =
+    let
+        same : ShownGroup -> Bool
+        same other =
+            other.first.source == group.first.source && other.first.topic == group.first.topic
+
+        -- the groups directly above that the order put under a thread, and
+        -- the ones from the first that it did not
+        ( between, fromBase ) =
+            splitWhile .placedUnderThread [] above
+
+        sameBase : Bool
+        sameBase =
+            List.any same (List.take 1 fromBase)
+
+        -- the line a group further up already has for this one: repeated
+        -- unless all passed since are of its source, each of its topic or
+        -- under a thread
+        repeated : List ShownGroup -> SourceLine
+        repeated passed =
+            if List.all (\g -> g.first.source == group.first.source && (g.first.topic == group.first.topic || g.under /= Nothing)) passed then
+                NoLine
+
+            else
+                NameAlone
+    in
+    if group.under /= Nothing then
+        if List.any same (List.take 1 above) then
+            NoLine
+
+        else if sameBase || List.any same between then
+            NameAlone
+
+        else
+            WholeLine
+
+    else if (group.placedUnderThread || not (List.isEmpty between)) && sameBase then
+        repeated between
+
+    else
+        let
+            -- the groups directly above that are drawn under a thread, and the
+            -- ones from the first that is not
+            ( underRun, fromHead ) =
+                splitWhile (\g -> g.under /= Nothing) [] above
+        in
+        if List.any (\head -> same head && head.placedUnderThread) (List.take 1 fromHead) then
+            -- a follow-up whose thread has left heads the groups under it
+            repeated underRun
+
+        else
+            WholeLine
+
+
+{-| The groups at the head of the list that hold, added to those found, and the
+rest.
+-}
+splitWhile : (ShownGroup -> Bool) -> List ShownGroup -> List ShownGroup -> ( List ShownGroup, List ShownGroup )
+splitWhile holds found groups =
+    case groups of
+        group :: rest ->
+            if holds group then
+                splitWhile holds (group :: found) rest
+
+            else
+                ( found, groups )
+
+        [] ->
+            ( found, [] )
 
 
 {-| Each topic heading and source the page draws, with its project, in page order.

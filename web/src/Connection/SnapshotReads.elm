@@ -58,8 +58,8 @@ type alias State page =
 
 {-| What a message brought: no reply with a snapshot; nothing new, after a
 failed read or changes older than the snapshot held; a whole snapshot equal to
-the one held; another whole snapshot, maybe of another log; or changes, with the
-snapshot they make.
+the one held, after the first to arrive; the first or another whole snapshot,
+maybe of another log; or changes, with the snapshot they make.
 -}
 type Came
     = NoBoard
@@ -214,8 +214,9 @@ takeReply msg page =
                     { page | boardArrived = True, connection = Connection.success page.connection }
             in
             -- A whole snapshot at the page's seq can still be another log's, which
-            -- its tag shows.
-            if board.seq == page.board.seq && board.home == page.board.home && board.units == page.board.units && board.running == page.board.running && board.prefixes == page.board.prefixes && board.notifications == page.board.notifications && board.schedulerOn == page.board.schedulerOn && board.schedulerRuns == page.board.schedulerRuns && board.schedulerNext == page.board.schedulerNext && board.feed == page.board.feed && board.reports == page.board.reports && not (tagsDiffer page.boardTag tag) then
+            -- its tag shows. The first to arrive is taken whole, so that the page
+            -- lays it out even when it equals the one the page starts with.
+            if page.boardArrived && board.seq == page.board.seq && board.home == page.board.home && board.units == page.board.units && board.running == page.board.running && board.prefixes == page.board.prefixes && board.notifications == page.board.notifications && board.schedulerOn == page.board.schedulerOn && board.schedulerRuns == page.board.schedulerRuns && board.schedulerNext == page.board.schedulerNext && board.feed == page.board.feed && board.reports == page.board.reports && not (tagsDiffer page.boardTag tag) then
                 ( { held | boardTag = tag }, SameBoard )
 
             else

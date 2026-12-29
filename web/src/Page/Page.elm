@@ -214,6 +214,7 @@ threadsContext model =
     { page = model.page
     , screen = model.screen
     , board = model.board
+    , boardArrived = model.boardArrived
     , sync = model.sync
     , marks = model.marks
     , renamingStack = Maybe.map .project model.renameBox == Just ""

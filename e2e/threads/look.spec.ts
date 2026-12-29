@@ -426,10 +426,13 @@ test("a project never goes under the minimum width", async ({ page }) => {
   });
 });
 
-test("a topic's sources stand under its heading, and a thread there keeps its buttons on one line", async ({ page }) => {
+test("a topic's sources stand under its heading, follow-ups under their threads, and the buttons stay on one line", async ({ page }) => {
   const s1 = session(server.url, "s1", "/work/shop");
-  await s1.asks([{ question: "Which port?", details: withDetails }], { source: "story-3", topic: "the cart" });
-  await s1.asks([{ question: "Which title?" }], { source: "story-9" });
+  const underCart = { source: "story-3", topic: "the cart" };
+  const [port] = await s1.asks([{ question: "Which port?", details: withDetails }], underCart);
+  const [title] = await s1.asks([{ question: "Which title?" }], { source: "story-9" });
+  await s1.asks([{ question: "Which log?", details: withDetails, follows: port }], underCart);
+  await s1.asks([{ question: "Which flag?", follows: title }], { source: "story-9" });
   await session(server.url, "s2", "/work/till").asks([{ question: "Which host?" }]);
   await open(page, 1600);
   const min = await projectMin(page);
@@ -454,6 +457,28 @@ test("a topic's sources stand under its heading, and a thread there keeps its bu
     expect((await box(useButton(port))).top, "Use should share the field's line").toBeLessThan(field.bottom);
     const actions = await port.locator(".actions").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(actions.scroll, "the thread's buttons should not scroll sideways").toBe(actions.client);
+  });
+
+  await test.step("a follow-up's indent", async () => {
+    // Under no topic, and under one, where it is indented twice.
+    for (const [followUp, followed] of [
+      ["Which flag?", "Which title?"],
+      ["Which log?", "Which port?"],
+    ]) {
+      const under = await box(thread(page, followUp));
+      const over = await box(thread(page, followed));
+      expect(under.left, `${followUp} should be indented under ${followed}`).toBeGreaterThanOrEqual(over.left + 8);
+      near(under.right, over.right, `the right edge of ${followUp}`);
+    }
+
+    const log = thread(page, "Which log?");
+    await fields(log).focus();
+    await page.keyboard.press("Escape");
+    await expect(log.locator('.actions [data-part="hint"]'), "the d hint should show after Escape").toHaveCount(1);
+    const field = await box(fields(log));
+    expect((await box(useButton(log))).top, "Use should share the field's line").toBeLessThan(field.bottom);
+    const actions = await log.locator(".actions").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(actions.scroll, "the follow-up's buttons should not scroll sideways").toBe(actions.client);
   });
 });
 

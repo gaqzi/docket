@@ -11,10 +11,8 @@
 //     label of a run's start is made of, in scheduler.go; what holds back a
 //     nudge, in nudge.go; the reports that came in before their tab was logged,
 //     in sessions.go.
-//   - A landing: the handler of a land, in land.go; the running marks, there and
-//     where a session ends, is removed or leaves, in sessions.go, remove.go and
-//     newfile.go; the poll and the hand-off's file, in handoff.go; the owner's
-//     close, in close.go.
+//   - A landing: the handler of a land, in land.go; the poll and the hand-off's
+//     file, in handoff.go; the owner's close, in close.go.
 //   - A thread: the lengths and signs of an ask, in this file; reading a thread of a
 //     closed log file, in earlier.go; finding and decoding the card references of a
 //     saved page, in report_refs.go, as a report and a thread may not use each
@@ -314,10 +312,8 @@ type server struct {
 	// have; guarded by mu.
 	earlyReports map[string]earlyReport
 	logDir       string
-	// runningLandings holds each session whose land is now running, and each that
-	// docket has typed into since it started and whose landing has not been
-	// stopped since: called off, removed or ended; guarded by mu.
-	runningLandings map[string]bool
+	// landingNow is which sessions are landing now; guarded by mu.
+	landingNow landing.Now
 
 	// started is the mark of when New was called.
 	started clock.Mark
@@ -433,28 +429,27 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		backlogRuns: make(chan struct{}, maxBdRuns),
 		// One place for each file that may be read at once, so that requests
 		// cannot pile up reads. With none free the request is answered 503.
-		reads:           make(chan struct{}, maxFileReads),
-		colours:         richtext.NewColourer(cmp.Or(set.colourLimit, colourTime)),
-		git:             git.Path,
-		gitTimeout:      git.Limit,
-		sessionsDir:     set.sessionsDir,
-		home:            set.home,
-		logged:          map[[2]string]work.Standing{},
-		trusted:         map[string]bool{},
-		names:           notification.NewNames(set.hosts),
-		push:            pushClient,
-		workspace:       workspace,
-		rex:             rex.Program{Path: rexRuns.Path, Limit: rexRuns.Limit, Join: owner.join, Stopping: errStopping},
-		opening:         map[string]chan struct{}{},
-		earlyReports:    map[string]earlyReport{},
-		logDir:          logDir,
-		started:         clk.Start(),
-		runningLandings: map[string]bool{},
-		docket:          newDocketUse(),
-		passes:          set.passes,
-		kick:            make(chan struct{}, 1),
-		goos:            cmp.Or(set.goos, runtime.GOOS),
-		maxRuns:         cmp.Or(set.maxRuns, scheduler.MaxRuns(runtime.NumCPU())),
+		reads:        make(chan struct{}, maxFileReads),
+		colours:      richtext.NewColourer(cmp.Or(set.colourLimit, colourTime)),
+		git:          git.Path,
+		gitTimeout:   git.Limit,
+		sessionsDir:  set.sessionsDir,
+		home:         set.home,
+		logged:       map[[2]string]work.Standing{},
+		trusted:      map[string]bool{},
+		names:        notification.NewNames(set.hosts),
+		push:         pushClient,
+		workspace:    workspace,
+		rex:          rex.Program{Path: rexRuns.Path, Limit: rexRuns.Limit, Join: owner.join, Stopping: errStopping},
+		opening:      map[string]chan struct{}{},
+		earlyReports: map[string]earlyReport{},
+		logDir:       logDir,
+		started:      clk.Start(),
+		docket:       newDocketUse(),
+		passes:       set.passes,
+		kick:         make(chan struct{}, 1),
+		goos:         cmp.Or(set.goos, runtime.GOOS),
+		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(runtime.NumCPU())),
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}

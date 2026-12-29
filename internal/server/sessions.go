@@ -385,10 +385,7 @@ func (s *server) endSession(session string) (log.Line, error) {
 	if err != nil {
 		return log.Line{}, err
 	}
-	// The land the end stopped no longer keeps the session from landing.
-	if s.board.Landing.LandStoppedSince(session, before) {
-		delete(s.runningLandings, session)
-	}
+	s.landingNow.Ended(s.board.Landing, session, before)
 	return line, nil
 }
 

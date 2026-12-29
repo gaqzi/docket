@@ -31,7 +31,7 @@ func (s *server) held() landing.Held {
 			_, err := s.recordStep(session, kind, data)
 			return err
 		},
-		Release: func(session string) { delete(s.runningLandings, session) },
+		Release: s.landingNow.Release,
 	}
 }
 
@@ -49,17 +49,13 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.rex.Limited(r.Context(), "a land")
 	defer cancel()
-	tab, since, release, err := s.beginLand(session)
+	tab, since, finish, err := s.beginLand(session)
 	if err != nil {
 		s.writeLandFailure(w, err)
 		return
 	}
 	typed, err := s.steps.Land(ctx, session, tab, since)
-	// A session docket typed into stays marked, so that one whose land.typed
-	// could not be written is not typed into again.
-	if !typed {
-		release()
-	}
+	finish(typed)
 	if err != nil {
 		s.writeLandFailure(w, err)
 		return
@@ -76,26 +72,22 @@ func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 	s.failures.Write(w, err)
 }
 
-// beginLand returns the tab of the session and the seq the land begins at,
-// and marks the land as running until the returned func is called or the landing
-// is stopped. It fails as landing.Landings.MayLand does. It takes mu, as the
-// returned func does.
-func (s *server) beginLand(session string) (tab string, since int, release func(), err error) {
+// beginLand returns the tab of the session and the seq the land begins at, and
+// marks the session as landing now. finish, given whether the message was typed,
+// ends the land as landing.Now.Finish does. It fails as landing.Now.Begin does.
+// It takes mu, as finish does.
+func (s *server) beginLand(session string) (tab string, since int, finish func(typed bool), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tab, err = s.board.Landing.MayLand(session, s.runningLandings[session])
+	tab, err = s.landingNow.Begin(s.board.Landing, session)
 	if err != nil {
 		return "", 0, nil, err
 	}
-	s.runningLandings[session] = true
 	since = s.board.Seq()
-	return tab, since, func() {
+	return tab, since, func(typed bool) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		// After a stop the mark, if any, is a later land's.
-		if !s.board.Landing.LandStoppedSince(session, since) {
-			delete(s.runningLandings, session)
-		}
+		s.landingNow.Finish(s.board.Landing, session, since, typed)
 	}, nil
 }
 

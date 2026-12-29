@@ -76,7 +76,7 @@ func (s *server) takeOutWhatIsOver(last log.Line, now time.Time) error {
 			return err
 		}
 		if over.Action == logline.ActionSessionLeft {
-			delete(s.runningLandings, over.Session)
+			s.landingNow.Release(over.Session)
 		}
 	}
 	s.logged = s.board.Work.Standings()
@@ -113,7 +113,7 @@ func (s *server) outsideLog(last log.Line, now time.Time) things.Outside {
 	}
 	return things.Outside{
 		Runs:     func(id string) (bool, bool) { return session.Running(id, held, last), told },
-		Landing:  func(session string) bool { return s.runningLandings[session] },
+		Landing:  s.landingNow.Is,
 		Found:    func(project, unit string) bool { return found[[2]string{project, unit}] },
 		Projects: projects,
 		Now:      now,

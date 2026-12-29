@@ -33,7 +33,7 @@ func (s *server) holdNudge(session, tabLabel string) error {
 		return scheduler.ErrHeld
 	}
 	typedLand := slices.ContainsFunc(s.board.Landing.Open(), func(l landing.InProgress) bool { return l.Session == session })
-	if s.runningLandings[session] || typedLand || !s.board.Session.IsLinked(session, tabLabel) {
+	if s.landingNow.Is(session) || typedLand || !s.board.Session.IsLinked(session, tabLabel) {
 		return scheduler.ErrHeld
 	}
 	return nil

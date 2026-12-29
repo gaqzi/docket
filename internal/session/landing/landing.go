@@ -1,11 +1,12 @@
 // Package landing is how a session finishes, from "I want to land" until its
 // tab is closed or another session has taken over: the stages, when "land the
-// plane" may be typed, asking again for the hand-off, when a landing is called
-// off, when its tab may be closed, the texts docket types and starts the next
-// session with, and the steps of a land, of the wait for its hand-off, of the
-// closes docket makes and of the restart in their order, with Rex, the hand-off's
-// file, what opens a tab and the locks of a start and a close handed in.
-// Running Rex, to type into the tab and to close it, is not of it.
+// plane" may be typed, which sessions are landing now, asking again for the
+// hand-off, when a landing is called off, when its tab may be closed, the texts
+// docket types and starts the next session with, and the steps of a land, of the
+// wait for its hand-off, of the closes docket makes and of the restart in their
+// order, with Rex, the hand-off's file, what opens a tab and the locks of a start
+// and a close handed in. Running Rex, to type into the tab and to close it, is
+// not of it.
 package landing
 
 import (
@@ -175,7 +176,7 @@ func (l *Kept) end(seq int) {
 // goesOn reports whether docket is still landing or restarting the session.
 // running says that it is running a land of it now.
 func (l Kept) goesOn(running bool) bool {
-	// The server goes on marking a land that is over.
+	// Now goes on marking a land that is over.
 	if running && (!l.Land.Over || l.Land.Requested > l.Land.Typed) {
 		return true
 	}

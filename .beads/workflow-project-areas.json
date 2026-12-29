@@ -90,7 +90,8 @@
         "unlinked": "a session that reported in and still has to be tied to its tab; tied only if it has not ended since",
         "news": "a state that differs from the session's last in more than its project, or the first after docket was turned off in it",
         "next in line": "the one prompt or rename a session gets now: the oldest waiting prompt, a rename only when no prompt waits",
-        "running": "a process holds the session, or it wrote the latest line and that line is not its end"
+        "running": "a process holds the session, or it wrote the latest line and that line is not its end",
+        "landing now": "a land is running or was typed, and its landing has not stopped, been called off or gone with its session"
       },
       "borrows": ["thread", "stack", "unit", "change", "log line"],
       "loads": ["docket"],

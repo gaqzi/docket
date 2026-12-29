@@ -875,6 +875,17 @@ func TestFiles_a_git_that_outlasts_its_time_limit_answers_502(t *testing.T) {
 	f.requireError(got, 502, "git did not answer in time")
 }
 
+func TestFiles_a_git_run_ended_by_the_reader_breaking_off_writes_nothing_to_stderr(t *testing.T) {
+	t.Parallel()
+	f := startWatchedFiles(t)
+	_, breakOff := f.readHeldByGit()
+
+	breakOff()
+
+	requireClosed(t, f.served, "expected the file request to end")
+	require.Empty(t, f.stderr.String(), "expected nothing on stderr")
+}
+
 func TestFiles_a_fifth_read_is_refused_with_503_after_the_checks_that_precede_the_slot(t *testing.T) {
 	t.Parallel()
 	f := startFilesWithTimeout(t, 10*time.Second)

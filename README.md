@@ -229,11 +229,11 @@ that day, or from that many days ago, in UTC.
 `script/test` runs every check: the format of all files, the Elm
 compile, `go vet`, `go test`, `elm-test`, the tests of docket's own
 elm-review rules, the mod's tests, the node tests, the browser test and
-last all the Go guards (`go tool bs-guards-go ci ./...`). It takes about
-three minutes. It runs all of them and exits non-zero if any fails. It
-prints one line per check and a last line naming any failed check; the
-full output goes to a log under `tmp/test/`, whose path is the first and
-last line.
+last the Go guards that do not run the tests again
+(`go tool bs-guards-go check ./...`). It runs all of them and exits
+non-zero if any fails. It prints one line per check and a last line
+naming any failed check; the full output goes to a log under
+`tmp/test/`, whose path is the first and last line.
 
 `go test` also checks which package under `internal/` may use which, by
 the table under `## Packages` in `docs/packages.md`.
@@ -257,10 +257,11 @@ checks, or all the Go guards alone. Every target starts with the format
 step and the Elm compile, then runs:
 
 - `elm`: `elm-test`, of the page and of docket's own elm-review rules
-- `go`: `go vet`, the fast Go guards
+- `go`: `go vet`, the same Go guards
   (`go tool bs-guards-go check ./...`) and `go test`
-- `guards`: all the Go guards, the slow ones too
-  (`go tool bs-guards-go ci ./...`), and no other check
+- `guards`: all the Go guards (`go tool bs-guards-go ci ./...`), and no
+  other check. It adds the two that run the tests again: in three time
+  zones, and twice in random order with the race detector
 - `node`: the mod's tests and the node tests
 - `browser`: the browser test
 

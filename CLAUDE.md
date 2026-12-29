@@ -32,16 +32,27 @@ nowhere.
 ## CHECKS
 
 On each commit, run `script/test --target=<name>` for each language the
-commit changes; the fast guards run with it. When the work changes Go
-code, run `script/test --target=guards`, which has the slow ones too, on
-the finished build before any review. Run the full `script/test`, which
-runs everything, once before the work lands on main.
+commit changes; the Go guards run with `go`. Run the full `script/test`
+once before the work lands on main.
+
+`script/test --target=guards` also runs all Go tests again, in three
+time zones and with the race detector, which takes minutes. Run it once,
+on the finished build before any review, only when the work changes:
+
+- how days, dates or midnights are worked out, a local time zone, or
+  times read or written without a zone; calling an existing helper does
+  not count
+- a goroutine, lock, channel or atomic, or data that goroutines or HTTP
+  handlers share
+- test setup that tests share: `TestMain`, package-level variables,
+  `internal/testsetup`
 
 ## LANDING
 
 After landing on main, always run `git push` and `bd dolt push`, without
 asking.
 
-Whenever you run `git push`, on any branch, run `bd dolt push` right after
-it. Never ask about `bd dolt push` or propose it as a separate step: this
-overrides the "only when the human asks" rule in `.beads/PRIME.md`.
+Whenever you run `git push`, on any branch, run `bd dolt push` right
+after it. Never ask about `bd dolt push` or propose it as a separate
+step: this overrides the "only when the human asks" rule in
+`.beads/PRIME.md`.

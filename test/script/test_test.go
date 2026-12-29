@@ -37,8 +37,8 @@
 // run above and has no black-box test of its own. dk-zizu's budget is every
 // acceptance scenario, in the tests above: the guards target is a row of the
 // table of targets, the run with no target and the refused arguments changed in
-// place, and the runs that use bs-guards-go ci, the full one and the guards
-// target, are a row of the overlapping runs.
+// place, and a full run beside a guards run, the only one of bs-guards-go ci, is
+// a row of the overlapping runs.
 
 package script_test
 
@@ -148,7 +148,7 @@ var checksAfterBootstrap = []string{
 	"claude plugin test mod",
 	"node --test e2e/helpers/*.test.ts test/script/*.test.ts",
 	"playwright test --reporter=list,json",
-	"go tool bs-guards-go ci ./...",
+	"go tool bs-guards-go check ./...",
 }
 
 // cleanEnv is os.Environ() without any GIT_* variable, which a git rebase exec
@@ -609,7 +609,7 @@ var passingLog = []section{
 	{"mod tests", "claude plugin test mod"},
 	{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 	{"browser test", "playwright test --reporter=list,json"},
-	{"go guards", "go tool bs-guards-go ci ./..."},
+	{"go guards", "go tool bs-guards-go check ./..."},
 }
 
 func TestScriptTest_GivesScriptFmtTheCIItWasStartedWith(t *testing.T) {
@@ -688,7 +688,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"mod tests", "claude plugin test mod\nwarning: noisy"},
 				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts\nwarning: noisy"},
 				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
-				{"go guards", "go tool bs-guards-go ci ./...\nwarning: noisy"},
+				{"go guards", "go tool bs-guards-go check ./...\nwarning: noisy"},
 			},
 			wantCode: 1,
 		},
@@ -739,7 +739,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"mod tests", "claude plugin test mod"},
 				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
-				{"go guards", "go tool bs-guards-go ci ./...\n--- FAIL: TestBoard"},
+				{"go guards", "go tool bs-guards-go check ./...\n--- FAIL: TestBoard"},
 			},
 			wantCode: 1,
 		},
@@ -848,7 +848,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"mod tests", "claude plugin test mod"},
 				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
-				{"go guards", "go tool bs-guards-go ci ./..."},
+				{"go guards", "go tool bs-guards-go check ./..."},
 			},
 			wantCode: 1,
 		},
@@ -1242,7 +1242,7 @@ func requireNoneLeft(t *testing.T, list string) {
 }
 
 // requireAllOutside fails the test if a folder named in the file at list is
-// inside the repo at root: the guards of bs-guards-go ci read every file under
+// inside the repo at root: the guards of bs-guards-go read every file under
 // the repo, so their own scripts too when the temp folder is there.
 func requireAllOutside(t *testing.T, root, list string) {
 	t.Helper()

@@ -110,9 +110,8 @@ that leaves the board empty of cards.
 What is still open is also in the folder `projection` beside the log,
 one JSON file for each kind of thing:
 
-- `reports.json`: reports not reviewed, those in a bead that is not
-  closed, and whether the reports reviewed before docket kept beads have
-  been gone through.
+- `reports.json`: reports not reviewed, and those in a bead that is not
+  closed.
 - `answers.json`: answers and messages no session has picked up.
 - `sessions.json`: sessions, their names, tabs and earlier threads,
   those that left while removed, and the project folders.

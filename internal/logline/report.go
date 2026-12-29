@@ -19,15 +19,16 @@ const (
 	ActionReviewed = "report.reviewed"
 )
 
-// The actions of the other lines docket writes about a report it lists.
+// The actions of the other lines about a report docket lists.
 const (
 	// ActionReportClosed is docket having seen that the bead of a report is
 	// closed.
 	ActionReportClosed = "report.closed"
-	// ActionReportRecovered is docket putting a report reviewed before it kept
-	// reports in beads in its bead.
+	// ActionReportRecovered is a line an earlier docket wrote to put a report in
+	// its bead.
 	ActionReportRecovered = "report.recovered"
-	// ActionReportsRecovered is docket having gone through all of those.
+	// ActionReportsRecovered is a line an earlier docket wrote after the last of
+	// those.
 	ActionReportsRecovered = "reports.recovered"
 )
 

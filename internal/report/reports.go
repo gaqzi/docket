@@ -1,8 +1,8 @@
 // Package report is what you file about docket itself: the reports not reviewed
-// and those in a bead not closed, how the list shows them, what a report may hold,
-// what a review of one may say became of it and what is made of the older ones. Reading a request, a report's folder, a
-// bead or the log's files is not of it, nor is storing what was uploaded or
-// checking what the saved page holds.
+// and those in a bead not closed, how the list shows them, what a report may hold
+// and what a review of one may say became of it. Reading a request, a report's
+// folder, a bead or the log's files is not of it, nor is storing what was
+// uploaded or checking what the saved page holds.
 package report
 
 import (
@@ -49,8 +49,7 @@ type reports struct {
 	Open map[string]log.Line
 	// InBead holds each report in a bead.
 	InBead map[string]beadedReport
-	// Recovered says that the reports reviewed before docket kept InBead have
-	// been gone through.
+	// Recovered was set by an earlier docket. Nothing reads it.
 	Recovered bool
 }
 
@@ -260,13 +259,3 @@ func (r *Reports) InBeads() map[string]string {
 func Beads(byReport map[string]string) []string {
 	return slices.Compact(slices.Sorted(maps.Values(byReport)))
 }
-
-// Holds reports whether the report is not reviewed or in a bead.
-func (r *Reports) Holds(id string) bool {
-	_, open := r.file.Open[id]
-	_, beaded := r.file.InBead[id]
-	return open || beaded
-}
-
-// AllRecovered reports whether the older reports have been gone through.
-func (r *Reports) AllRecovered() bool { return r.file.Recovered }

@@ -64,9 +64,6 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
 	s.closeReports(r.Context(), backlog.Closed(reportBeads))
-	if !looking {
-		s.recoverReportsOnce(r.Context(), index)
-	}
 }
 
 // backlogProjects returns the known projects the backlog shows, the reason of

@@ -773,8 +773,9 @@ func everyRow() []row {
 // actionConstant is the declaration of an action of a log line.
 var actionConstant = regexp.MustCompile(`(?m)^(?:const|\s)\s*Action\w+\s*=\s*"([^"]+)"`)
 
-// requireEveryAction requires the rows to use each action docket logs: each
-// Action constant of internal/logline and internal/log.
+// requireEveryAction requires the rows to use each action docket logs or an
+// earlier docket logged: each Action constant of internal/logline and
+// internal/log.
 // The lines docket writes only as it starts a new file are not asked for: the
 // log is of one file, and internal/things takes each of them.
 func requireEveryAction(t *testing.T, rows []row) {

@@ -47,12 +47,11 @@ func TestReports_Filed_returns_the_data_in_canonical_form(t *testing.T) {
 }
 
 func TestReports_a_reports_recovered_line_with_data_that_is_no_object_is_refused(t *testing.T) {
-	r, set := told(t)
+	_, set := told(t)
 
 	err := set.Apply(line(1, "", logline.ActionReportsRecovered, `[1]`))
 
 	requireInvalid(t, err)
-	require.False(t, r.AllRecovered(), "expected the older reports not to count as gone through")
 }
 
 func TestReports_Open_returns_the_ids_sorted(t *testing.T) {
@@ -73,28 +72,6 @@ func TestReports_Listed_hands_out_a_copy_of_a_report_s_files(t *testing.T) {
 	first[0].Files[0] = "other.png"
 
 	require.Equal(t, []string{"card.png"}, r.Listed()[0].Files, "expected the next Listed to show the files as they were")
-}
-
-func TestReports_Holds_a_report_not_reviewed_or_in_a_bead(t *testing.T) {
-	tests := []struct {
-		name, id string
-		want     bool
-	}{
-		{name: "not reviewed", id: "r1", want: true},
-		{name: "in a bead", id: "r2", want: true},
-		{name: "dropped", id: "r3", want: false},
-		{name: "unknown", id: "r9", want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"), reportFiled(3, "r3"),
-				reviewed(4, "r2", "dk-7"), reviewed(5, "r3", ""))
-
-			got := r.Holds(tt.id)
-
-			require.Equal(t, tt.want, got, "expected Holds(%q)", tt.id)
-		})
-	}
 }
 
 func TestReports_a_reviewed_line_of_a_report_not_open_puts_nothing_in_a_bead(t *testing.T) {

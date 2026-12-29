@@ -4,12 +4,11 @@
 // internal/report. Here each rule of the server is one test: what each content
 // of the file "reviewed" does, and how much of it is read; a bd show answer
 // that is not of the bead asked for; what stderr says of a bead bd could not
-// read; a log with old and new lines; what the backlog
-// says of each bead; a lookup still running; a bead that closed, with the
-// server's lock held, and staying closed where the older reports had nothing to
-// go through at first; the limit on bd runs; the older reports, going on after a
-// stop, with nothing to do, and what they wait for; and Close with a bd show
-// running. The stand-in bd is in beads_test.go.
+// read; a log with old and new lines; what the backlog says of each bead; a
+// lookup still running; a bead that closed, with the server's lock held, and
+// staying closed after a restart; the limit on bd runs; a report folder that
+// names a bead docket does not hold for it; and Close with a bd show running.
+// The stand-in bd is in beads_test.go.
 
 package server_test
 
@@ -60,12 +59,6 @@ func (e *env) dataOf(action string) string {
 	return "[" + strings.Join(data, ",") + "]"
 }
 
-// recoveryActions is the action of each line of FILE about the older reports.
-func (e *env) recoveryActions() []string {
-	e.t.Helper()
-	return slices.DeleteFunc(e.fileActions(), func(action string) bool { return !strings.HasSuffix(action, ".recovered") })
-}
-
 func (e *env) awaitLines(action string, n int) {
 	e.t.Helper()
 	awaitCount(e.t, n, action+" lines", func() (int, error) {
@@ -99,11 +92,6 @@ func (e *env) reviewedFiles(byReport map[string]string) {
 	}
 }
 
-// shotRow is a report filed with one attachment.
-func shotRow(id, words string) row {
-	return row{"p1", "report.filed", `{"id":"` + id + `","text":"` + words + `","build":"abc123","attachments":["shot.png"],"model":{},"messages":[],"scroll":{}}`}
-}
-
 // seenReviewed is the line of a report reviewed, from before it named the bead.
 func seenReviewed(id string) row {
 	return row{"", "report.reviewed", `{"id":"` + id + `"}`}
@@ -116,13 +104,6 @@ func wentInto(id, bead string) row {
 // inBead is a report filed and gone into the bead.
 func inBead(id, bead string) []row {
 	return []row{reportRow(id, "look"), wentInto(id, bead)}
-}
-
-// askedIn is a card asked in the project, which makes docket know it.
-func askedIn(project string) row {
-	r := askRow("c1")
-	r.data = strings.Replace(r.data, "/work/shop", project, 1)
-	return r
 }
 
 // beadRoot is a stand-in's root whose log holds the rows, and the directory of
@@ -281,8 +262,7 @@ func TestBacklog_logs_once_for_each_report_that_its_bead_is_closed(t *testing.T)
 	require.Len(t, b.shows(), 1, "expected bd asked once for the closed bead")
 }
 
-// bd show resolves a shortened id to the one bead it matches. r1 is read with
-// the backlog, r2 with the older reports.
+// bd show resolves a shortened id to the one bead it matches.
 func TestBacklog_counts_as_not_found_a_bd_show_answer_that_is_not_of_the_report_s_bead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -294,18 +274,13 @@ func TestBacklog_counts_as_not_found_a_bd_show_answer_that_is_not_of_the_report_
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			root, al := beadRoot(t, slices.Concat(inBead("r1", "al-don"), []row{reportRow("r2", "The row is cut"), seenReviewed("r2")})...)
+			root, al := beadRoot(t, slices.Concat(inBead("r1", "al-don"), []row{reportRow("r2", "The row is cut"), wentInto("r2", "al-don")})...)
 			b := knowing(t, root)
-			b.reviewedFile("r2", "al-don\n")
 			b.write(al, "al-don.json", tt.answer)
 
-			b.reportBeads()
-			b.awaitLines("reports.recovered", 1)
 			got := b.reportBeads()
 
 			require.JSONEq(t, `[{"id":"al-don","error":"not found"}]`, got, "expected no bead of that id")
-			require.JSONEq(t, `[{"id":"r2","at":"2026-03-10T10:00:00Z","text":"The row is cut","bead":"al-don"}]`,
-				b.dataOf("report.recovered"), "expected the older report put in its bead")
 			b.neverMoreLines("report.closed", 0)
 			require.JSONEq(t, `[{"id":"r1","at":1773136800000,"text":"look","bead":"al-don"},
 				{"id":"r2","at":1773136800000,"text":"The row is cut","bead":"al-don"}]`, b.listedReports(), "expected both reports listed")
@@ -477,8 +452,7 @@ func TestBacklog_answers_with_a_closed_report_bead_without_waiting_for_the_serve
 		"expected the backlog answered with the closed bead while the lock is held")
 }
 
-// The first read of the backlog finds no folder that names a bead.
-func TestServer_keeps_a_closed_report_gone_after_a_restart_when_no_folder_named_a_bead_at_first(t *testing.T) {
+func TestServer_keeps_a_closed_report_gone_after_a_restart(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, file, content string
@@ -491,9 +465,6 @@ func TestServer_keeps_a_closed_report_gone_after_a_restart_when_no_folder_named_
 			t.Parallel()
 			root, al := beadRoot(t, reportRow("r1", "The total is off"))
 			b := knowing(t, root, server.WithSessionsDir(t.TempDir()))
-			b.reportBeads()
-			// No line tells that the first read's background work is over.
-			b.neverMoreLines(".recovered", 0)
 			b.write(al, "al-done.json", `[{"id":"al-done","title":"Shipped","status":"closed"}]`)
 			b.reviewedFile("r1", "al-done\n")
 			// Past the age at which the board reads the folders again.
@@ -501,14 +472,12 @@ func TestServer_keeps_a_closed_report_gone_after_a_restart_when_no_folder_named_
 			b.listedReports()
 			b.reportBeads()
 			b.awaitLines("report.closed", 1)
-			b.awaitLines("reports.recovered", 1)
 
 			b = b.restartBead()
 			b.write(al, tt.file, tt.content)
 			b.awaitPrefixes("al")
 			b.reportBeads()
 
-			b.neverMoreLines(".recovered", 1)
 			require.JSONEq(t, `[]`, b.listedReports(), "expected the closed report to stay gone")
 		})
 	}
@@ -539,152 +508,43 @@ func TestBacklog_asks_bd_for_at_most_4_report_beads_at_once_and_still_lets_a_bea
 	require.Equal(t, 200, (<-read).status, "expected the backlog answered")
 }
 
-// The closed log file holds the lines of the reports reviewed before the story,
-// and r7's line is in no file.
-func TestServer_puts_the_older_reports_whose_bead_is_not_closed_in_it(t *testing.T) {
+func TestServer_leaves_alone_a_report_folder_that_names_a_bead_the_log_does_not(t *testing.T) {
 	t.Parallel()
-	root, al := beadRoot(t,
-		shotRow("r1", "Shipped"), shotRow("r2", "The row is cut"), shotRow("r3", "The tab is blank"), shotRow("r4", "The key is dead"),
-		shotRow("r5", "Dropped"), shotRow("r8", "The list jumps"), shotRow("r10", "Not reviewed"), shotRow("r11", "Placed"),
-		seenReviewed("r1"), seenReviewed("r2"), seenReviewed("r3"), seenReviewed("r4"), seenReviewed("r5"), seenReviewed("r8"),
-		wentInto("r11", "al-open"))
-	opt := daily(filepath.Join(root, "log.jsonl"))
-	b := serveBeadWith(t, root, "", nil, bdLimit, []server.Option{opt})
-	b.startNewFile()
-	b.reviewedFiles(map[string]string{"r1": "al-shut\n", "r2": "al-open\n", "r3": "al-gone\n", "r4": "bs-x\n",
-		"r5": "dropped: no longer needed\n", "r7": "al-lost\n", "r8": "al-bad\n", "r10": "", "r11": "al-open\n"})
-	b.project("al", "al")
-	b.write(al, "al-shut.json", `[{"id":"al-shut","title":"Shipped","status":"closed"}]`)
-	b.bead(al, "al-open", "Rename a session")
-	b.write(al, "al-bad.json", "not JSON")
-	b.ask("s1", al)
-	b.awaitPrefixes("al")
-	early := b.recoveryActions()
-	const listed = `[{"id":"r2","at":1773136800000,"text":"The row is cut","bead":"al-open"},
-		{"id":"r3","at":1773136800000,"text":"The tab is blank","bead":"al-gone"},
-		{"id":"r4","at":1773136800000,"text":"The key is dead","bead":"bs-x"},
-		{"id":"r7","bead":"al-lost"},
-		{"id":"r8","at":1773136800000,"text":"The list jumps","bead":"al-bad"},
-		{"id":"r10","at":1773136800000,"text":"Not reviewed"},
-		{"id":"r11","at":1773136800000,"text":"Placed","bead":"al-open"}]`
-
-	b.reportBeads()
-	b.awaitLines("reports.recovered", 1)
-
-	require.Empty(t, early, "expected nothing recovered before the backlog is read")
-	require.JSONEq(t, `[{"id":"r2","at":"2026-03-10T10:00:00Z","text":"The row is cut","files":["shot.png"],"bead":"al-open"},
-		{"id":"r3","at":"2026-03-10T10:00:00Z","text":"The tab is blank","files":["shot.png"],"bead":"al-gone"},
-		{"id":"r4","at":"2026-03-10T10:00:00Z","text":"The key is dead","files":["shot.png"],"bead":"bs-x"},
-		{"id":"r7","bead":"al-lost"},
-		{"id":"r8","at":"2026-03-10T10:00:00Z","text":"The list jumps","files":["shot.png"],"bead":"al-bad"}]`,
-		b.dataOf("report.recovered"), "expected a line for each older report whose bead is not said closed")
-	recovered := []string{"report.recovered", "report.recovered", "report.recovered", "report.recovered", "report.recovered", "reports.recovered"}
-	require.Equal(t, recovered, b.recoveryActions(), "expected reports.recovered last")
-	require.JSONEq(t, listed, b.listedReports(), "expected them listed")
-}
-
-func TestServer_goes_on_with_the_older_reports_after_a_stop_and_logs_none_twice(t *testing.T) {
-	t.Parallel()
-	root, _ := beadRoot(t, shotRow("r2", "The row is cut"), shotRow("r3", "The tab is blank"), seenReviewed("r2"), seenReviewed("r3"),
-		row{"", "report.recovered", `{"id":"r2","bead":"al-open"}`})
+	root, _ := beadRoot(t, reportRow("r1", "look"), seenReviewed("r1"))
 	b := knowing(t, root)
-	b.reviewedFile("r2", "al-open\n")
-	b.reviewedFile("r3", "al-open\n")
-
-	b.reportBeads()
-	b.awaitLines("reports.recovered", 1)
-	b = b.restartBead()
-	b.awaitPrefixes("al")
-	b.reportBeads()
-
-	b.neverMoreLines(".recovered", 3)
-	require.Equal(t, []string{"report.recovered", "report.recovered", "reports.recovered"}, b.recoveryActions(), "expected r3 alone added")
-}
-
-func TestServer_logs_nothing_about_older_reports_when_no_folder_names_a_bead(t *testing.T) {
-	t.Parallel()
-	root, _ := beadRoot(t, reportRow("r1", "Dropped"), seenReviewed("r1"))
-	b := knowing(t, root)
-	b.reviewedFile("r1", "dropped: no longer needed\n")
-
-	b.reportBeads()
-	b.reportBeads()
-
-	b.neverMoreLines(".recovered", 0)
-}
-
-func TestServer_goes_through_the_older_reports_only_once_no_prefix_lookup_runs(t *testing.T) {
-	t.Parallel()
-	root, al := beadRoot(t, reportRow("r1", "look"), seenReviewed("r1"))
-	b := serveBead(t, root, "", nil, heldBdLimit)
-	b.reviewedFile("r1", "al-gone\n")
-	b.project("al", "al")
-	b.write(al, ".holdprefix", "")
-	release := b.releaser(".holdprefix", al)
-	b.ask("s1", al)
-
-	b.reportBeads()
-	b.neverMoreLines(".recovered", 0)
-	release()
-	b.awaitPrefixes("al")
-	b.reportBeads()
-
-	b.awaitLines("reports.recovered", 1)
-}
-
-func TestServer_goes_through_the_older_reports_only_after_the_first_units_scan(t *testing.T) {
-	t.Parallel()
-	root := standInBdRoot(t)
-	al := filepath.Join(root, "projects", "al")
-	writeFile(t, filepath.Join(root, "log.jsonl"), logText(1, "2026-03-10", []row{askedIn(al), reportRow("r1", "look"), seenReviewed("r1")}))
-	writeFile(t, filepath.Join(al, ".prefix"), "al\n")
-	b := serveBead(t, root, t.TempDir(), nil, bdLimit)
 	b.reviewedFile("r1", "al-gone\n")
 
-	b.awaitBacklog(backlogOf(listedProject(al)))
-	b.neverMoreLines(".recovered", 0)
-	b.awaitPrefixes("al")
+	b.reportBeads()
 	b.reportBeads()
 
-	b.awaitLines("reports.recovered", 1)
+	b.neverMoreLines(".recovered", 0)
+	require.JSONEq(t, `[]`, b.listedReports(), "expected r1 not listed")
+	require.Empty(t, b.shows(), "expected no bd show run for al-gone")
 }
 
 func TestServer_Close_ends_a_bd_show_run_for_the_reports_and_says_nothing_of_it(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		rows []row
-	}{
-		{"one for a read of the backlog", inBead("r1", "al-1")},
-		{"one for the older reports", []row{reportRow("r1", "look"), seenReviewed("r1")}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			root, al := beadRoot(t, tt.rows...)
-			stderr := &syncBuffer{}
-			b := serveBead(t, root, "", stderr, heldBdLimit)
-			b.reviewedFile("r1", "al-1\n")
-			b.project("al", "al")
-			b.ask("s1", al)
-			b.awaitPrefixes("al")
-			pids := filepath.Join(al, ".hungshows")
-			b.write(al, ".hungshows", "")
-			b.write(al, ".hangshow", "")
-			t.Cleanup(func() { killAll(t, pids) })
-			before := len(b.logged())
+	root, al := beadRoot(t, inBead("r1", "al-1")...)
+	stderr := &syncBuffer{}
+	b := serveBead(t, root, "", stderr, heldBdLimit)
+	b.project("al", "al")
+	b.ask("s1", al)
+	b.awaitPrefixes("al")
+	pids := filepath.Join(al, ".hungshows")
+	b.write(al, ".hungshows", "")
+	b.write(al, ".hangshow", "")
+	t.Cleanup(func() { killAll(t, pids) })
+	before := len(b.logged())
 
-			b.backlogLater()
-			awaitCount(t, 1, "hung bd show runs", func() (int, error) {
-				got, err := pidsIn(pids)
-				return len(got), err
-			})
-			b.stopping()
-			requireStops(t, b.stop)
+	b.backlogLater()
+	awaitCount(t, 1, "hung bd show runs", func() (int, error) {
+		got, err := pidsIn(pids)
+		return len(got), err
+	})
+	b.stopping()
+	requireStops(t, b.stop)
 
-			requireGone(t, pids)
-			require.Len(t, b.logged(), before, "expected no line logged")
-			require.Empty(t, stderr.String(), "expected nothing on stderr")
-		})
-	}
+	requireGone(t, pids)
+	require.Len(t, b.logged(), before, "expected no line logged")
+	require.Empty(t, stderr.String(), "expected nothing on stderr")
 }

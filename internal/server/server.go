@@ -33,8 +33,8 @@
 //     folder absolute, in sessions.go; its files, in files.go and
 //     internal/projectfile.
 //   - A report: reading and storing an upload and checking the saved page, in
-//     reports.go and internal/attachment; reading its folder, its bead and the
-//     log's files, in reportlist.go and newfile.go.
+//     reports.go and internal/attachment; reading its folder and its bead, in
+//     reportlist.go and newfile.go.
 //   - A unit: writing its status line, in this file; the standing last logged,
 //     there and in replay.go and newfile.go.
 package server
@@ -240,9 +240,6 @@ type server struct {
 	// unreadBeads holds why beads of reports could not be read, as far as
 	// written to stderr.
 	unreadBeads backlog.Reasons
-	// recovering is set while this process goes through the older reports, and
-	// stays set afterwards unless no folder named a bead.
-	recovering atomic.Bool
 	// unitsScanned says that the projects of the first units scan have been
 	// passed to prefixes, or that there is no sessions folder to scan.
 	unitsScanned atomic.Bool

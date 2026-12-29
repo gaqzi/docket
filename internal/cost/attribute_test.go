@@ -151,6 +151,12 @@ func TestFind_attributes_each_transcript_to_a_bead_or_to_none(t *testing.T) {
 			want: map[string][]string{"al-3": {"a1"}, "": {"a2"}},
 		},
 		{
+			name:  "an id named twice is one bead named",
+			beads: []cost.Bead{bead("al-1")},
+			files: agent(main, "a1", "Fix al-1 as al-1 asks", ""),
+			want:  map[string][]string{"al-1": {"a1"}},
+		},
+		{
 			name:  "an id is not found inside a longer one",
 			beads: []cost.Bead{bead("al-1"), bead("al-10"), bead("al-1.2")},
 			files: files(

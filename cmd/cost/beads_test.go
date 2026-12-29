@@ -62,3 +62,12 @@ func TestPickBeads_picks_the_closed_beads_asked_for_by_when_they_closed(t *testi
 		})
 	}
 }
+
+func TestPickBeads_picks_a_bead_asked_for_twice_once_when_another_closed_in_the_same_second(t *testing.T) {
+	beads := []cost.Bead{{ID: "al-1", Closed: december(12, 0)}, {ID: "al-2", Closed: december(12, 0)}}
+
+	got, missing := pickBeads(beads, command{ids: []string{"al-1", "al-2", "al-1"}})
+
+	require.NoError(t, missing, "expected no id to be missing")
+	require.Equal(t, selection{ids: []string{"al-1", "al-2"}}, got, "expected each bead once, ordered by id")
+}

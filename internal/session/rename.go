@@ -20,6 +20,20 @@ func (s *Sessions) WaitingRename(id string) (Rename, bool) {
 	return Rename{Change: name.Change, Name: name.Name}, true
 }
 
+// NextInLine returns what the session gets now, at most one of the two not nil:
+// its oldest waiting prompt of prompts, or, with none waiting, the rename it has
+// still to run. renames says that the session runs a rename it is given; one
+// that does not gets none. The caller holds the Sessions' lock.
+func (s *Sessions) NextInLine(id string, prompts *Prompts, renames bool) (*Prompt, *Rename) {
+	if prompt, ok := prompts.Next(id); ok {
+		return &prompt, nil
+	}
+	if rename, waits := s.WaitingRename(id); waits && renames {
+		return nil, &rename
+	}
+	return nil, nil
+}
+
 // Settles reports whether the session, saying that it has run the rename of the
 // change id, has run the one it has still to run.
 func (s *Sessions) Settles(id, change string) bool {

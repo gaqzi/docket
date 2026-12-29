@@ -1193,15 +1193,14 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 // withdrawnAnswer names the cards withdrawn.
 func withdrawnAnswer(d change.Reply) map[string]any { return map[string]any{"withdrawn": d.Threads} }
 
-// postClaim hands the session its next prompt, of answers or a message, also
-// when the board does not hold the session, and with none waiting the rename it
-// has still to run, when it says it renames. The body is optional and says
+// postClaim hands the session what is next in line for it, a prompt or a rename,
+// also when the board does not hold the session. The body is optional and says
 // whether the session runs with docket; that is held for any session, known or
 // not. It also names the last rename the session ran, which settles it. The body
 // is read before mu is taken, so that one that stalls holds up no other request,
 // and one that cannot be read claims and changes nothing.
 func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
-	session := r.PathValue("session")
+	id := r.PathValue("session")
 	said, err := readClaimWord(w, r)
 	if err != nil {
 		request.RefuseBody(w, err)
@@ -1209,21 +1208,22 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.docket.claimed[session] = said.docket
-	if err := s.settleRename(session, said.renamed); err != nil {
+	s.docket.claimed[id] = said.docket
+	if err := s.settleRename(id, said.renamed); err != nil {
 		s.failures.Write(w, err)
 		return
 	}
-	if prompt, ok := s.board.Prompts.Next(session); ok {
-		s.givePrompt(w, session, prompt)
+	prompt, rename := s.board.Session.NextInLine(id, s.board.Prompts, said.renames)
+	if prompt != nil {
+		s.givePrompt(w, id, *prompt)
 		return
 	}
-	if rename, waits := s.board.Session.WaitingRename(session); waits && said.renames {
-		request.Answer(w, http.StatusOK, renameReply(rename))
+	if rename != nil {
+		request.Answer(w, http.StatusOK, renameReply(*rename))
 		return
 	}
-	if !s.board.Session.Knows(session) {
-		request.Refuse(w, http.StatusNotFound, "unknown session "+session)
+	if !s.board.Session.Knows(id) {
+		request.Refuse(w, http.StatusNotFound, "unknown session "+id)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

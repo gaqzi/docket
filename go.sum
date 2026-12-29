@@ -8,8 +8,8 @@ github.com/dlclark/regexp2/v2 v2.10.1 h1:OfLIsGwI1ROq2rHdukCvJzojKjWiEIawRTr5Hqd
 github.com/dlclark/regexp2/v2 v2.10.1/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/dustinkirkland/golang-petname v0.0.0-20261016130456-fdd95a3d0543 h1:hgXIVQLAemq0Ld1Kl1mKoOpV21l1JnVQL3v1WY5VcUo=
 github.com/dustinkirkland/golang-petname v0.0.0-20261016130456-fdd95a3d0543/go.mod h1:8AuBTZBRSFqEYBPYULd+NN474/zZBLP+6WeT5S9xlAc=
-github.com/gaqzi/bjornstack/guards/go v0.2.0 h1:tMYFv51n8MXkswl3RnUfI+sJ/12sJY21C+m49iWGEkg=
-github.com/gaqzi/bjornstack/guards/go v0.2.0/go.mod h1:qPS7rIe+um2oAd8c9XOdVwsy5JNRcziZupyvafvyjYM=
+github.com/gaqzi/bjornstack/guards/go v0.3.0 h1:ykpOrXBYe+co9xvetvjlzR61i7kvl7L47PUt2QpZ0GY=
+github.com/gaqzi/bjornstack/guards/go v0.3.0/go.mod h1:qPS7rIe+um2oAd8c9XOdVwsy5JNRcziZupyvafvyjYM=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
 github.com/hexops/gotextdiff v1.0.3 h1:gitA9+qJrrTCsiCl7+kh75nPqQt1cx4ZkudSTLoUqJM=

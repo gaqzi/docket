@@ -110,15 +110,15 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.NoError(t, err, "expected the block of the first tab")
 		betaBlock, err := program.FocusedBlock(ctx, beta.id)
 		require.NoError(t, err, "expected the block of the second tab")
-		require.NoError(t, program.TypeLine(ctx, alphaBlock, "to alpha", enter), "expected to type into the first tab")
-		require.NoError(t, program.TypeLine(ctx, betaBlock, "to beta", enter), "expected to type into the second tab")
+		require.NoError(t, typeLine(ctx, program, alphaBlock, "to alpha"), "expected to type into the first tab")
+		require.NoError(t, typeLine(ctx, program, betaBlock, "to beta"), "expected to type into the second tab")
 
 		require.NotEqual(t, alphaBlock, betaBlock, "expected each tab to have a block of its own")
 		requireSeen(t, alpha.dir, alpha.dir, "alpha", pasted("to alpha"))
 		requireSeen(t, beta.dir, beta.dir, "beta", pasted("to beta"))
 	})
 
-	t.Run("TypeLine leaves the line unsent when mayEnter fails, until PressEnter", func(t *testing.T) {
+	t.Run("TypeUnlessHeld leaves the line unsent when refused before Enter, until PressEnter", func(t *testing.T) {
 		t.Parallel()
 		program, ctx := newRex(t), limited(t)
 		require.NoError(t, program.EnsureSession(ctx), "setup: the session")
@@ -127,12 +127,12 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.NoError(t, err, "setup: the block of the tab")
 		refused := errors.New("not now")
 
-		typed := program.TypeLine(ctx, block, "first", func() error { return refused })
+		_, typed := program.TypeUnlessHeld(ctx, block, "first", refusingAsk(2, refused))
 		require.NoError(t, program.PressEnter(ctx, block), "expected PressEnter to send the line left")
-		require.NoError(t, program.TypeLine(ctx, block, "second", enter), "expected to type the next line")
+		require.NoError(t, typeLine(ctx, program, block, "second"), "expected to type the next line")
 
-		require.ErrorIs(t, typed, refused, "expected TypeLine to fail with why it may not press Enter")
-		// An Enter from the refused TypeLine would leave an empty line between.
+		require.ErrorIs(t, typed, refused, "expected TypeUnlessHeld to fail with why it may not press Enter")
+		// An Enter from the refused TypeUnlessHeld would leave an empty line between.
 		requireSeen(t, tab.dir, tab.dir, "alpha", pasted("first"), pasted("second"))
 	})
 
@@ -162,7 +162,7 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 
 				wasPasted, typed := program.TypeUnlessHeld(ctx, block, "first", refusingAsk(tc.refusedAsk, refused))
 				require.NoError(t, program.PressEnter(ctx, block), "expected PressEnter to be no error")
-				require.NoError(t, program.TypeLine(ctx, block, "next", enter), "expected to type the next line")
+				require.NoError(t, typeLine(ctx, program, block, "next"), "expected to type the next line")
 
 				require.ErrorIs(t, typed, tc.wantErr, "expected TypeUnlessHeld to fail only with the refusal")
 				require.Equal(t, tc.wantPasted, wasPasted, "expected TypeUnlessHeld to say whether it pasted the line")
@@ -203,10 +203,10 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		blocks, err := program.BlockCount(ctx, alpha.id)
 		require.NoError(t, err, "expected no error counting the blocks of a closed tab")
 		again := program.CloseTab(ctx, alpha.id)
-		typedClosed := program.TypeLine(ctx, alphaBlock, "to the closed tab", mayNotBeAsked(t))
+		pastedClosed, typedClosed := program.TypeUnlessHeld(ctx, alphaBlock, "to the closed tab", enter)
 		pressedClosed := program.PressEnter(ctx, alphaBlock)
 		_, focusedClosed := program.FocusedBlock(ctx, alpha.id)
-		require.NoError(t, program.TypeLine(ctx, betaBlock, "to beta", enter), "expected to type into the other tab")
+		require.NoError(t, typeLine(ctx, program, betaBlock, "to beta"), "expected to type into the other tab")
 
 		byID := labelsByID(windows)
 		require.NotContains(t, byID, alpha.id, "expected the closed tab to be gone")
@@ -215,7 +215,8 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.Equal(t, 0, blocks, "expected no block in a closed tab")
 		requireEnded(t, alpha.dir)
 		require.NoError(t, again, "expected closing a closed tab to be no error")
-		require.True(t, rex.NotFound(typedClosed), "expected TypeLine into a closed tab to fail as not found, got %v", typedClosed)
+		require.True(t, rex.NotFound(typedClosed), "expected TypeUnlessHeld into a closed tab to fail as not found, got %v", typedClosed)
+		require.False(t, pastedClosed, "expected nothing pasted into a closed tab")
 		require.True(t, rex.NotFound(pressedClosed), "expected PressEnter in a closed tab to fail as not found, got %v", pressedClosed)
 		require.Error(t, focusedClosed, "expected no block of a closed tab")
 		// Nothing typed at a tab that is gone reaches the one left.
@@ -233,14 +234,15 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		blocks, err := program.BlockCount(ctx, noSuchWindow)
 		require.NoError(t, err, "expected no error for a tab that does not exist")
 		closed := program.CloseTab(ctx, noSuchWindow)
-		typed := program.TypeLine(ctx, noSuchBlock, "to no tab", mayNotBeAsked(t))
+		wasPasted, typed := program.TypeUnlessHeld(ctx, noSuchBlock, "to no tab", enter)
 		pressed := program.PressEnter(ctx, noSuchBlock)
 		_, focused := program.FocusedBlock(ctx, noSuchWindow)
-		require.NoError(t, program.TypeLine(ctx, block, "to alpha", enter), "expected to type into the open tab")
+		require.NoError(t, typeLine(ctx, program, block, "to alpha"), "expected to type into the open tab")
 
 		require.Equal(t, 0, blocks, "expected no block in a tab that does not exist")
 		require.NoError(t, closed, "expected closing a tab that never existed to be no error")
-		require.True(t, rex.NotFound(typed), "expected TypeLine into no block to fail as not found, got %v", typed)
+		require.True(t, rex.NotFound(typed), "expected TypeUnlessHeld into no block to fail as not found, got %v", typed)
+		require.False(t, wasPasted, "expected nothing pasted into no block")
 		require.True(t, rex.NotFound(pressed), "expected PressEnter in no block to fail as not found, got %v", pressed)
 		require.Error(t, focused, "expected no block of a tab that never existed")
 		// Nothing typed at an id rex never gave reaches the open tab.
@@ -256,7 +258,7 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		_, err := program.Tabs(ctx)
 		labelled, labelledErr := program.LabelledTabs(ctx)
 		_, opened := program.OpenTab(ctx, reportingTab("alpha", dir, "marked"))
-		typed := program.TypeLine(ctx, noSuchBlock, "to no tab", mayNotBeAsked(t))
+		wasPasted, typed := program.TypeUnlessHeld(ctx, noSuchBlock, "to no tab", enter)
 		pressed := program.PressEnter(ctx, noSuchBlock)
 		blocks, blocksErr := program.BlockCount(ctx, noSuchWindow)
 		closed := program.CloseTab(ctx, noSuchWindow)
@@ -267,7 +269,8 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.NoError(t, labelledErr, "expected LabelledWindows to take a missing session")
 		require.Equal(t, map[string]string{}, labelled, "expected no labelled window")
 		require.True(t, rex.NotFound(opened), "expected OpenWindow to fail as not found, got %v", opened)
-		require.True(t, rex.NotFound(typed), "expected TypeLine to fail as not found, got %v", typed)
+		require.True(t, rex.NotFound(typed), "expected TypeUnlessHeld to fail as not found, got %v", typed)
+		require.False(t, wasPasted, "expected nothing pasted with no session")
 		require.True(t, rex.NotFound(pressed), "expected PressEnter to fail as not found, got %v", pressed)
 		require.NoError(t, blocksErr, "expected BlockCount to take a missing session")
 		require.Equal(t, 0, blocks, "expected no block with no session")
@@ -290,11 +293,11 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.NoError(t, err, "expected the blocks of the failed tab")
 		block, err := program.FocusedBlock(ctx, failed)
 		require.NoError(t, err, "expected the block of the failed tab")
-		typed := program.TypeLine(ctx, block, "to the failed tab", enter)
+		typed := typeLine(ctx, program, block, "to the failed tab")
 		pressed := program.PressEnter(ctx, block)
 
 		require.Equal(t, 1, blocks, "expected the failed tab to keep its block")
-		require.NoError(t, typed, "expected TypeLine into a failed tab to be no error")
+		require.NoError(t, typed, "expected TypeUnlessHeld into a failed tab to be no error")
 		require.NoError(t, pressed, "expected PressEnter in a failed tab to be no error")
 	})
 
@@ -315,15 +318,21 @@ func testProgram(t *testing.T, newRex func(*testing.T) rex.Program) {
 		require.NoError(t, err, "expected Windows to list the tab")
 		block, err := program.FocusedBlock(ctx, id)
 		require.NoError(t, err, "expected the block of the tab")
-		require.NoError(t, program.TypeLine(ctx, block, line, enter), "expected to type the line")
+		require.NoError(t, typeLine(ctx, program, block, line), "expected to type the line")
 
 		require.Equal(t, label, labelsByID(windows)[id], "expected the label unchanged")
 		requireSeen(t, dir, dir, mark, pasted(line))
 	})
 }
 
-// enter lets TypeLine press Enter.
+// enter lets TypeUnlessHeld type a line and press Enter.
 func enter() error { return nil }
+
+// typeLine types line into the block and presses Enter.
+func typeLine(ctx context.Context, program rex.Program, block, line string) error {
+	_, err := program.TypeUnlessHeld(ctx, block, line, enter)
+	return err
+}
 
 // refusingAsk is a mayType that fails with refusal when asked for the nth time,
 // and never when n is 0.
@@ -338,17 +347,7 @@ func refusingAsk(n int, refusal error) func() error {
 	}
 }
 
-// mayNotBeAsked is a mayEnter that fails the case when TypeLine asks it, which
-// it does only once the line is typed.
-func mayNotBeAsked(t *testing.T) func() error {
-	t.Helper()
-	return func() error {
-		t.Error("expected mayEnter not to be called for a line that was not typed")
-		return nil
-	}
-}
-
-// pasted is what a command reads of a line TypeLine pasted.
+// pasted is what a command reads of a line TypeUnlessHeld pasted.
 func pasted(line string) string { return "\x1b[200~" + line + "\x1b[201~" }
 
 // limited is the context of one case's calls.

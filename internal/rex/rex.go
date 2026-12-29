@@ -195,9 +195,9 @@ func (x Program) TabLabelled(ctx context.Context, label string) (string, error) 
 // enterPause is how long a pasted line is given to arrive before Enter.
 const enterPause = 500 * time.Millisecond
 
-// TypeLine pastes line into the block and presses Enter, unless mayEnter fails
+// typeLine pastes line into the block and presses Enter, unless mayEnter fails
 // once the line is pasted.
-func (x Program) TypeLine(ctx context.Context, block, line string, mayEnter func() error) error {
+func (x Program) typeLine(ctx context.Context, block, line string, mayEnter func() error) error {
 	if _, err := x.run(ctx, "send", "-s", rexSession, "-b", block, "\x1b[200~"+line+"\x1b[201~"); err != nil {
 		return actionFailed(fmt.Errorf("send to block %s: %w", block, err))
 	}
@@ -219,7 +219,7 @@ func (x Program) TypeUnlessHeld(ctx context.Context, block, line string, mayType
 	if err := mayType(); err != nil {
 		return false, err
 	}
-	err = x.TypeLine(ctx, block, line, func() error {
+	err = x.typeLine(ctx, block, line, func() error {
 		pasted = true
 		return mayType()
 	})

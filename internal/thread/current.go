@@ -1,6 +1,7 @@
 package thread
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -78,6 +79,19 @@ func (c *current) LastChange() (string, bool) {
 		return "", false
 	}
 	return c.changes[len(c.changes)-1].entry.view.ID, true
+}
+
+// ToUndo returns the id of the thread an undo takes back: named, or the thread of
+// the last change when named is empty. With nothing to undo it returns a Conflict
+// refusal, also when a thread is named. It does not check that a named thread is
+// the last change; the card.undone line is refused then. It is not safe for
+// concurrent use: the caller holds the lock.
+func (c *current) ToUndo(named string) (string, error) {
+	last, ok := c.LastChange()
+	if !ok {
+		return "", log.Refuse(log.Conflict, "nothing to undo")
+	}
+	return cmp.Or(named, last), nil
 }
 
 // Stack returns copies of the session's threads that are neither sent nor
@@ -173,9 +187,9 @@ func (c *current) planUndone(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	last, ok := c.LastChange()
-	if !ok {
-		return nil, log.Refuse(log.Conflict, "nothing to undo")
+	last, err := c.ToUndo("")
+	if err != nil {
+		return nil, err
 	}
 	if last != d.Thread {
 		return nil, log.Refuse(log.Conflict, "thread %s is not the last change; %s is", d.Thread, last)

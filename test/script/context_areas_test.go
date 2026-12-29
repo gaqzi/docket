@@ -183,6 +183,7 @@ func TestContext_a_bead_about_threads_that_changes_the_page_is_told_of_both(t *t
 		"  - stack: one session's threads, under their project",
 		"  - park: to put a thread aside, to answer or leave later; the log says \"later\"",
 		"  - as seen: a thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer",
+		"  - last change: the latest pick or park that can still be undone, what an undo naming no thread takes back",
 		"",
 		"  Words it borrows:",
 		"  - session (sessions): one Claude Code session, whether it runs or has ended",

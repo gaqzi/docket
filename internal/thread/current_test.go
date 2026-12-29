@@ -87,6 +87,33 @@ func TestState_LastChange_names_the_card_an_undo_would_take_back(t *testing.T) {
 	}
 }
 
+func TestState_ToUndo_gives_the_named_thread_or_else_the_last_change_and_refuses_with_nothing_to_undo(t *testing.T) {
+	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
+	picked := []log.Line{two, answered(2, "c1", "8080"), answered(3, "c2", "9090")}
+	nothing := &log.RefusalError{Kind: log.Conflict, Text: "nothing to undo"}
+	cases := []struct {
+		name  string
+		lines []log.Line
+		named string
+		want  string
+		err   error
+	}{
+		{"no thread named", picked, "", "c2", nil},
+		{"a thread named that is not the last change", picked, "c1", "c1", nil},
+		{"no thread named and nothing to undo", []log.Line{two}, "", "", nothing},
+		{"a thread named and nothing to undo", []log.Line{two}, "c1", "", nothing},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, c.lines...)
+
+			got, err := s.ToUndo(c.named)
+
+			require.Equal(t, []any{c.want, c.err}, []any{got, err}, "expected the thread to undo, or the refusal")
+		})
+	}
+}
+
 func TestState_NextCardIDs_counts_a_withdrawn_card_so_its_id_is_not_reused(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),

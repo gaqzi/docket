@@ -17,7 +17,8 @@
 //   - A thread: the lengths and signs of an ask, in this file; reading a thread of a
 //     closed log file, in earlier.go; finding and decoding the card references of a
 //     saved page, in report_refs.go, as a report and a thread may not use each
-//     other. What a thread shows as seen is of thread.
+//     other. What a thread shows as seen, and which change an undo takes back,
+//     are of thread.
 //   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
 //     priority.go and reportlist.go; the request that sets a priority, in
 //     priority.go; which project has a bead, handed to the backlog, in
@@ -1139,13 +1140,13 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	last, ok := s.board.Thread.LastChange()
-	if !ok {
-		request.Refuse(w, http.StatusConflict, "nothing to undo")
+	thread, err := s.board.Thread.ToUndo(req.Card)
+	if err != nil {
+		s.failures.Write(w, err)
 		return
 	}
 	// The board refuses a named card that is not the last change.
-	s.applyChange(w, page, logline.ActionUndone, logline.Undone{Mark: mark, Thread: cmp.Or(req.Card, last)})
+	s.applyChange(w, page, logline.ActionUndone, logline.Undone{Mark: mark, Thread: thread})
 }
 
 // undoneAnswer names the card the undo restored.

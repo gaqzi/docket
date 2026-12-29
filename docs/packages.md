@@ -152,6 +152,7 @@ These name a rule. A rule belongs with the thing it is about.
 | over | Nothing is left to do with it, for docket or the owner, so it may leave the state files. | each thing, for its own | left, gone, over and ended; an ended session can still have open threads |
 | notifiable | A device turned on at a name that notifies now, which is also the only place where notifications can be turned on. | `notification` | `Names.Notifies`, `Names.Violation` and `Devices.Notifiable` |
 | as seen | A thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer. | `thread` | `AsSeen` |
+| last change | The latest pick or park that can still be undone, what an undo naming no thread takes back. | `thread` | `LastChange`, and `ToUndo` for an undo |
 
 ## When something fits nowhere
 

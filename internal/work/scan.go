@@ -1,7 +1,8 @@
 // Package work reads the work-status records that dispatchers and workers
 // write, and lists them as the units the board shows. It also keeps, from the
 // log, what docket last wrote down of each unit, and words what there is to say
-// of a record that cannot be read.
+// of a record that cannot be read. It also says whether a unit is blocked, and
+// only then what it waits on.
 package work
 
 import (
@@ -51,6 +52,16 @@ type Unit struct {
 	// docket uses them to log a status line for the unit.
 	ProjectPath string `json:"-"`
 	State       string `json:"-"`
+}
+
+// BlockedOn says whether the unit is blocked, that is, cannot go on until what
+// it waits for is there, and gives its WaitingOn, which may be empty. For a unit
+// that is not blocked, on is empty whatever its record names.
+func (u Unit) BlockedOn() (on string, blocked bool) {
+	if u.Standing != "blocked" {
+		return "", false
+	}
+	return u.WaitingOn, true
 }
 
 // Progress is how far a unit has come, as its record says. Started, when the

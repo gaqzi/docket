@@ -726,3 +726,21 @@ func TestScan_names_a_units_session_by_the_name_of_the_session_file_that_holds_i
 		})
 	}
 }
+
+func TestUnit_BlockedOn_gives_what_a_blocked_unit_waits_on(t *testing.T) {
+	u := work.Unit{Standing: "blocked", WaitingOn: "human"}
+
+	on, isBlocked := u.BlockedOn()
+
+	require.True(t, isBlocked, "expected the unit to be blocked")
+	require.Equal(t, "human", on, "expected what the unit waits on")
+}
+
+func TestUnit_BlockedOn_says_a_unit_of_another_standing_is_not_blocked_though_it_names_what_it_waits_on(t *testing.T) {
+	u := work.Unit{Standing: "working", WaitingOn: "human"}
+
+	on, isBlocked := u.BlockedOn()
+
+	require.False(t, isBlocked, "expected the unit not to be blocked")
+	require.Empty(t, on, "expected nothing it waits on")
+}

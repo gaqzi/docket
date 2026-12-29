@@ -184,7 +184,8 @@
       },
       "owns": {
         "line": "one session's row in the Work section",
-        "unit": "one piece of work a session reports the state of, under its line"
+        "unit": "one piece of work a session reports the state of, under its line",
+        "blocked": "a unit that cannot go on until what it waits for is there; what it waits for counts only then"
       },
       "borrows": ["session", "landing", "message", "run", "project", "change"],
       "loads": ["docket"],

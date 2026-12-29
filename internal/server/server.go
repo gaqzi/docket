@@ -39,7 +39,8 @@
 //     reportlist.go and newfile.go. Which reports are closed, as their bead is, is
 //     of report.
 //   - A unit: writing its status line, in this file; the standing last logged,
-//     there and in replay.go and newfile.go.
+//     there and in replay.go and newfile.go. Whether it is blocked, and what it
+//     waits on only then, is of work.
 package server
 
 import (

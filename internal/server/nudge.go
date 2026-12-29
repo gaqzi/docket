@@ -16,8 +16,8 @@ func (s *server) liveUnit(project, bead string) scheduler.LiveUnit {
 			continue
 		}
 		live.Found = true
-		if u.Standing == "blocked" {
-			live.WaitingOn = u.WaitingOn
+		if on, blocked := u.BlockedOn(); blocked {
+			live.WaitingOn = on
 		}
 	}
 	return live

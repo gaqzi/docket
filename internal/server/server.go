@@ -12,11 +12,12 @@
 //     in before their tab was logged, in sessions.go.
 //   - A landing: the handler of a land, in land.go; the poll and the hand-off's
 //     file, in handoff.go; the owner's close, in close.go.
-//   - A thread: the lengths and signs of an ask, in this file; the order of the
-//     steps of a call of asks, in internal/askcall; reading a thread of a closed
-//     log file, in earlier.go; finding and decoding the card references of a saved
-//     page, in report_refs.go, as a report and a thread may not use each other.
-//     What a thread shows as seen, and which change an undo takes back, are of
+//   - A thread: the lengths and signs of an ask, in this file; trying the files an
+//     ask names, in unopened.go, with the order of the steps of a call of asks in
+//     internal/askcall; reading a thread of a closed log file, in earlier.go;
+//     finding and decoding the card references of a saved page, in report_refs.go,
+//     as a report and a thread may not use each other. Which files a call names,
+//     what a thread shows as seen, and which change an undo takes back, are of
 //     thread.
 //   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
 //     priority.go and reportlist.go; the request that sets a priority, in
@@ -1081,6 +1082,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 				errout.Printf(s.stderr, "%s", report)
 			}
 		},
+		Files: func() ([]string, askcall.Check) { return s.askedFiles(req) },
 	}.Run(r.Context())
 	if !ok {
 		return

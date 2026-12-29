@@ -196,6 +196,16 @@ async function call(
   return { status: res.status, body: res.text === '' ? undefined : JSON.parse(res.text) }
 }
 
+// A file named in an ask that the page cannot open, and why.
+type Unopened = { path: string; why: string }
+
+function unopenedNote(unopened: Unopened[] | undefined): string {
+  if (unopened === undefined) return ''
+  const files = unopened.map(({ path, why }) => `${path} (${why})`).join('; ')
+
+  return ` The owner cannot open these files: ${files}. If one should open, withdraw the ask and post it again with the file's full path.`
+}
+
 // Posts a tool's body to the docket and turns the reply into the tool's result:
 // the docket's own error when it refuses, a start-it hint when it is down.
 async function relay(
@@ -857,10 +867,10 @@ export const register: Register = on => {
         asks: input.asks,
       }),
       body => {
-        const { ids } = body as { ids: string[] }
+        const { ids, unopened } = body as { ids: string[]; unopened?: Unopened[] }
         watch($)
 
-        return `Queued ${ids.join(', ')}. Answers arrive as one message.`
+        return `Queued ${ids.join(', ')}. Answers arrive as one message.${unopenedNote(unopened)}`
       },
     )
   })

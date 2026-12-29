@@ -1,8 +1,8 @@
 // Package thread is what a session asks you, and what you answer: an ask, its id and
 // whether it is complete; answering, parking, undoing and withdrawing, and which
 // change an undo takes back; what a follow-up quotes; what a thread shows as seen;
-// and the text made of the answers. Giving that text to the session is not of it,
-// nor is the phone note.
+// which files a call's texts name; and the text made of the answers. Giving that
+// text to the session is not of it, nor is the phone note.
 package thread
 
 import (

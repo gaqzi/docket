@@ -1,7 +1,9 @@
 module Kit.LinkifyTest exposing (suite)
 
 import Expect
+import Json.Decode as Decode
 import Kit.Linkify as Linkify exposing (Segment(..))
+import Kit.PathCases as PathCases
 import Test exposing (Test, describe, test)
 
 
@@ -66,6 +68,7 @@ suite =
                         , Plain ", or does x-12 cover it?"
                         ]
         , filePaths
+        , sharedPathCases
         ]
 
 
@@ -129,6 +132,54 @@ filePaths =
                 Linkify.split "/work/shop" [ "dk" ] "dk-5lb.3 changed web/cart.go"
                     |> Expect.equal [ BeadId "dk-5lb.3", Plain " changed ", file "web/cart.go" "web/cart.go" Nothing ]
         ]
+
+
+type alias PathCase =
+    { name : String
+    , project : String
+    , text : String
+    , paths : List String
+    }
+
+
+{-| The table that the Go test of internal/richtext reads too.
+-}
+sharedPathCases : Test
+sharedPathCases =
+    describe "the paths of the cases shared with docket" <|
+        case Decode.decodeString (Decode.list pathCase) PathCases.json of
+            Ok cases ->
+                List.map linksPaths cases
+
+            Err error ->
+                [ test "the table decodes" <|
+                    \_ -> Expect.fail (Decode.errorToString error)
+                ]
+
+
+pathCase : Decode.Decoder PathCase
+pathCase =
+    Decode.map4 PathCase
+        (Decode.field "name" Decode.string)
+        (Decode.field "project" Decode.string)
+        (Decode.field "text" Decode.string)
+        (Decode.field "paths" (Decode.list Decode.string))
+
+
+linksPaths : PathCase -> Test
+linksPaths { name, project, text, paths } =
+    test name <|
+        \_ -> Linkify.split project [] text |> List.filterMap pathOf |> Expect.equal paths
+
+
+pathOf : Segment -> Maybe String
+pathOf segment =
+    case segment of
+        FilePath { path } ->
+            Just path
+
+        _ ->
+            Nothing
 
 
 file : String -> String -> Maybe Int -> Segment

@@ -68,16 +68,51 @@ test("an ask call posts an ask's follows, and its details with an option and wit
   expect(posted.asks).toEqual([{ ...ASK, details, follows: 'c1' }])
 })
 
-test('an ask call of two asks returns every card id', async ($, on) => {
-  serve(on, { state: docket({ ids: ['c1', 'c2'] }) })
-  mock.clock(on)
+const askReplies = [
+  {
+    name: 'an ask call answered with two card ids returns both',
+    answered: { ids: ['c1', 'c2'], url: BASE },
+    result: 'Queued c1, c2. Answers arrive as one message.',
+  },
+  {
+    name: 'an ask call answered with a file that does not open tells which, why, and how to put it right',
+    answered: {
+      ids: ['c1'],
+      url: BASE,
+      unopened: [{ path: 'web/gone.go', why: 'web/gone.go was not found in /work/shop' }],
+    },
+    result:
+      'Queued c1. Answers arrive as one message. The owner cannot open these files: ' +
+      'web/gone.go (web/gone.go was not found in /work/shop). ' +
+      "If one should open, withdraw the ask and post it again with the file's full path.",
+  },
+  {
+    name: 'an ask call answered with two files that do not open tells both in order, with a semicolon between',
+    answered: {
+      ids: ['c1'],
+      url: BASE,
+      unopened: [
+        { path: 'web/gone.go', why: 'web/gone.go was not found in /work/shop' },
+        { path: 'docs/lost.md', why: 'docs/lost.md was not found in /work/shop' },
+      ],
+    },
+    result:
+      'Queued c1. Answers arrive as one message. The owner cannot open these files: ' +
+      'web/gone.go (web/gone.go was not found in /work/shop); docs/lost.md (docs/lost.md was not found in /work/shop). ' +
+      "If one should open, withdraw the ask and post it again with the file's full path.",
+  },
+]
 
-  const result = answer(await $.tool.call(call({ asks: [ASK, ASK] })))
+for (const { name, answered, result } of askReplies) {
+  test(name, async ($, on) => {
+    serve(on, { routes: { 'POST api/asks': () => reply(200, answered) } })
+    mock.clock(on)
 
-  expect(result).toEqual(
-    'Queued c1, c2. Answers arrive as one message.',
-  )
-})
+    const got = answer(await $.tool.call(call()))
+
+    expect(got).toEqual(result)
+  })
+}
 
 test('the tool is registered with the ask fields of the spikes, required as the spikes say', async ($, on) => {
   const registered: unknown[] = []

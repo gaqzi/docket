@@ -19,6 +19,10 @@ one of the prefixes. An id is a prefix, "-", letters and digits, then any
 number of "." and digits, bounded by characters that are not letters, digits
 or "-". A path has a "/" and an extension; an absolute one links only under
 the project. A path, tried first, swallows a bead id inside it.
+
+Docket has the same rule for paths, in internal/richtext/paths.go: add a case to
+Kit.PathCases with any change to it.
+
 -}
 split : String -> List String -> String -> List Segment
 split project prefixes text =

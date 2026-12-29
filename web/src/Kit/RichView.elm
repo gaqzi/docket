@@ -431,7 +431,8 @@ viewInlines links inlines =
     drawTree (inlineNode links) inlines
 
 
-{-| What an inline draws.
+{-| What an inline draws. Docket searches the same texts for paths, in
+SearchedTexts of internal/richtext/paths.go: change both together.
 -}
 inlineNode : Links msg -> Inline -> Node Inline msg
 inlineNode links inline =
@@ -486,7 +487,8 @@ isHttp linkTarget =
 
 
 {-| What an inline of a link's label draws, with no bead ids drawn as links: a
-link cannot hold a link.
+link cannot hold a link. No paths are linked either, and SearchedTexts of
+internal/richtext/paths.go leaves a label out to match.
 -}
 labelNode : Inline -> Node Inline msg
 labelNode inline =

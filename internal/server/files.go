@@ -48,6 +48,12 @@ type imageReply struct {
 	Type string `json:"type"`
 }
 
+// refusal is why the answer refuses the file, "" for one that does not.
+func (a fileAnswer) refusal() string {
+	body, _ := a.body.(map[string]string)
+	return body["error"]
+}
+
 // fileOpened is the data of a file.opened line.
 type fileOpened struct {
 	Session string `json:"session"`

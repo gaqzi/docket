@@ -1,4 +1,4 @@
-module Page.NewSnapshot exposing (boardReadsStep)
+module Page.NewSnapshot exposing (snapshotReadsStep)
 
 {-| What a new snapshot from docket, or a change to it, does to the components.
 How a snapshot is asked for and read is in SnapshotReads.elm.
@@ -23,11 +23,11 @@ import Work.WorkSection as WorkSection
 
 {-| Hands the snapshot reads their message, and acts on what came.
 -}
-boardReadsStep : SnapshotReads.Msg -> Model -> ( Model, List (Effect Msg) )
-boardReadsStep boardMsg model =
+snapshotReadsStep : SnapshotReads.Msg -> Model -> ( Model, List (Effect Msg) )
+snapshotReadsStep snapshotMsg model =
     let
         ( read, effects, came ) =
-            SnapshotReads.update { pageBuild = model.pageBuild, restoring = model.restoring /= Nothing } boardMsg model
+            SnapshotReads.update { pageBuild = model.pageBuild, restoring = model.restoring /= Nothing } snapshotMsg model
 
         ( taken, acting ) =
             takeReplyAndAsk came read

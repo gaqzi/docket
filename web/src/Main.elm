@@ -25,7 +25,7 @@ import Page.BeadTitles as BeadTitles
 import Page.CarryOut as CarryOut
 import Page.KeyList as KeyList
 import Page.Modals as Modals
-import Page.NewSnapshot exposing (boardReadsStep)
+import Page.NewSnapshot exposing (snapshotReadsStep)
 import Page.OpenSection exposing (openTab, openWorkAt)
 import Page.Page as Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
 import Page.PageKeys as PageKeys
@@ -404,8 +404,8 @@ reportStep model msg =
         Started ->
             ReportStep.Listed "Started"
 
-        SnapshotReadsMsg boardMsg ->
-            SnapshotReads.reportStep boardMsg
+        SnapshotReadsMsg snapshotMsg ->
+            SnapshotReads.reportStep snapshotMsg
 
         ThreadsMsg threadsMsg ->
             Threads.reportStep threadsMsg
@@ -492,8 +492,8 @@ step msg model =
         Started ->
             ( model, startEffects model )
 
-        SnapshotReadsMsg boardMsg ->
-            boardReadsStep boardMsg model
+        SnapshotReadsMsg snapshotMsg ->
+            snapshotReadsStep snapshotMsg model
 
         BacklogSectionMsg tabMsg ->
             backlogStep tabMsg model

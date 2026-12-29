@@ -259,10 +259,14 @@
     },
     "harness": {
       "about": "Tools that exist to make the harness work better: commands that work on their own, by hand or run by docket, and that know nothing of docket.",
+      "owns": {
+        "land (a branch)": "to get a branch's commits onto main once its checks pass",
+        "outcome": "what came of one branch in one run of land-branches"
+      },
       "loads": ["docket"],
       "rules": [],
       "side": true,
-      "dirs": ["cmd/cost/", "internal/cost/"]
+      "dirs": ["cmd/cost/", "internal/cost/", "cmd/land-branches/"]
     }
   }
 }

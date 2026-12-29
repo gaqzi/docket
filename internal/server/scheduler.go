@@ -194,7 +194,7 @@ func (s *server) isTaken(project, bead string) bool {
 // yet known.
 func (s *server) runStart(b scheduler.Bead) logline.Started {
 	return logline.Started{TabLabel: runTabLabel(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
-		Mode: scheduler.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}
+		Mode: session.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}
 }
 
 // runTabLabel is the tab label of the run of the bead in the project, the same

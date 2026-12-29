@@ -1,13 +1,5 @@
 package scheduler
 
-// Mode is the permission mode of a scheduled session on the operating system.
-func Mode(goos string) string {
-	if goos == "linux" {
-		return "bypassPermissions"
-	}
-	return "auto"
-}
-
 // Prompt is the first prompt of the run of the bead. The dispatch skill looks
 // for the grant on a line of its own.
 func Prompt(bead string) string {

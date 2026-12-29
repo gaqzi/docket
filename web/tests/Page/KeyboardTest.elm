@@ -1756,7 +1756,7 @@ typedOf cardId model =
 
 withBoardOf : Page.Model -> Page.Model -> Page.Model
 withBoardOf source model =
-    { model | board = source.board, threads = (\threads -> { threads | layout = source.threads.layout }) model.threads }
+    { model | board = source.board, threads = (\threads -> { threads | order = source.threads.order }) model.threads }
 
 
 twoDetails : String -> Snapshot.Card

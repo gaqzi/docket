@@ -61,7 +61,7 @@ type alias Context =
     { board : Snapshot
     , sync : UnsentChanges.Queue
     , marks : Dict String ChangedThreads.Mark
-    , layout : PageOrder
+    , order : PageOrder
     , focused : Maybe String
     , typing : Maybe String
     , typed : Dict String String
@@ -192,7 +192,7 @@ recordPress context state =
                                         { board = context.board
                                         , sync = context.sync
                                         , marks = context.marks
-                                        , layout = context.layout
+                                        , order = context.order
                                         , focused = context.focused
                                         , typing = context.typing
                                         , typed = context.typed

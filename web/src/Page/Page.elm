@@ -271,7 +271,7 @@ pressContext model =
     { board = model.board
     , sync = model.sync
     , marks = model.marks
-    , layout = model.threads.layout
+    , order = model.threads.order
     , focused = model.threads.focused
     , typing = model.threads.typing
     , typed = model.threads.typed
@@ -517,7 +517,7 @@ modelDecoder =
         (\page board threads workSection modals keyList beadTitles queue connection reporter pressed push heldShift screen backlogSection boardArrived priorities start removing openMessages lost renameBox ->
             settleWorkTab <|
                 withThreads Threads.updateSeats <|
-                    withThreads Threads.layoutDrawn <|
+                    withThreads Threads.orderDrawn <|
                         withQuestion removing <|
                             markCards
                                 { page = page

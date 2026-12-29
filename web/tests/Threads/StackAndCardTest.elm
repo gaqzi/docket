@@ -230,9 +230,9 @@ suite =
                             [ sessionIn "s2" "/work/till" [ { card | id = "c1" } ], sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
                 in
                 Decode.decodeValue Page.modelDecoder (Page.encodeModel kept)
-                    |> Result.map (\restored -> List.map Tuple.first restored.threads.layout)
+                    |> Result.map (\restored -> List.map Tuple.first restored.threads.order)
                     |> Expect.equal (Ok [ "/work/shop", "/work/till" ])
-        , test "a page saved without a layout decodes with its cards shown" <|
+        , test "a page saved without an order decodes with its cards shown" <|
             \_ ->
                 startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c3" ] ]
                     |> Page.encodeModel
@@ -790,7 +790,7 @@ orderRow row =
                 |> row.steps
                 |> Expect.all
                     [ viewing >> cardsDrawn row.want
-                    , .threads >> .layout >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
+                    , .threads >> .order >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
                     , apply [ Page.ThreadsMsg (Threads.CardFocused "gone") ] >> pressedJ >> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved row.startsAt)))
                     , decodedFrom >> viewing >> cardsDrawn row.want
                     ]

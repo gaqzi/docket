@@ -6,7 +6,7 @@ stays, empty, so that nothing after it moves in the page: Elm's keyed diff
 moves, and so blurs, what follows two neighbours that go at once.
 
 The live seats of a list must be in the order `PageOrder` gives the things in
-it: the page draws from the seats and the keyboard goes by the layout, so where
+it: the page draws from the seats and the keyboard goes by the order, so where
 the two differ, the keyboard goes to the cards in another order than the page
 shows. A new name goes last here and in `PageOrder`, so `PageOrder` must not
 give a new group a key that it had in use, as its seat would be taken over

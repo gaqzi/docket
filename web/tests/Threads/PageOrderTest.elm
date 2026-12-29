@@ -374,11 +374,11 @@ staySuite =
 keysAfter : List (List Snapshot.Card) -> Dict String String
 keysAfter steps =
     List.foldl
-        (\cards ( layout, keys ) ->
+        (\cards ( order, keys ) ->
             let
                 next : PageOrder
                 next =
-                    PageOrder.update [ post "s1" "/work/shop" cards ] layout
+                    PageOrder.update [ post "s1" "/work/shop" cards ] order
             in
             ( next, PageOrder.groupKeys keys next )
         )

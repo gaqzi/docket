@@ -11,9 +11,9 @@ module Threads.Threads exposing
     , endScrollWait
     , initial
     , keepRefusedTyping
-    , layoutDrawn
     , leaveSession
     , leaveTyping
+    , orderDrawn
     , reportStep
     , sendableSessionOf
     , settle
@@ -55,8 +55,8 @@ import Threads.ShownThreads exposing (StackPlace(..), answerOf, cardAfter, group
 
 
 type alias State =
-    { layout : PageOrder
-    , groupKeys : Dict String String -- PageOrder.groupKeys of the layout, not saved
+    { order : PageOrder
+    , groupKeys : Dict String String -- PageOrder.groupKeys of the order, not saved
     , seats : List Seats.Seat -- where the page draws what it shows, not saved
     , typed : Dict String String
     , open : Set ( String, String )
@@ -73,7 +73,7 @@ type alias State =
 
 initial : State
 initial =
-    { layout = PageOrder.empty
+    { order = PageOrder.empty
     , groupKeys = Dict.empty
     , seats = []
     , typed = Dict.empty
@@ -139,7 +139,7 @@ type alias Shown pressed =
     { board : Snapshot
     , sync : UnsentChanges.Queue
     , marks : Dict String ChangedThreads.Mark
-    , layout : PageOrder
+    , order : PageOrder
     , groupKeys : Dict String String
     , focused : Maybe String
     , typing : Maybe String
@@ -153,7 +153,7 @@ shown context state pressed =
     { board = context.board
     , sync = context.sync
     , marks = context.marks
-    , layout = state.layout
+    , order = state.order
     , groupKeys = state.groupKeys
     , focused = state.focused
     , typing = state.typing
@@ -458,13 +458,13 @@ cardsToSend threads session =
         Just answered
 
 
-{-| Brings the layout and the seats up to what the page shows after a message,
+{-| Brings the order and the seats up to what the page shows after a message,
 given what it was before it.
 -}
 settle : ( Context, State ) -> Context -> State -> State
 settle ( before, held ) context state =
-    -- The layout follows the marks, and the seats follow the layout.
-    layoutAgainIfNeeded before context state
+    -- The order follows the marks, and the seats follow the order.
+    orderAgainIfNeeded before context state
         |> updateSeats context
         |> forgetSeats (shown before held ()) context
 
@@ -473,27 +473,27 @@ settle ( before, held ) context state =
 show cards, or the stacks shown as removed, whose line can go with no new
 snapshot.
 -}
-layoutAgainIfNeeded : Context -> Context -> State -> State
-layoutAgainIfNeeded before context state =
+orderAgainIfNeeded : Context -> Context -> State -> State
+orderAgainIfNeeded before context state =
     if before.marks /= context.marks || removedStacks before /= removedStacks context then
-        layoutDrawn context state
+        orderDrawn context state
 
     else
         state
 
 
-{-| Brings the layout up to the cards the page draws, so that the order the
-keyboard goes holds no hidden card. A stack shown as removed keeps its cards
+{-| Brings the order the keyboard goes up to the cards the page draws, so that it
+holds no hidden card. A stack shown as removed keeps its cards
 here, so that a refused remove finds them in their places.
 -}
-layoutDrawn : Context -> State -> State
-layoutDrawn context state =
+orderDrawn : Context -> State -> State
+orderDrawn context state =
     let
-        layout : PageOrder
-        layout =
-            PageOrder.updateKeeping (removedStacks context) (List.map (drawnSession context) context.board.sessions) state.layout
+        order : PageOrder
+        order =
+            PageOrder.updateKeeping (removedStacks context) (List.map (drawnSession context) context.board.sessions) state.order
     in
-    { state | layout = layout, groupKeys = PageOrder.groupKeys state.groupKeys layout }
+    { state | order = order, groupKeys = PageOrder.groupKeys state.groupKeys order }
 
 
 {-| Brings the seats up to what the page now shows.
@@ -984,7 +984,7 @@ encode state =
     ]
         ++ encodeOpenBriefings state.openBriefings
         ++ encodeOpenWaiting state.openWaiting
-        ++ encodeLayout state.layout
+        ++ encodeOrder state.order
         ++ encodeScrollAwaitsSend state.scrollAwaitsSend
         ++ encodeOpenQuotes state.earlier
 
@@ -1019,13 +1019,13 @@ encodeOpenWaiting openWaiting =
 
 {-| The order the page keeps; nothing when none, as a page saved before it.
 -}
-encodeLayout : PageOrder -> List ( String, Encode.Value )
-encodeLayout layout =
-    if List.isEmpty layout then
+encodeOrder : PageOrder -> List ( String, Encode.Value )
+encodeOrder order =
+    if List.isEmpty order then
         []
 
     else
-        [ ( "layout", PageOrder.encode layout ) ]
+        [ ( "layout", PageOrder.encode order ) ]
 
 
 {-| The send a scroll waits for; nothing when none is, as a page saved before
@@ -1071,9 +1071,9 @@ from what the page shows.
 decoder : Decoder State
 decoder =
     Decode.succeed
-        (\typed open optionDetails focused typing scrollPending savedLayout openBriefings openWaiting scrollAwaitsSend earlier ->
+        (\typed open optionDetails focused typing scrollPending savedOrder openBriefings openWaiting scrollAwaitsSend earlier ->
             { initial
-                | layout = Maybe.withDefault PageOrder.empty savedLayout
+                | order = Maybe.withDefault PageOrder.empty savedOrder
                 , typed = typed
                 , open = open
                 , optionDetails = optionDetails
@@ -1097,7 +1097,7 @@ decoder =
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
-        -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
+        -- A report saved before the order was kept has none: today's order is the deliberate fallback.
         |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just PageOrder.decoder), Decode.succeed Nothing ])
         |> andMap
             (Decode.oneOf

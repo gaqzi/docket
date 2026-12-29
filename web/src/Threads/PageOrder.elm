@@ -22,10 +22,10 @@ empty =
     []
 
 
-{-| The layout as the report keeps it, so a restored page draws the order the owner saw.
+{-| The order as the report keeps it, so a restored page draws it as the owner saw it.
 -}
 encode : PageOrder -> Encode.Value
-encode layout =
+encode order =
     Encode.list
         (\( project, stacks ) ->
             Encode.object
@@ -51,7 +51,7 @@ encode layout =
                   )
                 ]
         )
-        layout
+        order
 
 
 decoder : Decoder PageOrder
@@ -82,7 +82,7 @@ threadsOf session =
     List.filter (not << Snapshot.isGone) session.cards
 
 
-{-| Brings the layout up to the sessions: a session without threads is dropped, and
+{-| Brings the order up to the sessions: a session without threads is dropped, and
 what is new is added after what stays, in the snapshot's order.
 -}
 update : List Snapshot.Session -> PageOrder -> PageOrder
@@ -94,7 +94,7 @@ update =
 whatever the snapshot holds of them.
 -}
 updateKeeping : List ( String, String ) -> List Snapshot.Session -> PageOrder -> PageOrder
-updateKeeping keep sessions layout =
+updateKeeping keep sessions order =
     let
         kept : Snapshot.Session -> Bool
         kept s =
@@ -122,7 +122,7 @@ updateKeeping keep sessions layout =
 
         projects : List String
         projects =
-            shownFirst (List.map Tuple.first layout)
+            shownFirst (List.map Tuple.first order)
                 (unique (List.map .project sessions ++ List.map Tuple.first keep)
                     |> List.filter (\project -> List.any (\( ( held, _ ), _ ) -> held == project) live)
                 )
@@ -130,7 +130,7 @@ updateKeeping keep sessions layout =
     List.map
         (\project ->
             ( project
-            , lane (Maybe.withDefault [] (lookup project layout))
+            , lane (Maybe.withDefault [] (lookup project order))
                 (live
                     |> List.filter (\( ( held, _ ), _ ) -> held == project)
                     |> List.map (\( ( _, id ), cards ) -> ( id, cards ))
@@ -140,18 +140,18 @@ updateKeeping keep sessions layout =
         projects
 
 
-{-| For every card id in the layout, the key of its group, which tells the group
+{-| For every card id in the order, the key of its group, which tells the group
 apart from every other. A group keeps the key one of its cards had; one with
 none takes its first card's id. Kept keys are given out first, and a key already
 taken is lengthened until it is not. A new group also takes no key that was in
 use before, so it is not mistaken for the group that had it.
 -}
 groupKeys : Dict String String -> PageOrder -> Dict String String
-groupKeys previous layout =
+groupKeys previous order =
     let
         cardIds : List (List String)
         cardIds =
-            layout
+            order
                 |> List.concatMap Tuple.second
                 |> List.concatMap Tuple.second
                 |> List.map Tuple.second

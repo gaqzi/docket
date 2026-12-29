@@ -109,7 +109,7 @@ showBoard tag board model =
 
         shown : Model
         shown =
-            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.layoutDrawn (markCards (SendingChanges.noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
+            dropFocus (Threads.dropGoneFocus board) (Page.withThreads Threads.orderDrawn (markCards (SendingChanges.noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
 
         ( threads, scrolls ) =
             Threads.endScrollWait (threadsContext shown) shown.threads

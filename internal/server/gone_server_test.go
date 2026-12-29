@@ -1,7 +1,7 @@
 // Black-box budget: none; each test is one server rule of the end docket
 // records for a session whose process is gone. Which session files hold a
 // session is a rule of internal/sessionfile, and which misses end one is in
-// internal/server/internal/gone/gone_test.go.
+// internal/session/internal/gone/gone_test.go.
 //
 // A scan is a load of the board once the server's clock has passed
 // pastScanAge; the first load of a started server scans too.

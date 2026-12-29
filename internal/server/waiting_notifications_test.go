@@ -1,8 +1,9 @@
 // Black-box budget: the story's black-box test runs in the browser
-// (e2e/page/notifications.spec.ts). These are the server's rules of the message a
-// session gets sent when it starts to wait in its terminal (POST
-// /api/sessions/{session}/state), with the push service of
-// notifications_test.go. That an ask's message has no "screen" is pinned there.
+// (e2e/page/notifications.spec.ts). These are what the server does with the
+// message the owner's devices are sent when a session starts to wait in its
+// terminal (POST /api/sessions/{session}/state), with the push service of
+// notifications_test.go. The words of the message are a rule of
+// internal/notification. That an ask's message has no "screen" is pinned there.
 
 package server_test
 

@@ -1,8 +1,10 @@
 // Black-box budget: the story's black-box tests run in the browser
-// (e2e/page/notifications.spec.ts). These are the server's rules, with a local HTTPS
-// server standing in for the push service. The button's states are in
-// web/tests, the encryption's exact bytes in internal/push, and what
-// script/reports shows of the keys in cmd/reports.
+// (e2e/page/notifications.spec.ts). These are what the server does: when it
+// sends, what it answers and what it writes to stderr, with a local HTTPS
+// server standing in for the push service. The words of a message, and which
+// addresses and keys are refused, are rules of internal/notification. The
+// button's states are in web/tests, the encryption's exact bytes in
+// internal/push, and what script/reports shows of the keys in cmd/reports.
 //
 // A test that expects no message to a device turns on a second one, waits for
 // its message, and only then requires that nothing else arrives.

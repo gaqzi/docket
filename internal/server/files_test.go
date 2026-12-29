@@ -8,8 +8,8 @@
 // (502), a slow git (502) and a busy server (503), a refused read freeing its
 // slot, and a folder or file that cannot be entered or opened (500). The path
 // and area rules, and the swaps between a look and an open, are tested in
-// internal/projectfile; one swap is made here too, for the reply and the log
-// line of its 409.
+// internal/server/internal/projectfile; one swap is made here too, for the
+// reply and the log line of its 409.
 //
 // git is a stand-in shell script that appends each call to a log and then runs
 // the real git; markers in the directory it runs in make it fail (".gitfail"

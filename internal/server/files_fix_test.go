@@ -2,7 +2,7 @@
 // each one test or one table: a file in a merge conflict, an answer nobody
 // reads, a page id that is not short, and a project that is "/". The swaps
 // between a look and an open, and git's reading of its own list, are tested in
-// internal/projectfile.
+// internal/server/internal/projectfile.
 
 package server_test
 

@@ -30,15 +30,79 @@ suite =
 standing : Test
 standing =
     describe "while the thread it continues is in the stack"
-        [ test "stands under it, indented, and no line of their source is repeated" <|
-            \_ ->
-                opened background
-                    |> stackShows [ headed (Briefed "build") (top "c1"), sub "c3", top "c2" ]
-        , test "loses its indent once that thread is sent, and the source's line stands above it alone" <|
-            \_ ->
-                opened background
-                    |> changed 2 (sent "c1" background)
-                    |> stackShows [ headed (Briefed "build") (top "c3"), top "c2" ]
+        [ describe "as the page opens"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened row.cards
+                                |> stackShows row.want
+                )
+                [ { name = "stands under it, indented, and no line of their source is repeated"
+                  , cards = background
+                  , want = [ headed (Briefed "build") (top "c1"), sub "c3", top "c2" ]
+                  }
+                , { name = "of another source keeps its own line and briefing, and the line of the source after it is repeated without its briefing"
+                  , cards = [ build "c1", build "c2", following "c1" (review "c3") ]
+                  , want =
+                        [ headed (Briefed "build") (top "c1")
+                        , headed (Briefed "review") (sub "c3")
+                        , headed (Named "build") (top "c2")
+                        ]
+                  }
+                , { name = "of the source of the thread its own thread continues, after one of another source, has its source's name without its briefing"
+                  , cards = [ build "c1", following "c1" (review "c3"), following "c3" (build "c4") ]
+                  , want =
+                        [ headed (Briefed "build") (top "c1")
+                        , headed (Briefed "review") (sub "c3")
+                        , headed (Named "build") (sub "c4")
+                        ]
+                  }
+                , { name = "of a source that has a follow-up further up under the same thread, after one of another source, has its source's name without its briefing"
+                  , cards = [ build "c1", following "c1" (review "c3"), following "c1" (build "c4"), following "c1" (review "c5") ]
+                  , want =
+                        [ headed (Briefed "build") (top "c1")
+                        , headed (Briefed "review") (sub "c3")
+                        , headed (Named "build") (sub "c4")
+                        , headed (Named "review") (sub "c5")
+                        ]
+                  }
+                , { name = "stands with the other follow-ups of its thread in the order they came"
+                  , cards = [ build "c1", build "c2", following "c1" (build "c3"), following "c1" (build "c4") ]
+                  , want = [ headed (Briefed "build") (top "c1"), sub "c3", sub "c4", top "c2" ]
+                  }
+                ]
+            )
+        , describe "once a thread is sent from the open page"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened row.cards
+                                |> apply (List.indexedMap (\index cards -> TestPage.boardChanged (snapshotOf (index + 2) cards)) row.changes)
+                                |> stackShows row.want
+                )
+                [ { name = "loses its indent once that thread is sent, and the source's line stands above it alone"
+                  , cards = background
+                  , changes = [ sent "c1" background ]
+                  , want = [ headed (Briefed "build") (top "c3"), top "c2" ]
+                  }
+                , { name = "heads its own follow-up of another source once its thread is sent, and the line of its source after them is repeated without its briefing"
+                  , cards = leading
+                  , changes = [ sent "c1" leading ]
+                  , want =
+                        [ headed (Briefed "build") (top "c3")
+                        , headed (Briefed "review") (sub "c4")
+                        , headed (Named "build") (top "c2")
+                        ]
+                  }
+                , { name = "is no follow-up: a thread that arrived last keeps its whole line once the thread of another source before it is sent"
+                  , cards = [ build "c1", review "c2" ]
+                  , changes = [ [ build "c1", review "c2", build "c5" ], sent "c2" [ build "c1", review "c2", build "c5" ] ]
+                  , want = [ headed (Briefed "build") (top "c1"), headed (Briefed "build") (top "c5") ]
+                  }
+                ]
+            )
         , describe "a follow-up of a follow-up"
             (List.map
                 (\row ->
@@ -62,36 +126,33 @@ standing =
                   }
                 ]
             )
-        , test "of another source keeps its own line and briefing, and the line of the source after it is repeated without its briefing" <|
-            \_ ->
-                opened [ build "c1", build "c2", following "c1" (review "c3") ]
-                    |> stackShows
-                        [ headed (Briefed "build") (top "c1")
-                        , headed (Briefed "review") (sub "c3")
-                        , headed (Named "build") (top "c2")
+        , describe "a bead's title in the card of a thread after a follow-up"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened row.cards
+                                |> thirdQuestion
+                                |> row.check
+                )
+                [ { name = "is left out of a card under a source's name alone, when the source's briefing drawn above says it"
+                  , cards = [ saying (build "c1"), asking repeated (build "c2"), following "c1" (review "c3") ]
+                  , check = Query.hasNot [ text "(Fix the fonts)" ]
+                  }
+                , { name = "is kept in a card under a source's name alone, when only a briefing drawn nowhere says it"
+                  , cards = [ build "c1", saying (asking repeated (build "c2")), following "c1" (review "c3") ]
+                  , check = Query.has [ text "(Fix the fonts)" ]
+                  }
+                , { name = "is left out under its topic's briefing, after a follow-up of the same source on another topic with a briefing of its own"
+                  , cards =
+                        [ about "the cart" (saying (build "c1"))
+                        , about "the cart" (asking repeated (build "c2"))
+                        , about "the till" (following "c1" (build "c3"))
                         ]
-        , test "of the source of the thread its own thread continues, after one of another source, has its source's name without its briefing" <|
-            \_ ->
-                opened [ build "c1", following "c1" (review "c3"), following "c3" (build "c4") ]
-                    |> stackShows
-                        [ headed (Briefed "build") (top "c1")
-                        , headed (Briefed "review") (sub "c3")
-                        , headed (Named "build") (sub "c4")
-                        ]
-        , test "stands with the other follow-ups of its thread in the order they came" <|
-            \_ ->
-                opened [ build "c1", build "c2", following "c1" (build "c3"), following "c1" (build "c4") ]
-                    |> stackShows [ headed (Briefed "build") (top "c1"), sub "c3", sub "c4", top "c2" ]
-        , test "leaves a bead's title out of a card under a source's name alone, when the source's briefing drawn above says it" <|
-            \_ ->
-                opened [ saying (build "c1"), asking repeated (build "c2"), following "c1" (review "c3") ]
-                    |> thirdQuestion
-                    |> Query.hasNot [ text "(Fix the fonts)" ]
-        , test "keeps a bead's title in a card under a source's name alone, when only a briefing drawn nowhere says it" <|
-            \_ ->
-                opened [ build "c1", saying (asking repeated (build "c2")), following "c1" (review "c3") ]
-                    |> thirdQuestion
-                    |> Query.has [ text "(Fix the fonts)" ]
+                  , check = Query.hasNot [ text "(Fix the fonts)" ]
+                  }
+                ]
+            )
         ]
 
 
@@ -110,8 +171,7 @@ asking question card =
     { card | question = question }
 
 
-{-| The question of the third card of the stack, under two source lines with a
-briefing.
+{-| The question of the third card of the stack.
 -}
 thirdQuestion : Page.Model -> Query.Single Page.Msg
 thirdQuestion model =
@@ -320,6 +380,11 @@ background =
 chain : List Snapshot.Card
 chain =
     background ++ [ following "c3" (build "c4") ]
+
+
+leading : List Snapshot.Card
+leading =
+    [ build "c1", build "c2", following "c1" (build "c3"), following "c3" (review "c4") ]
 
 
 {-| A card of the source, asking its own id, so that it is told apart on the page.

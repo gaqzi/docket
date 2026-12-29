@@ -40,13 +40,13 @@ func requireLine(t *testing.T, s scrape, want string) {
 	require.Contains(t, s.lines(), want, "expected a line %q in\n%s", want, s.body)
 }
 
-// requireBuckets checks that the scrape holds a bucket of GET /api/board for
+// requireBuckets checks that the scrape holds a bucket of GET /api/snapshot for
 // every bound.
 func requireBuckets(t *testing.T, s scrape) {
 	t.Helper()
 	for _, le := range []string{"0.005", "0.01", "0.025", "0.05", "0.1", "0.25", "0.5", "1", "2.5", "5", "10"} {
-		require.Contains(t, s.body, `docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="`+le+`"} `,
-			"expected a bucket le=%q for GET /api/board", le)
+		require.Contains(t, s.body, `docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="`+le+`"} `,
+			"expected a bucket le=%q for GET /api/snapshot", le)
 	}
 }
 
@@ -64,20 +64,20 @@ func TestServer_a_requests_duration_is_counted_under_its_route_pattern_and_code(
 	require.Equal(t, "text/plain; version=0.0.4; charset=utf-8", got.contentType, "expected the Prometheus text content type")
 	require.Regexp(t, `(?m)^# HELP docket_http_request_seconds `, got.body, "expected a HELP line for docket_http_request_seconds")
 	requireLine(t, got, "# TYPE docket_http_request_seconds histogram")
-	requireLine(t, got, `docket_http_request_seconds_count{route="GET /api/board",code="200"} 2`)
-	requireLine(t, got, `docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="+Inf"} 2`)
-	requireLine(t, got, `docket_http_request_seconds_sum{route="GET /api/board",code="200"} 2.25`)
+	requireLine(t, got, `docket_http_request_seconds_count{route="GET /api/snapshot",code="200"} 2`)
+	requireLine(t, got, `docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="+Inf"} 2`)
+	requireLine(t, got, `docket_http_request_seconds_sum{route="GET /api/snapshot",code="200"} 2.25`)
 	requireBuckets(t, got)
 }
 
 func TestServer_a_path_with_an_id_is_labelled_by_its_pattern_never_the_raw_path(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	e.do("POST", "/api/cards/c-17/answer", "", `{"answer":"x"}`)
+	e.do("POST", "/api/threads/c-17/answer", "", `{"answer":"x"}`)
 
 	got := e.scrape()
 
-	requireLine(t, got, `docket_http_request_seconds_count{route="POST /api/cards/{id}/answer",code="400"} 1`)
+	requireLine(t, got, `docket_http_request_seconds_count{route="POST /api/threads/{id}/answer",code="400"} 1`)
 	require.NotContains(t, got.body, "c-17", "expected no line to hold the raw id c-17")
 }
 
@@ -196,9 +196,9 @@ func TestServer_leaves_a_get_outside_the_profiles_to_another_site(t *testing.T) 
 	t.Parallel()
 	e := fresh(t)
 
-	got := e.exec(request{method: "GET", path: "/api/board", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}})
+	got := e.exec(request{method: "GET", path: "/api/snapshot", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}})
 
-	require.Equal(t, 200, got.status, "expected GET /api/board with Sec-Fetch-Site cross-site to be served")
+	require.Equal(t, 200, got.status, "expected GET /api/snapshot with Sec-Fetch-Site cross-site to be served")
 }
 
 func TestServer_refuses_a_profile_that_runs_longer_than_a_minute(t *testing.T) {
@@ -265,12 +265,12 @@ func TestServer_refuses_metrics_and_profiles_to_a_foreign_host(t *testing.T) {
 func TestServer_does_not_count_a_request_the_host_guard_refuses(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	require.Equal(t, 403, e.exec(request{method: "GET", path: "/api/board", host: "attacker.example"}).status, "expected the foreign host to be refused")
+	require.Equal(t, 403, e.exec(request{method: "GET", path: "/api/snapshot", host: "attacker.example"}).status, "expected the foreign host to be refused")
 
 	got := e.scrape()
 
 	require.NotContains(t, got.body, `code="403"`, "expected the refused request not to be counted")
-	require.NotContains(t, got.body, "/api/board", "expected the refused request not to be counted")
+	require.NotContains(t, got.body, "/api/snapshot", "expected the refused request not to be counted")
 }
 
 func TestServer_logs_nothing_for_requesting_metrics_or_profiles(t *testing.T) {

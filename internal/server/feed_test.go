@@ -64,7 +64,7 @@ func (e *env) feedAt(path string) []map[string]any {
 func (e *env) feedIDs() []string {
 	e.t.Helper()
 	ids := []string{}
-	for _, entry := range e.feedAt("/api/board") {
+	for _, entry := range e.feedAt("/api/snapshot") {
 		id, ok := entry["id"].(string)
 		require.True(e.t, ok, "expected each entry to have an id, got %v", entry)
 		ids = append(ids, id)
@@ -226,8 +226,8 @@ func TestServer_the_board_holds_the_unread_entries_oldest_first(t *testing.T) {
 	tests := []struct {
 		name, path string
 	}{
-		{"in a first load", "/api/board"},
-		{"in a changes reply with nothing new", "/api/board?since=6"},
+		{"in a first load", "/api/snapshot"},
+		{"in a changes reply with nothing new", "/api/snapshot?since=6"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -420,7 +420,7 @@ func TestServer_the_feed_and_its_numbering_outlive_a_log_file(t *testing.T) {
 			e.postedEntry("f1")
 			e.postedEntry("f2")
 			e.given(tt.read...)
-			want := e.feedAt("/api/board")
+			want := e.feedAt("/api/snapshot")
 			e.startNewFile()
 			e.srv.Close()
 			removeAny(t, filepath.Dir(e.path), []string{"log-*.jsonl"})
@@ -428,7 +428,7 @@ func TestServer_the_feed_and_its_numbering_outlive_a_log_file(t *testing.T) {
 			got := e.restartDaily()
 
 			require.Equal(t, tt.want, got.feedIDs(), "expected the unread entries")
-			require.Equal(t, want, got.feedAt("/api/board"), "expected each entry as before")
+			require.Equal(t, want, got.feedAt("/api/snapshot"), "expected each entry as before")
 			got.postedEntry(tt.next)
 		})
 	}
@@ -500,7 +500,7 @@ func TestServer_builds_a_feed_json_it_cannot_use_again_from_the_log(t *testing.T
 			e.given(readRequest("p1:1", "f1"))
 			e.startNewFileWhen(tt.newFile)
 			e.postedEntry("f3")
-			want := e.feedAt("/api/board")
+			want := e.feedAt("/api/snapshot")
 			e.srv.Close()
 			folder := filepath.Dir(e.path)
 			damageFeed(t, folder, tt.gone, tt.text)
@@ -509,7 +509,7 @@ func TestServer_builds_a_feed_json_it_cannot_use_again_from_the_log(t *testing.T
 			got := e.restartDaily(server.WithStderr(stderr))
 
 			require.Equal(t, tt.stderr, stderr.String(), "expected stderr to say so")
-			require.Equal(t, want, got.feedAt("/api/board"), "expected the feed as before")
+			require.Equal(t, want, got.feedAt("/api/snapshot"), "expected the feed as before")
 			got.postedEntry("f4")
 		})
 	}

@@ -34,7 +34,7 @@ func TestDocket_names_a_folder_it_cannot_read_on_stderr_and_shows_the_rest(t *te
 	require.NoError(t, os.Chmod(locked, 0), "setup: make run2's work-status unreadable")
 	t.Cleanup(func() { require.NoError(t, os.Chmod(locked, 0o700), "cleanup: restore run2's work-status") })
 
-	board := get(t, d.base+"/api/board")
+	board := get(t, d.base+"/api/snapshot")
 	stderr := d.stopCleanly(t)
 
 	require.Equal(t, http.StatusOK, board.status, "expected the board to be answered 200, got %q", board.body)

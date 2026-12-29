@@ -18,7 +18,7 @@ func TestServer_refuses_a_request_with_a_foreign_host_with_403_and_changes_nothi
 	hosts := []string{"attacker.example", "attacker.example:4747", "localhost:1"}
 	for _, host := range hosts {
 		for _, c := range []struct{ name, method, path, body string }{
-			{"reading the board", "GET", "/api/board", ""},
+			{"reading the board", "GET", "/api/snapshot", ""},
 			{"posting an ask", "POST", "/api/asks", mustJSONString(okCall(okAsk("Q2?")))},
 		} {
 			t.Run(c.name+" with host "+host, func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestServer_accepts_the_localhost_host_on_its_own_port(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
 
-	got := e.exec(request{method: "GET", path: "/api/board", host: "localhost:" + e.port()})
+	got := e.exec(request{method: "GET", path: "/api/snapshot", host: "localhost:" + e.port()})
 
 	require.Equal(t, 200, got.status, "expected status 200 for host localhost:%s, got body %q", e.port(), got.body)
 }
@@ -55,8 +55,8 @@ func TestServer_refuses_a_state_changing_post_with_a_foreign_origin_with_403_and
 		ct   string
 	}{
 		{"an ask", "/api/asks", "", mustJSONString(okCall(okAsk("Q2?"))), "application/json"},
-		{"an answer", "/api/cards/c1/answer", "p1", `{"answer":"9090"}`, "application/json"},
-		{"later", "/api/cards/c1/later", "p1", "", "application/json"},
+		{"an answer", "/api/threads/c1/answer", "p1", `{"answer":"9090"}`, "application/json"},
+		{"later", "/api/threads/c1/park", "p1", "", "application/json"},
 		{"a send", "/api/sessions/s1/send", "p1", "", "application/json"},
 		{"a claim", "/api/sessions/s1/claim", "", "", "application/json"},
 		{"a report", "/api/reports", "p1", "", "multipart/form-data; boundary=x"},
@@ -191,7 +191,7 @@ func TestServer_refuses_a_body_over_1_MiB_with_413_and_changes_nothing(t *testin
 		body string
 	}{
 		{"an ask", "/api/asks", "", `{"session":"s1","kind":"story","pad":"` + big + `"}`},
-		{"an answer", "/api/cards/c1/answer", "p1", `{"answer":"` + big + `"}`},
+		{"an answer", "/api/threads/c1/answer", "p1", `{"answer":"` + big + `"}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestServer_a_field_is_accepted_at_its_length_limit_and_refused_one_over(t *
 func TestServer_refuses_a_session_id_outside_the_safe_set_with_400_and_queues_nothing(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, session string }{
-		{"a path", "x/../../cards/c3/later?"},
+		{"a path", "x/../../threads/c3/park?"},
 		{"a question mark", "victim?"},
 		{"only spaces", "   "},
 		{"empty", ""},
@@ -305,7 +305,7 @@ func TestServer_a_host_without_a_port_is_accepted_only_for_an_allowed_address_on
 	}
 	for _, c := range cases {
 		t.Run(c.host, func(t *testing.T) {
-			got := e.exec(request{method: "GET", path: "/api/board", host: c.host})
+			got := e.exec(request{method: "GET", path: "/api/snapshot", host: c.host})
 
 			require.Equal(t, c.status, got.status, "expected the status for Host "+c.host)
 		})

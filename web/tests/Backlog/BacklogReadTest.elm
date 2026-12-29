@@ -57,7 +57,7 @@ reading =
                 , { name = "a page with a stored change sends it first, then reads the board and the backlog"
                   , view = "board"
                   , unsent = Just storedPick
-                  , want = [ ( "POST", "/api/cards/c1/answer" ), readBoard, readBacklog ]
+                  , want = [ ( "POST", "/api/threads/c1/answer" ), readBoard, readBacklog ]
                   }
                 ]
             )
@@ -335,7 +335,7 @@ storedPick =
 
 readBoard : ( String, String )
 readBoard =
-    ( "GET", "/api/board" )
+    ( "GET", "/api/snapshot" )
 
 
 readBacklog : ( String, String )

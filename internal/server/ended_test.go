@@ -50,7 +50,7 @@ func endedLine(session string) loggedLine {
 func (e *rexEnv) marks(session string) marks {
 	e.t.Helper()
 	got := marks{}
-	for _, s := range e.bareSessions("/api/board") {
+	for _, s := range e.bareSessions("/api/snapshot") {
 		if s["session"] != session {
 			continue
 		}
@@ -93,14 +93,14 @@ func TestServer_an_ended_post_marks_the_session_ended_keeps_its_cards_and_logs_o
 	lines := len(e.lines())
 
 	got := e.exec(endedRequest("claude-1"))
-	logged, shown, cards := e.newLines(lines), e.bareSessions("/api/board"), e.stacks("/api/board")
+	logged, shown, cards := e.newLines(lines), e.bareSessions("/api/snapshot"), e.stacks("/api/snapshot")
 	e.restarted()
 
 	e.requireJSON(`{}`, got, 200)
 	require.Equal(t, []loggedLine{endedLine("claude-1")}, logged, "the one line of the post")
 	require.Equal(t, []map[string]any{e.stackOf("claude-1", endedMark)}, shown, "the session marked ended")
 	require.Equal(t, []stack{{Session: "claude-1", Cards: []string{"c1:answered"}}}, cards, "the answered card still on its stack")
-	require.Equal(t, []map[string]any{e.stackOf("claude-1", endedMark)}, e.bareSessions("/api/board"), "still ended after a docket restart")
+	require.Equal(t, []map[string]any{e.stackOf("claude-1", endedMark)}, e.bareSessions("/api/snapshot"), "still ended after a docket restart")
 }
 
 func TestServer_refuses_an_ended_post_that_is_not_well_formed(t *testing.T) {

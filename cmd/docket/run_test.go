@@ -225,7 +225,7 @@ func requireServedOn(t *testing.T, line, host string) {
 	require.NotNil(t, m, "expected the line %q on an actual port, got %q", want, line)
 	require.Equal(t, host, m[1], "expected the line %q on an actual port, got %q", want, line)
 	require.NotEqual(t, "0", m[2], "expected the actual port, not 0, in %q", line)
-	res, err := http.Get("http://" + net.JoinHostPort(host, m[2]) + "/api/board")
+	res, err := http.Get("http://" + net.JoinHostPort(host, m[2]) + "/api/snapshot")
 	require.NoError(t, err, "expected docket to answer on %s:%s", host, m[2])
 	defer func() { _ = res.Body.Close() }()
 }
@@ -318,10 +318,10 @@ func TestRun_refuses_a_request_with_a_foreign_host_header_on_a_listening_address
 	m := startLine.FindStringSubmatch(lines[0])
 	require.NotNil(t, m, "expected a start-up line on an actual port, got %q", lines)
 	address := net.JoinHostPort("127.0.0.1", m[2])
-	foreign, err := http.NewRequest("GET", "http://"+address+"/api/board", nil)
+	foreign, err := http.NewRequest("GET", "http://"+address+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a request with a foreign Host")
 	foreign.Host = "attacker.example"
-	own, err := http.NewRequest("GET", "http://"+address+"/api/board", nil)
+	own, err := http.NewRequest("GET", "http://"+address+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a request with the address as Host")
 
 	refused, err := http.DefaultClient.Do(foreign)
@@ -352,10 +352,10 @@ func magicDNS(addr netip.Addr) []string {
 	return nil
 }
 
-// status is the status host gets from GET /api/board on address.
+// status is the status host gets from GET /api/snapshot on address.
 func status(t *testing.T, address, host string) int {
 	t.Helper()
-	req, err := http.NewRequest("GET", "http://"+address+"/api/board", nil)
+	req, err := http.NewRequest("GET", "http://"+address+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a request for %s", address)
 	req.Host = host
 	res, err := http.DefaultClient.Do(req)
@@ -364,7 +364,7 @@ func status(t *testing.T, address, host string) int {
 	return res.StatusCode
 }
 
-// statuses is the status each Host gets from GET /api/board on address.
+// statuses is the status each Host gets from GET /api/snapshot on address.
 func statuses(t *testing.T, address string, hosts ...string) map[string]int {
 	t.Helper()
 	got := map[string]int{}
@@ -566,7 +566,7 @@ func TestRun_without_a_flag_listens_on_loopback_and_prints_one_line_without_a_wa
 
 	lines := r.waitForLines(t, 1)
 	port := r.waitForPort(t)
-	res, getErr := http.Get("http://127.0.0.1:" + port + "/api/board")
+	res, getErr := http.Get("http://127.0.0.1:" + port + "/api/snapshot")
 	require.NoError(t, getErr, "expected docket to answer on 127.0.0.1:%s", port)
 	defer func() { _ = res.Body.Close() }()
 	err := r.stop(t)
@@ -583,7 +583,7 @@ func TestRun_tailnet_together_with_listen_and_no_Tailscale_address_warns_and_ser
 
 	lines := r.waitForLines(t, 2)
 	port := r.waitForPort(t)
-	res, getErr := http.Get("http://127.0.0.2:" + port + "/api/board")
+	res, getErr := http.Get("http://127.0.0.2:" + port + "/api/snapshot")
 	require.NoError(t, getErr, "expected docket to answer on 127.0.0.2:%s", port)
 	defer func() { _ = res.Body.Close() }()
 	err := r.stop(t)
@@ -660,7 +660,7 @@ func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) 
 	port := m[2]
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/api/board", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a request for 127.0.0.1:%s", port)
 
 	res, err := http.DefaultClient.Do(req)
@@ -673,7 +673,7 @@ func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) 
 		"docket on http://127.0.0.1:" + port + "/",
 	}
 	require.Equal(t, want, lines, "expected both start-up lines to be written")
-	require.Equal(t, http.StatusOK, res.StatusCode, "expected status 200 from /api/board")
+	require.Equal(t, http.StatusOK, res.StatusCode, "expected status 200 from /api/snapshot")
 	require.NoError(t, stopErr, "expected nil on cancel")
 }
 

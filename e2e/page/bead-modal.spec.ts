@@ -116,7 +116,7 @@ test("you open a bead from a thread, and hear when there is none", async ({ page
     const notes = Array.from({ length: 100 }, (_, i) => `Note ${i + 1}.`).join("\n\n");
     writeProject(shop, "sh", [{ ...cart, notes }]);
     await page.route(
-      (url) => url.pathname === "/api/board" || url.pathname.endsWith("/answer"),
+      (url) => url.pathname === "/api/snapshot" || url.pathname.endsWith("/answer"),
       (route) => route.abort(),
     );
     await second.getByRole("button", { name: "Yes (suggested)" }).click();

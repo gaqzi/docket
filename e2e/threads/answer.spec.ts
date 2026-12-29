@@ -61,7 +61,7 @@ test("the session gets every answer you gave, and the other threads stay", async
 
   const sent: string[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("/api/cards/")) sent.push(r.url());
+    if (r.method() === "POST" && r.url().includes("/api/threads/")) sent.push(r.url());
   });
   await page.goto(`${server.url}/`);
 
@@ -100,8 +100,8 @@ test("the session gets every answer you gave, and the other threads stay", async
 
     await expect(answeredLabel(flag)).toHaveText("Answered");
     expect(sent, "c1 and c3 should be answered once each").toEqual([
-      `${server.url}/api/cards/c1/answer`,
-      `${server.url}/api/cards/c3/answer`,
+      `${server.url}/api/threads/c1/answer`,
+      `${server.url}/api/threads/c3/answer`,
     ]);
   });
   await expect(typedAnswer(flag)).toHaveText("Typed no, drop it ✓");
@@ -120,9 +120,9 @@ test("the session gets every answer you gave, and the other threads stay", async
 
     await expect(port).toHaveCount(0);
     expect(sent, "c4 should be parked once").toEqual([
-      `${server.url}/api/cards/c1/answer`,
-      `${server.url}/api/cards/c3/answer`,
-      `${server.url}/api/cards/c4/later`,
+      `${server.url}/api/threads/c1/answer`,
+      `${server.url}/api/threads/c3/answer`,
+      `${server.url}/api/threads/c4/park`,
     ]);
   });
 
@@ -188,7 +188,7 @@ async function onTitle(page: Page) {
 
 // What docket holds as a thread's answer, by the thread's id.
 async function answerOf(request: APIRequestContext, id: string) {
-  const board = await (await request.get(`${server.url}/api/board`)).json();
+  const board = await (await request.get(`${server.url}/api/snapshot`)).json();
   const cards = board.sessions.flatMap((x: { cards: { id: string; answer: string }[] }) => x.cards);
   return cards.find((c: { id: string }) => c.id === id)?.answer;
 }
@@ -291,7 +291,7 @@ test("you type an answer from the keyboard, use it, and go on", async ({ page, r
     await expect(whileTypeAnswered(port)).toHaveCount(1);
     await expect(whileOn(flag)).toHaveCount(1);
     await expect
-      .poll(() => answerOf(request, "c2"), "GET /api/board should show c2 answered with Ledger, a newline and or Journal")
+      .poll(() => answerOf(request, "c2"), "GET /api/snapshot should show c2 answered with Ledger, a newline and or Journal")
       .toBe("Ledger\nor Journal");
     await expect(typedAnswer(port)).toHaveCSS("white-space", "pre-wrap");
     await expect(typedAnswer(port), "the break falls between Ledger and or Journal").toHaveText("Typed Ledger\nor Journal ✓", { useInnerText: true });
@@ -340,7 +340,7 @@ test("you open an answer you typed, and change it", async ({ page, request }) =>
   await page.keyboard.type(" (or both)");
   await page.keyboard.press("Enter");
   await expect
-    .poll(() => answerOf(request, "c1"), "GET /api/board should show c1 answered with the changed text")
+    .poll(() => answerOf(request, "c1"), "GET /api/snapshot should show c1 answered with the changed text")
     .toBe("Ledger\nor Journal (or both)");
   await expect(whileOn(port)).toHaveCount(1);
 
@@ -479,7 +479,7 @@ test("you send one stack by key, and are shown the thread you go on to", async (
     // The docket showing the answer may still scroll the page to that thread.
     await taken;
     await page.waitForResponse(
-      (r) => r.url().includes("/api/board"),
+      (r) => r.url().includes("/api/snapshot"),
     );
     await frames(page, 6);
     await restingY(page);

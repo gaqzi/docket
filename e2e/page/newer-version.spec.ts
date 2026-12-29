@@ -94,7 +94,7 @@ test("you reload into a newer version, and keep what was not sent", async ({ pag
   // A second project, which stands beside the first on a wide window.
   await session(url, "s2", "/work/other").asks([ask("Which user?")], { source: "story-2" });
   // The pick cannot be sent, so only the page holds it.
-  await outOfReach(page, `**/api/cards/${portId}/answer`);
+  await outOfReach(page, `**/api/threads/${portId}/answer`);
   await page.goto(`${url}/`);
   const port = thread(page, "Which port?");
   const unsent = notSentLine(port);

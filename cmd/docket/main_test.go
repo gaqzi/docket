@@ -340,7 +340,7 @@ func standInRex(t *testing.T) (dir, rex string) {
 }
 
 // startDocket starts the binary on a port the system picks with the log at
-// logFile and returns its base URL once GET /api/board is served.
+// logFile and returns its base URL once GET /api/snapshot is served.
 func startDocket(t *testing.T, logFile string) string {
 	t.Helper()
 	return startDocketWithEnv(t, nil, logFile)
@@ -357,14 +357,14 @@ func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 	cmd.Env = env
 	base := startListening(t, cmd)
 	served := func() bool {
-		res, err := http.Get(base + "/api/board")
+		res, err := http.Get(base + "/api/snapshot")
 		if err != nil {
 			return false
 		}
 		defer func() { _ = res.Body.Close() }()
 		return res.StatusCode == http.StatusOK
 	}
-	require.Eventually(t, served, 5*time.Second, 20*time.Millisecond, "expected the binary to serve GET /api/board")
+	require.Eventually(t, served, 5*time.Second, 20*time.Millisecond, "expected the binary to serve GET /api/snapshot")
 	return base
 }
 
@@ -378,7 +378,7 @@ func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t 
 	body, err := io.ReadAll(res.Body)
 	require.NoError(t, err, "expected to read the answer of GET /metrics")
 
-	want := `docket_http_request_seconds_count{route="GET /api/board",code="200"} 1`
+	want := `docket_http_request_seconds_count{route="GET /api/snapshot",code="200"} 1`
 	require.Contains(t, string(body), want+"\n", "expected GET /metrics to hold %q, got status %d", want, res.StatusCode)
 }
 
@@ -410,8 +410,8 @@ type cardState struct {
 // board's order: the changes since seq 0.
 func cardStates(t *testing.T, base string) []cardState {
 	t.Helper()
-	res, err := http.Get(base + "/api/board?since=0")
-	require.NoError(t, err, "expected GET /api/board?since=0 to be served")
+	res, err := http.Get(base + "/api/snapshot?since=0")
+	require.NoError(t, err, "expected GET /api/snapshot?since=0 to be served")
 	defer func() { _ = res.Body.Close() }()
 	var b struct {
 		Sessions []struct {

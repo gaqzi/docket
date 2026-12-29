@@ -342,7 +342,7 @@ func (e *rexEnv) linked(session string) startReply {
 	return start
 }
 
-func (e *rexEnv) load() reply { return e.do("GET", "/api/board", "", "") }
+func (e *rexEnv) load() reply { return e.do("GET", "/api/snapshot", "", "") }
 
 func (e *rexEnv) linkedSession(session string) map[string]any {
 	return map[string]any{"session": session, "project": filepath.Join(e.workspace, "docket"), "cards": []any{}, "firstPrompt": firstPrompt}
@@ -591,7 +591,7 @@ func TestServer_a_running_start_does_not_hold_up_the_board(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	board := e.received(e.inBackground(ctx, request{method: "GET", path: "/api/board"}))
+	board := e.received(e.inBackground(ctx, request{method: "GET", path: "/api/snapshot"}))
 	e.removeStandIn("hold")
 	started := e.received(start)
 
@@ -1014,7 +1014,7 @@ func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testin
 			e := startRex(t)
 			e.linked("claude-1")
 
-			got := e.do("GET", "/api/board?since="+tt.since, "", "")
+			got := e.do("GET", "/api/snapshot?since="+tt.since, "", "")
 
 			sessions := e.shownSessions(tt.shown, "claude-1")
 			e.requireJSON(boardWith(2, map[string]any{"sessions": sessions, "home": e.home}), got, 200)
@@ -1031,7 +1031,7 @@ type startedSession struct {
 
 func (e *env) startedSessions() []startedSession {
 	e.t.Helper()
-	got := e.do("GET", "/api/board", "", "")
+	got := e.do("GET", "/api/snapshot", "", "")
 	var board struct {
 		Sessions []startedSession `json:"sessions"`
 	}

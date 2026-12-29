@@ -117,9 +117,9 @@ func TestDocket_after_a_new_file_and_a_restart_hands_out_the_answer_and_knows_th
 	claimed := post(t, d.base+"/api/sessions/s1/claim", "")
 	before, err := os.ReadFile(logFile)
 	require.NoError(t, err, "expected FILE to be read")
-	repeated := post(t, d.base+"/api/cards/c12/answer", `{"answer":"Port 8080"}`,
+	repeated := post(t, d.base+"/api/threads/c12/answer", `{"answer":"Port 8080"}`,
 		[2]string{"Docket-Page", "p1"}, [2]string{"Docket-Change", "k1"})
-	board := get(t, d.base+"/api/board")
+	board := get(t, d.base+"/api/snapshot")
 
 	closed, err := os.ReadFile(filepath.Join(filepath.Dir(logFile), "log-2026-03-11.jsonl"))
 	require.NoError(t, err, "expected a new file to have been started")

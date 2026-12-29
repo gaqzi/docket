@@ -361,7 +361,7 @@ func (e *env) post(session, source, question string) reply {
 
 func (e *env) later(card string) reply {
 	e.t.Helper()
-	return e.do("POST", "/api/cards/"+card+"/later", "p1", "")
+	return e.do("POST", "/api/threads/"+card+"/park", "p1", "")
 }
 
 type logged struct {
@@ -398,7 +398,7 @@ func loggedIn(t *testing.T, path string) []logged {
 
 func (e *env) answer(card, answer string) reply {
 	e.t.Helper()
-	return e.do("POST", "/api/cards/"+card+"/answer", "p1", `{"answer":"`+answer+`"}`)
+	return e.do("POST", "/api/threads/"+card+"/answer", "p1", `{"answer":"`+answer+`"}`)
 }
 
 func (e *env) send(session string) reply {
@@ -421,7 +421,7 @@ func (e *env) board() reply {
 // tryBoard is board for a goroutine.
 func (e *env) tryBoard() (reply, error) { return e.tryExec(boardRequest()) }
 
-func boardRequest() request { return jsonRequest("GET", "/api/board?since=0", "", "") }
+func boardRequest() request { return jsonRequest("GET", "/api/snapshot?since=0", "", "") }
 
 const answers1 = "c1: a\n"
 

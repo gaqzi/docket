@@ -38,12 +38,12 @@ test("a new ask shows by itself", async ({ page }) => {
   const boardRequests: string[] = [];
   const boardStatuses: number[] = [];
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname === "/api/board") {
+    if (new URL(r.url()).pathname === "/api/snapshot") {
       boardRequests.push(r.url());
     }
   });
   page.on("response", (r) => {
-    if (new URL(r.url()).pathname === "/api/board") {
+    if (new URL(r.url()).pathname === "/api/snapshot") {
       boardStatuses.push(r.status());
     }
   });
@@ -51,7 +51,7 @@ test("a new ask shows by itself", async ({ page }) => {
   await page.clock.install({ time: clockStart });
   await page.clock.pauseAt(new Date(loadedAt));
   const loaded = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/api/board",
+    (r) => new URL(r.url()).pathname === "/api/snapshot",
   );
   await page.goto(`${server.url}/`);
   await loaded;
@@ -82,7 +82,7 @@ test("a new ask shows by itself", async ({ page }) => {
 
     expect(
       boardRequests.length - requestsAtLoad,
-      "the page should make no GET /api/board request before 1.5 s pass",
+      "the page should make no GET /api/snapshot request before 1.5 s pass",
     ).toBe(0);
     await expect(thread(page, "Which tags?")).toHaveCount(0);
   });
@@ -91,7 +91,7 @@ test("a new ask shows by itself", async ({ page }) => {
   // new ask shows within 3 s.
   await test.step("1.5 s after the load: you see the new ask under its session", async () => {
     const polled = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === "/api/board",
+      (r) => new URL(r.url()).pathname === "/api/snapshot",
       { timeout: 10_000 },
     );
     await runUntil(page, 1500);
@@ -161,7 +161,7 @@ async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestConte
 
   // No poll reaches docket until the new ask is posted, so the first one
   // finds the restarted docket back at the page's seq.
-  await page.route("**/api/board*", (route) => route.abort());
+  await page.route("**/api/snapshot*", (route) => route.abort());
   const cut = mkdtempSync(join(tmpdir(), "docket-cut-"));
   try {
     const lines = readFileSync(full.log, "utf8").split("\n").filter((l) => l !== "");
@@ -181,7 +181,7 @@ async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestConte
     servers.push(await restartServer(full.url, [], log));
 
     await session(full.url, "f12", "/work/shop").asks([{ question: "Which host?", options: ["a", "b"] }]);
-    await page.unroute("**/api/board*");
+    await page.unroute("**/api/snapshot*");
 
     const host = page.getByText("Which host?", { exact: true });
     await expect(host, "Which host? should be shown within 3 seconds").toBeVisible({ timeout: 3000 });

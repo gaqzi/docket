@@ -1,4 +1,4 @@
-// The progress of a unit as GET /api/board gives it. Black-box budget: a
+// The progress of a unit as GET /api/snapshot gives it. Black-box budget: a
 // record with the group is the happy path, one whose group cannot be read the
 // unhappy one. The last step left out and the unchanged ETag are cases the
 // story asks to be driven through the board. The group's checks and the

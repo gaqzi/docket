@@ -118,7 +118,7 @@ suite =
                 in
                 again
                     |> Expect.all
-                        [ \m -> changesSent m Page.Started |> List.map .url |> List.sort |> Expect.equal [ url "al-1", "/api/cards/c1/answer" ]
+                        [ \m -> changesSent m Page.Started |> List.map .url |> List.sort |> Expect.equal [ url "al-1", "/api/threads/c1/answer" ]
                         , viewing >> Query.find [ attribute (Html.Attributes.attribute "data-piece" "sync") ] >> Query.has [ exactText "Sending 2 changes…" ]
                         ]
         , test "a page restored from a report writes nothing to storage" <|

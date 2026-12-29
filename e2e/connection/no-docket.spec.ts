@@ -282,7 +282,7 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
       const port = thread(page, "Which port?");
       await expect(port).toContainText("Which port?");
       let sent = 0;
-      proxy.replies = (path) => (path === "/api/cards/c1/answer" && ++sent === 1 ? "lost" : "pass");
+      proxy.replies = (path) => (path === "/api/threads/c1/answer" && ++sent === 1 ? "lost" : "pass");
 
       await pick(port, "8080 (suggested)");
 
@@ -346,7 +346,7 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
       await reload(page);
       await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false }));
 
-      proxy.replies = withSilentWorker((path) => (path === "/api/board" ? "drop" : "pass"));
+      proxy.replies = withSilentWorker((path) => (path === "/api/snapshot" ? "drop" : "pass"));
 
       await expect
         .poll(() => newestTests(page), { message: "the test of the run", timeout: 20_000 })

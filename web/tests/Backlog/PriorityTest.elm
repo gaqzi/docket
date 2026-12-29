@@ -685,7 +685,7 @@ apart =
                 in
                 changesSent waiting (Page.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
                     |> List.map .url
-                    |> Expect.equal [ "/api/cards/c1/answer" ]
+                    |> Expect.equal [ "/api/threads/c1/answer" ]
         , test "a priority change is sent at once while a thread's change waits" <|
             \_ ->
                 threaded

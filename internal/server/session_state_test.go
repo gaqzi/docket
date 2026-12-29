@@ -82,7 +82,7 @@ func TestServer_a_waiting_session_is_flagged_on_the_board_with_its_last_message_
 	e.post("s2", "story-1", "Which disk?")
 
 	posted := e.state("s1", `{"status":"waiting","waitingFor":"permission prompt","lastMessage":"# Plan\n\nI'll run the **migration** now.","project":"/work/shop"}`)
-	got := e.do("GET", "/api/board", "", "")
+	got := e.do("GET", "/api/snapshot", "", "")
 
 	e.requireJSON(`{}`, posted, 200)
 	e.requireJSON(boardWith(3, map[string]any{

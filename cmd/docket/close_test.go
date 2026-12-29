@@ -30,7 +30,7 @@ func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0", "-sessions", t.TempDir())
 	base := "http://127.0.0.1:" + r.waitForPort(t)
 	postAsk(t, base, "s1", project)
-	require.Equal(t, http.StatusOK, getAnswer(t.Context(), base+"/api/board").status, "expected the board to be served")
+	require.Equal(t, http.StatusOK, getAnswer(t.Context(), base+"/api/snapshot").status, "expected the board to be served")
 	t.Cleanup(func() { killPids(t, runs) })
 	awaitText(t, runs, "expected the board request to start bd")
 	raw, err := os.ReadFile(runs)

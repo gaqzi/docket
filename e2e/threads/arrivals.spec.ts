@@ -77,7 +77,7 @@ async function expectNeverBlurred(page: Page) {
 // Holds the page's requests for an update while the changes are made, so that
 // one update brings them all.
 async function inOneUpdate(page: Page, changes: () => Promise<void>) {
-  const updateRequests = /\/api\/board/;
+  const updateRequests = /\/api\/snapshot/;
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
   await page.route(updateRequests, async (route) => {
@@ -356,10 +356,10 @@ test("you keep typing while threads come and go", async ({ page }) => {
   });
 
   await test.step("a heading line that goes ahead", async () => {
-    // /api/board is served whole, with s3 as a session docket started, so that
+    // /api/snapshot is served whole, with s3 as a session docket started, so that
     // no rex and no claude is run.
     let landed = true;
-    await page.route(/\/api\/board/, async (route) => {
+    await page.route(/\/api\/snapshot/, async (route) => {
       const url = new URL(route.request().url());
       url.search = "";
       const headers = route.request().headers();
@@ -380,7 +380,7 @@ test("you keep typing while threads come and go", async ({ page }) => {
     await typeInHost(page);
 
     landed = false;
-    // Any change makes /api/board new, so that the page takes the next one.
+    // Any change makes /api/snapshot new, so that the page takes the next one.
     await ask("s9", "/work/cafe", "build", newQuestion);
     await page.clock.runFor(1500);
 
@@ -466,7 +466,7 @@ test("what arrives while the page is open goes after what is shown", { tag: "@lo
     expect(await projectsLeftToRight(page)).toEqual(["/work/shop", "/work/till"]);
   });
 
-  // /api/board lists s2 of /work/till first, as the first session that asked, so
+  // /api/snapshot lists s2 of /work/till first, as the first session that asked, so
   // only the shown order puts its project after /work/shop and /work/cafe.
   await test.step("a project that comes back again opens after every project shown", async () => {
     await sendStack(page, "s2", "Which subtitle?");

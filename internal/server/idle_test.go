@@ -103,7 +103,7 @@ func (e *rexEnv) idleStacks(path string) []idleStack {
 func (e *rexEnv) idleMarks(session string) marks {
 	e.t.Helper()
 	got := e.marks(session)
-	for _, s := range e.entries("/api/board") {
+	for _, s := range e.entries("/api/snapshot") {
 		if since, ok := s["idleSince"]; ok && s["session"] == session {
 			got["idleSince"] = since
 		}
@@ -120,7 +120,7 @@ func TestServer_a_session_that_only_posted_idle_is_on_the_board_flagged_with_its
 
 	e.says("s1", idle)
 	s1 := flaggedSince(stateOnly("s1"), wentIdle)
-	shown := e.entries("/api/board")
+	shown := e.entries("/api/snapshot")
 	after := e.entries(since(2))
 	claimed := e.claim("s1")
 	e.restarted()
@@ -130,7 +130,7 @@ func TestServer_a_session_that_only_posted_idle_is_on_the_board_flagged_with_its
 	require.Equal(t, []map[string]any{s1}, e.entries(since(1)), "expected s1 in the changes since before its flag")
 	require.Equal(t, []map[string]any{}, after, "expected nothing changed since the flag")
 	e.requireRefused(claimed, 404, "unknown session s1")
-	require.Equal(t, s1, e.entries("/api/board")[1], "expected the flag and its time after a docket restart")
+	require.Equal(t, s1, e.entries("/api/snapshot")[1], "expected the flag and its time after a docket restart")
 }
 
 // Only the server shows the replies to the removes and the lines they log. The

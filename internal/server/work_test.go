@@ -119,8 +119,8 @@ func writeRecord(t *testing.T, path, text string) {
 
 func boardUnits(t *testing.T, srv *httptest.Server) json.RawMessage {
 	t.Helper()
-	res, err := srv.Client().Get(srv.URL + "/api/board")
-	require.NoError(t, err, "expected GET /api/board to be answered")
+	res, err := srv.Client().Get(srv.URL + "/api/snapshot")
+	require.NoError(t, err, "expected GET /api/snapshot to be answered")
 	defer func() { _ = res.Body.Close() }()
 	var board struct {
 		Units json.RawMessage `json:"units"`

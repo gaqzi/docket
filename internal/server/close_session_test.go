@@ -285,14 +285,14 @@ func TestServer_a_landed_session_is_closable_only_once_every_card_is_sent_or_wit
 			tt.given(e)
 			calls, lines := e.rexCalls(), e.logged()
 
-			shown := e.bareSessions("/api/board")
-			since := e.bareSessions("/api/board?since=" + strconv.Itoa(posted))
+			shown := e.bareSessions("/api/snapshot")
+			since := e.bareSessions("/api/snapshot?since=" + strconv.Itoa(posted))
 			refused := e.close(closeChange, "claude-1")
 			refusedCalls, refusedLines := e.rexCalls(), e.logged()
 			before := len(refusedLines)
 			tt.back(e)
-			shownBack := e.bareSessions("/api/board")
-			sinceBack := e.bareSessions("/api/board?since=" + strconv.Itoa(before))
+			shownBack := e.bareSessions("/api/snapshot")
+			sinceBack := e.bareSessions("/api/snapshot?since=" + strconv.Itoa(before))
 			sent := len(e.lines())
 			closed := e.close("p1:3", "claude-1")
 
@@ -423,7 +423,7 @@ func TestServer_a_running_close_does_not_hold_up_the_board_or_another_change(t *
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	board := e.received(e.inBackground(ctx, request{method: "GET", path: "/api/board"}))
+	board := e.received(e.inBackground(ctx, request{method: "GET", path: "/api/snapshot"}))
 	later := e.received(e.inBackground(ctx, laterRequest("c1")))
 	e.removeStandIn("hold-close")
 	got := e.received(closing)
@@ -610,8 +610,8 @@ func TestServer_a_changes_reply_carries_a_session_whose_closable_changed_after_t
 				return boardWith(tt.seq, map[string]any{"sessions": append([]map[string]any{}, sessions...), "home": e.home})
 			}
 
-			before := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq-1), "", "")
-			at := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq), "", "")
+			before := e.do("GET", "/api/snapshot?since="+strconv.Itoa(tt.seq-1), "", "")
+			at := e.do("GET", "/api/snapshot?since="+strconv.Itoa(tt.seq), "", "")
 
 			e.requireJSON(changes(tt.want(e)), before, 200)
 			e.requireJSON(changes(), at, 200)

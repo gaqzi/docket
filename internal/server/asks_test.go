@@ -146,12 +146,12 @@ func TestServer_answers_an_error_with_its_status_and_text(t *testing.T) {
 		wantStatus int
 		wantError  string
 	}{
-		{"answering an unknown card", posted, "POST", "/api/cards/c9/answer", "p1", `{"answer":"8080"}`, 404, "unknown thread c9"},
+		{"answering an unknown card", posted, "POST", "/api/threads/c9/answer", "p1", `{"answer":"8080"}`, 404, "unknown thread c9"},
 		{"claiming for an unknown session", posted, "POST", "/api/sessions/s9/claim", "", "", 404, "unknown session s9"},
-		{"answering a card that is already sent", sentCard, "POST", "/api/cards/c1/answer", "p1", `{"answer":"9090"}`, 409, "thread c1 already sent"},
-		{"answering without the page header", posted, "POST", "/api/cards/c1/answer", "", `{"answer":"8080"}`, 400, "missing Docket-Page header"},
-		{"later without the page header", posted, "POST", "/api/cards/c1/later", "", "", 400, "missing Docket-Page header"},
-		{"an empty answer", posted, "POST", "/api/cards/c1/answer", "p1", `{"answer":""}`, 400, "answer is empty"},
+		{"answering a card that is already sent", sentCard, "POST", "/api/threads/c1/answer", "p1", `{"answer":"9090"}`, 409, "thread c1 already sent"},
+		{"answering without the page header", posted, "POST", "/api/threads/c1/answer", "", `{"answer":"8080"}`, 400, "missing Docket-Page header"},
+		{"later without the page header", posted, "POST", "/api/threads/c1/park", "", "", 400, "missing Docket-Page header"},
+		{"an empty answer", posted, "POST", "/api/threads/c1/answer", "p1", `{"answer":""}`, 400, "answer is empty"},
 		{"sending without the page header", posted, "POST", "/api/sessions/s1/send", "", "", 400, "missing Docket-Page header"},
 	}
 	for _, c := range cases {
@@ -175,7 +175,7 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 		page string
 		body string
 	}{
-		{"an answer that is not JSON", "/api/cards/c1/answer", "p1", `{`},
+		{"an answer that is not JSON", "/api/threads/c1/answer", "p1", `{`},
 		{"an ask that is not JSON", "/api/asks", "", `{`},
 		{"an ask without a session", "/api/asks", "", `{"project":"/work/shop","source":"story-1","kind":"story","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`},
 	}

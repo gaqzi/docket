@@ -67,7 +67,7 @@ func para(text string) string {
 	return `[{"kind":"paragraph","inlines":[{"kind":"text","text":"` + text + `"}]}]`
 }
 
-// cardJSON is a card as GET /api/board shows it, with the default ask's fields.
+// cardJSON is a card as GET /api/snapshot shows it, with the default ask's fields.
 func cardJSON(id, source, question, status, answer string) string {
 	return `{"id":"` + id + `","source":"` + source + `","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"kind":"","question":"` + question + `",` +
 		`"options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,` +

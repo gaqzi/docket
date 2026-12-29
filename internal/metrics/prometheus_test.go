@@ -26,26 +26,26 @@ func exposition(t *testing.T, p *metrics.Prometheus) string {
 func TestPrometheus_ObserveRequest_counts_each_duration_in_every_bucket_it_fits_cumulatively(t *testing.T) {
 	p := metrics.NewPrometheus()
 
-	p.ObserveRequest("GET /api/board", 200, 250*time.Millisecond)
-	p.ObserveRequest("GET /api/board", 200, 500*time.Millisecond)
-	p.ObserveRequest("GET /api/board", 200, 20*time.Second)
+	p.ObserveRequest("GET /api/snapshot", 200, 250*time.Millisecond)
+	p.ObserveRequest("GET /api/snapshot", 200, 500*time.Millisecond)
+	p.ObserveRequest("GET /api/snapshot", 200, 20*time.Second)
 
 	want := `# HELP docket_http_request_seconds Time taken to serve an HTTP request, by route pattern and status code.
 # TYPE docket_http_request_seconds histogram
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.005"} 0
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.01"} 0
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.025"} 0
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.05"} 0
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.1"} 0
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.25"} 1
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="0.5"} 2
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="1"} 2
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="2.5"} 2
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="5"} 2
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="10"} 2
-docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="+Inf"} 3
-docket_http_request_seconds_sum{route="GET /api/board",code="200"} 20.75
-docket_http_request_seconds_count{route="GET /api/board",code="200"} 3
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.005"} 0
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.01"} 0
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.025"} 0
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.05"} 0
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.1"} 0
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.25"} 1
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="0.5"} 2
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="1"} 2
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="2.5"} 2
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="5"} 2
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="10"} 2
+docket_http_request_seconds_bucket{route="GET /api/snapshot",code="200",le="+Inf"} 3
+docket_http_request_seconds_sum{route="GET /api/snapshot",code="200"} 20.75
+docket_http_request_seconds_count{route="GET /api/snapshot",code="200"} 3
 `
 	require.Contains(t, exposition(t, p), want, "expected the exposition to hold this block")
 }

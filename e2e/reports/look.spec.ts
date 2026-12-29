@@ -119,7 +119,7 @@ test("the Report button stays on top of what scrolls under it", async ({
   // The answer, once shown, may still scroll the page, and a click on a moving
   // page can miss.
   await taken;
-  await page.waitForResponse((r) => r.url().includes("/api/board"));
+  await page.waitForResponse((r) => r.url().includes("/api/snapshot"));
   await frames(page, 6);
   await restingY(page);
   const flag = thread(page, "Keep the flag?");

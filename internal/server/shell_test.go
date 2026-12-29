@@ -61,7 +61,7 @@ func TestServer_logs_a_write_from_the_page_under_the_page_id_the_shell_minted(t 
 	e.post("s1", "story-1", "Which port?")
 	page := e.shellPage()
 
-	e.do("POST", "/api/cards/c1/later", page, "")
+	e.do("POST", "/api/threads/c1/park", page, "")
 
 	logs := e.logged()
 	require.Equal(t, page, logs[len(logs)-1].Session, "expected the session of the page's write")

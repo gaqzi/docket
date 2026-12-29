@@ -16,11 +16,11 @@ type boardAnswer struct {
 	key    string
 }
 
-// boardAt is the status of GET /api/board on address asked at host, and the
+// boardAt is the status of GET /api/snapshot on address asked at host, and the
 // notification key it holds, a well-formed public key shown as "a public key".
 func boardAt(t *testing.T, address, host string) boardAnswer {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), "GET", "http://"+address+"/api/board", nil)
+	req, err := http.NewRequestWithContext(t.Context(), "GET", "http://"+address+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a request for %s", address)
 	req.Host = host
 	res, err := http.DefaultClient.Do(req)

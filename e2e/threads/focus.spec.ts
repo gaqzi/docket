@@ -177,11 +177,11 @@ test("an answered or parked thread keeps its look, and a press in it counts", { 
     let deliver = () => {};
     const delayed = new Promise<void>((done) => (deliver = done));
     // The reply is made up, so the server's thread stays parked throughout.
-    await page.route("**/api/cards/c2/answer", async (route) => {
+    await page.route("**/api/threads/c2/answer", async (route) => {
       await delayed;
       await route.fulfill({ status: 204 });
     });
-    const sent = page.waitForRequest("**/api/cards/c2/answer");
+    const sent = page.waitForRequest("**/api/threads/c2/answer");
     await firstOption(title).click();
     await sent;
     await park(title);
@@ -255,11 +255,11 @@ test("an answered or parked thread keeps its look, and a press in it counts", { 
     await expect(options(note)).toHaveCount(2);
     let deliver = () => {};
     const delayed = new Promise<void>((done) => (deliver = done));
-    await page.route("**/api/cards/c6/later", async (route) => {
+    await page.route("**/api/threads/c6/park", async (route) => {
       await delayed;
       await route.continue();
     });
-    const sent = page.waitForRequest("**/api/cards/c6/later");
+    const sent = page.waitForRequest("**/api/threads/c6/park");
     await park(size);
     await sent;
     await expect(whileOn(note)).toHaveCount(1);

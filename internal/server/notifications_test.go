@@ -276,10 +276,10 @@ type notifyBoard struct {
 	Notifications *notificationsReply `json:"notifications"`
 }
 
-// boardAt is GET /api/board under the Host; blank is the server's own address.
+// boardAt is GET /api/snapshot under the Host; blank is the server's own address.
 func (e *env) boardAt(host string) notifyBoard {
 	e.t.Helper()
-	return e.readBoard(e.exec(request{method: "GET", path: "/api/board?since=0", host: host}))
+	return e.readBoard(e.exec(request{method: "GET", path: "/api/snapshot?since=0", host: host}))
 }
 
 // readBoard requires the reply to be a board.
@@ -350,7 +350,7 @@ func (l *lastReply) String() string {
 // awaitDevices waits until the board lists exactly these devices.
 func (e *env) awaitDevices(want ...device) {
 	e.t.Helper()
-	board := request{method: "GET", path: "/api/board?since=0", host: notifyHost + ":4747"}
+	board := request{method: "GET", path: "/api/snapshot?since=0", host: notifyHost + ":4747"}
 	seen := &lastReply{}
 	require.Eventually(e.t, func() bool {
 		// Off the test's goroutine: a reply that is no board with notifications
@@ -942,8 +942,8 @@ func TestServer_no_answer_report_or_stderr_line_carries_the_private_key(t *testi
 	seen["the reply to turning off"] = e.exec(offRequest("p1:2", phone)).body
 	seen["the reply to a report"] = e.fileReport(text("look"), page(pageJSON)).body
 	seen["the report read back"] = get(at, "/api/reports/r1")
-	seen["the board"] = get(at, "/api/board?since=0")
-	seen["the board at its own address"] = get("", "/api/board")
+	seen["the board"] = get(at, "/api/snapshot?since=0")
+	seen["the board at its own address"] = get("", "/api/snapshot")
 	seen["the page"] = get(at, "/")
 	seen["the metrics"] = get(at, "/metrics")
 	err := filepath.WalkDir(e.reports, func(path string, d fs.DirEntry, err error) error {

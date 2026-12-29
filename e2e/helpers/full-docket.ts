@@ -40,7 +40,7 @@ export async function fillDocket(request: APIRequestContext, base: string, proje
       const first = s * perSession + 1;
       const sent = Array.from({ length: 13 }, (_, i) => first + i);
       const withdrawn = Array.from({ length: s < 12 ? 12 : 13 }, (_, i) => first + 13 + i);
-      await Promise.all(sent.map((n) => call(`/api/cards/c${n}/answer`, { answer: "8080" })));
+      await Promise.all(sent.map((n) => call(`/api/threads/c${n}/answer`, { answer: "8080" })));
       await call(`/api/sessions/f${s}/send`, {});
       await call(`/api/sessions/f${s}/withdraw`, { cards: withdrawn.map((n) => `c${n}`) });
     }),

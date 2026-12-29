@@ -2,7 +2,7 @@
 // with the real script/dev, a stub node_modules/.bin/elm, a stub go and a stub
 // docket, so nothing is built and no network is used. Every scenario of
 // dk-5lb.29 is here because script/dev is all glue; the two outlines are
-// tables. The stub docket stands for "answers GET /api/board": while it runs
+// tables. The stub docket stands for "answers GET /api/snapshot": while it runs
 // it holds a lock directory (so a second one started before the first exited
 // fails and leaves a marker) and a file, "serving", that names its pid, the
 // time its build started, its arguments and the log it replayed. The stub go

@@ -78,11 +78,11 @@ test("you get an open page going again", async ({ page }) => {
 
   let boardRequests = 0;
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname === "/api/board") boardRequests++;
+    if (new URL(r.url()).pathname === "/api/snapshot") boardRequests++;
   });
   await page.clock.install({ time: afternoonStart });
   await page.clock.pauseAt(new Date(afternoonLoadedAt));
-  const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/board");
+  const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/snapshot");
   await page.goto(`${server.url}/`);
   await loaded;
   await drawn(page, () => expect(thread(page, "Which user?")).toContainText("Which user?", notYet));
@@ -102,7 +102,7 @@ test("you get an open page going again", async ({ page }) => {
 
     await expect
       .poll(() => boardRequests - requestsBefore, {
-        message: "GET /api/board requests made on coming back, the page's timers held",
+        message: "GET /api/snapshot requests made on coming back, the page's timers held",
         timeout: 3_000,
       })
       .toBe(1);

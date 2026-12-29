@@ -22,7 +22,7 @@ suite =
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
-                        , url = "/api/cards/c1/answer"
+                        , url = "/api/threads/c1/answer"
                         , headers = [ ( "Docket-Change", "page-1:1" ), ( "Docket-Page", "page-1" ) ]
                         , body = Just """{"answer":"8080"}"""
                         }
@@ -88,7 +88,7 @@ suite =
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
-                        , url = "/api/board"
+                        , url = "/api/snapshot"
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
@@ -98,7 +98,7 @@ suite =
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
-                        , url = "/api/board"
+                        , url = "/api/snapshot"
                         , headers = [ ( "Docket-Page", "page-1" ), ( "If-None-Match", "\"a1b2c3d4e5f60718\"" ) ]
                         , body = Nothing
                         }
@@ -108,7 +108,7 @@ suite =
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
-                        , url = "/api/board?since=1"
+                        , url = "/api/snapshot?since=1"
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
@@ -118,7 +118,7 @@ suite =
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
-                        , url = "/api/board?since=412"
+                        , url = "/api/snapshot?since=412"
                         , headers = [ ( "Docket-Page", "page-1" ), ( "If-None-Match", "\"a1b2c3d4e5f60718\"" ) ]
                         , body = Nothing
                         }
@@ -134,9 +134,9 @@ suite =
                         }
         , test "the send request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Requests.sendRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
+                Requests.sendRequest "page-1" "page-1:1" "x/../../threads/c3/park?"
                     |> .url
-                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/send"
+                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fthreads%2Fc3%2Fpark%3F/send"
         , test "the close request posts a JSON object to the session with the page and change ids" <|
             \_ ->
                 Requests.closeRequest "page-1" "page-1:4" "s1"
@@ -149,9 +149,9 @@ suite =
                         }
         , test "the close request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Requests.closeRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
+                Requests.closeRequest "page-1" "page-1:1" "x/../../threads/c3/park?"
                     |> .url
-                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/close"
+                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fthreads%2Fc3%2Fpark%3F/close"
         , test "the message request posts {text} to the session with the page and change ids" <|
             \_ ->
                 Requests.messageRequest "page-1" "page-1:4" "s1" "Continue\nwith the tests"
@@ -164,16 +164,16 @@ suite =
                         }
         , test "the message request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Requests.messageRequest "page-1" "page-1:1" "x/../../cards/c3/later?" "hi"
+                Requests.messageRequest "page-1" "page-1:1" "x/../../threads/c3/park?" "hi"
                     |> .url
-                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/message"
+                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fthreads%2Fc3%2Fpark%3F/message"
         , test "the later request posts to the card with the page id header and no body" <|
             \_ ->
                 Requests.laterRequest "page-1" "page-1:2" "c2"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
-                        , url = "/api/cards/c2/later"
+                        , url = "/api/threads/c2/park"
                         , headers = [ ( "Docket-Change", "page-1:2" ), ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
@@ -183,7 +183,7 @@ suite =
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
-                        , url = "/api/board"
+                        , url = "/api/snapshot"
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
@@ -212,13 +212,13 @@ suite =
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
-        , test "the earlier card request gets /api/cards/<id> with the page id header and no body" <|
+        , test "the earlier card request gets /api/threads/<id> with the page id header and no body" <|
             \_ ->
                 Requests.earlierCardRequest "page-1" "c1"
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
-                        , url = "/api/cards/c1"
+                        , url = "/api/threads/c1"
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }

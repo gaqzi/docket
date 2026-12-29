@@ -74,13 +74,13 @@ func TestServer_a_flagged_session_whose_session_file_is_gone_leaves_the_board_at
 	e.says("s1", idle)
 	e.scan()
 	e.scan()
-	held, before := e.entries("/api/board"), len(e.lines())
+	held, before := e.entries("/api/snapshot"), len(e.lines())
 	require.NoError(t, os.Remove(file), "setup: remove the session file")
 
 	e.scan()
-	once := e.entries("/api/board")
+	once := e.entries("/api/snapshot")
 	e.scan()
-	shown, changes, ends := e.entries("/api/board"), e.entries(since(before)), e.endLines()
+	shown, changes, ends := e.entries("/api/snapshot"), e.entries(since(before)), e.endLines()
 	last := e.lastLine("s1")
 	e.restarted()
 	e.scan()
@@ -92,7 +92,7 @@ func TestServer_a_flagged_session_whose_session_file_is_gone_leaves_the_board_at
 	require.Equal(t, []map[string]any{stateOnly("s1")}, changes, "expected s1 once more, unflagged, for the page to drop")
 	require.Equal(t, []loggedLine{endedLine("s1")}, ends, "expected one end logged for s1")
 	require.Equal(t, endedLine("s1"), last, "expected the end to be the last line of s1")
-	require.Equal(t, []map[string]any{}, e.entries("/api/board"), "expected no stack after a docket restart")
+	require.Equal(t, []map[string]any{}, e.entries("/api/snapshot"), "expected no stack after a docket restart")
 }
 
 func TestServer_a_session_docket_started_whose_process_is_gone_shows_ended_without_its_flag(t *testing.T) {
@@ -105,7 +105,7 @@ func TestServer_a_session_docket_started_whose_process_is_gone_shows_ended_witho
 	e.scan()
 	e.scan()
 
-	require.Equal(t, []map[string]any{markedEnded(e.linkedSession("claude-1"))}, e.entries("/api/board"), "expected claude-1 ended and unflagged")
+	require.Equal(t, []map[string]any{markedEnded(e.linkedSession("claude-1"))}, e.entries("/api/snapshot"), "expected claude-1 ended and unflagged")
 	require.Equal(t, []loggedLine{endedLine("claude-1")}, e.endLines(), "expected one end logged for claude-1")
 }
 
@@ -134,12 +134,12 @@ func TestServer_an_idle_state_after_a_sessions_end_is_flagged_until_two_more_sca
 
 			e.says("claude-1", idle)
 			e.scan()
-			once := e.entries("/api/board")
+			once := e.entries("/api/snapshot")
 			e.scan()
 
 			ended := markedEnded(e.linkedSession("claude-1"))
 			require.Equal(t, []map[string]any{flaggedSince(markedEnded(e.linkedSession("claude-1")), wentIdle)}, once, "expected the late flag after one scan")
-			require.Equal(t, []map[string]any{ended}, e.entries("/api/board"), "expected claude-1 ended and unflagged after the second scan")
+			require.Equal(t, []map[string]any{ended}, e.entries("/api/snapshot"), "expected claude-1 ended and unflagged after the second scan")
 			require.Equal(t, tt.want, e.endLines(), "expected a second end logged for claude-1")
 		})
 	}
@@ -162,7 +162,7 @@ func TestServer_a_session_resumed_after_its_flag_was_dropped_is_flagged_again_be
 	e.scan()
 
 	want := []map[string]any{flaggedSince(markedEnded(e.linkedSession("claude-1")), elevenOhFive)}
-	require.Equal(t, want, e.entries("/api/board"), "expected claude-1 flagged since 11:05 and ended")
+	require.Equal(t, want, e.entries("/api/snapshot"), "expected claude-1 flagged since 11:05 and ended")
 }
 
 func TestServer_the_idle_flag_stays_while_docket_has_no_sessions_folder(t *testing.T) {
@@ -174,7 +174,7 @@ func TestServer_the_idle_flag_stays_while_docket_has_no_sessions_folder(t *testi
 	e.scan()
 	e.scan()
 
-	require.Equal(t, []map[string]any{flaggedSince(stateOnly("s1"), wentIdle)}, e.entries("/api/board"), "expected s1 still flagged")
+	require.Equal(t, []map[string]any{flaggedSince(stateOnly("s1"), wentIdle)}, e.entries("/api/snapshot"), "expected s1 still flagged")
 	require.Empty(t, e.endLines(), "expected no end logged")
 }
 
@@ -226,7 +226,7 @@ func TestServer_a_session_with_an_open_card_is_ended_only_once_the_card_is_sent_
 
 	e.scan()
 	e.scan()
-	stacks, open := e.idleStacks("/api/board"), e.endLines()
+	stacks, open := e.idleStacks("/api/snapshot"), e.endLines()
 	e.requireOK(e.answer("c1", "8080"))
 	e.requireOK(e.send("s1"))
 	e.scan()
@@ -235,7 +235,7 @@ func TestServer_a_session_with_an_open_card_is_ended_only_once_the_card_is_sent_
 	require.Equal(t, []idleStack{{"s1", 0, []string{"c1:open"}}}, stacks, "expected c1 to stay")
 	require.Empty(t, open, "expected no end while c1 is open")
 	require.Equal(t, []loggedLine{endedLine("s1")}, e.endLines(), "expected one end once c1 is sent")
-	require.Equal(t, []idleStack{{"s1", 0, []string{}}}, e.idleStacks("/api/board"), "expected s1 unflagged with no card, which the page hides")
+	require.Equal(t, []idleStack{{"s1", 0, []string{}}}, e.idleStacks("/api/snapshot"), "expected s1 unflagged with no card, which the page hides")
 }
 
 func TestServer_logs_no_end_for_a_session_that_shows_no_idle_flag(t *testing.T) {
@@ -319,7 +319,7 @@ func TestServer_an_end_that_cannot_be_logged_is_reported_and_tried_again_at_the_
 	e.log.fail = true
 
 	e.scan()
-	failed := e.entries("/api/board")
+	failed := e.entries("/api/snapshot")
 	e.log.fail = false
 	e.scan()
 

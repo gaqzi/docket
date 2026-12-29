@@ -392,7 +392,7 @@ func TestServer_a_restart_leaves_the_old_tab_open_and_closable_when_it_is_split_
 			require.Equal(t, "claude-1", e.lines()[len(e.lines())-3].Session, "the session of the session.started line")
 			require.Equal(t, closeLeftLine("claude-1"), e.lines()[len(e.lines())-2], "the line of the tab left")
 			require.Equal(t, loggedLine{"claude-1", "session.replaced", map[string]any{"tab": tabLabel}}, e.lines()[len(e.lines())-1], "replaced with no closeError")
-			require.Equal(t, bare(replaced), e.bareSessions("/api/board"), "replaced, closable, not ended and nothing flagged")
+			require.Equal(t, bare(replaced), e.bareSessions("/api/snapshot"), "replaced, closable, not ended and nothing flagged")
 		})
 	}
 }

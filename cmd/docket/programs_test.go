@@ -102,7 +102,7 @@ func awaitPrefix(t *testing.T, base, prefix string) {
 		var board struct {
 			Prefixes []string `json:"prefixes"`
 		}
-		got := getAnswer(t.Context(), base+"/api/board")
+		got := getAnswer(t.Context(), base+"/api/snapshot")
 		last.Set("%d %s", got.status, got.body)
 		// Off the test's goroutine: a failure ends the wait, and is asserted on
 		// below.

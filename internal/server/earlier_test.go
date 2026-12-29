@@ -1,4 +1,4 @@
-// GET /api/cards/{id}: the whole of one card, held by the board or else read
+// GET /api/threads/{id}: the whole of one card, held by the board or else read
 // from the closed log files. Which files are closed ones, and their order, is
 // the unit test of ClosedFiles in internal/log.
 
@@ -21,10 +21,10 @@ import (
 
 func (e *env) earlier(id string) reply {
 	e.t.Helper()
-	return e.do("GET", "/api/cards/"+id, "", "")
+	return e.do("GET", "/api/threads/"+id, "", "")
 }
 
-// boardCard is the card as GET /api/board has it, without its status and answer.
+// boardCard is the card as GET /api/snapshot has it, without its status and answer.
 func (e *env) boardCard(id string) map[string]any {
 	e.t.Helper()
 	var board struct {
@@ -302,7 +302,7 @@ func TestServer_answers_the_board_while_it_reads_a_closed_file(t *testing.T) {
 		got    reply
 		gotErr error
 	)
-	group.Go(func() { got, gotErr = e.tryExec(jsonRequest("GET", "/api/cards/c1", "", "")) })
+	group.Go(func() { got, gotErr = e.tryExec(jsonRequest("GET", "/api/threads/c1", "", "")) })
 	// Opening the pipe to write succeeds once the server has it open to read,
 	// and the read then lasts until the writer closes.
 	var writer *os.File
@@ -310,19 +310,19 @@ func TestServer_answers_the_board_while_it_reads_a_closed_file(t *testing.T) {
 		f, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		writer = f
 		return err == nil
-	}, 5*time.Second, 5*time.Millisecond, "expected GET /api/cards/c1 to read the closed file")
+	}, 5*time.Second, 5*time.Millisecond, "expected GET /api/threads/c1 to read the closed file")
 	t.Cleanup(func() { _ = writer.Close() })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.srv.URL+"/api/board", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.srv.URL+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a request for the board")
 
 	res, err := e.srv.Client().Do(req)
 
-	require.NoError(t, err, "expected GET /api/board to be answered during the read")
+	require.NoError(t, err, "expected GET /api/snapshot to be answered during the read")
 	require.NoError(t, res.Body.Close(), "expected the board's body to close")
 	require.NoError(t, writer.Close(), "expected the pipe to close")
 	group.Wait()
-	require.NoError(t, gotErr, "expected GET /api/cards/c1 to be answered")
+	require.NoError(t, gotErr, "expected GET /api/threads/c1 to be answered")
 	e.requireJSON(`{"error":"thread c1 is no longer in docket's log files"}`, got, 404)
 }

@@ -131,7 +131,7 @@ async function putHostBelowTheWindow(page: Page) {
 
 // Waits until the page has the reply to a poll it makes from now on.
 async function nextPoll(page: Page) {
-  const asking = page.waitForRequest((r) => r.url().includes("/api/board"));
+  const asking = page.waitForRequest((r) => r.url().includes("/api/snapshot"));
   await page.clock.fastForward(1500);
   const asked = await asking;
   await asked.response();

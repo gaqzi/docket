@@ -333,7 +333,7 @@ async function openWithNames(browser: Browser, width: number, names: Names) {
 }
 
 // Twelve open threads, twelve units blocked in their terminal and 123 ready
-// beads: what docket answers at /api/board and /api/backlog, with those added,
+// beads: what docket answers at /api/snapshot and /api/backlog, with those added,
 // and with whatever else alter changes in the first.
 async function showLongSectionNames(page: Page, alter: (reply: any) => void = () => {}) {
   const unit = (i: number) => ({
@@ -354,7 +354,7 @@ async function showLongSectionNames(page: Page, alter: (reply: any) => void = ()
     ready: true,
   });
   await page.context().route(
-    (url) => url.pathname === "/api/board",
+    (url) => url.pathname === "/api/snapshot",
     async (route) => {
       const response = await route.fetch();
       if (response.status() !== 200) return route.fulfill({ response });

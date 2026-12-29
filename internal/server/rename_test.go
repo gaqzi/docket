@@ -255,7 +255,7 @@ func TestServer_a_rename_back_to_the_name_claude_still_has_replaces_a_claimed_on
 
 	e.rename("p1:2", "s1", tabLabelName)
 	claimed := e.claimWith("s1", claimsRenames)
-	shown, running := e.sessionsAt("/api/board"), e.running()
+	shown, running := e.sessionsAt("/api/snapshot"), e.running()
 
 	e.requireJSON(renameOf("p1:2", tabLabelName), claimed, 200)
 	require.Equal(t, []string{"s1: " + tabLabelName}, headings(shown), "expected the last name on the stack of s1")
@@ -348,12 +348,12 @@ func TestServer_a_rename_shows_on_the_sessions_stack_at_once(t *testing.T) {
 	before := len(e.lines())
 
 	e.rename("p1:2", "s1", chosen)
-	whole, changes := e.sessionsAt("/api/board"), e.sessionsAt(since(before))
+	whole, changes := e.sessionsAt("/api/snapshot"), e.sessionsAt(since(before))
 	e.restarted()
 
 	require.Equal(t, []string{"s1: " + chosen}, headings(whole), "on the whole board")
 	require.Equal(t, []string{"s1: " + chosen}, headings(changes), "in the changes since before it")
-	require.Equal(t, []string{"s1: " + chosen}, headings(e.sessionsAt("/api/board")), "after a restart")
+	require.Equal(t, []string{"s1: " + chosen}, headings(e.sessionsAt("/api/snapshot")), "after a restart")
 }
 
 func TestServer_the_running_list_shows_a_renamed_session_by_the_right_name(t *testing.T) {
@@ -438,7 +438,7 @@ func TestServer_the_session_files_change_no_name_while_a_rename_waits(t *testing
 
 			tt.then(e)
 			e.rescan()
-			got := e.named("/api/board")
+			got := e.named("/api/snapshot")
 
 			require.Equal(t, []string{"s1: " + chosen}, got, "expected the chosen name")
 			require.Equal(t, []addedLine{namedLine("s1", tabLabelName)}, e.namedLines(), "expected no name logged after the rename")
@@ -475,7 +475,7 @@ func TestServer_every_name_in_the_session_files_counts_once_a_rename_is_settled(
 
 			tt.then(e)
 			e.rescan()
-			got := e.named("/api/board")
+			got := e.named("/api/snapshot")
 
 			require.Equal(t, []string{"s1: " + tt.want}, got, "expected the name of s1")
 			require.Equal(t, tt.wantLines, e.namedLines(), "expected the session.named lines")
@@ -490,10 +490,10 @@ func TestServer_a_rename_leaves_the_last_message_of_an_idle_session(t *testing.T
 
 	e.rename("p1:2", "s1", chosen)
 	claimed := e.claimWith("s1", claimsRenames)
-	got := e.sessionsAt("/api/board")
+	got := e.sessionsAt("/api/snapshot")
 
 	e.requireJSON(renameOf("p1:2", chosen), claimed, 200)
-	require.Equal(t, []map[string]any{{"session": "s1"}}, e.messagesAt("/api/board"), "expected no message shown")
+	require.Equal(t, []map[string]any{{"session": "s1"}}, e.messagesAt("/api/snapshot"), "expected no message shown")
 	require.Len(t, got, 1, "the entry of s1")
 	require.Equal(t, map[string]any{"lastPrompt": "Make it red", "lastMessageDoc": paraDoc("Done.")}, messages(got[0]), "the last messages of s1")
 }
@@ -615,7 +615,7 @@ func TestServer_a_log_of_older_lines_and_a_renamed_one_starts_with_the_name_to_g
 	}))
 	e := start(t, path)
 
-	shown := e.sessionsAt("/api/board")
+	shown := e.sessionsAt("/api/snapshot")
 	claimed := e.claimWith("s1", claimsRenames)
 
 	require.Equal(t, []string{"s1: " + chosen}, headings(shown), "expected the chosen name")
@@ -655,7 +655,7 @@ func TestServer_a_new_log_file_keeps_the_chosen_name_and_whether_it_is_run(t *te
 			e.restarted()
 			e.scan()
 
-			shown := e.sessionsAt("/api/board")
+			shown := e.sessionsAt("/api/snapshot")
 			claimed := e.claimWith("s1", claimsRenames)
 
 			require.Equal(t, []string{"s1: " + chosen}, headings(shown), "expected the chosen name")

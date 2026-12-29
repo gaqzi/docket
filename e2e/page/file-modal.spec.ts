@@ -164,7 +164,7 @@ test("you open a file from a thread, at its line", async ({ page }) => {
     await page.keyboard.press("Escape");
     await expect(file).toHaveCount(0);
     await page.route(
-      (url) => url.pathname === "/api/board" || url.pathname.endsWith("/answer"),
+      (url) => url.pathname === "/api/snapshot" || url.pathname.endsWith("/answer"),
       (route) => route.abort(),
     );
     await thread(page, "How big?").getByRole("button", { name: "Yes (suggested)" }).click();

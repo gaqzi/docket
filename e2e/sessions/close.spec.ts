@@ -73,7 +73,7 @@ test("you close a landed session's tab, once", async ({
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
   await page.route(
-    (url) => url.pathname === "/api/board",
+    (url) => url.pathname === "/api/snapshot",
     async (route) => {
       const reply = await route.fetch();
       if (reply.status() === 200 && (await reply.text()).includes('"closable":true')) {
@@ -181,7 +181,7 @@ test("you close a landed session's tab, once", async ({
     expect(closedInLog()[0].data).toMatchObject({ session: id, window: "window:w1" });
   });
 
-  // A request for /api/board may still be waiting in its route.
+  // A request for /api/snapshot may still be waiting in its route.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await context.close();
 });

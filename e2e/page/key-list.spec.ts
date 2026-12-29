@@ -78,7 +78,7 @@ test("you open the key list, and close it", async ({ page }) => {
 
   await test.step("in a window 560 px high you scroll to its last key, clear of the line at the bottom", async () => {
     await page.setViewportSize({ width: 1280, height: 560 });
-    await outOfReach(page, "**/api/cards/c1/answer");
+    await outOfReach(page, "**/api/threads/c1/answer");
     await pick(portThread(page), "8080 (suggested)");
     const sync = syncLine(page);
     await expect(sync).toBeVisible();

@@ -27,8 +27,8 @@ func TestRun_with_a_sessions_flag_shows_the_working_unit_of_a_live_session_on_th
 
 	m := startLine.FindStringSubmatch(lines[0])
 	require.NotNil(t, m, "expected a start-up line, got %q", lines[0])
-	res, err := http.Get("http://127.0.0.1:" + m[2] + "/api/board")
-	require.NoError(t, err, "expected GET /api/board to be served")
+	res, err := http.Get("http://127.0.0.1:" + m[2] + "/api/snapshot")
+	require.NoError(t, err, "expected GET /api/snapshot to be served")
 	defer func() { _ = res.Body.Close() }()
 	var board struct {
 		Units []map[string]string `json:"units"`
@@ -53,8 +53,8 @@ func TestRun_with_a_sessions_flag_reports_a_record_line_with_no_colon_on_stderr(
 	m := startLine.FindStringSubmatch(r.waitForLines(t, 1)[0])
 	require.NotNil(t, m, "expected a start-up line, got %q", r.stderr)
 
-	res, err := http.Get("http://127.0.0.1:" + m[2] + "/api/board")
-	require.NoError(t, err, "expected GET /api/board to be served")
+	res, err := http.Get("http://127.0.0.1:" + m[2] + "/api/snapshot")
+	require.NoError(t, err, "expected GET /api/snapshot to be served")
 	defer func() { _ = res.Body.Close() }()
 
 	want := "work-status record " + path + " line 2 has no colon: \"standing working\""

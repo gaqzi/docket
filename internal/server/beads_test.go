@@ -498,7 +498,7 @@ func TestBoard_gives_a_project_its_prefix_though_the_request_that_first_showed_i
 	cancel()
 	got := httptest.NewRecorder()
 
-	b.handler.ServeHTTP(got, httptest.NewRequestWithContext(ctx, http.MethodGet, b.srv.URL+"/api/board", nil))
+	b.handler.ServeHTTP(got, httptest.NewRequestWithContext(ctx, http.MethodGet, b.srv.URL+"/api/snapshot", nil))
 
 	require.Equal(t, 200, got.Code, "expected the cancelled board request to be served, got body %s", got.Body)
 	b.awaitPrefixes("sh")

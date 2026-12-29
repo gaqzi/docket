@@ -33,16 +33,16 @@ type polled struct {
 	pageBuild string
 }
 
-// poll is GET /api/board with match, when not empty, as If-None-Match.
+// poll is GET /api/snapshot with match, when not empty, as If-None-Match.
 func (e *env) poll(match string) (polled, string) {
 	e.t.Helper()
-	req, err := http.NewRequest("GET", e.srv.URL+"/api/board", nil)
+	req, err := http.NewRequest("GET", e.srv.URL+"/api/snapshot", nil)
 	require.NoError(e.t, err, "expected a request for the board")
 	if match != "" {
 		req.Header.Set("If-None-Match", match)
 	}
 	res, err := e.srv.Client().Do(req)
-	require.NoError(e.t, err, "expected a reply to GET /api/board")
+	require.NoError(e.t, err, "expected a reply to GET /api/snapshot")
 	defer func() { _ = res.Body.Close() }()
 	return polled{status: res.StatusCode, pageBuild: res.Header.Get("Docket-Page-Build")}, res.Header.Get("ETag")
 }

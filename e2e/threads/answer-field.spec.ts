@@ -422,7 +422,7 @@ async function timedKeys(browser: Browser, smallUrl: string, fullUrl: string): P
 
 type Watch = { response?: number; shown?: number; tasks: { start: number; duration: number }[] };
 
-// Records, in the page's own clock, when the first /api/board reply carrying text
+// Records, in the page's own clock, when the first /api/snapshot reply carrying text
 // arrives (from a listener added before the page's own, so the page's handling
 // of the reply falls after it), when the frame that first draws text is done,
 // and every long task.
@@ -437,7 +437,7 @@ function watchFor(text: string) {
     constructor() {
       super();
       this.addEventListener("load", () => {
-        if (watch.response === undefined && this.responseURL.includes("/api/board") && this.responseText.includes(text)) {
+        if (watch.response === undefined && this.responseURL.includes("/api/snapshot") && this.responseText.includes(text)) {
           watch.response = performance.now();
         }
       });
@@ -539,7 +539,7 @@ async function timedNewAsk(
   }
 
   const watch: Watch = await page.evaluate(() => (window as any).__watch);
-  expect(watch.response, `the page should have received an /api/board reply carrying ${question}`).toBeDefined();
+  expect(watch.response, `the page should have received an /api/snapshot reply carrying ${question}`).toBeDefined();
   const stalls = watch.tasks
     .filter((t) => t.start + t.duration > watch.response! && t.start < watch.shown!)
     .map((t) => Math.round(t.duration));

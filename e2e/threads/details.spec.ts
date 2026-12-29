@@ -167,7 +167,7 @@ async function startWithFollowUp(request: APIRequestContext) {
       details: [{ title: "Today", body: "We use **4747**." }],
     }),
   );
-  await post("/api/cards/c1/answer", { answer: "9090" });
+  await post("/api/threads/c1/answer", { answer: "9090" });
   await post("/api/sessions/s1/send", {});
   await post("/api/sessions/s1/claim", {});
 
@@ -310,7 +310,7 @@ test("you open the last message of a session that waits for you", async ({ page 
   await page.clock.install({ time: clockStart });
   await page.clock.pauseAt(new Date(loadedAt));
   const loaded = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/api/board",
+    (r) => new URL(r.url()).pathname === "/api/snapshot",
   );
   await page.goto(`${url}/`);
   await loaded;

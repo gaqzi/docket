@@ -317,7 +317,7 @@ test("you go between the sections, and each is as you left it", { tag: "@long" }
 
   await test.step("a pick not yet sent when you reload /backlog is sent once", async () => {
     await page.goto(`${server.url}/`);
-    const reachDocket = await outOfReach(page, `**/api/cards/${first[0]}/answer`);
+    const reachDocket = await outOfReach(page, `**/api/threads/${first[0]}/answer`);
     await pick(port(page), "8080 (suggested)");
     await backlogLink(page).click();
     await shows(page, onBacklog);

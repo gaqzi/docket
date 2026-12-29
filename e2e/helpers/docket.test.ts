@@ -456,7 +456,7 @@ test("a record written after the start is on the first board", async () => {
       ].join("\n"),
     );
 
-    const board = (await (await fetch(`${own.url}/api/board`)).json()) as { units?: { unit: string }[] };
+    const board = (await (await fetch(`${own.url}/api/snapshot`)).json()) as { units?: { unit: string }[] };
 
     assert.deepEqual(
       (board.units ?? []).map((u) => u.unit),
@@ -482,7 +482,7 @@ test("two servers started at once get different addresses and both answer", asyn
       ["fulfilled", "fulfilled"],
       "both servers start",
     );
-    const answers = await Promise.all(servers.map((s) => fetch(`${s.url}/api/board`)));
+    const answers = await Promise.all(servers.map((s) => fetch(`${s.url}/api/snapshot`)));
 
     assert.notEqual(servers[0].url, servers[1].url);
     assert.deepEqual(answers.map((a) => a.status), [200, 200]);

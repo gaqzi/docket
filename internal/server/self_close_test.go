@@ -119,7 +119,7 @@ func TestServer_docket_closes_the_tab_of_a_landed_session_once_it_says_it_is_idl
 	lines := len(e.lines())
 
 	e.looks()
-	shown := e.bareSessions("/api/board")
+	shown := e.bareSessions("/api/snapshot")
 	e.restarted()
 	e.poll(time.Hour)
 
@@ -127,7 +127,7 @@ func TestServer_docket_closes_the_tab_of_a_landed_session_once_it_says_it_is_idl
 	require.Equal(t, ownClose("window:w1"), e.rexCallsAfter(calls), "rex asked once to close the tab")
 	require.Equal(t, []loggedLine{docketCloseLine("claude-1", "window:w1")}, e.newLines(lines), "the one line of the close")
 	require.Equal(t, bare(e.endedSession("claude-1")), shown, "ended, not landed, not closable and not flagged")
-	require.Equal(t, bare(e.endedSession("claude-1")), e.bareSessions("/api/board"), "the same after a docket restart")
+	require.Equal(t, bare(e.endedSession("claude-1")), e.bareSessions("/api/snapshot"), "the same after a docket restart")
 }
 
 // Sessions were labelled "dk-" and 8 hex digits before dk-ohe1.

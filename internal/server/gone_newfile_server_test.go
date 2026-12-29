@@ -57,7 +57,7 @@ func TestServer_a_session_whose_process_is_gone_ends_once_and_leaves_with_the_ne
 			require.Equal(t, []loggedLine{endedLine("claude-1")}, ends, "expected the end logged before the new file")
 			require.Equal(t, []string{"log.opened", "session.left"}, actions, "expected claude-1 to leave")
 			require.Empty(t, e.endLines(), "expected no second end")
-			require.Equal(t, []map[string]any{}, e.entries("/api/board"), "expected no stack after a docket restart")
+			require.Equal(t, []map[string]any{}, e.entries("/api/snapshot"), "expected no stack after a docket restart")
 		})
 	}
 }

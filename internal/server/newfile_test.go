@@ -804,7 +804,7 @@ func requireEveryAction(t *testing.T, rows []row) {
 // visible is the board as a page first loads it, without the sessions named.
 func (e *env) visible(without ...string) map[string]any {
 	e.t.Helper()
-	got := e.do("GET", "/api/board", "", "")
+	got := e.do("GET", "/api/snapshot", "", "")
 	require.Equal(e.t, 200, got.status, "expected a board, got %s", got.body)
 	b := decodeMap(e.t, got.body)
 	sessions, ok := b["sessions"].([]any)

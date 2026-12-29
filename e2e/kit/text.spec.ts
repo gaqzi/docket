@@ -149,8 +149,8 @@ test("a thread's text is drawn with its lists, code and links", async ({
       await expect(page.locator("#card-c6")).toBeVisible();
       await expect(page.locator("#card-c6 details", { hasText: "Deep" })).toContainText("a");
       for (let reload = 0; reload < 2; reload++) {
-        const board = await request.get(`${server.url}/api/board`);
-        expect(board.status(), "GET /api/board should answer").toBe(200);
+        const board = await request.get(`${server.url}/api/snapshot`);
+        expect(board.status(), "GET /api/snapshot should answer").toBe(200);
         await page.reload();
         await expect(page.locator("#card-c5 .why").last()).toHaveText("Suggested: 8080 ordinary");
         await expect(page.locator("#card-c6")).toBeVisible();
@@ -215,7 +215,7 @@ test("a thread's text is drawn with its lists, code and links", async ({
       let bringPrefix = () => {};
       const prefixDue = new Promise<void>((resolve) => (bringPrefix = resolve));
       let loads = 0;
-      await page.context().route("**/api/board*", async (route) => {
+      await page.context().route("**/api/snapshot*", async (route) => {
         if (loads++ > 0) {
           await prefixDue;
           return route.continue();
@@ -241,7 +241,7 @@ test("a thread's text is drawn with its lists, code and links", async ({
       bringPrefix();
 
       await expect(line).toHaveText("dk-7: Pay by invoice · Blocks dk-7.");
-      await page.context().unroute("**/api/board*");
+      await page.context().unroute("**/api/snapshot*");
     });
 
     const wide = "```\n" + "wide ".repeat(200) + "\n```";

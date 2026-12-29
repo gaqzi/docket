@@ -119,7 +119,7 @@ type docCard struct {
 
 func (e *env) cards(got reply) []docCard {
 	e.t.Helper()
-	require.Equal(e.t, 200, got.status, "expected GET /api/board to answer 200, body "+shorten(got.body))
+	require.Equal(e.t, 200, got.status, "expected GET /api/snapshot to answer 200, body "+shorten(got.body))
 	var b struct {
 		Sessions []struct {
 			Cards []docCard `json:"cards"`

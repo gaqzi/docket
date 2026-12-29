@@ -50,11 +50,11 @@ func TestDocket_the_board_carries_its_HOME_as_home(t *testing.T) {
 			logFile := writeLog(t, postedLine(1, "s1", askC1))
 			base := startDocketWithEnv(t, tt.env, logFile)
 
-			whole := getHome(t, base+"/api/board")
-			changes := getHome(t, base+"/api/board?since=0")
+			whole := getHome(t, base+"/api/snapshot")
+			changes := getHome(t, base+"/api/snapshot?since=0")
 
-			require.Equal(t, tt.wantWhole, whole, "expected this reply of GET /api/board")
-			require.Equal(t, tt.wantChanges, changes, "expected this reply of GET /api/board?since=0")
+			require.Equal(t, tt.wantWhole, whole, "expected this reply of GET /api/snapshot")
+			require.Equal(t, tt.wantChanges, changes, "expected this reply of GET /api/snapshot?since=0")
 		})
 	}
 }

@@ -49,10 +49,10 @@ test.afterEach(() => {
 const answeredInLog = () => linesInLog(server, "card.answered").map((line) => line.data.card);
 
 test("an answer whose reply is lost is sent again, and counts once", async ({ page }) => {
-  const answer = "**/api/cards/c1/answer";
+  const answer = "**/api/threads/c1/answer";
   let attempts = 0;
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname === "/api/cards/c1/answer") attempts += 1;
+    if (new URL(r.url()).pathname === "/api/threads/c1/answer") attempts += 1;
   });
   // The route set last runs first: the first send loses its reply, and the
   // second is held so that the mark and the line can be read before it lands.
@@ -145,7 +145,7 @@ const controlsHit = (asked: Locator) =>
 test("an answer that cannot be sent is kept over a reload, and counts once", { tag: "@long" }, async ({
   page,
 }) => {
-  const reachAgain = await outOfReach(page, "**/api/cards/c1/answer");
+  const reachAgain = await outOfReach(page, "**/api/threads/c1/answer");
   await page.goto(`${server.url}/`);
   const port = thread(page, "Which port?");
   const unsent = notSentLine(port);

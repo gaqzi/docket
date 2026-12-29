@@ -241,7 +241,7 @@ func TestServer_the_first_board_load_names_a_session_by_its_session_files(t *tes
 			e.post("s1", "story-1", "Which port?")
 			want, wantLines := nameAs(tt.want)
 
-			got := e.named("/api/board")
+			got := e.named("/api/snapshot")
 
 			require.Equal(t, want, got, "expected the name of s1 on the first load")
 			require.Equal(t, wantLines, e.namedLines(), "expected the session.named lines")
@@ -303,7 +303,7 @@ func TestServer_a_scan_names_every_session_docket_knows_and_no_other(t *testing.
 			e.file("2.json", fileNaming("s9", "Unknown to docket"))
 			before := len(e.logged())
 
-			shown := e.named("/api/board")
+			shown := e.named("/api/snapshot")
 
 			require.Equal(t, []addedLine{namedLine("s1", "Fix fonts")}, e.linesAfter(before), "expected one line, for s1")
 			require.Equal(t, tt.shown, shown, "expected the stacks shown")
@@ -403,7 +403,7 @@ func TestServer_a_name_that_changes_while_docket_runs_reaches_the_changes_reply(
 			e.file("1.json", fileNaming("s1", "Fix colours"))
 
 			tt.then(e)
-			got := e.getBoard(since(before)[len("/api/board"):], loaded.etag)
+			got := e.getBoard(since(before)[len("/api/snapshot"):], loaded.etag)
 
 			require.Equal(t, 200, got.status, "expected changes, not an unchanged board")
 			var b struct {
@@ -467,7 +467,7 @@ func TestServer_a_session_keeps_the_last_name_it_had(t *testing.T) {
 			tt.then(e)
 			tt.after(e)
 			e.rescan()
-			got := e.named("/api/board")
+			got := e.named("/api/snapshot")
 
 			require.Equal(t, tt.want, got, "expected the name of s1")
 			require.Equal(t, tt.wantLines, e.namedLines(), "expected the session.named lines")
@@ -496,7 +496,7 @@ func TestServer_a_former_name_replaces_a_logged_one_only_when_it_lasted_past_its
 				e.file("2.json", fileFormerlyNaming("s1", "Fix colours", tt.until))
 			})
 
-			got := e.named("/api/board")
+			got := e.named("/api/snapshot")
 
 			require.Equal(t, tt.want, got, "expected the name of s1")
 		})
@@ -513,7 +513,7 @@ func TestServer_after_a_clear_the_old_id_keeps_the_name_that_session_had(t *test
 	e.file("1.json", `{"sessionId":"s2","name":"Tidy logs","formerNames":[{"sessionId":"s1","name":"Fix fonts","until":100}]}`)
 	e.post("s2", "story-1", "Which disk?")
 	e.rescan()
-	got := e.named("/api/board")
+	got := e.named("/api/snapshot")
 
 	require.Equal(t, []string{"s1: Fix fonts", "s2: Tidy logs"}, got, "expected each stack under its own name")
 	require.Equal(t, []addedLine{namedLine("s1", "Fix fonts"), namedLine("s2", "Tidy logs")}, e.namedLines(), "expected one line for each")
@@ -550,7 +550,7 @@ func TestServer_a_name_that_cannot_be_logged_is_reported_and_tried_again(t *test
 			require.Contains(t, reported, "disk full", "expected the failed write on stderr")
 			require.Contains(t, reported, "s1", "expected the report to name the session")
 			require.Equal(t, []addedLine{namedLine("s1", "Fix fonts")}, e.namedLines(), "expected the name logged by the next look")
-			require.Equal(t, []string{"s1: Fix fonts"}, e.named("/api/board"), "expected the name on the board")
+			require.Equal(t, []string{"s1: Fix fonts"}, e.named("/api/snapshot"), "expected the name on the board")
 		})
 	}
 }
@@ -568,7 +568,7 @@ func TestServer_undo_takes_back_the_owner_s_pick_and_never_a_session_s_name(t *t
 
 	e.requireJSON(`{"card":"c1"}`, got, 200)
 	require.Equal(t, "card.undone", e.linesAfter(before)[0].Action, "expected the pick taken back")
-	require.Equal(t, []string{"s1: Fix fonts"}, e.named("/api/board"), "expected the name to stay")
+	require.Equal(t, []string{"s1: Fix fonts"}, e.named("/api/snapshot"), "expected the name to stay")
 	require.Equal(t, map[string]string{"c1": "open"}, e.statuses(), "expected c1 open again")
 }
 
@@ -657,11 +657,11 @@ func TestServer_the_board_holds_the_two_messages_only_while_the_session_is_flagg
 			e.requireJSON(`{}`, e.state("s1", tt.state), 200)
 			tt.then(e)
 
-			shown := e.messagesAt("/api/board")
+			shown := e.messagesAt("/api/snapshot")
 			e.restarted()
 
 			require.Equal(t, []map[string]any{tt.want}, shown, "expected the messages of s1")
-			require.Equal(t, []map[string]any{tt.want}, e.messagesAt("/api/board"), "expected them after a restart")
+			require.Equal(t, []map[string]any{tt.want}, e.messagesAt("/api/snapshot"), "expected them after a restart")
 		})
 	}
 }
@@ -792,7 +792,7 @@ func TestServer_starts_on_a_log_from_before_the_owner_s_message_was_kept(t *test
 		`{"seq":4,"at":"2026-12-17T10:02:00Z","session":"s1","action":"session.named","data":{"name":"Fix fonts"}}` + "\n"
 	e := startAbout(t, old+later)
 
-	got := e.sessionEntries("/api/board")
+	got := e.sessionEntries("/api/snapshot")
 
 	require.Equal(t, []string{"s3, no name", "s1: Fix fonts"}, headings(got), "expected the stacks, named from the log")
 	require.Equal(t, []map[string]any{

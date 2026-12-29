@@ -122,7 +122,7 @@ test("you file a report, and its saved page opens as it was", async ({
 
   let unchanged = 0;
   page.on("response", (r) => {
-    if (new URL(r.url()).pathname === "/api/board" && r.status() === 304) {
+    if (new URL(r.url()).pathname === "/api/snapshot" && r.status() === 304) {
       unchanged++;
     }
   });
@@ -210,7 +210,7 @@ test("you file a report, and its saved page opens as it was", async ({
   await expect(page.locator("[style]")).toHaveCount(0);
   await expect(openDetails(asked)).toHaveCount(1);
 
-  const answered = await request.post(`${first.url}/api/cards/c1/answer`, {
+  const answered = await request.post(`${first.url}/api/threads/c1/answer`, {
     headers: { "Docket-Page": "reader" },
     data: { answer: "8080" },
   });
@@ -339,7 +339,7 @@ test("you file a report, and its saved page opens as it was", async ({
       requests.push(`${r.method()} ${new URL(r.url()).pathname}`);
     }
   });
-  // The page polls /api/board again once the report is restored, a poll after
+  // The page polls /api/snapshot again once the report is restored, a poll after
   // however long a loaded machine takes to get here, so what counts as
   // "during the restore" is what came before the report's response.
   const reportLoaded = "RESPONSE /api/reports/r1";
@@ -352,7 +352,7 @@ test("you file a report, and its saved page opens as it was", async ({
   await agent.goto(`${second.url}/?report=r1`);
 
   // These checks show that the folder holds the threads whole, though the
-  // upload names them by reference: no poll of /api/board gave the page the
+  // upload names them by reference: no poll of /api/snapshot gave the page the
   // question and the detail it draws.
   const restored = thread(agent, "Which port?");
   await expect(restored).toContainText("Which port?");
@@ -364,7 +364,7 @@ test("you file a report, and its saved page opens as it was", async ({
     "the restored page shows c1 as filed, unanswered",
   ).toHaveCount(0);
   const fromSecond = await (
-    await request.get(`${second.url}/api/board`)
+    await request.get(`${second.url}/api/snapshot`)
   ).json();
   expect(
     fromSecond.sessions[0].cards[0].answer,
@@ -398,8 +398,8 @@ test("you file a report, and its saved page opens as it was", async ({
     "restoring should send no write",
   ).toEqual([]);
   expect(
-    duringRestore.filter((r) => r === "GET /api/board"),
-    "restoring should not poll /api/board",
+    duringRestore.filter((r) => r === "GET /api/snapshot"),
+    "restoring should not poll /api/snapshot",
   ).toEqual([]);
   await expect
     .poll(() => agent.evaluate(() => window.scrollY), {
@@ -409,8 +409,8 @@ test("you file a report, and its saved page opens as it was", async ({
 
   await agent.clock.runFor(1500);
   await expect
-    .poll(() => requests.filter((r) => r === "GET /api/board").length, {
-      message: "the restored page should poll /api/board again",
+    .poll(() => requests.filter((r) => r === "GET /api/snapshot").length, {
+      message: "the restored page should poll /api/snapshot again",
     })
     .toBeGreaterThan(0);
   expect(

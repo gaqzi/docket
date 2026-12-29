@@ -1,5 +1,5 @@
 // Black-box budget: a page's first load of a full board is the happy path of
-// the board's changes boundary (GET /api/board and ?since=), and a page whose
+// the board's changes boundary (GET /api/snapshot and ?since=), and a page whose
 // seq and tag come from a log the server no longer holds is the unhappy one.
 // What each since value answers, which cards each action marks as changed, the
 // tag of a changes reply and the units and prefixes are one rule each. The
@@ -289,7 +289,7 @@ func TestServer_a_since_up_to_the_servers_seq_gets_changes_and_one_above_it_the_
 
 			got := e.shape(e.getBoard(tt.query, ""))
 
-			require.Equal(t, tt.want, got, "expected the board for GET /api/board"+tt.query)
+			require.Equal(t, tt.want, got, "expected the board for GET /api/snapshot"+tt.query)
 		})
 	}
 }

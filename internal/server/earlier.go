@@ -16,7 +16,7 @@ import (
 	"docket/internal/thread"
 )
 
-// threadReply is a thread as GET /api/cards/{id} answers it: its Status and Answer
+// threadReply is a thread as GET /api/threads/{id} answers it: its Status and Answer
 // hide those of the thread and are never set, so the reply has neither.
 type threadReply struct {
 	thread.View

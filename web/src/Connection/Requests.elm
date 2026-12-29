@@ -31,12 +31,12 @@ type alias Request =
 
 answerRequest : String -> String -> String -> String -> Request
 answerRequest page changeId card answer =
-    postRequest page changeId ("/api/cards/" ++ Url.percentEncode card ++ "/answer") (Just (Encode.object [ ( "answer", Encode.string answer ) ]))
+    postRequest page changeId ("/api/threads/" ++ Url.percentEncode card ++ "/answer") (Just (Encode.object [ ( "answer", Encode.string answer ) ]))
 
 
 laterRequest : String -> String -> String -> Request
 laterRequest page changeId card =
-    postRequest page changeId ("/api/cards/" ++ Url.percentEncode card ++ "/later") Nothing
+    postRequest page changeId ("/api/threads/" ++ Url.percentEncode card ++ "/park") Nothing
 
 
 undoRequest : String -> String -> String -> Request
@@ -263,10 +263,10 @@ boardRequest page since tag =
     { method = "GET"
     , url =
         if since == 0 then
-            "/api/board"
+            "/api/snapshot"
 
         else
-            "/api/board?since=" ++ String.fromInt since
+            "/api/snapshot?since=" ++ String.fromInt since
     , headers = pageHeaders page ++ Maybe.withDefault [] (Maybe.map (\t -> [ ( "If-None-Match", t ) ]) tag)
     , body = Nothing
     , timeout = Just 10000
@@ -313,7 +313,7 @@ beadRequest page id project =
 earlierCardRequest : String -> String -> Request
 earlierCardRequest page id =
     { method = "GET"
-    , url = "/api/cards/" ++ Url.percentEncode id
+    , url = "/api/threads/" ++ Url.percentEncode id
     , headers = pageHeaders page
     , body = Nothing
     , timeout = Just 30000

@@ -305,7 +305,7 @@ func TestServer_after_a_new_file_a_restart_keeps_the_tab_of_a_running_session_al
 	e.startNewFile()
 
 	e.restarted()
-	got := e.bareSessions("/api/board")
+	got := e.bareSessions("/api/snapshot")
 
 	want := e.linkedSession("claude-1")
 	delete(want, "cards")
@@ -445,11 +445,11 @@ func TestServer_a_new_file_started_in_the_middle_of_a_land_or_a_restart_goes_on_
 			e, logDir := startLand(t, dailyRex(""))
 
 			tt.act(e, logDir)
-			actions, shown := e.fileActions(), e.bareSessions("/api/board")
+			actions, shown := e.fileActions(), e.bareSessions("/api/snapshot")
 			e.restarted()
 
 			require.Equal(t, tt.want, actions, "expected the new file to start after this line and docket to go on")
-			require.Equal(t, shown, e.bareSessions("/api/board"), "expected the same after a docket restart")
+			require.Equal(t, shown, e.bareSessions("/api/snapshot"), "expected the same after a docket restart")
 		})
 	}
 }
@@ -503,13 +503,13 @@ func TestServer_after_a_new_file_a_restart_shows_the_idle_flags_of_running_sessi
 	// Only a log opened by its path can start a new file.
 	e.setup.logNow = nil
 	e.restarted()
-	before := e.entries("/api/board")
+	before := e.entries("/api/snapshot")
 	e.clock.hold(wentIdle.Add(aDayOn))
 	e.trigger()
 	e.requireNewFile()
 
 	e.restarted()
-	got := e.entries("/api/board")
+	got := e.entries("/api/snapshot")
 
 	want := []map[string]any{responded(flaggedSince(stateOnly("s1"), wentIdle), "Done."), markedEnded(flaggedSince(stateOnly("s3"), tenFifty))}
 	require.Equal(t, want, before, "expected s1 flagged since its first idle state and s3 ended and flagged")
@@ -599,11 +599,11 @@ func TestServer_after_a_new_file_a_restart_keeps_the_first_prompt_of_a_session_s
 	e := startRex(t, dailyRex(sessions))
 	start := e.started(startRequest("p1:1", "docket", "auto", prompt))
 	e.requireOK(e.reportIn("claude-1", start.TabLabel))
-	before := e.bareSessions("/api/board")
+	before := e.bareSessions("/api/snapshot")
 	e.startNewFile()
 
 	e.restarted()
-	got := e.bareSessions("/api/board")
+	got := e.bareSessions("/api/snapshot")
 
 	want := e.linkedSession("claude-1")
 	want["firstPrompt"] = prompt

@@ -170,7 +170,7 @@ func openAndLoadAtOnce(f *fileEnv, n int) []int {
 	var wg sync.WaitGroup
 	for i := range loads {
 		wg.Go(func() {
-			got, err := f.tryExec(request{method: "GET", path: "/api/board"})
+			got, err := f.tryExec(request{method: "GET", path: "/api/snapshot"})
 			if err != nil {
 				got.status = -1
 			}
@@ -314,7 +314,7 @@ func TestBoard_answers_other_requests_while_its_line_for_an_unreadable_folder_is
 	loaded := make(chan error, 1)
 	var group sync.WaitGroup
 	group.Go(func() {
-		res, err := srv.Client().Get(srv.URL + "/api/board")
+		res, err := srv.Client().Get(srv.URL + "/api/snapshot")
 		if err == nil {
 			err = res.Body.Close()
 		}

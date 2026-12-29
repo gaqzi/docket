@@ -501,15 +501,20 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /icon-180.png", servePNG(web.Icon180))
 	mux.HandleFunc("GET /icon-192.png", servePNG(web.Icon192))
 	mux.HandleFunc("GET /icon-512.png", servePNG(web.Icon512))
-	mux.HandleFunc("GET /api/board", s.getSnapshot)
+	mux.HandleFunc("GET /api/snapshot", s.getSnapshot)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
 	mux.HandleFunc("GET /api/backlog", s.getBacklog)
 	mux.HandleFunc("POST /api/beads/{id}/priority", s.postPriority)
 	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
-	mux.HandleFunc("GET /api/cards/{id}", s.getThread)
+	mux.HandleFunc("GET /api/threads/{id}", s.getThread)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
+	mux.HandleFunc("POST /api/threads/{id}/answer", s.postAnswer)
+	mux.HandleFunc("POST /api/threads/{id}/park", s.postParked)
+	// A page opened before the addresses above were renamed still asks here.
+	mux.HandleFunc("GET /api/board", s.getSnapshot)
+	mux.HandleFunc("GET /api/cards/{id}", s.getThread)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postParked)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
@@ -695,14 +700,14 @@ func servePNG(image []byte) http.HandlerFunc {
 	}
 }
 
-// schedulerReply is what GET /api/board says of the scheduler.
+// schedulerReply is what GET /api/snapshot says of the scheduler.
 type schedulerReply struct {
 	On bool `json:"on"`
 	// Runs is never nil in a board reply.
 	Runs []scheduler.Run `json:"runs"`
 }
 
-// snapshotReply is the body of GET /api/board.
+// snapshotReply is the body of GET /api/snapshot.
 type snapshotReply struct {
 	things.Snapshot
 

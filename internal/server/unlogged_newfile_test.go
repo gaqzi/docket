@@ -48,5 +48,5 @@ func TestServer_a_remove_that_logged_no_line_is_answered_the_same_after_a_new_fi
 
 	require.Equal(t, done, got, "expected the first answer again")
 	require.Equal(t, lines, e.logged(), "expected nothing logged")
-	require.Equal(t, []stack{{Session: "s1", Cards: []string{"c2:open"}}}, e.stacks("/api/board"), "expected s1 still shown with its new card")
+	require.Equal(t, []stack{{Session: "s1", Cards: []string{"c2:open"}}}, e.stacks("/api/snapshot"), "expected s1 still shown with its new card")
 }

@@ -171,7 +171,7 @@ func (e *schedEnv) knowProjects(prefixes ...string) {
 	var failed error
 	require.Eventually(e.t, func() bool {
 		var got reply
-		got, failed = e.tryExec(jsonRequest("GET", "/api/board", "", ""))
+		got, failed = e.tryExec(jsonRequest("GET", "/api/snapshot", "", ""))
 		var board struct {
 			Prefixes []string `json:"prefixes"`
 		}
@@ -222,7 +222,7 @@ func (e *schedEnv) awaitScan(what string, seen func(body string) (bool, error)) 
 	require.Eventually(e.t, func() bool {
 		e.clock.advance(time.Minute)
 		var got reply
-		got, failed = e.tryExec(jsonRequest("GET", "/api/board", "", ""))
+		got, failed = e.tryExec(jsonRequest("GET", "/api/snapshot", "", ""))
 		var ok bool
 		if failed == nil {
 			ok, failed = seen(got.body)
@@ -388,7 +388,7 @@ func (e *schedEnv) startActions() []string {
 	return actions
 }
 
-// onBoard is the value GET /api/board holds under the name.
+// onBoard is the value GET /api/snapshot holds under the name.
 func (e *schedEnv) onBoard(name string) any {
 	e.t.Helper()
 	got := e.load()
@@ -396,7 +396,7 @@ func (e *schedEnv) onBoard(name string) any {
 	return decodeMap(e.t, got.body)[name]
 }
 
-// schedulerShown is what GET /api/board says of the scheduler.
+// schedulerShown is what GET /api/snapshot says of the scheduler.
 func (e *schedEnv) schedulerShown() map[string]any {
 	e.t.Helper()
 	shown, ok := e.onBoard("scheduler").(map[string]any)
@@ -737,7 +737,7 @@ func TestScheduler_skips_a_bead_whose_id_is_not_of_its_projects_prefix_and_says_
 func (e *schedEnv) awaitLookupsGivenUp(n int) {
 	e.t.Helper()
 	awaitCount(e.t, n, "lookups the backlog shows as given up", func() (int, error) {
-		if _, err := e.tryExec(jsonRequest("GET", "/api/board", "", "")); err != nil {
+		if _, err := e.tryExec(jsonRequest("GET", "/api/snapshot", "", "")); err != nil {
 			return 0, err
 		}
 		got, err := e.tryExec(jsonRequest("GET", "/api/backlog", "", ""))
@@ -1192,7 +1192,7 @@ func TestScheduler_logs_a_start_late_with_the_session_that_reported_in_since(t *
 	seq := mustJSONString(e.onBoard("seq"))
 
 	e.settle()
-	got := e.do("GET", "/api/board?since="+seq, "", "")
+	got := e.do("GET", "/api/snapshot?since="+seq, "", "")
 
 	require.Equal(t, want, e.startLines(), "expected the start logged with its session")
 	require.Equal(t, 200, got.status, "expected the changes, got %s", got.body)

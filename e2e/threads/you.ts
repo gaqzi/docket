@@ -312,7 +312,7 @@ async function fromAnotherPage(url: string, path: string, body?: object) {
   if (reply.status !== 200) throw new Error(`docket refused POST ${url}/${path}: ${reply.status} ${await reply.text()}`);
 }
 export const answerElsewhere = (url: string, id: string, answer: string) =>
-  fromAnotherPage(url, `api/cards/${id}/answer`, { answer });
+  fromAnotherPage(url, `api/threads/${id}/answer`, { answer });
 export const sendElsewhere = (url: string, session: string) =>
   fromAnotherPage(url, `api/sessions/${session}/send`);
 

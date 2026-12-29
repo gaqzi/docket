@@ -598,8 +598,8 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 				return boardWith(tt.seq, map[string]any{"sessions": append([]map[string]any{}, sessions...), "home": e.home})
 			}
 
-			before := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq-1), "", "")
-			at := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq), "", "")
+			before := e.do("GET", "/api/snapshot?since="+strconv.Itoa(tt.seq-1), "", "")
+			at := e.do("GET", "/api/snapshot?since="+strconv.Itoa(tt.seq), "", "")
 
 			e.requireJSON(changes(session), before, 200)
 			e.requireJSON(changes(), at, 200)

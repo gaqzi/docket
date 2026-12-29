@@ -810,7 +810,7 @@ cardDecoder =
     cardReadAs (Decode.field "status" statusDecoder) (Decode.field "answer" Decode.string)
 
 
-{-| Reads a card as GET /api/cards/{id} answers it, with no status and no answer:
+{-| Reads a card as GET /api/threads/{id} answers it, with no status and no answer:
 it is read as sent and with no answer.
 -}
 sentCardDecoder : Decoder Card

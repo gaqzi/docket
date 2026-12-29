@@ -170,7 +170,7 @@ names.
 -}
 served : Int -> Http.Metadata
 served status =
-    { url = "/api/board", statusCode = status, statusText = "", headers = Dict.fromList [ ( "docket-page-build", "build-2" ) ] }
+    { url = "/api/snapshot", statusCode = status, statusText = "", headers = Dict.fromList [ ( "docket-page-build", "build-2" ) ] }
 
 
 reloadPiece : Selector

@@ -70,15 +70,15 @@ const holdFrames = (page: Page) =>
 const releaseFrames = (page: Page) =>
   page.evaluate(() => (window as unknown as { releaseFrames: () => void }).releaseFrames());
 
-// The page asks /api/board at once when it is brought back in front. Called once
+// The page asks /api/snapshot at once when it is brought back in front. Called once
 // docket has answered a change made outside the page, so that the test does not
 // wait for the next poll.
 const checkNow = (page: Page) => setHidden(page, false);
 
-const isBoard = (url: string) => new URL(url).pathname === "/api/board";
+const isBoard = (url: string) => new URL(url).pathname === "/api/snapshot";
 
 // Makes a change to the feed and waits until the page has taken it in: a reply
-// that lists those unread entries, and then a request to /api/board that asks
+// that lists those unread entries, and then a request to /api/snapshot that asks
 // since that reply's seq, as the page does from what it holds. Needs no frames.
 const polled = async (page: Page, unread: string[], change: () => Promise<unknown>) => {
   const listed = page.waitForResponse(

@@ -1,4 +1,4 @@
-// The reports not closed, on GET /api/board and GET /api/backlog. The black-box
+// The reports not closed, on GET /api/snapshot and GET /api/backlog. The black-box
 // case of this story, the list opened from the page, is in
 // e2e/reports/list.spec.ts, and how a report's line reads is in
 // internal/report. Here each rule of the server is one test: what each content

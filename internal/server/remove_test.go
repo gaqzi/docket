@@ -114,7 +114,7 @@ func (e *rexEnv) stacks(path string) []stack {
 	return stacks
 }
 
-func since(seq int) string { return "/api/board?since=" + strconv.Itoa(seq) }
+func since(seq int) string { return "/api/snapshot?since=" + strconv.Itoa(seq) }
 
 // mixedEnv is a server with the session s1, whose card c1 is sent, c2 open, c3
 // set aside and c4 answered, and the session s2 with the open card c5.
@@ -150,7 +150,7 @@ func TestServer_a_remove_withdraws_the_unsent_cards_logs_one_line_and_hides_the_
 	}
 
 	got, seq := e.sendWithSeq(removeRequest(removeChange, "s1"))
-	logged, shown, changes, at := e.newLines(lines), e.stacks("/api/board"), sessionsSince(), e.stacks(since(lines+1))
+	logged, shown, changes, at := e.newLines(lines), e.stacks("/api/snapshot"), sessionsSince(), e.stacks(since(lines+1))
 	e.restarted()
 
 	e.requireJSON(`{}`, got, 200)
@@ -159,7 +159,7 @@ func TestServer_a_remove_withdraws_the_unsent_cards_logs_one_line_and_hides_the_
 	require.Equal(t, []stack{otherStack}, shown, "the board without the removed session")
 	e.requireJSON(entry, changes, 200)
 	require.Equal(t, []stack{}, at, "nothing of it in the changes since the remove")
-	require.Equal(t, []stack{otherStack}, e.stacks("/api/board"), "still hidden after a docket restart")
+	require.Equal(t, []stack{otherStack}, e.stacks("/api/snapshot"), "still hidden after a docket restart")
 	e.requireJSON(entry, sessionsSince(), 200)
 	require.Equal(t, [][]string(nil), e.rexCalls(), "no rex call")
 }
@@ -224,7 +224,7 @@ func TestServer_a_remove_answered_as_done_with_no_line_does_nothing_when_sent_ag
 	e.requireJSON(`{}`, done, 200)
 	e.requireJSON(`{}`, got, 200)
 	require.Equal(t, []string{"2", "2"}, []string{doneSeq, seq}, "Docket-Seq of the remove and of its resend")
-	require.Equal(t, []stack{{Session: "s1", Cards: []string{"c2:open"}}}, e.stacks("/api/board"), "the session still shown with its new card")
+	require.Equal(t, []stack{{Session: "s1", Cards: []string{"c2:open"}}}, e.stacks("/api/snapshot"), "the session still shown with its new card")
 	require.Equal(t, lines, e.logged(), "nothing logged")
 }
 
@@ -262,7 +262,7 @@ func TestServer_a_remove_withdraws_the_cards_it_names_and_hides_the_session_once
 
 			got, seq := e.sendWithSeq(namingRequest(removeChange, "s1", tt.body))
 			logged := e.newLines(before)
-			shown, changes, all := e.stacks("/api/board"), e.stacks(since(before)), e.stacks(since(0))
+			shown, changes, all := e.stacks("/api/snapshot"), e.stacks(since(before)), e.stacks(since(0))
 			e.restarted()
 
 			e.requireJSON(`{}`, got, 200)
@@ -271,7 +271,7 @@ func TestServer_a_remove_withdraws_the_cards_it_names_and_hides_the_session_once
 			require.Equal(t, tt.shown, shown, "the first load after the remove")
 			require.Equal(t, tt.changes, changes, "the changes since before the remove")
 			require.Equal(t, tt.all, all, "every card")
-			require.Equal(t, tt.shown, e.stacks("/api/board"), "the first load after a docket restart")
+			require.Equal(t, tt.shown, e.stacks("/api/snapshot"), "the first load after a docket restart")
 			require.Equal(t, tt.changes, e.stacks(since(before)), "the changes after a docket restart")
 			require.Equal(t, tt.all, e.stacks(since(0)), "every card after a docket restart")
 		})
@@ -288,7 +288,7 @@ func TestServer_a_remove_that_leaves_a_card_still_ends_the_land_in_progress(t *t
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	e.poll(time.Hour)
 	polledCalls, logged := e.commands(), e.newLines(lines)
-	shown, back := e.stacks("/api/board"), e.bareSessions("/api/board")
+	shown, back := e.stacks("/api/snapshot"), e.bareSessions("/api/snapshot")
 	e.requireOK(e.withdraw("claude-1", `["c1"]`))
 	e.landed("claude-1")
 	e.writeHandOff(logDir, "claude-1", handOffFile)
@@ -349,7 +349,7 @@ func TestServer_a_remove_that_leaves_a_card_still_stops_a_step_under_way(t *test
 			wait()
 
 			require.Equal(t, tt.want, e.newCommands(before), "the rex calls up to the held one and none after it")
-			require.Equal(t, []stack{{Session: "claude-1", Cards: []string{"c1:open"}}}, e.stacks("/api/board"), "shown with the card left")
+			require.Equal(t, []stack{{Session: "claude-1", Cards: []string{"c1:open"}}}, e.stacks("/api/snapshot"), "shown with the card left")
 			require.Equal(t, noLabel, e.label("claude-1"), "no label of the land")
 		})
 	}
@@ -455,7 +455,7 @@ func TestServer_a_remove_ends_the_land_in_progress(t *testing.T) {
 			e.poll(time.Hour)
 			polledCalls, logged := e.commands(), e.newLines(lines)
 			e.asks("claude-1", "Which port?")
-			back := e.bareSessions("/api/board")
+			back := e.bareSessions("/api/snapshot")
 			e.poll(time.Hour)
 			calledOff := e.newActions(lines + 1)
 			e.requireOK(e.withdraw("claude-1", `["c1"]`))
@@ -510,7 +510,7 @@ func TestServer_a_land_still_being_typed_when_its_session_is_removed_comes_to_no
 			e.pollAt(time.Now().Add(2 * time.Hour))
 			polledCalls, logged := e.commands(), e.newLines(lines)
 			e.asks("claude-1", "Which port?")
-			back := e.bareSessions("/api/board")
+			back := e.bareSessions("/api/snapshot")
 			e.requireOK(e.withdraw("claude-1", `["c1"]`))
 			e.landed("claude-1")
 			e.writeHandOff(logDir, "claude-1", handOffFile)
@@ -541,7 +541,7 @@ func TestServer_a_land_not_yet_logged_as_requested_when_its_session_is_removed_t
 	e.pollAt(time.Now().Add(time.Hour))
 	commands := e.newCommands(before)
 	e.asks("claude-1", "Which port?")
-	back := e.bareSessions("/api/board")
+	back := e.bareSessions("/api/snapshot")
 	e.requireOK(e.withdraw("claude-1", `["c1"]`))
 	calls := len(e.commands())
 	e.landed("claude-1")
@@ -593,13 +593,13 @@ func TestServer_a_poll_step_under_way_when_its_session_is_removed_goes_no_furthe
 			e.restarted()
 			e.poll(2 * time.Hour)
 			commands, actions := e.newCommands(before), e.newActions(lines)
-			gone := e.bareSessions("/api/board")
+			gone := e.bareSessions("/api/snapshot")
 			e.asks("claude-1", "Which port?")
 
 			require.Equal(t, tt.want, commands, "the rex calls up to the held one and none after it")
 			require.Equal(t, tt.actions, actions, "the lines from the remove on")
 			require.Equal(t, []map[string]any{}, gone, "claude-1 not on the board")
-			require.Equal(t, bare(e.linkedSession("claude-1")), e.bareSessions("/api/board"), "back with no label of the land")
+			require.Equal(t, bare(e.linkedSession("claude-1")), e.bareSessions("/api/snapshot"), "back with no label of the land")
 		})
 	}
 }
@@ -629,7 +629,7 @@ func TestServer_a_remove_while_rex_closes_the_old_tab_of_a_restart_leaves_the_cl
 	require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.removed"}, actions,
 		"neither session.closed nor session.replaced")
 	require.Equal(t, "cannot go on with the landing of session claude-1: session claude-1 is not landing\n", stderr.String(), "the refusal on stderr")
-	require.Equal(t, bare(e.linkedSession("claude-1")), e.bareSessions("/api/board"), "back with no label of the land")
+	require.Equal(t, bare(e.linkedSession("claude-1")), e.bareSessions("/api/snapshot"), "back with no label of the land")
 }
 
 func TestServer_a_removed_landed_session_keeps_its_tab_and_is_closable_once_back(t *testing.T) {
@@ -641,7 +641,7 @@ func TestServer_a_removed_landed_session_keeps_its_tab_and_is_closable_once_back
 	removeCalls := e.rexCalls()
 	e.asks("claude-1", "Which port?")
 	e.requireOK(e.withdraw("claude-1", `["c1"]`))
-	back := e.bareSessions("/api/board")
+	back := e.bareSessions("/api/snapshot")
 	closed := e.close("p1:3", "claude-1")
 
 	require.Equal(t, calls, removeCalls, "no rex call by the remove")

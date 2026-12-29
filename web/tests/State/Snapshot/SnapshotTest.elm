@@ -339,7 +339,7 @@ startedBoard sessions =
 decoderSuite : Test
 decoderSuite =
     describe "Snapshot.decoder"
-        [ test "decodes the GET /api/board reply with its seq, sessions and cards" <|
+        [ test "decodes the GET /api/snapshot reply with its seq, sessions and cards" <|
             \_ ->
                 let
                     json : String

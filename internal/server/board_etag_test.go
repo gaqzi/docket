@@ -29,17 +29,17 @@ func (e *env) boardIfNoneMatch(match string) boardReply {
 	return e.getBoard("", match)
 }
 
-// getBoard is GET /api/board with the query, "" or "?...", and match, when not
+// getBoard is GET /api/snapshot with the query, "" or "?...", and match, when not
 // empty, as If-None-Match.
 func (e *env) getBoard(query, match string) boardReply {
 	e.t.Helper()
-	req, err := http.NewRequest("GET", e.srv.URL+"/api/board"+query, nil)
+	req, err := http.NewRequest("GET", e.srv.URL+"/api/snapshot"+query, nil)
 	require.NoError(e.t, err, "expected the board request to be made")
 	if match != "" {
 		req.Header.Set("If-None-Match", match)
 	}
 	res, err := e.srv.Client().Do(req)
-	require.NoError(e.t, err, "expected GET /api/board%s to be answered", query)
+	require.NoError(e.t, err, "expected GET /api/snapshot%s to be answered", query)
 	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	require.NoError(e.t, err, "expected the board's body to be read")

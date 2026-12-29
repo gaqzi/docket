@@ -434,7 +434,7 @@ func TestServer_a_changes_reply_carries_a_session_that_began_landing_after_the_s
 			e.linked("claude-1")
 			e.landed("claude-1")
 
-			got := e.do("GET", "/api/board?since="+tt.since, "", "")
+			got := e.do("GET", "/api/snapshot?since="+tt.since, "", "")
 
 			sessions := e.shownLandingSessions(tt.shown, "claude-1")
 			e.requireJSON(boardWith(4, map[string]any{"sessions": sessions, "home": e.home}), got, 200)

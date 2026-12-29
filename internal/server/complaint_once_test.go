@@ -66,7 +66,7 @@ func TestBoard_answers_other_requests_while_its_record_complaint_is_stuck(t *tes
 	loaded := make(chan error, 1)
 	var group sync.WaitGroup
 	group.Go(func() {
-		req, err := http.NewRequestWithContext(t.Context(), "GET", srv.URL+"/api/board", nil)
+		req, err := http.NewRequestWithContext(t.Context(), "GET", srv.URL+"/api/snapshot", nil)
 		if err != nil {
 			loaded <- err
 			return

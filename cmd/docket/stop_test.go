@@ -229,7 +229,7 @@ func (d *groupDocket) postProjectAsk(t *testing.T) string {
 	t.Helper()
 	project := t.TempDir()
 	postAsk(t, d.base, project)
-	board, err := http.Get(d.base + "/api/board")
+	board, err := http.Get(d.base + "/api/snapshot")
 	require.NoError(t, err, "expected the board to be served")
 	require.NoError(t, board.Body.Close(), "expected the board to close")
 	return project
@@ -240,7 +240,7 @@ func (d *groupDocket) awaitPrefixAl(t *testing.T) {
 	t.Helper()
 	var last testsetup.LastSeen
 	require.Eventually(t, func() bool {
-		res, err := http.Get(d.base + "/api/board")
+		res, err := http.Get(d.base + "/api/snapshot")
 		if err != nil {
 			last.Set("%v", err)
 			return false
@@ -374,7 +374,7 @@ func TestDocket_at_SIGTERM_answers_the_claim_it_has_not_answered_yet_and_exits(t
 	t.Parallel()
 	d := startGroupDocket(t, hungLookupBd)
 	postAsk(t, d.base, t.TempDir())
-	postFromPage(t, d.base+"/api/cards/c1/answer", `{"answer":"b"}`)
+	postFromPage(t, d.base+"/api/threads/c1/answer", `{"answer":"b"}`)
 	postFromPage(t, d.base+"/api/sessions/s1/send", "")
 	sent := len(readLogLines(t, d.log))
 	// The claim waits for its body, which docket tells with 100 Continue.
@@ -489,7 +489,7 @@ func TestDocket_at_SIGTERM_leaves_no_line_for_a_file_request_it_cut_that_ends_be
 	awaitRecorded(t, gits, "expected the file request to start git")
 	// The lookup has to end after the git run does, and each takes as long.
 	<-time.After(400 * time.Millisecond)
-	board, err := http.Get(d.base + "/api/board")
+	board, err := http.Get(d.base + "/api/snapshot")
 	require.NoError(t, err, "expected the board to be served")
 	require.NoError(t, board.Body.Close(), "expected the board to close")
 	awaitRecorded(t, d.runs, "expected the board request to start the lookup")
@@ -566,7 +566,7 @@ func TestDocket_started_ignoring_hangups_keeps_serving_after_one(t *testing.T) {
 	requireIgnored(t, d.cmd.Process.Pid, syscall.SIGHUP)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+"/api/board", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+"/api/snapshot", nil)
 	require.NoError(t, err, "expected a board request")
 
 	d.signalGroup(t, syscall.SIGHUP)

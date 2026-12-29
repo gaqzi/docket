@@ -327,7 +327,7 @@ refused status =
 
 metadata : Int -> Http.Metadata
 metadata status =
-    { url = "/api/board", statusCode = status, statusText = "", headers = Dict.empty }
+    { url = "/api/snapshot", statusCode = status, statusText = "", headers = Dict.empty }
 
 
 {-| A snapshot reply's body, marked as the whole snapshot or as changes to it.

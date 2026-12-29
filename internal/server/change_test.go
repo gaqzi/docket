@@ -36,10 +36,10 @@ func pageRequest(path, body string) request {
 }
 
 func answerRequest(card, answer string) request {
-	return pageRequest("/api/cards/"+card+"/answer", `{"answer":"`+answer+`"}`)
+	return pageRequest("/api/threads/"+card+"/answer", `{"answer":"`+answer+`"}`)
 }
 
-func laterRequest(card string) request { return pageRequest("/api/cards/"+card+"/later", "") }
+func laterRequest(card string) request { return pageRequest("/api/threads/"+card+"/park", "") }
 
 func undoRequest(body string) request { return pageRequest("/api/undo", body) }
 
@@ -189,7 +189,7 @@ func TestServer_a_logged_change_id_gets_the_first_reply_whatever_the_request_car
 	answer := answerRequest("c1", "yes")
 	send := sendRequest("s1")
 	report := reportRequest(t, "slow on bus")
-	notJSON := pageRequest("/api/cards/c1/answer", `{"answer":`)
+	notJSON := pageRequest("/api/threads/c1/answer", `{"answer":`)
 	notMultipart := pageRequest("/api/reports", "not a form")
 	tests := []struct {
 		name    string
@@ -288,7 +288,7 @@ func TestServer_a_refused_change_is_not_remembered(t *testing.T) {
 		{"a send with nothing to send", nil, sendRequest("s1"), 409, "nothing to send", false},
 		{"an undo with nothing to undo", nil, undoRequest(""), 409, "nothing to undo", false},
 		{"an undo naming a card that is not last", []request{answerRequest("c1", "yes")}, undoRequest(`{"card":"c2"}`), 409, "thread c2 is not the last change; c1 is", false},
-		{"an answer body that cannot be parsed", nil, pageRequest("/api/cards/c1/answer", "{"), 400, "", false},
+		{"an answer body that cannot be parsed", nil, pageRequest("/api/threads/c1/answer", "{"), 400, "", false},
 		{"a report with no text", nil, reportRequest(t, " "), 400, "a report needs text or a file", false},
 		{"an answer whose log write fails", nil, answerRequest("c1", "yes"), 500, "cannot write the log", true},
 	}

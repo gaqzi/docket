@@ -117,12 +117,12 @@ function markDone(id: string, outcome: string) {
 }
 
 // Resolves once docket has logged the report's review, which it does at a scan,
-// and a read of /api/board brings one on.
+// and a read of /api/snapshot brings one on.
 async function reviewLogged(request: APIRequestContext, id: string) {
   await expect
     .poll(
       async () => {
-        await request.get(`${server.url}/api/board`);
+        await request.get(`${server.url}/api/snapshot`);
         return readFileSync(server.log, "utf8")
           .split("\n")
           .filter((line) => line !== "")

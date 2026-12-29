@@ -33,15 +33,15 @@ so that I can spend my time on where things are heading.
 Each area owns its words; `script/context --area docket` lists the
 areas. This is only the big picture:
 
-| Part             | What it is for                                                                 |
-| ---------------- | ------------------------------------------------------------------------------ |
-| Sessions         | Starting them, following them, ending them                                     |
-| Threads and asks | What sessions need from me, and what I answered                                |
-| Feed             | What might change my mind: I see what changed and can act, without being asked |
-| Backlog          | What to build next, and the scheduler that starts it                           |
-| Routines         | Work that comes back on a schedule                                             |
-| Log              | Everything that happened. The source of truth                                  |
-| Daily report     | Cost, delivery time, tests, size and connections over time                     |
+| Part | What it is for |
+| -- | -- |
+| Sessions | Starting them, following them, ending them |
+| Threads and asks | What sessions need from me, and what I answered |
+| Feed | What might change my mind: I see what changed and can act, without being asked |
+| Backlog | What to build next, and the scheduler that starts it |
+| Routines | Work that comes back on a schedule |
+| Log | Everything that happened. The source of truth |
+| Daily report | Cost, delivery time, tests, size and connections over time |
 
 ## What it does not hold
 

@@ -177,17 +177,17 @@ and `claude plugin test asks-web/mod`.
 The mod talks JSON over HTTP to `ASKS_WEB_URL` (default
 `http://127.0.0.1:4747/`):
 
-| Route                              | Who calls it          | What it does                                                                                                                            |
-| ---------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                            | browser               | the page                                                                                                                                |
-| `GET /board`                       | page script           | the board as an HTML fragment, to swap in                                                                                               |
-| `GET /api/board`                   | page script, mod      | `{version, projects}`: every project's sessions with their counts (open, ready, later, sending, delivered) and their cards not yet sent |
-| `POST /api/asks`                   | mod, on an `ask` call | body: `session`, `project`, `source`, `blocks`, `asks`; returns `{ids, url}`                                                            |
-| `POST /api/cards/{id}/answer`      | page                  | body `{answer}`; holds the answer until send                                                                                            |
-| `POST /api/cards/{id}/later`       | page                  | sets the card aside and drops its answer                                                                                                |
-| `POST /api/sessions/{id}/send`     | page                  | turns the session's answered cards into one batch                                                                                       |
-| `GET /api/sessions/{id}/batch`     | mod                   | the session's oldest batch not yet delivered, `{id, session, text, cards, delivered}`, or 204                                           |
-| `POST /api/batches/{id}/delivered` | mod                   | records the batch as delivered, once                                                                                                    |
+| Route | Who calls it | What it does |
+| -- | -- | -- |
+| `GET /` | browser | the page |
+| `GET /board` | page script | the board as an HTML fragment, to swap in |
+| `GET /api/board` | page script, mod | `{version, projects}`: every project's sessions with their counts (open, ready, later, sending, delivered) and their cards not yet sent |
+| `POST /api/asks` | mod, on an `ask` call | body: `session`, `project`, `source`, `blocks`, `asks`; returns `{ids, url}` |
+| `POST /api/cards/{id}/answer` | page | body `{answer}`; holds the answer until send |
+| `POST /api/cards/{id}/later` | page | sets the card aside and drops its answer |
+| `POST /api/sessions/{id}/send` | page | turns the session's answered cards into one batch |
+| `GET /api/sessions/{id}/batch` | mod | the session's oldest batch not yet delivered, `{id, session, text, cards, delivered}`, or 204 |
+| `POST /api/batches/{id}/delivered` | mod | records the batch as delivered, once |
 
 Errors come back as `{error}` with 400 (invalid), 404 (unknown card or
 batch) or 409 (card already sent, nothing to send, batch already

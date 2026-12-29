@@ -22,7 +22,8 @@ type Reply
 {-| What a change does. TakeBack names the change of this page it undoes, when
 it is one. Send sends a session's answers, those on the named cards. Notify
 turns notifications on or off for the browser's subscription. SwitchScheduler
-turns the scheduler on or off. Close closes the tab of the named session. Remove
+turns the scheduler on or off. SetSlots sets how many runs of the scheduler may
+be unfinished at once. Close closes the tab of the named session. Remove
 takes a session, with its cards of that time, off the page; name is what the page called it then. Message sends a session the
 owner's text; name and project are those the page showed it under. Dismiss drops
 a session's messages not picked up. Rename gives a session the owner's name; old
@@ -37,6 +38,7 @@ type Action
     | Send { session : String, cards : List String }
     | Notify { on : Bool, device : Push.Subscription }
     | SwitchScheduler { on : Bool }
+    | SetSlots { slots : Int }
     | Close String
     | Remove { session : String, name : String, project : String, cards : List String, onWork : Bool }
     | Message { session : String, name : String, project : String, text : String }
@@ -54,7 +56,7 @@ type alias Shown =
 
 
 {-| One change to one card: what the card showed before it and shows with it.
-A Send, a Notify, a SwitchScheduler, a Close, a Remove, a Message, a Dismiss,
+A Send, a Notify, a SwitchScheduler, a SetSlots, a Close, a Remove, a Message, a Dismiss,
 a Rename or a ReadEntry names no card here, and shows nothing of its own.
 -}
 type alias Change =
@@ -184,6 +186,20 @@ about action =
             , refusalWaits = True
             }
 
+        SetSlots _ ->
+            { shows = Nothing
+            , past = False
+            , answers = False
+            , undo = NotUndone
+            , takes = Nothing
+            , unshownAtItsSeq = False
+            , outlastsWholeBoard = False
+            , once = False
+
+            -- the Backlog section keeps its refusal, without the snapshot
+            , refusalWaits = False
+            }
+
         Close _ ->
             { shows = Nothing
             , past = False
@@ -308,7 +324,8 @@ type RefusedOn
 
 
 {-| Where a refusal of the action on this card shows; Nothing for a Message,
-whose refusals are all kept.
+whose refusals are all kept, and for a SetSlots, whose refusal the Backlog
+section keeps.
 -}
 refusedOn : String -> Action -> Maybe RefusedOn
 refusedOn card action =
@@ -333,6 +350,9 @@ refusedOn card action =
 
         SwitchScheduler _ ->
             Just OnScheduler
+
+        SetSlots _ ->
+            Nothing
 
         Close session ->
             Just (OnClose session)
@@ -567,6 +587,9 @@ encodeAction action =
             SwitchScheduler switch ->
                 [ ( "type", Encode.string "switchScheduler" ), ( "on", Encode.bool switch.on ) ]
 
+            SetSlots set ->
+                [ ( "type", Encode.string "setSlots" ), ( "slots", Encode.int set.slots ) ]
+
             Close session ->
                 [ ( "type", Encode.string "close" ), ( "session", Encode.string session ) ]
 
@@ -632,6 +655,9 @@ actionDecoder =
 
                     "switchScheduler" ->
                         Decode.map (\on -> SwitchScheduler { on = on }) (Decode.field "on" Decode.bool)
+
+                    "setSlots" ->
+                        Decode.map (\slots -> SetSlots { slots = slots }) (Decode.field "slots" Decode.int)
 
                     "close" ->
                         Decode.map Close (Decode.field "session" Decode.string)

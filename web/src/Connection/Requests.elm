@@ -65,6 +65,13 @@ schedulerRequest page changeId on =
     postRequest page changeId "/api/scheduler" (Just (Encode.object [ ( "on", Encode.bool on ) ]))
 
 
+{-| Sets how many runs of the scheduler may be unfinished at once.
+-}
+slotsRequest : String -> String -> Int -> Request
+slotsRequest page changeId slots =
+    postRequest page changeId "/api/scheduler/slots" (Just (Encode.object [ ( "slots", Encode.int slots ) ]))
+
+
 {-| The request that makes one attempt at the change.
 -}
 changeRequest : String -> Change -> Request
@@ -90,6 +97,9 @@ changeRequest page change =
 
         Change.SwitchScheduler switch ->
             schedulerRequest page change.id switch.on
+
+        Change.SetSlots set ->
+            slotsRequest page change.id set.slots
 
         Change.Close session ->
             closeRequest page change.id session

@@ -108,6 +108,7 @@ emptyBoard =
     , schedulerOn = False
     , schedulerRuns = []
     , schedulerNext = Nothing
+    , schedulerSlots = Nothing
     , feed = []
     , reports = []
     }

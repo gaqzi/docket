@@ -1,5 +1,6 @@
 // What a whole round does with the scheduler off, with tabs that cannot be
-// listed and with starts, with made-up Rex and beads.
+// listed, with starts and with a number of slots set, with made-up Rex and
+// beads.
 
 package scheduler_test
 
@@ -7,12 +8,14 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/backlog/scheduler"
+	"docket/internal/log"
 	"docket/internal/logline"
 )
 
@@ -83,7 +86,7 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 			Taken:           func(_, bead string) bool { return slices.Contains(m.taken, bead) },
 		})
 	}
-	round.Slots = 3
+	round.UnsetSlots = 3
 	round.Beads = func(context.Context) []scheduler.Bead {
 		var ready []scheduler.Bead
 		for _, id := range beads {
@@ -266,4 +269,115 @@ func TestRound_ShownNext_is_none_before_a_round_while_off_and_until_a_round_afte
 
 	require.Equal(t, []string{"", "", ""}, []string{before, off, onAgain}, "expected no bead shown as next")
 	require.Equal(t, "dk-7", nextOf(round), "expected the round to find it again")
+}
+
+// apply tells the runs the lines.
+func (m *madeUp) apply(lines ...log.Line) {
+	m.t.Helper()
+	for _, l := range lines {
+		assert.NoError(m.t, m.set.Apply(l), "expected line %d to apply", l.Seq)
+	}
+}
+
+func landedRun(seq int, bead string) log.Line {
+	return line(seq, "s1", logline.ActionStatus, `{"project":"/work/shop","unit":"`+bead+`","standing":"landed"}`)
+}
+
+// The runs of dk-2, dk-3 and dk-4 are started and the number is then set to 2.
+func TestRound_Run_with_the_number_of_slots_lowered_ends_nothing_and_starts_only_below_it(t *testing.T) {
+	noStart := []string{"looked for tabs by label", "looked for tabs by label"}
+	tests := []struct {
+		name   string
+		landed []log.Line
+		want   []string
+	}{
+		{"three unfinished", nil, noStart},
+		{"two unfinished", []log.Line{landedRun(6, "dk-2")}, noStart},
+		{"one unfinished", []log.Line{landedRun(6, "dk-2"), landedRun(7, "dk-3")},
+			[]string{"looked for tabs by label", "opened tab-dk-5", "wrote session.started", "wrote scheduler.started", "looked for tabs by label"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMadeUp(t)
+			m.switchOn()
+			m.apply(runStarted(3, "dk-3", "dk-31", "s1"), runStarted(4, "dk-4", "dk-32", "s1"), slotsSet(5, "2"))
+			m.apply(tt.landed...)
+			round := m.startingRound([]string{"dk-5", "dk-6"}, nil, nil)
+			round.Cores = 16
+			// The tab of a run the first round starts is open at the second.
+			round.Tabs = func(context.Context) ([]string, error) { return []string{"window:w1", "window:w2"}, nil }
+
+			round.Run(t.Context(), minute(10))
+			round.Run(t.Context(), minute(11))
+
+			require.Equal(t, tt.want, m.did, "expected no run ended and a tab only for a slot below 2")
+		})
+	}
+}
+
+func TestRound_Run_opens_no_further_tab_once_the_number_of_slots_is_lowered_during_it(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, nil)
+	round.Cores = 16
+	open := round.Open
+	round.Open = func(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
+		m.apply(slotsSet(m.set.Seq()+1, "1"))
+		return open(ctx, start, earlier)
+	}
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"opened tab-dk-5"}, m.opened(), "expected only the tab being opened as the number was lowered")
+}
+
+func TestRound_Run_with_no_slots_opens_no_tab_and_still_ends_and_nudges(t *testing.T) {
+	m := newMadeUp(t)
+	m.flaggedBeside()
+	gone := line(4, "scheduler", logline.ActionSchedulerStarted,
+		`{"epic":"dk-9","title":"Fonts","project":"/work/shop","token":"dk-32","window":"window:w9","session":"s1"}`)
+	m.apply(gone, switched(5, "true"), slotsSet(6, "0"))
+	round := m.startingRound([]string{"dk-5"}, nil, nil)
+	round.Cores = 16
+
+	round.Run(t.Context(), minute(30))
+
+	require.Equal(t, []string{"wrote scheduler.ended", "pasted continue into block:b1", "pressed Enter in block:b1", "wrote scheduler.nudged", "looked for tabs by label"},
+		m.did, "expected the gone run ended, the idle one nudged and no tab opened")
+	require.Empty(t, nextOf(round), "expected no bead shown as next")
+}
+
+// turnLock is a StartLock that calls waiting while its caller waits for its turn.
+type turnLock struct {
+	turn    sync.Mutex
+	waiting func()
+}
+
+func (l *turnLock) Lock() {
+	l.waiting()
+	l.turn.Lock()
+}
+
+func (l *turnLock) Unlock() { l.turn.Unlock() }
+
+// lowerSlotsBehindAStart sets the number of slots to 1 while the start after the
+// first one, whose bead is chosen by then, waits for its turn.
+func (m *madeUp) lowerSlotsBehindAStart() {
+	m.t.Helper()
+	if len(m.opened()) == 1 {
+		m.apply(slotsSet(m.set.Seq()+1, "1"))
+	}
+}
+
+func TestRound_Run_opens_no_tab_for_a_chosen_bead_once_the_number_of_slots_is_lowered_before_its_turn(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, nil)
+	round.Cores = 16
+	// The run of dk-2 holds one slot already, so dk-5 and dk-6 fill the other two.
+	round.StartLock = &turnLock{waiting: m.lowerSlotsBehindAStart}
+
+	round.Run(t.Context(), minute(10))
+
+	require.Equal(t, []string{"opened tab-dk-5"}, m.opened(), "expected no tab for dk-6")
 }

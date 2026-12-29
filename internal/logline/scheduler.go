@@ -4,6 +4,8 @@ package logline
 const (
 	// ActionSchedulerSwitched is the owner turning the scheduler on or off.
 	ActionSchedulerSwitched = "scheduler.switched"
+	// ActionSchedulerSlots is the owner setting the number of slots.
+	ActionSchedulerSlots = "scheduler.slots"
 	// ActionSchedulerStarted is the scheduler having opened a tab for a bead,
 	// which starts its run.
 	ActionSchedulerStarted = "scheduler.started"
@@ -25,6 +27,13 @@ type SchedulerSwitched struct {
 	Mark
 
 	On bool `json:"on"`
+}
+
+// SchedulerSlots is the data of a scheduler.slots line.
+type SchedulerSlots struct {
+	Mark
+
+	Slots int `json:"slots"`
 }
 
 // SchedulerStarted is the data of a scheduler.started line: the bead and its

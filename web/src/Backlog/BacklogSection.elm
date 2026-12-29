@@ -3,6 +3,7 @@ module Backlog.BacklogSection exposing
     , BeadTick
     , Context
     , Msg(..)
+    , RefusedSlots
     , State
     , backlogProject
     , beadKeyDecoder
@@ -13,6 +14,7 @@ module Backlog.BacklogSection exposing
     , encode
     , findField
     , initial
+    , keepRefusedSlots
     , nothingFound
     , priorityOf
     , read
@@ -21,10 +23,12 @@ module Backlog.BacklogSection exposing
     , schedulerSwitch
     , selectionButton
     , selectionOf
+    , slotsField
     , stillListed
     , untickStarted
     , update
     , viewBacklog
+    , viewSlots
     )
 
 {-| The Backlog section: what it holds, what its messages do to that, the keys
@@ -35,9 +39,9 @@ effects.
 
 import Connection.Effect exposing (Effect(..))
 import Connection.Requests as Requests
-import Html exposing (Attribute, Html, button, div, h2, h3, input, li, p, section, span, text, ul)
+import Html exposing (Attribute, Html, button, div, h2, h3, input, label, li, p, section, span, text, ul)
 import Html.Attributes exposing (attribute, checked, class, disabled, id, placeholder, title, type_, value)
-import Html.Events exposing (onClick, onInput, stopPropagationOn)
+import Html.Events exposing (on, onClick, onInput, stopPropagationOn, targetValue)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Controls as Controls
@@ -47,6 +51,7 @@ import Kit.RichView as RichView
 import Kit.SavedFields as SavedFields
 import Kit.Scroll as Scroll
 import Set exposing (Set)
+import State.Changes.Change as Change
 import State.Changes.Start as Start
 import State.Changes.UnsentPriorities as UnsentPriorities
 import State.Snapshot as Snapshot
@@ -60,6 +65,16 @@ type alias State =
     , ticked : List Backlog.Ref -- the backlog's selection, in the order it shows them
     , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
     , backlogLabels : String -- the text of the field "Find by label"
+    , slotsTyped : Maybe String -- the text of the field "Slots" that is not set
+    , slotsRefused : Maybe RefusedSlots
+    }
+
+
+{-| A number of slots docket refused, with its reason.
+-}
+type alias RefusedSlots =
+    { slots : Int
+    , why : String
     }
 
 
@@ -71,6 +86,8 @@ initial =
     , ticked = []
     , foldedBacklogProjects = Set.empty
     , backlogLabels = ""
+    , slotsTyped = Nothing
+    , slotsRefused = Nothing
     }
 
 
@@ -86,6 +103,8 @@ type Msg
     | BacklogLabelsTyped String
     | BeadTicked Backlog.Ref
     | SelectionStartPressed
+    | SlotsTyped String
+    | SlotsSet Int String -- the cores and the text of the field
 
 
 {-| What the section reads and does not own. The priorities are the queue's,
@@ -151,6 +170,42 @@ update context msg state =
         SelectionStartPressed ->
             ( state, Maybe.withDefault [] (Maybe.map (StartOn >> List.singleton) (selectionOf state)) )
 
+        SlotsTyped typed ->
+            ( { state | slotsTyped = Just typed }, [] )
+
+        SlotsSet cores typed ->
+            setSlots cores typed state
+
+
+{-| Takes the change event of the field "Slots", which ends a refusal: a number
+of slots is set, and any other text stays in the field.
+-}
+setSlots : Int -> String -> State -> ( State, List (Effect Msg) )
+setSlots cores typed state =
+    case slotsIn cores typed of
+        Just slots ->
+            ( { state | slotsTyped = Nothing, slotsRefused = Nothing }
+            , [ Made (Change.draft (Change.SetSlots { slots = slots })) ]
+            )
+
+        Nothing ->
+            ( { state | slotsTyped = Just typed, slotsRefused = Nothing }, [] )
+
+
+{-| The number of slots the text names: a whole number from 0 to the cores.
+-}
+slotsIn : Int -> String -> Maybe Int
+slotsIn cores typed =
+    String.toInt typed
+        |> Maybe.andThen
+            (\slots ->
+                if slots >= 0 && slots <= cores then
+                    Just slots
+
+                else
+                    Nothing
+            )
+
 
 closeChoices : State -> State
 closeChoices state =
@@ -209,6 +264,12 @@ reportStep context msg state =
 
         SelectionStartPressed ->
             ReportStep.Listed "SelectionStartPressed"
+
+        SlotsTyped _ ->
+            ReportStep.Typing "SlotsTyped"
+
+        SlotsSet _ _ ->
+            ReportStep.Listed "SlotsSet"
 
 
 {-| With a bead's choices open, a digit of theirs sets its priority and any
@@ -508,6 +569,9 @@ decoder =
         (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
         (SavedFields.foldedProjectsDecoder "foldedBacklogProjects")
         (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
+        -- neither typed text nor a refused number is kept over a reload
+        |> Decode.map2 (|>) (Decode.succeed Nothing)
+        |> Decode.map2 (|>) (Decode.succeed Nothing)
 
 
 {-| The text of the backlog's field; nothing when empty, as a page saved before
@@ -560,6 +624,24 @@ encodeTicked ticked =
 
     else
         [ ( "ticked", Encode.list (beadRefFields >> Encode.object) ticked ) ]
+
+
+{-| The section with docket's refusal of a number of slots kept, unless the
+refusal comes late: after newer text in the field, or with a later number still
+to be taken.
+-}
+keepRefusedSlots : Change.Reply -> Change.Action -> { a | unsent : Bool } -> State -> State
+keepRefusedSlots reply action newer state =
+    case ( reply, action ) of
+        ( Change.Refused why, Change.SetSlots set ) ->
+            if state.slotsTyped == Nothing && not newer.unsent then
+                { state | slotsRefused = Just { slots = set.slots, why = why } }
+
+            else
+                state
+
+        _ ->
+            state
 
 
 {-| The section's page. It takes what wraps the section's messages, the priority
@@ -737,10 +819,10 @@ selectionButton config =
 
 
 {-| Whether the scheduler is on, over one button for the other state, with the
-bead it starts next, shown only while it is on, the mark of a press not yet sent
-and why the last press was not applied.
+drawn field of the slots, the bead it starts next, shown only while it is on,
+the mark of a press not yet sent and why the last press was not applied.
 -}
-schedulerSwitch : { on : Bool, next : Maybe Snapshot.Next, unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
+schedulerSwitch : { on : Bool, next : Maybe Snapshot.Next, slots : Maybe (Html msg), unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
 schedulerSwitch config =
     let
         ( state, press ) =
@@ -754,11 +836,100 @@ schedulerSwitch config =
         (List.filterMap identity
             [ Just (button [ onClick (config.onPress (not config.on)) ] [ text press ])
             , Just (span [ attribute "data-part" "state" ] [ text state ])
+            , config.slots
             , if config.on then
                 Maybe.map (\next -> span [ attribute "data-part" "next" ] [ text ("Next: " ++ next.id ++ " " ++ next.title) ]) config.next
 
               else
                 Nothing
+            , if config.unsent then
+                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (Controls.unsentLabel False) ])
+
+              else
+                Nothing
+            , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) config.refused
+            ]
+        )
+
+
+{-| The field "Slots" with the number that holds, or else what the owner has
+typed, had refused or has set; nothing when the snapshot has no slots.
+-}
+viewSlots :
+    { toMsg : Msg -> msg
+    , held : Maybe Snapshot.Slots
+    , set : { slots : Maybe Int, unsent : Bool }
+    }
+    -> State
+    -> Maybe (Html msg)
+viewSlots config state =
+    Maybe.map
+        (\held ->
+            slotsField
+                { number = slotsText held.number config.set.slots state
+                , cores = held.cores
+                , unsent = config.set.unsent
+                , refused = Maybe.map .why state.slotsRefused
+                , onType = SlotsTyped >> config.toMsg
+                , onSet = SlotsSet held.cores >> config.toMsg
+                }
+        )
+        config.held
+
+
+{-| The text of the field "Slots": what is typed, or else the refused number, the
+number set and not yet shown, or the one that holds.
+-}
+slotsText : Int -> Maybe Int -> State -> String
+slotsText held set state =
+    let
+        number : Int
+        number =
+            case state.slotsRefused of
+                Just refused ->
+                    refused.slots
+
+                Nothing ->
+                    Maybe.withDefault held set
+    in
+    Maybe.withDefault (String.fromInt number) state.slotsTyped
+
+
+{-| The labelled number field of the slots, with its range, the mark of a number
+not yet sent and why docket did not apply one.
+-}
+slotsField :
+    { number : String
+    , cores : Int
+    , unsent : Bool
+    , refused : Maybe String
+    , onType : String -> msg
+    , onSet : String -> msg
+    }
+    -> Html msg
+slotsField config =
+    let
+        highest : String
+        highest =
+            String.fromInt config.cores
+    in
+    div [ attribute "data-part" "slots" ]
+        (List.filterMap identity
+            [ Just
+                (label []
+                    [ text "Slots"
+                    , input
+                        [ type_ "number"
+                        , Html.Attributes.min "0"
+                        , Html.Attributes.max highest
+                        , value config.number
+                        , onInput config.onType
+                        , on "change" (Decode.map config.onSet targetValue)
+                        ]
+                        []
+                    ]
+                )
+            , Just (span [] [ text ("0 to " ++ highest) ])
             , if config.unsent then
                 Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (Controls.unsentLabel False) ])
 

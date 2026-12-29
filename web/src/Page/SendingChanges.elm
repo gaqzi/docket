@@ -128,7 +128,11 @@ takeChangeReply id reply model =
             let
                 answered : Model
                 answered =
-                    { model | sync = queue, threads = Threads.keepRefusedTyping reply replied model.threads }
+                    { model
+                        | sync = queue
+                        , threads = Threads.keepRefusedTyping reply replied model.threads
+                        , backlogSection = BacklogSection.keepRefusedSlots reply replied.action (UnsentChanges.settingSlots queue) model.backlogSection
+                    }
             in
             -- Before the first snapshot nothing says what is on it.
             ( if model.board.seq > 0 then

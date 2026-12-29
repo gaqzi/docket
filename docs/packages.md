@@ -127,7 +127,7 @@ in the code" says where another word, or none, stands for it now.
 | record | The file a session keeps about one unit. | `work` | the same |
 | session file | The file Claude Code keeps about one session. | `sessionfile` | the same |
 | prefix | What the ids of a project's beads start with. | `project` | the same |
-| slot | A place for one run. | `backlog/scheduler` | the same; `MaxRuns` is how many there are |
+| slot | A place for one run. The owner sets how many there are; it is half the cores until then. | `backlog/scheduler` | the same; `Runs.Slots` is how many there are, and `MaxRuns` half the cores |
 | tab | A session's place in Rex. | `session` | tab; `rex.Window` as Rex lists it; a block is one part of a split tab |
 | tab label | The label docket gives a Rex tab it opens, the same for every try of one start. | `session` | the same |
 | project | A folder of code that docket knows; the package owns the rules about it. | `project` | the same |

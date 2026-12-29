@@ -79,10 +79,17 @@ func (rd *Round) on() (on bool) {
 	return on
 }
 
+// mayStart reports whether the scheduler is on and has a slot free. It takes a
+// look.
+func (rd *Round) mayStart() (may bool) {
+	rd.Look(func(held Held) { may = held.Runs.On() && held.Runs.hasFreeSlot(rd.slots(held)) })
+	return may
+}
+
 // nextCandidate is Runs.Next with the slots and the units that work. It takes a
 // look.
 func (rd *Round) nextCandidate(candidates []Bead) (next Bead, later []Bead, ok bool) {
-	rd.Look(func(held Held) { next, later, ok = held.Runs.Next(candidates, rd.Slots, held.Taken) })
+	rd.Look(func(held Held) { next, later, ok = held.Runs.Next(candidates, rd.slots(held), held.Taken) })
 	return next, later, ok
 }
 
@@ -177,13 +184,13 @@ func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) 
 }
 
 // startRun opens the tab of a run of the bead and logs its start, unless the
-// scheduler is off by the time its turn comes. The caller has found that Rex has
-// no tab for the run. It fails with the error of RefuseStep once the server is
-// stopping.
+// scheduler is off or no slot is free by the time its turn comes. The caller has
+// found that Rex has no tab for the run. It fails with the error of RefuseStep
+// once the server is stopping.
 func (rd *Round) startRun(ctx context.Context, b Bead) error {
 	rd.StartLock.Lock()
 	defer rd.StartLock.Unlock()
-	if !rd.on() {
+	if !rd.mayStart() {
 		return nil
 	}
 	ctx, cancel := rd.Limited(ctx, "a start")

@@ -88,3 +88,10 @@ export const stopButton = (page: Page) => switchButton(page, "Stop the scheduler
 // does not have yet.
 export const schedulerState = (page: Page) => scheduler(page).locator('[data-part="state"]');
 export const schedulerUnsent = (page: Page) => scheduler(page).locator('[data-part="unsent"]');
+
+// The field "Slots" under the switch, and the mark of a number that docket does
+// not have yet.
+const slots = (page: Page) => scheduler(page).locator('[data-part="slots"]');
+
+export const slotsField = (page: Page) => slots(page).getByRole("spinbutton", { name: "Slots" });
+export const slotsUnsent = (page: Page) => slots(page).locator('[data-part="unsent"]');

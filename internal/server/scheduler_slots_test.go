@@ -1,24 +1,28 @@
-// How many runs the scheduler has unfinished at once. The black-box case is a
-// pass that fills the free slots in priority order; each further rule is one
-// test: which runs hold a slot, a start rex refuses, a start that fails with its
-// tab open, a start rex does not answer in time, tabs that cannot be listed after
-// a failed start, a start logged late, a start that cannot be logged, a switch
-// off during a pass, a new log file and a restart, and the count of a server
-// given none. The count for a machine's CPUs is a rule of backlog/scheduler.
-// schedEnv is that of scheduler_test.go.
+// How many runs the scheduler has unfinished at once, and the owner setting that
+// number with POST /api/scheduler/slots. Black-box: a higher number starting work
+// at once, and a number docket cannot take. The rest here is what a running
+// server shows: the board, a change sent twice, a new log file and a restart, and
+// the count of a server given none. A pass that fills the free slots in priority
+// order, and then one test for each rule of a pass: which runs hold a slot, a
+// start rex refuses, a start that fails with its tab open, a start rex does not
+// answer in time, tabs that cannot be listed after a failed start, a start logged
+// late, a start that cannot be logged, a switch off during a pass, and the runs
+// over a new log file and a restart. A lower number, 0, a number lowered during a
+// pass, which numbers are taken, what holds for a number on the machine's cores
+// and the count for its CPUs are rules of backlog/scheduler. schedEnv is that of
+// scheduler_test.go.
 
 package server_test
 
 import (
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/backlog/scheduler"
 	"docket/internal/server"
 )
 
@@ -246,12 +250,125 @@ func readyEpics(n int) (beads []readyBead, ids []string) {
 	return beads, ids
 }
 
-func TestScheduler_given_no_count_has_as_many_runs_at_once_as_the_machines_CPUs_give(t *testing.T) {
+// slotsRequest is the page p1 posting the body as the number of slots, under a
+// change id of its own.
+func (e *schedEnv) slotsRequest(body string) request {
+	e.sets++
+	return changed("p1:n"+strconv.Itoa(e.sets), pageRequest("/api/scheduler/slots", body))
+}
+
+func (e *schedEnv) setSlots(n int) {
+	e.t.Helper()
+	e.requireJSON(`{}`, e.exec(e.slotsRequest(`{"slots":`+strconv.Itoa(n)+`}`)), 200)
+}
+
+// slotsLines is the log's scheduler.slots lines.
+func (e *schedEnv) slotsLines() []loggedLine {
+	e.t.Helper()
+	return slices.DeleteFunc(e.lines(), func(l loggedLine) bool { return l.Action != "scheduler.slots" })
+}
+
+// slotsShown is the slots of the board's scheduler, as decoded.
+func slotsShown(of, cores float64) map[string]any {
+	return map[string]any{"of": of, "cores": cores}
+}
+
+// threeStarted is a scheduler on 16 cores, set to 3 slots, that has started
+// al-a, al-b and al-c, all unfinished, with al-d ready and never started.
+func threeStarted(t *testing.T, change ...func(*rexSetup)) *schedEnv {
+	t.Helper()
+	e := newScheduler(t, "linux", change...)
+	e.beads(e.alpha, runA, runB, runC)
+	e.knowProjects("al")
+	e.switchOn()
+	e.setSlots(3)
+	e.awaitStarts(3)
+	e.beads(e.alpha, runA, runB, runC, runD)
+	return e
+}
+
+func TestScheduler_set_to_a_higher_number_of_slots_starts_work_at_once(t *testing.T) {
 	t.Parallel()
-	count := scheduler.MaxRuns(runtime.NumCPU())
-	beads, ids := readyEpics(count + 1)
+	e := threeStarted(t)
+
+	e.setSlots(4)
+	// No pass is sent, so the tab is one the change itself asked for.
+	e.awaitStarts(4)
+
+	require.Equal(t, dispatchedIn(e.alpha, []string{"al-a", "al-b", "al-c", "al-d"}), e.openings(), "expected one tab, for al-d")
+	require.Equal(t, []loggedLine{
+		{"p1", "scheduler.slots", map[string]any{"slots": 3.0, "change": "p1:n1", "format": "change"}},
+		{"p1", "scheduler.slots", map[string]any{"slots": 4.0, "change": "p1:n2", "format": "change"}},
+	}, e.slotsLines(), "expected one line for each number, tagged with the page's id")
+	require.Equal(t, slotsShown(4, 16), e.schedulerShown()["slots"], "expected the board to show 4 slots of 16 cores")
+}
+
+func TestScheduler_refuses_a_number_of_slots_it_cannot_take_and_keeps_the_one_that_holds(t *testing.T) {
+	t.Parallel()
+	e := newScheduler(t, "linux")
+	e.setSlots(3)
+
+	got := e.exec(e.slotsRequest(`{"slots":17}`))
+
+	e.requireJSON(`{"error":"a whole number from 0 to 16"}`, got, 400)
+	require.Len(t, e.slotsLines(), 1, "expected no line for the refused number")
+	require.Equal(t, slotsShown(3, 16), e.schedulerShown()["slots"], "expected 3 to hold still")
+}
+
+func TestScheduler_number_of_slots_sent_twice_with_one_change_id_is_logged_once(t *testing.T) {
+	t.Parallel()
+	e := newScheduler(t, "linux")
+	r := e.slotsRequest(`{"slots":3}`)
+
+	first := e.exec(r)
+	second := e.exec(r)
+
+	require.Equal(t, []reply{{200, "{}\n"}, {200, "{}\n"}}, []reply{first, second}, "expected both answered as done")
+	require.Len(t, e.slotsLines(), 1, "expected one line")
+}
+
+func TestScheduler_shows_the_slots_on_the_board_in_every_reply(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, path string
+	}{
+		{"the whole board", "/api/snapshot"},
+		{"the changes since the last line, which are none", "/api/snapshot?since=1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newScheduler(t, "linux")
+			e.setSlots(3)
+
+			got := e.do("GET", tt.path, "", "")
+
+			require.Equal(t, 200, got.status, "expected the board, got %s", got.body)
+			require.Equal(t, map[string]any{"on": false, "runs": []any{}, "slots": slotsShown(3, 16)}, decodeMap(t, got.body)["scheduler"], "expected the slots in the reply")
+		})
+	}
+}
+
+func TestScheduler_keeps_the_number_of_slots_over_a_new_file_and_a_restart(t *testing.T) {
+	t.Parallel()
+	e := threeStarted(t, dailyLog)
+	e.settle()
+	e.startNewFile()
+	e.reboot()
+
+	e.settle()
+
+	require.Equal(t, slotsShown(3, 16), e.schedulerShown()["slots"], "expected the number set still to hold")
+	require.Equal(t, dispatchedIn(e.alpha, []string{"al-a", "al-b", "al-c"}), e.openings(), "expected no tab, as no slot is free")
+}
+
+func TestScheduler_given_no_number_has_half_as_many_slots_as_cores(t *testing.T) {
+	t.Parallel()
+	beads, ids := readyEpics(9)
 
 	e := switchedOn(t, 0, beads)
 
-	require.Equal(t, dispatchedIn(e.alpha, ids[:count]), e.openings(), "expected %d tabs and no more", count)
+	require.Equal(t, dispatchedIn(e.alpha, ids[:8]), e.openings(), "expected 8 tabs on 16 cores and no more")
+	require.Equal(t, slotsShown(8, 16), e.schedulerShown()["slots"], "expected the board to show them")
+	require.Empty(t, e.slotsLines(), "expected no line for a number nobody set")
 }

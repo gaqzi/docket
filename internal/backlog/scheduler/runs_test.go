@@ -36,6 +36,10 @@ func switched(seq int, on string) log.Line {
 	return line(seq, "p1", logline.ActionSchedulerSwitched, `{"on":`+on+`}`)
 }
 
+func slotsSet(seq int, n string) log.Line {
+	return line(seq, "p1", "scheduler.slots", `{"slots":`+n+`}`)
+}
+
 func runEnded(seq int, bead, why string) log.Line {
 	l := line(seq, "scheduler", "scheduler.ended", `{"epic":"`+bead+`","why":"`+why+`"}`)
 	l.At = minute(seq)
@@ -149,4 +153,48 @@ func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *
 			require.False(t, usable, "expected no state")
 		})
 	}
+}
+
+func TestRuns_Slots_is_the_number_the_owner_set_cut_to_the_cores(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		lines        []log.Line
+		unset, cores int
+		want         int
+	}{
+		{"none set", nil, 8, 16, 8},
+		{"none set, the number given is not cut", nil, 3, 1, 3},
+		{"0 set", []log.Line{slotsSet(1, "0")}, 8, 16, 0},
+		{"the last one set", []log.Line{slotsSet(1, "3"), slotsSet(2, "4")}, 8, 16, 4},
+		{"as many as the cores", []log.Line{slotsSet(1, "16")}, 8, 16, 16},
+		{"one more than the cores", []log.Line{slotsSet(1, "17")}, 8, 16, 16},
+		{"12 set on 8 cores", []log.Line{slotsSet(1, "12")}, 4, 8, 8},
+		{"12 set on 16 cores", []log.Line{slotsSet(1, "12")}, 8, 16, 12},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rs, _ := apply(t, tt.lines...)
+
+			got := rs.Slots(tt.unset, tt.cores)
+
+			require.Equal(t, tt.want, got, "expected this many slots")
+		})
+	}
+}
+
+// A docket from before the owner could set the number of slots wrote format 2.
+func TestLoad_reads_a_scheduler_file_of_format_2_as_it_stands_with_no_number_set(t *testing.T) {
+	t.Parallel()
+	rs, set := newSet()
+	files := map[string][]byte{"scheduler": []byte(`{"format":2,"seq":1,"state":{"On":true,"Started":null,"Runs":null}}`)}
+
+	// Read from line 1 on, so a file that had to be built again would not be usable.
+	usable, damaged, err := set.Load(files, 1, 1)
+
+	require.NoError(t, err, "expected the file to be read")
+	require.Empty(t, damaged, "expected the file to be whole")
+	require.True(t, usable, "expected the file used as it stands")
+	require.True(t, rs.On(), "expected the scheduler on as the file says")
+	require.Equal(t, 8, rs.Slots(8, 16), "expected no number set")
 }

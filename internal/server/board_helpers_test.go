@@ -3,13 +3,23 @@ package server_test
 import (
 	"encoding/json"
 	"maps"
+	"runtime"
 	"strings"
+
+	"docket/internal/backlog/scheduler"
 )
+
+// unsetSlots is the slots of a server given no count and no cores, with no number
+// set.
+func unsetSlots() map[string]any {
+	cores := runtime.NumCPU()
+	return slotsShown(float64(scheduler.MaxRuns(cores)), float64(cores))
+}
 
 // emptyBoard is the reply of a board with no session, at the seq.
 func emptyBoard(seq int) map[string]any {
 	return map[string]any{"seq": seq, "sessions": []any{}, "home": "", "units": []any{}, "running": []any{},
-		"scheduler": map[string]any{"on": false, "runs": []any{}}, "reports": []any{}, "prefixes": []any{}, "feed": []any{}}
+		"scheduler": map[string]any{"on": false, "runs": []any{}, "slots": unsetSlots()}, "reports": []any{}, "prefixes": []any{}, "feed": []any{}}
 }
 
 // boardWith is the JSON of emptyBoard at the seq with the fields set.

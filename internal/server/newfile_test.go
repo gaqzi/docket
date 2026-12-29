@@ -760,6 +760,7 @@ func everyRow() []row {
 		{"p1", "file.opened", `{"session":"s1","project":"/work/shop","path":"a.go","status":200}`},
 		{"p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`},
 		{"p1", "scheduler.switched", `{"on":true}`},
+		{"p1", "scheduler.slots", `{"slots":3}`},
 		{"scheduler", "scheduler.started", `{"epic":"al-9","title":"A story","project":"/work/shop","token":"dk-30","window":"window:w1","session":"s13"}`},
 		{"scheduler", "scheduler.pasted", `{"epic":"al-9","block":"block:b1","text":"continue"}`},
 		{"scheduler", "scheduler.nudged", `{"epic":"al-9","token":"dk-30"}`},

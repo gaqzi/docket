@@ -44,6 +44,36 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// postSlots sets the number of slots. With the scheduler on it asks for a pass,
+// which it does not wait for.
+func (s *server) postSlots(w http.ResponseWriter, r *http.Request) {
+	page, mark, ok := s.pageChange(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Slots json.RawMessage `json:"slots"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+		request.RefuseBody(w, err)
+		return
+	}
+	slots, violation := scheduler.ReadSlots(string(req.Slots), s.round.Cores)
+	if violation != "" {
+		request.Refuse(w, http.StatusBadRequest, violation)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answerResent(w, mark.Change) {
+		return
+	}
+	s.applyChange(w, page, logline.ActionSchedulerSlots, logline.SchedulerSlots{Mark: mark, Slots: slots})
+	if s.board.Scheduler.On() {
+		s.askForPass()
+	}
+}
+
 // askForPass has the scheduler's loop pass soon. It never waits.
 func (s *server) askForPass() {
 	select {

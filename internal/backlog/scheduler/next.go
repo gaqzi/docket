@@ -2,7 +2,9 @@ package scheduler
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
+	"strconv"
 
 	"docket/internal/backlog"
 )
@@ -17,6 +19,17 @@ type Bead struct {
 // with the CPUs: half of them, rounded down, and at least one.
 func MaxRuns(cpus int) int {
 	return max(cpus/2, 1)
+}
+
+// ReadSlots returns the number of slots raw holds, raw being a JSON value or ""
+// for none. When raw is not a whole number from 0 to cores, violation says what
+// is taken, and it is "" otherwise.
+func ReadSlots(raw string, cores int) (slots int, violation string) {
+	slots, err := strconv.Atoi(raw)
+	if err != nil || slots < 0 || slots > cores {
+		return 0, fmt.Sprintf("a whole number from 0 to %d", cores)
+	}
+	return slots, ""
 }
 
 // Sort sorts beads by priority, then bead id: the order runs are started in.
@@ -84,10 +97,15 @@ func isOpen(status string) bool {
 // unfinished runs take every one of the slots. worked reports whether a unit
 // that has not landed works on the bead of the project.
 func (rs *Runs) Next(candidates []Bead, slots int, worked func(project, bead string) bool) (next Bead, later []Bead, ok bool) {
-	if len(rs.Unfinished()) >= slots {
+	if !rs.hasFreeSlot(slots) {
 		return Bead{}, nil, false
 	}
 	return rs.firstToStart(candidates, worked)
+}
+
+// hasFreeSlot reports whether the unfinished runs take fewer than the slots.
+func (rs *Runs) hasFreeSlot(slots int) bool {
+	return len(rs.Unfinished()) < slots
 }
 
 // Upcoming returns the bead Next returns once one of the slots is free, also

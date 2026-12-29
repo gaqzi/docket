@@ -216,7 +216,7 @@ takeReply msg page =
             -- A whole snapshot at the page's seq can still be another log's, which
             -- its tag shows. The first to arrive is taken whole, so that the page
             -- lays it out even when it equals the one the page starts with.
-            if page.boardArrived && board.seq == page.board.seq && board.home == page.board.home && board.units == page.board.units && board.running == page.board.running && board.prefixes == page.board.prefixes && board.notifications == page.board.notifications && board.schedulerOn == page.board.schedulerOn && board.schedulerRuns == page.board.schedulerRuns && board.schedulerNext == page.board.schedulerNext && board.feed == page.board.feed && board.reports == page.board.reports && not (tagsDiffer page.boardTag tag) then
+            if page.boardArrived && board.seq == page.board.seq && board.home == page.board.home && board.units == page.board.units && board.running == page.board.running && board.prefixes == page.board.prefixes && board.notifications == page.board.notifications && board.schedulerOn == page.board.schedulerOn && board.schedulerRuns == page.board.schedulerRuns && board.schedulerNext == page.board.schedulerNext && board.schedulerSlots == page.board.schedulerSlots && board.feed == page.board.feed && board.reports == page.board.reports && not (tagsDiffer page.boardTag tag) then
                 ( { held | boardTag = tag }, SameBoard )
 
             else

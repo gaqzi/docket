@@ -24,6 +24,8 @@ type schedulerState struct {
 	On      bool           `json:"On"`
 	Started []string       `json:"Started"`
 	Runs    []scheduledRun `json:"Runs"`
+	// Slots is nil while the owner has set no number.
+	Slots *int `json:"Slots"`
 }
 
 type scheduledRun struct {
@@ -71,6 +73,10 @@ func switched(seq int, on string) log.Line {
 	return line(seq, "p1", logline.ActionSchedulerSwitched, `{"on":`+on+`}`)
 }
 
+func slotsSet(seq int, n string) log.Line {
+	return line(seq, "p1", "scheduler.slots", `{"slots":`+n+`}`)
+}
+
 func runEnded(seq int, bead, why string) log.Line {
 	l := line(seq, "scheduler", "scheduler.ended", `{"epic":"`+bead+`","why":"`+why+`"}`)
 	l.At = minute(seq)
@@ -88,7 +94,7 @@ func aRun(seq int, bead, tabLabel string, sessions ...string) scheduledRun {
 }
 
 func inFile(seq int, on bool, started []string, runs ...scheduledRun) schedulerFile {
-	return schedulerFile{Format: 2, Seq: seq, State: schedulerState{On: on, Started: started, Runs: runs}}
+	return schedulerFile{Format: 3, Seq: seq, State: schedulerState{On: on, Started: started, Runs: runs}}
 }
 
 func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
@@ -115,11 +121,14 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 	cardSince.Status, cardSince.Finished, cardSince.CardSinceDone = runStatus{Standing: "done"}, true, true
 	noCardSince := aRun(1, "dk-2", "dk-30", "s9")
 	noCardSince.Status, noCardSince.Finished = runStatus{Standing: "done"}, true
+	noSlots := inFile(3, false, dk2, aRun(1, "dk-2", "dk-30", "s9"))
+	noSlots.State.Slots = new(0)
 	tests := []struct {
 		name  string
 		lines []log.Line
 		want  schedulerFile
 	}{
+		{"the last number of slots set, also when it is 0", []log.Line{started, slotsSet(2, "3"), slotsSet(3, "0")}, noSlots},
 		{"a run as its start says, and the switch", []log.Line{started, switched(2, "true")},
 			inFile(2, true, dk2, aRun(1, "dk-2", "dk-30", "s9"))},
 		{"switched off again", []log.Line{started, switched(2, "true"), switched(3, "false")},

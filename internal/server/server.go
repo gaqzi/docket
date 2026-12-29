@@ -345,7 +345,8 @@ type server struct {
 	// goos is the operating system, which sets the mode of a scheduled session
 	// and the mode given with the projects.
 	goos string
-	// maxRuns is how many runs the scheduler has unfinished at once.
+	// maxRuns is how many runs the scheduler has unfinished at once while the
+	// owner has set no number.
 	maxRuns int
 }
 
@@ -419,6 +420,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		set.stderr = io.Discard
 	}
 	owner := newBackground()
+	cores := cmp.Or(set.cores, runtime.NumCPU())
 	s := &server{
 		url:        pageURL,
 		clock:      clk,
@@ -466,7 +468,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		transcripts:  set.transcripts,
 		kick:         make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),
-		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(runtime.NumCPU())),
+		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(cores)),
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
@@ -482,7 +484,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr,
 		Tabs: s.tabIDs, NoSession: rex.NotFound, StartLock: &s.startMu,
 		LabelledTabs: s.rex.LabelledTabs, Start: s.runStart, Open: s.openSessionTab, MarkOpening: s.markOpening,
-		Slots: s.maxRuns, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
+		UnsetSlots: s.maxRuns, Cores: cores, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
 	s.unitsScanned.Store(set.sessionsDir == "")
 	if err := s.replayLog(); err != nil {
 		return nil, err
@@ -532,6 +534,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/threads/{id}/park", s.postParked)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
 	mux.HandleFunc("POST /api/scheduler", s.postScheduler)
+	mux.HandleFunc("POST /api/scheduler/slots", s.postSlots)
 	mux.HandleFunc("GET /api/projects", s.getProjects)
 	mux.HandleFunc("POST /api/sessions/start", s.postStart)
 	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
@@ -717,9 +720,16 @@ func servePNG(image []byte) http.HandlerFunc {
 type schedulerReply struct {
 	On bool `json:"on"`
 	// Runs is never nil in a board reply.
-	Runs []scheduler.Run `json:"runs"`
+	Runs  []scheduler.Run `json:"runs"`
+	Slots slotsReply      `json:"slots"`
 	// Next is the bead that starts at the next free slot, nil when there is none.
 	Next *nextReply `json:"next,omitempty"`
+}
+
+// slotsReply is how many slots there are, and the most the owner can set.
+type slotsReply struct {
+	Of    int `json:"of"`
+	Cores int `json:"cores"`
 }
 
 // nextReply names the bead the scheduler starts next.
@@ -841,6 +851,7 @@ func (s *server) snapshotBody(ctx context.Context, since *uint64, match []string
 	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.Scheduler.On()
 	body.Scheduler.Runs = s.round.ShownRuns(s.roundHeld())
+	body.Scheduler.Slots = slotsReply{Of: s.round.ShownSlots(s.roundHeld()), Cores: s.round.Cores}
 	if next, ok := s.round.ShownNext(s.roundHeld()); ok {
 		body.Scheduler.Next = &nextReply{ID: next.Bead.ID, Title: next.Bead.Title}
 	}

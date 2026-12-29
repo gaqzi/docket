@@ -1,4 +1,4 @@
-module State.Changes.UnsentChanges exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
+module State.Changes.UnsentChanges exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, settingSlots, switching, tick, toSend, undo, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the snapshot
@@ -186,6 +186,30 @@ switching queue =
             |> List.reverse
             |> List.head
     , unsent = not (List.isEmpty (List.filterMap turnsTo (pending queue)))
+    }
+
+
+{-| The number of the newest SetSlots the snapshot does not show yet, and
+whether any is still to be taken; Nothing for the former when there is none.
+-}
+settingSlots : Queue -> { slots : Maybe Int, unsent : Bool }
+settingSlots queue =
+    let
+        setsTo : Change -> Maybe Int
+        setsTo c =
+            case c.action of
+                SetSlots set ->
+                    Just set.slots
+
+                _ ->
+                    Nothing
+    in
+    { slots =
+        unshown queue
+            |> List.filterMap setsTo
+            |> List.reverse
+            |> List.head
+    , unsent = not (List.isEmpty (List.filterMap setsTo (pending queue)))
     }
 
 

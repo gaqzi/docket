@@ -31,6 +31,7 @@ type options struct {
 	costLooks   <-chan time.Time
 	goos        string
 	maxRuns     int
+	cores       int
 	colourLimit time.Duration
 	transcripts string
 }
@@ -155,9 +156,18 @@ type maxRunsOption int
 
 func (m maxRunsOption) apply(o *options) { o.maxRuns = int(m) }
 
-// WithMaxRuns sets how many runs the scheduler has unfinished at once; 0, the
-// default, means half the CPUs, rounded down, and at least one.
+// WithMaxRuns sets how many runs the scheduler has unfinished at once while the
+// owner has set no number; 0, the default, means half the cores, rounded down,
+// and at least one.
 func WithMaxRuns(n int) Option { return maxRunsOption(n) }
+
+type coresOption int
+
+func (c coresOption) apply(o *options) { o.cores = int(c) }
+
+// WithCores sets how many cores docket takes the machine to have, the most slots
+// the owner can set; 0, the default, means runtime.NumCPU.
+func WithCores(n int) Option { return coresOption(n) }
 
 type colourLimitOption time.Duration
 

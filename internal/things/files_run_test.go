@@ -13,9 +13,10 @@ import (
 // is idle again, and s13 was removed and goes on saying it is idle. s14 has a
 // name, and is idle with its message and its prompt in different rows; s2 has a
 // name too. Its last lines put two entries on the feed, of which f1 is read,
-// and log what a bead took.
+// log what a bead took and set the scheduler's number of slots.
 func everyAction() []log.Line {
-	return timed(numbered(append(everyActionBeforeTrends(), costed("al-1", "2026-12-01T09:00:00Z"))...)...)
+	return timed(numbered(append(everyActionBeforeTrends(), costed("al-1", "2026-12-01T09:00:00Z"),
+		line(0, "p1", "scheduler.slots", `{"slots":3}`))...)...)
 }
 
 // everyActionBeforeTrends is everyAction as it was before docket logged what

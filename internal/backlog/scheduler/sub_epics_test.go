@@ -112,7 +112,7 @@ func TestCandidates_takes_a_story_only_without_a_parent_whatever_its_children(t 
 // of dk-2.
 func (m *madeUp) oneSlotRound(open map[string]string, failures map[string]error, beads ...scheduler.Bead) *scheduler.Round {
 	round := m.startingRound(nil, open, failures)
-	round.Slots = 2
+	round.UnsetSlots = 2
 	round.Beads = reads(beads...)
 	return round
 }

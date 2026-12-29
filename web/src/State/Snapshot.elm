@@ -1,4 +1,4 @@
-module State.Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Next, Notifications, Progress, Quote, Run, RunFlag(..), Running, Session, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module State.Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Next, Notifications, Progress, Quote, Run, RunFlag(..), Running, Session, Slots, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 {-| The snapshot: everything open, for all projects, as docket last sent it to
 the page, and how it is read and saved.
@@ -22,6 +22,7 @@ type alias Snapshot =
     , schedulerOn : Bool
     , schedulerRuns : List Run
     , schedulerNext : Maybe Next
+    , schedulerSlots : Maybe Slots
     , feed : List Entry -- the unread entries, oldest first
     , reports : List ListedReport
     }
@@ -53,6 +54,15 @@ type RunFlag
 type alias Next =
     { id : String
     , title : String
+    }
+
+
+{-| How many runs of the scheduler may be unfinished at once: the number that
+holds, and the cores docket sees, the highest that can be set.
+-}
+type alias Slots =
+    { number : Int
+    , cores : Int
     }
 
 
@@ -375,7 +385,7 @@ type Status
 
 
 {-| The snapshot with a changes reply merged in. The reply's seq, home,
-prefixes, undo, notifications, scheduler switch and runs, units, running
+prefixes, undo, notifications, scheduler switch, runs and slots, units, running
 sessions and reports replace the snapshot's. Its cards replace those with the
 same id where they stand; new cards go after their session's, and new sessions
 after the rest. A session in the reply also replaces the session's project and
@@ -496,6 +506,7 @@ decoder =
             )
         |> Decode.map2 (|>) schedulerRunsDecoder
         |> andMap (presentOr Nothing "scheduler" (presentOr Nothing "next" (Decode.map Just nextDecoder)))
+        |> andMap (presentOr Nothing "scheduler" (presentOr Nothing "slots" (Decode.map Just slotsDecoder)))
         |> Decode.map2 (|>)
             (Decode.oneOf
                 [ Decode.field "feed" (Decode.list entryDecoder)
@@ -543,6 +554,11 @@ schedulerRunsDecoder =
 nextDecoder : Decoder Next
 nextDecoder =
     Decode.map2 Next (Decode.field "id" Decode.string) (Decode.field "title" Decode.string)
+
+
+slotsDecoder : Decoder Slots
+slotsDecoder =
+    Decode.map2 Slots (Decode.field "of" Decode.int) (Decode.field "cores" Decode.int)
 
 
 runDecoder : Decoder Run
@@ -1017,13 +1033,14 @@ encodeWith cardEncoder board =
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
             ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])
-            ++ (if board.schedulerOn || not (List.isEmpty board.schedulerRuns) || board.schedulerNext /= Nothing then
+            ++ (if board.schedulerOn || not (List.isEmpty board.schedulerRuns) || board.schedulerNext /= Nothing || board.schedulerSlots /= Nothing then
                     [ ( "scheduler"
                       , Encode.object
                             ([ ( "on", Encode.bool board.schedulerOn )
                              , ( "runs", Encode.list encodeRun board.schedulerRuns )
                              ]
                                 ++ (board.schedulerNext |> Maybe.map (\next -> [ ( "next", encodeNext next ) ]) |> Maybe.withDefault [])
+                                ++ (board.schedulerSlots |> Maybe.map (\slots -> [ ( "slots", encodeSlots slots ) ]) |> Maybe.withDefault [])
                             )
                       )
                     ]
@@ -1043,6 +1060,11 @@ encodeWith cardEncoder board =
 encodeNext : Next -> Encode.Value
 encodeNext next =
     Encode.object [ ( "id", Encode.string next.id ), ( "title", Encode.string next.title ) ]
+
+
+encodeSlots : Slots -> Encode.Value
+encodeSlots slots =
+    Encode.object [ ( "of", Encode.int slots.number ), ( "cores", Encode.int slots.cores ) ]
 
 
 encodeRun : Run -> Encode.Value

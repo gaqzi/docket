@@ -1,7 +1,8 @@
 // Package scheduler keeps the slots filled with ready beads: on or off, the
-// runs, which bead is next, when a run is over or stuck, when it is nudged or
-// flagged, what is typed or said to its session, and a round: the order of its
-// steps, with Rex and bd handed in. Reading the beads is not of it. Opening the tab of a run is not of it, and
+// number of slots the owner set, the runs, which bead is next, when a run is
+// over or stuck, when it is nudged or flagged, what is typed or said to its
+// session, and a round: the order of its steps, with Rex and bd handed in.
+// Reading the beads is not of it. Opening the tab of a run is not of it, and
 // neither is telling whether a session is idle, or whether something else holds
 // back a nudge.
 package scheduler
@@ -43,9 +44,9 @@ type RunFlag struct {
 	Why  string    `json:"why,omitempty"`
 }
 
-// Runs is the runs of the scheduler and whether it is on. It changes by a line
-// alone, told to its Projection and its Marks, and is not safe for concurrent
-// use.
+// Runs is the runs of the scheduler, whether it is on and the number of slots
+// the owner set. It changes by a line alone, told to its Projection and its
+// Marks, and is not safe for concurrent use.
 type Runs struct {
 	kept kept
 	// marks holds, by session, the seq of the scheduler.started line that named
@@ -67,14 +68,15 @@ func New(linkedFrom func(tabLabel string) string, idleSince func(session string)
 
 // Projection returns what the Runs take of the log, and their state file.
 func (rs *Runs) Projection() projection.Projection {
-	// Its first format is 2, as projection.Set.Load does not use one of format 1 as it stands.
-	return projection.Projection{Name: "scheduler", Format: 2, Holds: &rs.kept, Takes: map[string]projection.Plan{
+	// Its first format is 2, as projection.Set.Load does not use one of format 1
+	// as it stands. Format 3 added Slots, so one of format 2 is read with none.
+	return projection.Projection{Name: "scheduler", Format: 3, Holds: &rs.kept, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionStatus: rs.kept.planStatus,
 		logline.ActionStarted: rs.kept.planSuccessor, logline.ActionLinked: rs.kept.planLinked,
 		logline.ActionSchedulerSwitched: rs.kept.planSwitched, logline.ActionSchedulerStarted: rs.kept.planStarted,
 		logline.ActionSchedulerEnded: rs.kept.planEnded, logline.ActionSchedulerLeft: rs.kept.planLeft,
 		logline.ActionSchedulerPasted: rs.kept.planPasted, logline.ActionSchedulerNudged: rs.kept.planNudged,
-		logline.ActionPosted: rs.kept.planPosted,
+		logline.ActionPosted: rs.kept.planPosted, logline.ActionSchedulerSlots: rs.kept.planSlots,
 	}, Added: true, Whole: rs.kept.whole}
 }
 
@@ -83,6 +85,8 @@ func (rs *Runs) Projection() projection.Projection {
 type kept struct {
 	// On is what the last scheduler.switched line says.
 	On bool
+	// Slots is what the last scheduler.slots line says, nil before any.
+	Slots *int `json:",omitempty"`
 	// Started holds each bead ever started.
 	Started []string
 	// Runs holds the runs not yet taken out, in the order they started.
@@ -162,6 +166,16 @@ type UnfinishedRun struct {
 // switch.
 func (rs *Runs) On() bool {
 	return rs.kept.On
+}
+
+// Slots returns how many runs the scheduler may have unfinished at once: the
+// number the owner last set, or cores when that is lower, and unset while the
+// owner has set none.
+func (rs *Runs) Slots(unset, cores int) int {
+	if rs.kept.Slots == nil {
+		return unset
+	}
+	return min(*rs.kept.Slots, cores)
 }
 
 // Scheduled reports whether the scheduler has ever started the bead.
@@ -274,6 +288,15 @@ func (s *kept) planSwitched(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() { s.On = d.On }, nil
+}
+
+// planSlots takes a scheduler.slots line.
+func (s *kept) planSlots(l log.Line) (func(), error) {
+	var d logline.SchedulerSlots
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.Slots = &d.Slots }, nil
 }
 
 // planStarted takes a scheduler.started line.

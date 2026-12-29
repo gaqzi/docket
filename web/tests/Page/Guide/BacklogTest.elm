@@ -16,6 +16,8 @@ captions =
     [ "scheduler, not sent yet"
     , "scheduler refused"
     , "scheduler on, with the next bead"
+    , "slots"
+    , "slots, not sent yet"
     , "find by label"
     , "nothing found"
     , "nothing selected"
@@ -59,6 +61,23 @@ suite =
                     |> byCaption "scheduler on, with the next bead"
                     |> Query.find [ dataPart "next" ]
                     |> Query.has [ exactText "Next: sh-14 Icons" ]
+        , describe "the slots samples are the slots field with a number, sent or not"
+            (List.map
+                (\( name, marks ) ->
+                    test name <|
+                        \_ ->
+                            shown
+                                |> byCaption name
+                                |> Query.find [ dataPart "slots" ]
+                                |> Expect.all
+                                    [ Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "3") ]
+                                    , Query.findAll [ dataPart "unsent", exactText "Not sent yet" ] >> Query.count (Expect.equal marks)
+                                    ]
+                )
+                [ ( "slots", 0 )
+                , ( "slots, not sent yet", 1 )
+                ]
+            )
         , test "the find by label sample is the find field with a word in it" <|
             \_ ->
                 shown

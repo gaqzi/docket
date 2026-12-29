@@ -38,6 +38,31 @@ func TestMaxRuns_is_half_the_CPUs_rounded_down_and_at_least_one(t *testing.T) {
 	}
 }
 
+func TestReadSlots_takes_a_whole_number_from_0_to_the_cores(t *testing.T) {
+	const refused = "a whole number from 0 to 16"
+	tests := []struct {
+		name      string
+		raw       string
+		want      int
+		violation string
+	}{
+		{"none at all is taken", `0`, 0, ""},
+		{"as many as the cores are taken", `16`, 16, ""},
+		{"one more than the cores is refused", `17`, 0, refused},
+		{"a number below zero is refused", `-1`, 0, refused},
+		{"a fraction is refused", `2.5`, 0, refused},
+		{"a text is refused", `"3"`, 0, refused},
+		{"no value is refused", "", 0, refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			slots, violation := scheduler.ReadSlots(tt.raw, 16)
+
+			require.Equal(t, []any{tt.want, tt.violation}, []any{slots, violation}, "expected this number and violation from ReadSlots(%q)", tt.raw)
+		})
+	}
+}
+
 func TestCandidates_leaves_out_a_child_of_an_epic(t *testing.T) {
 	child := readyBead("dk-2.1")
 	child.Bead.Parent = "dk-2"

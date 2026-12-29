@@ -245,6 +245,10 @@ entryOf board place reason refused =
             SwitchScheduler _ ->
                 bare
 
+            -- a SetSlots has no place and does not get here
+            SetSlots _ ->
+                bare
+
             Close _ ->
                 bare
 

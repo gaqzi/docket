@@ -51,11 +51,13 @@ type schedEnv struct {
 	alpha    string
 	// switches counts the presses of the switch, for their change ids.
 	switches int
+	// sets counts the numbers of slots posted, for their change ids.
+	sets int
 }
 
 // newScheduler is a schedEnv whose server takes goos as its operating system,
-// or, with goos empty, is given none. It has one run unfinished at once unless
-// change says otherwise.
+// or, with goos empty, is given none. It sees 16 cores and has one run
+// unfinished at once unless change says otherwise.
 func newScheduler(t *testing.T, goos string, change ...func(*rexSetup)) *schedEnv {
 	t.Helper()
 	bdRoot := standInBdRoot(t)
@@ -63,7 +65,7 @@ func newScheduler(t *testing.T, goos string, change ...func(*rexSetup)) *schedEn
 	e.rexEnv = startRex(t, func(s *rexSetup) {
 		s.bd = server.Bd{Path: filepath.Join(bdRoot, "bd"), Limit: bdLimit}
 		s.stderr = e.stderr
-		s.opts = []server.Option{server.WithPasses(e.passes), server.WithSessionsDir(e.sessions), server.WithMaxRuns(1)}
+		s.opts = []server.Option{server.WithPasses(e.passes), server.WithSessionsDir(e.sessions), server.WithMaxRuns(1), server.WithCores(16)}
 		if goos != "" {
 			s.opts = append(s.opts, server.WithOS(goos))
 		}
@@ -484,7 +486,7 @@ func TestScheduler_that_was_never_switched_on_asks_rex_and_bd_nothing_at_a_pass(
 	require.NoError(t, err, "expected the stand-in's log to be read")
 	require.Zero(t, lists, "expected no beads read")
 	require.Empty(t, e.rexCalls(), "expected rex asked nothing")
-	require.Equal(t, map[string]any{"on": false, "runs": []any{}}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
+	require.Equal(t, map[string]any{"on": false, "runs": []any{}, "slots": slotsShown(1, 16)}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
 }
 
 func TestScheduler_switched_off_again_starts_nothing(t *testing.T) {
@@ -503,7 +505,7 @@ func TestScheduler_switched_off_again_starts_nothing(t *testing.T) {
 		{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}},
 		{"p1", "scheduler.switched", map[string]any{"on": false, "change": "p1:s2", "format": "change"}},
 	}, e.switchedLines(), "expected one line for each press")
-	require.Equal(t, map[string]any{"on": false, "runs": []any{}}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
+	require.Equal(t, map[string]any{"on": false, "runs": []any{}, "slots": slotsShown(1, 16)}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
 }
 
 // startedPhone is a scheduler that has started al-e, with al-f ready behind it.
@@ -1131,7 +1133,7 @@ func TestScheduler_switch_sent_twice_with_one_change_id_is_logged_once(t *testin
 
 	require.Equal(t, []reply{{200, "{}\n"}, {200, "{}\n"}}, []reply{first, second}, "expected both answered as done")
 	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}}}, e.switchedLines(), "expected one line")
-	require.Equal(t, map[string]any{"on": true, "runs": []any{}}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
+	require.Equal(t, map[string]any{"on": true, "runs": []any{}, "slots": slotsShown(1, 16)}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
 }
 
 func TestScheduler_ends_the_bd_run_of_a_pass_and_its_child_at_a_stop(t *testing.T) {

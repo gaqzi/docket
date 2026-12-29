@@ -192,9 +192,11 @@ func asText(files map[string][]byte) map[string]string {
 // code that writes its state files moved. A story which moves code never changes
 // them. A story which changes a format on purpose adds a folder beside them. They
 // are from before trends.json, so it and the lines that change it are left out.
+// one-scheduler-3 and two-scheduler-3 are one and two with scheduler.json in
+// format 3.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
 	t.Parallel()
-	folders := []string{"testdata/two-days/one", "testdata/two-days/two"}
+	folders := []string{"testdata/two-days/one-scheduler-3", "testdata/two-days/two-scheduler-3"}
 	for i, tt := range twoDaysBeforeTrends() {
 		t.Run(tt.name, func(t *testing.T) {
 			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
@@ -590,7 +592,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 // state-4 was written by the docket that first had the scheduler, with
 // scheduler.json in format 2: from everyAction, then the scheduler switched on
 // and two runs started. It is never changed either. sessions.json is since
-// written in format 4, and reports.json in format 3.
+// written in format 4, and reports.json and scheduler.json in format 3.
 func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-4")
@@ -607,7 +609,9 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	delete(sampleTexts, "sessions")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
-	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but sessions.json and reports.json in the shape of the sample")
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but sessions.json, reports.json and scheduler.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
@@ -616,8 +620,8 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 
 // state-5 was written by the docket that first renamed a session, with
 // sessions.json in format 4: the lines of state-4, then s14 renamed, and s2
-// renamed and having run it. It is never changed either. reports.json is since
-// written in format 3.
+// renamed and having run it. It is never changed either. reports.json and
+// scheduler.json are since written in format 3.
 func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-5")
@@ -634,7 +638,9 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	delete(wantTexts, "trends")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
-	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but reports.json in the shape of the sample")
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but reports.json and scheduler.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
@@ -643,8 +649,8 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 
 // state-6 was written by the docket that first had a feed, with feed.json in
 // format 2: the lines of state-5, then the two entries of everyAction and the
-// read of the first. It is never changed either. reports.json is since written
-// in format 3.
+// read of the first. It is never changed either. reports.json and
+// scheduler.json are since written in format 3.
 func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-6")
@@ -663,7 +669,9 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 	delete(wantTexts, "reports")
 	delete(wantTexts, "trends")
 	delete(sampleTexts, "reports")
-	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but reports.json in the shape of the sample")
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but reports.json and scheduler.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
@@ -673,7 +681,8 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 // state-7 was written by the docket that first kept the reports in beads, with
 // reports.json in format 3: the lines of state-6, then r1 gone into a bead, an
 // older report recovered with no line of its own, and the older reports gone
-// through. It is never changed either.
+// through. It is never changed either. scheduler.json is since written in format
+// 3.
 func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-7")
@@ -692,22 +701,19 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts := asText(texts(t, want))
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "trends")
-	require.Equal(t, wantTexts, asText(sample), "expected today's state files in the shape of the sample")
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but scheduler.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
 	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
 }
 
-// state-8 was written by the docket that first kept what beads took, with
-// trends.json in format 2: the lines of state-7, then al-1 of the shop logged
-// without a delivery time, and be-1 of the blog with one and with two roles. It
-// is never changed either.
-func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
-	t.Parallel()
-	sample := readSample(t, "testdata/state-8")
+// linesWithTrends is what testdata/state-8 was written from.
+func linesWithTrends() []log.Line {
 	n := len(beforeTheFeed())
 	lines := append(beforeTheFeed(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))
 	lines = append(lines, timed(renamed(n+4, "s14", "k10", "Dark theme"), renamed(n+5, "s2", "k11", "Port talk"),
@@ -719,16 +725,50 @@ func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
 		line(n+12, "", logline.ActionReportsRecovered, `{}`))
 	al1, be1 := costed("al-1", "2026-12-01T09:00:00Z"), costedInTwoRoles("be-1", "2026-12-01T10:00:00Z")
 	al1.Seq, be1.Seq = n+13, n+14
-	want := apply(t, append(lines, timed(al1, be1)...)...)
+	return append(lines, timed(al1, be1)...)
+}
+
+// state-8 was written by the docket that first kept what beads took, with
+// trends.json in format 2: the lines of state-7, then al-1 of the shop logged
+// without a delivery time, and be-1 of the blog with one and with two roles. It
+// is never changed either. scheduler.json is since written in format 3; the one
+// here, of format 2, is read as it stands, with no number of slots set.
+func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-8")
+	want := apply(t, linesWithTrends()...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but scheduler.json in the shape of the sample")
+	opened, again := line(want.Seq()+1, "", log.ActionOpened, `{}`), costed("al-1", "2026-12-02T09:00:00Z")
+	again.Seq = want.Seq() + 2
+	applyBoth(t, want, got, []log.Line{opened, again})
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-9 was written by the docket that first let the owner set the number of
+// slots, with scheduler.json in format 3: the lines of state-8, then 3 slots set.
+// It is never changed either.
+func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-9")
+	lines := linesWithTrends()
+	want := apply(t, append(lines, slotsSet(len(lines)+1, "3"))...)
 
 	got, damaged, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
-	opened, again := line(want.Seq()+1, "", log.ActionOpened, `{}`), costed("al-1", "2026-12-02T09:00:00Z")
-	again.Seq = want.Seq() + 2
-	applyBoth(t, want, got, []log.Line{opened, again})
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
 	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
 }
 
@@ -831,7 +871,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-8/fields.txt")
+	want := linesOf(t, "testdata/state-9/fields.txt")
 
 	got := stateFields(things.New())
 

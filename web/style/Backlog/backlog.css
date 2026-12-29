@@ -60,6 +60,29 @@ html:has(#selection-bar:not(.guide-flow *)) {
   padding: 4px 10px;
 }
 
+[data-part="slots"] {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-part="slots"] input {
+  width: 4em;
+  margin-left: 8px;
+  font: inherit;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 6px;
+}
+
+[data-part="slots"] > span {
+  color: var(--ink-muted);
+}
+
 input[data-part="find"] {
   background: var(--card-ground);
   border: 1px solid var(--rule);

@@ -205,6 +205,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithCostLooks(nil),
 		server.WithOS(""),
 		server.WithMaxRuns(0),
+		server.WithCores(0),
 		server.WithColourLimit(0),
 	)
 	if err != nil {

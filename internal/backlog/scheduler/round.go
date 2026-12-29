@@ -95,8 +95,12 @@ type Round struct {
 	// MarkOpening records that the start of the tab of tabLabel is running,
 	// until the returned func is called. Neither is called in a look.
 	MarkOpening func(tabLabel string) (done func())
-	// Slots is how many runs the scheduler has unfinished at once.
-	Slots int
+	// UnsetSlots is how many runs the scheduler has unfinished at once while the
+	// owner has set no number.
+	UnsetSlots int
+	// Cores is how many cores the machine has: a higher number set by the owner
+	// counts as this one.
+	Cores int
 	// Stopping is the error of RefuseStep and of Rex once docket is stopping.
 	Stopping error
 	// Observe writes down what the units now show.
@@ -192,7 +196,19 @@ func (rd *Round) ShownNext(held Held) (Bead, bool) {
 	if !held.Runs.On() {
 		return Bead{}, false
 	}
-	return held.Runs.Upcoming(rd.candidates, rd.Slots, held.Taken)
+	return held.Runs.Upcoming(rd.candidates, rd.slots(held), held.Taken)
+}
+
+// ShownSlots is the number of slots as the board shows it: the number the
+// rounds go by. The caller is in a look, which gave it held.
+func (rd *Round) ShownSlots(held Held) int {
+	return rd.slots(held)
+}
+
+// slots is Runs.Slots with UnsetSlots and Cores. The caller is in a look, which
+// gave it held.
+func (rd *Round) slots(held Held) int {
+	return held.Runs.Slots(rd.UnsetSlots, rd.Cores)
 }
 
 // nudgeStuckRuns nudges each run due for it at now.

@@ -120,12 +120,13 @@ one JSON file for each kind of thing:
   notifications.
 - `resends.json`: the ids that keep a request sent twice from counting
   twice, those of the current log file and of the one before it.
-- `scheduler.json`: whether the scheduler is on, each bead it has ever
-  started and its runs, with when and why a run ended. A run that is not
-  yet done ends when its work has failed or its tab is gone. Switched
-  on, the scheduler fills its free slots with ready work by priority,
-  and has at most half the machine's CPUs, rounded down and at least
-  one, in runs not yet done at once.
+- `scheduler.json`: whether the scheduler is on, the number of slots you
+  set, each bead it has ever started and its runs, with when and why a
+  run ended. A run that is not yet done ends when its work has failed or
+  its tab is gone. Switched on, the scheduler fills its free slots with
+  ready work by priority. A slot is a place for one run not yet done.
+  You set how many there are, from 0 to the machine's cores; until you
+  do, there are half as many as cores, rounded down and at least one.
 - `feed.json`: the unread entries of the owner's feed, and the number of
   the last entry.
 

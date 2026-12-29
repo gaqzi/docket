@@ -12,11 +12,12 @@
 //     in before their tab was logged, in sessions.go.
 //   - A landing: the handler of a land, in land.go; the poll and the hand-off's
 //     file, in handoff.go; the owner's close, in close.go.
-//   - A thread: the lengths and signs of an ask, in this file; reading a thread of a
-//     closed log file, in earlier.go; finding and decoding the card references of a
-//     saved page, in report_refs.go, as a report and a thread may not use each
-//     other. What a thread shows as seen, and which change an undo takes back,
-//     are of thread.
+//   - A thread: the lengths and signs of an ask, in this file; the order of the
+//     steps of a call of asks, in internal/askcall; reading a thread of a closed
+//     log file, in earlier.go; finding and decoding the card references of a saved
+//     page, in report_refs.go, as a report and a thread may not use each other.
+//     What a thread shows as seen, and which change an undo takes back, are of
+//     thread.
 //   - The beads: running bd and taking its errors apart, in backlog.go, beads.go,
 //     priority.go and reportlist.go; the request that sets a priority, in
 //     priority.go; which project has a bead, handed to the backlog, in
@@ -86,6 +87,7 @@ import (
 	"docket/internal/request"
 	"docket/internal/rex"
 	"docket/internal/richtext"
+	"docket/internal/server/internal/askcall"
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/session"
@@ -1063,18 +1065,49 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
+	var posted changeAnswer
 	var reports []string
-	// Deferred before mu is taken, so that a slow stderr cannot hold the lock.
-	defer func() {
-		for _, report := range reports {
-			errout.Printf(s.stderr, "%s", report)
-		}
-	}()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// A resend returns here, so the owner is not notified again.
-	if s.answerResent(w, id) {
+	body, ok := askcall.Call{
+		Lock: &s.mu,
+		Log: func() (map[string]any, bool, bool) {
+			var fresh, ok bool
+			posted, reports, fresh, ok = s.logAsks(w, id, req)
+			return posted.body, fresh, ok
+		},
+		Notify: func(ctx context.Context) { s.notifyOfAsks(ctx, req) },
+		// Printed once the lock is free, so that a slow stderr cannot hold it.
+		Unlocked: func() {
+			for _, report := range reports {
+				errout.Printf(s.stderr, "%s", report)
+			}
+		},
+	}.Run(r.Context())
+	if !ok {
 		return
+	}
+	posted.body = body
+	posted.write(w)
+}
+
+// changeAnswer is the reply to a change that logged a line, and the line's seq.
+type changeAnswer struct {
+	body map[string]any
+	seq  int
+}
+
+// logAsks logs the call's asks, or finds the line of a call sent before. It
+// returns the reply to write, and what is to be reported on stderr; fresh says
+// that the asks were logged just now, so that the owner is to be notified, and
+// when ok is false, it has answered. The caller holds s.mu.
+func (s *server) logAsks(w http.ResponseWriter, id string, req askRequest) (answer changeAnswer, reports []string, fresh, ok bool) {
+	// A resend returns here, so the owner is not notified again.
+	if seq, done := s.unlogged.Seq(id); done {
+		writeDone(w, seq)
+		return changeAnswer{}, nil, false, false
+	}
+	if line, ok := s.board.Marked(id); ok {
+		answer, ok = s.changeAnswerTo(w, line)
+		return answer, nil, false, ok
 	}
 	// A run's unit can be done before the next look; its status is logged first,
 	// so that the card counts as posted since.
@@ -1084,24 +1117,30 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	asks, err := s.board.Thread.Number(req.Session, req.posted().Asks)
 	if err != nil {
 		s.failures.Write(w, err)
-		return
+		return changeAnswer{}, reports, false, false
 	}
 	posted := logline.Posted{Mark: logline.PostedMarkOf(id, req.Topic, asks), Project: req.Project, Source: req.Source, Topic: req.Topic, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, logline.ActionPosted, posted)
 	if err != nil {
 		s.failures.Write(w, err)
-		return
+		return changeAnswer{}, reports, false, false
 	}
 	// Before the answer, so that the session's next read lists its project.
 	s.known.set(s.knownProjects(s.board.Session.Projects()))
-	s.writeChangeReply(w, line)
+	answer, ok = s.changeAnswerTo(w, line)
+	return answer, reports, true, ok
+}
+
+// notifyOfAsks tells the owner's devices of the call's asks. The caller holds
+// s.mu.
+func (s *server) notifyOfAsks(ctx context.Context, req askRequest) {
 	message, err := notification.ForAsks(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {
 		errout.Printf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err)
 		return
 	}
 	// The sends outlive the request.
-	s.notify(r.Context(), req.Session, "the asks of session", message, s.board.Notification.Notifiable(s.names))
+	s.notify(ctx, req.Session, "the asks of session", message, s.board.Notification.Notifiable(s.names))
 }
 
 // postedAnswer says what a session is told of the asks it posted: their ids, and
@@ -1325,14 +1364,26 @@ func (s *server) applyChange(w http.ResponseWriter, sender, action string, data 
 }
 
 func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
-	reply, err := s.answers.To(line)
+	if answer, ok := s.changeAnswerTo(w, line); ok {
+		answer.write(w)
+	}
+}
+
+// changeAnswerTo is the reply to the change the line logged. When false, it has
+// answered.
+func (s *server) changeAnswerTo(w http.ResponseWriter, line log.Line) (changeAnswer, bool) {
+	body, err := s.answers.To(line)
 	if err != nil {
 		s.failures.Write(w, err)
-		return
+		return changeAnswer{}, false
 	}
+	return changeAnswer{body: body, seq: line.Seq}, true
+}
+
+func (a changeAnswer) write(w http.ResponseWriter) {
 	// The page keeps the change on its card until its board reaches this seq.
-	w.Header().Set("Docket-Seq", strconv.Itoa(line.Seq))
-	request.Answer(w, http.StatusOK, reply)
+	w.Header().Set("Docket-Seq", strconv.Itoa(a.seq))
+	request.Answer(w, http.StatusOK, a.body)
 }
 
 // record checks a line and logs it, and refuses one the board takes with

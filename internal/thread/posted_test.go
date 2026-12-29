@@ -30,7 +30,7 @@ func okAsk(id, why string, bodies ...string) logline.Ask {
 // postedCall is the asks.posted line of one call of the asks.
 func postedCall(t *testing.T, briefingText string, asks ...logline.Ask) log.Line {
 	t.Helper()
-	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefingText, Asks: asks})
+	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("", "", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefingText, Asks: asks})
 	require.NoError(t, err, "expected the data of the call to encode")
 	return line(1, "s1", logline.ActionPosted, string(data))
 }

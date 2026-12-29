@@ -22,6 +22,76 @@ suite =
         , staySuite
         , noStackSuite
         , groupKeysSuite
+        , topicSuite
+        ]
+
+
+{-| An unsent card of a source under a topic, "" for none.
+-}
+under : String -> String -> String -> Snapshot.Card
+under topic id source =
+    let
+        base : Snapshot.Card
+        base =
+            unsent id source
+    in
+    { base | topic = topic }
+
+
+topicSuite : Test
+topicSuite =
+    let
+        groupsOf : PageOrder -> List ( String, List String )
+        groupsOf order =
+            order
+                |> List.concatMap Tuple.second
+                |> List.concatMap Tuple.second
+
+        opened : List Snapshot.Card -> PageOrder
+        opened cards =
+            shownFrom [ post "s1" "/work/docket" cards ]
+
+        later : List Snapshot.Card -> PageOrder -> PageOrder
+        later cards =
+            PageOrder.update [ post "s1" "/work/docket" cards ]
+
+        three : List Snapshot.Card
+        three =
+            [ under "dk-mt7" "c1" "dk-mt7.3", unsent "c2" "dk-47j.1", under "dk-mt7" "c3" "dk-mt7.4" ]
+
+        four : List Snapshot.Card
+        four =
+            three ++ [ under "dk-mt7" "c4" "dk-mt7.5" ]
+    in
+    describe "topics"
+        [ test "the sources of a topic stand together where its first came" <|
+            \_ ->
+                opened three
+                    |> groupsOf
+                    |> Expect.equal [ ( "dk-mt7.3", [ "c1" ] ), ( "dk-mt7.4", [ "c3" ] ), ( "dk-47j.1", [ "c2" ] ) ]
+        , test "a card of a topic shown higher goes last while the page is open, and under it after a reload" <|
+            \_ ->
+                ( opened three |> later four |> groupsOf, opened four |> groupsOf )
+                    |> Expect.equal
+                        ( [ ( "dk-mt7.3", [ "c1" ] ), ( "dk-mt7.4", [ "c3" ] ), ( "dk-47j.1", [ "c2" ] ), ( "dk-mt7.5", [ "c4" ] ) ]
+                        , [ ( "dk-mt7.3", [ "c1" ] ), ( "dk-mt7.4", [ "c3" ] ), ( "dk-mt7.5", [ "c4" ] ), ( "dk-47j.1", [ "c2" ] ) ]
+                        )
+        , test "one source with and without a topic makes two groups" <|
+            \_ ->
+                opened [ under "dk-mt7" "c1" "build", unsent "c2" "build", under "dk-mt7" "c3" "build" ]
+                    |> groupsOf
+                    |> Expect.equal [ ( "build", [ "c1", "c3" ] ), ( "build", [ "c2" ] ) ]
+        , test "a card of the last group's source and another topic opens a group of its own" <|
+            \_ ->
+                opened [ under "dk-mt7" "c1" "build" ]
+                    |> later [ under "dk-mt7" "c1" "build", unsent "c2" "build" ]
+                    |> groupsOf
+                    |> Expect.equal [ ( "build", [ "c1" ] ), ( "build", [ "c2" ] ) ]
+        , test "cards without a topic keep to their sources' first places around a topic" <|
+            \_ ->
+                opened [ unsent "c1" "build", under "dk-mt7" "c2" "dk-mt7.3", unsent "c3" "deploy", unsent "c4" "build" ]
+                    |> groupsOf
+                    |> Expect.equal [ ( "build", [ "c1", "c4" ] ), ( "dk-mt7.3", [ "c2" ] ), ( "deploy", [ "c3" ] ) ]
         ]
 
 

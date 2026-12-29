@@ -71,6 +71,21 @@
   font-size: 14px;
 }
 
+/* A topic's heading, and the sources that stand under it. The indent is as wide
+   as --project-min leaves beside a card's action row. */
+[data-part="topic"] {
+  margin: 12px 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.src.under-topic {
+  padding-left: 6px;
+  border-left: 2px solid var(--rule);
+}
+
 .count {
   grid-row: 1 / 4;
   grid-column: 2;

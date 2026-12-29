@@ -75,7 +75,7 @@ type Msg
 
 
 {-| What the titles read and do not own: the id of the page, the prefixes of the
-snapshot's bead ids, and each source the page draws with its project, in page
+snapshot's bead ids, and each topic and source the page draws with its project, in page
 order.
 -}
 type alias Context =

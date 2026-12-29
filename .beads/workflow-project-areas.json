@@ -170,6 +170,7 @@
         "thread": "a matter a session opens with you: its ask and your answer; what comes back about it is a new thread, which quotes this one",
         "ask": "the question a thread needs you to settle, with its options",
         "stack": "one session's threads, under their project",
+        "topic": "the larger piece of work a thread's source is part of, such as its epic; the sources of one topic stand together under its heading",
         "park": "to put a thread aside, to answer or leave later; the log says \"later\"",
         "as seen": "a thread with the status and answers a page showed; one already sent or withdrawn keeps its own answer",
         "last change": "the latest pick or park that can still be undone, what an undo naming no thread takes back"

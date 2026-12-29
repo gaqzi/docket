@@ -1426,6 +1426,20 @@ suite =
                         in
                         press (focusedIn arrived "c2") "l"
                             |> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved "c3")))
+                , test "j and k go through a topic's cards one after another, though the board lists another card between them" <|
+                    \_ ->
+                        let
+                            shown : Page.Model
+                            shown =
+                                withCards
+                                    [ { card | id = "c1", source = "dk-mt7.3", topic = "dk-mt7" }
+                                    , { card | id = "c2", source = "dk-47j.1" }
+                                    , { card | id = "c3", source = "dk-mt7.4", topic = "dk-mt7" }
+                                    ]
+                        in
+                        ( press (focusedIn shown "c1") "j", press (focusedIn shown "c2") "k" )
+                            |> Expect.equal
+                                ( Ok (Page.ThreadsMsg (Threads.CardMoved "c3")), Ok (Page.ThreadsMsg (Threads.CardMoved "c3")) )
                 , test "j from the last shown card goes to a card of an earlier source drawn below it, though the board lists it higher" <|
                     \_ ->
                         let

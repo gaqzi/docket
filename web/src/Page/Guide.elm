@@ -234,6 +234,16 @@ stackSamples noop =
     , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
     , captioned "briefing folded" (briefed False)
     , captioned "briefing open" (briefed True)
+    , captioned "topic"
+        (StackView.stack
+            { base
+                | sources =
+                    [ ( "story-1", Just { source | topic = Just "sh-3: Ship the cart", indented = True, cards = List.take 1 source.cards } )
+                    , ( "story-2", Just { source | name = "story-2", indented = True, cards = List.take 1 (List.drop 1 source.cards) } )
+                    , ( "story-3", Just { source | name = "story-3", cards = List.drop 2 source.cards } )
+                    ]
+            }
+        )
     , captioned "waiting, open" (StackView.stack { base | waiting = Just sampleLongWaiting, waitingOpen = True })
     ]
 
@@ -523,6 +533,7 @@ sampleCard =
     , answer = ""
     , kind = ""
     , follows = Nothing
+    , topic = ""
     }
 
 
@@ -679,6 +690,8 @@ sampleSource noop =
     , briefing = RichText.fromText "Waiting on the port choice"
     , open = False
     , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
+    , topic = Nothing
+    , indented = False
     }
 
 

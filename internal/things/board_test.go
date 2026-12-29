@@ -381,6 +381,9 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		lacking("the kind-change-follows format with no change", `"format":"kind-change-follows","kind":"bug"`, follows, "kind-change-follows", "change"),
 		lacking("the kind-follows format with no ask that follows", `"format":"kind-follows","kind":"bug"`, "", "kind-follows", "follows"),
 		lacking("the kind-change-follows format with no ask that follows", `"format":"kind-change-follows","kind":"bug","change":"k1"`, "", "kind-change-follows", "follows"),
+		lacking("the kind-topic format with no topic", `"format":"kind-topic","kind":"bug"`, "", "kind-topic", "topic"),
+		lacking("the kind-change-topic format with no change", `"format":"kind-change-topic","kind":"bug","topic":"dk-mt7"`, "", "kind-change-topic", "change"),
+		lacking("the kind-follows-topic format with no ask that follows", `"format":"kind-follows-topic","kind":"bug","topic":"dk-mt7"`, "", "kind-follows-topic", "follows"),
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -908,20 +911,25 @@ func TestState_Apply_of_a_bead_prioritized_line_leaves_the_board_as_it_was_and_r
 	require.Equal(t, l, marked, "expected the line, with what a resend is answered with, remembered for the change id")
 }
 
-func TestPostedMarkOf_gives_the_format_of_the_change_id_and_of_an_ask_that_follows(t *testing.T) {
+func TestPostedMarkOf_gives_the_format_of_the_change_id_an_ask_that_follows_and_the_topic(t *testing.T) {
 	cases := []struct {
-		name string
-		id   string
-		asks []logline.Ask
-		want logline.Mark
+		name  string
+		id    string
+		topic string
+		asks  []logline.Ask
+		want  logline.Mark
 	}{
-		{"no id and no follows", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
-		{"no id and a follows", "", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
-		{"an id and no follows", "k1", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
+		{"no id and no follows", "", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
+		{"no id and a follows", "", "", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
+		{"an id and no follows", "k1", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
+		{"a topic, no id and no follows", "", "dk-mt7", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind-topic"}},
+		{"a topic, no id and a follows", "", "dk-mt7", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows-topic"}},
+		{"a topic, an id and no follows", "k1", "dk-mt7", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change-topic"}},
+		{"a topic, an id and a follows", "k1", "dk-mt7", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Change: "k1", Format: "kind-change-follows-topic"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, logline.PostedMarkOf(c.id, c.asks), "expected the mark of the line")
+			require.Equal(t, c.want, logline.PostedMarkOf(c.id, c.topic, c.asks), "expected the mark of the line")
 		})
 	}
 }

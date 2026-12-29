@@ -8,7 +8,7 @@ import { Box, box, fontSize, openAtWidth, openOnPhone, sidewaysBy } from "../hel
 import { Ask, session } from "../helpers/session";
 import {
   answeredLabel, countFigure, fields, firstOption, option, park, parkButton, parkedTag, pick, stack,
-  thread, underProject, useButton,
+  thread, topicHeading, underProject, useButton,
 } from "./you";
 
 let server: Server;
@@ -423,6 +423,37 @@ test("a project never goes under the minimum width", async ({ page }) => {
     near(till.top, shop.top, "the top of /work/till");
     expect(cafe.top, "/work/cafe should wrap below /work/shop").toBeGreaterThanOrEqual(shop.bottom - 1);
     await expectNoSidewaysScroll(page);
+  });
+});
+
+test("a topic's sources stand under its heading, and a thread there keeps its buttons on one line", async ({ page }) => {
+  const s1 = session(server.url, "s1", "/work/shop");
+  await s1.asks([{ question: "Which port?", details: withDetails }], { source: "story-3", topic: "the cart" });
+  await s1.asks([{ question: "Which title?" }], { source: "story-9" });
+  await session(server.url, "s2", "/work/till").asks([{ question: "Which host?" }]);
+  await open(page, 1600);
+  const min = await projectMin(page);
+  await page.setViewportSize({ width: 2 * min + 32, height: 800 });
+
+  await test.step("the indent", async () => {
+    const heading = await box(topicHeading(page, "the cart"));
+    const under = thread(page, "Which port?");
+    const beside = await box(thread(page, "Which title?"));
+
+    near(heading.left, beside.left, "the left edge of the heading");
+    expect((await box(under)).left, "the thread under the topic should be indented").toBeGreaterThanOrEqual(
+      beside.left + 8,
+    );
+    near((await box(under)).right, beside.right, "the right edge of the thread under the topic");
+  });
+
+  await test.step("the buttons at the narrowest", async () => {
+    await showHints(page);
+    const port = thread(page, "Which port?");
+    const field = await box(fields(port));
+    expect((await box(useButton(port))).top, "Use should share the field's line").toBeLessThan(field.bottom);
+    const actions = await port.locator(".actions").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(actions.scroll, "the thread's buttons should not scroll sideways").toBe(actions.client);
   });
 });
 

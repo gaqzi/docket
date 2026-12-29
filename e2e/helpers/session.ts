@@ -61,7 +61,7 @@ export function session(url: string, id: string, project: string) {
     },
 
     // Puts asks on the docket, and returns their thread ids in their order.
-    async asks(asks: Ask[], from: { source?: string; briefing?: string; kind?: string } = {}): Promise<string[]> {
+    async asks(asks: Ask[], from: { source?: string; topic?: string; briefing?: string; kind?: string } = {}): Promise<string[]> {
       const body = {
         session: id,
         project,

@@ -406,6 +406,11 @@ decoderSuite =
                 Decode.decodeString Snapshot.decoder """{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"b","recommendation":"x","why":"w","details":[],"status":"open","answer":""}]}]}"""
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map .kind)
                     |> Expect.equal (Ok [ "" ])
+        , test "a card saved before topics existed has a blank one" <|
+            \_ ->
+                Decode.decodeString Snapshot.decoder """{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"b","recommendation":"x","why":"w","details":[],"status":"open","answer":""}]}]}"""
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .topic)
+                    |> Expect.equal (Ok [ "" ])
         , test "decodes a card that holds blocks and no briefing as its briefing" <|
             \_ ->
                 let
@@ -760,6 +765,7 @@ encodeSuite =
                                         , { c | id = "c3", status = Answered, answer = "9090", follows = Just { card = "", question = "Which host?\nAnd why?", answer = "localhost\nIt is near." } }
                                         , { c | id = "c4", status = Sent, answer = "x", details = [] }
                                         , { c | id = "c5", status = Withdrawn }
+                                        , { c | id = "c6", topic = "dk-mt7" }
                                         ]
                                   }
                                 , { emptySession | session = "s2", project = "/work/q" }
@@ -923,6 +929,12 @@ encodeSuite =
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True
                         , String.split "\"option\"" >> List.length >> Expect.equal 2
                         ]
+        , test "writes no topic key for a card with none" <|
+            \_ ->
+                Snapshot.encode { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }
+                    |> Encode.encode 0
+                    |> String.contains "\"topic\""
+                    |> Expect.equal False
         , test "writes no follows key for a card that follows none" <|
             \_ ->
                 Snapshot.encode { emptyBoard | sessions = [ Fixtures.session [ Fixtures.card ] ] }

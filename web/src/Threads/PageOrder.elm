@@ -3,7 +3,8 @@ module Threads.PageOrder exposing (PageOrder, decoder, empty, encode, groupKeys,
 {-| The order the page keeps: project, then session id, then source groups
 (the source and the ids of its cards). It is held in memory only. A project,
 stack, group or card that appears goes after every one of its kind already
-shown, so the card the owner is answering does not move.
+shown, so the card the owner is answering does not move. The cards of a group
+have the same source and the same topic.
 -}
 
 import Dict exposing (Dict)
@@ -210,9 +211,10 @@ lane stacks members =
 
 
 {-| The shown groups without the cards that went, then the new cards: grouped
-by source in order of first appearance, each group placed in turn against the
-stack as it stands, joining the last group when that has its source and
-otherwise opening a group at the end.
+by topic and source in order of first appearance, the groups of a topic one
+after another, each group placed in turn against the stack as it stands, joining
+the last group when that has its source and topic and otherwise opening a group
+at the end.
 -}
 groups : List ( String, List String ) -> List Snapshot.Card -> List ( String, List String )
 groups shown cards =
@@ -227,15 +229,26 @@ groups shown cards =
         placed =
             List.concatMap Tuple.second kept
     in
-    bySource (List.filter (\c -> not (List.member c.id placed)) cards)
-        |> List.foldl place kept
+    byTopic (List.filter (\c -> not (List.member c.id placed)) cards)
+        |> List.concatMap bySource
+        |> List.foldl (place (topicIn cards)) kept
 
 
-place : ( String, List String ) -> List ( String, List String ) -> List ( String, List String )
-place ( source, ids ) stack =
+{-| The topic of a group, that of its first card.
+-}
+topicIn : List Snapshot.Card -> List String -> Maybe String
+topicIn cards ids =
+    cards
+        |> List.filter (\c -> List.head ids == Just c.id)
+        |> List.head
+        |> Maybe.map .topic
+
+
+place : (List String -> Maybe String) -> ( String, List String ) -> List ( String, List String ) -> List ( String, List String )
+place topicOf ( source, ids ) stack =
     case List.reverse stack of
         ( lastSource, lastIds ) :: before ->
-            if lastSource == source then
+            if lastSource == source && topicOf lastIds == topicOf ids then
                 List.reverse (( source, lastIds ++ ids ) :: before)
 
             else
@@ -243,6 +256,24 @@ place ( source, ids ) stack =
 
         [] ->
             [ ( source, ids ) ]
+
+
+{-| The cards of each topic, in order of first appearance. Those without a topic
+go by source instead, each where its first card came.
+-}
+byTopic : List Snapshot.Card -> List (List Snapshot.Card)
+byTopic cards =
+    let
+        together : Snapshot.Card -> ( String, String )
+        together c =
+            if c.topic == "" then
+                ( "", c.source )
+
+            else
+                ( c.topic, "" )
+    in
+    unique (List.map together cards)
+        |> List.map (\key -> List.filter (\c -> together c == key) cards)
 
 
 bySource : List Snapshot.Card -> List ( String, List String )
@@ -279,7 +310,7 @@ shownFirst shown present =
     kept ++ List.filter (\name -> not (List.member name kept)) present
 
 
-unique : List String -> List String
+unique : List a -> List a
 unique =
     List.foldl
         (\name found ->

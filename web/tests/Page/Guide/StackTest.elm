@@ -4,7 +4,7 @@ import Expect
 import Page.Guide.Samples exposing (byCaption, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (exactText, tag, text)
+import Test.Html.Selector exposing (class, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState, openAttribute)
 
 
@@ -18,6 +18,7 @@ captions =
     , "waiting, long message"
     , "briefing folded"
     , "briefing open"
+    , "topic"
     , "waiting, open"
     ]
 
@@ -87,6 +88,16 @@ suite =
                 , ( "briefing open", 1 )
                 ]
             )
+        , test "the topic sample is a heading over two indented sources, and a third that is not" <|
+            \_ ->
+                shown
+                    |> byCaption "topic"
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.find [ dataPart "topic" ] >> Query.has [ exactText "sh-3: Ship the cart" ]
+                        , Query.findAll [ class "under-topic" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 3)
+                        ]
         , test "the waiting, open sample is the long waiting message with its fold open" <|
             \_ ->
                 shown

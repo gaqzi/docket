@@ -176,6 +176,7 @@ startedStackParts shown =
                 , TestQuery.Holds (dataPart "started")
                 , TestQuery.Empty
                 , TestQuery.Empty
+                , TestQuery.Empty
                 , TestQuery.Holds (dataPart "source")
                 , TestQuery.Holds (dataPiece "send")
                 , TestQuery.Holds (dataPart "remove")

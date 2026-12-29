@@ -277,7 +277,7 @@ suite =
                             focusedOnC3 [ flagged (sessionIn "s3" "/work/shop" [ { card | id = "c1", source = "build" }, cardNamed "c3" ]) ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                       , list = Query.find [ dataPiece "stack" ]
-                      , want = [ Holds (class "shead"), Empty, Empty, Empty, Holds (dataPart "source"), Holds (dataPiece "send"), Holds (dataPart "remove") ]
+                      , want = [ Holds (class "shead"), Empty, Empty, Empty, Empty, Empty, Holds (dataPart "source"), Holds (dataPiece "send"), Holds (dataPart "remove") ]
                       }
                     , { name = "a card that left while a card is focused leaves an empty node before the next card"
                       , page =

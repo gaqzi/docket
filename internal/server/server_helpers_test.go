@@ -297,6 +297,7 @@ type call struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
 	Source  string `json:"source"`
+	Topic   string `json:"topic,omitempty"`
 	// Kind nil is left out of the call; "" is sent as it is.
 	Kind     any    `json:"kind,omitempty"`
 	Briefing string `json:"briefing"`

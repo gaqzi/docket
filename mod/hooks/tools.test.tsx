@@ -43,6 +43,16 @@ test('an ask call posts the asks with the session and project and returns the ca
   })
 })
 
+test('an ask call posts its topic', async ($, on) => {
+  const seen: Request[] = []
+  serve(on, { seen })
+  mock.clock(on)
+
+  await $.tool.call(call({ topic: 'dk-mt7' }))
+
+  expect(seen.find(one => one.url === `${BASE}api/asks`)?.body).toEqual({ ...POSTED, topic: 'dk-mt7' })
+})
+
 test("an ask call posts an ask's follows, and its details with an option and without", async ($, on) => {
   const seen: Request[] = []
   serve(on, { seen })
@@ -89,6 +99,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
         type: 'object',
         properties: {
           source: text,
+          topic: text,
           briefing: text,
           kind: text,
           asks: {
@@ -123,7 +134,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   const schema = (registered[0] as { inputSchema: { properties: { kind?: unknown }; required: string[] } }).inputSchema
   // Compared whole: an enum on kind would refuse the owner's other tags.
   expect({ properties: Object.keys(schema.properties), required: schema.required, kind: schema.properties.kind }).toEqual({
-    properties: ['source', 'briefing', 'kind', 'asks'],
+    properties: ['source', 'topic', 'briefing', 'kind', 'asks'],
     required: ['source', 'briefing', 'kind', 'asks'],
     kind: { type: 'string' },
   })
@@ -154,6 +165,8 @@ test('the ask tool is registered with its description', async ($, on) => {
       'Any answer closes its thread, a question back included: put your reply up as a new ask, with the decision that is still open. ' +
       'Carry on meanwhile with work that does not depend on them. ' +
       'source: where the asks come from (epic, story, agent). ' +
+      'topic: the larger piece of work the source is part of, such as its epic, written the same in every call; leave it out when there is none. ' +
+      'Put asks about different beads in one call each. ' +
       'briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to. ' +
       'kind: the kind of work these asks come from: security (security findings or issues stemming from a security review), bug (things not working as expected), review (issues raised from a review) or story (things that have to do with story definition). ' +
       'Use one of these when it fits; otherwise a short tag of your own, such as dependency. ' +

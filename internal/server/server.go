@@ -951,6 +951,7 @@ type askRequest struct {
 	Session  string     `json:"session"`
 	Project  string     `json:"project"`
 	Source   string     `json:"source"`
+	Topic    string     `json:"topic"`
 	Briefing string     `json:"briefing"`
 	Kind     string     `json:"kind"`
 	Asks     []askEntry `json:"asks"`
@@ -977,7 +978,7 @@ func (r askRequest) posted() logline.Posted {
 	for i, a := range r.Asks {
 		asks[i] = a.ask()
 	}
-	return logline.Posted{Project: r.Project, Source: r.Source, Kind: r.Kind, Briefing: r.Briefing, Asks: asks}
+	return logline.Posted{Project: r.Project, Source: r.Source, Topic: r.Topic, Kind: r.Kind, Briefing: r.Briefing, Asks: asks}
 }
 
 // firstViolation returns the text of the first rule the call breaks, or "".
@@ -994,7 +995,7 @@ func (r askRequest) firstFieldViolation() string {
 	if v := request.SessionViolation(r.Session); v != "" {
 		return v
 	}
-	violations := []string{request.LengthViolation("project", r.Project, 1000), request.OneLineViolation("source", r.Source, 200),
+	violations := []string{request.LengthViolation("project", r.Project, 1000), request.OneLineViolation("source", r.Source, 200), request.OneLineViolation("topic", r.Topic, 200),
 		request.LengthViolation("briefing", r.Briefing, 20000), request.OneLineViolation("kind", r.Kind, 40)}
 	for _, a := range r.Asks {
 		violations = append(violations, request.OneLineViolation("question", a.Question, 500),
@@ -1028,6 +1029,10 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		request.RefuseBody(w, err)
 		return
 	}
+	// A blank topic is none.
+	if strings.TrimSpace(req.Topic) == "" {
+		req.Topic = ""
+	}
 	if v := req.firstViolation(); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
@@ -1055,7 +1060,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		s.failures.Write(w, err)
 		return
 	}
-	posted := logline.Posted{Mark: logline.PostedMarkOf(id, asks), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
+	posted := logline.Posted{Mark: logline.PostedMarkOf(id, req.Topic, asks), Project: req.Project, Source: req.Source, Topic: req.Topic, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, logline.ActionPosted, posted)
 	if err != nil {
 		s.failures.Write(w, err)

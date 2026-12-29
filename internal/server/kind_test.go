@@ -20,9 +20,9 @@ import (
 	"docket/internal/server"
 )
 
-// cardKinds is the id and kind of each card on the board, in its order; the
-// kind is nil on a card that carries none.
-func (e *env) cardKinds() [][2]any {
+// cardFields is the id and the named field of each card on the board, in its
+// order; the field is nil on a card that carries none.
+func (e *env) cardFields(name string) [][2]any {
 	e.t.Helper()
 	var board struct {
 		Sessions []struct {
@@ -30,13 +30,13 @@ func (e *env) cardKinds() [][2]any {
 		} `json:"sessions"`
 	}
 	require.NoError(e.t, json.Unmarshal([]byte(e.board().body), &board), "expected a JSON board")
-	var kinds [][2]any
+	var fields [][2]any
 	for _, s := range board.Sessions {
 		for _, c := range s.Cards {
-			kinds = append(kinds, [2]any{c["id"], c["kind"]})
+			fields = append(fields, [2]any{c["id"], c[name]})
 		}
 	}
-	return kinds
+	return fields
 }
 
 func TestServer_an_ask_call_s_kind_is_logged_and_shown_on_each_card_as_written(t *testing.T) {
@@ -58,7 +58,7 @@ func TestServer_an_ask_call_s_kind_is_logged_and_shown_on_each_card_as_written(t
 			e.requireJSON(`{"ids":["c1","c2"],"url":"`+docketURL+`"}`, posted, 200)
 			data := decodeMap(t, string(e.logged()[0].Data))
 			require.Equal(t, [2]any{"kind", c.kind}, [2]any{data["format"], data["kind"]}, "expected the format and kind of the asks.posted line")
-			require.Equal(t, [][2]any{{"c1", c.kind}, {"c2", c.kind}}, e.cardKinds(), "expected each card of the call with its kind")
+			require.Equal(t, [][2]any{{"c1", c.kind}, {"c2", c.kind}}, e.cardFields("kind"), "expected each card of the call with its kind")
 		})
 	}
 }

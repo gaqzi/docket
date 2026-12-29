@@ -21,6 +21,7 @@ card =
     , answer = ""
     , kind = ""
     , follows = Nothing
+    , topic = ""
     }
 
 

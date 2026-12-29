@@ -1,4 +1,4 @@
-module Threads.ShownThreads exposing (StackPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
+module Threads.ShownThreads exposing (StackPlace(..), TopicPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, topicPlaces, typedIn)
 
 {-| Which threads the page shows and in which order, and where the owner's
 attention is among their cards. Every function here is pure.
@@ -136,13 +136,74 @@ shownGroup session ( _, ids ) =
             Nothing
 
 
-{-| Each source the page draws, with its project, in page order.
+{-| Where a source group stands: under no topic, first under the heading of its
+topic, or further down under the same heading.
+-}
+type TopicPlace
+    = NoTopic
+    | FirstOfTopic String
+    | WithinTopic
+
+
+{-| Each source group of a stack with its place. A topic has one heading over the
+groups that stand one after another, and none when its only source there has its
+name.
+-}
+topicPlaces : List ( Card, List Card ) -> List ( TopicPlace, ( Card, List Card ) )
+topicPlaces groups =
+    let
+        placed : List ( Card, List Card ) -> List ( TopicPlace, ( Card, List Card ) )
+        placed run =
+            case run of
+                (( first, _ ) as group) :: rest ->
+                    if first.topic == "" || List.all (\( c, _ ) -> c.source == c.topic) run then
+                        List.map (Tuple.pair NoTopic) run
+
+                    else
+                        ( FirstOfTopic first.topic, group ) :: List.map (Tuple.pair WithinTopic) rest
+
+                [] ->
+                    []
+    in
+    List.concatMap placed (List.foldr joinTopic [] groups)
+
+
+{-| The group at the head of the runs of one topic: in the first run when that
+is of its topic, and otherwise in a run of its own.
+-}
+joinTopic : ( Card, List Card ) -> List (List ( Card, List Card )) -> List (List ( Card, List Card ))
+joinTopic (( first, _ ) as group) runs =
+    case runs of
+        ((( next, _ ) :: _) as run) :: later ->
+            if next.topic == first.topic then
+                (group :: run) :: later
+
+            else
+                [ group ] :: runs
+
+        _ ->
+            [ group ] :: runs
+
+
+{-| Each topic heading and source the page draws, with its project, in page order.
 -}
 shownSources : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> List ( String, String )
 shownSources model =
     shownProjects model
         |> List.concatMap Tuple.second
-        |> List.concatMap (\( session, groups ) -> List.map (\( first, _ ) -> ( first.source, session.project )) groups)
+        |> List.concatMap (\( session, groups ) -> List.map (\name -> ( name, session.project )) (List.concatMap namesOf (topicPlaces groups)))
+
+
+{-| The topic heading over the group, when it has one, and its source.
+-}
+namesOf : ( TopicPlace, ( Card, List Card ) ) -> List String
+namesOf ( place, ( first, _ ) ) =
+    case place of
+        FirstOfTopic topic ->
+            [ topic, first.source ]
+
+        _ ->
+            [ first.source ]
 
 
 {-| The cards the page draws, in page order.

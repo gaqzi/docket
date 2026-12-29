@@ -1,14 +1,14 @@
 module Threads.StackView exposing (Activity(..), FirstPrompt, Source, StackConfig, ViewConfig, board, lanes, send, stack, startedStack, viewBoard)
 
 {-| How a session's stack is drawn: its heading, what it says of its session,
-each source with its line and briefing, its send button, and the projects the
-stacks stand in. A stack is given its cards drawn, by viewBoard with
-ThreadCard.elm. Every function here is pure.
+each topic's heading, each source with its line and briefing, its send button,
+and the projects the stacks stand in. A stack is given its cards drawn, by
+viewBoard with ThreadCard.elm. Every function here is pure.
 -}
 
 import Dict exposing (Dict)
-import Html exposing (Attribute, Html, button, details, div, h2, h3, span, summary, text)
-import Html.Attributes exposing (attribute, class, disabled, id)
+import Html exposing (Attribute, Html, button, details, div, h2, h3, h4, span, summary, text)
+import Html.Attributes exposing (attribute, class, classList, disabled, id)
 import Html.Events exposing (on, onClick)
 import Html.Keyed as Keyed
 import Html.Lazy
@@ -30,7 +30,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Status(..))
 import Threads.Press as Press
 import Threads.RepeatedTitles as RepeatedTitles
-import Threads.ShownThreads exposing (StackPlace(..), groupKeyOf, shownLanes, startHere)
+import Threads.ShownThreads exposing (StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, startHere, topicPlaces)
 import Threads.ThreadCard as ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads.Threads as Threads
 
@@ -250,7 +250,7 @@ stackUnder heading naming mark foot config =
             :: heading
             ++ viewFlag config
             :: ( "mark", viewMark mark )
-            :: List.map (viewSourceSeat config.links config.onToggleBriefing) config.sources
+            :: List.concatMap (viewSourceSeat config.links config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
             ++ foot
         )
@@ -456,16 +456,27 @@ activeLabel =
     span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
 
 
-{-| A source under its key in the stack; an empty node for Nothing.
+{-| A source under its key in the stack, after the seat of the topic heading over
+it; an empty node for a heading or source that is not there. The sources of a
+topic do not stand inside its heading's element: they would lose the focus when
+the heading over them changes.
 -}
-viewSourceSeat : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> ( String, Html msg )
+viewSourceSeat : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> List ( String, Html msg )
 viewSourceSeat links onToggle ( key, held ) =
-    ( "source-" ++ key, Maybe.withDefault (text "") (Maybe.map (viewSource links onToggle) held) )
+    [ ( "topic-" ++ key, Maybe.withDefault (text "") (Maybe.map viewTopic (Maybe.andThen .topic held)) )
+    , ( "source-" ++ key, Maybe.withDefault (text "") (Maybe.map (viewSource links onToggle) held) )
+    ]
+
+
+viewTopic : String -> Html msg
+viewTopic heading =
+    h4 [ attribute "data-part" "topic" ] [ text heading ]
 
 
 {-| A source of a stack: its name, its
 title when it is a bead that has one, its briefing, whether the rest of the
-briefing is open, and its cards.
+briefing is open, and its cards. topic is the heading of its topic, when it is
+the first under it; indented, whether it stands under one.
 -}
 type alias Source msg =
     { name : String
@@ -473,6 +484,8 @@ type alias Source msg =
     , briefing : RichText.Doc
     , open : Bool
     , cards : List ( String, Html msg )
+    , topic : Maybe String
+    , indented : Bool
     }
 
 
@@ -481,7 +494,7 @@ viewSource links onToggle source =
     -- Keyed so a card keeps its DOM nodes when another is inserted before it
     -- within the source.
     Keyed.node "div"
-        [ attribute "data-part" "source", class "src" ]
+        [ attribute "data-part" "source", classList [ ( "src", True ), ( "under-topic", source.indented ) ] ]
         (( "briefing", lazyBriefing links onToggle source ) :: source.cards)
 
 
@@ -535,6 +548,8 @@ briefingEvents name title open briefing prefixes project =
             ]
 
 
+{-| What a source or a topic is called: its name, with its title when it has one.
+-}
 sourceName : String -> String -> String
 sourceName name title =
     if title == "" then
@@ -618,8 +633,8 @@ viewSession config context state session sources seats =
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
 
-        viewGroup : ( Card, List Card ) -> List Seats.Seat -> Source msg
-        viewGroup ( first, members ) cardSeats =
+        viewGroup : ( TopicPlace, ( Card, List Card ) ) -> List Seats.Seat -> Source msg
+        viewGroup ( place, ( first, members ) ) cardSeats =
             let
                 above : RepeatedTitles.Above
                 above =
@@ -633,6 +648,14 @@ viewSession config context state session sources seats =
             , briefing = first.briefingDoc
             , open = Set.member ( session.session, first.source ) state.openBriefings
             , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            , topic =
+                case place of
+                    FirstOfTopic topic ->
+                        Just (sourceName topic (Maybe.withDefault "" (Dict.get topic config.beadTitles)))
+
+                    _ ->
+                        Nothing
+            , indented = place /= NoTopic
             }
     in
     (session.firstPrompt
@@ -662,7 +685,7 @@ viewSession config context state session sources seats =
 
             else
                 Inactive
-        , sources = inSeats seats (List.map (\(( first, _ ) as group) -> ( groupKeyOf page first, viewGroup group )) sources)
+        , sources = inSeats seats (List.map (\(( _, ( first, _ ) ) as group) -> ( groupKeyOf page first, viewGroup group )) (topicPlaces sources))
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)

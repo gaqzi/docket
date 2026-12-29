@@ -304,6 +304,8 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		{"a kind of only a no-break space", kindOf("\u00a0"), needKind},
 		{"a kind with a line break", kindOf("a\nb"), "kind must not contain control characters such as line breaks or tabs."},
 		{"a kind of 41 bytes", kindOf(strings.Repeat("x", 41)), "kind is 41 bytes; the limit is 40."},
+		{"a topic with a line break", okCall(okAsk("Q1?")).with(func(c *call) { c.Topic = "a\nb" }), "topic must not contain control characters such as line breaks or tabs."},
+		{"a topic of 201 characters", okCall(okAsk("Q1?")).with(func(c *call) { c.Topic = strings.Repeat("x", 201) }), "topic is 201 bytes; the limit is 200."},
 		{"no source and no kind", kindOf(nil).with(func(c *call) { c.Source = "" }), needSource},
 		{"no briefing and no kind", kindOf(nil).with(func(c *call) { c.Briefing = "" }), needBriefing},
 		{"a briefing of 20001 bytes and a kind of 41", kindOf(strings.Repeat("x", 41)).with(func(c *call) { c.Briefing = strings.Repeat("x", 20001) }), "briefing is 20001 bytes; the limit is 20000."},

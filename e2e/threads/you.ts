@@ -16,8 +16,9 @@ export const countFigure = (stack: Locator) => stack.locator('[data-part="count"
 export const countLabel = (stack: Locator) => stack.locator('[data-part="count"] [data-part="label"]');
 
 // What the asks of one source stand under, by the source's name, and in it the
-// briefing and the briefing's first line.
+// briefing and the briefing's first line; and the heading of the topic over it.
 export const source = (page: Page, name: string) => page.locator('[data-part="source"]', { hasText: name });
+export const topicHeading = (page: Page, name: string) => page.locator('[data-part="topic"]', { hasText: name });
 export const briefing = (source: Locator) => source.locator('[data-part="briefing"]');
 export const sourceLine = (source: Locator) => source.locator('[data-part="source-line"]');
 

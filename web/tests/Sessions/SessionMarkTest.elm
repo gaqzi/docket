@@ -265,6 +265,7 @@ stackParts session =
                     :: started
                     ++ [ Empty
                        , mark
+                       , Empty
                        , Holds (dataPart "source")
                        , Holds (dataPiece "send")
                        , Holds (dataPart "remove")

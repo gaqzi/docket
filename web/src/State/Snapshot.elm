@@ -322,6 +322,7 @@ type alias Card =
     , answer : String
     , kind : String
     , follows : Maybe Quote -- the earlier ask this card continues
+    , topic : String -- the larger piece of work the source is part of, "" for none
     }
 
 
@@ -843,6 +844,8 @@ cardWith status answer briefing why =
         -- "" on a snapshot saved before kinds existed
         |> andMap (optionalString "kind")
         |> andMap followsFieldDecoder
+        -- "" on a snapshot saved before topics existed, and on a card with none
+        |> andMap (optionalString "topic")
 
 
 {-| Nothing when the field is absent. A quote that is present but unreadable
@@ -1179,6 +1182,12 @@ encodeCard card =
          , ( "kind", Encode.string card.kind )
          ]
             ++ (card.follows |> Maybe.map (\quote -> [ ( "follows", encodeQuote quote ) ]) |> Maybe.withDefault [])
+            ++ (if card.topic == "" then
+                    []
+
+                else
+                    [ ( "topic", Encode.string card.topic ) ]
+               )
         )
 
 

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 
 	"docket/internal/log"
 )
@@ -26,24 +27,29 @@ const (
 // The Mark.Format values of an asks.posted line: formatKind says the line
 // carries the kind of work its asks come from, formatKindChange that it carries
 // a change id too. The follows formats say the same, and that an ask of the line
-// follows an earlier card.
+// follows an earlier card. Each of the four with topicSuffix after it says the
+// same, and that the line carries a topic.
 const (
 	formatKind              = "kind"
 	formatKindChange        = "kind-change"
 	formatKindFollows       = "kind-follows"
 	formatKindChangeFollows = "kind-change-follows"
+	topicSuffix             = "-topic"
 )
 
 // Posted is the data of an asks.posted line. A line of the kind format has
 // Format set to formatKind and a Kind; one of the kind-change format has Format
 // set to formatKindChange, a Kind and a Change; one of the kind-follows or
-// kind-change-follows format has the same as these and an ask with Follows; a
-// line from before these formats has none of them.
+// kind-change-follows format has the same as these and an ask with Follows; one
+// of any of these with topicSuffix has a Topic too; a line from before these
+// formats has none of them.
 type Posted struct {
 	Mark
 
-	Project  string `json:"project"`
-	Source   string `json:"source"`
+	Project string `json:"project"`
+	Source  string `json:"source"`
+	// Topic is the larger piece of work the source is part of, "" for none.
+	Topic    string `json:"topic,omitempty"`
 	Kind     string `json:"kind,omitempty"`
 	Briefing string `json:"briefing"`
 	// Blocks is the briefing as lines written before the rename carry it.
@@ -74,20 +80,25 @@ type Ask struct {
 }
 
 // PostedMarkOf returns the Format and Change of the asks.posted line of the
-// asks for the change id. For "", asks sent with no id, the format is formatKind
+// asks for the change id and topic. For "", asks sent with no id, the format is formatKind
 // and there is no Change; else it is formatKindChange. When one of the asks
-// follows a card, it is the follows format of either.
-func PostedMarkOf(id string, asks []Ask) Mark {
+// follows a card, it is the follows format of either. With a topic, it is the
+// topic format of that.
+func PostedMarkOf(id, topic string, asks []Ask) Mark {
+	mark := Mark{Change: id, Format: formatKindChange}
 	follows := anyFollows(asks)
 	switch {
 	case id == "" && follows:
-		return Mark{Format: formatKindFollows}
+		mark.Format = formatKindFollows
 	case id == "":
-		return Mark{Format: formatKind}
+		mark.Format = formatKind
 	case follows:
-		return Mark{Change: id, Format: formatKindChangeFollows}
+		mark.Format = formatKindChangeFollows
 	}
-	return Mark{Change: id, Format: formatKindChange}
+	if topic != "" {
+		mark.Format += topicSuffix
+	}
+	return mark
 }
 
 func anyFollows(asks []Ask) bool {
@@ -132,14 +143,17 @@ func readPostedMark(l log.Line) (Mark, error) {
 
 // ReadPosted returns the data of an asks.posted line, refusing a format it does
 // not know, a line of a known format that has no kind, one of a kind-change
-// format that has no change and one of a follows format with no ask that
-// follows.
+// format that has no change, one of a follows format with no ask that follows,
+// and one of a topic format with no topic.
 func ReadPosted(l log.Line) (Posted, error) {
 	var keys map[string]json.RawMessage
 	if err := Read(l, &keys); err != nil {
 		return Posted{}, err
 	}
-	known := []string{strconv.Quote(formatKind), strconv.Quote(formatKindChange), strconv.Quote(formatKindFollows), strconv.Quote(formatKindChangeFollows)}
+	var known []string
+	for _, format := range []string{formatKind, formatKindChange, formatKindFollows, formatKindChangeFollows} {
+		known = append(known, strconv.Quote(format), strconv.Quote(format+topicSuffix))
+	}
 	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
 		return Posted{}, log.Refuse(log.Invalid, "unknown %s format %s", l.Action, format)
 	}
@@ -150,11 +164,15 @@ func ReadPosted(l log.Line) (Posted, error) {
 	if d.Format != "" && d.Kind == "" {
 		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
 	}
-	if (d.Format == formatKindChange || d.Format == formatKindChangeFollows) && d.Change == "" {
+	format, hasTopic := strings.CutSuffix(d.Format, topicSuffix)
+	if (format == formatKindChange || format == formatKindChangeFollows) && d.Change == "" {
 		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 	}
-	if (d.Format == formatKindFollows || d.Format == formatKindChangeFollows) && !anyFollows(d.Asks) {
+	if (format == formatKindFollows || format == formatKindChangeFollows) && !anyFollows(d.Asks) {
 		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no follows", l.Action, d.Format)
+	}
+	if hasTopic && d.Topic == "" {
+		return Posted{}, log.Refuse(log.Invalid, "data of %s has the format %q and no topic", l.Action, d.Format)
 	}
 	return d, nil
 }

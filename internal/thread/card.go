@@ -14,10 +14,11 @@ import (
 // View is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the thread is answered or sent.
 // Kind is empty for a thread from a line written before asks had a kind. Follows
-// is nil for a thread that follows none.
+// is nil for a thread that follows none. Topic is empty for a thread of no topic.
 type View struct {
 	ID             string           `json:"id"`
 	Source         string           `json:"source"`
+	Topic          string           `json:"topic,omitempty"`
 	Briefing       string           `json:"briefing"`
 	BriefingDoc    []richtext.Block `json:"briefingDoc"`
 	Kind           string           `json:"kind"`
@@ -82,7 +83,7 @@ func postedView(d logline.Posted, a logline.Ask, briefing []richtext.Block, docs
 	for i, det := range a.Details {
 		details = append(details, Detail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})
 	}
-	return View{ID: a.ID, Source: d.Source, Briefing: postedBriefing(d), BriefingDoc: briefing,
+	return View{ID: a.ID, Source: d.Source, Topic: d.Topic, Briefing: postedBriefing(d), BriefingDoc: briefing,
 		Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Why,
 		Details: details, Follows: loggedQuote(a)}
 }

@@ -10,14 +10,14 @@ import (
 	"docket/internal/logline"
 )
 
-// startRuns starts runs of the candidates among beads, in their order, until no
-// slot is free, and writes to stderr each that cannot start. A start that fails
-// can leave its tab open, so the runs of open tabs are logged again before the
-// next candidate: an open tab takes its slot, and a start that opened none
-// leaves it free. No further run is started when that cannot be done, nor after
-// a start Rex did not answer in time: Rex may still open its tab.
-func (rd *Round) startRuns(ctx context.Context, beads []Bead) {
-	candidates := Candidates(beads)
+// startRuns starts runs of the candidates, in their order, until no slot is
+// free, and writes to stderr each that cannot start. A start that fails can
+// leave its tab open, so the runs of open tabs are logged again, of all the
+// beads, before the next candidate: an open tab takes its slot, and a start that
+// opened none leaves it free. No further run is started when that cannot be
+// done, nor after a start Rex did not answer in time: Rex may still open its
+// tab.
+func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead) {
 	for {
 		next, later, ok := rd.nextCandidate(candidates)
 		if !ok {
@@ -39,12 +39,12 @@ func (rd *Round) startRuns(ctx context.Context, beads []Bead) {
 }
 
 // logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
-// succeeded. A failure is written to stderr, naming the bead of waiting it holds
-// back, unless the server is stopping or ctx has ended.
-func (rd *Round) logOpenedRunsOrReport(ctx context.Context, beads, waiting []Bead) bool {
+// succeeded. A failure is written to stderr, naming the one of candidates it
+// holds back, unless the server is stopping or ctx has ended.
+func (rd *Round) logOpenedRunsOrReport(ctx context.Context, beads, candidates []Bead) bool {
 	err := rd.logOpenedRuns(ctx, beads)
 	if err != nil && ctx.Err() == nil && !errors.Is(err, rd.Stopping) {
-		rd.reportOpenedRunsFailure(err, waiting)
+		rd.reportOpenedRunsFailure(err, candidates)
 	}
 	return err == nil
 }
@@ -52,9 +52,9 @@ func (rd *Round) logOpenedRunsOrReport(ctx context.Context, beads, waiting []Bea
 // reportOpenedRunsFailure writes to stderr why logOpenedRuns failed. Tabs that
 // cannot be listed hold back the start of the next bead, so the line names it
 // when a slot is free for one.
-func (rd *Round) reportOpenedRunsFailure(err error, beads []Bead) {
+func (rd *Round) reportOpenedRunsFailure(err error, candidates []Bead) {
 	if _, unlisted := errors.AsType[*tabListError](err); unlisted {
-		if next, _, ok := rd.nextCandidate(Candidates(beads)); ok {
+		if next, _, ok := rd.nextCandidate(candidates); ok {
 			rd.reportStartFailure(next, err)
 			return
 		}

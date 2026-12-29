@@ -146,11 +146,14 @@ func (rd *Round) Run(ctx context.Context, now time.Time) {
 	if ctx.Err() != nil {
 		return
 	}
+	// Asked once, of all the beads: the starts and the line that names the bead
+	// held back take what is left of it.
+	candidates := Candidates(beads)
 	// A start past a tab that cannot be looked for could open its run twice.
-	if !rd.logOpenedRunsOrReport(ctx, beads, beads) {
+	if !rd.logOpenedRunsOrReport(ctx, beads, candidates) {
 		return
 	}
-	rd.startRuns(ctx, beads)
+	rd.startRuns(ctx, beads, candidates)
 }
 
 // raiseIdleFlags flags, as of now, each run that stayed idle after its nudge,

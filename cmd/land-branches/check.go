@@ -78,8 +78,8 @@ func notStarted(log *os.File, reason error) (verdict, error) {
 	return verdict{passed: false, log: log.Name(), runs: 0}, nil
 }
 
-// scriptEnv is the environment of script/test: env without any of git's
-// variables, and with CI=1.
+// scriptEnv is what script/test is given of env: all but git's variables, and
+// CI=1. envIn then sets PWD and drops OLDPWD for the folder it runs in.
 func scriptEnv(env []string) []string {
 	kept := slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
 		return strings.HasPrefix(entry, "GIT_") || strings.HasPrefix(entry, "CI=")

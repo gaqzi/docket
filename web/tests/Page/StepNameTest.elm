@@ -98,6 +98,7 @@ suite =
                 , ( Page.ThreadsMsg (Threads.TypedAnswerPressed "c1"), "ChipPressed" )
                 , ( Page.ThreadsMsg (Threads.FieldFocused "c1"), "FieldFocused" )
                 , ( Page.ThreadsMsg (Threads.FieldBlurred "c1"), "FieldBlurred" )
+                , ( Page.ThreadsMsg Threads.ButtonDown, "ButtonDown" )
                 , ( Page.ReporterMsg Reporter.ReportOpened, "ReportOpened" )
                 , ( Page.ReporterMsg Reporter.ReportClosed, "ReportClosed" )
                 , ( Page.ReporterMsg (Reporter.ReportTyped "small"), "ReportTyped" )

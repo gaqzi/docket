@@ -294,6 +294,12 @@ function selectFocus(id) {
     wanted.select();
   });
 }
+// The cursor leaves the text box it is in, as a press on a button would have
+// taken it; focus on anything else stays.
+function leaveBox() {
+  const held = document.activeElement;
+  if (held && held.matches("input, textarea")) held.blur();
+}
 // The page holds the entry being read itself, with the feed's scroll anchoring
 // off, as some browsers have none. The old entries are still drawn here; the
 // frame asked for runs after Elm's draw. The first one still there that reached
@@ -475,6 +481,7 @@ app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);
 app.ports.focusUnmoved.subscribe(focusUnmoved);
 app.ports.selectFocus.subscribe(selectFocus);
+app.ports.leaveBox.subscribe(leaveBox);
 app.ports.holdFeed.subscribe(holdFeed);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
 reportPush(findPush());

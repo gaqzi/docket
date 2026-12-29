@@ -2,6 +2,7 @@
 // markup.
 
 import type { Locator, Page } from "@playwright/test";
+import { frames } from "../helpers/screen";
 
 // A thread, by its question.
 export const thread = (page: Page, question: string) =>
@@ -34,6 +35,16 @@ export const use = (thread: Locator) => thread.getByRole("button", { name: "Use"
 
 // The button that uses what is in a thread's field.
 export const useButton = (thread: Locator) => thread.getByRole("button", { name: "Use", exact: true });
+
+// Presses a button with the mouse and holds it until six frames are drawn, as a
+// hand does; Playwright's own click can be over before the page draws again.
+export async function pressAndHold(button: Locator) {
+  const { x, y, width, height } = (await button.boundingBox())!;
+  const page = button.page();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await frames(page, 6);
+}
 
 export const park = (thread: Locator) => thread.getByRole("button", { name: "park", exact: true }).click();
 

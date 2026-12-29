@@ -47,6 +47,33 @@ suite =
                 \_ ->
                     appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.FieldBlurred "c2") ]
                         |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "the mouse going down on a button of a card changes nothing in the model and is not kept in the history" <|
+                \_ ->
+                    let
+                        before : Page.Model
+                        before =
+                            appliedTo [ Page.ThreadsMsg (Threads.FieldFocused "c1") ]
+
+                        after : Page.Model
+                        after =
+                            update (Page.ThreadsMsg Threads.ButtonDown) before
+                    in
+                    ( Page.encodeModel after, Page.messages after )
+                        |> Expect.equal ( Page.encodeModel before, Page.messages before )
+            , describe "a click on a card's button ends typing"
+                (List.map
+                    (\{ name, msgs, want } ->
+                        test name <|
+                            \_ ->
+                                startBoard [ { card | id = "c1" }, { card | id = "c2" }, { card | id = "c3" } ]
+                                    |> apply msgs
+                                    |> Expect.all [ focusOf >> Expect.equal (Just want), typingOf >> Expect.equal Nothing ]
+                    )
+                    [ { name = "an option of the last card, which stays the one you are on", msgs = [ Page.ThreadsMsg (Threads.FieldFocused "c3"), Page.ThreadsMsg (Threads.AnswerPressed "c3" "8080") ], want = "c3" }
+                    , { name = "park of the last card, which stays the one you are on", msgs = [ Page.ThreadsMsg (Threads.FieldFocused "c3"), Page.ThreadsMsg (Threads.LaterPressed "c3") ], want = "c3" }
+                    , { name = "Use of a card with nothing typed, while typing in another", msgs = [ Page.ThreadsMsg (Threads.FieldFocused "c1"), Page.ThreadsMsg (Threads.TypedUsed "c2") ], want = "c2" }
+                    ]
+                )
             , test "a fresh page is focused nowhere and typing nowhere" <|
                 \_ ->
                     appliedTo []

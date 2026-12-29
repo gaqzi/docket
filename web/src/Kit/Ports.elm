@@ -1,4 +1,4 @@
-port module Kit.Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, holdFeed, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
+port module Kit.Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, holdFeed, leaveBox, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
 
 {-| What the page asks of its shell.
 -}
@@ -23,6 +23,11 @@ port holdFeed : () -> Cmd msg
 report button.
 -}
 port clickedOutsideBead : (() -> msg) -> Sub msg
+
+
+{-| Takes the cursor out of the text box it is in, whichever that is.
+-}
+port leaveBox : () -> Cmd msg
 
 
 {-| Focuses the element with this id once it is drawn, unless the owner has

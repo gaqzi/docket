@@ -114,6 +114,7 @@ type Msg
     | TypedAnswerPressed String
     | FieldFocused String
     | FieldBlurred String
+    | ButtonDown -- the mouse on an option, park or Use, not yet released
     | EarlierPressed String String -- the follow-up's card id and the earlier card's
     | EarlierLoaded String (Result String Card) -- by the follow-up's card id
 
@@ -181,13 +182,13 @@ update context msg state =
             )
 
         AnswerPressed card answer ->
-            unlessLocked context card (sendAndMoveOn context (Change.Pick answer) card) state
+            unlessLocked context card (sendAndMoveOn context (Change.Pick answer) card >> leavingBox) state
 
         OptionKeyed card option ->
             endingPress (unlessLocked context card (sendAndMoveOn context (Change.Pick option) card) state)
 
         LaterPressed card ->
-            unlessLocked context card (sendAndMoveOn context Change.Park card) state
+            unlessLocked context card (sendAndMoveOn context Change.Park card >> leavingBox) state
 
         ParkKeyed card ->
             endingPress (unlessLocked context card (sendAndMoveOn context Change.Park card) state)
@@ -266,6 +267,9 @@ update context msg state =
             else
                 ( state, [] )
 
+        ButtonDown ->
+            ( state, [] )
+
         DetailToggled card title isOpen ->
             if isOpen then
                 openDetails context card (Set.insert ( card, title ) state.open) state
@@ -291,7 +295,7 @@ update context msg state =
             ( { state | typed = Dict.insert card text state.typed }, [] )
 
         TypedUsed card ->
-            unlessLocked context card (useTyped context card) state
+            unlessLocked context card (focusCard card >> useTyped context card >> leavingBox) state
 
         TypedKeyed card ->
             endingPress (unlessLocked context card (useTyped context card) state)
@@ -384,6 +388,9 @@ reportStep msg =
         FieldBlurred _ ->
             ReportStep.Listed "FieldBlurred"
 
+        ButtonDown ->
+            ReportStep.Unlisted "ButtonDown"
+
         EarlierPressed _ _ ->
             ReportStep.Listed "EarlierPressed"
 
@@ -398,6 +405,15 @@ keyboard moves to. A click's own move to a card must keep the press.
 endingPress : ( State, List (Effect Msg) ) -> ( State, List (Effect Msg) )
 endingPress =
     Tuple.mapSecond ((::) EndPress)
+
+
+{-| What a click on an option, park or Use does beside: it ends typing and takes
+the cursor out of the box it is in, on this card or anywhere else, as the
+mousedown left it there.
+-}
+leavingBox : ( State, List (Effect Msg) ) -> ( State, List (Effect Msg) )
+leavingBox ( state, effects ) =
+    ( { state | typing = Nothing }, Do (Ports.leaveBox ()) :: effects )
 
 
 {-| Holds these details open, and scrolls to those of the card that were not.

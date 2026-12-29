@@ -35,6 +35,7 @@ cardConfig msg =
     , onType = \_ -> msg
     , onUse = msg
     , onEnter = msg
+    , onButtonDown = msg
     , onToggle = \_ _ -> msg
     , onFocus = msg
     , onTypedAnswer = msg

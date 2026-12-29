@@ -343,6 +343,7 @@ cardConfig session seat card place inputs open earlier prefixes =
     , onType = \text -> Threaded (Threads.TypedChanged card.id text)
     , onUse = Threaded (Threads.TypedUsed card.id)
     , onEnter = Threaded (Threads.TypedKeyed card.id)
+    , onButtonDown = Threaded Threads.ButtonDown
     , onToggle = \title isOpen -> Threaded (Threads.DetailToggled card.id title isOpen)
     , onFocus = Threaded (Threads.CardFocused card.id)
     , onTypedAnswer = Threaded (Threads.TypedAnswerPressed card.id)

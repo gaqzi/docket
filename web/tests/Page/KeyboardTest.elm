@@ -925,15 +925,15 @@ suite =
                   , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
                   , want = { sent = [ Requests.answerRequest "page-1" "page-1:1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
-                , { name = "Use with an empty field leaves focus where it is"
+                , { name = "Use with an empty field ends typing and stays on the card"
                   , before = typedOnThreeOpen "c1" ""
                   , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
-                  , want = { sent = [], focused = Just "c1", typing = Just "c1", typed = "" }
+                  , want = { sent = [], focused = Just "c1", typing = Nothing, typed = "" }
                   }
-                , { name = "Use with a field of spaces leaves focus where it is"
+                , { name = "Use with a field of spaces ends typing and stays on the card"
                   , before = typedOnThreeOpen "c1" "   "
                   , msg = Page.ThreadsMsg (Threads.TypedUsed "c1")
-                  , want = { sent = [], focused = Just "c1", typing = Just "c1", typed = "" }
+                  , want = { sent = [], focused = Just "c1", typing = Nothing, typed = "" }
                   }
                 , { name = "an option on the stack's last card keeps focus there"
                   , before = focusedIn threeOpen "c3"

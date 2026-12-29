@@ -27,6 +27,7 @@ type Msg
     | TypedAnswerMsg
     | FieldFocusedMsg
     | FieldBlurredMsg
+    | ButtonDownMsg
     | OtherMsg
 
 
@@ -96,6 +97,26 @@ cardSuite =
                     |> Query.find [ tag "button", containing [ text "Use" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect UsedMsg
+        , describe "a mousedown keeps the cursor where it is and goes on to the card"
+            (List.concatMap
+                (\( state, answer ) ->
+                    List.map
+                        (\label ->
+                            test (label ++ " of a card " ++ state) <|
+                                \_ ->
+                                    cardAt Focused (\_ -> False) answer
+                                        |> Query.find [ tag "button", containing [ text label ] ]
+                                        |> Event.simulate (Event.custom "mousedown" (Encode.object [ ( "button", Encode.int 0 ) ]))
+                                        |> Expect.all
+                                            [ Event.expect ButtonDownMsg
+                                            , Event.expectPreventDefault
+                                            , Event.expectNotStopPropagation
+                                            ]
+                        )
+                        [ "8080", "9090", "park", "Use" ]
+                )
+                [ ( "open", Open ), ( "answered by an option", Picked "9090" ), ( "parked", Parked ) ]
+            )
         , test "typing in the field sends onType with the text" <|
             \_ ->
                 cardIn Open
@@ -718,6 +739,7 @@ cardConfig place details answer =
         , onType = TypedMsg
         , onUse = UsedMsg
         , onEnter = EnteredMsg
+        , onButtonDown = ButtonDownMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
         , onTypedAnswer = TypedAnswerMsg

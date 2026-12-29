@@ -856,6 +856,7 @@ sampleCardConfig noop =
     , onType = \_ -> noop
     , onUse = noop
     , onEnter = noop
+    , onButtonDown = noop
     , onToggle = \_ _ -> noop
     , onFocus = noop
     , onTypedAnswer = noop

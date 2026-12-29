@@ -6,7 +6,7 @@ options, field and details. Every function here is pure.
 
 import Html exposing (Attribute, Html, article, button, details, div, h3, span, strong, summary, text, textarea)
 import Html.Attributes exposing (attribute, class, cols, disabled, id, placeholder, rows, type_, value)
-import Html.Events exposing (custom, on, onClick, onInput)
+import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
@@ -150,6 +150,7 @@ type alias CardConfig msg =
     , onType : String -> msg
     , onUse : msg
     , onEnter : msg
+    , onButtonDown : msg
     , onToggle : String -> Bool -> msg
     , onFocus : msg
     , onTypedAnswer : msg
@@ -174,6 +175,8 @@ on it, and without them a click on it sends `onFocus` too.
 A click on a typed answer sends `onTypedAnswer` and goes on to the card.
 While its controls are hidden it also sends what `onPress` decodes from its own
 mousedown, as the press can change which cards are drawn with them.
+A mousedown on an option, park or Use sends `onButtonDown`, which is to change
+nothing: see keepsCursor.
 -}
 card : CardConfig msg -> Html msg
 card =
@@ -425,7 +428,7 @@ viewBody drawn locked texts config =
     in
     lazySuggestion config.links texts.recommendation texts.why
         :: viewWhyRest config.links texts.why
-        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (linkedPieces config.links) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) texts.options)
+        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer (\option -> [ onPickClick (config.onPick option), keepsCursor config.onButtonDown ]) (linkedPieces config.links) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) texts.options)
            ]
         ++ viewOptionDetails (linkedPieces config.links) (lazyRichText config.links) config.card.id (Maybe.map (RepeatedTitles.optionBox config.links texts) config.optionDetails)
         ++ viewTyped config.onTypedAnswer drawn.typed
@@ -443,9 +446,9 @@ viewBody drawn locked texts config =
 viewActions : Bool -> Bool -> CardConfig msg -> Html msg
 viewActions locked focused config =
     div [ class "actions" ]
-        ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
+        ([ button [ id (parkButtonId config.card.id), onClick config.onPark, keepsCursor config.onButtonDown, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
          , textarea ([ id ("answer-" ++ config.card.id), rows 1, cols 20, placeholder (answerPlaceholder focused), onInput config.onType, on "focus" (Decode.succeed config.onFieldFocus), on "blur" (Decode.succeed config.onFieldBlur), value (fieldText config), disabled locked ] ++ onPlainEnter config.shift config.onEnter) []
-         , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
+         , button [ id (useButtonId config.card.id), onClick config.onUse, keepsCursor config.onButtonDown, disabled locked ] [ text "Use" ]
          ]
             ++ viewHints config.place (not (List.isEmpty config.card.details))
         )
@@ -596,8 +599,8 @@ hasOwnDetails allDetails option =
     List.any (\d -> d.option == Just option) allDetails
 
 
-viewOption : Bool -> Answer -> (String -> msg) -> (List String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> ( String, List String ) -> Html msg
-viewOption locked answer onPick linked keyAt ownDetails buttonId index ( option, words ) =
+viewOption : Bool -> Answer -> (String -> List (Attribute msg)) -> (List String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> ( String, List String ) -> Html msg
+viewOption locked answer pressOn linked keyAt ownDetails buttonId index ( option, words ) =
     let
         keys : List (Html a)
         keys =
@@ -623,13 +626,13 @@ viewOption locked answer onPick linked keyAt ownDetails buttonId index ( option,
     case answer of
         Picked picked ->
             if option == picked then
-                button [ id (buttonId index), class "option option-picked", onPickClick (onPick option), disabled locked ] (keys ++ linked (suffixed " ✓" label))
+                button (id (buttonId index) :: class "option option-picked" :: disabled locked :: pressOn option) (keys ++ linked (suffixed " ✓" label))
 
             else
-                button [ id (buttonId index), class "option option-dimmed", onPickClick (onPick option), disabled locked ] (keys ++ linked label)
+                button (id (buttonId index) :: class "option option-dimmed" :: disabled locked :: pressOn option) (keys ++ linked label)
 
         _ ->
-            button [ id (buttonId index), class "option", onPickClick (onPick option), disabled locked ] (keys ++ linked label)
+            button (id (buttonId index) :: class "option" :: disabled locked :: pressOn option) (keys ++ linked label)
 
 
 {-| The pieces with the mark docket adds at the end of the last one.
@@ -650,6 +653,16 @@ focus back from the card the pick moves on to.
 onPickClick : msg -> Attribute msg
 onPickClick picked =
     custom "click" (Decode.succeed { message = picked, stopPropagation = True, preventDefault = False })
+
+
+{-| Keeps the cursor in the box it is in until the click. A mousedown would take
+it out, and the redraw after that moves the button from under the mouse, so the
+release would miss it and the browser would send no click. The mousedown goes on
+to the card.
+-}
+keepsCursor : msg -> Attribute msg
+keepsCursor onButtonDown =
+    preventDefaultOn "mousedown" (Decode.succeed ( onButtonDown, True ))
 
 
 viewTyped : msg -> Maybe String -> List (Html msg)

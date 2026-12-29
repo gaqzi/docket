@@ -8,7 +8,7 @@ import { frames, restingY, whollyInView } from "../helpers/screen";
 import { session } from "../helpers/session";
 import {
   activeLabel, answeredLabel, briefing, countFigure, countLabel, fields, option, park, parkedTag, pick, send, source,
-  sourceLine, stack, thread, type, typedAnswer, use, whileOn, whileOpen, whileParked, whilePickAnswered,
+  pressAndHold, sourceLine, stack, thread, type, typedAnswer, use, useButton, whileOn, whileOpen, whileParked, whilePickAnswered,
   whileTypeAnswered, whileTypingIn, withFocus,
 } from "./you";
 
@@ -215,6 +215,23 @@ test("you type an answer from the keyboard, use it, and go on", async ({ page, r
     await expect(fields(title)).toHaveValue("ab");
   });
 
+  await test.step("you press another thread's option while typing, it is answered, and your text stays without the cursor", async () => {
+    await pressAndHold(option(port, "no"));
+    await page.mouse.up();
+
+    await expect(whilePickAnswered(port)).toHaveCount(1);
+    await expect(option(port, "no ✓")).toBeVisible();
+    await expect(whileOn(flag)).toHaveCount(1);
+    await expect(withFocus(title)).toHaveCount(0);
+    await expect(fields(title)).toHaveValue("ab");
+    await page.keyboard.press("u");
+    await expect(whileOpen(port)).toHaveCount(1);
+    await page.keyboard.press("k");
+    await expect(whileOn(title)).toHaveCount(1);
+    await page.keyboard.press("t");
+    await expect(fields(title)).toBeFocused();
+  });
+
   await test.step("you press Enter, your answer is used, and you go on", async () => {
     await page.keyboard.press("Enter");
 
@@ -228,6 +245,42 @@ test("you type an answer from the keyboard, use it, and go on", async ({ page, r
     await expect(whileOn(title)).toHaveCount(1);
     await page.keyboard.press("j");
     await expect(whileOn(port)).toHaveCount(1);
+  });
+
+  await test.step("you press Use while typing and release it elsewhere, and are still typing", async () => {
+    await fields(port).fill("Ledger");
+
+    await pressAndHold(useButton(port));
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await frames(page, 6);
+
+    await expect(whileOpen(port)).toHaveCount(1);
+    await expect(fields(port)).toBeFocused();
+    await expect(fields(port)).toHaveValue("Ledger");
+  });
+
+  await test.step("you press Use while typing and hold it, and your typed answer is used", async () => {
+    await pressAndHold(useButton(port));
+    await page.mouse.up();
+
+    await expect(typedAnswer(port)).toHaveText("Typed Ledger ✓");
+    await expect(withFocus(port)).toHaveCount(0);
+    await page.keyboard.press("u");
+    await expect(whileOpen(port)).toHaveCount(1);
+  });
+
+  await test.step("you press an option while typing and hold it, and that option is the answer", async () => {
+    await fields(port).fill("Ledger");
+
+    await pressAndHold(option(port, "no"));
+    await page.mouse.up();
+
+    await expect(whilePickAnswered(port)).toHaveCount(1);
+    await expect(option(port, "no ✓")).toBeVisible();
+    await expect(withFocus(port)).toHaveCount(0);
+    await page.keyboard.press("u");
+    await expect(whileOpen(port)).toHaveCount(1);
   });
 
   await test.step("you click Use, your typed answer is used, and you go on", async () => {
@@ -261,7 +314,7 @@ test("you type an answer from the keyboard, use it, and go on", async ({ page, r
 
     await use(port);
 
-    await expect(typedAnswer(port)).toContainText("Journal");
+    await expect(typedAnswer(port)).toHaveText("Typed Journal ✓");
     await expect(whileOn(flag)).toHaveCount(1);
     await expect(withFocus(port)).toHaveCount(0);
   });

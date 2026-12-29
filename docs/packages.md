@@ -156,6 +156,7 @@ These name a rule. A rule belongs with the thing it is about.
 | unlinked | A session that reported in and still has to be tied to its tab; tied only if it has not ended since. | `session` | `Unlinked` |
 | news | A state that differs from the session's last in more than its project, or the first after docket was turned off in it. | `session` | `News` |
 | next in line | The one prompt or rename a session gets now: the oldest waiting prompt, a rename only when no prompt waits. | `session` | `NextInLine` |
+| running | A process holds the session, or it wrote the latest line and that line is not its end. | `session` | `Running` |
 
 ## When something fits nowhere
 

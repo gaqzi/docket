@@ -12,6 +12,7 @@ import (
 	"docket/internal/log/projection"
 	"docket/internal/logline"
 	"docket/internal/report"
+	"docket/internal/session"
 	"docket/internal/sessionfile"
 	"docket/internal/things"
 )
@@ -98,14 +99,10 @@ func (s *server) logReviewed() error {
 }
 
 // outsideLog returns what Leaving asks of the server, which may be called only
-// while the caller holds s.mu. The session whose line was just written runs,
-// unless that line is its end.
+// while the caller holds s.mu. last is the line that was just written.
 func (s *server) outsideLog(last log.Line, now time.Time) things.Outside {
 	held, told, unreadable := sessionfile.Held(s.sessionsDir)
 	s.reportUnreadable(unreadable)
-	if last.Action != logline.ActionEnded {
-		held[last.Session] = true
-	}
 	found := map[[2]string]bool{}
 	var projects []string
 	for _, u := range s.units {
@@ -115,7 +112,7 @@ func (s *server) outsideLog(last log.Line, now time.Time) things.Outside {
 		}
 	}
 	return things.Outside{
-		Runs:     func(session string) (bool, bool) { return held[session], told },
+		Runs:     func(id string) (bool, bool) { return session.Running(id, held, last), told },
 		Landing:  func(session string) bool { return s.runningLandings[session] },
 		Found:    func(project, unit string) bool { return found[[2]string{project, unit}] },
 		Projects: projects,

@@ -9,8 +9,8 @@ import (
 // Outside is what Leaving needs to know that the log does not hold. No func of
 // it may be nil.
 type Outside struct {
-	// Runs reports whether a running process holds the session. told is false
-	// when the session files cannot tell.
+	// Runs reports whether the session is running, as session.Running says. told
+	// is false when the session files cannot tell.
 	Runs func(session string) (runs, told bool)
 	// Landing reports whether docket is running a land of the session now.
 	Landing func(session string) bool

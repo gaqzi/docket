@@ -86,3 +86,24 @@ func TestIsTabUnknown_is_false_for_another_error(t *testing.T) {
 
 	require.False(t, got, "expected IsTabUnknown not to take the refusal %v", refusal)
 }
+
+func TestRunning_counts_a_session_as_alive(t *testing.T) {
+	tests := []struct {
+		name string
+		held map[string]bool
+		last log.Line
+		want bool
+	}{
+		{name: "one a process holds", held: map[string]bool{"s1": true}, last: plain(1, "s2", logline.ActionSessionState), want: true},
+		{name: "the one whose line is the latest", held: map[string]bool{}, last: plain(1, "s1", logline.ActionSessionState), want: true},
+		{name: "the latest line is its end and no process holds it",
+			held: map[string]bool{}, last: plain(1, "s1", logline.ActionEnded), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := session.Running("s1", tt.held, tt.last)
+
+			require.Equal(t, tt.want, got, "expected whether Running counts s1")
+		})
+	}
+}

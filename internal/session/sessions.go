@@ -1,13 +1,13 @@
 // Package session is one Claude Code session, from its start until nothing of it
 // is left: its name, its tab, the tab label every try of one start gets and
 // what it last said, and whether what it says now is news; idle, waiting, ended,
-// gone, removed; whether a report from its tab still has to link it; the
-// prompts waiting for it, and which prompt or rename is next in line; whether it
-// takes a message; and whether its tab is off limits to docket. The rest of
-// whether docket may type into its tab is of it too for a nudge, which is still
-// asked in server; for a landing's text it is in session/landing. The text of
-// its start is still in server. Its landing is not of it, nor is what it asks
-// the owner.
+// gone, removed, running; whether a report from its tab still has to link it;
+// the prompts waiting for it, and which prompt or rename is next in line;
+// whether it takes a message; and whether its tab is off limits to docket. The
+// rest of whether docket may type into its tab is of it too for a nudge, which
+// is still asked in server; for a landing's text it is in session/landing. The
+// text of its start is still in server. Its landing is not of it, nor is what it
+// asks the owner.
 package session
 
 import (
@@ -437,11 +437,18 @@ func (s *Sessions) planClosed(l log.Line) (func(), error) {
 	}, nil
 }
 
+// Running reports whether the session is running: a process holds it, as held
+// says, or the latest line, last, is its own and not its end.
+func Running(id string, held map[string]bool, last log.Line) bool {
+	return held[id] || last.Session == id && last.Action != logline.ActionEnded
+}
+
 // Leaving returns the line of each session that is gone with nothing open. No
-// func may be nil. runs reports whether a running process holds the session, and
-// told is false when the session files cannot tell. underWay reports whether a
-// run of it is under way, waits whether an answer or a message waits for it, and
-// landing whether its landing still keeps it, given whether it is removed.
+// func may be nil. runs reports whether the session is running, as Running says,
+// and told is false when the session files cannot tell. underWay reports
+// whether a run of it is under way, waits whether an answer or a message waits
+// for it, and landing whether its landing still keeps it, given whether it is
+// removed.
 func (s *Sessions) Leaving(
 	runs func(session string) (runs, told bool),
 	underWay, waits func(session string) bool,
@@ -477,8 +484,8 @@ func (s *Sessions) everySession() []string {
 	return ids
 }
 
-// isGone reports whether no running process holds the session or, when the
-// session files cannot tell, whether it is shown ended.
+// isGone reports whether the session is not running or, when the session files
+// cannot tell, whether it is shown ended.
 func (s *Sessions) isGone(id string, runs func(session string) (runs, told bool)) bool {
 	running, told := runs(id)
 	if running {

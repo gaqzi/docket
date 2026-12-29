@@ -86,7 +86,8 @@
         "tab label": "the label docket gives a Rex tab it opens, the same for every try of one start",
         "unlinked": "a session that reported in and still has to be tied to its tab; tied only if it has not ended since",
         "news": "a state that differs from the session's last in more than its project, or the first after docket was turned off in it",
-        "next in line": "the one prompt or rename a session gets now: the oldest waiting prompt, a rename only when no prompt waits"
+        "next in line": "the one prompt or rename a session gets now: the oldest waiting prompt, a rename only when no prompt waits",
+        "running": "a process holds the session, or it wrote the latest line and that line is not its end"
       },
       "borrows": ["thread", "stack", "unit", "change", "log line"],
       "loads": ["docket"],

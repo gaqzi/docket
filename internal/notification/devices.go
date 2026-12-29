@@ -1,6 +1,6 @@
-// Package notification is which phones and browsers to tell, and in what words.
-// Sending to them is not of it, nor is reading the request that turns one on or
-// off.
+// Package notification is which phones and browsers to tell, and in what words,
+// and at which names one can be turned on. Sending to them is not of it, nor is
+// reading the request that turns one on or off.
 package notification
 
 import (

@@ -22,8 +22,8 @@
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, in feed.go.
-//   - The devices to notify: the host names that notify, sending and the line of a
-//     new key, in notifications.go.
+//   - The devices to notify: reading the name of a request, sending and the line
+//     of a new key, in notifications.go.
 //   - A change: what each kind answers, beside its handler.
 //   - A project: the trusted folders, in this file and replay.go; what makes a
 //     folder absolute, in sessions.go; its files, in files.go and
@@ -265,8 +265,8 @@ type server struct {
 	// missed holds the sessions flagged as idle that the last scan able to tell
 	// found held by no running process; guarded by mu.
 	missed map[string]bool
-	// hosts holds the names that notify (WithHosts), lower case.
-	hosts map[string]bool
+	// names holds the names that notify (WithHosts).
+	names notification.Names
 	push  *http.Client
 	// signer signs push messages; nil when no name notifies.
 	signer *ecdsa.PrivateKey
@@ -435,7 +435,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		home:            set.home,
 		logged:          map[[2]string]work.Standing{},
 		trusted:         map[string]bool{},
-		hosts:           map[string]bool{},
+		names:           notification.NewNames(set.hosts),
 		push:            pushClient,
 		workspace:       workspace,
 		rex:             rex.Program{Path: rexRuns.Path, Limit: rexRuns.Limit, Join: owner.join, Stopping: errStopping},
@@ -466,9 +466,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		LabelledTabs: s.rex.LabelledTabs, Start: s.runStart, Open: s.openSessionTab, MarkOpening: s.markOpening,
 		Slots: s.maxRuns, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
 	s.unitsScanned.Store(set.sessionsDir == "")
-	for _, host := range set.hosts {
-		s.hosts[strings.ToLower(host)] = true
-	}
 	if err := s.replayLog(); err != nil {
 		return nil, err
 	}
@@ -477,7 +474,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Session.Projects()))
 	s.beaded.set(s.board.Report.InBeads())
-	if len(s.hosts) > 0 {
+	if len(s.names) > 0 {
 		signer, err := s.signingKey()
 		if err != nil {
 			return nil, err
@@ -1073,7 +1070,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The sends outlive the request.
-	s.notify(r.Context(), req.Session, "the asks of session", message, s.notifiable())
+	s.notify(r.Context(), req.Session, "the asks of session", message, s.board.Notification.Notifiable(s.names))
 }
 
 // postedAnswer says what a session is told of the asks it posted: their ids, and

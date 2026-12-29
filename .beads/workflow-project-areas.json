@@ -57,7 +57,8 @@
       },
       "owns": {
         "connection": "whether the page gets through to docket, and the record of when it did not",
-        "effect": "what a component asks to have done outside itself, given back as a value"
+        "effect": "what a component asks to have done outside itself, given back as a value",
+        "notifiable": "a device turned on at a name that notifies now, which is also the only place where notifications can be turned on"
       },
       "borrows": ["snapshot", "change", "component"],
       "loads": ["docket"],

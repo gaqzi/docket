@@ -63,7 +63,7 @@ func (s *server) notifyWaiting(ctx context.Context, session, waitingFor string) 
 		errout.Printf(s.stderr, "cannot notify of the waiting session %s: %v\n", session, err)
 		return
 	}
-	s.notify(ctx, session, "the waiting session", message, s.notifiable())
+	s.notify(ctx, session, "the waiting session", message, s.board.Notification.Notifiable(s.names))
 }
 
 // logFileName logs, as logName does, the name the session files give session.

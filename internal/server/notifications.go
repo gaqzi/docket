@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -59,7 +58,7 @@ func (s *server) hostName(r *http.Request) (string, bool) {
 		name = r.Host
 	}
 	name = strings.ToLower(name)
-	return name, s.hosts[name]
+	return name, s.names.Notifies(name)
 }
 
 // notifications returns what the board tells a page at a name that notifies. The
@@ -103,9 +102,9 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
-	host, named := s.hostName(r)
-	if req.On && !named {
-		request.Refuse(w, http.StatusBadRequest, fmt.Sprintf("notifications can be turned on only at a -host name or, with -tailnet, docket's own .ts.net name, not %q", host))
+	host, _ := s.hostName(r)
+	if v := s.names.Violation(host, req.On); v != "" {
+		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
@@ -119,12 +118,6 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	s.applyChange(w, page, logline.ActionNotifyOn, logline.TurnedOn{Mark: mark,
 		Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth})
-}
-
-// notifiable lists the devices turned on at a name that notifies at this
-// start. The caller holds s.mu.
-func (s *server) notifiable() []logline.Device {
-	return slices.DeleteFunc(s.board.Notification.List(), func(d logline.Device) bool { return !s.hosts[d.Host] })
 }
 
 // notify sends the session's message to each device, each on its own goroutine

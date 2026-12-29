@@ -1049,6 +1049,53 @@ func TestScheduler_takes_a_landed_run_out_at_a_new_file_after_seven_days_and_nev
 	require.Equal(t, []opening{dispatched(e.alpha, "al-f")}, e.openings(), "expected al-f, and al-e not again")
 }
 
+// runsShown is each run on the board as its epic, title and standing.
+func (e *schedEnv) runsShown() [][]any {
+	e.t.Helper()
+	runs, ok := e.schedulerShown()["runs"].([]any)
+	require.True(e.t, ok, "expected the board to hold the runs")
+	shown := [][]any{}
+	for _, r := range runs {
+		run, ok := r.(map[string]any)
+		require.True(e.t, ok, "expected the run to be an object, got %v", r)
+		shown = append(shown, []any{run["epic"], run["title"], run["standing"]})
+	}
+	return shown
+}
+
+func TestScheduler_shows_the_next_epic_on_the_board_while_it_is_on_and_its_runs_always(t *testing.T) {
+	t.Parallel()
+	e := startedPhone(t)
+	e.settle()
+	on := e.schedulerShown()["next"]
+
+	e.press(false)
+
+	require.Equal(t, map[string]any{"id": "al-f", "title": "Fonts"}, on, "expected al-f next while al-e holds the slot")
+	require.NotContains(t, e.schedulerShown(), "next", "expected no next epic with the scheduler off")
+	require.Equal(t, [][]any{{"al-e", "Phone app", "starting"}}, e.runsShown(), "expected the run still shown")
+}
+
+func TestScheduler_shows_a_landed_run_as_landed_after_its_record_is_removed_a_new_file_and_a_restart(t *testing.T) {
+	t.Parallel()
+	e := startedPhone(t, dailyLog)
+	e.press(false)
+	e.settle()
+	e.record(e.alpha, "al-e", landed)
+	e.logStatus("al-e", "landed")
+	e.removeRecord(e.alpha, "al-e")
+	e.dropUnit("al-e")
+	e.beads(e.alpha)
+	want := [][]any{{"al-e", "Phone app", "landed"}}
+	removed := e.runsShown()
+
+	e.startNewFile()
+	e.reboot()
+
+	require.Equal(t, want, removed, "expected the run landed without its record")
+	require.Equal(t, want, e.runsShown(), "expected the run landed after the restart")
+}
+
 func TestScheduler_switch_sent_twice_with_one_change_id_is_logged_once(t *testing.T) {
 	t.Parallel()
 	e := newScheduler(t, "linux")

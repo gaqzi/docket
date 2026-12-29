@@ -49,6 +49,7 @@ import Kit.Scroll as Scroll
 import Set exposing (Set)
 import State.Changes.Start as Start
 import State.Changes.UnsentPriorities as UnsentPriorities
+import State.Snapshot as Snapshot
 import State.Snapshot.Backlog as Backlog exposing (Backlog)
 
 
@@ -736,9 +737,10 @@ selectionButton config =
 
 
 {-| Whether the scheduler is on, over one button for the other state, with the
-mark of a press not yet sent and why the last press was not applied.
+bead it starts next, shown only while it is on, the mark of a press not yet sent
+and why the last press was not applied.
 -}
-schedulerSwitch : { on : Bool, unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
+schedulerSwitch : { on : Bool, next : Maybe Snapshot.Next, unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
 schedulerSwitch config =
     let
         ( state, press ) =
@@ -752,6 +754,11 @@ schedulerSwitch config =
         (List.filterMap identity
             [ Just (button [ onClick (config.onPress (not config.on)) ] [ text press ])
             , Just (span [ attribute "data-part" "state" ] [ text state ])
+            , if config.on then
+                Maybe.map (\next -> span [ attribute "data-part" "next" ] [ text ("Next: " ++ next.id ++ " " ++ next.title) ]) config.next
+
+              else
+                Nothing
             , if config.unsent then
                 Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (Controls.unsentLabel False) ])
 

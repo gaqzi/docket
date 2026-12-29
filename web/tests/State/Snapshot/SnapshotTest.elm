@@ -576,7 +576,7 @@ decoderSuite =
                 , ( "off", """{"seq":4,"sessions":[],"scheduler":{"on":false}}""", False )
                 ]
             )
-        , test "decodes of each scheduler run its bead and, for one idle after its nudge alone, the flag's time" <|
+        , test "decodes each scheduler run with its flag, but one of a kind the page does not know" <|
             \_ ->
                 let
                     run : String -> String -> String
@@ -589,17 +589,35 @@ decoderSuite =
                             [ run "al-a" ""
                             , run "al-b" ",\"flag\":{\"kind\":\"ended\",\"at\":\"2020-01-01T10:00:00Z\",\"why\":\"its tab closed\"}"
                             , run "al-c" ",\"flag\":{\"kind\":\"idle after nudge\",\"at\":\"2020-01-01T10:20:00Z\"}"
+                            , run "al-d" ",\"flag\":{\"kind\":\"stopped after resume\",\"at\":\"2020-01-01T10:20:00Z\"}"
+                            , run "al-e" ",\"flag\":{\"kind\":\"on fire\",\"at\":\"2020-01-01T10:20:00Z\"}"
                             ]
                         ++ "]}}"
                     )
                     |> Result.map .schedulerRuns
                     |> Expect.equal
                         (Ok
-                            [ { epic = "al-a", stuckAt = Nothing }
-                            , { epic = "al-b", stuckAt = Nothing }
-                            , { epic = "al-c", stuckAt = Just (Time.millisToPosix 1577874000000) }
+                            [ runOf "al-a" Nothing
+                            , runOf "al-b" (Just (Snapshot.Ended "its tab closed"))
+                            , runOf "al-c" (Just (Snapshot.IdleAfterNudge (Time.millisToPosix 1577874000000)))
+                            , runOf "al-d" (Just (Snapshot.StoppedAfterResume (Time.millisToPosix 1577874000000)))
+                            , runOf "al-e" Nothing
                             ]
                         )
+        , test "decodes the bead the scheduler starts next" <|
+            \_ ->
+                Decode.decodeString Snapshot.decoder "{\"seq\":4,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":[],\"next\":{\"id\":\"al-g\",\"title\":\"Icons\"}}}"
+                    |> Result.map .schedulerNext
+                    |> Expect.equal (Ok (Just { id = "al-g", title = "Icons" }))
+        , test "decodes a run saved before the page read more of it than its bead" <|
+            \_ ->
+                Decode.decodeString Snapshot.decoder "{\"seq\":4,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":[{\"epic\":\"al-a\"}]}}"
+                    |> Result.map .schedulerRuns
+                    |> Expect.equal (Ok [ { epic = "al-a", title = "", startedAt = Nothing, standing = "", flag = Nothing } ])
+        , test "rejects a board with a run whose start is unreadable" <|
+            \_ ->
+                Decode.decodeString Snapshot.decoder "{\"seq\":4,\"sessions\":[],\"scheduler\":{\"on\":true,\"runs\":[{\"epic\":\"al-a\",\"startedAt\":\"soon\"}]}}"
+                    |> Expect.err
         , describe "rejects a board with an idle flag whose time is unreadable"
             (List.map
                 (\( name, at ) ->
@@ -811,7 +829,7 @@ encodeSuite =
                 )
                 [ ( "written by encode", Snapshot.encode ), ( "written by encodeByRef", Snapshot.encodeByRef ) ]
             )
-        , describe "keeps the scheduler's runs and their idle flags, whether it is on or off"
+        , describe "keeps the scheduler's runs, their flags and the next bead, whether it is on or off"
             (List.concatMap
                 (\( name, encode ) ->
                     List.map
@@ -821,7 +839,16 @@ encodeSuite =
                                     let
                                         board : Snapshot.Snapshot
                                         board =
-                                            { emptyBoard | schedulerOn = on, schedulerRuns = [ { epic = "al-a", stuckAt = Nothing }, { epic = "al-c", stuckAt = Just (Time.millisToPosix 1577874000000) } ] }
+                                            { emptyBoard
+                                                | schedulerOn = on
+                                                , schedulerNext = Just { id = "al-g", title = "Icons" }
+                                                , schedulerRuns =
+                                                    [ runOf "al-a" Nothing
+                                                    , runOf "al-b" (Just (Snapshot.Ended "tab gone"))
+                                                    , runOf "al-c" (Just (Snapshot.IdleAfterNudge (Time.millisToPosix 1577874000000)))
+                                                    , runOf "al-d" (Just (Snapshot.StoppedAfterResume (Time.millisToPosix 1577874000000)))
+                                                    ]
+                                            }
                                     in
                                     encode board
                                         |> Decode.decodeValue Snapshot.decoder
@@ -1128,3 +1155,10 @@ messagedBoard =
         , running = [ { taking | takesMessages = True }, Fixtures.running "s2" ]
         , sessions = [ messaged, { started | session = "s3" } ]
     }
+
+
+{-| The run of the bead, started at 09:00 UTC on 1 January 2020 and working.
+-}
+runOf : String -> Maybe Snapshot.RunFlag -> Snapshot.Run
+runOf epic flag =
+    { epic = epic, title = "A title", startedAt = Just (Time.millisToPosix 1577869200000), standing = "working", flag = flag }

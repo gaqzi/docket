@@ -65,6 +65,7 @@ import State.Snapshot as Snapshot exposing (Session, Snapshot)
 import Task
 import Time
 import Work.Progress as Progress
+import Work.SchedulerRuns as SchedulerRuns
 import Work.WorkLines as WorkLines
 
 
@@ -512,21 +513,40 @@ viewWork config state =
         tree : List WorkLines.Project
         tree =
             workTree config.context state
+
+        runs : List Snapshot.Run
+        runs =
+            SchedulerRuns.listed config.connection config.context.drawn.schedulerRuns
+
+        viewedRuns : Html msg
+        viewedRuns =
+            SchedulerRuns.view config.connection runs
     in
     if not (List.isEmpty tree) then
         work
-            { projects =
+            { runs = viewedRuns
+            , projects =
                 orEmptyNodes
                     (inSeats state.workSeats
                         (List.indexedMap (\order project -> ( project.name, viewWorkProject config state order project )) tree)
                     )
             }
 
-    else if config.boardArrived then
-        noAgents
-
     else
-        text ""
+        let
+            idle : Html msg
+            idle =
+                if config.boardArrived && not (SchedulerRuns.anyUnderWay runs) then
+                    noAgents
+
+                else
+                    text ""
+        in
+        if List.isEmpty runs then
+            idle
+
+        else
+            work { runs = viewedRuns, projects = [ ( "/no-agents", idle ) ] }
 
 
 {-| The project's element, placed `order`th by CSS, with its lines in their
@@ -623,15 +643,18 @@ stuckSince runs session =
     else
         runs
             |> List.filter (\run -> Just run.epic == session.scheduledFor)
-            |> List.filterMap .stuckAt
+            |> List.filterMap idleAfterNudge
             |> List.head
 
 
-{-| What the Work line says of a run stuck since that instant.
--}
-stuckWords : Connection.State -> Time.Posix -> String
-stuckWords connection at =
-    "stuck: idle since " ++ Connection.timeSince connection at ++ " after a nudge"
+idleAfterNudge : Snapshot.Run -> Maybe Time.Posix
+idleAfterNudge run =
+    case run.flag of
+        Just (Snapshot.IdleAfterNudge at) ->
+            Just at
+
+        _ ->
+            Nothing
 
 
 viewWorkSession : ViewConfig msg -> State -> String -> WorkLines.SessionNode -> Html msg
@@ -657,7 +680,7 @@ viewWorkSession config state projectName node =
         stuckStatus =
             held
                 |> Maybe.andThen (stuckSince config.context.drawn.schedulerRuns)
-                |> Maybe.map (stuckWords config.connection)
+                |> Maybe.map (SchedulerRuns.stuckWords config.connection)
 
         -- The flag stands in the place of "idle since", or after the status of
         -- a line that does not say it.
@@ -755,13 +778,14 @@ noAgents =
     p [ attribute "data-piece" "no-agents", attribute "data-state" "default" ] [ text "No agents at work" ]
 
 
-{-| The work section: a heading, then the given projects.
+{-| The work section: a heading, then the scheduler's runs and the given
+projects. A project's name has no "/", so no key of the section's own is one.
 -}
-work : { projects : List ( String, Html msg ) } -> Html msg
+work : { runs : Html msg, projects : List ( String, Html msg ) } -> Html msg
 work config =
     Keyed.node "section"
         [ id "work", attribute "data-piece" "work", attribute "data-state" "default" ]
-        (( "heading", h2 [] [ text "Work" ] ) :: config.projects)
+        (( "heading", h2 [] [ text "Work" ] ) :: ( "/runs", config.runs ) :: config.projects)
 
 
 {-| One project in the work section: a header button holding a chevron, the

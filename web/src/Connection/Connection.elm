@@ -1,4 +1,4 @@
-module Connection.Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, repliedAt, replyTimed, success, timeAhead, timeOrDate, timeSince, zoneOffset)
+module Connection.Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, repliedAt, replyTimed, success, timeAhead, timeOrDate, timeOrWeekday, timeSince, zoneOffset)
 
 {-| Whether the snapshot polls get through, and what the page says when they do
 not. Every function here is pure.
@@ -165,6 +165,23 @@ timeOrDate (State state) time =
         dateAndTime (State state) time
 
 
+{-| HH:MM in the page's zone for a time on the day of the last timed reply,
+else "Mon 21 Dec HH:MM", which is also the form until a reply is timed.
+-}
+timeOrWeekday : State -> Time.Posix -> String
+timeOrWeekday state time =
+    let
+        short : String
+        short =
+            timeOrDate state time
+    in
+    if short == timeOfDay state time then
+        short
+
+    else
+        weekdayName (Time.toWeekday Time.utc (inZone state time)) ++ " " ++ short
+
+
 {-| A coming time in the page's zone: HH:MM on the day of the last timed reply,
 "tomorrow HH:MM" on the day after, else "D Mon HH:MM", which is also the form
 until a reply is timed.
@@ -213,6 +230,31 @@ dateAndTime state time =
         ++ monthName (Time.toMonth Time.utc (inZone state time))
         ++ " "
         ++ timeOfDay state time
+
+
+weekdayName : Time.Weekday -> String
+weekdayName weekday =
+    case weekday of
+        Time.Mon ->
+            "Mon"
+
+        Time.Tue ->
+            "Tue"
+
+        Time.Wed ->
+            "Wed"
+
+        Time.Thu ->
+            "Thu"
+
+        Time.Fri ->
+            "Fri"
+
+        Time.Sat ->
+            "Sat"
+
+        Time.Sun ->
+            "Sun"
 
 
 monthName : Time.Month -> String

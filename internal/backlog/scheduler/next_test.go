@@ -108,3 +108,33 @@ func TestRuns_Next(t *testing.T) {
 		})
 	}
 }
+
+func TestRuns_Upcoming(t *testing.T) {
+	candidates := []scheduler.Bead{readyBead("dk-6"), readyBead("dk-4")}
+	full := []log.Line{runStarted(1, "dk-8", "dk-30", "s9")}
+	tests := []struct {
+		name   string
+		lines  []log.Line
+		slots  int
+		taken  string
+		want   scheduler.Bead
+		wantOK bool
+	}{
+		{"gives the first candidate while no slot is free", full, 1, "", readyBead("dk-6"), true},
+		{"gives the first candidate while a slot is free", nil, 1, "", readyBead("dk-6"), true},
+		{"skips a bead started before", []log.Line{runStarted(1, "dk-6", "dk-30", "s9")}, 1, "", readyBead("dk-4"), true},
+		{"skips a taken bead", full, 1, "dk-6", readyBead("dk-4"), true},
+		{"gives none with no slots", nil, 0, "", scheduler.Bead{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rs, _ := apply(t, tt.lines...)
+			worked := func(project, bead string) bool { return project == "/work/shop" && bead == tt.taken }
+
+			got, ok := rs.Upcoming(candidates, tt.slots, worked)
+
+			require.Equal(t, tt.wantOK, ok, "expected this ok from Upcoming()")
+			require.Equal(t, tt.want, got, "expected this bead from Upcoming()")
+		})
+	}
+}

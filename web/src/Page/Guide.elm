@@ -33,6 +33,7 @@ import Threads.LostThread as LostThread
 import Threads.StackView as StackView exposing (Activity(..))
 import Threads.ThreadCard exposing (SessionOver(..))
 import Time
+import Work.SchedulerRuns as SchedulerRuns
 import Work.WorkSection as WorkSection
 
 
@@ -120,8 +121,8 @@ view noop =
             , captioned "bead title error" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleFailed "sh-99 was not found in /work/shop" }))
             , captioned "file shown" (flowing (Modals.filePanel { path = "notes.txt", content = FileContent.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
             , captioned "file error" (flowing (Modals.filePanel { path = "web/gone.go", content = FileContent.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
-            , captioned "scheduler off" (flowing (BacklogSection.schedulerSwitch { on = False, unsent = False, refused = Nothing, onPress = \_ -> noop }))
-            , captioned "scheduler on" (flowing (BacklogSection.schedulerSwitch { on = True, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "scheduler off" (flowing (BacklogSection.schedulerSwitch { on = False, next = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "scheduler on" (flowing (BacklogSection.schedulerSwitch { on = True, next = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop }))
             , captioned "file image" (flowing (Modals.filePanel { path = "img/cart.png", content = FileContent.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
             , captioned "file coloured" (flowing (Modals.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
             , captioned "withdrawn while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
@@ -371,7 +372,7 @@ backlogSamples noop =
 
         scheduler : Bool -> Maybe String -> Html msg
         scheduler unsent refused =
-            BacklogSection.schedulerSwitch { on = False, unsent = unsent, refused = refused, onPress = \_ -> noop }
+            BacklogSection.schedulerSwitch { on = False, next = Nothing, unsent = unsent, refused = refused, onPress = \_ -> noop }
 
         selection : Int -> Html msg
         selection count =
@@ -379,6 +380,8 @@ backlogSamples noop =
     in
     [ captioned "scheduler, not sent yet" (scheduler True Nothing)
     , captioned "scheduler refused" (scheduler False (Just "docket is stopping"))
+    , captioned "scheduler on, with the next bead"
+        (BacklogSection.schedulerSwitch { on = True, next = Just { id = "sh-14", title = "Icons" }, unsent = False, refused = Nothing, onPress = \_ -> noop })
     , captioned "find by label" (BacklogSection.findField { words = "cart", onType = \_ -> noop })
     , captioned "nothing found" (BacklogSection.nothingFound "cart")
     , captioned "nothing selected" (selection 0)
@@ -1141,6 +1144,31 @@ workSamples noop =
             }
         )
     , captioned "no agents" WorkSection.noAgents
+    , captioned "scheduler runs" (SchedulerRuns.view Connection.initial sampleRuns)
+    ]
+
+
+{-| A run in each standing, and one with each flag.
+-}
+sampleRuns : List Snapshot.Run
+sampleRuns =
+    let
+        run : String -> String -> String -> Maybe Snapshot.RunFlag -> Snapshot.Run
+        run epic title standing flag =
+            { epic = epic, title = title, startedAt = Just (Time.millisToPosix 1798189200000), standing = standing, flag = flag }
+
+        flaggedAt : Time.Posix
+        flaggedAt =
+            Time.millisToPosix 1798194000000
+    in
+    [ run "sh-17" "Search" "starting" Nothing
+    , run "sh-16" "Fonts" "working" Nothing
+    , run "sh-15" "Checkout" "blocked" Nothing
+    , run "sh-13" "Phone app" "ready to land" Nothing
+    , run "sh-12" "Cart" "landed" Nothing
+    , run "sh-11" "Invoices" "ended" (Just (Snapshot.Ended "tab gone"))
+    , run "sh-10" "Prices" "working" (Just (Snapshot.IdleAfterNudge flaggedAt))
+    , run "sh-9" "Stock" "working" (Just (Snapshot.StoppedAfterResume flaggedAt))
     ]
 
 

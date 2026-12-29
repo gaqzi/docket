@@ -1,8 +1,9 @@
-module Fixtures exposing (board, card, cardWithDetail, closable, emptyBacklog, emptyBoard, emptyDetail, emptyItem, emptyProject, emptyRunning, emptySession, emptyUnit, running, session, unitIn)
+module Fixtures exposing (board, card, cardWithDetail, closable, emptyBacklog, emptyBoard, emptyDetail, emptyItem, emptyProject, emptyRunning, emptySession, emptyUnit, running, schedulerRun, session, unitIn)
 
 import Kit.RichText as RichText
 import State.Snapshot as Snapshot exposing (Status(..))
 import State.Snapshot.Backlog as Backlog
+import Time
 
 
 card : Snapshot.Card
@@ -106,9 +107,17 @@ emptyBoard =
     , notifications = Nothing
     , schedulerOn = False
     , schedulerRuns = []
+    , schedulerNext = Nothing
     , feed = []
     , reports = []
     }
+
+
+{-| A run that started at 10:00 UTC on 25 December 2026 and is working.
+-}
+schedulerRun : String -> Snapshot.Run
+schedulerRun epic =
+    { epic = epic, title = "", startedAt = Just (Time.millisToPosix 1798192800000), standing = "working", flag = Nothing }
 
 
 emptyBacklog : Backlog.Backlog

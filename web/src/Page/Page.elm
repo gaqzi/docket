@@ -135,7 +135,7 @@ starting : Flags -> Model
 starting flags =
     { page = flags.page
     , screen = flags.view
-    , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], reports = [] }
+    , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], schedulerNext = Nothing, feed = [], reports = [] }
     , backlogSection = BacklogSection.initial
     , threads = Threads.initial
     , workSection = WorkSection.initial

@@ -47,7 +47,7 @@ workSuite =
     describe "Piece.work"
         [ test "the work section is a section with id work, data-piece work and data-state default" <|
             \_ ->
-                WorkSection.work { projects = [] }
+                WorkSection.work { runs = Html.text "", projects = [] }
                     |> Query.fromHtml
                     |> Query.has
                         [ tag "section"
@@ -57,7 +57,7 @@ workSuite =
                         ]
         , test "the Work heading comes first, then the projects in the given order" <|
             \_ ->
-                WorkSection.work { projects = [ ( "docket", project "docket" ), ( "shop", project "shop" ) ] }
+                WorkSection.work { runs = Html.text "", projects = [ ( "docket", project "docket" ), ( "shop", project "shop" ) ] }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.children [] >> Query.index 0 >> Query.has [ tag "h2", exactText "Work" ]

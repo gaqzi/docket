@@ -237,12 +237,17 @@ waitingInTerminal =
 -}
 stuckRun : String -> Snapshot.Run
 stuckRun epic =
-    { epic = epic, stuckAt = Just (at 11 2) }
+    let
+        run : Snapshot.Run
+        run =
+            Fixtures.schedulerRun epic
+    in
+    { run | flag = Just (Snapshot.IdleAfterNudge (at 11 2)) }
 
 
 unflaggedRun : String -> Snapshot.Run
 unflaggedRun epic =
-    { epic = epic, stuckAt = Nothing }
+    Fixtures.schedulerRun epic
 
 
 runsBoard : Int -> List Snapshot.Run -> List Snapshot.Running -> List Snapshot.Session -> Snapshot.Snapshot

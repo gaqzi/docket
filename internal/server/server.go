@@ -719,6 +719,14 @@ type schedulerReply struct {
 	On bool `json:"on"`
 	// Runs is never nil in a board reply.
 	Runs []scheduler.Run `json:"runs"`
+	// Next is the bead that starts at the next free slot, nil when there is none.
+	Next *nextReply `json:"next,omitempty"`
+}
+
+// nextReply names the bead the scheduler starts next.
+type nextReply struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // snapshotReply is the body of GET /api/snapshot.
@@ -834,6 +842,9 @@ func (s *server) snapshotBody(ctx context.Context, since *uint64, match []string
 	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.Scheduler.On()
 	body.Scheduler.Runs = s.round.ShownRuns(s.roundHeld())
+	if next, ok := s.round.ShownNext(s.roundHeld()); ok {
+		body.Scheduler.Next = &nextReply{ID: next.Bead.ID, Title: next.Bead.Title}
+	}
 	body.Feed = s.board.Feed.Unread()
 	body.Reports = s.board.Report.Listed()
 	s.refreshProjects(ctx)

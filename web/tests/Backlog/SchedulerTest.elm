@@ -81,6 +81,42 @@ suite =
                 , { name = "while it is on", on = True }
                 ]
             )
+        , describe "says which bead is next only while the scheduler is on"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            let
+                                shown : Snapshot.Snapshot
+                                shown =
+                                    boardOf 1 row.on
+                            in
+                            apply ([ TestPage.boardLoaded { shown | schedulerNext = row.next }, Page.TabOpened "backlog" ] ++ row.msgs) TestPage.fresh
+                                |> viewing
+                                |> Expect.all
+                                    [ Query.find [ dataPiece "scheduler" ]
+                                        >> Query.findAll [ Selector.exactText "Next: al-g Icons" ]
+                                        >> Query.count (Expect.equal row.count)
+                                    , Query.findAll [ dataPiece "scheduler-runs" ] >> Query.count (Expect.equal 0)
+                                    ]
+                )
+                [ { name = "beside the switch while on", on = True, next = Just icons, msgs = [], count = 1 }
+                , { name = "not when nothing is next", on = True, next = Nothing, msgs = [], count = 0 }
+                , { name = "not while off", on = False, next = Just icons, msgs = [], count = 0 }
+                , { name = "not once you switch it off, before docket has taken that", on = True, next = Just icons, msgs = [ Page.SchedulerPressed False ], count = 0 }
+                ]
+            )
+        , test "the next bead shows when it alone is new on the board" <|
+            \_ ->
+                let
+                    shown : Snapshot.Snapshot
+                    shown =
+                        boardOf 1 True
+                in
+                apply [ board 1 True, Page.TabOpened "backlog", TestPage.boardLoaded { shown | schedulerNext = Just icons } ] TestPage.fresh
+                    |> viewing
+                    |> Query.find [ dataPiece "scheduler" ]
+                    |> Query.has [ Selector.exactText "Next: al-g Icons" ]
         , describe "a press shows at once, marked, and is sent until docket takes it"
             (List.map
                 (\row ->
@@ -250,6 +286,11 @@ suite =
                 ]
             )
         ]
+
+
+icons : Snapshot.Next
+icons =
+    { id = "al-g", title = "Icons" }
 
 
 boardOf : Int -> Bool -> Snapshot.Snapshot

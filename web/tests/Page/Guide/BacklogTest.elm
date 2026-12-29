@@ -15,6 +15,7 @@ captions : List String
 captions =
     [ "scheduler, not sent yet"
     , "scheduler refused"
+    , "scheduler on, with the next bead"
     , "find by label"
     , "nothing found"
     , "nothing selected"
@@ -52,6 +53,12 @@ suite =
                         , Query.hasNot [ dataPart "unsent" ]
                         , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 1)
                         ]
+        , test "the scheduler on, with the next bead sample names that bead" <|
+            \_ ->
+                shown
+                    |> byCaption "scheduler on, with the next bead"
+                    |> Query.find [ dataPart "next" ]
+                    |> Query.has [ exactText "Next: sh-14 Icons" ]
         , test "the find by label sample is the find field with a word in it" <|
             \_ ->
                 shown

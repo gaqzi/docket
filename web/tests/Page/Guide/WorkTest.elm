@@ -25,6 +25,7 @@ captions =
     , "remove asked in Work"
     , "dismiss refused"
     , "no agents"
+    , "scheduler runs"
     ]
 
 
@@ -280,5 +281,13 @@ suite =
                     |> Expect.all
                         [ Query.find [ dataPiece "no-agents" ] >> Query.has [ exactText "No agents at work" ]
                         , Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "the scheduler runs sample has a run in each standing, and two that are stuck" <|
+            \_ ->
+                shown
+                    |> byCaption "scheduler runs"
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "run" ] >> Query.count (Expect.equal 8)
+                        , Query.findAll [ dataPart "flag" ] >> Query.count (Expect.equal 2)
                         ]
         ]

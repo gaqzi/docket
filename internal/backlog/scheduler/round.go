@@ -108,6 +108,10 @@ type Round struct {
 	// idleFlags holds, by bead, since when each run flagged as idle after its
 	// nudge has stood so. It is written and read with the state locked.
 	idleFlags map[string]time.Time
+	// candidates holds those the last round found, nil until one has read the
+	// beads and after one with the scheduler off. It is written and read with the
+	// state locked.
+	candidates []Bead
 	// heldNudges holds, by tab label, the block a nudge was pasted into and not
 	// submitted in, which covers a scheduler.pasted line that could not be
 	// logged, and unloggedNudges each tab label typed into whose
@@ -139,6 +143,7 @@ func (rd *Round) Run(ctx context.Context, now time.Time) {
 	}
 	rd.nudgeStuckRuns(ctx, now)
 	if !rd.on() {
+		rd.keepCandidates(nil)
 		return
 	}
 	beads := rd.Beads(ctx)
@@ -149,6 +154,7 @@ func (rd *Round) Run(ctx context.Context, now time.Time) {
 	// Asked once, of all the beads: the starts and the line that names the bead
 	// held back take what is left of it.
 	candidates := Candidates(beads)
+	rd.keepCandidates(candidates)
 	// A start past a tab that cannot be looked for could open its run twice.
 	if !rd.logOpenedRunsOrReport(ctx, beads, candidates) {
 		return
@@ -172,6 +178,21 @@ func (rd *Round) ShownRuns(held Held) []Run {
 		return runs
 	}
 	return Shown(runs, rd.idleFlags, held.Runs.Stuck(held.Unit))
+}
+
+// keepCandidates remembers the candidates for ShownNext. It takes a look.
+func (rd *Round) keepCandidates(candidates []Bead) {
+	rd.Look(func(Held) { rd.candidates = candidates })
+}
+
+// ShownNext is the bead that starts at the next free slot, as the board shows it:
+// of the candidates the last round found, the first that still can start. There
+// is none with the scheduler off. The caller is in a look, which gave it held.
+func (rd *Round) ShownNext(held Held) (Bead, bool) {
+	if !held.Runs.On() {
+		return Bead{}, false
+	}
+	return held.Runs.Upcoming(rd.candidates, rd.Slots, held.Taken)
 }
 
 // nudgeStuckRuns nudges each run due for it at now.

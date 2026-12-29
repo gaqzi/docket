@@ -1,4 +1,4 @@
-module State.Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module State.Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Next, Notifications, Progress, Quote, Run, RunFlag(..), Running, Session, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 {-| The snapshot: everything open, for all projects, as docket last sent it to
 the page, and how it is read and saved.
@@ -21,17 +21,38 @@ type alias Snapshot =
     , notifications : Maybe Notifications
     , schedulerOn : Bool
     , schedulerRuns : List Run
+    , schedulerNext : Maybe Next
     , feed : List Entry -- the unread entries, oldest first
     , reports : List ListedReport
     }
 
 
-{-| A run of the scheduler: its bead and, when the run is flagged idle after its
-nudge, since when.
+{-| A run of the scheduler: its bead, when it started, where it stands and its
+flag. A run saved before the page read them has "" and Nothing.
 -}
 type alias Run =
     { epic : String
-    , stuckAt : Maybe Time.Posix
+    , title : String
+    , startedAt : Maybe Time.Posix
+    , standing : String
+    , flag : Maybe RunFlag
+    }
+
+
+{-| What your attention is called to on a run: that it stays idle after its
+nudge, or stopped after its resume, since then, or that it ended, and why.
+-}
+type RunFlag
+    = IdleAfterNudge Time.Posix
+    | StoppedAfterResume Time.Posix
+    | Ended String
+
+
+{-| The bead the scheduler starts at the next free slot.
+-}
+type alias Next =
+    { id : String
+    , title : String
     }
 
 
@@ -474,6 +495,7 @@ decoder =
                 ]
             )
         |> Decode.map2 (|>) schedulerRunsDecoder
+        |> andMap (presentOr Nothing "scheduler" (presentOr Nothing "next" (Decode.map Just nextDecoder)))
         |> Decode.map2 (|>)
             (Decode.oneOf
                 [ Decode.field "feed" (Decode.list entryDecoder)
@@ -518,38 +540,53 @@ schedulerRunsDecoder =
             )
 
 
+nextDecoder : Decoder Next
+nextDecoder =
+    Decode.map2 Next (Decode.field "id" Decode.string) (Decode.field "title" Decode.string)
+
+
 runDecoder : Decoder Run
 runDecoder =
-    Decode.map2 Run
+    Decode.map5 Run
         (Decode.field "epic" Decode.string)
-        stuckAtDecoder
+        (optionalString "title")
+        (presentOr Nothing "startedAt" (Decode.map Just timeDecoder))
+        (optionalString "standing")
+        (presentOr Nothing "flag" flagDecoder)
 
 
-{-| The time of the run's flag when it is that of a run idle after its nudge.
-Nothing for no flag or a flag of another kind; a flag that is present but
-unreadable fails.
+{-| What the decoder makes of the field, or the default when the field is
+absent; one that is present but unreadable fails.
 -}
-stuckAtDecoder : Decoder (Maybe Time.Posix)
-stuckAtDecoder =
-    Decode.maybe (Decode.field "flag" Decode.value)
+presentOr : a -> String -> Decoder a -> Decoder a
+presentOr default name decoder_ =
+    Decode.maybe (Decode.field name Decode.value)
         |> Decode.andThen
             (\present ->
                 case present of
                     Nothing ->
-                        Decode.succeed Nothing
+                        Decode.succeed default
 
                     Just _ ->
-                        Decode.field "flag" flagDecoder
+                        Decode.field name decoder_
             )
 
 
-flagDecoder : Decoder (Maybe Time.Posix)
+{-| Nothing for a flag of a kind the page does not know.
+-}
+flagDecoder : Decoder (Maybe RunFlag)
 flagDecoder =
     Decode.field "kind" Decode.string
         |> Decode.andThen
             (\kind ->
                 if kind == idleAfterNudge then
-                    Decode.map Just (Decode.field "at" flagTimeDecoder)
+                    Decode.map (IdleAfterNudge >> Just) (Decode.field "at" timeDecoder)
+
+                else if kind == stoppedAfterResume then
+                    Decode.map (StoppedAfterResume >> Just) (Decode.field "at" timeDecoder)
+
+                else if kind == endedFlag then
+                    Decode.map (Ended >> Just) (optionalString "why")
 
                 else
                     Decode.succeed Nothing
@@ -563,11 +600,23 @@ idleAfterNudge =
     "idle after nudge"
 
 
-{-| When a run's flag says it was raised: docket's RFC 3339 text in UTC, or the
-epoch milliseconds that encodeRun writes. Any other text fails.
+stoppedAfterResume : String
+stoppedAfterResume =
+    "stopped after resume"
+
+
+{-| The kind of the flag of a run that ended.
 -}
-flagTimeDecoder : Decoder Time.Posix
-flagTimeDecoder =
+endedFlag : String
+endedFlag =
+    "ended"
+
+
+{-| A time of a run: docket's RFC 3339 text in UTC, or the epoch milliseconds that
+encodeRun writes. Any other text fails.
+-}
+timeDecoder : Decoder Time.Posix
+timeDecoder =
     Decode.oneOf
         [ Decode.map Time.millisToPosix Decode.int
         , Decode.string
@@ -968,12 +1017,14 @@ encodeWith cardEncoder board =
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
             ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])
-            ++ (if board.schedulerOn || not (List.isEmpty board.schedulerRuns) then
+            ++ (if board.schedulerOn || not (List.isEmpty board.schedulerRuns) || board.schedulerNext /= Nothing then
                     [ ( "scheduler"
                       , Encode.object
-                            [ ( "on", Encode.bool board.schedulerOn )
-                            , ( "runs", Encode.list encodeRun board.schedulerRuns )
-                            ]
+                            ([ ( "on", Encode.bool board.schedulerOn )
+                             , ( "runs", Encode.list encodeRun board.schedulerRuns )
+                             ]
+                                ++ (board.schedulerNext |> Maybe.map (\next -> [ ( "next", encodeNext next ) ]) |> Maybe.withDefault [])
+                            )
                       )
                     ]
 
@@ -989,18 +1040,39 @@ encodeWith cardEncoder board =
         )
 
 
+encodeNext : Next -> Encode.Value
+encodeNext next =
+    Encode.object [ ( "id", Encode.string next.id ), ( "title", Encode.string next.title ) ]
+
+
 encodeRun : Run -> Encode.Value
 encodeRun run =
     Encode.object
-        (( "epic", Encode.string run.epic )
-            :: (case run.stuckAt of
-                    Just at ->
-                        [ ( "flag", Encode.object [ ( "kind", Encode.string idleAfterNudge ), ( "at", Encode.int (Time.posixToMillis at) ) ] ) ]
-
-                    Nothing ->
-                        []
-               )
+        ([ ( "epic", Encode.string run.epic )
+         , ( "title", Encode.string run.title )
+         , ( "standing", Encode.string run.standing )
+         ]
+            ++ (run.startedAt |> Maybe.map (\at -> [ ( "startedAt", encodeTime at ) ]) |> Maybe.withDefault [])
+            ++ (run.flag |> Maybe.map (\flag -> [ ( "flag", encodeFlag flag ) ]) |> Maybe.withDefault [])
         )
+
+
+encodeFlag : RunFlag -> Encode.Value
+encodeFlag flag =
+    case flag of
+        IdleAfterNudge at ->
+            Encode.object [ ( "kind", Encode.string idleAfterNudge ), ( "at", encodeTime at ) ]
+
+        StoppedAfterResume at ->
+            Encode.object [ ( "kind", Encode.string stoppedAfterResume ), ( "at", encodeTime at ) ]
+
+        Ended why ->
+            Encode.object [ ( "kind", Encode.string endedFlag ), ( "why", Encode.string why ) ]
+
+
+encodeTime : Time.Posix -> Encode.Value
+encodeTime =
+    Time.posixToMillis >> Encode.int
 
 
 encodeEntry : Entry -> Encode.Value

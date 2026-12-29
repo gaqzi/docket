@@ -214,3 +214,56 @@ func TestRound_Run_names_the_bead_held_back_when_the_tabs_cannot_be_listed_after
 	require.Equal(t, "scheduler cannot start dk-5: refused\nscheduler cannot start dk-6: no answer\n",
 		m.stderr.String(), "expected the refused start and then the bead held back on stderr")
 }
+
+// nextOf is the id of the bead the board shows as next, "" for none.
+func nextOf(round *scheduler.Round) (id string) {
+	round.Look(func(held scheduler.Held) {
+		next, _ := round.ShownNext(held)
+		id = next.Bead.ID
+	})
+	return id
+}
+
+func TestRound_ShownNext_is_the_first_bead_the_last_round_left_waiting(t *testing.T) {
+	refused := map[string]error{"tab-dk-5": errors.New("refused")}
+	tests := []struct {
+		name     string
+		beads    []string
+		failures map[string]error
+		want     string
+	}{
+		{"with every slot taken", []string{"dk-5", "dk-6", "dk-7"}, nil, "dk-7"},
+		{"with a bead whose start failed", []string{"dk-5", "dk-6"}, refused, "dk-5"},
+		{"with every bead started", []string{"dk-5"}, nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMadeUp(t)
+			m.switchOn()
+			round := m.startingRound(tt.beads, nil, tt.failures)
+
+			round.Run(t.Context(), minute(10))
+
+			require.Equal(t, tt.want, nextOf(round), "expected this bead shown as next")
+		})
+	}
+}
+
+func TestRound_ShownNext_is_none_before_a_round_while_off_and_until_a_round_after_that(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6", "dk-7"}, nil, nil)
+	round.Tabs = func(context.Context) ([]string, error) { return []string{"window:w1", "window:w2"}, nil }
+	before := nextOf(round)
+	round.Run(t.Context(), minute(10))
+	require.NoError(t, m.set.Apply(switched(50, "false")), "expected the scheduler to be switched off")
+	off := nextOf(round)
+	round.Run(t.Context(), minute(11))
+	require.NoError(t, m.set.Apply(switched(51, "true")), "expected the scheduler to be switched on")
+	onAgain := nextOf(round)
+
+	round.Run(t.Context(), minute(12))
+
+	require.Equal(t, []string{"", "", ""}, []string{before, off, onAgain}, "expected no bead shown as next")
+	require.Equal(t, "dk-7", nextOf(round), "expected the round to find it again")
+}

@@ -157,6 +157,7 @@ viewScheduler model =
         in
         BacklogSection.schedulerSwitch
             { on = Maybe.withDefault model.board.schedulerOn switching.on
+            , next = model.board.schedulerNext
             , unsent = switching.unsent
             , refused = Refusals.why Change.OnScheduler (UnsentChanges.refusals model.sync)
             , onPress = SchedulerPressed

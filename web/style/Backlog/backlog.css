@@ -79,8 +79,17 @@ html:has(#selection-bar:not(.guide-flow *)) {
   padding: 4px 6px;
 }
 
+[data-part="slots"] input[aria-invalid="true"] {
+  border-color: var(--error-ink);
+}
+
 [data-part="slots"] > span {
   color: var(--ink-muted);
+}
+
+[data-part="slots"] > span.refused {
+  color: var(--error-ink);
+  overflow-wrap: anywhere;
 }
 
 input[data-part="find"] {

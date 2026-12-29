@@ -1,6 +1,6 @@
 // That your press on the scheduler's switch reaches docket, on and off, and
-// the number of slots you set, and that the page shows each before docket has
-// it.
+// the number of slots you set, that the page shows each before docket has it,
+// and why docket did not apply a number.
 // The cases: the Elm and Go tests of backlog.
 
 import { test, expect } from "@playwright/test";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { holdRequest } from "../helpers/connection";
 import { linesInLog, Server, startServer } from "../helpers/docket";
 import { rexStandIn } from "../helpers/rex";
-import { schedulerState, schedulerUnsent, slotsField, slotsUnsent, startButton, stopButton } from "./you";
+import { schedulerState, schedulerUnsent, slotsField, slotsRefused, slotsUnsent, startButton, stopButton } from "./you";
 
 let tmp: string;
 let server: Server;
@@ -88,5 +88,20 @@ test("you set the number of slots", async ({ page }) => {
     await page.reload();
 
     await expect(slotsField(page)).toHaveValue("0");
+  });
+
+  await test.step("docket refuses a number, and you see why and what holds", async () => {
+    // Docket here sees this machine's own cores, so the test answers as a docket
+    // restarted on fewer would: on the context, as the page's service worker sends
+    // its requests.
+    await page.context().route("**/api/scheduler/slots", (route) =>
+      route.fulfill({ status: 400, json: { error: "a whole number from 0 to 8" } }),
+    );
+
+    await slotsField(page).fill("1");
+    await slotsField(page).press("Enter");
+
+    await expect(slotsRefused(page)).toHaveText("Not applied: a whole number from 0 to 8. 0 holds.");
+    await expect(slotsField(page)).toHaveValue("1");
   });
 });

@@ -1,4 +1,4 @@
-module State.Changes.UnsentChanges exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, settingSlots, switching, tick, toSend, undo, unsettled, unshown)
+module State.Changes.UnsentChanges exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, followSlots, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, settingSlots, switching, tick, toSend, undo, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the snapshot
@@ -211,6 +211,29 @@ settingSlots queue =
             |> List.head
     , unsent = not (List.isEmpty (List.filterMap setsTo (pending queue)))
     }
+
+
+{-| Takes a change event of the field of the slots that sent nothing: it ends
+the refusal of a number, and a later refusal of one still to be taken is not
+kept.
+-}
+followSlots : Queue -> Queue
+followSlots (Queue queue) =
+    let
+        followed : Change -> Change
+        followed c =
+            case c.action of
+                SetSlots set ->
+                    { c | action = SetSlots { set | followed = True } }
+
+                _ ->
+                    c
+    in
+    Queue
+        { queue
+            | pending = List.map followed queue.pending
+            , refusals = Refusals.endRefusal [] Change.OnSlots queue.refusals
+        }
 
 
 {-| Whether a Close of the session is pending, or taken and not yet shown by the
@@ -617,6 +640,9 @@ replacedIn queue action =
     case action of
         Rename renamed ->
             renameUnsent renamed.session queue
+
+        SetSlots _ ->
+            (settingSlots queue).unsent
 
         _ ->
             False

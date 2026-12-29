@@ -18,6 +18,7 @@ captions =
     , "scheduler on, with the next bead"
     , "slots"
     , "slots, not sent yet"
+    , "slots, not applied"
     , "find by label"
     , "nothing found"
     , "nothing selected"
@@ -78,6 +79,23 @@ suite =
                 , ( "slots, not sent yet", 1 )
                 ]
             )
+        , test "the slots, not applied sample is the slots field with a number that was refused and why" <|
+            \_ ->
+                shown
+                    |> byCaption "slots, not applied"
+                    |> Query.find [ dataPart "slots" ]
+                    |> Expect.all
+                        [ Query.find [ dataPart "refused" ] >> Query.has [ exactText "Not applied: a whole number from 0 to 16. 3 holds." ]
+                        , Query.find [ tag "input" ]
+                            >> Expect.all
+                                [ Query.has [ attribute (Html.Attributes.attribute "aria-invalid" "true") ]
+
+                                -- the refused number, not the one that holds
+                                , Query.hasNot [ attribute (Html.Attributes.value "3") ]
+                                ]
+                        , Query.hasNot [ exactText "0 to 16" ]
+                        , Query.hasNot [ dataPart "unsent" ]
+                        ]
         , test "the find by label sample is the find field with a word in it" <|
             \_ ->
                 shown

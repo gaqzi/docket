@@ -45,6 +45,10 @@ writesAfter msg =
         ReportLoaded _ ->
             queueWrites
 
+        -- Another tab may have stored a refusal this one does not know of.
+        BacklogSectionMsg (BacklogSection.SlotsSet _ _) ->
+            \before after -> unsentWrites before after ++ [ SavedChanges.slotsRefusalRemoval ]
+
         _ ->
             unsentWrites
 
@@ -131,7 +135,7 @@ takeChangeReply id reply model =
                     { model
                         | sync = queue
                         , threads = Threads.keepRefusedTyping reply replied model.threads
-                        , backlogSection = BacklogSection.keepRefusedSlots reply replied.action (UnsentChanges.settingSlots queue) model.backlogSection
+                        , backlogSection = BacklogSection.holdBackRefusal reply replied.action model.backlogSection
                     }
             in
             -- Before the first snapshot nothing says what is on it.

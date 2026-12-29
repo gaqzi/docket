@@ -163,6 +163,7 @@ viewScheduler model =
                     { toMsg = BacklogSectionMsg
                     , held = model.board.schedulerSlots
                     , set = UnsentChanges.settingSlots model.sync
+                    , refused = Refusals.refusedSlots (UnsentChanges.refusals model.sync)
                     }
                     model.backlogSection
             , unsent = switching.unsent

@@ -363,6 +363,11 @@ test("the style guide draws every component from the palette", async ({ page }) 
     await expect(refused).toHaveCSS("color", errorInk);
   });
 
+  await piece(page, "the slots field", async ({ errorInk }) => {
+    const field = figure(page, "slots, not applied").locator('[data-part="slots"] input');
+    await expect(field).toHaveCSS("border-top-color", errorInk);
+  });
+
   await piece(page, "the headings", async () => {
     // A heading inside a sample is the page's own, bold as the page has it.
     const headings = figure(page, "backlog project").locator('h3[data-part="heading"]');

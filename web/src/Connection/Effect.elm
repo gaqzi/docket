@@ -47,6 +47,7 @@ type Effect msg
     | Run (Cmd msg) -- a command whose answer is a message
     | Made Change.Draft -- the owner made this change
     | Acted -- the owner acted, and there is nothing to send
+    | FollowSlots -- a change event of the field of the slots sent nothing
     | DropRefusedMessage String -- forget the refused message of this change
     | LeaveSession String -- take the owner's attention off this session's cards
     | TakeBack -- the owner's undo
@@ -88,6 +89,9 @@ map toMsg effect =
 
         Acted ->
             Acted
+
+        FollowSlots ->
+            FollowSlots
 
         DropRefusedMessage change ->
             DropRefusedMessage change

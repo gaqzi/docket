@@ -1,4 +1,4 @@
-module State.Changes.SavedChanges exposing (encode, fromStorage, writes)
+module State.Changes.SavedChanges exposing (encode, fromStorage, slotsRefusalRemoval, writes)
 
 {-| The queue as the page's storage and a report keep it. UnsentChanges.decoder
 reads back what a report keeps.
@@ -9,22 +9,27 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Set exposing (Set)
 import State.Changes.Change as Change exposing (Change)
-import State.Changes.Refusals as Refusals
+import State.Changes.Refusals as Refusals exposing (Refusals)
 import State.Changes.SessionMessages as SessionMessages
 import State.Changes.UnsentChanges as UnsentChanges exposing (LandedChange, Phase(..), Queue(..))
 
 
 {-| The queue of a page that finds this in storage: the changes of a JSON array,
-oldest first, pending under their stored ids. An item that is no change is
-skipped, and a value that is no array holds none.
+oldest first, pending under their stored ids, and the refusals it keeps
+(Refusals.fromStorage). Any other item is skipped, and a value that is no array
+holds none.
 -}
 fromStorage : String -> Queue
 fromStorage text =
     let
-        changes : List Change
-        changes =
+        items : List Decode.Value
+        items =
             Decode.decodeString (Decode.list Decode.value) text
                 |> Result.withDefault []
+
+        changes : List Change
+        changes =
+            items
                 |> List.filterMap (Decode.decodeValue Change.changeDecoder >> Result.toMaybe)
 
         (Queue fresh) =
@@ -35,13 +40,15 @@ fromStorage text =
             | pending = changes
             , past = List.reverse (List.filter (\c -> (Change.about c.action).past) changes)
             , stored = Set.fromList (List.map .id changes)
+            , refusals = Refusals.fromStorage items
         }
 
 
 {-| What to write to storage when the queue goes from the first to the second:
 `{"remove": id}` for a change no longer pending, `{"add": change}` for a new one
-and `{"replace": change}` for one that changed. A paused queue never writes, and
-counts as empty when the queue goes on from it.
+and `{"replace": change}` for one that changed, and then those of a refused
+number of slots. A paused queue never writes, and counts as empty when the queue
+goes on from it.
 -}
 writes : Queue -> Queue -> List Encode.Value
 writes (Queue before) (Queue after) =
@@ -84,7 +91,33 @@ writes (Queue before) (Queue after) =
                         else
                             Just (Encode.object [ ( "replace", Change.encodeChange c ) ])
         in
-        removed ++ List.filterMap written after.pending
+        removed ++ List.filterMap written after.pending ++ slotsRefusalWrites before.refusals after.refusals
+
+
+{-| The write that removes the stored refused number of slots, if storage has
+one. It is also written at a change event of the field, which ends a refused
+number that another tab stored and this queue does not know of.
+-}
+slotsRefusalRemoval : Encode.Value
+slotsRefusalRemoval =
+    Encode.object [ ( "remove", Encode.string Refusals.storedSlotsId ) ]
+
+
+{-| What to write when the refused number of slots changes: the stored item is
+removed and the new one added, so that storage holds one however many tabs
+write it.
+-}
+slotsRefusalWrites : Refusals -> Refusals -> List Encode.Value
+slotsRefusalWrites before after =
+    if Refusals.refusedSlots before == Refusals.refusedSlots after then
+        []
+
+    else
+        slotsRefusalRemoval
+            :: (Refusals.storedSlots after
+                    |> Maybe.map (\item -> [ Encode.object [ ( "add", item ) ] ])
+                    |> Maybe.withDefault []
+               )
 
 
 {-| The queue as a report keeps it; Nothing when it is empty.

@@ -23,7 +23,8 @@ type Reply
 it is one. Send sends a session's answers, those on the named cards. Notify
 turns notifications on or off for the browser's subscription. SwitchScheduler
 turns the scheduler on or off. SetSlots sets how many runs of the scheduler may
-be unfinished at once. Close closes the tab of the named session. Remove
+be unfinished at once; followed says that a later change event of the field sent
+nothing, so that a refusal of it is not kept. Close closes the tab of the named session. Remove
 takes a session, with its cards of that time, off the page; name is what the page called it then. Message sends a session the
 owner's text; name and project are those the page showed it under. Dismiss drops
 a session's messages not picked up. Rename gives a session the owner's name; old
@@ -38,7 +39,7 @@ type Action
     | Send { session : String, cards : List String }
     | Notify { on : Bool, device : Push.Subscription }
     | SwitchScheduler { on : Bool }
-    | SetSlots { slots : Int }
+    | SetSlots { slots : Int, followed : Bool }
     | Close String
     | Remove { session : String, name : String, project : String, cards : List String, onWork : Bool }
     | Message { session : String, name : String, project : String, text : String }
@@ -196,7 +197,7 @@ about action =
             , outlastsWholeBoard = False
             , once = False
 
-            -- the Backlog section keeps its refusal, without the snapshot
+            -- a refused number stands in its field without the snapshot
             , refusalWaits = False
             }
 
@@ -308,8 +309,8 @@ answering answer =
 
 
 {-| The place a refusal shows on: a card, the stack or line of a session by what
-was refused there, a feed entry, or the page's one for notifications or the
-scheduler.
+was refused there, a feed entry, or the page's one for notifications, the
+scheduler or its number of slots.
 -}
 type RefusedOn
     = OnCard String
@@ -321,11 +322,11 @@ type RefusedOn
     | OnEntry String
     | OnNotifications
     | OnScheduler
+    | OnSlots
 
 
 {-| Where a refusal of the action on this card shows; Nothing for a Message,
-whose refusals are all kept, and for a SetSlots, whose refusal the Backlog
-section keeps.
+whose refusals are all kept.
 -}
 refusedOn : String -> Action -> Maybe RefusedOn
 refusedOn card action =
@@ -352,7 +353,7 @@ refusedOn card action =
             Just OnScheduler
 
         SetSlots _ ->
-            Nothing
+            Just OnSlots
 
         Close session ->
             Just (OnClose session)
@@ -412,6 +413,9 @@ placeText place =
         OnScheduler ->
             at "scheduler" ""
 
+        OnSlots ->
+            at "slots" ""
+
 
 {-| Which snapshots end a refusal. A new change at its place ends any of them.
 OnceStackHeldLater and UnlessMessagesHeld also end on a snapshot from another
@@ -455,6 +459,9 @@ endsOn place =
             OnlyByNewOne
 
         OnScheduler ->
+            OnlyByNewOne
+
+        OnSlots ->
             OnlyByNewOne
 
 
@@ -588,7 +595,14 @@ encodeAction action =
                 [ ( "type", Encode.string "switchScheduler" ), ( "on", Encode.bool switch.on ) ]
 
             SetSlots set ->
-                [ ( "type", Encode.string "setSlots" ), ( "slots", Encode.int set.slots ) ]
+                ( "type", Encode.string "setSlots" )
+                    :: ( "slots", Encode.int set.slots )
+                    :: (if set.followed then
+                            [ ( "followed", Encode.bool True ) ]
+
+                        else
+                            []
+                       )
 
             Close session ->
                 [ ( "type", Encode.string "close" ), ( "session", Encode.string session ) ]
@@ -657,7 +671,9 @@ actionDecoder =
                         Decode.map (\on -> SwitchScheduler { on = on }) (Decode.field "on" Decode.bool)
 
                     "setSlots" ->
-                        Decode.map (\slots -> SetSlots { slots = slots }) (Decode.field "slots" Decode.int)
+                        Decode.map2 (\slots followed -> SetSlots { slots = slots, followed = followed })
+                            (Decode.field "slots" Decode.int)
+                            (Decode.oneOf [ Decode.field "followed" Decode.bool, Decode.succeed False ])
 
                     "close" ->
                         Decode.map Close (Decode.field "session" Decode.string)

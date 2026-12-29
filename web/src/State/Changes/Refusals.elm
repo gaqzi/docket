@@ -1,4 +1,4 @@
-module State.Changes.Refusals exposing (Refusals, RefusedRename, boardShown, decoder, empty, encode, endRefusal, forgetLog, hold, placeRefusals, refusedRemoves, refusedRenames, showRefusal, unknownEntry, why, withoutHeld, withoutKeys)
+module State.Changes.Refusals exposing (Refusals, RefusedRename, boardShown, decoder, empty, encode, endRefusal, forgetLog, fromStorage, hold, placeRefusals, refusedRemoves, refusedRenames, refusedSlots, showRefusal, storedSlots, storedSlotsId, unknownEntry, why, withoutHeld, withoutKeys)
 
 {-| Why docket refused the owner's changes: where each refusal shows, which
 snapshots end it, and how they are saved. A refused message is not here: the
@@ -114,6 +114,22 @@ refusedRemoves (Refusals refusals) =
             )
 
 
+{-| The number of slots docket refused last, with its reason, if it did.
+-}
+refusedSlots : Refusals -> Maybe { slots : Int, why : String }
+refusedSlots (Refusals refusals) =
+    Dict.get (Change.placeText Change.OnSlots).text refusals.entries
+        |> Maybe.andThen
+            (\entry ->
+                case entry.action of
+                    Just (SetSlots set) ->
+                        Just { slots = set.slots, why = entry.why }
+
+                    _ ->
+                        Nothing
+            )
+
+
 {-| Docket's reason for refusing to mark read an entry it does not hold.
 -}
 unknownEntry : String -> String
@@ -168,8 +184,9 @@ withoutHeld (Refusals refusals) =
 
 
 {-| Keeps why the change was refused, at its place: a Send's or a Close's only
-while the snapshot holds that stack, and a Rename's not when a newer change
-replaces it, as `replaced` says.
+while the snapshot holds that stack, a Rename's not when a newer change
+replaces it, as `replaced` says, and a SetSlots' neither then nor once it is
+followed.
 -}
 showRefusal : Snapshot -> (Action -> Bool) -> String -> Change -> Refusals -> Refusals
 showRefusal board replaced reason refused refusals =
@@ -187,6 +204,9 @@ showRefusal board replaced reason refused refusals =
 
                         Rename _ ->
                             not (replaced refused.action)
+
+                        SetSlots set ->
+                            not (set.followed || replaced refused.action)
 
                         _ ->
                             True
@@ -243,10 +263,6 @@ entryOf board place reason refused =
                 bare
 
             SwitchScheduler _ ->
-                bare
-
-            -- a SetSlots has no place and does not get here
-            SetSlots _ ->
                 bare
 
             Close _ ->
@@ -402,6 +418,50 @@ withoutKeys (Refusals refusals) =
 
 
 -- Saving
+
+
+{-| The id under which storage keeps the refused number of slots. It is no
+change's, and an item with it is no change, so it is never sent.
+-}
+storedSlotsId : String
+storedSlotsId =
+    "refused:slots"
+
+
+{-| The refused number of slots as an item of the page's storage, which, unlike
+the other refusals, outlasts a reload; Nothing when none is refused.
+-}
+storedSlots : Refusals -> Maybe Encode.Value
+storedSlots (Refusals refusals) =
+    Dict.get (Change.placeText Change.OnSlots).text refusals.entries
+        |> Maybe.andThen
+            (\entry ->
+                Maybe.map
+                    (\action -> Encode.object (( "id", Encode.string storedSlotsId ) :: otherFields entry action))
+                    entry.action
+            )
+
+
+{-| The refusals that the items of the page's storage hold.
+-}
+fromStorage : List Decode.Value -> Refusals
+fromStorage items =
+    let
+        stored : Decoder (Maybe Refusal)
+        stored =
+            Decode.field "id" Decode.string
+                |> Decode.andThen
+                    (\id ->
+                        if id == storedSlotsId then
+                            otherDecoder
+
+                        else
+                            Decode.succeed Nothing
+                    )
+    in
+    items
+        |> List.filterMap (Decode.decodeValue stored >> Result.toMaybe >> Maybe.andThen identity)
+        |> List.foldl put empty
 
 
 {-| The nine saved fields an old page reads and writes, each with the place its
@@ -590,12 +650,16 @@ heldDecoder =
 
 encodeOther : Refusal -> Action -> Encode.Value
 encodeOther entry action =
-    Encode.object
-        [ ( "card", Encode.string entry.card )
-        , ( "action", Change.encodeAction action )
-        , ( "why", Encode.string entry.why )
-        , ( "seq", Encode.int entry.seq )
-        ]
+    Encode.object (otherFields entry action)
+
+
+otherFields : Refusal -> Action -> List ( String, Encode.Value )
+otherFields entry action =
+    [ ( "card", Encode.string entry.card )
+    , ( "action", Change.encodeAction action )
+    , ( "why", Encode.string entry.why )
+    , ( "seq", Encode.int entry.seq )
+    ]
 
 
 {-| Nothing for an action that has no place.

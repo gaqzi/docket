@@ -13,7 +13,6 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page.Page as Page
-import State.Changes.SavedChanges as SavedChanges
 import State.Snapshot as Snapshot
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -121,21 +120,28 @@ suite =
                     , \_ -> requestsOnChange "12" afterTwelve |> Expect.equal (Ok [ slotsRequest "page-1" 1 12 ])
                     ]
                     ()
-        , describe "sends the lowest and the highest number it can take"
+        , describe "takes the lowest and the highest number it can, sending it with no text"
             (List.map
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh
-                                |> typed row.text
-                                |> requestsOnChange row.text
-                                |> Expect.equal (Ok [ slotsRequest "page-1" 1 row.sent ])
+                            let
+                                before : Page.Model
+                                before =
+                                    apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh
+                                        |> typed row.text
+                            in
+                            Expect.all
+                                [ \_ -> requestsOnChange row.text before |> Expect.equal (Ok [ slotsRequest "page-1" 1 row.sent ])
+                                , \_ -> fieldShows { plain | value = row.text, unsent = True } (changed row.text before)
+                                ]
+                                ()
                 )
                 [ { name = "0", text = "0", sent = 0 }
                 , { name = "the number of cores", text = "16", sent = 16 }
                 ]
             )
-        , describe "a number out of range stays in the field, with no text, and nothing is sent"
+        , describe "a number that cannot be right stays in the field with why, and nothing is sent"
             (List.map
                 (\row ->
                     test row.name <|
@@ -148,17 +154,22 @@ suite =
                             in
                             Expect.all
                                 [ \_ -> requestsOnChange row.text before |> Expect.equal (Ok [])
-                                , \_ -> fieldShows { value = row.text, max = row.max, unsent = False, refused = Nothing } (changed row.text before)
+                                , \_ -> fieldShows { value = row.text, max = row.max, unsent = False, refused = Just row.refused } (changed row.text before)
                                 ]
                                 ()
                 )
-                [ { name = "one over the cores", text = "17", cores = 16, max = "16" }
-                , { name = "one over the cores of a smaller machine", text = "9", cores = 8, max = "8" }
-                , { name = "below 0", text = "-1", cores = 16, max = "16" }
-                , { name = "a fraction", text = "2.5", cores = 16, max = "16" }
-                , { name = "empty", text = "", cores = 16, max = "16" }
+                [ { name = "one over the cores", text = "17", cores = 16, max = "16", refused = notFrom16 }
+                , { name = "one over the cores of a smaller machine", text = "9", cores = 8, max = "8", refused = "Not applied: a whole number from 0 to 8. 3 holds." }
+                , { name = "below 0", text = "-1", cores = 16, max = "16", refused = notFrom16 }
+                , { name = "a fraction", text = "2.5", cores = 16, max = "16", refused = notFrom16 }
+                , { name = "empty", text = "", cores = 16, max = "16", refused = notFrom16 }
                 ]
             )
+        , test "a number out of range has no text while it is only typed" <|
+            \_ ->
+                apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh
+                    |> typed "17"
+                    |> fieldShows { plain | value = "17" }
         , test "a number set shows at once, marked, and is sent until docket takes it" <|
             \_ ->
                 let
@@ -239,13 +250,21 @@ suite =
                 , { name = "a whole one at the page's seq", text = "12", reply = loaded { start | of_ = 5 } }
                 ]
             )
-        , test "a number out of range stays in the field over a board reply with another" <|
+        , test "a number out of range stays in the field over a board reply with another, which the text then names" <|
             \_ ->
                 apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh
                     |> typed "17"
                     |> changed "17"
                     |> apply [ boardChanged { start | seq = 2, of_ = 5 } ]
-                    |> fieldShows { plain | value = "17" }
+                    |> fieldShows { plain | value = "17", refused = Just "Not applied: a whole number from 0 to 16. 5 holds." }
+        , test "the text names the number the board says, not one still to be sent" <|
+            \_ ->
+                apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh
+                    |> typed "12"
+                    |> changed "12"
+                    |> typed "17"
+                    |> changed "17"
+                    |> fieldShows { plain | value = "17", unsent = True, refused = Just notFrom16 }
         , test "text typed and not yet set is not kept by the saved page" <|
             \_ ->
                 apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh
@@ -258,44 +277,40 @@ suite =
                         \_ ->
                             row.page ()
                                 |> Expect.all
-                                    [ fieldShows { plain | value = row.value, refused = Just "Not applied: a whole number from 0 to 16" }
+                                    [ fieldShows { plain | value = row.value, refused = Just row.refused }
                                     , syncLine Nothing
                                     , viewing >> Query.findAll [ dataPiece "notice" ] >> Query.count (Expect.equal 0)
                                     ]
                 )
-                [ { name = "at once", page = \_ -> refusedTwelve, value = "12" }
-                , { name = "through a change of the board", page = \_ -> apply [ boardChanged { start | seq = 2, of_ = 5 } ] refusedTwelve, value = "12" }
-                , { name = "while newer text is typed after it", page = \_ -> typed "7" refusedTwelve, value = "7" }
+                [ { name = "at once", page = \_ -> refusedTwelve, value = "12", refused = notFrom8 }
+                , { name = "through a change of the board, whose number the text then names", page = \_ -> apply [ boardChanged { start | seq = 2, of_ = 5 } ] refusedTwelve, value = "12", refused = "Not applied: a whole number from 0 to 8. 5 holds." }
+                , { name = "while newer text is typed after it", page = \_ -> typed "7" refusedTwelve, value = "7", refused = notFrom8 }
                 , { name = "when the change was stored before a reload and refused before the page has a board"
                   , page =
                         \_ ->
                             reloadAfter [ fieldMsg "change" "12" ] (apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh)
                                 |> apply [ refused 1, loaded start, Page.TabOpened "backlog" ]
                   , value = "12"
+                  , refused = notFrom8
                   }
                 ]
             )
-        , describe "the refusal goes at the next change event in the field"
+        , describe "the text goes, or gives way to the next one, at the next change event in the field"
             (List.map
                 (\row ->
                     test row.name <|
                         \_ ->
-                            refusedTwelve
+                            row.page ()
                                 |> typed row.text
                                 |> changed row.text
-                                |> fieldShows { plain | value = row.text, unsent = row.unsent }
+                                |> fieldShows row.want
                 )
-                [ { name = "with a number that is sent", text = "5", unsent = True }
-                , { name = "with a number out of range", text = "17", unsent = False }
+                [ { name = "docket's, with a number that is sent", page = \_ -> refusedTwelve, text = "5", want = { plain | value = "5", unsent = True } }
+                , { name = "docket's, with a number out of range", page = \_ -> refusedTwelve, text = "17", want = { plain | value = "17", refused = Just notFrom16 } }
+                , { name = "the page's own, with a number that is sent", page = \_ -> apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh |> typed "17" |> changed "17", text = "4", want = { plain | value = "4", unsent = True } }
                 ]
             )
-        , test "the refusal is gone after a reload, and the number that held shows" <|
-            \_ ->
-                reloadAfter [ fieldMsg "change" "12", \_ -> Ok (refused 1) ]
-                    (apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh)
-                    |> apply [ loaded start, Page.TabOpened "backlog" ]
-                    |> fieldShows plain
-        , describe "a refusal that comes late changes nothing in the field"
+        , describe "a refusal that comes late is not shown"
             (List.map
                 (\row ->
                     test row.name <|
@@ -308,10 +323,97 @@ suite =
                                 |> fieldShows row.want
                 )
                 [ { name = "after a later number was set", meanwhile = typed "5" >> changed "5", want = { plain | value = "5", unsent = True } }
-                , { name = "after a later change event that sent nothing", meanwhile = typed "17" >> changed "17", want = { plain | value = "17" } }
+                , { name = "after a later change event that sent nothing", meanwhile = typed "17" >> changed "17", want = { plain | value = "17", refused = Just notFrom16 } }
                 , { name = "while newer text is typed", meanwhile = typed "7", want = { plain | value = "7" } }
                 ]
             )
+        , describe "after a reload docket's refusal is there unless a change event followed, and a number not sent never is"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            storageAfter row.before (apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh) []
+                                |> storageAfter row.otherTab (apply [ loaded start, Page.TabOpened "backlog" ] otherFresh)
+                                |> reloaded
+                                |> apply (row.after ++ [ loaded row.board, Page.TabOpened "backlog" ])
+                                |> fieldShows row.want
+                )
+                [ { name = "a refused number is there with why"
+                  , before = [ fieldMsg "change" "12", \_ -> Ok (refused 1) ]
+                  , otherTab = []
+                  , after = []
+                  , board = start
+                  , want = { plain | value = "12", refused = Just notFrom8 }
+                  }
+                , { name = "a refusal that came while newer text was only typed is there"
+                  , before = [ fieldMsg "change" "12", fieldMsg "input" "7", \_ -> Ok (refused 1) ]
+                  , otherTab = []
+                  , after = []
+                  , board = start
+                  , want = { plain | value = "12", refused = Just notFrom8 }
+                  }
+                , { name = "a refusal followed by a number that was sent is gone"
+                  , before = [ fieldMsg "change" "12", \_ -> Ok (refused 1), fieldMsg "change" "5" ]
+                  , otherTab = []
+                  , after = []
+                  , board = start
+                  , want = { plain | value = "5", unsent = True }
+                  }
+                , { name = "a refusal followed by a number out of range is gone, and so is that number"
+                  , before = [ fieldMsg "change" "12", \_ -> Ok (refused 1), fieldMsg "change" "17" ]
+                  , otherTab = []
+                  , after = []
+                  , board = start
+                  , want = plain
+                  }
+                , { name = "a number out of range is gone"
+                  , before = [ fieldMsg "change" "17" ]
+                  , otherTab = []
+                  , after = []
+                  , board = start
+                  , want = plain
+                  }
+                , { name = "a refusal of a number followed, before the reload, by a change event that sent nothing is not shown"
+                  , before = [ fieldMsg "change" "12", fieldMsg "change" "17" ]
+                  , otherTab = []
+                  , after = [ refused 1 ]
+                  , board = start
+                  , want = plain
+                  }
+                , { name = "a refusal of a number followed, before the reload, by a later number is not shown"
+                  , before = [ fieldMsg "change" "12", fieldMsg "change" "5" ]
+                  , otherTab = []
+                  , after = [ refused 1 ]
+                  , board = start
+                  , want = { plain | value = "5", unsent = True }
+                  }
+                , { name = "a refusal followed, in another tab that does not know of it, by a number docket took is gone"
+                  , before = [ fieldMsg "change" "12", \_ -> Ok (refused 1) ]
+                  , otherTab = [ fieldMsg "change" "5", \_ -> Ok (TestPage.replyLanded "page-b:1" 2) ]
+                  , after = []
+                  , board = { start | seq = 2, of_ = 5 }
+                  , want = { plain | value = "5" }
+                  }
+                , { name = "a refusal followed, in another tab that does not know of it, by a number out of range is gone"
+                  , before = [ fieldMsg "change" "12", \_ -> Ok (refused 1) ]
+                  , otherTab = [ fieldMsg "change" "17" ]
+                  , after = []
+                  , board = start
+                  , want = plain
+                  }
+                ]
+            )
+        , test "a stored number refused before the page has a board is there with why after a second reload" <|
+            \_ ->
+                let
+                    stored : List Encode.Value
+                    stored =
+                        storageAfter [ fieldMsg "change" "12" ] (apply [ loaded start, Page.TabOpened "backlog" ] TestPage.fresh) []
+                in
+                storageAfter [ \_ -> Ok (refused 1) ] (reloaded stored) stored
+                    |> reloaded
+                    |> apply [ loaded start, Page.TabOpened "backlog" ]
+                    |> fieldShows { plain | value = "12", refused = Just notFrom8 }
         ]
 
 
@@ -417,9 +519,25 @@ landed n seq =
     TestPage.replyLanded ("page-1:" ++ String.fromInt n) seq
 
 
+{-| Docket's refusal, as after a restart on 8 cores.
+-}
 refused : Int -> Page.Msg
 refused n =
-    TestPage.replyRefused ("page-1:" ++ String.fromInt n) "a whole number from 0 to 16"
+    TestPage.replyRefused ("page-1:" ++ String.fromInt n) "a whole number from 0 to 8"
+
+
+{-| The text beside the field for docket's refusal, with 3 holding.
+-}
+notFrom8 : String
+notFrom8 =
+    "Not applied: a whole number from 0 to 8. 3 holds."
+
+
+{-| The text beside the field for the page's own, on 16 cores with 3 holding.
+-}
+notFrom16 : String
+notFrom16 =
+    "Not applied: a whole number from 0 to 16. 3 holds."
 
 
 {-| 12 was set and docket refused it.
@@ -442,13 +560,27 @@ slotsRequest page n slots =
     }
 
 
+{-| A second tab on the same storage, with change ids of its own.
+-}
+otherFresh : Page.Model
+otherFresh =
+    Main.init { flags | page = "page-b" } |> Tuple.first
+
+
 {-| The page reloaded after the messages, with what storage then holds.
 -}
 reloadAfter : List (Page.Model -> Result String Page.Msg) -> Page.Model -> Page.Model
 reloadAfter steps model =
+    storageAfter steps model [] |> reloaded
+
+
+{-| What storage holds after the page's messages, from what it held before.
+-}
+storageAfter : List (Page.Model -> Result String Page.Msg) -> Page.Model -> List Encode.Value -> List Encode.Value
+storageAfter steps model held =
     let
         step : (Page.Model -> Result String Page.Msg) -> ( Page.Model, List Encode.Value ) -> ( Page.Model, List Encode.Value )
-        step msgFor ( before, held ) =
+        step msgFor ( before, stored ) =
             case msgFor before of
                 Ok msg ->
                     let
@@ -456,15 +588,18 @@ reloadAfter steps model =
                         after =
                             apply [ msg ] before
                     in
-                    ( after, List.foldl TestPage.storageWrite held (SavedChanges.writes before.sync after.sync) )
+                    ( after, List.foldl TestPage.storageWrite stored (Main.unsentWritesFor before msg) )
 
                 Err _ ->
-                    ( before, held )
-
-        stored : List Encode.Value
-        stored =
-            List.foldl step ( model, [] ) steps |> Tuple.second
+                    ( before, stored )
     in
+    List.foldl step ( model, held ) steps |> Tuple.second
+
+
+{-| A page loaded with what storage holds.
+-}
+reloaded : List Encode.Value -> Page.Model
+reloaded stored =
     Main.init { flags | page = "page-2", unsent = Just (Encode.encode 0 (Encode.list identity stored)) }
         |> Tuple.first
 
@@ -487,10 +622,34 @@ plain =
 
 
 {-| The field holds the text and the range's end, with the mark of a number not
-yet sent and docket's refusal as wanted, and the page shows neither elsewhere.
+yet sent and why one was not applied as wanted, and the page shows neither
+elsewhere. With why, the field is marked invalid and the range gives way to it.
 -}
 fieldShows : { value : String, max : String, unsent : Bool, refused : Maybe String } -> Page.Model -> Expectation
 fieldShows want =
+    let
+        invalid : Selector.Selector
+        invalid =
+            Selector.attribute (Html.Attributes.attribute "aria-invalid" "true")
+
+        range : Selector.Selector
+        range =
+            Selector.exactText ("0 to " ++ want.max)
+
+        marked : Query.Single msg -> Expectation
+        marked =
+            if want.refused == Nothing then
+                Expect.all
+                    [ Query.find [ Selector.tag "input" ] >> Query.hasNot [ invalid ]
+                    , Query.has [ range ]
+                    ]
+
+            else
+                Expect.all
+                    [ Query.find [ Selector.tag "input" ] >> Query.has [ invalid ]
+                    , Query.hasNot [ range ]
+                    ]
+    in
     viewing
         >> Expect.all
             [ Query.find [ dataPart "slots" ]
@@ -507,6 +666,7 @@ fieldShows want =
                     Nothing
                 )
             , partReads "refused" want.refused
+            , Query.find [ dataPart "slots" ] >> marked
             ]
 
 

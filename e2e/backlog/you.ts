@@ -95,3 +95,4 @@ const slots = (page: Page) => scheduler(page).locator('[data-part="slots"]');
 
 export const slotsField = (page: Page) => slots(page).getByRole("spinbutton", { name: "Slots" });
 export const slotsUnsent = (page: Page) => slots(page).locator('[data-part="unsent"]');
+export const slotsRefused = (page: Page) => slots(page).locator('[data-part="refused"]');

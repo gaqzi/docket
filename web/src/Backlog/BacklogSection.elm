@@ -3,7 +3,6 @@ module Backlog.BacklogSection exposing
     , BeadTick
     , Context
     , Msg(..)
-    , RefusedSlots
     , State
     , backlogProject
     , beadKeyDecoder
@@ -13,8 +12,8 @@ module Backlog.BacklogSection exposing
     , drawnProjects
     , encode
     , findField
+    , holdBackRefusal
     , initial
-    , keepRefusedSlots
     , nothingFound
     , priorityOf
     , read
@@ -66,15 +65,8 @@ type alias State =
     , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
     , backlogLabels : String -- the text of the field "Find by label"
     , slotsTyped : Maybe String -- the text of the field "Slots" that is not set
-    , slotsRefused : Maybe RefusedSlots
-    }
-
-
-{-| A number of slots docket refused, with its reason.
--}
-type alias RefusedSlots =
-    { slots : Int
-    , why : String
+    , slotsInvalid : Bool -- the last change event of that field named no number of slots
+    , slotsHeldBack : Bool -- docket's refusal came over typed text, and is hidden until a change event ends it
     }
 
 
@@ -87,7 +79,8 @@ initial =
     , foldedBacklogProjects = Set.empty
     , backlogLabels = ""
     , slotsTyped = Nothing
-    , slotsRefused = Nothing
+    , slotsInvalid = False
+    , slotsHeldBack = False
     }
 
 
@@ -178,18 +171,18 @@ update context msg state =
 
 
 {-| Takes the change event of the field "Slots", which ends a refusal: a number
-of slots is set, and any other text stays in the field.
+of slots is set, and any other text stays in the field, with why.
 -}
 setSlots : Int -> String -> State -> ( State, List (Effect Msg) )
 setSlots cores typed state =
     case slotsIn cores typed of
         Just slots ->
-            ( { state | slotsTyped = Nothing, slotsRefused = Nothing }
-            , [ Made (Change.draft (Change.SetSlots { slots = slots })) ]
+            ( { state | slotsTyped = Nothing, slotsInvalid = False, slotsHeldBack = False }
+            , [ Made (Change.draft (Change.SetSlots { slots = slots, followed = False })) ]
             )
 
         Nothing ->
-            ( { state | slotsTyped = Just typed, slotsRefused = Nothing }, [] )
+            ( { state | slotsTyped = Just typed, slotsInvalid = True, slotsHeldBack = False }, [ FollowSlots ] )
 
 
 {-| The number of slots the text names: a whole number from 0 to the cores.
@@ -569,9 +562,10 @@ decoder =
         (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
         (SavedFields.foldedProjectsDecoder "foldedBacklogProjects")
         (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
-        -- neither typed text nor a refused number is kept over a reload
+        -- neither typed text nor what the page says of it is kept over a reload
         |> Decode.map2 (|>) (Decode.succeed Nothing)
-        |> Decode.map2 (|>) (Decode.succeed Nothing)
+        |> Decode.map2 (|>) (Decode.succeed False)
+        |> Decode.map2 (|>) (Decode.succeed False)
 
 
 {-| The text of the backlog's field; nothing when empty, as a page saved before
@@ -626,19 +620,14 @@ encodeTicked ticked =
         [ ( "ticked", Encode.list (beadRefFields >> Encode.object) ticked ) ]
 
 
-{-| The section with docket's refusal of a number of slots kept, unless the
-refusal comes late: after newer text in the field, or with a later number still
-to be taken.
+{-| The section after docket's answer to a change: its refusal of a number of
+slots that comes over typed text is held back from view.
 -}
-keepRefusedSlots : Change.Reply -> Change.Action -> { a | unsent : Bool } -> State -> State
-keepRefusedSlots reply action newer state =
+holdBackRefusal : Change.Reply -> Change.Action -> State -> State
+holdBackRefusal reply action state =
     case ( reply, action ) of
-        ( Change.Refused why, Change.SetSlots set ) ->
-            if state.slotsTyped == Nothing && not newer.unsent then
-                { state | slotsRefused = Just { slots = set.slots, why = why } }
-
-            else
-                state
+        ( Change.Refused _, Change.SetSlots _ ) ->
+            { state | slotsHeldBack = state.slotsTyped /= Nothing }
 
         _ ->
             state
@@ -853,23 +842,51 @@ schedulerSwitch config =
 
 
 {-| The field "Slots" with the number that holds, or else what the owner has
-typed, had refused or has set; nothing when the snapshot has no slots.
+typed, had refused or has set, and why a number was not applied: the page's own
+reason, else docket's. Nothing when the snapshot has no slots.
 -}
 viewSlots :
     { toMsg : Msg -> msg
     , held : Maybe Snapshot.Slots
     , set : { slots : Maybe Int, unsent : Bool }
+    , refused : Maybe { slots : Int, why : String }
     }
     -> State
     -> Maybe (Html msg)
 viewSlots config state =
     Maybe.map
         (\held ->
+            let
+                refused : Maybe { slots : Int, why : String }
+                refused =
+                    if state.slotsHeldBack then
+                        Nothing
+
+                    else
+                        config.refused
+
+                why : Maybe String
+                why =
+                    if state.slotsInvalid then
+                        Just ("a whole number from 0 to " ++ String.fromInt held.cores)
+
+                    else
+                        Maybe.map .why refused
+
+                number : Int
+                number =
+                    case refused of
+                        Just { slots } ->
+                            slots
+
+                        Nothing ->
+                            Maybe.withDefault held.number config.set.slots
+            in
             slotsField
-                { number = slotsText held.number config.set.slots state
+                { number = Maybe.withDefault (String.fromInt number) state.slotsTyped
                 , cores = held.cores
                 , unsent = config.set.unsent
-                , refused = Maybe.map .why state.slotsRefused
+                , refused = Maybe.map (\reason -> { why = reason, holds = held.number }) why
                 , onType = SlotsTyped >> config.toMsg
                 , onSet = SlotsSet held.cores >> config.toMsg
                 }
@@ -877,32 +894,15 @@ viewSlots config state =
         config.held
 
 
-{-| The text of the field "Slots": what is typed, or else the refused number, the
-number set and not yet shown, or the one that holds.
--}
-slotsText : Int -> Maybe Int -> State -> String
-slotsText held set state =
-    let
-        number : Int
-        number =
-            case state.slotsRefused of
-                Just refused ->
-                    refused.slots
-
-                Nothing ->
-                    Maybe.withDefault held set
-    in
-    Maybe.withDefault (String.fromInt number) state.slotsTyped
-
-
-{-| The labelled number field of the slots, with its range, the mark of a number
-not yet sent and why docket did not apply one.
+{-| The labelled number field of the slots, with its range and the mark of a
+number not yet sent. When a number was not applied, the field is marked invalid,
+and why, with the number that holds, takes the range's place.
 -}
 slotsField :
     { number : String
     , cores : Int
     , unsent : Bool
-    , refused : Maybe String
+    , refused : Maybe { why : String, holds : Int }
     , onType : String -> msg
     , onSet : String -> msg
     }
@@ -912,6 +912,14 @@ slotsField config =
         highest : String
         highest =
             String.fromInt config.cores
+
+        invalid : List (Attribute msg)
+        invalid =
+            if config.refused == Nothing then
+                []
+
+            else
+                [ attribute "aria-invalid" "true" ]
     in
     div [ attribute "data-part" "slots" ]
         (List.filterMap identity
@@ -919,23 +927,31 @@ slotsField config =
                 (label []
                     [ text "Slots"
                     , input
-                        [ type_ "number"
-                        , Html.Attributes.min "0"
-                        , Html.Attributes.max highest
-                        , value config.number
-                        , onInput config.onType
-                        , on "change" (Decode.map config.onSet targetValue)
-                        ]
+                        (type_ "number"
+                            :: Html.Attributes.min "0"
+                            :: Html.Attributes.max highest
+                            :: value config.number
+                            :: onInput config.onType
+                            :: on "change" (Decode.map config.onSet targetValue)
+                            :: invalid
+                        )
                         []
                     ]
                 )
-            , Just (span [] [ text ("0 to " ++ highest) ])
+            , Just
+                (case config.refused of
+                    Just refused ->
+                        span [ attribute "data-part" "refused", class "refused" ]
+                            [ text ("Not applied: " ++ refused.why ++ ". " ++ String.fromInt refused.holds ++ " holds.") ]
+
+                    Nothing ->
+                        span [] [ text ("0 to " ++ highest) ]
+                )
             , if config.unsent then
                 Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (Controls.unsentLabel False) ])
 
               else
                 Nothing
-            , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) config.refused
             ]
         )
 

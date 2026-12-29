@@ -384,9 +384,9 @@ backlogSamples noop =
         scheduler unsent refused =
             BacklogSection.schedulerSwitch { on = False, next = Nothing, slots = Nothing, unsent = unsent, refused = refused, onPress = \_ -> noop }
 
-        slots : Bool -> Html msg
-        slots unsent =
-            BacklogSection.slotsField { number = "3", cores = 16, unsent = unsent, refused = Nothing, onType = \_ -> noop, onSet = \_ -> noop }
+        slots : String -> Bool -> Maybe { why : String, holds : Int } -> Html msg
+        slots number unsent refused =
+            BacklogSection.slotsField { number = number, cores = 16, unsent = unsent, refused = refused, onType = \_ -> noop, onSet = \_ -> noop }
 
         selection : Int -> Html msg
         selection count =
@@ -396,8 +396,9 @@ backlogSamples noop =
     , captioned "scheduler refused" (scheduler False (Just "docket is stopping"))
     , captioned "scheduler on, with the next bead"
         (BacklogSection.schedulerSwitch { on = True, next = Just { id = "sh-14", title = "Icons" }, slots = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop })
-    , captioned "slots" (slots False)
-    , captioned "slots, not sent yet" (slots True)
+    , captioned "slots" (slots "3" False Nothing)
+    , captioned "slots, not sent yet" (slots "3" True Nothing)
+    , captioned "slots, not applied" (slots "17" False (Just { why = "a whole number from 0 to 16", holds = 3 }))
     , captioned "find by label" (BacklogSection.findField { words = "cart", onType = \_ -> noop })
     , captioned "nothing found" (BacklogSection.nothingFound "cart")
     , captioned "nothing selected" (selection 0)

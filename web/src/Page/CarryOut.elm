@@ -49,6 +49,9 @@ carry effect model =
         Acted ->
             ( model, [] )
 
+        FollowSlots ->
+            ( { model | sync = UnsentChanges.followSlots model.sync }, [] )
+
         DropRefusedMessage change ->
             ( { model | sync = UnsentChanges.dropRefusedMessage change model.sync }, [] )
 
@@ -211,6 +214,9 @@ isOwners effect =
             True
 
         Acted ->
+            True
+
+        FollowSlots ->
             True
 
         TakeBack ->

@@ -168,11 +168,11 @@ withoutHeld (Refusals refusals) =
 
 
 {-| Keeps why the change was refused, at its place: a Send's or a Close's only
-while the snapshot holds that stack, and a Rename's not when a newer rename of
-the session waits, as renameUnsent says.
+while the snapshot holds that stack, and a Rename's not when a newer change
+replaces it, as `replaced` says.
 -}
-showRefusal : Snapshot -> (String -> Bool) -> String -> Change -> Refusals -> Refusals
-showRefusal board renameUnsent reason refused refusals =
+showRefusal : Snapshot -> (Action -> Bool) -> String -> Change -> Refusals -> Refusals
+showRefusal board replaced reason refused refusals =
     case Change.refusedOn refused.card refused.action of
         Just place ->
             let
@@ -185,8 +185,8 @@ showRefusal board renameUnsent reason refused refusals =
                         Close session ->
                             List.member session (closeRefusalSessions board)
 
-                        Rename renamed ->
-                            not (renameUnsent renamed.session)
+                        Rename _ ->
+                            not (replaced refused.action)
 
                         _ ->
                             True
@@ -271,13 +271,13 @@ put entry (Refusals refusals) =
 {-| Places the held refusals on this snapshot: one whose card or stack it shows
 is kept there. Returns the refusals and the reasons of the others, oldest first.
 -}
-placeRefusals : (String -> Bool) -> Snapshot -> Refusals -> ( Refusals, List String )
-placeRefusals renameUnsent board (Refusals refusals) =
+placeRefusals : (Action -> Bool) -> Snapshot -> Refusals -> ( Refusals, List String )
+placeRefusals replaced board (Refusals refusals) =
     let
         ( shown, gone ) =
             List.partition (.change >> isOnBoard board) refusals.held
     in
-    ( List.foldl (\h -> showRefusal board renameUnsent h.why h.change) (Refusals { refusals | held = [] }) shown
+    ( List.foldl (\h -> showRefusal board replaced h.why h.change) (Refusals { refusals | held = [] }) shown
     , List.map .why gone
     )
 

@@ -603,11 +603,23 @@ showRefusal board why refused (Queue queue) =
 
     else
         let
-            newerWaits : String -> Bool
-            newerWaits session =
-                renameUnsent session (Queue { queue | pending = without refused.id queue.pending })
+            others : Queue
+            others =
+                Queue { queue | pending = without refused.id queue.pending }
         in
-        Queue { queue | refusals = Refusals.showRefusal board newerWaits why refused queue.refusals }
+        Queue { queue | refusals = Refusals.showRefusal board (replacedIn others) why refused queue.refusals }
+
+
+{-| Whether a change docket has not taken replaces one with this action.
+-}
+replacedIn : Queue -> Change.Action -> Bool
+replacedIn queue action =
+    case action of
+        Rename renamed ->
+            renameUnsent renamed.session queue
+
+        _ ->
+            False
 
 
 {-| Places the held refusals on this snapshot (Refusals.placeRefusals). Returns
@@ -617,7 +629,7 @@ placeRefusals : Snapshot -> Queue -> ( Queue, List String )
 placeRefusals board (Queue queue) =
     let
         ( placed, gone ) =
-            Refusals.placeRefusals (\session -> renameUnsent session (Queue queue)) board queue.refusals
+            Refusals.placeRefusals (replacedIn (Queue queue)) board queue.refusals
     in
     ( Queue { queue | refusals = placed }, gone )
 

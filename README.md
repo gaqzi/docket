@@ -226,20 +226,22 @@ that day, or from that many days ago, in UTC.
 
 ## Checks
 
-`script/test` runs every check: formatting, the Elm compile, `go vet`,
-the go guards (`go tool bs-guards-go check ./...`), `go test`,
-`elm-test`, the tests of docket's own elm-review rules, the mod's tests,
-the node tests and the browser test. It runs all of them and exits
-non-zero if any fails. It prints one line per check and a last line
-naming any failed check; the full output goes to a log under
-`tmp/test/`, whose path is the first and last line.
+`script/test` runs every check: the format of all files, the Elm
+compile, `go vet`, `go test`, `elm-test`, the tests of docket's own
+elm-review rules, the mod's tests, the node tests, the browser test and
+last all the Go guards (`go tool bs-guards-go ci ./...`). It takes about
+three minutes. It runs all of them and exits non-zero if any fails. It
+prints one line per check and a last line naming any failed check; the
+full output goes to a log under `tmp/test/`, whose path is the first and
+last line.
 
 `go test` also checks which package under `internal/` may use which, by
 the table under `## Packages` in `docs/packages.md`.
 
 The format step is `script/fmt`, which runs bjornstack's shared checks
 and the formatters in `script/fmt.d/`. It fixes what it can in your
-files; with `CI` set it only checks them.
+files; with `CI` set it only checks them. The full run gives it `--all`;
+a target runs it on the changed files.
 
 One of those formatters, `script/fmt.d/elm-review`, runs elm-review over
 the Elm page (`web/src` and `web/tests`, all of it, whenever an Elm file
@@ -251,11 +253,14 @@ folder of `web/src` may use which, by the list in
 `.beads/workflow-project-areas.json`.
 
 While developing, `script/test --target=<name>` runs one language's
-checks. Every target starts with the format step and the Elm compile,
-then runs:
+checks, or all the Go guards alone. Every target starts with the format
+step and the Elm compile, then runs:
 
 - `elm`: `elm-test`, of the page and of docket's own elm-review rules
-- `go`: `go vet`, the go guards and `go test`
+- `go`: `go vet`, the fast Go guards
+  (`go tool bs-guards-go check ./...`) and `go test`
+- `guards`: all the Go guards, the slow ones too
+  (`go tool bs-guards-go ci ./...`), and no other check
 - `node`: the mod's tests and the node tests
 - `browser`: the browser test
 

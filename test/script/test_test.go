@@ -16,7 +16,7 @@
 // are test/script's node tests. The load comes from a stub node, and every other
 // run's machine is quiet. The
 // budget of dk-zx7 is every acceptance scenario, as script/test is all glue: one
-// table of runs with a target (the four targets and a failing check), one of
+// table of runs with a target (the five targets and a failing check), one of
 // refused arguments, and a target run from outside the dev shell. Its run with
 // no target is the passing summary above. The budget of dk-w38 is
 // test/script/go-summary.test.ts's; here one row over 30 s shows that script/test
@@ -34,7 +34,11 @@
 // table shows that script/fmt sees the CI script/test was started with, and a
 // row of the failing summaries that any non-zero exit of it fails the format.
 // The elm-review test check of dk-raw9.8 is part of every passing and failing
-// run above and has no black-box test of its own.
+// run above and has no black-box test of its own. dk-zizu's budget is every
+// acceptance scenario, in the tests above: the guards target is a row of the
+// table of targets, the run with no target and the refused arguments changed in
+// place, and the runs that use bs-guards-go ci, the full one and the guards
+// target, are a row of the overlapping runs.
 
 package script_test
 
@@ -135,16 +139,16 @@ func onePassingTestReport(durationMs int) string {
 }
 
 var checksAfterBootstrap = []string{
-	"fmt",
+	"fmt --all",
 	"elm make src/Main.elm --optimize --output=app.js",
 	"go vet ./...",
-	"go tool bs-guards-go check ./...",
 	"go test ./...",
 	"elm-test --compiler ../node_modules/.bin/elm",
 	"elm-test --compiler ../../node_modules/.bin/elm",
 	"claude plugin test mod",
 	"node --test e2e/helpers/*.test.ts test/script/*.test.ts",
 	"playwright test --reporter=list,json",
+	"go tool bs-guards-go ci ./...",
 }
 
 // cleanEnv is os.Environ() without any GIT_* variable, which a git rebase exec
@@ -519,13 +523,13 @@ func passingSummary(l string) []string {
 		"format: ok",
 		"elm make: ok",
 		"go vet: ok",
-		"go guards: ok",
 		"go test: ok (1.0 s)",
 		"elm-test: ok",
 		"elm-review test: ok",
 		"mod tests: ok",
 		"node test: ok",
 		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped; 12.3 s)",
+		"go guards: ok",
 		"script/test: all checks passed; full output in " + l,
 	}
 }
@@ -581,13 +585,13 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 		"format: ok",
 		"elm make: ok",
 		"go vet: ok",
-		"go guards: ok",
 		"go test: FAILED (1.0 s)",
 		"elm-test: ok",
 		"elm-review test: ok",
 		"mod tests: ok",
 		"node test: ok",
 		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped; 12.3 s)",
+		"go guards: ok",
 		"script/test: failed: go test; full output in " + l,
 	}
 	require.Equal(t, want, got.lines(), "expected only the summary on stdout")
@@ -596,16 +600,16 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 }
 
 var passingLog = []section{
-	{"format", "fmt"},
+	{"format", "fmt --all"},
 	{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
 	{"go vet", "go vet ./..."},
-	{"go guards", "go tool bs-guards-go check ./..."},
 	{"go test", "go test ./..."},
 	{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 	{"elm-review test", "elm-test --compiler ../../node_modules/.bin/elm"},
 	{"mod tests", "claude plugin test mod"},
 	{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 	{"browser test", "playwright test --reporter=list,json"},
+	{"go guards", "go tool bs-guards-go ci ./..."},
 }
 
 func TestScriptTest_GivesScriptFmtTheCIItWasStartedWith(t *testing.T) {
@@ -665,26 +669,26 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: FAILED (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"go guards: ok",
 				"script/test: failed: go test; full output in LOG",
 			},
 			wantLog: []section{
-				{"format", "fmt\nwarning: noisy"},
+				{"format", "fmt --all\nwarning: noisy"},
 				{"elm make", "elm make src/Main.elm --optimize --output=app.js\nwarning: noisy"},
 				{"go vet", "go vet ./...\nwarning: noisy"},
-				{"go guards", "go tool bs-guards-go check ./...\nwarning: noisy"},
 				{"go test", "go test ./...\nwarning: noisy\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\nwarning: noisy"},
 				{"elm-review test", "elm-test --compiler ../../node_modules/.bin/elm\nwarning: noisy"},
 				{"mod tests", "claude plugin test mod\nwarning: noisy"},
 				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts\nwarning: noisy"},
 				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
+				{"go guards", "go tool bs-guards-go ci ./...\nwarning: noisy"},
 			},
 			wantCode: 1,
 		},
@@ -697,45 +701,45 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: FAILED",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"go guards: ok",
 				"script/test: failed: format; full output in LOG",
 			},
 			wantCode: 1,
 		},
 		{
-			name:   "the go guards find something, so they are named and the other checks still run",
+			name:   "the go guards find something in the full run, so they are named and the exit is 1",
 			fail:   "go tool",
 			report: pwReport(41, 0, 0, 0),
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: FAILED",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"go guards: FAILED",
 				"script/test: failed: go guards; full output in LOG",
 			},
 			wantLog: []section{
-				{"format", "fmt"},
+				{"format", "fmt --all"},
 				{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
 				{"go vet", "go vet ./..."},
-				{"go guards", "go tool bs-guards-go check ./...\n--- FAIL: TestBoard"},
 				{"go test", "go test ./..."},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 				{"elm-review test", "elm-test --compiler ../../node_modules/.bin/elm"},
 				{"mod tests", "claude plugin test mod"},
 				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
+				{"go guards", "go tool bs-guards-go ci ./...\n--- FAIL: TestBoard"},
 			},
 			wantCode: 1,
 		},
@@ -746,13 +750,13 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: FAILED (no results)",
+				"go guards: ok",
 				"script/test: failed: browser test; full output in LOG",
 			},
 			wantCode: 1,
@@ -765,7 +769,6 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
@@ -773,6 +776,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"node test: ok",
 				"browser test: ok (1 passed, 0 failed, 0 flaky, 0 skipped; 47.2 s)",
 				"browser test: over budget (47.2 s > 45 s); slowest: board.spec.ts:99 5.1 s; not failed: load 33.3 > 16, on a 16 core machine",
+				"go guards: ok",
 				"script/test: all checks passed; full output in LOG",
 			},
 			wantCode: 0,
@@ -786,7 +790,6 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
@@ -794,6 +797,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"node test: ok",
 				"browser test: FAILED (1 passed, 0 failed, 0 flaky, 0 skipped; 47.2 s)",
 				"browser test: over budget (47.2 s > 45 s); slowest: board.spec.ts:99 5.1 s; load 4.0 < 16, on a 16 core machine",
+				"go guards: ok",
 				"script/test: failed: browser test; full output in LOG",
 			},
 			wantCode: 1,
@@ -805,7 +809,6 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
@@ -813,6 +816,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"node test: ok",
 				"browser test: ok (1 passed, 0 failed, 0 flaky, 0 skipped; 30.1 s)",
 				"browser test: over budget (30.1 s > 30 s); slowest: board.spec.ts:99 5.1 s",
+				"go guards: ok",
 				"script/test: all checks passed; full output in LOG",
 			},
 			wantCode: 0,
@@ -825,26 +829,26 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: FAILED (1.0 s)",
 				"elm-test: FAILED",
 				"elm-review test: FAILED",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"go guards: ok",
 				"script/test: failed: go test, elm-test, elm-review test; full output in LOG",
 			},
 			wantLog: []section{
-				{"format", "fmt"},
+				{"format", "fmt --all"},
 				{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
 				{"go vet", "go vet ./..."},
-				{"go guards", "go tool bs-guards-go check ./..."},
 				{"go test", "go test ./...\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\n--- FAIL: TestBoard"},
 				{"elm-review test", "elm-test --compiler ../../node_modules/.bin/elm\n--- FAIL: TestBoard"},
 				{"mod tests", "claude plugin test mod"},
 				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
+				{"go guards", "go tool bs-guards-go ci ./..."},
 			},
 			wantCode: 1,
 		},
@@ -858,7 +862,6 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: FAILED (30.1 s)",
 				"go test: over budget (30.1 s > 30 s); slowest: docket/cmd/docket 9.8 s; load 0.5 < 16, on a 16 core machine",
 				"elm-test: ok",
@@ -866,6 +869,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"go guards: ok",
 				"script/test: failed: go test; full output in LOG",
 			},
 			wantCode: 1,
@@ -878,13 +882,13 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: FAILED",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"go guards: ok",
 				"script/test: failed: node test; full output in LOG",
 			},
 			wantCode: 1,
@@ -897,13 +901,13 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: FAILED (40 passed, 1 failed, 0 flaky, 2 skipped; 12.3 s)",
+				"go guards: ok",
 				"script/test: failed: browser test; full output in LOG",
 			},
 			wantCode: 1,
@@ -916,13 +920,13 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go guards: ok",
 				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"elm-review test: ok",
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: FAILED (no results)",
+				"go guards: ok",
 				"script/test: failed: browser test; full output in LOG",
 			},
 			wantCode: 1,
@@ -1019,6 +1023,21 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 			},
 		},
 		{
+			name:   "guards builds the page, then runs all the Go guards and no other check",
+			target: "guards",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go guards: ok",
+				"script/test: guards checks passed; full output in LOG",
+			},
+			wantCalls: []string{
+				"fmt",
+				"elm make src/Main.elm --optimize --output=app.js",
+				"go tool bs-guards-go ci ./...",
+			},
+		},
+		{
 			name:   "node builds the page, then runs the mod and node tests",
 			target: "node",
 			wantLines: []string{
@@ -1089,7 +1108,7 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 // before it checks the arguments shows it.
 func TestScriptTest_RefusesBadArgumentsBeforeDoingAnything(t *testing.T) {
 	t.Parallel()
-	const usage = "usage: script/test [--target=elm|go|node|browser]\n"
+	const usage = "usage: script/test [--target=elm|go|guards|node|browser]\n"
 	cases := []struct {
 		name       string
 		args       []string
@@ -1098,17 +1117,17 @@ func TestScriptTest_RefusesBadArgumentsBeforeDoingAnything(t *testing.T) {
 		{
 			name:       "an unknown target",
 			args:       []string{"--target=css"},
-			wantStderr: "script/test: unknown target \"css\"; valid targets: elm, go, node, browser\n",
+			wantStderr: "script/test: unknown target \"css\"; valid targets: elm, go, guards, node, browser\n",
 		},
 		{
 			name:       "two targets in one value",
 			args:       []string{"--target=elm,go"},
-			wantStderr: "script/test: unknown target \"elm,go\"; valid targets: elm, go, node, browser\n",
+			wantStderr: "script/test: unknown target \"elm,go\"; valid targets: elm, go, guards, node, browser\n",
 		},
 		{
 			name:       "an empty target",
 			args:       []string{"--target="},
-			wantStderr: "script/test: unknown target \"\"; valid targets: elm, go, node, browser\n",
+			wantStderr: "script/test: unknown target \"\"; valid targets: elm, go, guards, node, browser\n",
 		},
 		{
 			name:       "a target name without the flag",
@@ -1222,17 +1241,56 @@ func requireNoneLeft(t *testing.T, list string) {
 	}
 }
 
+// requireAllOutside fails the test if a folder named in the file at list is
+// inside the repo at root: the guards of bs-guards-go ci read every file under
+// the repo, so their own scripts too when the temp folder is there.
+func requireAllOutside(t *testing.T, root, list string) {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(root)
+	require.NoError(t, err, "expected to resolve the repo root %s", root)
+	for dir := range strings.SplitSeq(strings.TrimSpace(realFile(t, list)), "\n") {
+		require.True(t, filepath.IsAbs(dir), "expected the temp folder of a run to be an absolute path, got %q", dir)
+		require.NotContains(t, dir+"/", resolved+"/", "expected the temp folder of a run to be outside the repo")
+	}
+}
+
 // The first run is held inside its go guards check while the second runs from
 // start to end, so the two checks overlap however fast the machine is. A run
 // that waits for the other one cannot end, and fails the first one's check.
 func TestScriptTest_OverlappingRunsBothPassTheGoGuards(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name   string
-		tmpdir func(t *testing.T, env []string) []string
+		name       string
+		tmpdir     func(t *testing.T, env []string) []string
+		firstArgs  []string
+		secondArgs []string
+		wantFirst  func(l string) []string
+		wantSecond func(l string) []string
 	}{
-		{name: "with one TMPDIR between them", tmpdir: sharingATMPDIR},
-		{name: "with TMPDIR unset", tmpdir: withoutTMPDIR},
+		{
+			name:       "two go runs with one TMPDIR between them",
+			tmpdir:     sharingATMPDIR,
+			firstArgs:  []string{"--target=go"},
+			secondArgs: []string{"--target=go"},
+			wantFirst:  passingGoSummary,
+			wantSecond: passingGoSummary,
+		},
+		{
+			name:       "two go runs with TMPDIR unset",
+			tmpdir:     withoutTMPDIR,
+			firstArgs:  []string{"--target=go"},
+			secondArgs: []string{"--target=go"},
+			wantFirst:  passingGoSummary,
+			wantSecond: passingGoSummary,
+		},
+		{
+			name:       "a full run and a guards run with one TMPDIR between them",
+			tmpdir:     sharingATMPDIR,
+			firstArgs:  nil,
+			secondArgs: []string{"--target=guards"},
+			wantFirst:  passingSummary,
+			wantSecond: passingGuardsSummary,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1245,34 +1303,47 @@ func TestScriptTest_OverlappingRunsBothPassTheGoGuards(t *testing.T) {
 			folders := filepath.Join(state, "temp-folders")
 			// The lock's name is this test's own, as /tmp is everyone's.
 			lock := "docket-guards-" + filepath.Base(filepath.Dir(root))
-			env = c.tmpdir(t, prependPath(append(env, "LOCK="+lock, "TEMP_FOLDERS="+folders), bin))
+			env = c.tmpdir(t, prependPath(append(env, "LOCK="+lock, "TEMP_FOLDERS="+folders, "PW_REPORT="+pwReport(41, 0, 1, 2)), bin))
 			// Each run has its own call log, which the stub date reads.
 			firstEnv := append(slices.Clone(env), "LOG="+log+".first", "HELD="+held, "RELEASE="+release)
 
-			first := startRun(t, root, firstEnv, "--target=go")
+			first := startRun(t, root, firstEnv, c.firstArgs...)
 			t.Cleanup(func() { writeFile(t, release, "") })
 			require.Eventually(t, func() bool { _, err := os.Stat(held); return err == nil },
 				30*time.Second, 10*time.Millisecond, "expected the first run to reach its go guards check")
-			second := runSeparately(t, root, env, "--target=go")
+			second := runSeparately(t, root, env, c.secondArgs...)
 			writeFile(t, release, "")
 			firstResult := first.wait(t)
 
-			require.Equal(t, summaryAt(second.logPath(), passingGoLines), second.lines(), "expected the run started during the other's go guards to pass")
-			require.Equal(t, summaryAt(firstResult.logPath(), passingGoLines), firstResult.lines(), "expected the run that was overlapped to pass")
+			require.Equal(t, c.wantSecond(second.logPath()), second.lines(), "expected the run started during the other's go guards to pass")
+			require.Equal(t, c.wantFirst(firstResult.logPath()), firstResult.lines(), "expected the run that was overlapped to pass")
 			requireNoneLeft(t, folders)
+			requireAllOutside(t, root, folders)
 		})
 	}
 }
 
-// passingGoLines are the summary lines of a passing --target=go run, for
-// summaryAt.
-var passingGoLines = []string{
-	"format: ok",
-	"elm make: ok",
-	"go vet: ok",
-	"go guards: ok",
-	"go test: ok (1.0 s)",
-	"script/test: go checks passed; full output in LOG",
+// passingGoSummary is stdout of a passing --target=go run with its log at l.
+func passingGoSummary(l string) []string {
+	return summaryAt(l, []string{
+		"format: ok",
+		"elm make: ok",
+		"go vet: ok",
+		"go guards: ok",
+		"go test: ok (1.0 s)",
+		"script/test: go checks passed; full output in LOG",
+	})
+}
+
+// passingGuardsSummary is stdout of a passing --target=guards run with its log
+// at l.
+func passingGuardsSummary(l string) []string {
+	return summaryAt(l, []string{
+		"format: ok",
+		"elm make: ok",
+		"go guards: ok",
+		"script/test: guards checks passed; full output in LOG",
+	})
 }
 
 func TestScriptTest_KeepsOneLogPerRun(t *testing.T) {

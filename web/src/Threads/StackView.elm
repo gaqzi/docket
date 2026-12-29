@@ -30,7 +30,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Status(..))
 import Threads.Press as Press
 import Threads.RepeatedTitles as RepeatedTitles
-import Threads.ShownThreads exposing (StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, startHere, topicPlaces)
+import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, startHere, topicPlaces)
 import Threads.ThreadCard as ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads.Threads as Threads
 
@@ -616,7 +616,7 @@ viewEntry config context state entry seats =
             removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
 
 
-viewSession : ViewConfig msg -> Threads.Context -> Threads.State -> Session -> List ( Card, List Card ) -> List Seats.Seat -> Html msg
+viewSession : ViewConfig msg -> Threads.Context -> Threads.State -> Session -> List ShownGroup -> List Seats.Seat -> Html msg
 viewSession config context state session sources seats =
     let
         page : Threads.Shown Press.State
@@ -625,7 +625,7 @@ viewSession config context state session sources seats =
 
         shown : List Card
         shown =
-            List.concatMap Tuple.second sources
+            List.concatMap .cards sources
 
         positions : Dict String Int
         positions =
@@ -633,8 +633,8 @@ viewSession config context state session sources seats =
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
 
-        viewGroup : ( TopicPlace, ( Card, List Card ) ) -> List Seats.Seat -> Source msg
-        viewGroup ( place, ( first, members ) ) cardSeats =
+        viewGroup : ( TopicPlace, ShownGroup ) -> List Seats.Seat -> Source msg
+        viewGroup ( place, { first, cards } ) cardSeats =
             let
                 above : RepeatedTitles.Above
                 above =
@@ -647,7 +647,7 @@ viewSession config context state session sources seats =
             , title = Dict.get first.source config.beadTitles
             , briefing = first.briefingDoc
             , open = Set.member ( session.session, first.source ) state.openBriefings
-            , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) cards))
             , topic =
                 case place of
                     FirstOfTopic topic ->
@@ -685,7 +685,7 @@ viewSession config context state session sources seats =
 
             else
                 Inactive
-        , sources = inSeats seats (List.map (\(( _, ( first, _ ) ) as group) -> ( groupKeyOf page first, viewGroup group )) (topicPlaces sources))
+        , sources = inSeats seats (List.map (\(( _, { first } ) as group) -> ( groupKeyOf page first, viewGroup group )) (topicPlaces sources))
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)

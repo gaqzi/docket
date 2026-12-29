@@ -1,4 +1,4 @@
-module Threads.ShownThreads exposing (StackPlace(..), TopicPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, topicPlaces, typedIn)
+module Threads.ShownThreads exposing (ShownGroup, StackPlace(..), TopicPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, topicPlaces, typedIn)
 
 {-| Which threads the page shows and in which order, and where the owner's
 attention is among their cards. Every function here is pure.
@@ -12,15 +12,23 @@ import State.Changes.ShownSnapshot exposing (drawnCard, stackRemovals)
 import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Snapshot, Status(..))
 import Threads.CardView as CardView
-import Threads.PageOrder exposing (PageOrder)
+import Threads.PageOrder exposing (Group, PageOrder)
 
 
 {-| What a project holds at a session's place: its stack, or the line of its
 removal.
 -}
 type StackPlace
-    = Stacked Session (List ( Card, List Card ))
+    = Stacked Session (List ShownGroup)
     | Gone RemovedSessions.RemovedSession
+
+
+{-| A source group the page draws: its cards, led by the first.
+-}
+type alias ShownGroup =
+    { first : Card
+    , cards : List Card
+    }
 
 
 {-| The card with the id, when it is shown.
@@ -38,7 +46,7 @@ stacks : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict Str
 stacks model =
     shownProjects model
         |> List.concatMap Tuple.second
-        |> List.map (Tuple.second >> List.concatMap (Tuple.second >> List.map .id))
+        |> List.map (Tuple.second >> List.concatMap (.cards >> List.map .id))
 
 
 {-| The card `offset` places from the focused one in its stack, clamped to the
@@ -73,7 +81,7 @@ shownLanes model =
         removals =
             stackRemovals model
 
-        entry : String -> ( String, List ( String, List String ) ) -> Maybe ( String, StackPlace )
+        entry : String -> ( String, List Group ) -> Maybe ( String, StackPlace )
         entry project (( id, _ ) as stack) =
             case List.filter (\r -> r.session == id) removals of
                 removal :: _ ->
@@ -93,12 +101,12 @@ shownLanes model =
 
 
 {-| The projects with a stack the page draws: each with its sessions and their
-source groups, a group led by its first card.
+source groups.
 -}
-shownProjects : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> List ( String, List ( Session, List ( Card, List Card ) ) )
+shownProjects : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> List ( String, List ( Session, List ShownGroup ) )
 shownProjects model =
     let
-        stacked : ( String, StackPlace ) -> Maybe ( Session, List ( Card, List Card ) )
+        stacked : ( String, StackPlace ) -> Maybe ( Session, List ShownGroup )
         stacked ( _, entry ) =
             case entry of
                 Stacked s shown ->
@@ -115,7 +123,7 @@ shownProjects model =
 {-| A stack with the cards the page draws; Nothing when the snapshot no longer
 holds its session.
 -}
-shownStack : { page | board : Snapshot } -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
+shownStack : { page | board : Snapshot } -> String -> ( String, List Group ) -> Maybe ( Session, List ShownGroup )
 shownStack model project ( id, groups ) =
     model.board.sessions
         |> List.filter (\s -> s.session == id && s.project == project)
@@ -123,14 +131,14 @@ shownStack model project ( id, groups ) =
         |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
 
 
-shownGroup : Session -> ( String, List String ) -> Maybe ( Card, List Card )
-shownGroup session ( _, ids ) =
+shownGroup : Session -> Group -> Maybe ShownGroup
+shownGroup session group =
     case
-        ids
+        group.ids
             |> List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards))
     of
         first :: rest ->
-            Just ( first, first :: rest )
+            Just { first = first, cards = first :: rest }
 
         [] ->
             Nothing
@@ -149,18 +157,18 @@ type TopicPlace
 groups that stand one after another, and none when its only source there has its
 name.
 -}
-topicPlaces : List ( Card, List Card ) -> List ( TopicPlace, ( Card, List Card ) )
+topicPlaces : List ShownGroup -> List ( TopicPlace, ShownGroup )
 topicPlaces groups =
     let
-        placed : List ( Card, List Card ) -> List ( TopicPlace, ( Card, List Card ) )
+        placed : List ShownGroup -> List ( TopicPlace, ShownGroup )
         placed run =
             case run of
-                (( first, _ ) as group) :: rest ->
-                    if first.topic == "" || List.all (\( c, _ ) -> c.source == c.topic) run then
+                group :: rest ->
+                    if group.first.topic == "" || List.all (\g -> g.first.source == g.first.topic) run then
                         List.map (Tuple.pair NoTopic) run
 
                     else
-                        ( FirstOfTopic first.topic, group ) :: List.map (Tuple.pair WithinTopic) rest
+                        ( FirstOfTopic group.first.topic, group ) :: List.map (Tuple.pair WithinTopic) rest
 
                 [] ->
                     []
@@ -171,11 +179,11 @@ topicPlaces groups =
 {-| The group at the head of the runs of one topic: in the first run when that
 is of its topic, and otherwise in a run of its own.
 -}
-joinTopic : ( Card, List Card ) -> List (List ( Card, List Card )) -> List (List ( Card, List Card ))
-joinTopic (( first, _ ) as group) runs =
+joinTopic : ShownGroup -> List (List ShownGroup) -> List (List ShownGroup)
+joinTopic group runs =
     case runs of
-        ((( next, _ ) :: _) as run) :: later ->
-            if next.topic == first.topic then
+        ((next :: _) as run) :: later ->
+            if next.first.topic == group.first.topic then
                 (group :: run) :: later
 
             else
@@ -196,8 +204,8 @@ shownSources model =
 
 {-| The topic heading over the group, when it has one, and its source.
 -}
-namesOf : ( TopicPlace, ( Card, List Card ) ) -> List String
-namesOf ( place, ( first, _ ) ) =
+namesOf : ( TopicPlace, ShownGroup ) -> List String
+namesOf ( place, { first } ) =
     case place of
         FirstOfTopic topic ->
             [ topic, first.source ]
@@ -212,7 +220,7 @@ shownCardsInOrder : { page | board : Snapshot, sync : UnsentChanges.Queue, marks
 shownCardsInOrder model =
     shownProjects model
         |> List.concatMap Tuple.second
-        |> List.concatMap (Tuple.second >> List.concatMap Tuple.second)
+        |> List.concatMap (Tuple.second >> List.concatMap .cards)
 
 
 {-| The key of the source group that the card leads.

@@ -790,7 +790,7 @@ orderRow row =
                 |> row.steps
                 |> Expect.all
                     [ viewing >> cardsDrawn row.want
-                    , .threads >> .order >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
+                    , .threads >> .order >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap .ids >> Expect.equal row.want
                     , apply [ Page.ThreadsMsg (Threads.CardFocused "gone") ] >> pressedJ >> Expect.equal (Ok (Page.ThreadsMsg (Threads.CardMoved row.startsAt)))
                     , decodedFrom >> viewing >> cardsDrawn row.want
                     ]

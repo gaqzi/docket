@@ -51,7 +51,7 @@ import State.Snapshot as Snapshot exposing (Card, Snapshot, Status(..))
 import Task
 import Threads.CardView as CardView
 import Threads.PageOrder as PageOrder exposing (PageOrder)
-import Threads.ShownThreads exposing (StackPlace(..), answerOf, cardAfter, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, typedIn)
+import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), answerOf, cardAfter, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, typedIn)
 
 
 type alias State =
@@ -527,8 +527,8 @@ updateSeats context state =
 seenProject : Shown pressed -> ( String, List ( String, StackPlace ) ) -> Seats.Seen
 seenProject threads ( project, entries ) =
     let
-        seenGroup : ( Card, List Card ) -> Seats.Seen
-        seenGroup ( first, cards ) =
+        seenGroup : ShownGroup -> Seats.Seen
+        seenGroup { first, cards } =
             Seats.Seen (groupKeyOf threads first) (List.map (\c -> Seats.Seen c.id []) cards)
 
         seenEntry : ( String, StackPlace ) -> Seats.Seen

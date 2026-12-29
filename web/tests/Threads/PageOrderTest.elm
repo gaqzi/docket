@@ -44,6 +44,7 @@ topicSuite =
         groupsOf : PageOrder -> List ( String, List String )
         groupsOf order =
             order
+                |> tupled
                 |> List.concatMap Tuple.second
                 |> List.concatMap Tuple.second
 
@@ -152,6 +153,16 @@ withStatus status id source =
     { base | id = id, source = source, status = status }
 
 
+{-| The order with each group as its source and ids.
+-}
+tupled : PageOrder -> List ( String, List ( String, List ( String, List String ) ) )
+tupled =
+    List.map
+        (Tuple.mapSecond
+            (List.map (Tuple.mapSecond (List.map (\group -> ( group.source, group.ids )))))
+        )
+
+
 shownFrom : List Snapshot.Session -> PageOrder
 shownFrom sessions =
     PageOrder.update sessions PageOrder.empty
@@ -167,6 +178,7 @@ fromEmptySuite =
                     , post "s2" "/work/till" [ unsent "c4" "copy" ]
                     , post "s3" "/work/shop" [ unsent "c5" "release" ]
                     ]
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "build", [ "c1", "c3" ] ), ( "deploy", [ "c2" ] ) ] )
@@ -182,6 +194,7 @@ fromEmptySuite =
                     , post "s5" "/work/shop" [ withStatus Withdrawn "c5" "release" ]
                     , post "s1" "/work/shop" [ withStatus Sent "c0" "build", unsent "c1" "build" ]
                     ]
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop", [ ( "s1", [ ( "build", [ "c1" ] ) ] ) ] ) ]
         ]
@@ -203,6 +216,7 @@ appearSuite =
                     , post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
                     ]
                     shop
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop", [ ( "s1", [ ( "build", [ "c1" ] ), ( "deploy", [ "c7" ] ) ] ) ] )
                         , ( "/work/till", [ ( "s2", [ ( "copy", [ "c3" ] ) ] ) ] )
@@ -224,6 +238,7 @@ appearSuite =
                     , post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
                     ]
                     shop
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "build", [ "c1" ] ), ( "deploy", [ "c7" ] ) ] )
@@ -236,6 +251,7 @@ appearSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c8" "build", unsent "c7" "deploy" ] ]
                     shop
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "build", [ "c1" ] ), ( "deploy", [ "c7" ] ), ( "build", [ "c8" ] ) ] ) ]
@@ -246,6 +262,7 @@ appearSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c9" "deploy" ] ]
                     shop
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "build", [ "c1" ] ), ( "deploy", [ "c7", "c9" ] ) ] ) ]
@@ -263,6 +280,7 @@ appearSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c8" "build", unsent "c10" "build", unsent "c7" "deploy" ] ]
                     split
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "build", [ "c1" ] ), ( "deploy", [ "c7" ] ), ( "build", [ "c8", "c10" ] ) ] ) ]
@@ -276,6 +294,7 @@ appearSuite =
                         [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c11" "build" ] ]
                         shop
                     )
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1"
@@ -289,6 +308,7 @@ appearSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "cA" "build", unsent "cB" "deploy" ] ]
                     shop
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1"
@@ -302,6 +322,7 @@ appearSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c13" "docs", unsent "c1" "build", unsent "c14" "lint", unsent "c15" "docs", unsent "c7" "deploy" ] ]
                     shop
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1"
@@ -368,6 +389,7 @@ goneSuite =
                     , post "s6" "/work/shop" [ unsent "c6" "docs" ]
                     ]
                     without
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s5", [ ( "release", [ "c5" ] ) ] )
@@ -392,6 +414,7 @@ goneSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ unsent "c22" "build", unsent "c7" "deploy", unsent "c9" "lint" ] ]
                     without
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "deploy", [ "c7" ] ), ( "lint", [ "c9" ] ), ( "build", [ "c22" ] ) ] ) ]
@@ -402,6 +425,7 @@ goneSuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ withStatus Withdrawn "c1" "build", unsent "c2" "build" ] ]
                     (shownFrom [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c2" "build" ] ])
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop", [ ( "s1", [ ( "build", [ "c2" ] ) ] ) ] ) ]
         ]
@@ -415,6 +439,7 @@ staySuite =
                 PageOrder.update
                     [ post "s1" "/work/shop" [ withStatus Later "c3" "build", withStatus Answered "c2" "build", unsent "c1" "build" ] ]
                     (shownFrom [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c2" "build", unsent "c3" "build" ] ])
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop", [ ( "s1", [ ( "build", [ "c1", "c2", "c3" ] ) ] ) ] ) ]
         , test "lanes and stacks keep their places whatever order the board lists them" <|
@@ -430,6 +455,7 @@ staySuite =
                         , post "s2" "/work/till" [ unsent "c3" "copy" ]
                         ]
                     )
+                    |> tupled
                     |> Expect.equal
                         [ ( "/work/shop"
                           , [ ( "s1", [ ( "build", [ "c1" ] ) ] ), ( "s5", [ ( "release", [ "c5" ] ) ] ) ]

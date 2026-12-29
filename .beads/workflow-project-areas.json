@@ -200,6 +200,23 @@
       "may_use": ["sessions", "connection", "state", "kit"],
       "dirs": ["web/src/Work/", "web/tests/Work/", "web/style/Work/", "e2e/work/", "internal/work/"]
     },
+    "trends": {
+      "about": "How the work goes over time, and whether to step in.",
+      "belongs": "what finished stories took, the charts of it, and what got worse or better.",
+      "not_here": {
+        "harness": "reading what a bead took from the transcripts",
+        "page": "an opened bead",
+        "sessions": "how a session is started"
+      },
+      "owns": {
+        "trend": "what docket keeps of how the work goes over time"
+      },
+      "borrows": ["bead", "project", "session", "start"],
+      "loads": ["docket"],
+      "rules": [],
+      "may_use": ["connection", "state", "kit"],
+      "dirs": ["internal/trend/"]
+    },
     "page": {
       "about": "What holds the sections together.",
       "belongs": "the bar, the modals of a bead and a file, going between sections, which component gets a key, and what components do for each other.",

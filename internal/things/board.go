@@ -21,6 +21,7 @@ import (
 	"docket/internal/session"
 	"docket/internal/session/landing"
 	"docket/internal/thread"
+	"docket/internal/trend"
 	"docket/internal/work"
 )
 
@@ -44,6 +45,8 @@ type Things struct {
 	Report *report.Reports
 	// Feed is what you are told that needs no answer.
 	Feed *feed.Feed
+	// Trend is what docket keeps of how the work goes over time.
+	Trend *trend.Trends
 	// Work is what docket last wrote down of each unit of work.
 	Work *work.Units
 	// Notification is whom docket may tell, and the key that signs what they get.
@@ -57,7 +60,7 @@ type Things struct {
 
 // New returns Things that have applied no line.
 func New() *Things {
-	t := &Things{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Work: work.NewUnits(), Notification: notification.New()}
+	t := &Things{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Trend: trend.New(), Work: work.NewUnits(), Notification: notification.New()}
 	t.Session = session.New(func() []string { return t.Landing.TabLabels() }, thread.RemoveCovers)
 	t.Thread = thread.New(t.Session.Knows)
 	t.Prompts = session.NewPrompts(thread.TextOf)

@@ -20,6 +20,7 @@ import (
 
 	"docket/internal/clock"
 	"docket/internal/cmdline"
+	"docket/internal/cost"
 	"docket/internal/errout"
 	"docket/internal/listen"
 	"docket/internal/log"
@@ -177,6 +178,8 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		httpsHosts = listen.HTTPSHosts(bound, ifaces, lookup)
 		notifyAt = append(notifyAt, listen.TSNetNames(own)...)
 	}
+	// Blank when it cannot be found: docket starts, and says so below.
+	transcripts, noTranscripts := cost.ProjectsDir(os.Getenv("CLAUDE_CONFIG_DIR"))
 	handler, err := server.New(l,
 		clock.System{},
 		listen.URL(ifaces, listeners[0].Addr().String()),
@@ -190,6 +193,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHosts(notifyAt),
 		server.WithHTTPSHosts(httpsHosts),
 		server.WithSessionsDir(settings.SessionsDir),
+		server.WithTranscripts(transcripts),
 		server.WithStderr(stderr),
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
@@ -198,6 +202,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		// Zero values, which mean the defaults: given here because the go
 		// guards refuse an option that only tests use.
 		server.WithPasses(nil),
+		server.WithCostLooks(nil),
 		server.WithOS(""),
 		server.WithMaxRuns(0),
 		server.WithColourLimit(0),
@@ -214,6 +219,10 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	}
 	for _, ln := range listeners {
 		errout.Printf(stderr, "docket on http://%s/\n", ln.Addr())
+	}
+	// After the addresses, which are the first a start says.
+	if noTranscripts != nil {
+		errout.Printf(stderr, "docket logs no cost of beads: %v\n", noTranscripts)
 	}
 	handler.Watch(ctx)
 	err = serve(ctx, listeners, handler, handler.Stopping)

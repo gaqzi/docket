@@ -33,3 +33,21 @@ func TestReadBeads_gives_only_a_closed_bead_a_time_of_closing(t *testing.T) {
 		{ID: "al-3", Title: "Never started", Type: "task", Created: created, Closed: closed},
 	}, got, "expected the beads of the list")
 }
+
+func TestReadBeads_refuses_a_bead_with_no_id(t *testing.T) {
+	cases := []struct {
+		name string
+		list string
+	}{
+		{name: "when the id is empty", list: `[{"id":"","status":"closed"}]`},
+		{name: "when there is no id field", list: `[{"status":"closed"}]`},
+		{name: "when the bead is not closed", list: `[{"id":"","status":"open"}]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := cost.ReadBeads([]byte(tc.list))
+
+			require.Error(t, err, "expected ReadBeads to refuse a bead with no id")
+		})
+	}
+}

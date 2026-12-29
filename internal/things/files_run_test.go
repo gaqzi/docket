@@ -12,8 +12,15 @@ import (
 // second of its states, docket was turned off in s11 while idle, s12 ended and
 // is idle again, and s13 was removed and goes on saying it is idle. s14 has a
 // name, and is idle with its message and its prompt in different rows; s2 has a
-// name too. Its last lines put two entries on the feed, of which f1 is read.
+// name too. Its last lines put two entries on the feed, of which f1 is read,
+// and log what a bead took.
 func everyAction() []log.Line {
+	return timed(numbered(append(everyActionBeforeTrends(), costed("al-1", "2026-12-01T09:00:00Z"))...)...)
+}
+
+// everyActionBeforeTrends is everyAction as it was before docket logged what
+// beads took: what testdata/two-days/one was written from.
+func everyActionBeforeTrends() []log.Line {
 	return timed(numbered(append(beforeTheFeed(),
 		posting(0, "s1", "f1", "", "Landed shop-12 on main"),
 		posting(0, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
@@ -131,8 +138,34 @@ func beforeTheFeed() []log.Line {
 // nextDay is the file after that of everyAction, from the line after its last.
 // It takes out what is over with, and changes what it kept. s8 and s13, both
 // removed, leave, and s8 then asks again. It reads an entry of its own, so that
-// it follows beforeTheFeed too.
+// it follows beforeTheFeed too. Its last line logs the bead of everyAction
+// closed again.
 func nextDay() []log.Line {
+	lines := append(nextDayBeforeTrends(), costed("al-1", "2026-12-02T09:00:00Z"))
+	for i := range lines {
+		lines[i].Seq = len(everyAction()) + 1 + i
+	}
+	return timed(lines...)
+}
+
+// costed is docket logging what a bead took.
+func costed(id, closedAt string) log.Line {
+	return line(0, "", logline.ActionBeadCost, `{"project":"/work/shop","bead":"`+id+`","title":"Count","type":"task","closedAt":"`+closedAt+`",`+
+		`"deliveryMinutes":null,"workingMinutes":3,"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}},`+
+		`"roles":[{"role":"main","runs":1,"workingMinutes":3,"purposes":[],"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}}}]}`)
+}
+
+// costedInTwoRoles is costed with a delivery time and the work of two roles.
+func costedInTwoRoles(id, closedAt string) log.Line {
+	return line(0, "", logline.ActionBeadCost, `{"project":"/work/blog","bead":"`+id+`","title":"Fonts","type":"feature","closedAt":"`+closedAt+`",`+
+		`"deliveryMinutes":60,"workingMinutes":9,"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1},"sonnet":{"outputTokens":5,"freshInputTokens":1,"cachedInputTokens":1}},`+
+		`"roles":[{"role":"main","runs":1,"workingMinutes":3,"purposes":[],"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}}},`+
+		`{"role":"bjornstack:green","runs":2,"workingMinutes":6,"purposes":["Make be-1 pass"],"models":{"sonnet":{"outputTokens":5,"freshInputTokens":1,"cachedInputTokens":1}}}]}`)
+}
+
+// nextDayBeforeTrends is what testdata/two-days/two was written from, after
+// everyActionBeforeTrends.
+func nextDayBeforeTrends() []log.Line {
 	lines := []log.Line{
 		line(0, "", log.ActionOpened, `{}`),
 		line(0, "", logline.ActionReviewed, `{"id":"r1"}`),
@@ -208,7 +241,7 @@ func nextDay() []log.Line {
 		reading(0, "f3"),
 	}
 	for i := range lines {
-		lines[i].Seq = len(everyAction()) + 1 + i
+		lines[i].Seq = len(everyActionBeforeTrends()) + 1 + i
 	}
 	return timed(lines...)
 }

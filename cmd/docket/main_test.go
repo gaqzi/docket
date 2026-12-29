@@ -6,6 +6,7 @@
 // The command's other cases are in these files of cmd/docket:
 //   - close_test.go: a cancel ends a bd lookup that never answers
 //   - home_test.go: the board's home, taken from HOME
+//   - look_test.go: the transcripts found through CLAUDE_CONFIG_DIR
 //   - listen_test.go: no tests, only a stand-in for net.Listen
 //   - machine_interfaces_test.go: IPv4 addresses are reported as IPv4
 //   - newfile_test.go: the daily log's new file and restart
@@ -74,6 +75,12 @@ func TestMain(m *testing.M) {
 	// The tests in package main, which run the binary too, read its path here.
 	if err := os.Setenv("DOCKET_TEST_BINARY", docketBinary); err != nil {
 		fmt.Fprintln(os.Stderr, "expected to hand on the path of the binary:", err)
+		removeBinaryDir(dir)
+		os.Exit(1)
+	}
+	// No test's docket reads the owner's transcripts.
+	if err := os.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude")); err != nil {
+		fmt.Fprintln(os.Stderr, "expected to set the folder of Claude Code:", err)
 		removeBinaryDir(dir)
 		os.Exit(1)
 	}

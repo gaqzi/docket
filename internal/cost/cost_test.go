@@ -5,6 +5,7 @@
 package cost_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -309,6 +310,19 @@ func TestLine_names_the_transcript_it_cannot_read(t *testing.T) {
 	_, _, _, err = found.Line("al-1", time.Time{})
 
 	require.ErrorContains(t, err, path, "expected Line to name the file")
+}
+
+func TestLine_counts_a_transcript_gone_since_it_was_found_as_not_there(t *testing.T) {
+	dir := write(t, files(session(worktree+"al-1-cost", "s1"), session(worktree+"al-1-cost", "s2")))
+	found, err := cost.Find(dir, root, []cost.Bead{bead("al-1")})
+	require.NoError(t, err, "expected Find to list the transcripts")
+	require.NoError(t, os.Remove(filepath.Join(dir, worktree+"al-1-cost/s2.jsonl")), "setup: remove a transcript")
+
+	got, ok, _, err := found.Line("al-1", time.Time{})
+
+	require.NoError(t, err, "expected Line to pass over the transcript that is gone")
+	require.True(t, ok, "expected a line for al-1")
+	require.Equal(t, map[string]cost.Tokens{"s1": {OutputTokens: 1, FreshInputTokens: 1}}, got.Models, "expected the transcript left to count")
 }
 
 func TestFind_names_the_projects_folder_that_does_not_exist(t *testing.T) {

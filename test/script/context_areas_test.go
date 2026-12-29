@@ -357,6 +357,7 @@ func TestContext_without_a_subject_the_areas_to_pick_from_are_listed(t *testing.
 		"reports: What you file about docket itself.",
 		"threads: What sessions ask you, and what you answer.",
 		"work: What every session is doing.",
+		"trends: How the work goes over time, and whether to step in.",
 		"page: What holds the sections together.",
 		"Where it changes (pick each)",
 		"ui: The page: what you see and do, and its browser tests.",
@@ -392,7 +393,7 @@ func TestContext_without_a_subject_the_areas_to_pick_from_are_listed(t *testing.
 			out := printed(t, root, bin, tc.args...)
 
 			require.Equal(t, tc.headings, headings(out), "expected the list and no area")
-			require.Equal(t, list, listRows(out), "expected the ten subjects and the four sides, each with its sentence")
+			require.Equal(t, list, listRows(out), "expected the eleven subjects and the four sides, each with its sentence")
 		})
 	}
 }

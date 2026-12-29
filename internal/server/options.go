@@ -28,9 +28,11 @@ type options struct {
 	zone        *time.Location
 	stateFiles  StateFiles
 	passes      <-chan time.Time
+	costLooks   <-chan time.Time
 	goos        string
 	maxRuns     int
 	colourLimit time.Duration
+	transcripts string
 }
 
 type buildOption string
@@ -132,6 +134,14 @@ func (p passesOption) apply(o *options) { o.passes = p.passes }
 // default, means every 30 seconds.
 func WithPasses(passes <-chan time.Time) Option { return passesOption{passes: passes} }
 
+type costLooksOption struct{ looks <-chan time.Time }
+
+func (l costLooksOption) apply(o *options) { o.costLooks = l.looks }
+
+// WithCostLooks has Watch, after its first cost look, take another on each value
+// received from looks; nil, the default, means every hour.
+func WithCostLooks(looks <-chan time.Time) Option { return costLooksOption{looks: looks} }
+
 type osOption string
 
 func (s osOption) apply(o *options) { o.goos = string(s) }
@@ -155,3 +165,11 @@ func (l colourLimitOption) apply(o *options) { o.colourLimit = time.Duration(l) 
 // WithColourLimit sets how long a file may take to colour before it is shown
 // plain; 0, the default, means 1 second. Only tests give another value.
 func WithColourLimit(limit time.Duration) Option { return colourLimitOption(limit) }
+
+type transcriptsOption string
+
+func (d transcriptsOption) apply(o *options) { o.transcripts = string(d) }
+
+// WithTranscripts names the folder of Claude Code's transcripts, from which
+// what closed beads took is logged; blank, the default, means none is.
+func WithTranscripts(dir string) Option { return transcriptsOption(dir) }

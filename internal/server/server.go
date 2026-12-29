@@ -22,6 +22,10 @@
 //     priority.go; which project has a bead, handed to the backlog, in
 //     reportlist.go. Which bead bd does not have, and so is not asked for again,
 //     is of backlog.
+//   - The trends: the hourly cost look that lists the closed beads, reads what
+//     each due one took from the transcripts and logs it, in costs.go, with the
+//     order of its steps in internal/costlog. Which closings are due is of
+//     trend.
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, in feed.go.
@@ -321,8 +325,16 @@ type server struct {
 	// taken before startMu.
 	pollMu sync.Mutex
 
+	// transcripts is the folder of Claude Code's transcripts, "" for no cost looks.
+	transcripts string
+	// costLookMu lets one cost look run at a time; it is taken before mu.
+	costLookMu sync.Mutex
+
 	// passes times the scheduler's passes, nil for one every passInterval.
 	passes <-chan time.Time
+	// costLooks times the cost looks after the first, nil for one every
+	// costLookInterval.
+	costLooks <-chan time.Time
 	// kick asks for a pass at once; it holds one, so that asking never waits.
 	kick chan struct{}
 	// round takes the scheduler's rounds.
@@ -446,6 +458,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		started:      clk.Start(),
 		docket:       newDocketUse(),
 		passes:       set.passes,
+		costLooks:    set.costLooks,
+		transcripts:  set.transcripts,
 		kick:         make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),
 		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(runtime.NumCPU())),

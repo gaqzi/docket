@@ -144,6 +144,17 @@ func twoDays() []day {
 	}
 }
 
+// twoDaysBeforeTrends is twoDays without the lines that log what beads took.
+func twoDaysBeforeTrends() []day {
+	return []day{
+		{"the first file", everyActionBeforeTrends(), func(*testing.T) *things.Things { return things.New() }},
+		{"the file after it", nextDayBeforeTrends(), func(t *testing.T) *things.Things {
+			t.Helper()
+			return apply(t, everyActionBeforeTrends()...)
+		}},
+	}
+}
+
 func TestEveryAction_is_used_by_the_two_days(t *testing.T) {
 	t.Parallel()
 	actions := loggedActions(t)
@@ -179,20 +190,29 @@ func asText(files map[string][]byte) map[string]string {
 
 // The files in testdata/two-days hold what docket wrote of the two days before the
 // code that writes its state files moved. A story which moves code never changes
-// them. A story which changes a format on purpose adds a folder beside them.
+// them. A story which changes a format on purpose adds a folder beside them. They
+// are from before trends.json, so it and the lines that change it are left out.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
 	t.Parallel()
 	folders := []string{"testdata/two-days/one", "testdata/two-days/two"}
-	for i, tt := range twoDays() {
+	for i, tt := range twoDaysBeforeTrends() {
 		t.Run(tt.name, func(t *testing.T) {
 			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
 			rows := linesOf(t, filepath.Join(folders[i], "lines.txt"))
 
 			after := written(t, tt.before(t), tt.lines)
+			withoutTrends(after)
 
 			got := keptDay{FirstDifference: firstDifference(rows, rowsOf(tt.lines, after)), AtTheEnd: asText(after[len(tt.lines)])}
 			require.Equal(t, want, got, "expected the state files as kept in %s; first difference in lines.txt: %s", folders[i], got.FirstDifference)
 		})
+	}
+}
+
+// withoutTrends takes trends.json out of the state files of each line.
+func withoutTrends(after []map[string][]byte) {
+	for _, files := range after {
+		delete(files, "trends")
 	}
 }
 
@@ -527,6 +547,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
+	delete(wantTexts, "trends")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
 	delete(sampleTexts, "answers")
@@ -555,6 +576,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
+	delete(wantTexts, "trends")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "sessions")
 	delete(sampleTexts, "reports")
@@ -581,6 +603,7 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "feed")
+	delete(wantTexts, "trends")
 	delete(sampleTexts, "sessions")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
@@ -608,6 +631,7 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	require.NoError(t, err, "expected the sample to be read")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "feed")
+	delete(wantTexts, "trends")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but reports.json in the shape of the sample")
@@ -637,6 +661,7 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "reports")
+	delete(wantTexts, "trends")
 	delete(sampleTexts, "reports")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but reports.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
@@ -667,10 +692,43 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	wantTexts := asText(texts(t, want))
+	delete(wantTexts, "trends")
+	require.Equal(t, wantTexts, asText(sample), "expected today's state files in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-8 was written by the docket that first kept what beads took, with
+// trends.json in format 2: the lines of state-7, then al-1 of the shop logged
+// without a delivery time, and be-1 of the blog with one and with two roles. It
+// is never changed either.
+func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-8")
+	n := len(beforeTheFeed())
+	lines := append(beforeTheFeed(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))
+	lines = append(lines, timed(renamed(n+4, "s14", "k10", "Dark theme"), renamed(n+5, "s2", "k11", "Port talk"),
+		renameSettled(n+6, "s2", "k11"),
+		posting(n+7, "s1", "f1", "", "Landed shop-12 on main"), posting(n+8, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
+		reading(n+9, "f1"))...)
+	lines = append(lines, line(n+10, "", logline.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-abc1"}`),
+		line(n+11, "", logline.ActionReportRecovered, `{"id":"r9","bead":"dk-abc2"}`),
+		line(n+12, "", logline.ActionReportsRecovered, `{}`))
+	al1, be1 := costed("al-1", "2026-12-01T09:00:00Z"), costedInTwoRoles("be-1", "2026-12-01T10:00:00Z")
+	al1.Seq, be1.Seq = n+13, n+14
+	want := apply(t, append(lines, timed(al1, be1)...)...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	opened, again := line(want.Seq()+1, "", log.ActionOpened, `{}`), costed("al-1", "2026-12-02T09:00:00Z")
+	again.Seq = want.Seq() + 2
+	applyBoth(t, want, got, []log.Line{opened, again})
 	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
 }
 
@@ -773,7 +831,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-7/fields.txt")
+	want := linesOf(t, "testdata/state-8/fields.txt")
 
 	got := stateFields(things.New())
 

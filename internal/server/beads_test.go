@@ -19,12 +19,13 @@
 // ".list.json" ([] without one) when asked for JSON with no limit, and a
 // ".listfail" file holds the stderr text of a failing list. ready answers
 // ".ready.json" the same way. A ".holdprefix", ".holdlist" or ".holdready" file
-// holds the lookup, the list or ready until the file is removed. A ".hanglist"
+// holds the lookup, the list or ready until the file is removed or the process
+// that started bd is gone. A ".hanglist"
 // file makes list start a child, add its own process id and the child's to
 // ".hunglists" and hang. update
 // succeeds; an ".updatefail" file holds the stderr text of a failing one, which
 // exits with the status in ".updatestatus" (1 without one), and a
-// ".holdupdate" file holds it until the file is removed. A ".hangupdate" file
+// ".holdupdate" file holds it the same way. A ".hangupdate" file
 // makes update add its process id to ".hungupdates" and hang, and an
 // ".updatesignal" file names a signal update ends itself by; where an
 // ".updatetrap" file is not empty, update catches the signal instead, writes the
@@ -62,10 +63,13 @@ import (
 )
 
 const standInBd = `#!/bin/sh
+# Until the file is removed, or the process that started bd is gone: a killed test
+# run removes nothing.
+hold() { while [ -f "$1" ] && kill -0 $PPID 2>/dev/null; do sleep 0.02; done; }
 echo "$PWD|$*" >> "$BD_LOG"
 if [ "$1" = config ] && [ "$2" = get ]; then
   if [ -f .slowprefix ]; then sleep 1; fi
-  while [ -f .holdprefix ]; do sleep 0.02; done
+  hold .holdprefix
   if [ -f .prefixfailonce ]; then mv .prefixfailonce .prefixfailed; : > .holdprefix; cat .prefixfailed >&2; exit 1; fi
   if [ -f .prefixfail ]; then cat .prefixfail >&2; exit 1; fi
   if [ -f .prefix ]; then cat .prefix; if [ -f .failprefix ]; then exit 1; fi; exit 0; fi
@@ -89,7 +93,7 @@ if [ "$1" = list ]; then
   case " $* " in *" --json "*) ;; *) echo "Error: list without --json" >&2; exit 2 ;; esac
   case " $* " in *" --limit 0 "*) ;; *) echo "Error: list without --limit 0" >&2; exit 2 ;; esac
   if [ -f .hanglist ]; then sleep 30 & echo "$$ $!" >> .hunglists; wait; fi
-  while [ -f .holdlist ]; do sleep 0.02; done
+  hold .holdlist
   if [ -f .listslow ]; then exec sleep 3; fi
   if [ -f .listfail ]; then cat .listfail >&2; exit 1; fi
   if [ -f .list.json ]; then cat .list.json; exit 0; fi
@@ -99,7 +103,7 @@ fi
 if [ "$1" = ready ]; then
   case " $* " in *" --json "*) ;; *) echo "Error: ready without --json" >&2; exit 2 ;; esac
   case " $* " in *" --limit 0 "*) ;; *) echo "Error: ready without --limit 0" >&2; exit 2 ;; esac
-  while [ -f .holdready ]; do sleep 0.02; done
+  hold .holdready
   if [ -f .readyslow ]; then exec sleep 3; fi
   if [ -f .readyfail ]; then cat .readyfail >&2; exit 1; fi
   if [ -f .ready.json ]; then cat .ready.json; exit 0; fi
@@ -107,7 +111,7 @@ if [ "$1" = ready ]; then
   exit 0
 fi
 if [ "$1" = update ]; then
-  while [ -f .holdupdate ]; do sleep 0.02; done
+  hold .holdupdate
   if [ -f .hangupdate ]; then echo $$ >> .hungupdates; exec sleep 30; fi
   # env resets the signal, which a shell cannot when it inherited it ignored.
   if [ -f .updatesignal ]; then

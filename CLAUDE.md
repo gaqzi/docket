@@ -41,3 +41,7 @@ runs everything, once before the work lands on main.
 
 After landing on main, always run `git push` and `bd dolt push`, without
 asking.
+
+Whenever you run `git push`, on any branch, run `bd dolt push` right after
+it. Never ask about `bd dolt push` or propose it as a separate step: this
+overrides the "only when the human asks" rule in `.beads/PRIME.md`.

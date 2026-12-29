@@ -7,6 +7,7 @@ threads' changes, and docket's answer.
 import Browser.Events
 import Connection.Requests as Requests
 import Connection.SnapshotReads as SnapshotReads
+import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Fixtures
 import Html.Attributes
@@ -18,7 +19,7 @@ import Page.Modals as Modals
 import Page.Page as Page
 import Page.PageKeys as PageKeys
 import Reports.Reporter as Reporter
-import Sessions.StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
+import Sessions.StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, listedIn, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -33,6 +34,7 @@ suite : Test
 suite =
     describe "StartForm"
         [ theForm
+        , theMode
         , posting
         , waiting
         , hiding
@@ -62,7 +64,7 @@ theForm =
                 Main.requestsFor start (Page.StartFormMsg StartForm.StartOpened)
                     |> List.map (\r -> ( ( r.method, r.url ), ( r.headers, r.body ) ))
                     |> Expect.equal [ ( ( "GET", "/api/projects" ), ( [ ( "Docket-Page", "page-1" ) ], Nothing ) ) ]
-        , test "the form offers the projects as listed, both modes with neither chosen, and an empty first prompt" <|
+        , test "after a reply with no mode, the form offers the projects as listed, both modes with neither chosen, and an empty first prompt" <|
             \_ ->
                 apply [ Page.StartFormMsg StartForm.StartOpened, listed ] start
                     |> form
@@ -246,6 +248,57 @@ theForm =
                 )
                 [ ( "a letter in the first prompt", "a", "TEXTAREA" ), ( "u on a choice", "u", "INPUT" ) ]
             )
+        ]
+
+
+theMode : Test
+theMode =
+    describe "the mode docket names with the projects"
+        [ test "is chosen on a form opened with none, and is sent with a start the owner picks no mode for" <|
+            \_ ->
+                apply [ Page.StartFormMsg StartForm.StartOpened, listedIn "bypassPermissions", Page.StartFormMsg (StartForm.StartProjectPicked "shop"), Page.StartFormMsg (StartForm.StartPromptTyped "fix it") ] start
+                    |> Expect.all
+                        [ modeChosen "bypassPermissions"
+                        , \m ->
+                            starts m (Page.StartFormMsg StartForm.StartSubmitted)
+                                |> List.map .body
+                                |> Expect.equal [ sentBody "shop" "bypassPermissions" "fix it" ]
+                        ]
+        , describe "leaves the mode the owner picked"
+            (List.map
+                (\( name, msgs ) ->
+                    test name <|
+                        \_ ->
+                            apply msgs start
+                                |> modeChosen "auto"
+                )
+                [ ( "picked before the reply comes"
+                  , [ Page.StartFormMsg StartForm.StartOpened, Page.StartFormMsg (StartForm.StartModePicked "auto"), listedIn "bypassPermissions" ]
+                  )
+                , ( "picked, on a form closed and opened again"
+                  , [ Page.StartFormMsg StartForm.StartOpened, listedIn "bypassPermissions", Page.StartFormMsg (StartForm.StartModePicked "auto"), Page.StartFormMsg StartForm.StartClosed, Page.StartFormMsg StartForm.StartOpened, listedIn "bypassPermissions" ]
+                  )
+                ]
+            )
+        , test "is chosen again on the form opened after a start docket took with another mode" <|
+            \_ ->
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, landed, Page.StartFormMsg StartForm.StartOpened, listedIn "bypassPermissions" ] filled
+                    |> modeChosen "bypassPermissions"
+        , test "does not replace the mode of a refused start that comes back to the form" <|
+            \_ ->
+                apply [ Page.StartFormMsg StartForm.StartSubmitted, refused, listedIn "bypassPermissions" ] filled
+                    |> modeChosen "auto"
+        , test "is not put on a start already sent with no mode, which is sent again as it was" <|
+            \_ ->
+                apply [ Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg (StartForm.StartProjectPicked "shop"), Page.StartFormMsg (StartForm.StartPromptTyped "fix it"), Page.StartFormMsg StartForm.StartSubmitted, listedIn "bypassPermissions" ] start
+                    |> Expect.all
+                        [ neitherModeChosen
+                        , apply [ failed ] >> ticksToStart >> Tuple.second >> List.map .body >> Expect.equal [ sentBody "shop" "" "fix it" ]
+                        ]
+        , test "is not there when the projects cannot be fetched, so neither mode is chosen" <|
+            \_ ->
+                apply [ Page.StartFormMsg StartForm.StartOpened, unreachable ] start
+                    |> neitherModeChosen
         ]
 
 
@@ -476,6 +529,13 @@ pickLanded =
 -- REQUESTS AND STORAGE
 
 
+{-| The body of a start with these.
+-}
+sentBody : String -> String -> String -> Maybe (Result Decode.Error (Dict String String))
+sentBody project mode firstPrompt =
+    Just (Ok (Dict.fromList [ ( "project", project ), ( "mode", mode ), ( "prompt", firstPrompt ) ]))
+
+
 {-| The waits and sends that follow each of this many failed attempts.
 -}
 retriesAlong : Int -> Page.Model -> List ( Int, List Post )
@@ -504,6 +564,21 @@ retryOnce ( model, earlier ) =
 
 
 -- THE VIEW
+
+
+modeChosen : String -> Page.Model -> Expectation
+modeChosen mode =
+    form >> Query.find [ valued mode ] >> Query.has [ checked True ]
+
+
+neitherModeChosen : Page.Model -> Expectation
+neitherModeChosen =
+    form
+        >> choices "start-mode"
+        >> Expect.all
+            [ Query.count (Expect.equal 2)
+            , Query.each (Query.hasNot [ checked True ])
+            ]
 
 
 cardUnmarked : String -> Query.Single msg -> Expectation

@@ -143,7 +143,7 @@ suite =
                 , ( Page.SnapshotReadsMsg (SnapshotReads.VisibilityChanged Browser.Events.Visible), "VisibilityChanged" )
                 , ( Page.StartFormMsg StartForm.StartOpened, "StartOpened" )
                 , ( Page.StartFormMsg StartForm.StartClosed, "StartClosed" )
-                , ( Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket" ])), "ProjectsLoaded" )
+                , ( Page.StartFormMsg (StartForm.ProjectsLoaded (Ok { projects = [ "docket" ], mode = "" })), "ProjectsLoaded" )
                 , ( Page.StartFormMsg (StartForm.StartProjectPicked "docket"), "StartProjectPicked" )
                 , ( Page.StartFormMsg (StartForm.StartModePicked "auto"), "StartModePicked" )
                 , ( Page.StartFormMsg (StartForm.StartPromptTyped "fix"), "StartPromptTyped" )

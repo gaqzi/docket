@@ -376,16 +376,32 @@ close state =
 
 
 {-| Takes the answer to asking for the projects; a failure keeps a list already
-held.
+held. The mode of the answer fills an empty choice, unless a start waits, which
+is sent again as it was.
 -}
-listed : Result String (List String) -> State -> State
-listed projects state =
-    case ( projects, state.projects ) of
-        ( Err _, Ok (_ :: _) ) ->
-            state
+listed : Result String { projects : List String, mode : String } -> State -> State
+listed answer state =
+    case answer of
+        Ok { projects, mode } ->
+            chooseMode mode { state | projects = Ok projects }
 
-        _ ->
-            { state | projects = projects }
+        Err why ->
+            if unlisted state then
+                { state | projects = Err why }
+
+            else
+                state
+
+
+{-| Picks this mode when none is chosen.
+-}
+chooseMode : String -> State -> State
+chooseMode mode state =
+    if String.isEmpty state.mode then
+        pickMode mode state
+
+    else
+        state
 
 
 {-| Whether there are no projects to choose from.

@@ -43,7 +43,7 @@ func (s *server) getProjects(w http.ResponseWriter, _ *http.Request) {
 		request.Refuse(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	request.Answer(w, http.StatusOK, map[string][]string{"projects": projects})
+	request.Answer(w, http.StatusOK, map[string]any{"projects": projects, "mode": session.Mode(s.goos)})
 }
 
 type startRequest struct {

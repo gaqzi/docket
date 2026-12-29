@@ -82,15 +82,15 @@ carry effect model =
                 opened =
                     Start.openOn selection model.start.form
 
-                -- A waiting plain start is shown as it is, with its project
-                -- choices.
+                -- The answer has the form's mode, and a waiting plain start's
+                -- project choices. A waiting start on beads takes neither.
                 projects : List (Effect Msg)
                 projects =
-                    if model.start.form.wait /= Nothing && model.start.form.beads == Nothing then
-                        [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
+                    if model.start.form.wait /= Nothing && model.start.form.beads /= Nothing then
+                        []
 
                     else
-                        []
+                        [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
             in
             ( { model | start = withForm opened model.start }, projects ++ [ StartForm.focusStartForm opened ] )
 

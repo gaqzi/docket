@@ -10,7 +10,7 @@ import Http
 import Json.Encode as Encode
 import Main
 import Page.Page as Page
-import Sessions.StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, frozen, frozenHolding, landed, listed, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, ticksToStart, unreachable, valued, writesOf)
+import Sessions.StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, frozen, frozenHolding, landed, listed, listing, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, ticksToStart, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -118,9 +118,9 @@ waitingProject =
                 )
                 [ ( "after a reload, before the list arrives", apply [ Page.StartFormMsg StartForm.StartOpened ] reloaded )
                 , ( "after a reload, when the list cannot be fetched", apply [ Page.StartFormMsg StartForm.StartOpened, unreachable ] reloaded )
-                , ( "after a reload, when the list is empty", apply [ Page.StartFormMsg StartForm.StartOpened, Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [])) ] reloaded )
-                , ( "after a reload, when the list lacks it", apply [ Page.StartFormMsg StartForm.StartOpened, Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "shop" ])) ] reloaded )
-                , ( "when a later list lacks it", apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "shop" ])) ] filled )
+                , ( "after a reload, when the list is empty", apply [ Page.StartFormMsg StartForm.StartOpened, listing [] "" ] reloaded )
+                , ( "after a reload, when the list lacks it", apply [ Page.StartFormMsg StartForm.StartOpened, listing [ "shop" ] "" ] reloaded )
+                , ( "when a later list lacks it", apply [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed, Page.StartFormMsg StartForm.StartOpened, listing [ "shop" ] "" ] filled )
                 ]
             )
         , describe "a list already held is kept when fetching it again fails"

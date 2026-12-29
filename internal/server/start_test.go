@@ -1,10 +1,12 @@
 // Black-box budget: a start that opens a tab whose session reports in and shows
 // on the board is the happy path of the start boundary, and a tab rex cannot
 // open (the first row of the rex failures) is the unhappy path. Each further
-// rule is one test: the projects list, the tab label and mode, creating the rex
-// session, resends, finding the tab an earlier try left, a start with no change
-// id, refusals, the time limit and the page's, the log write, linking a session,
-// the board and replaying the log, and two are of a start whose body stalls.
+// rule is one test: the projects list and the mode beside it, the tab label and
+// mode, creating the rex session, resends, finding the tab an earlier try left,
+// a start with no change id, refusals, the time limit and the page's, the log
+// write, linking a session, the board and replaying the log, and two are of a
+// start whose body stalls. Which mode each operating system has is tested in
+// internal/session.
 // e2e/sessions/start.spec.ts starts the server
 // with the -rex and -workspace flags and checks their effect; only their default
 // values are untested outside the help text, in cmd/docket/main_test.go.
@@ -845,7 +847,7 @@ func TestServer_a_start_whose_log_write_fails_is_answered_400(t *testing.T) {
 
 func TestServer_lists_the_directories_of_the_workspace_sorted_without_hidden_ones(t *testing.T) {
 	t.Parallel()
-	e := startRex(t)
+	e := startRex(t, onLinux)
 	e.mkdir(filepath.Join(e.workspace, "zoo"))
 	e.mkdir(filepath.Join(e.workspace, "atlas", "nested"))
 	e.mkdir(filepath.Join(e.workspace, ".beads"))
@@ -853,17 +855,29 @@ func TestServer_lists_the_directories_of_the_workspace_sorted_without_hidden_one
 
 	got := e.do("GET", "/api/projects", "", "")
 
-	e.requireJSON(`{"projects":["atlas","docket","zoo"]}`, got, 200)
+	e.requireJSON(`{"projects":["atlas","docket","zoo"],"mode":"bypassPermissions"}`, got, 200)
 }
 
 func TestServer_lists_an_empty_workspace_as_an_empty_list(t *testing.T) {
 	t.Parallel()
-	e := startRex(t)
+	e := startRex(t, onLinux)
 	require.NoError(t, os.Remove(filepath.Join(e.workspace, "docket")), "expected the project to be removed")
 
 	got := e.do("GET", "/api/projects", "", "")
 
-	e.requireJSON(`{"projects":[]}`, got, 200)
+	e.requireJSON(`{"projects":[],"mode":"bypassPermissions"}`, got, 200)
+}
+
+// onLinux gives the server Linux as its operating system.
+func onLinux(s *rexSetup) { s.opts = append(s.opts, server.WithOS("linux")) }
+
+func TestServer_gives_beside_the_projects_the_mode_of_the_operating_system_it_is_given(t *testing.T) {
+	t.Parallel()
+	e := startRex(t, func(s *rexSetup) { s.opts = append(s.opts, server.WithOS("darwin")) })
+
+	got := e.do("GET", "/api/projects", "", "")
+
+	e.requireJSON(`{"projects":["docket"],"mode":"auto"}`, got, 200)
 }
 
 func TestServer_refuses_a_report_from_a_tab_it_did_not_open(t *testing.T) {

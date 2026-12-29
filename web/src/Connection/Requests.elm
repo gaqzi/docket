@@ -229,14 +229,19 @@ projectsRequest page =
     }
 
 
-{-| Reads the server's answer to the projects request: Ok the names, Err the
-error text.
+{-| Reads the server's answer to the projects request: Ok the names and the mode
+a start takes, "" when the answer names none, Err the error text.
 -}
-projectsResult : Http.Response String -> Result String (List String)
+projectsResult : Http.Response String -> Result String { projects : List String, mode : String }
 projectsResult response =
     case response of
         Http.GoodStatus_ _ body ->
-            Decode.decodeString (Decode.field "projects" (Decode.list Decode.string)) body
+            Decode.decodeString
+                (Decode.map2 (\projects mode -> { projects = projects, mode = mode })
+                    (Decode.field "projects" (Decode.list Decode.string))
+                    (Decode.oneOf [ Decode.field "mode" Decode.string, Decode.succeed "" ])
+                )
+                body
                 |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
 
         Http.BadStatus_ metadata body ->

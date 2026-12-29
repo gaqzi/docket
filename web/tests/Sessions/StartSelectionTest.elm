@@ -11,7 +11,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Page.Page as Page
-import Sessions.StartFixtures exposing (backlogOf, bead, bothProjects, box, boxIs, buttonReads, choices, filled, form, has, landed, listed, listedProject, movedOn, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, secondRefused, section, selectable, selected, selectionHolding, start, starts, storageAtLoad, tick, tickAlpha, ticked, valued, writesOf)
+import Sessions.StartFixtures exposing (backlogOf, bead, bothProjects, box, boxIs, buttonReads, choices, filled, form, has, landed, listed, listedIn, listedProject, movedOn, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, secondRefused, section, selectable, selected, selectionHolding, start, starts, storageAtLoad, tick, tickAlpha, ticked, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import State.Snapshot.Backlog as Backlog
 import Test exposing (Test, describe, test)
@@ -176,6 +176,25 @@ selectionForm =
                         , Query.hasNot [ dataPart "refused" ]
                         , Query.hasNot [ dataPart "held" ]
                         ]
+        , test "asks for the projects though the form already holds them, and has the mode of the reply chosen" <|
+            \_ ->
+                apply [ Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg StartForm.StartClosed ] ticked
+                    |> Expect.all
+                        [ \m ->
+                            Main.requestsFor m (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed)
+                                |> List.map (\r -> ( r.method, r.url ))
+                                |> Expect.equal [ ( "GET", "/api/projects" ) ]
+                        , apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, listedIn "auto" ]
+                            >> form
+                            >> Query.find [ valued "auto" ]
+                            >> Query.has [ checked True ]
+                        ]
+        , test "asks for the projects again on reopening the form on beads after they could not be fetched" <|
+            \_ ->
+                apply [ Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, unreachable, Page.StartFormMsg StartForm.StartClosed ] ticked
+                    |> (\m -> Main.requestsFor m (Page.BacklogSectionMsg BacklogSection.SelectionStartPressed))
+                    |> List.map (\r -> ( r.method, r.url ))
+                    |> Expect.equal [ ( "GET", "/api/projects" ) ]
         , test "posts the owner's text, a blank line and the ids, in the order the backlog shows them" <|
             \_ ->
                 selected

@@ -824,7 +824,7 @@ keeping =
 startWritten : List Page.Msg
 startWritten =
     [ Page.StartFormMsg StartForm.StartOpened
-    , Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket" ]))
+    , Page.StartFormMsg (StartForm.ProjectsLoaded (Ok { projects = [ "docket" ], mode = "" }))
     , Page.StartFormMsg (StartForm.StartProjectPicked "docket")
     , Page.StartFormMsg (StartForm.StartModePicked "auto")
     , Page.StartFormMsg (StartForm.StartPromptTyped "fix it")

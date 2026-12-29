@@ -41,7 +41,7 @@ type alias Context =
 type Msg
     = StartOpened
     | StartClosed
-    | ProjectsLoaded (Result String (List String))
+    | ProjectsLoaded (Result String { projects : List String, mode : String })
     | StartProjectPicked String
     | StartModePicked String
     | StartPromptTyped String
@@ -81,8 +81,8 @@ update context msg state =
         StartClosed ->
             ( with (Start.close state.form), [] )
 
-        ProjectsLoaded projects ->
-            ( with (Start.listed projects state.form), focusFirstListed state.form )
+        ProjectsLoaded answer ->
+            ( with (Start.listed answer state.form), focusFirstListed state.form )
 
         StartProjectPicked project ->
             ( with (Start.pickProject project state.form), [] )

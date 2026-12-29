@@ -147,7 +147,8 @@ type osOption string
 func (s osOption) apply(o *options) { o.goos = string(s) }
 
 // WithOS names the operating system, as runtime.GOOS does, that sets the mode of
-// the sessions the scheduler starts; blank, the default, means runtime.GOOS.
+// the sessions the scheduler starts and the mode given with the projects; blank,
+// the default, means runtime.GOOS.
 func WithOS(goos string) Option { return osOption(goos) }
 
 type maxRunsOption int

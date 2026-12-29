@@ -339,7 +339,8 @@ type server struct {
 	kick chan struct{}
 	// round takes the scheduler's rounds.
 	round scheduler.Round
-	// goos is the operating system, which sets the mode of a scheduled session.
+	// goos is the operating system, which sets the mode of a scheduled session
+	// and the mode given with the projects.
 	goos string
 	// maxRuns is how many runs the scheduler has unfinished at once.
 	maxRuns int

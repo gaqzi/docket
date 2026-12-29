@@ -1,4 +1,4 @@
-module Sessions.StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjects, box, boxIs, buttonMarked, buttonReads, buttonUnmarked, choices, editableHolding, editableWith, emptied, failed, filled, flagsHolding, form, frozen, frozenHolding, has, landed, listed, listedProject, movedOn, named, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, section, selectable, selected, selectionHolding, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tick, tickAlpha, ticked, ticksToStart, unreachable, valued, writesOf)
+module Sessions.StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjects, box, boxIs, buttonMarked, buttonReads, buttonUnmarked, choices, editableHolding, editableWith, emptied, failed, filled, flagsHolding, form, frozen, frozenHolding, has, landed, listed, listedIn, listedProject, listing, movedOn, named, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, section, selectable, selected, selectionHolding, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tick, tickAlpha, ticked, ticksToStart, unreachable, valued, writesOf)
 
 {-| What two or more of the start's test files set up and check.
 -}
@@ -275,7 +275,20 @@ unreachable =
 
 listed : Page.Msg
 listed =
-    Page.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket", "shop" ]))
+    listedIn ""
+
+
+{-| The reply to asking for the projects, naming this mode; "" for a reply with
+none.
+-}
+listedIn : String -> Page.Msg
+listedIn =
+    listing [ "docket", "shop" ]
+
+
+listing : List String -> String -> Page.Msg
+listing projects mode =
+    Page.StartFormMsg (StartForm.ProjectsLoaded (Ok { projects = projects, mode = mode }))
 
 
 landed : Page.Msg

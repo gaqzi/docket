@@ -85,13 +85,17 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
   const claude = (id: string) => session(server.url, id, join(workspace, "docket"));
   let tabLabel = "";
   let reachAgain: () => Promise<void>;
+  // The mode of the machine docket runs on, which the test cannot set.
+  const { mode } = (await (await fetch(`${server.url}/api/projects`)).json()) as { mode: string };
+  expect(["auto", "bypassPermissions"], "GET /api/projects should give the mode of this machine").toContain(mode);
+  const chosen = form.getByRole("radio", { name: mode, exact: true });
 
   const expectFrozen = async () => {
     for (const control of [project, auto, bypass, firstPrompt, submit]) {
       await expect(control).toBeDisabled();
     }
     await expect(project).toBeChecked();
-    await expect(auto).toBeChecked();
+    await expect(chosen).toBeChecked();
     await expect(firstPrompt).toHaveValue(prompt);
     await expect(form).toContainText("Not sent yet");
   };
@@ -102,12 +106,12 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     await opener.click();
 
     await expect(project).toBeFocused();
+    await expect(chosen).toBeChecked();
   });
 
   await test.step("you press Start, rex cannot open the tab, and the form says why with your text still yours to edit", async () => {
     writeFileSync(join(rexDir, "fail-window"), "Error: no server is running\n");
     await project.check();
-    await auto.check();
     await firstPrompt.fill(prompt);
 
     await submit.click();
@@ -176,7 +180,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     // The mark is drawn before the start is stored.
     await expect
       .poll(() => keptChanges(page), { message: "the start should be stored before the reload" })
-      .toEqual([{ id: expect.any(String), start: { project: "docket", mode: "auto", prompt } }]);
+      .toEqual([{ id: expect.any(String), start: { project: "docket", mode, prompt } }]);
 
     await page.reload();
 
@@ -228,7 +232,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
         "--",
         "claude",
         "--permission-mode",
-        "auto",
+        mode,
         "--settings",
         '{"permissions":{"denyInsteadOfPrompting":true}}',
         "--session-id",

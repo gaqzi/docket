@@ -51,10 +51,24 @@ suite =
                 Requests.backlogRequest "page-1"
                     |> .timeout
                     |> Expect.equal (Just 30000)
-        , test "the projects reply is the listed names in order" <|
-            \_ ->
-                Requests.projectsResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"projects":["docket","shop"]}""")
-                    |> Expect.equal (Ok [ "docket", "shop" ])
+        , describe "the projects reply is the listed names in order and the mode it names"
+            (List.map
+                (\{ name, body, want } ->
+                    test name <|
+                        \_ ->
+                            Requests.projectsResult (Http.GoodStatus_ { metadata | statusCode = 200 } body)
+                                |> Expect.equal (Ok want)
+                )
+                [ { name = "a reply with a mode has it"
+                  , body = """{"projects":["docket","shop"],"mode":"bypassPermissions"}"""
+                  , want = { projects = [ "docket", "shop" ], mode = "bypassPermissions" }
+                  }
+                , { name = "a reply without a mode has none"
+                  , body = """{"projects":["docket","shop"]}"""
+                  , want = { projects = [ "docket", "shop" ], mode = "" }
+                  }
+                ]
+            )
         , describe "a reply to a change"
             (List.map
                 (\{ name, response, want } ->

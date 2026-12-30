@@ -99,9 +99,10 @@ func gitReason(failed *git.Error) string {
 }
 
 // queueMerge logs the branch handed in and answers. A branch that waits its turn
-// as the session's own is answered as done, and one that waits as another's or is
-// being landed is refused, each with nothing logged. A hand-in that is taken,
-// logged or not, has what is set aside in its project run again.
+// as the session's own is answered as done, and one that waits as another's, is
+// being landed or has landed is refused, each with nothing logged. A hand-in that
+// is taken, logged or not, has what is set aside in its project run again. One
+// refused tries nothing again, but that a landed branch so refused is finished.
 func (s *server) queueMerge(w http.ResponseWriter, session string, handed logline.MergeRequested) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,6 +113,12 @@ func (s *server) queueMerge(w http.ResponseWriter, session string, handed loglin
 	waits, err := s.board.Merge.MayHandIn(session, handed.Project, handed.Branch, s.board.Session.Name, s.merges.Landing(handed.Project, handed.Branch))
 	if err != nil {
 		s.failures.Write(w, err)
+		// The message the refusal promises: a branch that has landed may be set
+		// aside, its session not told.
+		if s.board.Merge.HasLanded(session, handed.Project, handed.Branch) {
+			s.merges.FinishAgain(merge.Branch{Session: session, Project: handed.Project, Name: handed.Branch})
+			s.askForMerge()
+		}
 		return
 	}
 	if waits {
@@ -145,14 +152,15 @@ func (s *server) askForMerge() {
 	}
 }
 
-// landBranches lands what waits each time it is asked for, until ctx ends.
+// landBranches lands what waits, at once and then each time it is asked for,
+// until ctx ends.
 func (s *server) landBranches(ctx context.Context) {
 	for {
+		s.merges.Run(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.mergeKick:
-			s.merges.Run(ctx)
 		}
 	}
 }
@@ -201,6 +209,7 @@ func (s *server) mergeLook(f func(merge.Held)) {
 		Waiting: s.board.Merge.Waiting(),
 		// Not the methods of what s.board holds, as a new log file can put new
 		// Things in place during a look.
+		LandedAt:    func(project, name string) string { return s.board.Merge.LandedAt(project, name) },
 		NextPrompt:  func() string { return s.board.Prompts.NextID() },
 		HasLandTool: func(session string) bool { return s.board.Session.Started(session) },
 		Ended:       func(session string) bool { return s.board.Session.Ended(session) },

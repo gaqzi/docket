@@ -101,7 +101,7 @@ func TestSteps_HandedIn_has_a_branch_whose_line_could_not_be_logged_run_again(t 
 		ran           []string
 	}{
 		{name: "that it landed", failing: "merge.landed", gone: false, ran: []string{"/w/shop fonts", "/w/shop cart"}},
-		{name: "that it is finished", failing: "merge.finished", gone: false, ran: []string{"/w/shop fonts", "/w/shop cart"}},
+		{name: "that it is finished, which is not run again as it has landed", failing: "merge.finished", gone: false, ran: []string{"/w/shop cart"}},
 		// A branch that is gone is looked for again, and not run.
 		{name: "that it is gone", failing: "merge.returned", gone: true, ran: []string{"/w/shop cart"}},
 	} {

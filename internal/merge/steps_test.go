@@ -71,14 +71,16 @@ type docket struct {
 	unknown map[string]error
 	ended   map[string]bool
 	looking func()
-	stderr  bytes.Buffer
+	// landedAt is the commit of each waiting branch that the log says landed.
+	landedAt map[string]string
+	stderr   bytes.Buffer
 }
 
 func newDocket(t *testing.T, waiting ...merge.Branch) *docket {
 	t.Helper()
 	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}, logging: func(string) {},
-		pushes:  func(context.Context, string) (bool, error) { return false, nil },
-		returns: map[string]merge.Outcome{}, gone: map[string]bool{}, unknown: map[string]error{}, ended: map[string]bool{}, looking: func() {}}
+		pushes:   func(context.Context, string) (bool, error) { return false, nil },
+		landedAt: map[string]string{}, returns: map[string]merge.Outcome{}, gone: map[string]bool{}, unknown: map[string]error{}, ended: map[string]bool{}, looking: func() {}}
 }
 
 func (d *docket) steps() *merge.Steps {
@@ -94,6 +96,7 @@ func (d *docket) look(f func(merge.Held)) {
 	}()
 	f(merge.Held{
 		Waiting:     slices.Clone(d.waiting),
+		LandedAt:    func(project, name string) string { return d.landedAt[project+" "+name] },
 		NextPrompt:  func() string { return fmt.Sprintf("b%d", d.prompts+1) },
 		HasLandTool: func(session string) bool { return d.tool[session] },
 		Ended:       func(session string) bool { return d.ended[session] },
@@ -112,6 +115,9 @@ func (d *docket) record(session, action string, data any) error {
 	}
 	d.lines = append(d.lines, recorded{session: session, action: action, data: data})
 	d.events = append(d.events, action)
+	if landed, ok := data.(logline.MergeLanded); ok {
+		d.landedAt[landed.Project+" "+landed.Branch] = landed.Commit
+	}
 	if finished, ok := data.(logline.MergeFinished); ok {
 		d.prompts++
 		d.waiting = slices.DeleteFunc(d.waiting, func(b merge.Branch) bool { return b.Project == finished.Project && b.Name == finished.Branch })
@@ -314,17 +320,6 @@ func cancelIf(ended bool, cancel context.CancelFunc) {
 	}
 }
 
-func TestSteps_DocketStarted_sets_aside_what_waited_and_not_what_is_handed_in_later(t *testing.T) {
-	d := newDocket(t, fonts, tillFonts)
-	steps := d.steps()
-	steps.DocketStarted()
-	d.waiting = append(d.waiting, cart)
-
-	steps.Run(t.Context())
-
-	require.Equal(t, []string{"/w/shop cart"}, d.ran, "expected the branch handed in since alone to be run")
-}
-
 // beingLanded are those of fonts, cart and tillFonts that the steps tell are
 // being landed.
 func beingLanded(s *merge.Steps) []merge.Branch {
@@ -413,15 +408,6 @@ func TestSteps_Landing_changes_inside_a_Look_alone_and_ends_with_the_run(t *test
 			require.False(t, d.watched(), "expected fonts not told as being landed after the run")
 		})
 	}
-}
-
-func TestSteps_Landing_is_false_of_a_branch_set_aside_when_docket_started(t *testing.T) {
-	steps := newDocket(t, fonts).steps()
-	steps.DocketStarted()
-
-	got := beingLanded(steps)
-
-	require.Empty(t, got, "expected no branch told as being landed, also not the one set aside")
 }
 
 func TestSteps_Landing_is_false_with_no_steps(t *testing.T) {
@@ -522,6 +508,48 @@ func TestSteps_Run_leaves_a_branch_whose_push_the_stop_ended_as_landed_and_not_t
 	steps.Run(t.Context())
 
 	require.Equal(t, []string{"/w/shop fonts", "/w/shop cart"}, d.ran, "expected fonts set aside")
+}
+
+func TestSteps_Run_pushes_and_tells_of_a_branch_that_has_landed_without_running_it(t *testing.T) {
+	d := newDocket(t, fonts, cart)
+	d.landedAt["/w/shop fonts"] = commit
+	d.gone["/w/shop fonts"] = true
+	d.pushes = func(context.Context, string) (bool, error) { return true, nil }
+
+	d.steps().Run(t.Context())
+
+	require.Equal(t, []string{"push /w/shop", "merge.finished", "land /w/shop cart", "merge.landed", "push /w/shop", "merge.finished"},
+		d.events, "expected fonts pushed and finished, with no run, also with the branch removed")
+	require.Equal(t, finished(fonts, "done", "b1", "fonts landed on main at 1a2b3c4d and is pushed. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."),
+		d.lines[0], "expected s1 told of it")
+}
+
+func TestSteps_Run_begins_neither_a_run_nor_a_push_once_docket_is_stopping(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// stop has docket begin to stop at that point of the run of fonts.
+		stop   func(d *docket)
+		events []string
+	}{
+		{name: "while the branch is looked for", stop: func(d *docket) { d.looking = func() { d.refusal = errors.New("stopping") } },
+			events: nil},
+		{name: "while the branch is landed", stop: func(d *docket) { d.during = func(string, string) { d.refusal = errors.New("stopping") } },
+			events: []string{"land /w/shop fonts", "merge.landed", "push /w/shop"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDocket(t, fonts, cart)
+			tc.stop(d)
+			// As a push with an upstream does, which begins none once its context has ended.
+			d.pushes = func(ctx context.Context, _ string) (bool, error) { return ctx.Err() == nil, ctx.Err() }
+			steps := d.steps()
+
+			steps.Run(t.Context())
+
+			require.Equal(t, tc.events, d.events, "expected nothing further begun")
+			require.False(t, steps.Landing(fonts.Project, fonts.Name), "expected fonts not told as being landed")
+			require.Empty(t, d.stderr.String(), "expected nothing on stderr")
+		})
+	}
 }
 
 // The remote's words reach the session's prompt, which the log's reason does not.

@@ -1,7 +1,8 @@
 // Landing through the binary: a handed-in branch lands with the real
 // land-branches beside it, started without the marks of the dev shell, and one
-// whose tests fail goes back to its session with neither main moved. These are
-// the black-box tests of the landing. The rules are tested in internal/merge,
+// whose tests fail goes back to its session with neither main moved. A docket
+// killed over a run tells of the landing without testing again. These are the
+// black-box tests of the landing. The rules are tested in internal/merge,
 // internal/landbranches and internal/server.
 package main_test
 
@@ -125,7 +126,7 @@ func appendIfMerge(lines []mergeLine, l mergeLine) []mergeLine {
 func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
 	t.Parallel()
 	s := newShop(t)
-	base, logFile := startLanding(t, s)
+	base, logFile, _ := startLanding(t, s)
 	got := post(t, base+"/api/sessions/start", `{"project":"shop","mode":"auto","prompt":"fonts"}`, [2]string{"Docket-Page", "p1"}, [2]string{"Docket-Change", "p1:1"})
 	require.Equal(t, http.StatusOK, got.status, "setup: start a session, got %s", got.body)
 	var started struct {
@@ -155,8 +156,8 @@ func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
 }
 
 // startLanding starts a docket on the shop with land-branches beside it, and
-// returns its address and its log.
-func startLanding(t *testing.T, s shop) (base, logFile string) {
+// returns its address, its log and the process.
+func startLanding(t *testing.T, s shop, flags ...string) (base, logFile string, docket *exec.Cmd) {
 	t.Helper()
 	bin := t.TempDir()
 	require.NoError(t, os.Link(docketBinary, filepath.Join(bin, "docket")), "setup: docket in the folder")
@@ -164,8 +165,9 @@ func startLanding(t *testing.T, s shop) (base, logFile string) {
 	require.NoError(t, err, "setup: build land-branches, got: %s", out)
 	logFile = filepath.Join(s.root, "log.jsonl")
 	cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "docket"), testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-workspace", s.workspace)...)
+	cmd.Args = append(cmd.Args, flags...)
 	cmd.Env = s.env()
-	return startListening(t, cmd), logFile
+	return startListening(t, cmd), logFile, cmd
 }
 
 // claimed waits for the session to be told something, and returns it.
@@ -190,7 +192,7 @@ func TestDocket_gives_back_a_branch_whose_tests_fail_and_moves_neither_main(t *t
 	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "script", "test"), []byte("#!/bin/sh\nexit 1\n"), 0o700), "setup: a failing script/test")
 	s.git(t, s.worktree, "commit", "-q", "-am", "break the tests")
 	main := s.git(t, s.main, "rev-parse", "main")
-	base, logFile := startLanding(t, s)
+	base, logFile, _ := startLanding(t, s)
 
 	handInFonts(t, base, "claude-1", s)
 	got := claimed(t, base, "claude-1")
@@ -207,4 +209,41 @@ func TestDocket_gives_back_a_branch_whose_tests_fail_and_moves_neither_main(t *t
 		lines[1], "expected the line that gives fonts back")
 	require.Equal(t, main, s.git(t, s.main, "rev-parse", "main"), "expected main not moved")
 	require.Equal(t, main, s.git(t, remote, "rev-parse", "main"), "expected the remote's main not moved")
+}
+
+// heldTests is a script/test that notes each run of it, and passes once the file
+// go is there; the limit ends a test gone wrong.
+func heldTests(root string) string {
+	return "#!/bin/sh\necho run >>'" + filepath.Join(root, "runs") + "'\ni=0\nwhile [ ! -f '" + filepath.Join(root, "go") +
+		"' ] && [ \"$i\" -lt 600 ]; do sleep 0.05; i=$((i+1)); done\n"
+}
+
+func TestDocket_killed_before_it_read_the_outcome_tells_the_session_without_testing_again(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "script", "test"), []byte(heldTests(s.root)), 0o700), "setup: a script/test that waits")
+	s.git(t, s.worktree, "commit", "-q", "-am", "hold the tests")
+	commit := s.git(t, s.main, "rev-parse", "fonts")
+	base, logFile, first := startLanding(t, s)
+	handInFonts(t, base, "claude-1", s)
+	runs := filepath.Join(s.root, "runs")
+	require.Eventually(t, func() bool { _, err := os.Stat(runs); return err == nil }, 30*time.Second, 20*time.Millisecond,
+		"expected script/test to be run")
+
+	// Its land-branches goes on, and moves main with nobody to hear of it.
+	kill(first)
+	require.NoError(t, os.WriteFile(filepath.Join(s.root, "go"), nil, 0o600), "setup: let script/test pass")
+	require.Eventually(t, func() bool { return s.git(t, s.main, "rev-parse", "main") == commit }, 30*time.Second, 20*time.Millisecond,
+		"expected fonts to be on main")
+	require.NotContains(t, strings.Join(readLogLines(t, logFile), "\n"), "merge.landed", "setup: expected no outcome logged")
+	base, _, _ = startLanding(t, s)
+	told := claimed(t, base, "claude-1")
+
+	require.JSONEq(t, `{"batch":"b1","text":"fonts landed on main at `+commit[:8]+`. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."}`,
+		told, "expected to be told it landed")
+	got := post(t, base+"/api/sessions/claude-1/claim", "")
+	require.Equal(t, http.StatusNotFound, got.status, "expected nothing more to claim, got %s", got.body)
+	ran, err := os.ReadFile(runs)
+	require.NoError(t, err, "expected the runs noted")
+	require.Equal(t, "run\n", string(ran), "expected script/test run before the kill alone")
 }

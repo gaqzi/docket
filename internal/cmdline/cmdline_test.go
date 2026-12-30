@@ -42,6 +42,8 @@ func TestParse(t *testing.T) {
 		"    \thost to listen on instead of the default 127.0.0.1, without a port; may be repeated\n" +
 		"  -log string\n" +
 		"    \tsession log file (default \"/state/docket/log.jsonl\")\n" +
+		"  -no-merge\n" +
+		"    \tland and push none of the branches that wait\n" +
 		"  -port int\n" +
 		"    \tport to listen on (default 4747)\n" +
 		"  -rex string\n" +
@@ -86,6 +88,11 @@ func TestParse(t *testing.T) {
 			name:   "-rex sets the rex program",
 			args:   []string{"-rex", "/opt/rex"},
 			assert: parsed(func(s *cmdline.Settings) { s.RexProgram = "/opt/rex" }),
+		},
+		{
+			name:   "-no-merge asks for nothing to be landed",
+			args:   []string{"-no-merge"},
+			assert: parsed(func(s *cmdline.Settings) { s.NoMerge = true }),
 		},
 		{
 			name:   "-workspace sets the folder of the projects",

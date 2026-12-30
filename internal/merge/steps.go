@@ -30,6 +30,9 @@ type Outcome struct {
 type Held struct {
 	// Waiting are the branches that wait, in the order they came.
 	Waiting []Branch
+	// LandedAt returns the commit main has with a waiting branch once it has
+	// landed, "" for one that has not.
+	LandedAt func(project, name string) string
 	// NextPrompt returns the id the next prompt gets.
 	NextPrompt func() string
 	// HasLandTool reports whether the session has the land tool.
@@ -52,9 +55,9 @@ const (
 )
 
 // Steps land what waits, one branch at a time. Its fields are all set before the
-// first Run. It is not safe for concurrent use, but for Landing and HandedIn,
-// which may be called while Run goes on by a caller that holds the lock Look
-// takes.
+// first Run. It is not safe for concurrent use, but for Landing, HandedIn and
+// FinishAgain, which may be called while Run goes on by a caller that holds the
+// lock Look takes.
 type Steps struct {
 	// Look calls its func with what is held, under whatever lock guards it.
 	Look func(func(Held))
@@ -65,8 +68,9 @@ type Steps struct {
 	// error says why nothing is known to have come of the branch.
 	Land func(ctx context.Context, repo, branch string) (Outcome, error)
 	// Push pushes main of the repository to its upstream, without the lock, and
-	// is false when main has none. It ends when ctx does. Its error is why git
-	// could not push, as the session is told it.
+	// is false when main has none. It ends when ctx does, and with a ctx that has
+	// ended it begins no push. Its error is why git could not push, as the
+	// session is told it.
 	Push func(ctx context.Context, repo string) (bool, error)
 	// RefuseStep returns why no run may begin any more, nil while one may.
 	RefuseStep func() error
@@ -98,28 +102,22 @@ func (s *Steps) Landing(project, name string) bool {
 // is logged, pushed and then finished with what its session is told. All that
 // comes before the next is run. A branch whose landing breaks, or cannot be
 // logged, is said on Stderr and stays in the queue. It is then set aside, as is
-// one whose push the end of ctx broke or one that waited at DocketStarted: it is
-// not run again until HandedIn has it run.
+// one whose push the end of ctx broke: it is not run again until HandedIn or
+// FinishAgain frees it. A branch that waits already landed is not run: main is
+// pushed, and it is finished. Once RefuseStep refuses, no run and no push
+// begins.
 func (s *Steps) Run(ctx context.Context) {
 	for {
-		branch, ok := s.next(ctx)
+		branch, landed, ok := s.next(ctx)
 		if !ok {
 			return
 		}
-		s.run(ctx, branch)
-	}
-}
-
-// DocketStarted is told once, before the first Run, that docket has started. It
-// sets aside every branch that already waits, as its landing may have broken
-// before the start: the branch stays in the queue and these Steps do not run it
-// until a hand-in in its project.
-func (s *Steps) DocketStarted() {
-	s.Look(func(held Held) {
-		for _, b := range held.Waiting {
-			s.setAside(b, anyInProject)
+		if landed != "" {
+			s.pushAndFinish(ctx, branch, landed)
+		} else {
+			s.run(ctx, branch)
 		}
-	})
+	}
 }
 
 // HandedIn is told of each hand-in docket takes, one that logged nothing too:
@@ -139,13 +137,24 @@ func (s *Steps) HandedIn(session, project, name string) {
 	}
 }
 
-// next is the first branch to run now, and whether there is one. That branch is
-// being landed from here on.
-func (s *Steps) next(ctx context.Context) (Branch, bool) {
+// FinishAgain has a branch that has landed and is set aside pushed and finished,
+// and frees nothing else. One that is not set aside is left as it is. Its caller
+// holds the lock Look takes. Nil Steps land nothing.
+func (s *Steps) FinishAgain(b Branch) {
+	if s == nil {
+		return
+	}
+	delete(s.aside, b)
+}
+
+// next is the first branch to run now, the commit it has landed at if it has,
+// and whether there is one. That branch is being landed from here on.
+func (s *Steps) next(ctx context.Context) (Branch, string, bool) {
 	if ctx.Err() != nil || s.RefuseStep() != nil {
-		return Branch{}, false
+		return Branch{}, "", false
 	}
 	var branch Branch
+	var landed string
 	var found bool
 	s.Look(func(held Held) {
 		i := slices.IndexFunc(held.Waiting, func(b Branch) bool { _, aside := s.aside[b]; return !aside })
@@ -153,9 +162,10 @@ func (s *Steps) next(ctx context.Context) (Branch, bool) {
 			return
 		}
 		branch, found = held.Waiting[i], true
+		landed = held.LandedAt(branch.Project, branch.Name)
 		s.landing = &branch
 	})
-	return branch, found
+	return branch, landed, found
 }
 
 // run lands one branch and, when it lands, has it finished, else gives it back.
@@ -163,6 +173,11 @@ func (s *Steps) run(ctx context.Context, b Branch) {
 	there, err := s.Exists(ctx, b.Project, b.Name)
 	if err == nil && !there {
 		s.giveBack(b, Outcome{Returned: logline.ReturnedGone})
+		return
+	}
+	// Docket may have begun to stop while the branch was looked for.
+	if s.RefuseStep() != nil {
+		s.Look(func(Held) { s.landing = nil })
 		return
 	}
 	var got Outcome
@@ -249,8 +264,8 @@ func returnedText(branch string, got Outcome) string {
 	return branch + " did not land: the branch is gone and its changes are not on main."
 }
 
-// finish logs that the branch landed, pushes main, and logs that the branch is
-// finished, with what its session is told.
+// finish logs that the branch landed, and has main pushed and the branch
+// finished.
 func (s *Steps) finish(ctx context.Context, b Branch, landed Outcome) {
 	// Also once docket is stopping: main has the branch.
 	var err error
@@ -264,18 +279,32 @@ func (s *Steps) finish(ctx context.Context, b Branch, landed Outcome) {
 		s.unlogged(b, err)
 		return
 	}
-	pushed, pushErr := s.Push(ctx, b.Project)
+	s.pushAndFinish(ctx, b, landed.Commit)
+}
+
+// pushAndFinish pushes main and logs that the branch, landed at commit, is
+// finished, with what its session is told.
+func (s *Steps) pushAndFinish(ctx context.Context, b Branch, commit string) {
+	pushing, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// No push begins once docket is stopping, and Push begins none with an ended
+	// context. A main with no upstream is still told apart, and finished.
+	if s.RefuseStep() != nil {
+		cancel()
+	}
+	pushed, pushErr := s.Push(pushing, b.Project)
 	// A push that the end of ctx broke has no outcome to tell: the branch stays
 	// as landed and not told of.
-	if pushErr != nil && ctx.Err() != nil {
+	if pushErr != nil && pushing.Err() != nil {
 		s.Look(func(Held) {
 			s.setAside(b, anyInProject)
 			s.landing = nil
 		})
 		return
 	}
+	var err error
 	s.Look(func(held Held) {
-		err = recordFinished(held, b, landed.Commit, pushed, pushErr)
+		err = recordFinished(held, b, commit, pushed, pushErr)
 		if err != nil {
 			s.setAside(b, anyInProject)
 		}

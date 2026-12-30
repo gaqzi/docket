@@ -35,6 +35,10 @@ const programLimit = 5 * time.Second
 // pushLimit ends a push, which has a remote to wait for.
 const pushLimit = time.Minute
 
+// landGrace is how long a run of land-branches has to end after SIGTERM before
+// it is killed.
+const landGrace = 10 * time.Second
+
 // stopLimit is how long serve waits for the requests in flight before it cuts
 // them.
 const stopLimit = 5 * time.Second
@@ -184,21 +188,13 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	}
 	// Blank when it cannot be found: docket starts, and says so below.
 	transcripts, noTranscripts := cost.ProjectsDir(os.Getenv("CLAUDE_CONFIG_DIR"))
-	handler, err := server.New(l,
-		clock.System{},
-		listen.URL(ifaces, listeners[0].Addr().String()),
-		filepath.Join(filepath.Dir(settings.LogPath), "reports"),
-		server.Bd{Path: "bd", Limit: programLimit},
-		gitProgram(),
-		server.Rex{Path: settings.RexProgram, Limit: rexLimit},
-		http.DefaultClient,
+	options := []server.Option{
 		server.WithBuild(server.BuildLabel(debug.ReadBuildInfo())),
 		server.WithAddresses(addresses),
 		server.WithHosts(notifyAt),
 		server.WithHTTPSHosts(httpsHosts),
 		server.WithSessionsDir(settings.SessionsDir),
 		server.WithTranscripts(transcripts),
-		server.WithLandBranches(landbranches.Program{Beside: programFolder()}),
 		server.WithStderr(stderr),
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
@@ -212,6 +208,20 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithMaxRuns(0),
 		server.WithCores(0),
 		server.WithColourLimit(0),
+	}
+	// Without a program to land with, a branch handed in waits.
+	if !settings.NoMerge {
+		options = append(options, server.WithLandBranches(landProgram()))
+	}
+	handler, err := server.New(l,
+		clock.System{},
+		listen.URL(ifaces, listeners[0].Addr().String()),
+		filepath.Join(filepath.Dir(settings.LogPath), "reports"),
+		server.Bd{Path: "bd", Limit: programLimit},
+		gitProgram(),
+		server.Rex{Path: settings.RexProgram, Limit: rexLimit},
+		http.DefaultClient,
+		options...,
 	)
 	if err != nil {
 		closeAll(listeners)
@@ -235,6 +245,11 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	// After the listeners have ended, so that no new request asks for more work.
 	handler.Close()
 	return err
+}
+
+// landProgram is the land-branches docket lands with.
+func landProgram() landbranches.Program {
+	return landbranches.Program{Beside: programFolder(), Grace: landGrace}
 }
 
 // gitProgram is the git docket runs.

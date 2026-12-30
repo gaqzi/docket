@@ -508,9 +508,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 	if err := s.replayLog(); err != nil {
 		return nil, err
 	}
-	if s.merges != nil {
-		s.merges.DocketStarted()
-	}
 	keeper := s.newKeeper(set.zone)
 	s.door = log.NewDoor(sessionLog, keeper)
 	s.lastSeq.Store(int64(s.board.Seq()))

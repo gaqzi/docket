@@ -337,6 +337,8 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 				"    \thost to listen on instead of the default 127.0.0.1, without a port; may be repeated\n" +
 				"  -log string\n" +
 				"    \tsession log file (default \"/state/docket/log.jsonl\")\n" +
+				"  -no-merge\n" +
+				"    \tland and push none of the branches that wait\n" +
 				"  -port int\n" +
 				"    \tport to listen on (default 4747)\n" +
 				"  -rex string\n" +

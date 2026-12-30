@@ -63,8 +63,10 @@ it in again. A branch whose landing broke, as on a full disk, stays in
 the queue and is tried again at the next hand-in in its project, also
 when its own session hands it in again. Docket takes the `land-branches`
 beside its own program, else the one on PATH (`go run` leaves none
-beside docket). A branch that still waited when docket stopped or
-restarted is not landed after the start until such a hand-in.
+beside docket). A stop of docket ends the run or push under way, and the
+next start tries every branch that waits, in order; one that had already
+landed is only pushed, and its session told. With `-no-merge` docket
+lands and pushes none of the branches that wait.
 
 A session with docket on refuses permission prompts. In one you started
 by hand, `/docket off` brings them back; in a tab docket opened it does
@@ -209,12 +211,14 @@ line, so it can only be read beside them.)
    ```
 
 2. Start docket on that log:
-   `go run ./cmd/docket -rex false -log /tmp/r1/log.jsonl`. `-rex false`
-   keeps this docket off your real tabs, which it would otherwise type
-   into, open and close for the landings in the copied log, and would
-   open unattended agents on your real epics if that log has the
-   scheduler switched on. It says that it built its state files again,
-   as the copy has no `projection`.
+   `go run ./cmd/docket -rex false -no-merge -log /tmp/r1/log.jsonl`.
+   `-rex false` keeps this docket off your real tabs, which it would
+   otherwise type into, open and close for the landings in the copied
+   log, and would open unattended agents on your real epics if that log
+   has the scheduler switched on. `-no-merge` keeps it from landing and
+   pushing the branches that wait in the copy, which are those of your
+   real repositories. It says that it built its state files again, as
+   the copy has no `projection`.
 
 3. Open `/?report=r1`. The page is restored from the state the report
    saved, sends no request but the report fetch, and scrolls to the
@@ -225,7 +229,7 @@ line, so it can only be read beside them.)
 
 A report filed before the folder format has a `log.jsonl` in its folder
 instead of `page.json` and `seq`. Copy the folder to `/tmp/r1` and start
-docket with `-rex false -log /tmp/r1/log.jsonl`.
+docket with `-rex false -no-merge -log /tmp/r1/log.jsonl`.
 
 ## Finding the code to reshape
 

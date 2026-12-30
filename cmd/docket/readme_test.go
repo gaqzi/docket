@@ -54,6 +54,19 @@ func reproduceBlock(t *testing.T) string {
 	return ""
 }
 
+// startFlags are the flags of the command with which README's "Reproduce a
+// report" starts docket, its log in /tmp/r1 replaced by logFile.
+func startFlags(t *testing.T, logFile string) []string {
+	t.Helper()
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	require.NoError(t, err, "expected README.md to be read")
+	_, command, found := strings.Cut(string(readme), "`go run ./cmd/docket ")
+	require.True(t, found, "expected README.md to say how docket is started on the copy")
+	command, _, _ = strings.Cut(command, "`")
+	require.Contains(t, command, "/tmp/r1/log.jsonl", "expected the command to start docket on the copy")
+	return strings.Fields(strings.ReplaceAll(command, "/tmp/r1/log.jsonl", logFile))
+}
+
 // filesUnder is the text of each file under dir, by its path from dir.
 func filesUnder(t *testing.T, dir string) map[string]string {
 	t.Helper()
@@ -135,8 +148,37 @@ func earlierFiles() map[string]string {
 // unpicked names the rows of earlierFiles that hold the answer not picked up.
 const unpicked = `{"file":"log-2026-03-08.jsonl","seqs":[2]},{"file":"log-2026-03-09.jsonl","seqs":[13,14]}`
 
-// reportInFILE is a log whose FILE starts at seq 41 and holds r1 at seq 44.
-func reportInFILE() map[string]string {
+// waitingLine is s1 handing in the branch fonts of the repository.
+func waitingLine(repository string) [3]string {
+	return [3]string{"s1", "merge.requested", `{"project":"` + repository + `","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`}
+}
+
+// emptyRepository is a new git repository, with no branch yet.
+func emptyRepository(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	out, err := exec.CommandContext(t.Context(), "git", "init", "-q", dir).CombinedOutput()
+	require.NoError(t, err, "setup: git init, got: %s", out)
+	return dir
+}
+
+// requireNothingGivenBack fails once a log file in dir says that a branch did not
+// land. Each is read, as docket starts a new one for a log of an earlier day.
+func requireNothingGivenBack(t *testing.T, dir string) {
+	t.Helper()
+	require.Never(t, func() bool {
+		logs, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+		return err != nil || slices.ContainsFunc(logs, func(file string) bool {
+			text, err := os.ReadFile(file)
+			return err == nil && strings.Contains(string(text), `"action":"merge.returned"`)
+		})
+	}, 300*time.Millisecond, 20*time.Millisecond, "expected the waiting branch left as it is")
+}
+
+// reportInFILE is a log whose FILE starts at seq 41 and holds r1 at seq 44, and
+// before it a branch that waits, of the repository, which has no such branch: a
+// docket that lands gives it back at once.
+func reportInFILE(repository string) map[string]string {
 	files := earlierFiles()
 	files["log-2026-03-10.jsonl"] = logText(21, slices.Concat([][3]string{
 		startedLine(`"closed":"log-2026-03-09.jsonl","seq":20,"card":"c1","batch":"b1","apply":[` + unpicked + `],"repeats":[]`),
@@ -146,7 +188,7 @@ func reportInFILE() map[string]string {
 	files["log.jsonl"] = logText(41, slices.Concat([][3]string{
 		startedLine(`"closed":"log-2026-03-10.jsonl","seq":40,"card":"c1","batch":"b1","apply":[` + unpicked + `],"repeats":[{"file":"log-2026-03-10.jsonl","seqs":[23]}]`),
 		keysLine(),
-	}, others(1), [][3]string{filedLine("r1", "The list jumps"), filedLine("r2", "Filed later")})...)
+	}, [][3]string{waitingLine(repository), filedLine("r1", "The list jumps"), filedLine("r2", "Filed later")})...)
 	return files
 }
 
@@ -246,6 +288,9 @@ func get(t *testing.T, url string) httpAnswer {
 	return httpAnswer{res.StatusCode, strings.TrimSpace(string(body))}
 }
 
+// noBranchWaits is the check for a log in which no branch waits: none.
+func noBranchWaits(*testing.T, string) {}
+
 func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -253,12 +298,14 @@ func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t 
 		files map[string]string
 		seq   int
 		named []string
+		// left checks what docket, started on the copy, leaves of a branch that waits.
+		left func(t *testing.T, target string)
 	}{
-		{"a report in FILE, which starts at seq 41", reportInFILE(), 44,
-			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl", "log-2026-03-10.jsonl"}},
+		{"a report in FILE, which starts at seq 41", reportInFILE(emptyRepository(t)), 44,
+			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl", "log-2026-03-10.jsonl"}, requireNothingGivenBack},
 		{"a report in a closed file with a newer FILE after it", reportInAClosedFile(), 24,
-			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl"}},
-		{"a report in a file that starts from state files", reportAfterStateFiles(t), 43, nil},
+			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl"}, noBranchWaits},
+		{"a report in a file that starts from state files", reportAfterStateFiles(t), 43, nil, noBranchWaits},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -276,20 +323,23 @@ func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t 
 			requireCopied(t, tt.named, copied)
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			t.Cleanup(cancel)
-			base := startListening(t, exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-rex", "false",
-				"-log", filepath.Join(target, "log.jsonl"), "-sessions", t.TempDir(), "-workspace", t.TempDir()))
+			flags := startFlags(t, filepath.Join(target, "log.jsonl"))
+			require.Contains(t, flags, "-no-merge", "expected the README to start docket so that nothing is landed")
+			base := startListening(t, exec.CommandContext(ctx, docketBinary, append(flags, "-listen", "127.0.0.1", "-port", "0",
+				"-sessions", t.TempDir(), "-workspace", t.TempDir())...))
 			report := get(t, base+"/api/reports/r1")
 			require.Equal(t, http.StatusOK, report.status, "expected the report, got %q", report.body)
 			require.JSONEq(t, `{"id":"r1","text":"The list jumps","build":"abc123","attachments":[],"page":"folder",`+
 				`"model":{"page":"p1"},"messages":[],"scroll":{"x":0,"y":0}}`, report.body, "expected the report with its page")
 			require.Equal(t, http.StatusNotFound, get(t, base+"/api/reports/r2").status, "expected the log to be cut at the report's line")
+			tt.left(t, target)
 		})
 	}
 }
 
 func TestREADME_steps_write_nothing_where_the_folder_exists(t *testing.T) {
 	t.Parallel()
-	home, state := homeWith(t, reportInFILE(), 44)
+	home, state := homeWith(t, reportInFILE(emptyRepository(t)), 44)
 	source := filesUnder(t, state)
 	target := filepath.Join(t.TempDir(), "r1")
 	require.NoError(t, os.Mkdir(target, 0o700), "setup: make the target folder")

@@ -34,23 +34,42 @@ func New() *Queue {
 
 // Projection returns what the Queue takes of the log, and its state file.
 func (q *Queue) Projection() projection.Projection {
-	return projection.Projection{Name: "merge", Format: 2, Holds: &q.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "merge", Format: 3, Holds: &q.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionMergeRequested: q.file.planRequested,
-		logline.ActionMergeLanded: projection.Nothing, logline.ActionMergeFinished: q.file.planFinished,
+		logline.ActionMergeLanded: q.file.planLanded, logline.ActionMergeFinished: q.file.planFinished,
 		logline.ActionMergeReturned: q.file.planReturned,
 	}, Added: true}
 }
 
 // Waiting returns a copy of the branches that wait, in the order they came.
 func (q *Queue) Waiting() []Branch {
-	return slices.Clone(q.file.Waiting)
+	var waiting []Branch
+	for _, w := range q.file.Waiting {
+		waiting = append(waiting, w.Branch)
+	}
+	return waiting
 }
 
+// LandedAt returns the commit main has with the project's waiting branch of the
+// name once it has landed, "" for one that has not or does not wait.
+func (q *Queue) LandedAt(project, name string) string {
+	if i := q.file.index(project, name); i >= 0 {
+		return q.file.Waiting[i].Landed
+	}
+	return ""
+}
+
+// beingLanded is what a session is told when it hands in a branch of its own that
+// is being landed, or has landed and is still to be told of.
+const beingLanded = `%s is being landed. Wait for the message about it, then rebase on main and call the merge tool again. Also write down why you handed it in again: bd -C /home/ba/workspace/docket comments add dk-p096 "<what you changed, and why after the first hand-in>"`
+
 // MayHandIn tells what a hand-in of the project's branch of the name by the session
-// meets: waits is true when it waits already as the session's and is not being
-// landed. A log.Conflict refusal says that it waits as another's, which is named
-// by what nameOf gives for it, else by its id, or else that it is the session's
-// and landing, which says whether the branch is being landed, is true.
+// meets: waits is true when it waits already as the session's and is neither
+// being landed nor has landed. A log.Conflict refusal says that it waits as
+// another's, which is named by what nameOf gives for it, else by its id, or else
+// that it is the session's and being landed: landing says so of a branch a run or
+// a push is under way for, and one that has landed waits for its session to be
+// told.
 func (q *Queue) MayHandIn(session, project, name string, nameOf func(string) string, landing bool) (waits bool, err error) {
 	i := q.file.index(project, name)
 	if i < 0 {
@@ -60,16 +79,31 @@ func (q *Queue) MayHandIn(session, project, name string, nameOf func(string) str
 	if other != session {
 		return false, log.Refuse(log.Conflict, "%s was handed in by %s", name, cmp.Or(nameOf(other), other))
 	}
-	if landing {
-		return false, log.Refuse(log.Conflict, "%s is being landed. Wait for the message about it, then rebase on main and call the merge tool again", name)
+	if landing || q.HasLanded(session, project, name) {
+		return false, log.Refuse(log.Conflict, beingLanded, name)
 	}
 	return true, nil
+}
+
+// HasLanded reports whether the project's branch of the name waits as the
+// session's and has landed: it is still to be finished.
+func (q *Queue) HasLanded(session, project, name string) bool {
+	i := q.file.index(project, name)
+	return i >= 0 && q.file.Waiting[i].Session == session && q.file.Waiting[i].Landed != ""
+}
+
+// queued is a branch that waits, with the commit main has once it has landed and
+// its session is still to be told.
+type queued struct {
+	Branch
+
+	Landed string `json:",omitempty"`
 }
 
 // file is what the state file of the queue holds, under the names of its fields.
 type file struct {
 	// Waiting are the branches that wait, in the order they came.
-	Waiting []Branch
+	Waiting []queued
 }
 
 func (f *file) planRequested(l log.Line) (func(), error) {
@@ -87,8 +121,20 @@ func (f *file) planRequested(l log.Line) (func(), error) {
 		return nil, log.Refuse(log.Conflict, "branch %s of %s already waits, handed in by session %s", d.Branch, d.Project, f.Waiting[i].Session)
 	}
 	return func() {
-		f.Waiting = append(f.Waiting, Branch{Session: l.Session, Project: d.Project, Name: d.Branch})
+		f.Waiting = append(f.Waiting, queued{Session: l.Session, Project: d.Project, Name: d.Branch})
 	}, nil
+}
+
+func (f *file) planLanded(l log.Line) (func(), error) {
+	var d logline.MergeLanded
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	i := f.index(d.Project, d.Branch)
+	if i < 0 {
+		return nil, notWaiting(d.Project, d.Branch)
+	}
+	return func() { f.Waiting[i].Landed = d.Commit }, nil
 }
 
 func (f *file) planFinished(l log.Line) (func(), error) {
@@ -111,12 +157,16 @@ func (f *file) planReturned(l log.Line) (func(), error) {
 func (f *file) planLeaves(project, name string) (func(), error) {
 	i := f.index(project, name)
 	if i < 0 {
-		return nil, log.Refuse(log.NotFound, "branch %s of %s does not wait", name, project)
+		return nil, notWaiting(project, name)
 	}
 	return func() { f.Waiting = slices.Delete(f.Waiting, i, i+1) }, nil
 }
 
+func notWaiting(project, name string) error {
+	return log.Refuse(log.NotFound, "branch %s of %s does not wait", name, project)
+}
+
 // index is that of the project's waiting branch of the name, -1 for none.
 func (f *file) index(project, name string) int {
-	return slices.IndexFunc(f.Waiting, func(b Branch) bool { return b.Project == project && b.Name == name })
+	return slices.IndexFunc(f.Waiting, func(b queued) bool { return b.Project == project && b.Name == name })
 }

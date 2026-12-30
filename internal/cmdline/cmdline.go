@@ -24,6 +24,8 @@ type Settings struct {
 	SessionsDir string
 	RexProgram  string
 	Workspace   string
+	// NoMerge is that no branch that waits is to be landed or pushed.
+	NoMerge bool
 	// Hosts are the -listen values and Names the -host values, each in the
 	// order given.
 	Hosts []string
@@ -42,6 +44,7 @@ func Parse(args []string, defaults Defaults) (Settings, error) {
 	flags.IntVar(&s.Port, "port", 4747, "port to listen on")
 	flags.BoolVar(&s.Tailnet, "tailnet", false, "also listen on the Tailscale addresses")
 	flags.StringVar(&s.LogPath, "log", defaults.LogPath, "session log file")
+	flags.BoolVar(&s.NoMerge, "no-merge", false, "land and push none of the branches that wait")
 	flags.StringVar(&s.SessionsDir, "sessions", defaults.SessionsDir, "folder of Claude Code session files")
 	flags.StringVar(&s.RexProgram, "rex", "rex", "rex program that opens the tab of a started session")
 	flags.StringVar(&s.Workspace, "workspace", defaults.Workspace, "folder of the projects a session can be started in")

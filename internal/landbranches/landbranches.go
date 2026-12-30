@@ -24,9 +24,6 @@ import (
 
 const name = "land-branches"
 
-// grace is the Grace of a Program that gives none.
-const grace = 10 * time.Second
-
 // The ways a branch comes back from a run that could try it, as land-branches
 // says them.
 const (
@@ -55,7 +52,7 @@ type Outcome struct {
 type Program struct {
 	Beside string
 	// Grace is how long a run has to end after SIGTERM before it is killed.
-	// Zero means 10 seconds.
+	// Zero means that it is never killed.
 	Grace time.Duration
 	// Environ is the environment of a run, without the marks of docket's dev
 	// shell. Nil means docket's own.
@@ -79,7 +76,7 @@ func (p Program) Land(ctx context.Context, repo, branch string) (Outcome, error)
 	// SIGTERM to land-branches alone: it ends script/test itself, and lets its
 	// git finish.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = cmp.Or(p.Grace, grace)
+	cmd.WaitDelay = p.Grace
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()

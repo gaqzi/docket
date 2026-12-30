@@ -55,13 +55,18 @@ func TestQueue_MayHandIn_tells_what_a_hand_in_meets(t *testing.T) {
 	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts of shop to be taken")
 	require.NoError(t, set.Apply(requested(t, 2, "s9", "/w/shop", "menu")), "expected menu of shop to be taken")
 	require.NoError(t, set.Apply(requested(t, 3, "s2", "/w/till", "fonts")), "expected fonts of till to be taken")
+	require.NoError(t, set.Apply(requested(t, 4, "s1", "/w/shop", "tabs")), "expected tabs of shop to be taken")
+	require.NoError(t, set.Apply(log.Line{Seq: 5, Session: "s1", Action: logline.ActionMergeLanded,
+		Data: json.RawMessage(`{"project":"/w/shop","branch":"tabs","commit":"c0ffee"}`)}), "expected tabs to be taken as landed")
 	for _, tc := range []struct {
 		name, session, project, branch string
 		landing, waits                 bool
 		err                            error
 	}{
 		{name: "a branch of its own that is being landed", session: "s1", project: "/w/shop", branch: "fonts", landing: true, waits: false,
-			err: &log.RefusalError{Kind: log.Conflict, Text: "fonts is being landed. Wait for the message about it, then rebase on main and call the merge tool again"}},
+			err: &log.RefusalError{Kind: log.Conflict, Text: `fonts is being landed. Wait for the message about it, then rebase on main and call the merge tool again. Also write down why you handed it in again: bd -C /home/ba/workspace/docket comments add dk-p096 "<what you changed, and why after the first hand-in>"`}},
+		{name: "a branch of its own that has landed and is not told of", session: "s1", project: "/w/shop", branch: "tabs", landing: false, waits: false,
+			err: &log.RefusalError{Kind: log.Conflict, Text: `tabs is being landed. Wait for the message about it, then rebase on main and call the merge tool again. Also write down why you handed it in again: bd -C /home/ba/workspace/docket comments add dk-p096 "<what you changed, and why after the first hand-in>"`}},
 		{name: "a waiting branch of a named session", session: "s2", project: "/w/shop", branch: "fonts", landing: true, waits: false,
 			err: &log.RefusalError{Kind: log.Conflict, Text: "fonts was handed in by Fonts"}},
 		{name: "a waiting branch of a session with no name", session: "s2", project: "/w/shop", branch: "menu", landing: false, waits: false,
@@ -141,12 +146,40 @@ func TestQueue_a_branch_leaves_when_finished_and_not_when_landed(t *testing.T) {
 	}
 }
 
-func TestQueue_refuses_to_finish_a_branch_that_does_not_wait(t *testing.T) {
+func TestQueue_refuses_what_came_of_a_branch_that_does_not_wait(t *testing.T) {
+	for _, tc := range []struct{ name, action string }{
+		{name: "finished", action: logline.ActionMergeFinished},
+		{name: "landed", action: logline.ActionMergeLanded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, set := newQueue()
+			require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts to be taken")
+
+			err := set.Apply(ended(t, 2, tc.action, "/w/till", "fonts"))
+
+			requireRefused(t, log.NotFound, err)
+			require.Equal(t, []merge.Branch{{Session: "s1", Project: "/w/shop", Name: "fonts"}}, q.Waiting(), "expected fonts of shop to wait")
+		})
+	}
+}
+
+// landed is the line of the seq that says the project's branch landed at commit.
+func landed(t *testing.T, seq int, project, branch, commit string) log.Line {
+	t.Helper()
+	data, err := json.Marshal(logline.MergeLanded{Project: project, Branch: branch, Commit: commit, Tests: 1})
+	require.NoError(t, err, "expected the data of the line to encode")
+	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: logline.ActionMergeLanded, Data: data}
+}
+
+func TestQueue_LandedAt_is_the_commit_of_a_branch_that_waits_landed_and_not_finished(t *testing.T) {
 	q, set := newQueue()
-	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts to be taken")
+	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts of shop to be taken")
+	require.NoError(t, set.Apply(requested(t, 2, "s2", "/w/till", "fonts")), "expected fonts of till to be taken")
 
-	err := set.Apply(ended(t, 2, logline.ActionMergeFinished, "/w/till", "fonts"))
+	err := set.Apply(landed(t, 3, "/w/shop", "fonts", "c0ffee"))
 
-	requireRefused(t, log.NotFound, err)
-	require.Equal(t, []merge.Branch{{Session: "s1", Project: "/w/shop", Name: "fonts"}}, q.Waiting(), "expected fonts of shop to wait")
+	require.NoError(t, err, "expected the line to be taken")
+	require.Equal(t, "c0ffee", q.LandedAt("/w/shop", "fonts"), "expected the commit of fonts of shop")
+	require.Empty(t, q.LandedAt("/w/till", "fonts"), "expected none for a branch not landed")
+	require.Empty(t, q.LandedAt("/w/shop", "cart"), "expected none for a branch that does not wait")
 }

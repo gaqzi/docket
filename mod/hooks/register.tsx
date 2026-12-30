@@ -182,16 +182,19 @@ async function postUntilAnswered(
   return post($, path, body, change, timeoutMs)
 }
 
+// How a tool's post waits for the docket, where that differs from a post given
+// POST_TIMEOUT_MS and sent again until answered. One sent once has no change id.
+type Posting = { timeoutMs?: number; isSentOnce?: boolean }
+
 async function call(
   $: EngineInterface,
   path: string,
   body: unknown,
-  onceTimeoutMs?: number,
+  { timeoutMs, isSentOnce }: Posting,
 ): Promise<{ status: number; body: any }> {
-  const res =
-    onceTimeoutMs === undefined
-      ? await postUntilAnswered($, path, body, crypto.randomUUID())
-      : await post($, path, body, undefined, onceTimeoutMs)
+  const res = isSentOnce
+    ? await post($, path, body, undefined, timeoutMs)
+    : await postUntilAnswered($, path, body, crypto.randomUUID(), timeoutMs)
 
   return { status: res.status, body: res.text === '' ? undefined : JSON.parse(res.text) }
 }
@@ -214,10 +217,10 @@ async function relay(
   path: string,
   body: () => Promise<unknown>,
   succeeded: (body: unknown) => string,
-  onceTimeoutMs?: number,
+  posting: Posting = {},
 ): Promise<{ result: string } | { deny: string }> {
   try {
-    const posted = await call($, path, await body(), onceTimeoutMs)
+    const posted = await call($, path, await body(), posting)
     if (posted.status !== 200) {
       const message = posted.body?.error
       return { deny: typeof message === 'string' ? message : `The docket refused the call: ${posted.status}.` }
@@ -913,7 +916,7 @@ export const register: Register = on => {
       () => 'Docket will send you "land the plane" next.',
       // Never sent again: after a lost answer, a second land could have the
       // docket type its message twice.
-      TAB_TIMEOUT_MS,
+      { timeoutMs: TAB_TIMEOUT_MS, isSentOnce: true },
     ),
   )
 }

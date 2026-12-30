@@ -62,7 +62,7 @@ func TestCandidates_takes_an_epic_only_for_open_stories_of_its_own(t *testing.T)
 		{"a hooked story", []scheduler.Bead{story("hooked")}, []string{"al-e"}},
 		{"a deferred story", []scheduler.Bead{story("deferred")}, []string{}},
 		{"an open story and a deferred epic", []scheduler.Bead{story("open"), epic("deferred")}, []string{"al-e"}},
-		{"an open, ready story and an open epic", []scheduler.Bead{ready(0, story("open")), epic("open")}, []string{}},
+		{"an open story and an open epic", []scheduler.Bead{story("open"), epic("open")}, []string{}},
 		{"an open story and a blocked epic", []scheduler.Bead{story("open"), epic("blocked")}, []string{}},
 		{"a closed epic", []scheduler.Bead{epic("closed")}, []string{}},
 		{"no beads", nil, []string{}},
@@ -97,15 +97,13 @@ func TestCandidates_leaves_out_a_sub_epic_that_is_not_ready(t *testing.T) {
 	require.Equal(t, []string{"al-e.1"}, idsOf(got), "expected only the ready sub-epic")
 }
 
-func TestCandidates_takes_a_story_only_without_a_parent_whatever_its_children(t *testing.T) {
+func TestCandidates_takes_a_story_whatever_its_children(t *testing.T) {
 	got := scheduler.Candidates([]scheduler.Bead{
-		under("", "al-e", "epic", "open"),
-		ready(0, under("al-e", "al-e.3", "story", "open")),
 		ready(0, under("", "al-9", "story", "open")),
 		under("al-9", "al-9.1", "task", "open"),
 	})
 
-	require.Equal(t, []string{"al-9"}, idsOf(got), "expected only the story with no parent")
+	require.Equal(t, []string{"al-9"}, idsOf(got), "expected the story")
 }
 
 // oneSlotRound is startingRound of the beads with one slot free beside the run

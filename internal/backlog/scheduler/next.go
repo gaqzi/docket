@@ -44,11 +44,11 @@ func Sort(beads []Bead) {
 
 // Candidates returns the beads a run can be started of, in the order of beads,
 // each with ForStories saying what for. A bead that awaits its stories is taken
-// to have them written, and for nothing else: an epic with no open child that is
-// an epic, whatever its parent, or another bead that has no parent. Any other
-// bead is taken to be built when it is ready and is such a bead, an epic only
-// with an open child. beads are all those of a round, as an epic's children are
-// looked for among them.
+// to have them written, and for nothing else, and any other bead is taken to be
+// built when it is ready, an epic only with an open child. No epic with an open
+// epic under it is taken. That a story with a parent is neither ready nor awaits
+// its stories is the backlog's rule. beads are all those of a round, as an epic's
+// children are looked for among them.
 func Candidates(beads []Bead) []Bead {
 	children := openChildren(beads)
 	var candidates []Bead
@@ -75,13 +75,10 @@ func canBuild(b backlog.Bead, children []backlog.Bead) bool {
 
 // oneRunTakes reports whether the bead with these open children is the work of
 // one run. An epic with an open epic under it is a feature, which the runs of
-// its sub-epics take, and another bead with a parent is taken by its parent's.
+// its sub-epics take.
 func oneRunTakes(b backlog.Bead, children []backlog.Bead) bool {
-	if b.Type != backlog.TypeEpic {
-		return b.Parent == ""
-	}
 	isEpic := func(child backlog.Bead) bool { return child.Type == backlog.TypeEpic }
-	return !slices.ContainsFunc(children, isEpic)
+	return b.Type != backlog.TypeEpic || !slices.ContainsFunc(children, isEpic)
 }
 
 // beadKey names a bead among those of all projects.

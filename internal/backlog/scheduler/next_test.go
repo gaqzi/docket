@@ -63,15 +63,6 @@ func TestReadSlots_takes_a_whole_number_from_0_to_the_cores(t *testing.T) {
 	}
 }
 
-func TestCandidates_leaves_out_a_child_of_an_epic(t *testing.T) {
-	child := readyBead("dk-2.1")
-	child.Bead.Parent = "dk-2"
-
-	got := scheduler.Candidates([]scheduler.Bead{child, readyBead("dk-4")})
-
-	require.Equal(t, []scheduler.Bead{readyBead("dk-4")}, got, "expected only the bead with no parent from Candidates()")
-}
-
 func TestRuns_Next(t *testing.T) {
 	candidates := []scheduler.Bead{readyBead("dk-6"), readyBead("dk-4"), readyBead("dk-2")}
 	tests := []struct {

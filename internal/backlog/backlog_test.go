@@ -311,3 +311,24 @@ func TestBead_as_JSON(t *testing.T) {
 		})
 	}
 }
+
+func TestMarkReady_marks_no_story_with_a_parent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		kind, parent string
+		want         bool
+	}{
+		"takes a story with no parent":  {kind: "story", parent: "", want: true},
+		"refuses a story under an epic": {kind: "story", parent: "dk-e", want: false},
+		"takes an epic with no parent":  {kind: "epic", parent: "", want: true},
+		"takes an epic under an epic":   {kind: "epic", parent: "dk-e", want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bead := backlog.Bead{ID: "dk-a1", Type: tc.kind, Parent: tc.parent, Labels: []string{"ready:dispatch", "ready:define"}}
+
+			got, err := backlog.MarkReady([]backlog.Bead{bead}, []byte(`[{"id":"dk-a1"}]`))
+
+			require.NoError(t, err, "expected MarkReady() to read the list")
+			require.Equal(t, []bool{tc.want, tc.want}, []bool{got[0].Ready, got[0].AwaitsStories}, "expected this ready and awaiting from MarkReady()")
+		})
+	}
+}

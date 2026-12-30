@@ -40,7 +40,6 @@ func forStories(b scheduler.Bead) scheduler.Bead {
 func TestCandidates_takes_a_bead_that_awaits_its_stories(t *testing.T) {
 	phase := awaiting(0, under("al-e", "al-e.1", "epic", "open"))
 	lone := awaiting(0, under("", "al-9", "story", "open"))
-	child := awaiting(0, under("al-e", "al-e.3", "story", "open"))
 	story := under("al-e.1", "al-e.1.1", "story", "open")
 	subEpic := under("al-e.1", "al-e.1.2", "epic", "open")
 	tests := []struct {
@@ -52,7 +51,6 @@ func TestCandidates_takes_a_bead_that_awaits_its_stories(t *testing.T) {
 		{"an epic with an open story", []scheduler.Bead{phase, story}, []scheduler.Bead{forStories(phase)}},
 		{"an epic with an open epic under it", []scheduler.Bead{phase, subEpic}, nil},
 		{"a story with no parent", []scheduler.Bead{lone}, []scheduler.Bead{forStories(lone)}},
-		{"a story under an epic", []scheduler.Bead{child}, nil},
 		{"an epic with no child that is ready to be built too", []scheduler.Bead{ready(0, phase)}, []scheduler.Bead{forStories(ready(0, phase))}},
 		{"an epic with an open story that is ready to be built too", []scheduler.Bead{ready(0, phase), story}, []scheduler.Bead{forStories(ready(0, phase))}},
 	}

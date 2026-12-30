@@ -47,8 +47,9 @@ type Bead struct {
 	Parent   string   `json:"parent,omitempty"`
 	Labels   []string `json:"labels"`
 	Ready    bool     `json:"ready"`
-	// AwaitsStories says that bd ready lists the bead and that it waits for its
-	// stories to be written. The page is not told.
+	// AwaitsStories says that bd ready lists the bead, an epic or one with no
+	// parent, and that it waits for its stories to be written. The page is not
+	// told.
 	AwaitsStories bool `json:"-"`
 }
 
@@ -142,9 +143,16 @@ func Taken(standings []string) bool {
 	return slices.ContainsFunc(standings, func(standing string) bool { return standing != "landed" })
 }
 
-// MarkReady returns a copy of the beads in which those that have the ready
-// label and are in bd ready's output are ready, and those in that output with the
-// label ready:define await their stories.
+// ownLabelsCount reports whether the ready and define labels of the bead say
+// something of it: of an epic, or of a bead with no parent, as bd copies an
+// epic's labels to the stories created under it.
+func ownLabelsCount(b Bead) bool {
+	return b.Type == TypeEpic || b.Parent == ""
+}
+
+// MarkReady returns a copy of the beads in which those that are in bd ready's
+// output and are an epic or have no parent are ready when they have the ready
+// label, and await their stories when they have the label ready:define.
 func MarkReady(beads []Bead, out []byte) ([]Bead, error) {
 	var listed []Listed
 	if err := json.Unmarshal(out, &listed); err != nil {
@@ -156,8 +164,8 @@ func MarkReady(beads []Bead, out []byte) ([]Bead, error) {
 	}
 	marked := slices.Clone(beads)
 	for i, b := range marked {
-		marked[i].Ready = unblocked[b.ID] && slices.Contains(b.Labels, readyLabel)
-		marked[i].AwaitsStories = unblocked[b.ID] && slices.Contains(b.Labels, defineLabel)
+		marked[i].Ready = unblocked[b.ID] && slices.Contains(b.Labels, readyLabel) && ownLabelsCount(b)
+		marked[i].AwaitsStories = unblocked[b.ID] && slices.Contains(b.Labels, defineLabel) && ownLabelsCount(b)
 	}
 	return marked, nil
 }

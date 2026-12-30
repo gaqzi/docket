@@ -11,7 +11,7 @@
 1 e2e/helpers/docket.test.ts fixed-wait
 1 e2e/helpers/docket.ts fixed-wait
 1 e2e/kit/keycaps.spec.ts read-once
-8 e2e/page/bar.spec.ts read-once
+6 e2e/page/bar.spec.ts read-once
 3 e2e/page/bead-modal.spec.ts read-once
 1 e2e/page/key-list.spec.ts read-once
 9 e2e/page/newer-version.spec.ts read-once

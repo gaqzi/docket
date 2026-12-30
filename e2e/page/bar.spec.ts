@@ -221,7 +221,7 @@ test("the bar holds its names and buttons on a phone and in any window", async (
           "Feed (10)",
         ]);
         await expect(entries(page)).toHaveCount(10);
-        expect(await longNamesFit(page, width)).toEqual({ sideways: false, unwhole: [], underBar: false });
+        await expect.poll(() => longNamesFit(page, width)).toEqual({ sideways: false, unwhole: [], underBar: false });
       });
     }
   });
@@ -242,10 +242,12 @@ test("the bar holds its names and buttons on a phone and in any window", async (
           "Feed (10)",
         ]);
         await expect(entries(mouse)).toHaveCount(10);
-        expect({
-          ...(await longNamesFit(mouse, width)),
-          outsideBar: await outsideBar(mouse),
-        }).toEqual({ sideways: false, unwhole: [], underBar: false, outsideBar: [] });
+        await expect
+          .poll(async () => ({
+            ...(await longNamesFit(mouse, width)),
+            outsideBar: await outsideBar(mouse),
+          }))
+          .toEqual({ sideways: false, unwhole: [], underBar: false, outsideBar: [] });
       });
     }
   });

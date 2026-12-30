@@ -1,6 +1,7 @@
 module Threads.StackSourceTest exposing (suite)
 
-{-| How StackView.stack draws a source's line and the folded rest of its briefing.
+{-| How StackView.stack draws a source's line and the rest of its briefing,
+folded or not.
 -}
 
 import Expect
@@ -72,9 +73,9 @@ lineSuite =
 foldSuite : Test
 foldSuite =
     describe "the rest"
-        [ test "a briefing with more than its first line is a closed details with the line as summary" <|
+        [ test "a folded briefing is a closed details with the line as summary" <|
             \_ ->
-                drawnSource { plain | briefing = twoLines }
+                drawnSource { plain | briefing = twoLines, folded = True }
                     |> Query.find [ dataPart "briefing" ]
                     |> Expect.all
                         [ Query.has [ tag "details" ]
@@ -87,9 +88,9 @@ foldSuite =
                                 , Query.hasNot [ text "Where it stands." ]
                                 ]
                         ]
-        , test "an open one has the open attribute" <|
+        , test "one not folded has the open attribute" <|
             \_ ->
-                drawnSource { plain | briefing = twoLines, open = True }
+                drawnSource { plain | briefing = twoLines, folded = False }
                     |> Query.find [ dataPart "briefing" ]
                     |> Query.has [ tag "details", openAttribute ]
         , test "the blocks after the first line are drawn in the rest" <|
@@ -100,7 +101,7 @@ foldSuite =
                     |> Query.has [ tag "li", text "a" ]
         , test "toggling it sends the source's name and the new state" <|
             \_ ->
-                drawnSource { plain | briefing = twoLines, open = True }
+                drawnSource { plain | briefing = twoLines, folded = False }
                     |> Query.find [ dataPart "briefing" ]
                     |> Event.simulate (Event.custom "toggle" (toggled False))
                     |> Event.expect (Toggled "story-1" False)
@@ -187,7 +188,7 @@ type alias Source =
     { name : String
     , title : Maybe String
     , briefing : RichText.Doc
-    , open : Bool
+    , folded : Bool
     }
 
 
@@ -196,7 +197,7 @@ plain =
     { name = "story-1"
     , title = Nothing
     , briefing = [ Paragraph [ Text "Where it stands." ] ]
-    , open = False
+    , folded = False
     }
 
 
@@ -224,7 +225,7 @@ drawnSource source =
                         { name = source.name
                         , title = source.title
                         , briefing = source.briefing
-                        , open = source.open
+                        , folded = source.folded
                         , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ]
                         , topic = Nothing
                         , indented = False

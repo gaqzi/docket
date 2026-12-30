@@ -575,7 +575,7 @@ stackWith briefing =
     in
     StackView.stack
         { base
-            | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True } ) ]
+            | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = briefing, folded = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True } ) ]
             , total = 1
             , links =
                 { links

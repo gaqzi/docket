@@ -65,7 +65,7 @@ type alias State =
     , earlier : Dict String CardView.Earlier -- the open quotes, by the card above which each is
     , focused : Maybe String
     , typing : Maybe String
-    , openBriefings : Set ( String, String )
+    , foldedBriefings : Set ( String, String )
     , openWaiting : Set String
     , scrollPending : Bool
     , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
@@ -84,7 +84,7 @@ initial =
     , earlier = Dict.empty
     , focused = Nothing
     , typing = Nothing
-    , openBriefings = Set.empty
+    , foldedBriefings = Set.empty
     , openWaiting = Set.empty
     , scrollPending = False
     , scrollAwaitsSend = Nothing
@@ -282,10 +282,10 @@ update context msg state =
 
         BriefingToggled session source isOpen ->
             if isOpen then
-                ( { state | openBriefings = Set.insert ( session, source ) state.openBriefings }, [] )
+                ( { state | foldedBriefings = Set.remove ( session, source ) state.foldedBriefings }, [] )
 
             else
-                ( { state | openBriefings = Set.remove ( session, source ) state.openBriefings }, [] )
+                ( { state | foldedBriefings = Set.insert ( session, source ) state.foldedBriefings }, [] )
 
         WaitingToggled session isOpen ->
             if isOpen then
@@ -316,8 +316,10 @@ update context msg state =
             ( { state | earlier = withEarlierResult card result state.earlier }, [] )
 
 
-reportStep : Msg -> ReportStep.Step
-reportStep msg =
+{-| How a message shows in a report's steps, in the state it came to.
+-}
+reportStep : State -> Msg -> ReportStep.Step
+reportStep state msg =
     case msg of
         AnswerPressed _ _ ->
             ReportStep.Listed "AnswerPressed"
@@ -346,8 +348,13 @@ reportStep msg =
         DetailToggled _ _ _ ->
             ReportStep.Listed "DetailToggled"
 
-        BriefingToggled _ _ _ ->
-            ReportStep.Listed "BriefingToggled"
+        BriefingToggled session source isOpen ->
+            -- A briefing drawn open toggles too, which nobody did.
+            if isOpen && not (Set.member ( session, source ) state.foldedBriefings) then
+                ReportStep.Unlisted "BriefingToggled"
+
+            else
+                ReportStep.Listed "BriefingToggled"
 
         WaitingToggled _ _ ->
             ReportStep.Listed "WaitingToggled"
@@ -1010,25 +1017,26 @@ encode state =
     , ( "typing", encodeMaybe state.typing )
     , ( "scrollPending", Encode.bool state.scrollPending )
     ]
-        ++ encodeOpenBriefings state.openBriefings
+        ++ encodeFoldedBriefings state.foldedBriefings
         ++ encodeOpenWaiting state.openWaiting
         ++ encodeOrder state.order
         ++ encodeScrollAwaitsSend state.scrollAwaitsSend
         ++ encodeOpenQuotes state.earlier
 
 
-{-| The open briefings; nothing when none is, as a page saved before them.
+{-| The folded briefings; nothing when none is, as a page saved before them,
+which opens with every briefing open.
 -}
-encodeOpenBriefings : Set ( String, String ) -> List ( String, Encode.Value )
-encodeOpenBriefings openBriefings =
-    if Set.isEmpty openBriefings then
+encodeFoldedBriefings : Set ( String, String ) -> List ( String, Encode.Value )
+encodeFoldedBriefings foldedBriefings =
+    if Set.isEmpty foldedBriefings then
         []
 
     else
-        [ ( "openBriefings"
+        [ ( "foldedBriefings"
           , Encode.set
                 (\( session, source ) -> Encode.object [ ( "session", Encode.string session ), ( "source", Encode.string source ) ])
-                openBriefings
+                foldedBriefings
           )
         ]
 
@@ -1099,7 +1107,7 @@ from what the page shows.
 decoder : Decoder State
 decoder =
     Decode.succeed
-        (\typed open optionDetails focused typing scrollPending savedOrder openBriefings openWaiting scrollAwaitsSend earlier ->
+        (\typed open optionDetails focused typing scrollPending savedOrder foldedBriefings openWaiting scrollAwaitsSend earlier ->
             { initial
                 | order = Maybe.withDefault PageOrder.empty savedOrder
                 , typed = typed
@@ -1108,7 +1116,7 @@ decoder =
                 , earlier = earlier
                 , focused = focused
                 , typing = typing
-                , openBriefings = openBriefings
+                , foldedBriefings = foldedBriefings
                 , openWaiting = openWaiting
                 , scrollPending = scrollPending
                 , scrollAwaitsSend = scrollAwaitsSend
@@ -1129,7 +1137,7 @@ decoder =
         |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just PageOrder.decoder), Decode.succeed Nothing ])
         |> andMap
             (Decode.oneOf
-                [ Decode.field "openBriefings"
+                [ Decode.field "foldedBriefings"
                     (Decode.map Set.fromList
                         (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "source" Decode.string)))
                     )

@@ -567,7 +567,7 @@ const expectNoSidewaysScroll = async (page: Page) =>
 // keydown before it when it turns Shift on by itself. The other cases of Enter
 // are elm-test (web/tests/Kit/ControlsTest.elm,
 // web/tests/Threads/CardViewTest.elm, web/tests/Threads/AnswerTest.elm).
-test("on a phone a thread and its answer field take the screen's width", async ({
+test("on a phone a thread and its answer field take the screen's width but for the indent", async ({
   browser,
   page: mouse,
 }) => {
@@ -597,10 +597,14 @@ test("on a phone a thread and its answer field take the screen's width", async (
     return { left: h.left + b.left, right: h.right + b.right };
   });
   const c = await box(asked);
-  expect(c.left, "the thread should start at the page's left padding").toBeCloseTo(
-    pad.left,
+  expect(c.left, "the thread should be indented under its briefing, less than on a wide screen").toBeCloseTo(
+    pad.left + 8,
     1,
   );
+  // 8px alone hardly shows in the dark scheme, where a thread has the page's
+  // own ground.
+  await expect(asked, "a line should run down the thread's left side").toHaveCSS("border-left-width", "2px");
+  await expect(asked, "a line should run down the thread's left side").toHaveCSS("border-left-style", "solid");
   expect(c.right, "the thread should end at the page's right padding").toBeCloseTo(
     390 - pad.right,
     1,

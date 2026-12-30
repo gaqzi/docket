@@ -399,7 +399,7 @@ way was noted.
 -}
 savedBefore : List String
 savedBefore =
-    [ "page", "board", "typed", "open", "optionDetails", "focused", "typing", "bead", "file", "scrollPending", "keyList", "openUnits", "openBriefings", "foldedProjects", "layout", "beadTitles", "beadHover" ]
+    [ "page", "board", "typed", "open", "optionDetails", "focused", "typing", "bead", "file", "scrollPending", "keyList", "openUnits", "foldedBriefings", "foldedProjects", "layout", "beadTitles", "beadHover" ]
 
 
 roundTrip : Page.Model -> Result Decode.Error Page.Model

@@ -74,7 +74,7 @@ test("the session gets every answer you gave, and the other threads stay", async
   const story2 = source(page, "story-2");
   await expect(briefing(story1)).toHaveCount(1);
   await expect(sourceLine(story1)).toHaveText("story-1 · The server story waits on c1; the docs carry on.");
-  await expect(briefing(story1)).toContainText("Call: kept the default log path.");
+  await expect(briefing(story1).getByText("Call: kept the default log path."), "the whole briefing is open").toBeVisible();
   await expect(story1).not.toContainText("the README");
   await expect(sourceLine(story2)).toHaveText("story-2 · the README");
 

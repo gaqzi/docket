@@ -1,13 +1,13 @@
 /* The projects share a row equally, 32px apart, and one that would be under
    --project-min wraps below. --project-min is the narrowest width that keeps a
    card's action row (park, a 20ch answer field, Use and the d and u hints) on
-   one line, also indented twice, as a follow-up under a topic is: 562px measured
-   without an indent (after dk-5lb.50's wider hints) and 16px of indent, rounded
-   up to 580.
+   one line, also at its deepest indent, as a follow-up under a topic has: 562px
+   measured without an indent (after dk-5lb.50's wider hints), 20px under the
+   briefing and 16px for topic and follow-up, rounded up to 600.
    A project is at most 800px wide, and a window narrower than --project-min gives
    a project the full width. */
 [data-piece="lanes"] {
-  --project-min: 580px;
+  --project-min: 600px;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -71,6 +71,54 @@
 
 .src {
   font-size: 14px;
+}
+
+/* A source's briefing, larger than what stands under it, so that it is read
+   first; its threads are indented under it. A whole-pixel line keeps the cards
+   under it on whole pixels, where their outlines are drawn in full. */
+.src > [data-part="briefing"] {
+  padding: 12px 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 16px;
+  line-height: 23px;
+}
+
+.src > [data-piece="card"] {
+  margin-left: 20px;
+}
+
+/* A web link in the browser's own blue can hardly be read on the dark grounds,
+   so it is inked as a bead's link is. */
+.src > [data-part="briefing"] a {
+  color: inherit;
+}
+
+/* A phone has less width to give. 8px alone hardly shows in the dark scheme,
+   where a card has the page's own ground, so a line marks them as well,
+   stronger than a follow-up's own line and the cards' edges. */
+@media (max-width: 600px) {
+  .src > [data-piece="card"] {
+    margin-left: 8px;
+    border-left: 2px solid var(--ink-muted);
+  }
+}
+
+/* Over the sizes of rendered text, where a heading would be smaller than the
+   briefing around it. */
+.src > [data-part="briefing"] .md-heading[data-level] {
+  font-size: 17px;
+}
+
+.src > [data-part="briefing"] .md-heading[data-level="1"] {
+  font-size: 19px;
+}
+
+.src > [data-part="briefing"] .md-heading[data-level="2"] {
+  font-size: 18px;
+}
+
+[data-part="source-name"] {
+  font-weight: 700;
 }
 
 /* A topic's heading, the sources that stand under it, and a follow-up under its
@@ -199,12 +247,7 @@
 }
 
 /* A source's line: the source and its briefing's first line, which wraps when
-   long, over the folded rest. A whole-pixel line keeps the cards under it on
-   whole pixels, where their outlines are drawn in full. */
-[data-part="source-line"] {
-  line-height: 20px;
-}
-
+   long, over the rest, which folds. */
 summary[data-part="source-line"] {
   cursor: pointer;
 }

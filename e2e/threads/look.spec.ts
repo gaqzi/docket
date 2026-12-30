@@ -7,7 +7,7 @@ import { Server, startServer } from "../helpers/docket";
 import { Box, box, fontSize, openAtWidth, openOnPhone, sidewaysBy } from "../helpers/screen";
 import { Ask, session } from "../helpers/session";
 import {
-  answeredLabel, countFigure, fields, firstOption, option, park, parkButton, parkedTag, pick, stack,
+  answeredLabel, briefing, countFigure, fields, firstOption, option, park, parkButton, parkedTag, pick, stack,
   thread, topicHeading, underProject, useButton,
 } from "./you";
 
@@ -426,9 +426,13 @@ test("a project never goes under the minimum width", async ({ page }) => {
   });
 });
 
+// The briefing over a thread's source.
+const briefingOver = (page: Page, question: string) =>
+  briefing(page.locator('[data-part="source"]', { has: thread(page, question) }));
+
 test("a topic's sources stand under its heading, follow-ups under their threads, and the buttons stay on one line", async ({ page }) => {
   const s1 = session(server.url, "s1", "/work/shop");
-  const underCart = { source: "story-3", topic: "the cart" };
+  const underCart = { source: "story-3", topic: "the cart", briefing: "Where it stands.\n\n### Small print" };
   const [port] = await s1.asks([{ question: "Which port?", details: withDetails }], underCart);
   const [title] = await s1.asks([{ question: "Which title?" }], { source: "story-9" });
   await s1.asks([{ question: "Which log?", details: withDetails, follows: port }], underCart);
@@ -438,12 +442,30 @@ test("a topic's sources stand under its heading, follow-ups under their threads,
   const min = await projectMin(page);
   await page.setViewportSize({ width: 2 * min + 32, height: 800 });
 
+  await test.step("the briefing reads larger than a why, with its source in bold", async () => {
+    const briefing = briefingOver(page, "Which port?");
+    const why = await fontSize(thread(page, "Which port?").locator(".why"));
+
+    expect(await fontSize(briefing), "the briefing's text").toBeGreaterThan(why);
+    expect(await fontSize(briefing.locator(".md-heading")), "a small heading in it").toBeGreaterThan(why);
+    await expect(briefing.locator('[data-part="source-name"]')).toHaveCSS("font-weight", "700");
+  });
+
+  await test.step("a thread stands indented under its briefing, also under a topic", async () => {
+    for (const question of ["Which port?", "Which title?"]) {
+      const over = await box(briefingOver(page, question));
+      const under = await box(thread(page, question));
+      expect(under.left, `${question} should be indented under its briefing`).toBeGreaterThanOrEqual(over.left + 16);
+      near(under.right, over.right, `the right edge of ${question}`);
+    }
+  });
+
   await test.step("the indent", async () => {
     const heading = await box(topicHeading(page, "the cart"));
     const under = thread(page, "Which port?");
     const beside = await box(thread(page, "Which title?"));
 
-    near(heading.left, beside.left, "the left edge of the heading");
+    near(heading.left, (await box(briefingOver(page, "Which title?"))).left, "the left edge of the heading");
     expect((await box(under)).left, "the thread under the topic should be indented").toBeGreaterThanOrEqual(
       beside.left + 8,
     );
@@ -457,6 +479,14 @@ test("a topic's sources stand under its heading, follow-ups under their threads,
     expect((await box(useButton(port))).top, "Use should share the field's line").toBeLessThan(field.bottom);
     const actions = await port.locator(".actions").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(actions.scroll, "the thread's buttons should not scroll sideways").toBe(actions.client);
+    for (const question of ["Which port?", "Which title?", "Which log?", "Which flag?"]) {
+      const of = thread(page, question);
+      const field = await box(fields(of));
+      for (const b of [await box(parkButton(of)), await box(useButton(of))]) {
+        expect(b.top, `park and Use should share the field's line in ${question}`).toBeLessThan(field.bottom);
+        expect(b.bottom, `park and Use should share the field's line in ${question}`).toBeGreaterThan(field.top);
+      }
+    }
   });
 
   await test.step("a follow-up's indent", async () => {
@@ -479,6 +509,47 @@ test("a topic's sources stand under its heading, follow-ups under their threads,
     expect((await box(useButton(log))).top, "Use should share the field's line").toBeLessThan(field.bottom);
     const actions = await log.locator(".actions").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(actions.scroll, "the follow-up's buttons should not scroll sideways").toBe(actions.client);
+
+    // While you type, the row's hints are at their widest.
+    await fields(log).focus();
+    await expect(log.locator('.actions [data-part="hint"]')).toHaveCount(2);
+    const typing = await log.locator(".actions").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(typing.scroll, "the follow-up's buttons should not scroll sideways as you type").toBe(typing.client);
+  });
+});
+
+test("a briefing's links and the line beside its threads stand clear of the ground", async ({ page }) => {
+  const s1 = session(server.url, "s1", "/work/shop");
+  const [port] = await s1.asks([{ question: "Which port?" }, { question: "Which title?" }], {
+    source: "story-3",
+    briefing: "Where it stands.\n\n## What waits\n\nSee [the docs](https://example.com/docs).\n\n> As agreed.\n\n---\n\n| Port | Use |\n| --- | --- |\n| 8080 | the shop |",
+  });
+  await s1.asks([{ question: "Which log?", follows: port }], { source: "story-9", briefing: "The log is next." });
+  await openAtWidth(page, server.url, 1000);
+  const over = briefingOver(page, "Which port?");
+  const link = over.getByRole("link", { name: "the docs" });
+  await expect(link).toBeVisible();
+
+  await test.step("a link has the colour of the text around it, and its underline", async () => {
+    for (const { scheme } of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const ink = await page.locator("body").evaluate((el) => getComputedStyle(el).color);
+      await expect(link, `the link in ${scheme}`).toHaveCSS("color", ink);
+      await expect(link, `the link in ${scheme}`).toHaveCSS("text-decoration-line", "underline");
+    }
+  });
+
+  await test.step("on a phone the line beside a thread is the page's quiet colour, not a follow-up's own", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const { scheme, quiet } of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const question of ["Which port?", "Which log?"])
+        await expect(thread(page, question), `the line beside ${question} in ${scheme}`).toHaveCSS("border-left-color", quiet);
+      await expect(
+        page.locator('[data-part="source"]', { has: thread(page, "Which log?") }),
+        `the follow-up's own line in ${scheme}`,
+      ).not.toHaveCSS("border-left-color", quiet);
+    }
   });
 });
 

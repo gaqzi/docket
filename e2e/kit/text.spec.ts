@@ -117,10 +117,6 @@ test("a thread's text is drawn with its lists, code and links", async ({
         .locator('[data-part="briefing"]');
       const line = briefing.locator('[data-part="source-line"]');
       await expect(line).toHaveText("story-1 · Where it stands.");
-      await expect(briefing.getByText("What waits on it.")).toBeHidden();
-
-      await line.click();
-
       await expect(briefing.getByText("What waits on it.")).toBeVisible();
       const link = briefing.getByRole("link", { name: "the docs" });
       await expect(link).toHaveAttribute("href", "https://example.com/docs");
@@ -174,7 +170,7 @@ test("a thread's text is drawn with its lists, code and links", async ({
       ).toHaveCount(2000, { timeout: 10_000 });
     });
 
-    await test.step("you see the title of a source that is a bead, press its link, and the briefing stays folded", async () => {
+    await test.step("you see the title of a source that is a bead, press its link, and the briefing stays open", async () => {
       await postAsk(server, request, {
         session: "s7",
         project: shop,
@@ -208,7 +204,7 @@ test("a thread's text is drawn with its lists, code and links", async ({
       await expect(page.locator('[data-piece="bead-panel"] [data-part="title"]')).toHaveText(
         "Pay by invoice",
       );
-      await expect(source.getByText("The mailer is stubbed.")).toBeHidden();
+      await expect(source.getByText("The mailer is stubbed.")).toBeVisible();
     });
 
     await test.step("a source that is a bead gets its title when the page learns of its prefix later", async () => {

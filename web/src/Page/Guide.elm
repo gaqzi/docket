@@ -211,7 +211,7 @@ stackSamples noop =
             sampleSource noop
 
         briefed : Bool -> Html msg
-        briefed open =
+        briefed folded =
             StackView.stack
                 { base
                     | sources =
@@ -223,7 +223,7 @@ stackSamples noop =
                                         [ Paragraph [ Text "Waiting on the port choice" ]
                                         , Paragraph [ Text "The cart cannot start without it." ]
                                         ]
-                                    , open = open
+                                    , folded = folded
                                 }
                           )
                         ]
@@ -233,8 +233,8 @@ stackSamples noop =
     , captioned "active" (sampleStack noop Active Nothing)
     , captioned "waiting" (sampleStack noop Inactive (Just sampleWaiting))
     , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
-    , captioned "briefing folded" (briefed False)
-    , captioned "briefing open" (briefed True)
+    , captioned "briefing folded" (briefed True)
+    , captioned "briefing open" (briefed False)
     , captioned "topic"
         (StackView.stack
             { base
@@ -708,7 +708,7 @@ sampleSource noop =
     { name = "story-1"
     , title = Nothing
     , briefing = RichText.fromText "Waiting on the port choice"
-    , open = False
+    , folded = False
     , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
     , topic = Nothing
     , indented = False

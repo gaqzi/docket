@@ -408,7 +408,7 @@ reportStep model msg =
             SnapshotReads.reportStep snapshotMsg
 
         ThreadsMsg threadsMsg ->
-            Threads.reportStep threadsMsg
+            Threads.reportStep model.threads threadsMsg
 
         RemovingMsg removingMsg ->
             Removing.reportStep removingMsg

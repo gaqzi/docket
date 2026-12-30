@@ -120,8 +120,7 @@ sendingLabel count =
 
 
 {-| One session's stack: its header, the flag when it is waiting, each source
-with its line, the folded rest of its briefing and its cards, and its send
-button.
+with its line, the rest of its briefing and its cards, and its send button.
 -}
 stack : StackConfig msg -> Html msg
 stack config =
@@ -474,8 +473,8 @@ viewTopic heading =
 
 
 {-| A source of a stack: its name, its
-title when it is a bead that has one, its briefing, whether the rest of the
-briefing is open, and its cards. topic is the heading of its topic, when it is
+title when it is a bead that has one, its briefing, whether the owner folded
+it, and its cards. topic is the heading of its topic, when it is
 the first under it; indented, whether it stands under one; followUp, whether it
 stands under the thread it continues; named, whether it has a source line.
 -}
@@ -483,7 +482,7 @@ type alias Source msg =
     { name : String
     , title : Maybe String
     , briefing : RichText.Doc
-    , open : Bool
+    , folded : Bool
     , cards : List ( String, Html msg )
     , topic : Maybe String
     , indented : Bool
@@ -515,16 +514,16 @@ goes in as a string, empty for none, as a new `Just` would defeat the laziness.
 lazyBriefing : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
 lazyBriefing links onToggle source =
     Html.map (fromFoldEvent links (onToggle source.name))
-        (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.open source.briefing links.prefixes links.project)
+        (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.folded source.briefing links.prefixes links.project)
 
 
 lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
 lazyBriefingEvents =
-    Html.Lazy.lazy6 (\name title open briefing prefixes project -> briefingEvents name title open briefing prefixes project)
+    Html.Lazy.lazy6 (\name title folded briefing prefixes project -> briefingEvents name title folded briefing prefixes project)
 
 
 briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
-briefingEvents name title open briefing prefixes project =
+briefingEvents name title folded briefing prefixes project =
     let
         links : Links LinkEvent
         links =
@@ -552,7 +551,7 @@ briefingEvents name title open briefing prefixes project =
         details
             (briefingAttribute
                 :: on "toggle" (Decode.map Toggled toggledOpen)
-                :: openAttributes open
+                :: openAttributes (not folded)
             )
             [ summary [ lineAttribute ] parts
             , Html.map Followed (div [ attribute "data-part" "rest" ] (viewBlocks links rest))
@@ -673,7 +672,7 @@ viewSession config context state session sources seats =
             { name = first.source
             , title = Dict.get first.source config.beadTitles
             , briefing = drawnBriefing
-            , open = Set.member ( session.session, first.source ) state.openBriefings
+            , folded = Set.member ( session.session, first.source ) state.foldedBriefings
             , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) group.cards))
             , topic =
                 case place of

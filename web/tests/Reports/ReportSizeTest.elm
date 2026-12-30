@@ -22,6 +22,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
 import TestPage exposing (apply, flags, update, viewing)
 import Threads.PageOrder as PageOrder
+import Threads.ShownThreads as ShownThreads
 import Threads.Threads as Threads
 import Work.WorkSection as WorkSection
 
@@ -319,7 +320,7 @@ everyField =
                 , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
                 , open = Set.singleton ( "c1", "Today" )
                 , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]
-                , focused = Just "c1"
+                , focused = Just (ShownThreads.ThreadStop "c1")
                 , typing = Just "c1"
                 , scrollPending = True
             }

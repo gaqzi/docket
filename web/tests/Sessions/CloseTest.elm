@@ -215,7 +215,7 @@ accepted =
                         \_ ->
                             apply [ Page.ThreadsMsg (Threads.FieldFocused "c1"), press, reply ] (loaded [ Fixtures.session [ card "c1" ], closableSession ])
                                 |> Expect.all
-                                    [ .threads >> .focused >> Expect.equal (Just "c1")
+                                    [ TestPage.focusedThread >> Expect.equal (Just "c1")
                                     , .threads >> .typing >> Expect.equal (Just "c1")
                                     ]
                 )

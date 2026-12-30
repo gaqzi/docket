@@ -1,4 +1,4 @@
-module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedDetails, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, focusedThread, fresh, keyDown, keyUp, messages, onBox, openedDetails, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main and Page: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -30,6 +30,13 @@ import Test.Html.Selector exposing (id)
 import Threads.CardView as CardView
 import Threads.Press as Press
 import Threads.ShownThreads as ShownThreads
+
+
+{-| The thread the owner is on.
+-}
+focusedThread : Page.Model -> Maybe String
+focusedThread page =
+    Maybe.andThen ShownThreads.threadOf page.threads.focused
 
 
 {-| What the shell says of the connection record at a page's start: nothing

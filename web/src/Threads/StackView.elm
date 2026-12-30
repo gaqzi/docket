@@ -30,7 +30,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Status(..))
 import Threads.Press as Press
 import Threads.RepeatedTitles as RepeatedTitles
-import Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, sourceLines, startHere, topicPlaces)
+import Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, sourceLines, startHere, stopsOf, topicPlaces)
 import Threads.ThreadCard as ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads.Threads as Threads
 
@@ -737,7 +737,7 @@ viewSession config context state session sources seats =
             if List.any (\c -> state.typing == Just c.id) shown then
                 ActiveTyping
 
-            else if List.any (\c -> state.focused == Just c.id) shown then
+            else if List.any (\stop -> state.focused == Just stop) (stopsOf sources) then
                 Active
 
             else if state.focused == Nothing && List.any (\c -> startHere page == Just c.id) shown then

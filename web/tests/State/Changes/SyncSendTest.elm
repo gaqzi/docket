@@ -204,7 +204,7 @@ sendSuite =
                                     , apply [ row.msg ] >> syncLine (Just row.line)
                                     , apply [ row.msg ] >> pickedOption "c1" "8080 (suggested) ✓"
                                     , apply [ row.msg ] >> unsentText "c1" (Just "Sending")
-                                    , apply [ row.msg ] >> .threads >> .focused >> Expect.equal (Just "c1")
+                                    , apply [ row.msg ] >> TestPage.focusedThread >> Expect.equal (Just "c1")
                                     , apply [ row.msg ] >> .threads >> .typed >> Dict.get "c1" >> Expect.equal (Just "keep it")
                                     ]
                 )
@@ -312,7 +312,7 @@ sendSuite =
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> sendShows (ready "Send 1 answer")
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Not sent yet")
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine (Just "Sending 1 change…")
-                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> TestPage.focusedThread >> Expect.equal (Just "c2")
                             ]
             , test "of a Send behind a pick that waits to be sent again removes it" <|
                 \_ ->
@@ -331,7 +331,7 @@ sendSuite =
                                     |> apply (Page.ThreadsMsg (Threads.CardFocused "c2") :: msgs)
                                     |> Expect.all
                                         [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
-                                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
+                                        , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> TestPage.focusedThread >> Expect.equal (Just "c2")
                                         , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> syncLine line
                                         ]
                     )
@@ -349,7 +349,7 @@ sendSuite =
                         |> apply [ send ]
                         |> Expect.all
                             [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 1 2 ] >> Expect.equal [ [], [ Requests.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
-                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> TestPage.focusedThread >> Expect.equal (Just "c3")
                             ]
             , test "past a Send waiting to be sent again takes back the board's undo card when the Send does not take it" <|
                 \_ ->
@@ -357,7 +357,7 @@ sendSuite =
                         |> apply [ send, failed 1 ]
                         |> Expect.all
                             [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, Page.RetryTicked, landed 1 2 ] >> Expect.equal [ [], [ sendRequest 1 ], [ Requests.undoRequest "page-1" "page-1:2" "c3", nextBoard ] ]
-                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> TestPage.focusedThread >> Expect.equal (Just "c3")
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> unsentText "c1" (Just "Sending")
                             ]
             , test "takes back a pick made while a Send waits to be sent again, then nothing" <|
@@ -373,14 +373,13 @@ sendSuite =
                     apply [ Page.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, pick "c1", landed 2 3, send ] start
                         |> Expect.all
                             [ requestsAlong [ Page.ThreadsMsg Threads.UndoKeyed, landed 3 4 ] >> Expect.equal [ [], [ Requests.undoRequest "page-1" "page-1:4" "c2", nextBoard ] ]
-                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c2")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> TestPage.focusedThread >> Expect.equal (Just "c2")
                             , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> cardShows "c2" "open" 1
                             ]
             , test "past a Send in flight takes back the later of two changes on cards it does not take" <|
                 \_ ->
                     apply [ Page.ThreadsMsg (Threads.LaterPressed "c2"), landed 1 2, Page.ThreadsMsg (Threads.LaterPressed "c3"), landed 2 3, pick "c1", landed 3 4, send, Page.ThreadsMsg Threads.UndoKeyed ] start
-                        |> .threads
-                        |> .focused
+                        |> TestPage.focusedThread
                         |> Expect.equal (Just "c3")
             , test "takes back a pick made while a Send is in flight, then nothing" <|
                 \_ ->

@@ -17,7 +17,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot exposing (Snapshot)
 import Threads.CardView as CardView
 import Threads.PageOrder exposing (PageOrder)
-import Threads.ShownThreads exposing (answerOf, placeOf, shownCard, shownCardsInOrder)
+import Threads.ShownThreads exposing (Stop, answerOf, placeOf, shownCard, shownCardsInOrder, threadOf)
 
 
 {-| How the shown cards were drawn when the press under way began; nothing
@@ -62,7 +62,7 @@ type alias Context =
     , sync : UnsentChanges.Queue
     , marks : Dict String ChangedThreads.Mark
     , order : PageOrder
-    , focused : Maybe String
+    , focused : Maybe Stop
     , typing : Maybe String
     , typed : Dict String String
     , unsettled : Bool
@@ -163,6 +163,7 @@ the focus leaves it.
 focusedIsSettled : Context -> Bool
 focusedIsSettled context =
     context.focused
+        |> Maybe.andThen threadOf
         |> Maybe.andThen (shownCard context)
         |> Maybe.map (\card -> answerOf (drawnCard context card) /= CardView.Open)
         |> Maybe.withDefault False

@@ -171,7 +171,7 @@ following =
                 in
                 apply [ Page.ThreadsMsg (Threads.SuccessorPressed "s2") ] typing
                     |> Expect.all
-                        [ .threads >> .focused >> Expect.equal (Just "c1")
+                        [ TestPage.focusedThread >> Expect.equal (Just "c1")
                         , .threads >> .typing >> Expect.equal (Just "c1")
                         , \_ -> Main.requestsFor typing (Page.ThreadsMsg (Threads.SuccessorPressed "s2")) |> Expect.equal []
                         ]

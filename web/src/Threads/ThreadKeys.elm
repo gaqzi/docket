@@ -6,7 +6,7 @@ on, and those that move from it. What the messages do is Threads.elm's.
 
 import Json.Decode as Decode exposing (Decoder)
 import Kit.Keys as Keys
-import Threads.ShownThreads exposing (cardAfter, shownCard, stacks, startHere)
+import Threads.ShownThreads exposing (Stop(..), shownCard, stacks, startStop, stopAfter, threadOf)
 import Threads.Threads as Threads
 
 
@@ -94,11 +94,27 @@ actionKeyed threads action =
             Decode.fail "beadKeyDecoder takes this key"
 
 
+{-| The thread the owner is on, for the keys that act on a thread.
+-}
+focusedThread : Threads.Shown pressed -> Maybe String
+focusedThread threads =
+    Maybe.andThen threadOf threads.focused
+
+
+{-| The message that moves the owner to a stop.
+-}
+movedTo : Stop -> Threads.Msg
+movedTo stop =
+    case stop of
+        ThreadStop card ->
+            Threads.CardMoved card
+
+
 {-| Starts typing in the focused card's field; fails when nothing is focused.
 -}
 typeKeyed : Threads.Shown pressed -> Decoder Threads.Msg
 typeKeyed threads =
-    case threads.focused of
+    case focusedThread threads of
         Just focused ->
             Keys.keyedOnce |> Decode.map (\() -> Threads.TypeKeyed focused)
 
@@ -123,7 +139,7 @@ typingLeft threads =
 -}
 parkKeyed : Threads.Shown pressed -> Decoder Threads.Msg
 parkKeyed threads =
-    case threads.focused of
+    case focusedThread threads of
         Just focused ->
             Keys.keyedOnce |> Decode.map (\() -> Threads.ParkKeyed focused)
 
@@ -149,7 +165,7 @@ or the card has no details.
 -}
 detailsKeyed : Threads.Shown pressed -> Decoder Threads.Msg
 detailsKeyed threads =
-    case threads.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard threads id)) of
+    case focusedThread threads |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard threads id)) of
         Just ( focused, card ) ->
             if List.isEmpty card.details then
                 Decode.fail "the card has no details"
@@ -166,7 +182,7 @@ card is not shown, has no such option or no detail names it.
 -}
 optionDetailsKeyed : Threads.Shown pressed -> Int -> Decoder Threads.Msg
 optionDetailsKeyed threads index =
-    case threads.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard threads id)) of
+    case focusedThread threads |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard threads id)) of
         Just ( focused, card ) ->
             case List.head (List.drop index card.options) of
                 Just option ->
@@ -187,7 +203,7 @@ optionDetailsKeyed threads index =
 -}
 optionKeyed : Threads.Shown pressed -> Int -> Decoder Threads.Msg
 optionKeyed threads index =
-    case threads.focused of
+    case focusedThread threads of
         Just focused ->
             case List.head (List.drop index (optionsOf threads focused)) of
                 Just option ->
@@ -214,17 +230,17 @@ cardMove threads offset =
     Keys.keyedOutsideFields
         |> Decode.andThen
             (\() ->
-                case cardAfter threads offset of
-                    Just card ->
-                        Decode.succeed (Threads.CardMoved card)
+                case stopAfter threads offset of
+                    Just stop ->
+                        Decode.succeed (movedTo stop)
 
                     Nothing ->
                         Decode.fail "no card to move to"
             )
 
 
-{-| The first card of the stack `offset` places from the focused card's stack;
-the focused card itself when that is past the first or last stack; the Start
+{-| The first stop of the stack `offset` places from the focused one's stack;
+the focused stop itself when that is past the first or last stack; the Start
 here card when nothing shown is focused.
 -}
 stackMove : Threads.Shown pressed -> Int -> Decoder Threads.Msg
@@ -233,11 +249,11 @@ stackMove threads offset =
         |> Decode.andThen
             (\() ->
                 let
-                    all : List (List String)
+                    all : List (List Stop)
                     all =
                         stacks threads
 
-                    target : Maybe String
+                    target : Maybe Stop
                     target =
                         threads.focused
                             |> Maybe.andThen
@@ -256,11 +272,11 @@ stackMove threads offset =
                                     else
                                         List.drop (i + offset) all |> List.head |> Maybe.andThen List.head
                                 )
-                            |> orElse (startHere threads)
+                            |> orElse (startStop threads)
                 in
                 case target of
-                    Just card ->
-                        Decode.succeed (Threads.CardMoved card)
+                    Just stop ->
+                        Decode.succeed (movedTo stop)
 
                     Nothing ->
                         Decode.fail "no card to move to"

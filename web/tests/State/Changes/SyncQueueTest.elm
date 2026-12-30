@@ -221,7 +221,7 @@ suite =
                     elsewhere
                         |> Expect.all
                             [ \m -> Main.requestsFor m (Page.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [ Requests.undoRequest "page-1" "page-1:1" "c3" ]
-                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> .threads >> .focused >> Expect.equal (Just "c3")
+                            , apply [ Page.ThreadsMsg Threads.UndoKeyed ] >> TestPage.focusedThread >> Expect.equal (Just "c3")
                             ]
             , describe "of another tab's pick keeps the card as shown until the reply"
                 (List.map
@@ -449,7 +449,7 @@ changeRow row =
                 |> Expect.all
                     [ requestsAlong row.msgs >> List.concat >> Expect.equal [ row.want ]
                     , apply row.msgs >> cardShows "c1" row.state 1
-                    , apply row.msgs >> .threads >> .focused >> Expect.equal (Just "c2")
+                    , apply row.msgs >> TestPage.focusedThread >> Expect.equal (Just "c2")
                     ]
 
 

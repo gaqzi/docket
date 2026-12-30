@@ -23,12 +23,12 @@ module Threads.Threads exposing
     , updateSeats
     )
 
-{-| The threads: which card the owner is on or types in, what is typed and open
-on them, the order and the places they were last drawn in, what a press or a key
-does to them, where the page scrolls after it, and how they are saved. Which key
-gives which message is ThreadKeys.elm's, and which threads show ShownThreads.elm's.
-The snapshot, the marks and the queue of changes are given to it: what it asks
-to be done to them is returned as effects.
+{-| The threads: which stop the owner is on, which card they type in, what is
+typed and open on them, the order and the places they were last drawn in, what a
+press or a key does to them, where the page scrolls after it, and how they are
+saved. Which key gives which message is ThreadKeys.elm's, and which threads show
+ShownThreads.elm's. The snapshot, the marks and the queue of changes are given to
+it: what it asks to be done to them is returned as effects.
 -}
 
 import Browser.Dom as Dom
@@ -51,7 +51,7 @@ import State.Snapshot as Snapshot exposing (Card, Snapshot, Status(..))
 import Task
 import Threads.CardView as CardView
 import Threads.PageOrder as PageOrder exposing (PageOrder)
-import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), answerOf, cardAfter, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, typedIn)
+import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), Stop(..), answerOf, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, stopAfter, threadOf, typedIn)
 
 
 type alias State =
@@ -63,7 +63,7 @@ type alias State =
     , open : Set ( String, String )
     , optionDetails : Dict String String
     , earlier : Dict String CardView.Earlier -- the open quotes, by the card above which each is
-    , focused : Maybe String
+    , focused : Maybe Stop
     , typing : Maybe String
     , foldedBriefings : Set ( String, String )
     , openWaiting : Set String
@@ -145,7 +145,7 @@ type alias Shown pressed =
     , marks : Dict String ChangedThreads.Mark
     , order : PageOrder
     , groupKeys : Dict String String
-    , focused : Maybe String
+    , focused : Maybe Stop
     , typing : Maybe String
     , typed : Dict String String
     , pressed : pressed
@@ -173,11 +173,11 @@ update context msg state =
             ( focusCard card state, [] )
 
         CardMoved card ->
-            endingPress ( focusCard card state, moveTo (Scroll.Card card []) Jump )
+            endingPress ( focusCard card state, moveTo (placeOfStop (ThreadStop card)) Jump )
 
         GlideMeasured card offset ->
             ( state
-            , if context.screen == "board" && state.focused == Just card then
+            , if context.screen == "board" && state.focused == Just (ThreadStop card) then
                 [ Do (Ports.glide offset) ]
 
               else
@@ -200,7 +200,7 @@ update context msg state =
             endingPress
                 (case undoOf context of
                     Just card ->
-                        ( focusCard card state, TakeBack :: moveTo (Scroll.Card card []) Glide )
+                        ( focusCard card state, TakeBack :: moveTo (placeOfStop (ThreadStop card)) Glide )
 
                     Nothing ->
                         ( state, [ TakeBack ] )
@@ -253,7 +253,7 @@ update context msg state =
             let
                 inField : State
                 inField =
-                    { state | focused = Just card, typing = Just card }
+                    { state | focused = Just (ThreadStop card), typing = Just card }
             in
             -- An emptied box stays empty, as coming back to the window gives it
             -- the cursor too.
@@ -452,12 +452,20 @@ detailIds context card opened state =
         |> List.map (\( index, _ ) -> CardView.detailId card index)
 
 
-{-| The session of a shown card, when that session has answers to send.
+{-| The session of the stack a stop is in, when that session has answers to
+send.
 -}
-sendableSessionOf : Shown pressed -> String -> Maybe String
-sendableSessionOf threads id =
+sendableSessionOf : Shown pressed -> Stop -> Maybe String
+sendableSessionOf threads stop =
+    let
+        isThere : Card -> Bool
+        isThere card =
+            case stop of
+                ThreadStop id ->
+                    card.id == id && not (Snapshot.isGone (drawnCard threads card))
+    in
     threads.board.sessions
-        |> List.filter (\s -> List.any (\c -> c.id == id && not (Snapshot.isGone (drawnCard threads c))) s.cards)
+        |> List.filter (\s -> List.any isThere s.cards)
         |> List.map .session
         |> List.filter (\session -> cardsToSend threads session /= Nothing)
         |> List.head
@@ -569,7 +577,7 @@ take the cursor from the box.
 -}
 forgetSeats : Shown pressed -> Context -> State -> State
 forgetSeats before context state =
-    if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && not context.renamingStack && before.board /= context.board then
+    if (before.focused |> Maybe.andThen threadOf |> Maybe.andThen (shownCard before)) == Nothing && not context.renamingStack && before.board /= context.board then
         { state | seats = Seats.forget state.seats }
 
     else
@@ -583,9 +591,9 @@ answerFieldId card =
 
 {-| Typing carries on only when focus lands on the card being typed in.
 -}
-typingAfterFocus : String -> Maybe String -> Maybe String
-typingAfterFocus card typing =
-    if typing == Just card then
+typingAfterFocus : Stop -> Maybe String -> Maybe String
+typingAfterFocus stop typing =
+    if Maybe.map ThreadStop typing == Just stop then
         typing
 
     else
@@ -595,19 +603,39 @@ typingAfterFocus card typing =
 {-| The threads with the owner's attention on that card.
 -}
 focusCard : String -> State -> State
-focusCard card state =
-    { state | focused = Just card, typing = typingAfterFocus card state.typing }
+focusCard card =
+    focusStop (ThreadStop card)
 
 
-{-| After an answer, focus moves to the card after the answered one, or to the
-answered one when there is none after it.
+{-| The threads with the owner's attention on that stop.
+-}
+focusStop : Stop -> State -> State
+focusStop stop state =
+    { state | focused = Just stop, typing = typingAfterFocus stop state.typing }
+
+
+{-| What the page scrolls to for a stop.
+-}
+placeOfStop : Stop -> Scroll.Target
+placeOfStop stop =
+    case stop of
+        ThreadStop card ->
+            Scroll.Card card []
+
+
+{-| After an answer, focus moves to the stop after the answered card, or to the
+answered card when there is none after it.
 -}
 moveOn : Context -> String -> State -> State
 moveOn context card state =
     let
+        answered : Stop
+        answered =
+            ThreadStop card
+
         moved : State
         moved =
-            focusCard (Maybe.withDefault card (cardAfter (shown context { state | focused = Just card } ()) 1)) state
+            focusStop (Maybe.withDefault answered (stopAfter (shown context { state | focused = Just answered } ()) 1)) state
     in
     { moved | scrollPending = True }
 
@@ -630,12 +658,12 @@ sendAndMoveOn context action card state =
     )
 
 
-{-| Glides to the card the owner is on; no scroll when on none.
+{-| Glides to where the owner is; no scroll when nowhere.
 -}
 glideToFocused : State -> List (Effect msg)
 glideToFocused state =
     state.focused
-        |> Maybe.map (\card -> moveTo (Scroll.Card card []) Glide)
+        |> Maybe.map (\stop -> moveTo (placeOfStop stop) Glide)
         |> Maybe.withDefault []
 
 
@@ -658,7 +686,7 @@ sendStackAndMoveOn context session state =
                 sent =
                     Made (Change.draft (Change.Send { session = session, cards = cards }))
 
-                active : Maybe String
+                active : Maybe Stop
                 active =
                     activeAfterSend (cardIdsOf session context.board)
                         (List.map (drawnCard context) (shownCardsInOrder threads))
@@ -676,6 +704,7 @@ sendStackAndMoveOn context session state =
                 ( moved
                 , sent
                     :: (state.focused
+                            |> Maybe.andThen threadOf
                             |> Maybe.map (\card -> blurButtons context card state)
                             |> Maybe.withDefault []
                        )
@@ -686,12 +715,12 @@ sendStackAndMoveOn context session state =
             ( state, [ Acted ] )
 
 
-{-| The card to be on after a send of the stack with these cards, given the
+{-| Where to be after a send of the stack with these cards, given the
 shown cards as drawn, in page order: the owner's card while it is open or in
 another stack, else the first open card from the top of the sent stack on, going
 on from the top of the page; none when no card is open.
 -}
-activeAfterSend : List String -> List Card -> Maybe String -> Maybe String
+activeAfterSend : List String -> List Card -> Maybe Stop -> Maybe Stop
 activeAfterSend stackCards cards focused =
     let
         isOpen : Card -> Bool
@@ -702,9 +731,11 @@ activeAfterSend stackCards cards focused =
         isInStack card =
             List.member card.id stackCards
 
-        isKept : Card -> Bool
-        isKept card =
-            Just card.id == focused && (isOpen card || not (isInStack card))
+        isKept : Stop -> Bool
+        isKept stop =
+            case stop of
+                ThreadStop id ->
+                    List.any (\card -> card.id == id && (isOpen card || not (isInStack card))) cards
 
         fromSentStack : () -> List Card
         fromSentStack () =
@@ -715,14 +746,14 @@ activeAfterSend stackCards cards focused =
                 |> Maybe.map (\( top, _ ) -> List.drop top cards)
                 |> Maybe.withDefault cards
     in
-    if List.any isKept cards then
+    if Maybe.map isKept focused == Just True then
         focused
 
     else
         (fromSentStack () ++ cards)
             |> List.filter isOpen
             |> List.head
-            |> Maybe.map .id
+            |> Maybe.map (.id >> ThreadStop)
 
 
 cardIdsOf : String -> Snapshot -> List String
@@ -754,7 +785,7 @@ unlessLocked context card act state =
 -}
 typeIn : Context -> String -> State -> ( State, List (Effect Msg) )
 typeIn context card state =
-    ( fillBox context card { state | focused = Just card, typing = Just card }
+    ( fillBox context card { state | focused = Just (ThreadStop card), typing = Just card }
     , [ Do (Task.attempt (\_ -> ()) (Dom.focus (answerFieldId card))) ]
     )
 
@@ -860,8 +891,8 @@ endScrollWait context state =
     else
         ( { state | scrollPending = False, scrollAwaitsSend = Nothing }
         , case ( state.scrollPending, state.focused ) of
-            ( True, Just card ) ->
-                [ ScrollTo (Scroll.Card card []) Glide ]
+            ( True, Just stop ) ->
+                [ ScrollTo (placeOfStop stop) Glide ]
 
             _ ->
                 []
@@ -887,12 +918,14 @@ isSendOnPage context session =
 leaveSession : String -> Snapshot -> State -> State
 leaveSession session board state =
     let
-        isTheirs : String -> Bool
-        isTheirs id =
-            board.sessions
-                |> List.filter (\s -> s.session == session)
-                |> List.concatMap .cards
-                |> List.any (\c -> c.id == id)
+        isTheirs : Stop -> Bool
+        isTheirs stop =
+            case stop of
+                ThreadStop id ->
+                    board.sessions
+                        |> List.filter (\s -> s.session == session)
+                        |> List.concatMap .cards
+                        |> List.any (\c -> c.id == id)
     in
     if Maybe.map isTheirs state.focused == Just True then
         { state | focused = Nothing, typing = Nothing }
@@ -956,7 +989,7 @@ and says so.
 dropFocusIf : (String -> Bool) -> State -> ( State, Maybe { sent : Bool } )
 dropFocusIf gone state =
     case state.focused of
-        Just id ->
+        Just (ThreadStop id) ->
             if gone id then
                 ( { state | focused = Nothing, typing = Nothing, typed = Dict.remove id state.typed }, Just { sent = False } )
 
@@ -1013,7 +1046,7 @@ encode state =
             state.open
       )
     , ( "optionDetails", Encode.dict identity Encode.string state.optionDetails )
-    , ( "focused", encodeMaybe state.focused )
+    , ( "focused", Maybe.withDefault Encode.null (Maybe.map encodeStop state.focused) )
     , ( "typing", encodeMaybe state.typing )
     , ( "scrollPending", Encode.bool state.scrollPending )
     ]
@@ -1022,6 +1055,15 @@ encode state =
         ++ encodeOrder state.order
         ++ encodeScrollAwaitsSend state.scrollAwaitsSend
         ++ encodeOpenQuotes state.earlier
+
+
+{-| A thread's stop is saved as its id, as pages saved before stops hold it.
+-}
+encodeStop : Stop -> Encode.Value
+encodeStop stop =
+    case stop of
+        ThreadStop card ->
+            Encode.string card
 
 
 {-| The folded briefings; nothing when none is, as a page saved before them,
@@ -1130,7 +1172,7 @@ decoder =
                 )
             )
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
-        |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
+        |> andMap (Decode.field "focused" (Decode.nullable (Decode.map ThreadStop Decode.string)))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         -- A report saved before the order was kept has none: today's order is the deliberate fallback.

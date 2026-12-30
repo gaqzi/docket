@@ -243,7 +243,7 @@ typingOnTwo =
 
 focusAndTyped : Page.Model -> ( Maybe String, Maybe String, Dict.Dict String String )
 focusAndTyped m =
-    ( m.threads.focused, m.threads.typing, m.threads.typed )
+    ( TestPage.focusedThread m, m.threads.typing, m.threads.typed )
 
 
 type alias MergeRow =

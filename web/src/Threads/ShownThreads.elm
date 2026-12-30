@@ -1,7 +1,8 @@
-module Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, topicPlaces, typedIn)
+module Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), Stop(..), TopicPlace(..), answerOf, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, startStop, stopAfter, stopsOf, threadOf, topicPlaces, typedIn)
 
-{-| Which threads the page shows and in which order, and where the owner's
-attention is among their cards. Every function here is pure.
+{-| Which threads the page shows and in which order, the stops the keys go
+through among them, and where the owner's attention is. Every function here is
+pure.
 -}
 
 import Dict exposing (Dict)
@@ -35,6 +36,21 @@ type alias ShownGroup =
     }
 
 
+{-| One thing the keys can go to, and so where the owner can be.
+-}
+type Stop
+    = ThreadStop String
+
+
+{-| The thread a stop is, for what acts on a thread.
+-}
+threadOf : Stop -> Maybe String
+threadOf stop =
+    case stop of
+        ThreadStop card ->
+            Just card
+
+
 {-| The card with the id, when it is shown.
 -}
 shownCard : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> String -> Maybe Snapshot.Card
@@ -44,30 +60,45 @@ shownCard model id =
         |> List.head
 
 
-{-| The shown card ids of each stack, in page order.
+{-| The stops of a stack with these groups, in the order the keys go through
+them.
 -}
-stacks : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> List (List String)
+stopsOf : List ShownGroup -> List Stop
+stopsOf =
+    List.concatMap (.cards >> List.map (.id >> ThreadStop))
+
+
+{-| The stops of each shown stack, in page order.
+-}
+stacks : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> List (List Stop)
 stacks model =
     shownProjects model
         |> List.concatMap Tuple.second
-        |> List.map (Tuple.second >> List.concatMap (.cards >> List.map .id))
+        |> List.map (Tuple.second >> stopsOf)
 
 
-{-| The card `offset` places from the focused one in its stack, clamped to the
-stack's ends; the Start here card when nothing is focused.
+{-| The stop to start at: that of the card to start with.
 -}
-cardAfter : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder, focused : Maybe String } -> Int -> Maybe String
-cardAfter model offset =
+startStop : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> Maybe Stop
+startStop model =
+    Maybe.map ThreadStop (startHere model)
+
+
+{-| The stop `offset` places from the focused one in its stack, clamped to the
+stack's ends; the one to start at when nothing shown is focused.
+-}
+stopAfter : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder, focused : Maybe Stop } -> Int -> Maybe Stop
+stopAfter model offset =
     case model.focused of
         Nothing ->
-            startHere model
+            startStop model
 
         Just focused ->
             stacks model
                 |> List.filter (List.member focused)
                 |> List.head
                 |> Maybe.map (Keys.neighbour focused offset)
-                |> Maybe.withDefault (startHere model)
+                |> Maybe.withDefault (startStop model)
 
 
 typedIn : { page | typed : Dict String String } -> String -> String
@@ -369,7 +400,7 @@ hasStack model id =
 {-| Where the owner's attention is on a card, held to the shape the card had when
 a press not yet released began, where that differs.
 -}
-placeOf : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder, focused : Maybe String, typing : Maybe String, typed : Dict String String, pressed : Maybe (Dict String { held | drawn : CardView.Drawn }) } -> Card -> CardView.Place
+placeOf : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder, focused : Maybe Stop, typing : Maybe String, typed : Dict String String, pressed : Maybe (Dict String { held | drawn : CardView.Drawn }) } -> Card -> CardView.Place
 placeOf model card =
     let
         live : CardView.Place
@@ -391,12 +422,12 @@ placeOf model card =
 {-| Where the owner's attention is on a card: typing in it, on it, the card to
 start with, or elsewhere.
 -}
-livePlaceOf : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder, focused : Maybe String, typing : Maybe String, typed : Dict String String } -> Card -> CardView.Place
+livePlaceOf : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder, focused : Maybe Stop, typing : Maybe String, typed : Dict String String } -> Card -> CardView.Place
 livePlaceOf model card =
     if model.typing == Just card.id then
         CardView.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
 
-    else if model.focused == Just card.id then
+    else if model.focused == Just (ThreadStop card.id) then
         CardView.Focused
 
     else if model.focused == Nothing && startHere model == Just card.id then

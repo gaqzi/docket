@@ -423,7 +423,7 @@ gestured gestures start =
         ( end, sent ) =
             List.foldl gesture ( start, [] ) gestures
     in
-    { sent = sent, c1 = Dict.get "c1" end.threads.typed, focused = end.threads.focused }
+    { sent = sent, c1 = Dict.get "c1" end.threads.typed, focused = TestPage.focusedThread end }
 
 
 gesturedModel : List Gesture -> Page.Model -> Page.Model

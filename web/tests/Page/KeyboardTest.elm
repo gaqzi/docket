@@ -1067,7 +1067,7 @@ suite =
                                 after =
                                     apply [ msg ] before
                             in
-                            { typed = after.threads.typed, focused = after.threads.focused, typing = after.threads.typing }
+                            { typed = after.threads.typed, focused = TestPage.focusedThread after, typing = after.threads.typing }
                                 |> Expect.equal { typed = Dict.fromList want, focused = Just "c1", typing = typing }
                 )
                 [ { name = "t puts the typed answer in a box with nothing typed"
@@ -1679,7 +1679,7 @@ clicked before msg =
             update msg before
     in
     { sent = Main.requestsFor before msg
-    , focused = after.threads.focused
+    , focused = TestPage.focusedThread after
     , typing = after.threads.typing
     , typed = Dict.values after.threads.typed |> String.concat
     }
@@ -1692,7 +1692,7 @@ movedBy before msg =
         after =
             update msg before
     in
-    { focused = after.threads.focused
+    { focused = TestPage.focusedThread after
     , scrollPending = after.threads.scrollPending
     , typing = after.threads.typing
     , typed = after.threads.typed

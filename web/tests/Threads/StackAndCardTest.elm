@@ -154,7 +154,7 @@ suite =
                 typingInC1
                     |> loaded [ session [ card, { card | id = "c2", status = Withdrawn } ] ]
                     |> Expect.all
-                        [ .threads >> .focused >> Expect.equal (Just "c1")
+                        [ TestPage.focusedThread >> Expect.equal (Just "c1")
                         , .threads >> .typing >> Expect.equal (Just "c1")
                         , .threads >> .typed >> Dict.get "c1" >> Expect.equal (Just "80")
                         ]

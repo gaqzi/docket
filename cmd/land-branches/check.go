@@ -48,13 +48,15 @@ func psControl(env []string) processControl {
 // without running it.
 const heldScript = `read -r land_branches_go || exit 125; exec "$0" </dev/null`
 
-// scriptTest runs a tree's script/test with the environment env. What it writes
-// goes to a new log. script/test runs in a session and process group of its own,
-// and nothing of that group is left running when the check returns. Before the
-// script starts, the file group beside the tree names the group, with what procs
-// sees of its leader, for a later run to end should this one be killed; when the
-// group cannot be named the script is not started and the check returns an error
-// and no verdict. A group that is still there after it was killed gives
+// scriptTest runs a tree's script/test with the environment env, and in it
+// SCRIPT_TEST_LOG_DIR naming the check's folder of logs. What script/test prints
+// goes to a new log there; files it writes in that folder itself are its own.
+// script/test runs in a session and process group of its own, and nothing of
+// that group is left running when the check returns. Before the script starts,
+// the file group beside the tree names the group, with what procs sees of its
+// leader, for a later run to end should this one be killed; when the group
+// cannot be named the script is not started and the check returns an error and
+// no verdict. A group that is still there after it was killed gives
 // errStillRunning and no verdict, and stays named. A script that has not ended
 // limit after it was let start is ended with its group, and fails the check,
 // with the log saying so on its last line. Once ctx is done the check is
@@ -69,7 +71,9 @@ func scriptTest(ctx context.Context, env []string, procs processControl, limit t
 		if err != nil {
 			return verdict{}, err
 		}
-		got, runErr := runScript(ctx, env, procs, limit, tree, log)
+		// The last entry of a name wins, also over one that env has already.
+		withLogs := append(slices.Clip(env), "SCRIPT_TEST_LOG_DIR="+logs)
+		got, runErr := runScript(ctx, withLogs, procs, limit, tree, log)
 		if err := log.Close(); err != nil {
 			// runErr goes last, as a stop has to.
 			return verdict{}, errors.Join(fmt.Errorf("close the log %s: %w", log.Name(), err), runErr)
@@ -399,7 +403,8 @@ func notStarted(log *os.File, reason error) (verdict, error) {
 }
 
 // scriptEnv is what script/test is given of env: all but git's variables, and
-// CI=1. envIn then sets PWD and drops OLDPWD for the folder it runs in.
+// CI=1. envIn then sets PWD and drops OLDPWD for the folder it runs in, and
+// scriptTest names the folder of logs.
 func scriptEnv(env []string) []string {
 	kept := slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
 		return strings.HasPrefix(entry, "GIT_") || strings.HasPrefix(entry, "CI=")

@@ -50,17 +50,21 @@
 # script/lib/go-summary.ts words the go test lines and
 # script/lib/browser-summary.ts the browser lines.
 # Everything the checks print goes to the log, a new file
-# tmp/test/<UTC time>.<unique>.log per run, under a "== <check>" line per
-# check; logs are never removed. If the log cannot
+# <UTC time>.<unique>.log per run, under a "== <check>" line per check; logs are
+# never removed. The log's folder is the one the environment variable
+# SCRIPT_TEST_LOG_DIR names, a relative path being taken from the repo root, or
+# tmp/test when it is unset or empty. The folder is made when it is missing, and
+# the printed lines name the log by its absolute path. Neither script/bootstrap
+# nor a check has the variable in its environment. If the log cannot
 # be created the exit status is 2 before any check runs. go guards runs with a
 # TMPDIR of its own, a temporary docket-guards.<unique> folder in the system temp
 # folder ($TMPDIR, or /tmp) removed after the check, as golangci-lint refuses to
 # run beside another one sharing its temp folder, and bs-guards-go would check
 # its own scripts if they were inside the repo; if it cannot be created, go
 # guards is FAILED. The browser
-# test's JSON report is a temporary tmp/test/playwright.<unique> file,
-# removed after the run; if it cannot be created, a stdout line names the
-# path and the exit status is 2. The exit status
+# test's JSON report is a temporary playwright.<unique> file in the log's
+# folder, removed after the run; if it cannot be created, a stdout line names
+# that folder and the exit status is 2. The exit status
 # is 0 when every check run passed, 1 if any failed, 2 for a failure of
 # script/test itself.
 # The arguments are checked first, so that a mistyped target answers at once.
@@ -94,7 +98,14 @@ for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
 	unset "$v"
 done
 
-logdir=$root/tmp/test
+# SCRIPT_TEST_LOG_DIR is for this run alone: a check that runs a script/test of
+# its own would otherwise put that one's log here too.
+logdir=${SCRIPT_TEST_LOG_DIR:-tmp/test}
+unset SCRIPT_TEST_LOG_DIR
+case $logdir in
+/*) ;;
+*) logdir=$root/$logdir ;;
+esac
 mkdir -p "$logdir" 2>/dev/null &&
 	log=$(mktemp --suffix=.log "$logdir/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX" 2>/dev/null) || {
 	echo "script/test: cannot create a log file under $logdir" >&2

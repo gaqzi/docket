@@ -100,7 +100,8 @@ merge: a main reset to an older commit then is brought forward again by
 the fast-forward.
 
 The checks are `script/test` at the root of the branch, run with no
-arguments, with `CI=1`, `PWD` set to that folder, no `OLDPWD`, an empty
+arguments, with `CI=1`, `PWD` set to that folder, no `OLDPWD`,
+`SCRIPT_TEST_LOG_DIR` set to the folder of logs (see "Logs"), an empty
 stdin and none of git's `GIT_` variables. Any exit status but 0 fails
 the branch, and so does a `script/test` that cannot be started or does
 not end within its limit.
@@ -384,6 +385,12 @@ Every run of the checks is in that worktree. Before a further run, all
 that the earlier one left there is removed but the files git ignores.
 Submodules are an exception: what an earlier run changed inside them is
 still there.
+
+The command's own files in `logs` are named `<digits>.log`, one for each
+run of `script/test`, so they can be told from what a `script/test` puts
+there. `script/test` is given the folder's absolute path in
+`SCRIPT_TEST_LOG_DIR`, also when the caller had set that variable to
+something else, and what it writes there stays too.
 
 ## Output
 

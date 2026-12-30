@@ -1255,6 +1255,30 @@ func TestRun_lands_a_branch_whose_script_test_ends_within_its_limit(t *testing.T
 	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", "main")+`","tests":1}`+"\n", stdout.String(), "expected the landed line")
 }
 
+// The path is relative to the current folder, which is left as it is: a parallel
+// test cannot change it.
+func TestRun_gives_script_test_an_absolute_folder_of_logs_for_a_relative_cache_folder(t *testing.T) {
+	t.Parallel()
+	seen := filepath.Join(t.TempDir(), "seen")
+	r, _ := newWorkRepository(t, `echo "$SCRIPT_TEST_LOG_DIR" >'`+seen+`'`)
+	cache := t.TempDir()
+	here, err := os.Getwd()
+	require.NoError(t, err, "expected the current folder")
+	relative, err := filepath.Rel(here, cache)
+	require.NoError(t, err, "expected a relative path to the cache folder")
+	var stdout, stderr bytes.Buffer
+
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(relative), ample, &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	logs, err := filepath.Glob(filepath.Join(cache, "land-branches", "*", "logs"))
+	require.NoError(t, err, "expected the folder of logs to be listed")
+	require.Len(t, logs, 1, "expected one folder of logs")
+	given, err := os.ReadFile(seen)
+	require.NoError(t, err, "expected to read what script/test got")
+	require.Equal(t, logs[0]+"\n", string(given), "expected the absolute folder of logs in SCRIPT_TEST_LOG_DIR")
+}
+
 func TestRun_says_failed_for_a_script_test_that_goes_past_its_limit(t *testing.T) {
 	t.Parallel()
 	r, _ := newWorkRepository(t, `echo 'waiting for the port'

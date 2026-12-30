@@ -234,7 +234,9 @@ last the Go guards that do not run the tests again
 (`go tool bs-guards-go check ./...`). It runs all of them and exits
 non-zero if any fails. It prints one line per check and a last line
 naming any failed check; the full output goes to a log under
-`tmp/test/`, whose path is the first and last line.
+`tmp/test/`, or in the folder the environment variable
+`SCRIPT_TEST_LOG_DIR` names, a relative one taken from the repository's
+root. The log's path is in the first and last line.
 
 `go test` also checks which package under `internal/` may use which, by
 the table under `## Packages` in `docs/packages.md`.

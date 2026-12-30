@@ -92,6 +92,31 @@ BEGIN {
 	}
 }
 
+func TestScriptTest_gives_the_script_the_folder_of_logs_as_SCRIPT_TEST_LOG_DIR(t *testing.T) {
+	const script = `echo "$SCRIPT_TEST_LOG_DIR"
+[ -d "$SCRIPT_TEST_LOG_DIR" ] && echo 'is a folder'
+`
+	for _, tc := range []struct {
+		name string
+		env  []string
+	}{
+		{name: "the caller's env has none", env: []string{}},
+		{name: "the caller's env has one of its own", env: []string{"SCRIPT_TEST_LOG_DIR=/owner/logs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree, made := newTree(t, script)
+			logs := filepath.Join(made, "logs")
+
+			got, err := scriptTest(t.Context(), tc.env, withSignals(realLook()), ample.script)(tree, logs)
+
+			require.NoError(t, err, "expected script/test to be run")
+			content, err := os.ReadFile(got.log)
+			require.NoError(t, err, "expected the log to be read")
+			require.Equal(t, logs+"\nis a folder\n", string(content), "expected the folder of logs in SCRIPT_TEST_LOG_DIR")
+		})
+	}
+}
+
 // listeningChild is shell that starts a child which, told to stop with SIGTERM,
 // takes half a second before it leaves the file cleaned and ends. It goes on
 // once the child listens.

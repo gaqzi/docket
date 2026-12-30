@@ -39,6 +39,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -139,9 +140,15 @@ func landAsked(ctx context.Context, args, env []string, userCacheDir func() (str
 	if err != nil {
 		return outcome{}, statusRefused, fmt.Errorf("%w\n%s", err, usage)
 	}
-	cacheDir, err := userCacheDir()
+	found, err := userCacheDir()
 	if err != nil {
 		return outcome{}, statusStopped, fmt.Errorf("find the cache folder: %w", err)
+	}
+	// git and script/test run in other folders, where a relative path would name
+	// another place.
+	cacheDir, err := filepath.Abs(found)
+	if err != nil {
+		return outcome{}, statusStopped, fmt.Errorf("make the cache folder %s absolute: %w", found, err)
 	}
 	lock := &workLock{}
 	procs := psControl(env)

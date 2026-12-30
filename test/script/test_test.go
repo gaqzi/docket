@@ -38,7 +38,13 @@
 // acceptance scenario, in the tests above: the guards target is a row of the
 // table of targets, the run with no target and the refused arguments changed in
 // place, and a full run beside a guards run, the only one of bs-guards-go ci, is
-// a row of the overlapping runs.
+// a row of the overlapping runs. dk-92wf.10.8 has no black-box test of its own
+// elsewhere, so its cases are here: one table of the folders
+// SCRIPT_TEST_LOG_DIR names, one of the folders that cannot take a log, whose
+// first row is dk-5lb.62's log that cannot be created, and, in
+// tests above, that neither bootstrap nor a check sees the variable and that it
+// is still there after entering the dev shell. A run without it is every other
+// run here.
 
 package script_test
 
@@ -63,11 +69,14 @@ import (
 )
 
 // stubHead appends the stub's name and arguments to $LOG, prints them (and
-// $NOTE when set) as the tool's output, which script/test keeps in its log.
+// $NOTE when set) as the tool's output, which script/test keeps in its log. A
+// stub that has SCRIPT_TEST_LOG_DIR in its environment also adds them to
+// $LOG.saw-log-dir.
 const stubHead = "#!/bin/sh\necho \"$(basename \"$0\") $*\" | sed 's/ *$//' >> \"$LOG\"\n" +
 	"echo \"$(basename \"$0\") $*\" | sed 's/ *$//'\n" +
 	"[ -z \"$NOTE\" ] || echo \"$NOTE\"\n" +
-	"[ -z \"$STUB_STDERR\" ] || echo \"$STUB_STDERR\" >&2\n"
+	"[ -z \"$STUB_STDERR\" ] || echo \"$STUB_STDERR\" >&2\n" +
+	"[ -z \"${SCRIPT_TEST_LOG_DIR+set}\" ] || echo \"$(basename \"$0\") $*\" >> \"$LOG.saw-log-dir\"\n"
 
 // stubTail fails the stub, printing a failing test, when $STUB_FAIL (a comma
 // separated list of "name" or "name firstarg") names it. It exits with
@@ -152,11 +161,12 @@ var checksAfterBootstrap = []string{
 }
 
 // cleanEnv is os.Environ() without any GIT_* variable, which a git rebase exec
-// exports and which would point the temporary repos at the real one.
+// exports and which would point the temporary repos at the real one, and without
+// SCRIPT_TEST_LOG_DIR, which would move the logs of the copies.
 func cleanEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "GIT_") {
+		if !strings.HasPrefix(kv, "GIT_") && !strings.HasPrefix(kv, "SCRIPT_TEST_LOG_DIR=") {
 			env = append(env, kv)
 		}
 	}
@@ -452,7 +462,8 @@ func TestScriptTest_BootstrapsThenRunsTheChecks(t *testing.T) {
 			writeFile(t, filepath.Join(root, "script", "playwright-stub"), playwrightStub)
 			tt.setup(t, root)
 			seen := filepath.Join(t.TempDir(), "seen")
-			env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen)
+			env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen,
+				"SCRIPT_TEST_LOG_DIR="+t.TempDir())
 
 			out, code := runTest(t, root, env)
 
@@ -462,6 +473,8 @@ func TestScriptTest_BootstrapsThenRunsTheChecks(t *testing.T) {
 			b, err := os.ReadFile(seen)
 			require.NoError(t, err, "expected to read what bootstrap saw")
 			require.Empty(t, string(b), "expected no GIT_* variable in bootstrap's environment")
+			require.NoFileExists(t, log+".saw-log-dir",
+				"expected no SCRIPT_TEST_LOG_DIR in the environment of bootstrap or of any check")
 		})
 	}
 }
@@ -1103,6 +1116,154 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 	}
 }
 
+// In value and wantFolder, OUT is a folder outside the repo and ROOT the repo's
+// root with symlinks resolved. The caller's current folder is neither.
+func TestScriptTest_PutsTheLogInTheNamedFolder(t *testing.T) {
+	t.Parallel()
+	passing := []string{
+		"format: ok",
+		"elm make: ok",
+		"mod tests: ok",
+		"node test: ok",
+		"script/test: node checks passed; full output in LOG",
+	}
+	passingSections := []section{
+		{"format", "fmt"},
+		{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+		{"mod tests", "claude plugin test mod"},
+		{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts"},
+	}
+	cases := []struct {
+		name       string
+		value      string
+		fail       string
+		wantFolder string
+		wantLines  []string
+		wantLog    []section
+		wantCode   int
+	}{
+		{
+			name:       "a missing folder is made with its parents and keeps a failed check's output",
+			value:      "OUT/x/logs",
+			fail:       "node",
+			wantFolder: "OUT/x/logs",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"mod tests: ok",
+				"node test: FAILED",
+				"script/test: failed: node test; full output in LOG",
+			},
+			wantLog: []section{
+				{"format", "fmt"},
+				{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+				{"mod tests", "claude plugin test mod"},
+				{"node test", "node --test e2e/helpers/*.test.ts test/script/*.test.ts\n--- FAIL: TestBoard"},
+			},
+			wantCode: 1,
+		},
+		{
+			name:       "a path with a space",
+			value:      "OUT/kept logs",
+			wantFolder: "OUT/kept logs",
+			wantLines:  passing,
+			wantLog:    passingSections,
+		},
+		{
+			name:       "a relative path is taken from the repo root",
+			value:      "kept/logs",
+			wantFolder: "ROOT/kept/logs",
+			wantLines:  passing,
+			wantLog:    passingSections,
+		},
+		{
+			name:       "an empty value leaves the log where a run without it does",
+			value:      "",
+			wantFolder: "ROOT/tmp/test",
+			wantLines:  passing,
+			wantLog:    passingSections,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, _, env := newRepo(t, stub)
+			installTools(t, root)
+			resolved, err := filepath.EvalSymlinks(root)
+			require.NoError(t, err, "setup: resolve the repo root %s", root)
+			places := strings.NewReplacer("OUT", t.TempDir(), "ROOT", resolved)
+			env = append(env, "SCRIPT_TEST_LOG_DIR="+places.Replace(c.value), "STUB_FAIL="+c.fail)
+
+			got := runSeparately(t, root, env, "--target=node")
+
+			l := got.logPath()
+			require.Equal(t, places.Replace(c.wantFolder), filepath.Dir(l), "expected the log %q in the folder; stderr:\n%s", l, got.stderr)
+			require.Equal(t, summaryAt(l, c.wantLines), got.lines(), "expected the first and last line to name the log")
+			require.Empty(t, got.stderr, "expected nothing on stderr")
+			require.Equal(t, c.wantCode, got.code, "expected the exit status")
+			requireLog(t, l, c.wantLog)
+			inTmpTest, err := filepath.Glob(filepath.Join(logDir(t, root), "*"))
+			require.NoError(t, err, "expected to list tmp/test")
+			require.Subset(t, []string{l}, inTmpTest, "expected nothing in tmp/test but a log that belongs there")
+		})
+	}
+}
+
+// The repo has no node_modules, so a script that goes on without a log runs
+// bootstrap and shows it in the calls. A stub mktemp stands in for a folder that
+// cannot be written, as permissions do not stop root.
+func TestScriptTest_StopsWhenItsFolderCannotTakeALog(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, root string, env []string) (string, []string)
+	}{
+		{
+			name: "tmp is a file, without the variable",
+			setup: func(t *testing.T, root string, env []string) (string, []string) {
+				t.Helper()
+				folder := logDir(t, root)
+				writeFile(t, filepath.Join(root, "tmp"), "not a directory\n")
+				return folder, env
+			},
+		},
+		{
+			name: "a parent of the named folder is a file",
+			setup: func(t *testing.T, _ string, env []string) (string, []string) {
+				t.Helper()
+				file := filepath.Join(t.TempDir(), "file")
+				writeFile(t, file, "")
+				folder := filepath.Join(file, "logs")
+				return folder, append(env, "SCRIPT_TEST_LOG_DIR="+folder)
+			},
+		},
+		{
+			name: "no file can be made in the named folder",
+			setup: func(t *testing.T, _ string, env []string) (string, []string) {
+				t.Helper()
+				bin := t.TempDir()
+				writeFile(t, filepath.Join(bin, "mktemp"), "#!/bin/sh\necho 'mktemp: Permission denied' >&2\nexit 1\n")
+				folder := filepath.Join(t.TempDir(), "logs")
+				return folder, append(prependPath(env, bin), "SCRIPT_TEST_LOG_DIR="+folder)
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, log, env := newRepo(t, stub)
+			folder, env := c.setup(t, root, env)
+
+			got := runSeparately(t, root, env, "--target=node")
+
+			require.Equal(t, "script/test: cannot create a log file under "+folder+"\n", got.stderr, "expected only the reason on stderr")
+			require.Empty(t, got.stdout, "expected nothing on stdout")
+			require.Equal(t, 2, got.code, "expected exit 2 without a log")
+			require.Equal(t, []string(nil), calls(t, log), "expected neither bootstrap nor a check to run")
+		})
+	}
+}
+
 // The repo has no node_modules and the caller is outside the dev shell with no
 // way into it, so a script that bootstraps, enters the shell or creates its log
 // before it checks the arguments shows it.
@@ -1172,11 +1333,13 @@ func TestScriptTest_ATargetReachesTheDevShell(t *testing.T) {
 	t.Parallel()
 	root, log, env := newRepo(t, stub)
 	installTools(t, root)
-	env = outsideTheShell(t, env)
+	folder := t.TempDir()
+	env = outsideTheShell(t, append(env, "SCRIPT_TEST_LOG_DIR="+folder))
 
 	got := runSeparately(t, root, env, "--target=go")
 
 	l := got.logPath()
+	require.Equal(t, folder, filepath.Dir(l), "expected SCRIPT_TEST_LOG_DIR to reach the run inside the dev shell")
 	want := []string{
 		"script/test: full output in " + l,
 		"format: ok",
@@ -1410,21 +1573,6 @@ func assertOwnLogs(t *testing.T, root string, a, b result) {
 		require.Contains(t, string(got), c.note, "expected %s to hold the %s output", c.path, c.note)
 		require.NotContains(t, string(got), c.other, "expected %s to hold only the %s output", c.path, c.note)
 	}
-}
-
-func TestScriptTest_ExitsTwoWithoutChecksWhenItCannotCreateItsLog(t *testing.T) {
-	t.Parallel()
-	root, log, env := newRepo(t, stub)
-	installTools(t, root)
-	writeFile(t, filepath.Join(root, "tmp"), "not a directory\n")
-
-	got := runSeparately(t, root, env)
-
-	require.Equal(t, 2, got.code, "expected exit 2 when the log cannot be created")
-	require.Empty(t, got.stdout, "expected nothing on stdout")
-	require.Equal(t, []string(nil), calls(t, log), "expected no check to run")
-	tried := filepath.Dir(logDir(t, root))
-	require.Contains(t, got.stderr, tried, "expected stderr to name the path it tried under %s", tried)
 }
 
 // logOnlyMktemp is a stub mktemp that creates the log, the one template given

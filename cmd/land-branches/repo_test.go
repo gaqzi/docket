@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -75,7 +78,7 @@ func TestLand_leaves_the_branch_where_it_was_with_rebase_updateRefs(t *testing.T
 	fonts := r.git(t, "rev-parse", "fonts")
 	passes := func(string, string) (verdict, error) { return verdict{passed: true, runs: 1}, nil }
 
-	got, err := land(gitWith(t.Context(), r.env), passes, t.TempDir(), r.dir, "fonts", io.Discard)
+	got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), passes, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "fonts", io.Discard)
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: r.git(t, "rev-parse", "main"), Tests: 1}, got, "expected the landed outcome")
@@ -102,7 +105,7 @@ func TestLand_stops_at_a_merge_commit_once_the_checks_have_moved_main_back_past_
 		return verdict{passed: true, runs: 1}, nil
 	}
 
-	got, err := land(gitWith(t.Context(), r.env), movesMainBack, cache, r.dir, "fonts", io.Discard)
+	got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), movesMainBack, withSignals(realLook()), &workLock{}, cache, r.dir, "fonts", io.Discard)
 
 	reason := "fonts has a merge commit, " + merged[:8] + ". Rebase it on main without losing what that commit changed"
 	require.Error(t, err, "expected the run stopped at the merge commit")
@@ -128,7 +131,7 @@ func TestLand_lands_a_branch_that_shares_no_commit_with_main_with_rebase_rebaseM
 	r.git(t, "switch", "-q", "main")
 	passes := func(string, string) (verdict, error) { return verdict{passed: true, runs: 1}, nil }
 
-	got, err := land(gitWith(t.Context(), r.env), passes, t.TempDir(), r.dir, "icons", io.Discard)
+	got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), passes, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "icons", io.Discard)
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "icons", Commit: r.git(t, "rev-parse", "main"), Tests: 1}, got, "expected the landed outcome")
@@ -364,7 +367,7 @@ func TestLand_says_conflict_where_rerere_has_a_recorded_resolution(t *testing.T)
 		return verdict{}, errors.New("unwanted check")
 	}
 
-	got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+	got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), unwanted, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "fonts", io.Discard)
 
 	require.NoError(t, err, "expected a conflict to be no error")
 	require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: onto, Files: []string{"fonts.txt"}}, got, "expected the conflict outcome")
@@ -549,7 +552,7 @@ func TestMoveMain_keeps_main_and_the_file_that_the_merge_would_change(t *testing
 			r.write(t, tc.path, "mine\n")
 			onto, tested := r.git(t, "rev-parse", "main"), r.git(t, "rev-parse", "fonts")
 
-			overtaken, err := moveMain(gitWith(t.Context(), r.env), r.dir, onto, tested)
+			overtaken, err := moveMain(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), places{main: r.dir, tree: r.dir}, onto, tested, io.Discard)
 
 			require.Error(t, err, "expected the merge to be refused")
 			require.False(t, overtaken, "expected no new try, as main has not moved")
@@ -563,7 +566,7 @@ func TestMoveMain_keeps_main_and_the_file_that_the_merge_would_change(t *testing
 // refusal of the fast-forward can see it.
 func TestLand_tests_again_when_git_refuses_to_move_a_main_that_just_moved(t *testing.T) {
 	r := newRepository(t)
-	realGit := gitWith(t.Context(), r.env)
+	realGit := gitWith(t.Context(), r.env, &gitLock{})
 	moved := false
 	movingBeforeMerge := func(dir string, args ...string) ([]byte, error) {
 		t.Helper()
@@ -576,7 +579,7 @@ func TestLand_tests_again_when_git_refuses_to_move_a_main_that_just_moved(t *tes
 		return verdict{passed: true, runs: 1}, nil
 	}
 
-	got, err := land(movingBeforeMerge, passes, t.TempDir(), r.dir, "fonts", io.Discard)
+	got, err := land(t.Context(), movingBeforeMerge, passes, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "fonts", io.Discard)
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: r.git(t, "rev-parse", "main"), Tests: 2}, got, "expected the landed outcome")
@@ -877,7 +880,7 @@ func TestLand_says_conflict_for_work_taken_back_on_a_line_a_later_landed_commit_
 		return verdict{}, errors.New("unwanted check")
 	}
 
-	got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+	got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), unwanted, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "fonts", io.Discard)
 
 	require.NoError(t, err, "expected a conflict to be no error")
 	require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: onto, Files: []string{"f.txt"}}, got, "expected the conflict outcome")
@@ -891,7 +894,7 @@ func TestLand_says_landed_without_a_check_for_a_branch_with_no_commit_of_its_own
 		return verdict{}, errors.New("unwanted check")
 	}
 
-	got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+	got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), unwanted, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "fonts", io.Discard)
 
 	require.NoError(t, err, "expected the branch to have landed")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: r.git(t, "rev-parse", "main")}, got, "expected the landed outcome")
@@ -927,10 +930,229 @@ func TestLand_says_conflict_where_merging_would_change_no_file_of_main(t *testin
 				return verdict{}, errors.New("unwanted check")
 			}
 
-			got, err := land(gitWith(t.Context(), r.env), unwanted, t.TempDir(), r.dir, "fonts", io.Discard)
+			got, err := land(t.Context(), gitWith(t.Context(), r.env, &gitLock{}), unwanted, withSignals(realLook()), &workLock{}, t.TempDir(), r.dir, "fonts", io.Discard)
 
 			require.NoError(t, err, "expected a conflict to be no error")
 			require.Equal(t, outcome{Outcome: "conflict", Branch: "fonts", Onto: onto, Files: []string{"logo.bin"}}, got, "expected the conflict outcome")
 		})
 	}
+}
+
+// A stop outweighs whatever else the run would end with, unless the branch has
+// landed.
+func TestRun_says_only_that_it_was_stopped_when_it_was_stopped_and_nothing_landed(t *testing.T) {
+	asIs := func(*testing.T, repository) {}
+	for _, tc := range []struct {
+		name    string
+		arrange func(*testing.T, repository)
+		branch  string
+		cache   func(*testing.T) func() (string, error)
+	}{
+		{name: "before the checks of a branch that would land", arrange: asIs, branch: "fonts", cache: newCache},
+		{name: "where the branch conflicts with main", arrange: func(t *testing.T, r repository) {
+			t.Helper()
+			r.commit(t, "a.txt", "3\n", "main's a")
+		}, branch: "fonts", cache: newCache},
+		{name: "where the branch would be refused", arrange: asIs, branch: "nope", cache: newCache},
+		{name: "where it fails with another error", arrange: asIs, branch: "fonts", cache: noCacheFolder},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, runs := newWorkRepository(t, "")
+			tc.arrange(t, r)
+			refs, worktrees := r.refs(t), r.git(t, "worktree", "list", "--porcelain")
+			ctx, stop := context.WithCancel(t.Context())
+			stop()
+			var stdout, stderr bytes.Buffer
+
+			status := run(ctx, []string{"--repo", r.dir, tc.branch}, r.env, tc.cache(t), &stdout, &stderr)
+
+			require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
+			require.Equal(t, "stopped", lastLine(stderr.String()), "expected the reason last")
+			require.Empty(t, stdout.String(), "expected nothing on stdout")
+			require.Equal(t, 0, runCount(t, runs), "expected script/test not started")
+			require.Equal(t, refs, r.refs(t), "expected every branch and HEAD where it was")
+			require.Equal(t, worktrees, r.git(t, "worktree", "list", "--porcelain"), "expected no worktree left")
+		})
+	}
+}
+
+func newCache(t *testing.T) func() (string, error) {
+	t.Helper()
+	return cacheIn(t.TempDir())
+}
+
+func noCacheFolder(*testing.T) func() (string, error) {
+	return func() (string, error) { return "", errors.New("$HOME is not defined") }
+}
+
+func TestRun_says_landed_for_a_stopped_run_whose_branch_main_already_has(t *testing.T) {
+	r := newRepository(t)
+	r.git(t, "branch", "-f", "fonts", "main~1")
+	main := r.git(t, "rev-parse", "main")
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	var stdout, stderr bytes.Buffer
+
+	status := run(ctx, []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+main+`","tests":0}`+"\n", stdout.String(), "expected the landed line")
+}
+
+// stopOnceMoved runs land-branches fonts on r and stops it once git's merge,
+// which has moved main, runs its hook. The hook does then before it ends.
+func stopOnceMoved(t *testing.T, r repository, then string) (status int, stdout, stderr string) {
+	t.Helper()
+	return stopInHook(t, r, "post-merge", "", then)
+}
+
+// stopInHook runs land-branches fonts on r and stops it once git runs the hook
+// name, past the shell only, which ends the hook where it is not to hold. The
+// hook does then before it ends.
+func stopInHook(t *testing.T, r repository, name, only, then string) (status int, stdout, stderr string) {
+	t.Helper()
+	dir := t.TempDir()
+	held, goOn := filepath.Join(dir, "held"), filepath.Join(dir, "go-on")
+	hook := fmt.Sprintf(`#!/bin/sh
+%[4]s
+: >'%[1]s'
+i=0
+while [ ! -e '%[2]s' ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done
+sleep 0.2
+%[3]s
+`, held, goOn, then, only)
+	writeProgram(t, filepath.Join(r.dir, ".git", "hooks", name), hook)
+	var running sync.WaitGroup
+	t.Cleanup(func() { running.Wait() })
+	t.Cleanup(func() { writeTo(t, goOn, "") })
+	cache := t.TempDir()
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+	var out, errs bytes.Buffer
+	ended := make(chan int, 1)
+
+	running.Go(func() {
+		ended <- run(ctx, []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), &out, &errs)
+	})
+	require.Eventually(t, func() bool { _, err := os.Stat(held); return err == nil }, 30*time.Second, 10*time.Millisecond, "expected git to run the hook %s", name)
+	stop()
+	writeTo(t, goOn, "")
+	status = await(t, ended, 30*time.Second)
+	return status, out.String(), errs.String()
+}
+
+// The hook holds git's merge before it writes the main checkout, and once the
+// stop has come takes the index's lock, so that the merge fails there.
+func TestRun_says_it_was_stopped_when_the_merge_it_was_stopped_in_fails_with_the_checkout_clean(t *testing.T) {
+	r := newRepository(t)
+	onto := r.git(t, "rev-parse", "main")
+	const onlyBeforeTheCheckout = "[ \"$1\" = prepared ] && [ -d .git ] || exit 0\ngrep -q ORIG_HEAD || exit 0"
+
+	status, stdout, stderr := stopInHook(t, r, "reference-transaction", onlyBeforeTheCheckout, ": >.git/index.lock")
+
+	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr)
+	require.Regexp(t, `\n[^\n]*index\.lock[^\n]*\nstopped\n\z`, stderr, "expected git's reason, then stopped last")
+	require.Empty(t, stdout, "expected nothing on stdout")
+	require.Equal(t, onto, r.git(t, "rev-parse", "main"), "expected main where it was")
+	require.Empty(t, r.git(t, "status", "--porcelain"), "expected the main checkout clean")
+}
+
+// The hook refuses the move of main once the stop has come, when git's merge has
+// written the main checkout.
+func TestRun_says_what_the_merge_it_was_stopped_in_left_in_the_main_checkout(t *testing.T) {
+	r := newRepository(t)
+	onto := r.git(t, "rev-parse", "main")
+	const onlyMovingMain = "[ \"$1\" = prepared ] || exit 0\ngrep -q refs/heads/main || exit 0"
+
+	status, stdout, stderr := stopInHook(t, r, "reference-transaction", onlyMovingMain, "exit 1")
+
+	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr)
+	require.Equal(t, "the merge did not move main, but may have left the branch's changes to fonts.txt in "+r.path(t), lastLine(stderr), "expected what the merge left, last")
+	require.Empty(t, stdout, "expected nothing on stdout")
+	require.Equal(t, onto, r.git(t, "rev-parse", "main"), "expected main where it was")
+	require.Equal(t, "A  fonts.txt", r.git(t, "status", "--porcelain"), "expected the file still staged")
+	require.Equal(t, "serif\n", r.files(t)["fonts.txt"], "expected the file as the merge left it")
+}
+
+// The stop comes while git's merge, which has moved main, still runs its hook.
+func TestRun_says_landed_when_it_is_stopped_once_main_has_moved(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		then   string // what the hook does once the stop has come
+		tested string // where the tested commit is afterwards
+	}{
+		{name: "with main where the merge moved it", then: "", tested: "main"},
+		{name: "with another commit on top", then: "git commit -q --allow-empty -m other", tested: "main~1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := newWorkRepository(t, "")
+
+			status, stdout, stderr := stopOnceMoved(t, r, tc.then)
+
+			require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr)
+			require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", tc.tested)+`","tests":1}`+"\n", stdout, "expected the landed line")
+			require.Equal(t, "fonts", r.git(t, "log", "-1", "--format=%s", tc.tested), "expected main to hold fonts")
+			require.Empty(t, stderr, "expected no warning and no reason")
+		})
+	}
+}
+
+// Somebody takes the commit off main again before the merge has ended.
+func TestRun_keeps_its_own_reason_when_it_is_stopped_once_the_merge_has_run(t *testing.T) {
+	r, _ := newWorkRepository(t, "")
+	onto, kept := r.git(t, "rev-parse", "main"), filepath.Join(t.TempDir(), "tested")
+
+	status, stdout, stderr := stopOnceMoved(t, r, "git rev-parse HEAD >'"+kept+"'\ngit reset -q --hard HEAD~1")
+
+	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr)
+	tested, err := os.ReadFile(kept)
+	require.NoError(t, err, "expected the commit the merge moved main to")
+	require.Equal(t, "main is at "+onto+" after the merge, not at the tested commit "+strings.TrimSpace(string(tested)), lastLine(stderr), "expected the reason last")
+	require.Empty(t, stdout, "expected nothing on stdout")
+}
+
+// The owner's settings would have git start programs that stay, and with them
+// the lock.
+func TestGitWith_keeps_git_from_leaving_anything_running(t *testing.T) {
+	for _, tc := range []struct {
+		key    string
+		owners string
+		want   string
+	}{
+		{key: "gc.auto", owners: "1", want: "0\n"},
+		{key: "maintenance.auto", owners: "true", want: "false\n"},
+		{key: "core.fsmonitor", owners: "true", want: "false\n"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			r := newRepository(t)
+			r.git(t, "config", tc.key, tc.owners)
+
+			got, err := gitWith(t.Context(), r.env, &gitLock{})(r.dir, "config", "--get", tc.key)
+
+			require.NoError(t, err, "expected the setting read")
+			require.Equal(t, tc.want, string(got), "expected %s as the command sets it", tc.key)
+		})
+	}
+}
+
+// In a session of its own a git, and a hook or signing program it starts, has
+// no terminal to stop at.
+func TestGitWith_runs_git_in_a_session_of_its_own(t *testing.T) {
+	dir := t.TempDir()
+	var running sync.WaitGroup
+	t.Cleanup(func() { running.Wait() })
+	t.Cleanup(func() { writeTo(t, filepath.Join(dir, "go-on"), "") })
+	ended := make(chan error, 1)
+	running.Go(func() {
+		_, err := gitWith(t.Context(), []string{"PATH=" + os.Getenv("PATH")}, &gitLock{})(dir, "-c",
+			"alias.hold=!echo $$ >pid.tmp; mv pid.tmp pid; i=0; while [ ! -e go-on ] && [ $i -lt 900 ]; do sleep 0.02; i=$((i+1)); done", "hold")
+		ended <- err
+	})
+	pids := readyProcesses(t, filepath.Join(dir, "pid"))
+
+	session := sessionOf(t, pids[0])
+
+	require.NotEqual(t, sessionOf(t, os.Getpid()), session, "expected another session than the test's")
+	writeTo(t, filepath.Join(dir, "go-on"), "")
+	require.NoError(t, await(t, ended, 30*time.Second), "expected git to succeed")
 }

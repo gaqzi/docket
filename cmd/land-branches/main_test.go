@@ -1,7 +1,8 @@
 // The black-box cases of the land-branches command live here, each running the
 // built binary on a throwaway repository: a branch that passes lands, one that
-// fails does not, one that conflicts with main is named with its files, and one
-// that is not there is refused. The file is small because the rest is tested in
+// fails does not, one that conflicts with main is named with its files, one
+// that is not there is refused, and a run stopped with SIGTERM leaves nothing
+// running. The file is small because the rest is tested in
 // the package: the ways script/test can end in check_test.go, the command line,
 // its usage, a missing cache folder and an unwritable stdout in run_test.go,
 // the other refusals, uncommitted work in the main checkout and what git itself
@@ -9,7 +10,10 @@
 // in the way in uncommitted_test.go, the steps of a
 // landing in land_test.go, git's reason, also of a git that cannot be started,
 // and the language it answers in, in reason_test.go and the environments in
-// env_test.go.
+// env_test.go. What else a stop does is in check_test.go, land_test.go and
+// repo_test.go, and which signals stop a run, SIGINT among them, in
+// run_test.go. The lock of a run and what a run finds that a killed one left
+// are in leftover_test.go.
 
 package main_test
 
@@ -24,11 +28,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 // landBinary is the path of the land-branches binary, built once for the whole
@@ -36,22 +43,31 @@ import (
 var landBinary string
 
 func TestMain(m *testing.M) {
-	os.Exit(runWithBinary(m))
+	dir, err := buildBinary()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "expected the binary to build:", err)
+		removeBinaryDir(dir)
+		os.Exit(1)
+	}
+	// goleak exits the process itself, so the folder is removed in its cleanup.
+	goleak.VerifyTestMain(m, goleak.Cleanup(func(code int) {
+		removeBinaryDir(dir)
+		os.Exit(code)
+	}))
 }
 
-func runWithBinary(m *testing.M) int {
+// buildBinary builds land-branches into a new folder, which it returns also
+// when the build fails.
+func buildBinary() (string, error) {
 	dir, err := os.MkdirTemp("", "land-branches-bin-")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "expected a directory for the binary:", err)
-		return 1
+		return "", fmt.Errorf("make a directory for it: %w", err)
 	}
-	defer removeBinaryDir(dir)
 	landBinary = filepath.Join(dir, "land-branches")
 	if out, err := exec.Command("go", "build", "-o", landBinary, ".").CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "expected the binary to build: %v\n%s", err, out)
-		return 1
+		return dir, fmt.Errorf("%w\n%s", err, out)
 	}
-	return m.Run()
+	return dir, nil
 }
 
 func removeBinaryDir(dir string) {
@@ -351,4 +367,65 @@ func TestLandBranches_refuses_a_branch_that_is_not_there(t *testing.T) {
 	require.Empty(t, s.runs(t), "expected script/test not run")
 	require.Equal(t, before, s.untouched(t), "expected fonts, the worktrees and the branches as they were")
 	require.NoDirExists(t, s.work(), "expected nothing made")
+}
+
+// The script/test starts a child, says which processes they are and waits.
+func TestLandBranches_stopped_with_SIGTERM_ends_its_checks_and_leaves_main(t *testing.T) {
+	t.Parallel()
+	s := newShop(t, `sleep 30 &
+echo "$$ $!" >"$HOME/ready.tmp"
+mv "$HOME/ready.tmp" "$HOME/ready"
+wait`)
+	before := s.untouched(t)
+	onto := s.rev(t, "main")
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, landBinary, "fonts")
+	cmd.Dir = s.main
+	cmd.Env = s.env()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	require.NoError(t, cmd.Start(), "expected the binary to start")
+	pids := startedProcesses(t, filepath.Join(s.root, "home", "ready"))
+
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM), "expected the binary to be signalled")
+	err := cmd.Wait()
+
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	require.True(t, ok, "expected a status other than 0, got %v", err)
+	require.Equal(t, 4, exit.ExitCode(), "expected exit status 4, got %v, stderr %q", err, stderr.String())
+	require.Regexp(t, `(\A|\n)stopped\n\z`, stderr.String(), "expected the reason last on stderr")
+	require.Empty(t, stdout.String(), "expected nothing on stdout")
+	requireGone(t, pids)
+	require.Equal(t, onto, s.rev(t, "main"), "expected main where it was")
+	require.Equal(t, before, s.untouched(t), "expected fonts, the worktrees and the branches as they were")
+	require.NoDirExists(t, filepath.Join(s.work(), "tree"), "expected the command's worktree removed")
+}
+
+// requireGone looks once, at once: the command exits only when they are gone.
+func requireGone(t *testing.T, pids []int) {
+	t.Helper()
+	for _, pid := range pids {
+		require.ErrorIs(t, syscall.Kill(pid, 0), syscall.ESRCH, "expected process %d of script/test to have ended", pid)
+	}
+}
+
+// startedProcesses waits for the file ready and returns the process ids in it,
+// which are killed after the test if they still run.
+func startedProcesses(t *testing.T, ready string) []int {
+	t.Helper()
+	require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, 30*time.Second, 10*time.Millisecond, "expected script/test to say it is ready")
+	var pids []int
+	for field := range strings.FieldsSeq(readFile(t, ready)) {
+		pid, err := strconv.Atoi(field)
+		require.NoError(t, err, "expected a process id in %s", ready)
+		pids = append(pids, pid)
+		t.Cleanup(func() {
+			if err := syscall.Kill(pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+				t.Errorf("expected process %d to be killed: %v", pid, err)
+			}
+		})
+	}
+	return pids
 }

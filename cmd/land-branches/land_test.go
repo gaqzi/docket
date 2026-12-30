@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -53,11 +54,14 @@ type standIn struct {
 	merged     []string      // the trees that merging fonts into main gives, from any start
 	rebased    []string      // the commits the rebases make
 	statuses   []string      // git's status of the main checkout
+	changed    string        // git's list of the files the tested commit changes
 	merges     string        // git's list of the merge commits of fonts that main has not
 	own        string        // git's list of the commits of fonts below its tip that main has not, newest first
 	conflicted string        // git's list of the files in conflict
 	fails      map[int]error // by the call's place in calls
 	leaves     bool          // git worktree add makes the tree folder
+	contains   bool          // main, moved past the tested commit, still holds it
+	look       lookFunc
 	calls      []string
 	warn       bytes.Buffer
 }
@@ -84,8 +88,10 @@ func newStandIn(t *testing.T) *standIn {
 		merged:   []string{mergedTree},
 		rebased:  []string{testedCommit, retestedCommit, lastCommit},
 		statuses: []string{""},
+		changed:  "fonts.txt\x00",
 		own:      secondCommit + "\n" + firstCommit + "\n",
 		fails:    map[int]error{},
+		look:     realLook(),
 	}
 }
 
@@ -124,6 +130,9 @@ const (
 	readMainToMove
 	merge
 	readMainMerged
+	askContains
+	listChangedAfter
+	readStatusAfter
 	readHeadAnew
 	readMainAnew
 	resetTree
@@ -173,6 +182,12 @@ func moving() []step {
 	return []step{readHeadToMove, listChangedAgain, readStatusAgain, readHeadAtMerge, readMainToMove, merge, readMainMerged}
 }
 
+// lookedAfter is the steps of the look for what a merge that failed left in the
+// main checkout.
+func lookedAfter() []step {
+	return []step{listChangedAfter, readStatusAfter}
+}
+
 // anew is the steps between a round that main overtook and the next rebase. They
 // are called for the round they start, whose main the look for a merge commit is
 // against.
@@ -213,7 +228,7 @@ func (s *standIn) call(name step, at round) string {
 		readMain:         showMain,
 		findScript:       call(mainCheckout, "ls-tree", "--format=%(objecttype)", at.onto, "--", "script/test"),
 		listMerges:       call(mainCheckout, "rev-list", "--merges", "--date-order", "--max-count=1", fontsCommit, "^"+at.onto),
-		addTree:          call(mainCheckout, "worktree", "add", "--quiet", "--detach", s.tree, fontsCommit),
+		addTree:          call(mainCheckout, "worktree", "add", "--force", "--force", "--quiet", "--detach", s.tree, fontsCommit),
 		mergeBranch:      call(mainCheckout, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--allow-unrelated-histories", at.onto, fontsCommit),
 		readMainTree:     call(mainCheckout, "rev-parse", at.onto+"^{tree}"),
 		listOwn:          call(mainCheckout, "rev-list", "--skip=1", fontsCommit, "^"+at.onto),
@@ -233,6 +248,9 @@ func (s *standIn) call(name step, at round) string {
 		readMainToMove:   showMain,
 		merge:            call(mainCheckout, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--quiet", at.tested),
 		readMainMerged:   showMain,
+		askContains:      s.containsCall(at, mainCommit),
+		listChangedAfter: changed,
+		readStatusAfter:  status,
 		readHeadAnew:     headName,
 		readMainAnew:     showMain,
 		resetTree:        call(s.tree, "reset", "--quiet", "--hard", "--no-recurse-submodules"),
@@ -240,6 +258,11 @@ func (s *standIn) call(name step, at round) string {
 		checkOutBranch:   call(s.tree, "checkout", "--quiet", "--detach", "--no-recurse-submodules", fontsCommit),
 		removeTree:       call(mainCheckout, "worktree", "remove", "--force", s.tree),
 	}[name]
+}
+
+// containsCall asks whether main, at the commit now, holds the tested commit.
+func (s *standIn) containsCall(at round, now string) string {
+	return call(mainCheckout, "merge-base", "--is-ancestor", at.tested, now)
 }
 
 // lookFrom is the look at what merging into main would change of what fonts
@@ -284,11 +307,22 @@ func (s *standIn) git(t *testing.T) gitFunc {
 		if s.leaves && args[0] == "worktree" && args[1] == "add" {
 			require.NoError(t, os.MkdirAll(s.tree, 0o700), "expected the tree folder to be made")
 		}
+		if err == nil {
+			err = s.notHeld(args)
+		}
 		if err != nil {
 			return nil, err
 		}
 		return []byte(s.answer(t, args)), nil
 	}
+}
+
+// notHeld is git saying that main does not hold the tested commit, when asked.
+func (s *standIn) notHeld(args []string) error {
+	if gitCommand(args) != "merge-base" || s.contains {
+		return nil
+	}
+	return fmt.Errorf("not an ancestor: %w", errStatusOne)
 }
 
 // answer is what a git that works writes for args.
@@ -310,12 +344,12 @@ func (s *standIn) answer(t *testing.T, args []string) string {
 	case "diff":
 		return s.conflicted
 	case "diff-tree":
-		return "fonts.txt\x00"
+		return s.changed
 	case "status":
 		return next(&s.statuses)
 	case "merge-tree":
 		return next(&s.merged) + "\n"
-	case "merge":
+	case "merge", "merge-base":
 		return ""
 	case "rebase", "reset", "clean", "checkout":
 		return ""
@@ -361,7 +395,7 @@ func (s *standIn) check(tree, logs string) (verdict, error) {
 
 func (s *standIn) land(t *testing.T) (outcome, error) {
 	t.Helper()
-	return land(s.git(t), s.check, s.cacheDir, repoDir, "fonts", &s.warn)
+	return land(t.Context(), s.git(t), s.check, withSignals(s.look), &workLock{}, s.cacheDir, repoDir, "fonts", &s.warn)
 }
 
 func TestLand_lands_the_tested_commit_and_then_removes_the_worktree(t *testing.T) {
@@ -731,7 +765,7 @@ func TestLand_tests_the_branch_again_when_main_moved_before_the_merge(t *testing
 
 	require.NoError(t, err, "expected the branch to land")
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: retestedCommit, Tests: 2}, got, "expected the second round's commit landed")
-	want := slices.Concat(refused, s.calling(first, []step{readMainMerged}), s.calling(second, anew(), tried(), moving(), removal()))
+	want := slices.Concat(refused, s.calling(first, []step{readMainMerged}), []string{s.containsCall(first, laterMain)}, s.calling(first, lookedAfter()), s.calling(second, anew(), tried(), moving(), removal()))
 	require.Equal(t, want, s.calls, "expected a second round")
 }
 
@@ -745,12 +779,95 @@ func TestLand_stops_when_main_cannot_be_read_after_a_refused_merge(t *testing.T)
 
 	require.ErrorIs(t, err, refused, "expected the merge's error kept")
 	require.ErrorIs(t, err, broke, "expected the read's error kept")
+	require.ErrorIs(t, err, errAfterMerge, "expected it marked as after the merge")
 	require.Equal(t, outcome{}, got, "expected no outcome")
 	require.Equal(t, s.calling(first, upTo(landed(), readMainMerged), removal()), s.calls, "expected the worktree removed")
 }
 
-// A refused merge with main where it was is the row "moving main": its error
-// stops the run, with no second one.
+// Main did not move, so a stop is still the reason to give. The calls of it are
+// in the row "moving main".
+func TestLand_does_not_mark_a_failed_merge_that_left_main_where_it_was(t *testing.T) {
+	s := newStandIn(t)
+	s.mains = []string{mainCommit}
+	broke := errors.New("broke")
+	s.failLast(s.calling(first, upTo(landed(), merge)), broke)
+
+	_, err := s.land(t)
+
+	require.ErrorIs(t, err, broke, "expected the merge's error kept")
+	require.NotErrorIs(t, err, errAfterMerge, "expected it not marked as after the merge")
+}
+
+// The merge failed and main does not have the tested commit, but the main
+// checkout holds changes to what the branch changes.
+func TestLand_stops_when_a_failed_merge_left_changes_in_the_main_checkout(t *testing.T) {
+	const (
+		oneLeft = "\nfonts.txt has uncommitted changes in /owner/shop\nthe merge did not move main, but may have left the branch's changes to fonts.txt in /owner/shop"
+		twoLeft = "\nfonts.txt, icons.txt have uncommitted changes in /owner/shop\nthe merge did not move main, but may have left the branch's changes to fonts.txt, icons.txt in /owner/shop"
+	)
+	for _, tc := range []struct {
+		name  string
+		mains []string
+		asked []string // whether main, which moved, holds the tested commit
+		files string   // what the tested commit changes
+		left  string   // git's status of the main checkout after the merge
+		last  string   // the last two lines of the error
+	}{
+		{name: "with main where it was", mains: []string{mainCommit}, asked: []string{}, files: "fonts.txt\x00", left: "M  fonts.txt\x00", last: oneLeft},
+		{name: "with main moved by somebody else", mains: []string{mainCommit, mainCommit, mainCommit, laterMain}, asked: []string{call(mainCheckout, "merge-base", "--is-ancestor", testedCommit, laterMain)}, files: "fonts.txt\x00", left: "M  fonts.txt\x00", last: oneLeft},
+		{name: "with two files left", mains: []string{mainCommit}, asked: []string{}, files: "fonts.txt\x00icons.txt\x00", left: "M  fonts.txt\x00A  icons.txt\x00", last: twoLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.mains = tc.mains
+			s.changed = tc.files
+			s.statuses = []string{"", "", tc.left}
+			refused := errors.New("the merge was refused")
+			s.failLast(s.calling(first, upTo(landed(), merge)), refused)
+
+			got, err := s.land(t)
+
+			require.ErrorIs(t, err, errUncommitted, "expected the changes found")
+			require.ErrorIs(t, err, refused, "expected the merge's error kept")
+			require.ErrorIs(t, err, errAfterMerge, "expected it marked as after the merge")
+			require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+			require.True(t, strings.HasSuffix(err.Error(), tc.last), "expected the files and then what the merge left, last, got %q", err.Error())
+			require.Equal(t, outcome{}, got, "expected no outcome")
+			want := slices.Concat(s.calling(first, upTo(landed(), readMainMerged)), tc.asked, s.calling(first, lookedAfter(), removal()))
+			require.Equal(t, want, s.calls, "expected a look at the main checkout and no second round")
+		})
+	}
+}
+
+func TestLand_stops_when_it_cannot_tell_what_a_failed_merge_left(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		step step
+	}{
+		{name: "listing what the branch changes", step: listChangedAfter},
+		{name: "reading the main checkout's status", step: readStatusAfter},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.mains = []string{mainCommit}
+			refused, broke := errors.New("the merge was refused"), errors.New("broke")
+			steps := slices.Concat(upTo(landed(), readMainMerged), lookedAfter())
+			s.failLast(s.calling(first, upTo(steps, merge)), refused)
+			s.failLast(s.calling(first, upTo(steps, tc.step)), broke)
+
+			got, err := s.land(t)
+
+			require.ErrorIs(t, err, refused, "expected the merge's error kept")
+			require.ErrorIs(t, err, broke, "expected the look's error kept")
+			require.ErrorIs(t, err, errAfterMerge, "expected it marked as after the merge")
+			require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+			require.Equal(t, "the merge did not move main, but may have left the branch's changes in /owner/shop", lastLine(err.Error()), "expected what the merge may have left, last")
+			require.Equal(t, outcome{}, got, "expected no outcome")
+			require.Equal(t, s.calling(first, upTo(steps, tc.step), removal()), s.calls, "expected the worktree removed")
+		})
+	}
+}
+
 func TestLand_stops_at_a_step_that_fails(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -778,7 +895,7 @@ func TestLand_stops_at_a_step_that_fails(t *testing.T) {
 		{name: "reading the status again", step: readStatusAgain, then: removal()},
 		{name: "reading what the main checkout has out at the merge", step: readHeadAtMerge, then: removal()},
 		{name: "reading main before the merge", step: readMainToMove, then: removal()},
-		{name: "moving main", step: merge, then: []step{readMainMerged, removeTree}},
+		{name: "moving main", step: merge, then: slices.Concat([]step{readMainMerged}, lookedAfter(), removal())},
 		{name: "reading main after the merge", step: readMainMerged, then: removal()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -927,9 +1044,91 @@ func TestLand_does_not_say_landed_when_the_merge_left_main_elsewhere(t *testing.
 
 	require.Error(t, err, "expected no landing while main is not at the tested commit")
 	require.Equal(t, outcome{}, got, "expected no outcome")
-	require.Contains(t, lastLine(err.Error()), "main", "expected the reason to name main")
-	require.Contains(t, lastLine(err.Error()), testedCommit, "expected the reason to name the tested commit")
-	require.Equal(t, s.calling(first, landed()), s.calls, "expected main read after the merge")
+	require.ErrorIs(t, err, errAfterMerge, "expected it marked as after the merge")
+	require.Equal(t, "main is at "+mainCommit+" after the merge, not at the tested commit "+testedCommit, lastLine(err.Error()), "expected the reason last")
+	require.Equal(t, s.calling(first, upTo(landed(), readMainMerged), []step{askContains}, removal()), s.calls, "expected main asked whether it holds the commit")
+}
+
+// The merge has run, and main is not where it was read before it.
+func TestLand_says_landed_when_main_holds_the_tested_commit_once_the_merge_has_run(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		after    string // where main is read after the merge
+		contains bool
+		fails    []step // the steps that fail
+		asks     bool   // whether main is asked for the commit
+		warned   func(t *testing.T, warnings string)
+	}{
+		{name: "another commit came on top", after: laterMain, contains: true, fails: []step{}, asks: true, warned: requireNoWarning},
+		{name: "the merge failed once main was at the commit", after: testedCommit, contains: false, fails: []step{merge}, asks: false, warned: requireGitsError},
+		{name: "the merge failed and another commit came on top", after: laterMain, contains: true, fails: []step{merge}, asks: true, warned: requireGitsError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.mains = []string{mainCommit, mainCommit, mainCommit, tc.after}
+			s.contains = tc.contains
+			s.stopAt(landed(), tc.fails, errors.New("the hook failed"))
+
+			got, err := s.land(t)
+
+			require.NoError(t, err, "expected the branch to have landed")
+			require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: testedCommit, Tests: 1}, got, "expected the tested commit landed")
+			require.Equal(t, s.afterMerge(tc.after, tc.asks), s.calls, "expected these steps")
+			tc.warned(t, s.warn.String())
+		})
+	}
+}
+
+func requireNoWarning(t *testing.T, warnings string) {
+	t.Helper()
+	require.Empty(t, warnings, "expected no warning")
+}
+
+// requireGitsError expects the error of the git that failed among the warnings.
+func requireGitsError(t *testing.T, warnings string) {
+	t.Helper()
+	require.Contains(t, warnings, "the hook failed", "expected git's error as a warning")
+}
+
+// afterMerge is the calls of a landing that reads main at after once it has
+// merged, and asks it for the tested commit when asks says so.
+func (s *standIn) afterMerge(after string, asks bool) []string {
+	calls := s.calling(first, upTo(landed(), readMainMerged))
+	if asks {
+		calls = append(calls, s.containsCall(first, after))
+	}
+	return append(calls, s.calling(first, removal())...)
+}
+
+func TestLand_marks_an_error_that_comes_once_the_merge_has_run(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		after string // where main is read after the merge
+		fails func(s *standIn) []string
+		asks  bool
+	}{
+		{name: "main cannot be read", after: testedCommit, asks: false, fails: func(s *standIn) []string {
+			return s.calling(first, upTo(landed(), readMainMerged))
+		}},
+		{name: "main cannot be asked for the commit", after: laterMain, asks: true, fails: func(s *standIn) []string {
+			return append(s.calling(first, upTo(landed(), readMainMerged)), s.containsCall(first, laterMain))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStandIn(t)
+			s.mains = []string{mainCommit, mainCommit, mainCommit, tc.after}
+			broke := errors.New("broke")
+			s.failLast(tc.fails(s), broke)
+
+			got, err := s.land(t)
+
+			require.ErrorIs(t, err, broke, "expected the failure kept")
+			require.ErrorIs(t, err, errAfterMerge, "expected it marked as after the merge")
+			require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+			require.Equal(t, outcome{}, got, "expected no outcome")
+			require.Equal(t, s.afterMerge(tc.after, tc.asks), s.calls, "expected these steps")
+		})
+	}
 }
 
 func TestLand_says_landed_with_a_warning_when_the_worktree_cannot_be_removed(t *testing.T) {
@@ -942,6 +1141,41 @@ func TestLand_says_landed_with_a_warning_when_the_worktree_cannot_be_removed(t *
 	require.Equal(t, outcome{Outcome: "landed", Branch: "fonts", Commit: testedCommit, Tests: 1}, got, "expected the landed outcome")
 	require.Equal(t, s.calling(first, landed()), s.calls, "expected these steps")
 	require.Contains(t, s.warn.String(), "the worktree is locked", "expected the removal's failure as a warning")
+}
+
+func TestLand_runs_no_merge_once_it_is_stopped_right_before_it(t *testing.T) {
+	s := newStandIn(t)
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+	last := len(upTo(landed(), readMainToMove))
+
+	got, err := land(ctx, s.cancellingAt(t, last, stop), s.check, withSignals(s.look), &workLock{}, s.cacheDir, repoDir, "fonts", &s.warn)
+
+	require.ErrorIs(t, err, errStopped, "expected the run stopped")
+	require.NotErrorIs(t, err, errAfterMerge, "expected no merge to have run")
+	require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+	require.Equal(t, outcome{}, got, "expected no outcome")
+	require.Equal(t, s.calling(first, upTo(landed(), readMainToMove), removal()), s.calls, "expected no merge and the worktree removed")
+	require.Empty(t, s.warn.String(), "expected no warning")
+}
+
+// cancellingAt is the stand-in's git, which calls stop during the call that
+// makes count calls.
+func (s *standIn) cancellingAt(t *testing.T, count int, stop context.CancelFunc) gitFunc {
+	t.Helper()
+	git := s.git(t)
+	return func(dir string, args ...string) ([]byte, error) {
+		t.Helper()
+		out, err := git(dir, args...)
+		cancelIf(len(s.calls) == count, stop)
+		return out, err
+	}
+}
+
+func cancelIf(now bool, stop context.CancelFunc) {
+	if now {
+		stop()
+	}
 }
 
 // stopAt makes git stop with err at each of names in the steps of the first
@@ -991,36 +1225,16 @@ func TestLand_warns_of_a_removal_that_fails_after_a_failed_step(t *testing.T) {
 	require.Contains(t, s.warn.String(), "the worktree is locked", "expected the removal's failure as a warning")
 }
 
-func TestLand_removes_only_a_tree_folder_that_a_failed_add_made(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		thereBefore bool
-		calls       []step
-	}{
-		{name: "the add left it behind", thereBefore: false, calls: slices.Concat(started(), removal())},
-		{name: "it was there before the add", thereBefore: true, calls: started()},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newStandIn(t)
-			makeFolderIf(t, tc.thereBefore, s.tree)
-			broke := errors.New("the post-checkout hook failed")
-			s.failLast(s.calling(first, started()), broke)
-			s.leaves = true
+func TestLand_removes_the_tree_folder_that_a_failed_add_made(t *testing.T) {
+	s := newStandIn(t)
+	broke := errors.New("the post-checkout hook failed")
+	s.failLast(s.calling(first, started()), broke)
+	s.leaves = true
 
-			_, err := s.land(t)
+	_, err := s.land(t)
 
-			require.ErrorIs(t, err, broke, "expected the add's error")
-			require.Equal(t, s.calling(first, tc.calls), s.calls, "expected these steps")
-		})
-	}
-}
-
-func makeFolderIf(t *testing.T, wanted bool, path string) {
-	t.Helper()
-	if !wanted {
-		return
-	}
-	require.NoError(t, os.MkdirAll(path, 0o700), "expected %s to be made", path)
+	require.ErrorIs(t, err, broke, "expected the add's error")
+	require.Equal(t, s.calling(first, started(), removal()), s.calls, "expected these steps")
 }
 
 func TestLand_names_its_folder_by_the_real_path_of_the_common_folder(t *testing.T) {

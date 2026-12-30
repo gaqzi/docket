@@ -3,16 +3,21 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
 func TestGitWith_says_why_a_git_that_cannot_be_started_failed(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
+	env := []string{"PATH=" + t.TempDir()}
 
-	_, err := gitWith(t.Context(), []string{})("/owner/shop", "rev-parse", "HEAD")
+	_, err := gitWith(t.Context(), env, &gitLock{})("/owner/shop", "rev-parse", "HEAD")
 
 	require.Error(t, err, "expected git to fail with none on PATH")
 	require.Contains(t, lastLine(err.Error()), "executable file not found", "expected the reason last")
@@ -24,7 +29,7 @@ func TestGitWith_says_why_a_git_that_cannot_be_started_failed(t *testing.T) {
 func TestGitWith_has_git_answer_in_English_in_a_caller_s_locale(t *testing.T) {
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "LANGUAGE=de"}
 
-	got, err := gitWith(t.Context(), env)(t.TempDir(), "-c", "alias.language=!printenv LANGUAGE", "language")
+	got, err := gitWith(t.Context(), env, &gitLock{})(t.TempDir(), "-c", "alias.language=!printenv LANGUAGE", "language")
 
 	require.NoError(t, err, "expected the alias to run")
 	require.Equal(t, "en\n", string(got), "expected git's LANGUAGE")
@@ -66,7 +71,7 @@ func TestGitWith_knows_a_folder_in_no_repository_by_how_the_reason_begins(t *tes
 		t.Run(tc.name, func(t *testing.T) {
 			env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "SAYS=" + tc.says}
 
-			_, err := gitWith(t.Context(), env)(t.TempDir(), "-c", `alias.stop=!printf '%s\n' "$SAYS" >&2; exit 128`, "stop")
+			_, err := gitWith(t.Context(), env, &gitLock{})(t.TempDir(), "-c", `alias.stop=!printf '%s\n' "$SAYS" >&2; exit 128`, "stop")
 
 			require.Error(t, err, "expected the alias to fail")
 			require.Equal(t, tc.want, errors.Is(err, errNotRepository), "expected whether %v says there is no repository", err)
@@ -77,7 +82,7 @@ func TestGitWith_knows_a_folder_in_no_repository_by_how_the_reason_begins(t *tes
 func TestGitWith_names_the_git_command_that_failed_past_an_option_before_it(t *testing.T) {
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1"}
 
-	_, err := gitWith(t.Context(), env)(t.TempDir(), "--attr-source=HEAD", "merge-tree", "--write-tree", "main", "fonts")
+	_, err := gitWith(t.Context(), env, &gitLock{})(t.TempDir(), "--attr-source=HEAD", "merge-tree", "--write-tree", "main", "fonts")
 
 	require.ErrorIs(t, err, errNotRepository, "expected git to find no repository")
 	first, _, _ := strings.Cut(err.Error(), "\n")
@@ -99,11 +104,64 @@ func TestGitWith_knows_a_git_that_ended_with_status_1(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1"}
 
-			_, err := gitWith(t.Context(), env)(t.TempDir(), "-c", tc.alias, "stop")
+			_, err := gitWith(t.Context(), env, &gitLock{})(t.TempDir(), "-c", tc.alias, "stop")
 
 			require.Error(t, err, "expected the alias to fail")
 			require.Equal(t, tc.want, errors.Is(err, errStatusOne), "expected whether %v says git ended with status 1", err)
 			require.Equal(t, "error: no", lastLine(err.Error()), "expected git's reason still last")
 		})
 	}
+}
+
+// A Ctrl-C at a terminal signals every process of the command's group.
+func TestGitWith_runs_git_in_a_process_group_of_its_own(t *testing.T) {
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1"}
+
+	got, err := gitWith(t.Context(), env, &gitLock{})(t.TempDir(), "-c", "alias.group=!ps -o pgid= -p $$", "group")
+
+	require.NoError(t, err, "expected git to run")
+	require.NotEqual(t, strconv.Itoa(syscall.Getpgrp()), strings.TrimSpace(string(got)), "expected git outside the test's process group")
+}
+
+// gitResult is what a git wrote and how it ended.
+type gitResult struct {
+	out []byte
+	err error
+}
+
+// runLeaving runs a git alias that leaves a child of 30 seconds, which keeps
+// git's stderr, and then does then. It returns what git gave within 10 seconds,
+// and the child's id. The child is killed after the test.
+func runLeaving(t *testing.T, then string) (gitResult, []int) {
+	t.Helper()
+	dir := t.TempDir()
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1"}
+	var running sync.WaitGroup
+	t.Cleanup(func() { running.Wait() })
+	killListed(t, filepath.Join(dir, "child"))
+	gave := make(chan gitResult, 1)
+	running.Go(func() {
+		out, err := gitWith(t.Context(), env, &gitLock{})(dir, "-c", "alias.leave=!sleep 30 >/dev/null & echo $! >child; "+then, "leave")
+		gave <- gitResult{out: out, err: err}
+	})
+	got := await(t, gave, 10*time.Second)
+	return got, readyProcesses(t, filepath.Join(dir, "child"))
+}
+
+func TestGitWith_takes_a_git_that_ended_with_0_as_done_though_its_stderr_is_still_held(t *testing.T) {
+	t.Parallel()
+	got, child := runLeaving(t, "echo said")
+
+	require.NoError(t, got.err, "expected git to have succeeded")
+	require.Equal(t, "said\n", string(got.out), "expected what git wrote")
+	requireRunning(t, child)
+}
+
+func TestGitWith_says_why_a_git_failed_though_its_stderr_is_still_held(t *testing.T) {
+	t.Parallel()
+	got, child := runLeaving(t, "echo 'error: no' >&2; exit 1")
+
+	require.ErrorIs(t, got.err, errStatusOne, "expected git's status 1")
+	require.Equal(t, "error: no", lastLine(got.err.Error()), "expected git's reason last")
+	requireRunning(t, child)
 }

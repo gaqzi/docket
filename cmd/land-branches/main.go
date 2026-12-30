@@ -5,10 +5,21 @@
 // meanwhile, it does this again on the new main, without testing a commit twice.
 // What came of the branch is one JSON line on stdout.
 //
+// SIGTERM, SIGINT and a SIGHUP that was not ignored stop a run: script/test and
+// all it started in its process group are ended, and main is not moved. A stop
+// that comes once main has moved changes nothing.
+//
+// One run at a time works on a repository: a second one stops and says so. A run
+// that was killed can leave its script/test running and its worktree; the next
+// run ends the one and removes the other. It ends a process group only when it
+// can tell that it is the killed run's, and stops with the reason when it cannot.
+// While a git of a killed run, or something that git started, still holds git's
+// lock, the next run stops and names the lock.
+//
 // It exits with status 0 when the branch landed, 1 when it conflicts with main
 // or its checks failed, 2 for a mistake in the command line or a branch that
-// cannot be tried and 4 when it could not go on, with the reason last on
-// stderr.
+// cannot be tried and 4 when it could not go on or was stopped before the branch
+// landed, with the reason last on stderr.
 package main
 
 import (
@@ -19,6 +30,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 )
 
 const usage = "usage: land-branches [--repo <folder>] <branch>"
@@ -37,13 +50,34 @@ type command struct {
 }
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], os.Environ(), os.UserCacheDir, os.Stdout, os.Stderr))
+	ctx, unregister := stopContext(context.Background(), signal.Ignored)
+	status := run(ctx, os.Args[1:], os.Environ(), os.UserCacheDir, os.Stdout, os.Stderr)
+	unregister()
+	os.Exit(status)
+}
+
+// stopContext is parent, done also at the first of the stopSignals. The returned
+// function gives the signals up and must be called.
+func stopContext(parent context.Context, ignored func(os.Signal) bool) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, stopSignals(ignored)...)
+}
+
+// stopSignals are the signals that stop a run: SIGTERM, SIGINT and, unless
+// ignored says the command was started ignoring it, as with nohup, SIGHUP.
+func stopSignals(ignored func(os.Signal) bool) []os.Signal {
+	stops := []os.Signal{syscall.SIGTERM, syscall.SIGINT}
+	if !ignored(syscall.SIGHUP) {
+		stops = append(stops, syscall.SIGHUP)
+	}
+	return stops
 }
 
 // run executes one command line with the environment env, working below the
 // folder userCacheDir finds, and returns the exit status. It writes the outcome
 // to stdout, and to stderr the warnings and then, last, the error that stopped
-// it, if one did.
+// it, if one did. Once ctx is done the run is stopped: unless the branch has
+// landed, the status is 4 and the last line says so, unless the error is
+// errAfterMerge: then the last line gives the reason of its own.
 func run(ctx context.Context, args, env []string, userCacheDir func() (string, error), stdout, stderr io.Writer) int {
 	status, err := attempt(ctx, args, env, userCacheDir, stdout, stderr)
 	if err != nil {
@@ -63,24 +97,40 @@ func report(stderr io.Writer, stopped error) {
 // attempt is run without the report: it returns the error that stopped the
 // command along with the exit status.
 func attempt(ctx context.Context, args, env []string, userCacheDir func() (string, error), stdout, stderr io.Writer) (int, error) {
-	asked, err := parseArgs(args)
-	if err != nil {
-		return statusRefused, fmt.Errorf("%w\n%s", err, usage)
+	got, status, err := landAsked(ctx, args, env, userCacheDir, stderr)
+	if ctx.Err() != nil && got.Outcome != outcomeLanded && !errors.Is(err, errAfterMerge) {
+		// A stop outweighs the rest, and is alone on the last line.
+		return statusStopped, errors.Join(err, errStopped)
 	}
-	cacheDir, err := userCacheDir()
 	if err != nil {
-		return statusStopped, fmt.Errorf("find the cache folder: %w", err)
-	}
-	git := gitWith(ctx, withCeiling(ownGitEnv(env), ownFolder(cacheDir)))
-	check := scriptTest(ctx, scriptEnv(env))
-	got, err := land(git, check, cacheDir, asked.repo, asked.branch, stderr)
-	if err != nil {
-		return errorStatus(err), err
+		return status, err
 	}
 	if err := json.NewEncoder(stdout).Encode(got); err != nil {
 		return statusStopped, fmt.Errorf("write that %s %s: %w", got.Branch, got.Outcome, err)
 	}
 	return exitStatus(got), nil
+}
+
+// landAsked lands what the command line args asks for. With an error it also
+// returns the exit status that error calls for.
+func landAsked(ctx context.Context, args, env []string, userCacheDir func() (string, error), stderr io.Writer) (outcome, int, error) {
+	asked, err := parseArgs(args)
+	if err != nil {
+		return outcome{}, statusRefused, fmt.Errorf("%w\n%s", err, usage)
+	}
+	cacheDir, err := userCacheDir()
+	if err != nil {
+		return outcome{}, statusStopped, fmt.Errorf("find the cache folder: %w", err)
+	}
+	lock := &workLock{}
+	git := gitWith(ctx, withCeiling(ownGitEnv(env), ownFolder(cacheDir)), &lock.git)
+	procs := psControl(env)
+	check := scriptTest(ctx, scriptEnv(env), procs)
+	got, err := land(ctx, git, check, procs, lock, cacheDir, asked.repo, asked.branch, stderr)
+	if err != nil {
+		return outcome{}, errorStatus(err), err
+	}
+	return got, 0, nil
 }
 
 func errorStatus(stopped error) int {

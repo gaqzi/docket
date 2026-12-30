@@ -29,17 +29,6 @@ run that was cut off after it had moved main can be run again. The
 command reads this from the repository alone, at the start and on each
 new main.
 
-A run that was killed leaves its worktree behind, and the next run stops
-at it with status 4. The same stop happens while another run is working
-in the repository. So remove the worktree only after checking that no
-`land-branches`, and no `script/test` that one started, is still running
-for the repository: a killed run can leave its `script/test` going.
-Then, from the repository:
-
-```sh
-git worktree remove --force <cache folder>/land-branches/<main checkout's name>-<8 hex digits>/tree
-```
-
 main has the work when merging the branch into it would change nothing,
 or when rebasing the branch onto it leaves no commit. The merge is tried
 for all the branch changed since it started, and again for what it
@@ -104,6 +93,127 @@ The checks are `script/test` at the root of the branch, run with no
 arguments, with `CI=1`, `PWD` set to that folder, no `OLDPWD`, an empty
 stdin and none of git's `GIT_` variables. Any exit status but 0 fails
 the branch, and so does a `script/test` that cannot be started.
+
+## Stopping a run
+
+SIGTERM, SIGINT (Ctrl-C) and SIGHUP (a closed terminal) stop a run; a
+SIGHUP that the command was started ignoring, as with `nohup`, does not.
+A run that is stopped before the branch is on main moves no branch,
+removes its worktree and ends with status 4, nothing on stdout and
+`stopped` as the last line of stderr. A stop that comes once main has
+moved changes nothing: the "landed" line is written and the status is 0.
+So is it for a branch that main has already. A stop during a merge that
+then fails, leaves main where it was and leaves the main checkout clean
+where the branch changes something ends in the same way, with git's
+reason on a line of stderr before `stopped`.
+
+`script/test` runs in a session and process group of its own. A stop
+sends that group SIGTERM, and SIGKILL to what still runs 5 seconds
+later. What `script/test` started in its group and left running when it
+ended by itself is ended the same way, before the outcome is written.
+The command waits until the group is gone. A group that is still there 5
+seconds after SIGKILL ends the run with status 4, and the next run finds
+it as after a killed run. A process that `script/test` puts in another
+group gets no signal from the command and ends only if `script/test`
+ends it.
+
+A git command that is running is not stopped: the run stops once it
+returns. git runs in a session of its own too, so a hook or a signing
+program that asks at the terminal fails at once, and `script/test` has
+no terminal either. git is told to start no maintenance and no file
+system monitor. What a hook leaves running with git's output does not
+hold up the run: a second after git has ended, the output is closed, and
+a git that ended with status 0 has succeeded.
+
+Once the command has started the merge that moves main, main holding the
+tested commit means "landed", also when a commit was added on top of it
+or git ended with an error. That error is then written to stderr as a
+warning. When the merge succeeded and main does not hold the commit, or
+when main cannot be read, the run ends with status 4 and that reason,
+stop or no stop.
+
+git writes the files and the index of the main checkout before it moves
+main, so a merge that fails can leave the branch's changes there. After
+a failed merge that left main without the tested commit, the command
+looks again for uncommitted work where the branch changes something.
+When there is none and main is still where it was, the run ends with
+status 4 and git's reason, or after a stop with `stopped`; when main has
+moved on, the branch is tried again, as after any move of main. When
+there is some, or the command cannot look, the run ends with status 4,
+stop or no stop, and one of these as the last line:
+
+```
+the merge did not move main, but may have left the branch's changes to <files> in <main checkout>
+the merge did not move main, but may have left the branch's changes in <main checkout>
+```
+
+`<files>` are the names, joined with `, `. The command resets nothing:
+see what `git status` and `git diff HEAD` show there before you discard
+any of it. The look cannot tell what the merge left from an edit of
+those files that you made after the look before the merge.
+
+## A killed run
+
+One run at a time works on a repository. A second one stops with status
+4 and `another land-branches is running for <main checkout>`, and
+touches nothing. It does not wait.
+
+A killed run can leave a git command running, such as a merge held by a
+hook. Each git holds a lock of its own, `git.lock` in the command's
+folder for the repository, which the command gives up once git returns.
+So what a hook left running after its git had returned does not stop a
+later run. A git that still ran when the run was killed keeps the lock,
+as does what it started that still has the lock's file open, and the
+next run stops with status 4, touching nothing, with this last line:
+
+```
+a killed run's git, or something it started, still holds <cache folder>/land-branches/<main checkout's name>-<8 hex digits>/git.lock
+```
+
+The command never ends the holder: wait, or end it yourself. To find the
+processes that have the file open, on Linux run this with the last two
+parts of the path in the message; it needs only `find` and `/proc`:
+
+```sh
+find /proc/*/fd -lname '*/<main checkout's name>-<8 hex digits>/git.lock' 2>/dev/null
+```
+
+Each line is `/proc/<process number>/fd/<n>`, and
+`ps -p <process number> -o pid,lstart,args` says what the process is. It
+finds your own processes, and those of other users only when run as
+root. Where they are installed, `fuser` (in the psmisc package) or
+`lsof` (in the lsof package), given the file, list the processes too. A
+listed process holds the lock or merely has the file open, and the list
+does not tell which, so check what each one is before you end it. Do not
+remove the file: that would let a run start beside the git that still
+runs.
+
+A run that was killed, as with SIGKILL, leaves its worktree and can
+leave its `script/test` running. The next run sends what is left of that
+`script/test`'s process group SIGTERM, and SIGKILL to what still runs 5
+seconds later, waits until it is gone, then removes the worktree folder
+and goes on. To tell that the group is the one the killed run left, it
+looks, with `ps`, that the process leading it started when the killed
+run noted. `script/test` does not start before its group is noted.
+
+When it cannot tell whose the group is, the command ends nothing and
+stops with status 4 and the last line below. That is so when the group
+has processes but no process of the noted number leads it, as when
+`script/test` itself has ended, and when the process leading it started
+at another time than noted but within 10 seconds of it, as the start
+time `ps` gives can move when the clock is set. End the processes, or
+remove the file when they are not from `script/test`:
+
+```
+the process group <number> still has processes and cannot be told to be a killed run's: end them or remove <cache folder>/land-branches/<main checkout's name>-<8 hex digits>/group
+```
+
+It stops in the same way, ending nothing, when that file cannot be read
+or `ps` fails. The group is taken to be gone when it has no processes,
+and when the process leading it started more than 10 seconds from the
+noted time, as its number is then another group's: the file is removed
+and nothing is ended. A clock set by more than that between the two runs
+would leave the old `script/test` running.
 
 ## Refusals
 
@@ -194,4 +304,4 @@ at the start lands with 0.
 | 0 | the branch landed |
 | 1 | the branch conflicts with main or the checks failed; the command has not moved main |
 | 2 | the command line was wrong or the branch was refused; nothing was done |
-| 4 | it could not go on, such as when a git command failed, uncommitted work was in the way, the main checkout did not have main checked out or main did not end at the tested commit; the last line of stderr says why |
+| 4 | it was stopped before the branch landed, or it could not go on, such as when a git command failed, uncommitted work was in the way, the main checkout did not have main checked out or main did not hold the tested commit after the merge; the last line of stderr says why |

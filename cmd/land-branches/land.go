@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -24,6 +25,21 @@ const (
 type refusal string
 
 func (r refusal) Error() string { return string(r) }
+
+// errStopped is why a run that was told to stop ends.
+var errStopped = errors.New("stopped")
+
+// errAfterMerge is the identity of an error that came once the merge that moves
+// main had run and main may have moved, or the merge may have left the branch's
+// changes in the main checkout, so that a stop is not the reason to give.
+var errAfterMerge = errors.New("after the merge")
+
+// mergedError is an error that is errAfterMerge and also what it wraps.
+type mergedError struct{ error }
+
+func (e mergedError) Is(target error) bool { return target == errAfterMerge }
+
+func (e mergedError) Unwrap() error { return e.error }
 
 // outcome is what came of one branch in one run.
 type outcome struct {
@@ -56,17 +72,32 @@ type places struct {
 }
 
 // land puts the branch of the repository holding the folder repo on main, when
-// check passes on the branch's commit rebased onto main. It tries again for as
-// long as it is overtaken, which is when somebody else moves main meanwhile, and
-// checks no commit twice. A branch whose work main has already has landed, with
-// main's commit and no check. The branch itself is not changed. A branch that
-// conflicts with main or whose checks fail is an outcome and no error. A branch
-// that cannot be tried is a refusal, as is one with a merge commit that main
-// does not have, whether or not main has its work; one that main no longer has
-// when a try is begun again, because main was moved back past it, stops the run
-// with that reason, as no refusal. A worktree that cannot be removed after
-// another error, or once the branch has landed, is written to warn.
-func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.Writer) (outcome, error) {
+// check passes on the branch's commit rebased onto main. Only one run at a time
+// tries a branch of a repository: land takes that run's lock into lock and gives
+// it up when it returns, and while another holds it, land returns errRunning and
+// ends and removes nothing. It returns errGitHeld, and ends and removes nothing,
+// while a killed run's git, or something that git started, holds git's lock.
+// Holding the run's lock, land first ends the script/test a killed
+// run left running, as procs shows it, returning errUnproven when it cannot tell
+// that the group is that run's and errStillRunning when the group outlives being
+// killed, and removes that run's worktree folder. It tries again for as long as
+// it is overtaken, which is when somebody else moves main meanwhile, and checks
+// no commit twice. A branch whose work main has already has landed, with main's
+// commit and no check. The branch itself is not changed. A branch that conflicts
+// with main or whose checks fail is an outcome and no error. A branch that
+// cannot be tried is a refusal, as is one with a merge commit that main does not
+// have, whether or not main has its work; one that main no longer has when a try
+// is begun again, because main was moved back past it, stops the run with that
+// reason, as no refusal. A worktree that cannot be removed after another error,
+// or once the branch has landed, is written to warn. Once ctx is done main is
+// not moved, and a try that would move it returns errStopped. Once the merge has
+// run, the branch has landed when main holds the tested commit, stop or no stop,
+// and why git failed, if it did, is written to warn. An error then is
+// errAfterMerge, unless the merge failed, left main where it was and left no
+// uncommitted work in the main checkout where the branch changes something.
+// When a failed merge left main without the tested commit and such work is
+// there, the error is also errUncommitted.
+func land(ctx context.Context, git gitFunc, check checkFunc, procs processControl, lock *workLock, cacheDir, repo, branch string, warn io.Writer) (outcome, error) {
 	at, err := findPlaces(git, cacheDir, repo)
 	if err != nil {
 		return outcome{}, err
@@ -75,10 +106,17 @@ func land(git gitFunc, check checkFunc, cacheDir, repo, branch string, warn io.W
 	if err != nil {
 		return outcome{}, err
 	}
+	if err := lockWork(lock, at); err != nil {
+		return outcome{}, err
+	}
+	defer unlock(lock, warn)
+	if err := clearLeft(procs, at); err != nil {
+		return outcome{}, err
+	}
 	if err := addWorktree(git, at, commit, warn); err != nil {
 		return outcome{}, err
 	}
-	got, err := tryUntilSettled(git, check, at, branch, commit, onto)
+	got, err := tryUntilSettled(ctx, git, check, at, branch, commit, onto, warn)
 	if err != nil {
 		removeOrWarn(git, at, warn)
 		return outcome{}, err
@@ -103,11 +141,11 @@ type record struct {
 // tryUntilSettled tries the branch's commit on main, first on the commit onto,
 // and again for as long as it is overtaken. The outcome counts the checks of
 // every try.
-func tryUntilSettled(git gitFunc, check checkFunc, at places, branch, commit, onto string) (outcome, error) {
+func tryUntilSettled(ctx context.Context, git gitFunc, check checkFunc, at places, branch, commit, onto string, warn io.Writer) (outcome, error) {
 	tests := 0
 	seen := record{made: map[string]string{}, verdicts: map[string]verdict{}}
 	for {
-		got, overtaken, err := tryRound(git, check, at, branch, commit, onto, seen)
+		got, overtaken, err := tryRound(ctx, git, check, at, branch, commit, onto, seen, warn)
 		if err != nil {
 			// The reason stays alone on the last line.
 			return outcome{}, fmt.Errorf("try %s at %s on main at %s:\n%w", branch, commit, onto, err)
@@ -129,12 +167,12 @@ func tryUntilSettled(git gitFunc, check checkFunc, at places, branch, commit, on
 // The outcome counts this try's checks. When the try was overtaken, somebody
 // else having moved main from onto, that count is all the outcome holds and the
 // branch is to be tried again.
-func tryRound(git gitFunc, check checkFunc, at places, branch, commit, onto string, seen record) (got outcome, overtaken bool, err error) {
+func tryRound(ctx context.Context, git gitFunc, check checkFunc, at places, branch, commit, onto string, seen record, warn io.Writer) (got outcome, overtaken bool, err error) {
 	attempted, err := tryOnto(git, check, at, onto, commit, seen)
 	if err != nil {
 		return outcome{}, false, err
 	}
-	got, overtaken, err = settle(git, at, branch, onto, attempted)
+	got, overtaken, err = settle(ctx, git, at, branch, onto, attempted, warn)
 	if err != nil {
 		return outcome{}, false, err
 	}
@@ -146,7 +184,7 @@ func tryRound(git gitFunc, check checkFunc, at places, branch, commit, onto stri
 // came of the branch, unless the try was overtaken. Only a conflict stands
 // without a look at main: a branch whose work the commit onto has, has landed
 // only while main is still there.
-func settle(git gitFunc, at places, branch, onto string, attempted trial) (got outcome, overtaken bool, err error) {
+func settle(ctx context.Context, git gitFunc, at places, branch, onto string, attempted trial, warn io.Writer) (got outcome, overtaken bool, err error) {
 	got, stays := notLanded(branch, onto, attempted)
 	if len(attempted.conflicts) == 0 {
 		overtaken, err = isOvertaken(git, at.main, onto)
@@ -160,7 +198,7 @@ func settle(git gitFunc, at places, branch, onto string, attempted trial) (got o
 	if stays {
 		return got, false, nil
 	}
-	overtaken, err = putOnMain(git, at, onto, attempted.commit)
+	overtaken, err = putOnMain(ctx, git, at, onto, attempted.commit, warn)
 	if err != nil || overtaken {
 		return outcome{}, overtaken, err
 	}
@@ -346,50 +384,112 @@ func checkStillOnMain(git gitFunc, checkout string) error {
 // putOnMain fast-forwards main from onto to the commit tested, unless the main
 // checkout no longer has main out or has uncommitted work that this would
 // overwrite. It says when it was overtaken instead.
-func putOnMain(git gitFunc, at places, onto, tested string) (overtaken bool, err error) {
+func putOnMain(ctx context.Context, git gitFunc, at places, onto, tested string, warn io.Writer) (overtaken bool, err error) {
 	if err := checkStillOnMain(git, at.main); err != nil {
 		return false, err
 	}
 	if err := checkCommitted(git, at, onto, tested); err != nil {
 		return false, err
 	}
-	return moveMain(git, at.main, onto, tested)
+	return moveMain(ctx, git, at, onto, tested, warn)
 }
 
 // moveMain fast-forwards main in the main checkout to the commit tested. git
 // merge moves whatever is checked out, so it reads first that this is main. It
 // is overtaken, and no error, when main is no longer at onto, read right before
-// the merge or again after a merge that failed. It reads main after the merge to
-// see that it is there: git merge can succeed and leave it.
-func moveMain(git gitFunc, checkout, onto, tested string) (overtaken bool, err error) {
-	if err := checkStillOnMain(git, checkout); err != nil {
+// the merge, or again after a merge that failed and left nothing in the main
+// checkout. Once ctx is done, looked at
+// right before the merge, it returns errStopped and runs no merge. Once the
+// merge has run, it returns what afterMerge says of it, which also gets warn.
+func moveMain(ctx context.Context, git gitFunc, at places, onto, tested string, warn io.Writer) (overtaken bool, err error) {
+	if err := checkStillOnMain(git, at.main); err != nil {
 		return false, err
 	}
-	overtaken, err = isOvertaken(git, checkout, onto)
+	overtaken, err = isOvertaken(git, at.main, onto)
 	if err != nil || overtaken {
 		return overtaken, err
 	}
-	if _, err := git(checkout, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--quiet", tested); err != nil {
-		return failedMerge(git, checkout, onto, fmt.Errorf("move main in %s to %s: %w", checkout, tested, err))
+	if ctx.Err() != nil {
+		return false, errStopped
 	}
-	now, err := branchCommit(git, checkout, "main")
-	if err != nil {
-		return false, fmt.Errorf("see that main moved to %s: %w", tested, err)
+	_, failed := git(at.main, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--quiet", tested)
+	if failed != nil {
+		failed = fmt.Errorf("move main in %s to %s: %w", at.main, tested, failed)
 	}
-	return false, checkMainAt(now, tested)
+	return afterMerge(git, at, onto, tested, failed, warn)
 }
 
-// failedMerge says whether a merge that failed was overtaken: main is no longer
-// at onto. With main still there it returns the merge's error.
-func failedMerge(git gitFunc, checkout, onto string, failed error) (overtaken bool, err error) {
-	overtaken, err = isOvertaken(git, checkout, onto)
+// afterMerge looks at main once the merge to the commit tested has run: git
+// merge can succeed and leave main, and can fail once it has moved it. failed is
+// why the merge failed, or nil. When main holds tested it returns no error and
+// no overtaking, and writes failed to warn. A merge that failed and left main
+// without tested returns the error of checkNothingLeft, if there is one. Else it
+// returns failed when main is still at onto, and is overtaken when main has
+// moved. Every error but failed on its own is errAfterMerge.
+func afterMerge(git gitFunc, at places, onto, tested string, failed error, warn io.Writer) (overtaken bool, err error) {
+	now, err := branchCommit(git, at.main, "main")
 	if err != nil {
-		return false, errors.Join(failed, err)
+		return false, mergedError{errors.Join(failed, fmt.Errorf("see that main moved to %s: %w", tested, err))}
 	}
-	if overtaken {
-		return true, nil
+	if now == tested {
+		warnOfMerge(warn, failed)
+		return false, nil
 	}
-	return false, failed
+	if failed != nil && now == onto {
+		if err := checkNothingLeft(git, at, onto, tested, failed); err != nil {
+			return false, err
+		}
+		return false, failed
+	}
+	held, err := holds(git, at.main, now, tested)
+	if err != nil {
+		return false, mergedError{errors.Join(failed, err)}
+	}
+	switch {
+	case held:
+		warnOfMerge(warn, failed)
+		return false, nil
+	case failed == nil:
+		return false, mergedError{fmt.Errorf("main is at %s after the merge, not at the tested commit %s", now, tested)}
+	}
+	if err := checkNothingLeft(git, at, onto, tested, failed); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// checkNothingLeft looks at the main checkout once the merge to the commit
+// tested has failed, with the error failed, and left main without it: git merge
+// writes the files and the index before it moves main. It returns nil when
+// checkCommitted passes, and else an errAfterMerge of failed, what
+// checkCommitted said and what the merge left. It changes nothing there.
+func checkNothingLeft(git gitFunc, at places, onto, tested string, failed error) error {
+	looked := checkCommitted(git, at, onto, tested)
+	if looked == nil {
+		return nil
+	}
+	return mergedError{errors.Join(failed, looked, leftByMerge(at.main, looked))}
+}
+
+// leftByMerge says what a failed merge left in the main checkout, when looked is
+// why checkCommitted did not pass there afterwards.
+func leftByMerge(checkout string, looked error) error {
+	if found, ok := errors.AsType[uncommittedPathsError](looked); ok {
+		return fmt.Errorf("the merge did not move main, but may have left the branch's changes to %s in %s", strings.Join(found.paths, ", "), checkout)
+	}
+	return fmt.Errorf("the merge did not move main, but may have left the branch's changes in %s", checkout)
+}
+
+// holds says whether the commit now has the commit tested in its history.
+func holds(git gitFunc, checkout, now, tested string) (bool, error) {
+	_, err := git(checkout, "merge-base", "--is-ancestor", tested, now)
+	if errors.Is(err, errStatusOne) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("ask whether main at %s has %s: %w", now, tested, err)
+	}
+	return true, nil
 }
 
 // checkMainOut refuses a main checkout that does not have main out. head is
@@ -402,13 +502,6 @@ func checkMainOut(checkout, head string) error {
 		return fmt.Errorf("%s has no branch checked out", checkout)
 	}
 	return fmt.Errorf("%s has %s checked out, not main", checkout, strings.TrimPrefix(head, "refs/heads/"))
-}
-
-func checkMainAt(now, tested string) error {
-	if now != tested {
-		return fmt.Errorf("main is at %s after the merge, not at the tested commit %s", now, tested)
-	}
-	return nil
 }
 
 // findPlaces asks git where the repository holding the folder repo is, and
@@ -479,31 +572,25 @@ func branchCommit(git gitFunc, checkout, branch string) (string, error) {
 	return strings.TrimSuffix(string(out), "\n"), nil
 }
 
-// addWorktree makes the run's worktree, detached at commit. A tree folder that
-// a failed add made is removed again; one that was there before is left.
+// addWorktree makes the run's worktree, detached at commit, also where git still
+// has a record, locked or not, of one that a killed run made there. A tree
+// folder that a failed add made is removed again.
 func addWorktree(git gitFunc, at places, commit string, warn io.Writer) error {
-	before, err := exists(at.tree)
-	if err != nil {
-		return err
-	}
-	_, addErr := git(at.main, "worktree", "add", "--quiet", "--detach", at.tree, commit)
+	_, addErr := git(at.main, "worktree", "add", "--force", "--force", "--quiet", "--detach", at.tree, commit)
 	if addErr == nil {
 		return nil
 	}
-	removeIfMade(git, at, before, warn)
+	removeIfMade(git, at, warn)
 	return fmt.Errorf("add a worktree %s at %s: %w", at.tree, commit, addErr)
 }
 
-func removeIfMade(git gitFunc, at places, before bool, warn io.Writer) {
-	if before {
-		return
-	}
-	after, err := exists(at.tree)
+func removeIfMade(git gitFunc, at places, warn io.Writer) {
+	made, err := exists(at.tree)
 	if err != nil {
 		writeWarning(warn, err)
 		return
 	}
-	if after {
+	if made {
 		removeOrWarn(git, at, warn)
 	}
 }
@@ -681,4 +768,13 @@ func removeOrWarn(git gitFunc, at places, warn io.Writer) {
 
 func writeWarning(warn io.Writer, warning error) {
 	slog.New(slog.NewTextHandler(warn, nil)).Warn("land-branches: could not clean up", "error", warning)
+}
+
+// warnOfMerge warns of the merge that failed, if it did, though main holds the
+// tested commit.
+func warnOfMerge(warn io.Writer, failed error) {
+	if failed == nil {
+		return
+	}
+	slog.New(slog.NewTextHandler(warn, nil)).Warn("land-branches: git failed, but main holds the tested commit, so the branch has landed", "error", failed)
 }

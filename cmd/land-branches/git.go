@@ -5,9 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // gitFunc runs git in the folder dir and returns what it wrote on stdout.
@@ -32,23 +35,69 @@ type identifiedError struct {
 
 func (e identifiedError) Is(target error) bool { return target == e.identity }
 
-// gitWith runs the git on PATH with the environment env.
-func gitWith(ctx context.Context, env []string) gitFunc {
+// gitOutputWait is how long what git left running may keep its output open once
+// git has ended, before that is closed.
+const gitOutputWait = time.Second
+
+// gitWith runs the git on the PATH in env with the environment env. A git that
+// is run is not cut off by a stop: it runs on when ctx is done, and in a session
+// of its own, so that a Ctrl-C does not reach it and it has no terminal to stop
+// at. It is told to start nothing that stays. While lock is armed each git is
+// handed it, so that it is held for as long as git runs, also after the command
+// is killed, and it is given up once git has returned. A git that ended with
+// status 0 has succeeded, also when something it started still holds its output.
+func gitWith(ctx context.Context, env []string, lock *gitLock) gitFunc {
 	return func(dir string, args ...string) ([]byte, error) {
+		program, err := programIn(env, "git")
+		if err != nil {
+			return nil, gitFailure(gitCommand(args), err.Error(), err)
+		}
 		var stdout, stderr bytes.Buffer
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		settings := []string{"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false", "-C", dir}
+		cmd := exec.CommandContext(context.WithoutCancel(ctx), program, append(settings, args...)...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		cmd.Env = append(slices.Clone(env), "LANGUAGE=en")
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
-		if err := cmd.Run(); err != nil {
+		cmd.WaitDelay = gitOutputWait
+		ran, locking := runHolding(cmd, lock)
+		if locking != nil {
+			return nil, fmt.Errorf("git -C %s %s: %w", dir, strings.Join(args, " "), locking)
+		}
+		if ran != nil {
 			reason := gitReason(stderr.String(), stdout.String())
 			if reason == "" {
-				reason = fmt.Sprintf("git -C %s %s: %v", dir, strings.Join(args, " "), err)
+				reason = fmt.Sprintf("git -C %s %s: %v", dir, strings.Join(args, " "), ran)
 			}
-			return nil, gitFailure(gitCommand(args), reason, err)
+			return nil, gitFailure(gitCommand(args), reason, ran)
 		}
 		return stdout.Bytes(), nil
 	}
+}
+
+// runHolding runs cmd, which is handed lock when that is armed, and gives the
+// lock up once cmd has returned. ran is how cmd ended, and locking why the lock
+// could not be taken, so that cmd was not run, or could not be given up.
+func runHolding(cmd *exec.Cmd, lock *gitLock) (ran, locking error) {
+	held, err := lock.take()
+	if err != nil {
+		return nil, err
+	}
+	if held != nil {
+		cmd.ExtraFiles = []*os.File{held}
+	}
+	ran = cmd.Run()
+	// Go says this only of a program that ended with status 0.
+	if errors.Is(ran, exec.ErrWaitDelay) {
+		ran = nil
+	}
+	if held == nil {
+		return ran, nil
+	}
+	if err := release(held); err != nil {
+		return ran, errors.Join(ran, fmt.Errorf("give up git's lock: %w", err))
+	}
+	return ran, nil
 }
 
 // gitCommand is the git command of args, past the options that may go before

@@ -3,8 +3,13 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"os/signal"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -59,6 +64,25 @@ func TestRun_stops_when_there_is_no_cache_folder(t *testing.T) {
 	require.Empty(t, stdout.String(), "expected nothing on stdout")
 }
 
+// A SIGHUP that the command was started ignoring, as with nohup, stays ignored.
+func TestStopSignals_leaves_out_only_a_SIGHUP_that_is_ignored(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ignored []os.Signal
+		want    []os.Signal
+	}{
+		{name: "none ignored", ignored: []os.Signal{}, want: []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}},
+		{name: "SIGHUP ignored", ignored: []os.Signal{syscall.SIGHUP}, want: []os.Signal{syscall.SIGTERM, syscall.SIGINT}},
+		{name: "all three ignored", ignored: []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}, want: []os.Signal{syscall.SIGTERM, syscall.SIGINT}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := stopSignals(func(asked os.Signal) bool { return slices.Contains(tc.ignored, asked) })
+
+			require.ElementsMatch(t, tc.want, got, "expected the signals that stop a run")
+		})
+	}
+}
+
 // noLookup is a lookup of the user's cache folder that a refused command line
 // must not reach. It fails, so that no git is run when it is reached.
 func noLookup(t *testing.T) func() (string, error) {
@@ -95,4 +119,18 @@ func cacheIn(dir string) func() (string, error) {
 func lastLine(text string) string {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	return lines[len(lines)-1]
+}
+
+// The test takes SIGINT too, so that it goes on also where the run does not.
+func TestStopContext_is_done_at_a_SIGINT(t *testing.T) {
+	own := make(chan os.Signal, 1)
+	signal.Notify(own, syscall.SIGINT)
+	t.Cleanup(func() { signal.Stop(own) })
+	ctx, unregister := stopContext(t.Context(), func(os.Signal) bool { return false })
+	t.Cleanup(unregister)
+	require.NoError(t, ctx.Err(), "expected a run that goes on")
+
+	require.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGINT), "expected the signal sent")
+
+	await(t, ctx.Done(), 10*time.Second)
 }

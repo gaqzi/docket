@@ -68,7 +68,7 @@ func New() *Things {
 	t.Thread = thread.New(t.Session.Knows)
 	t.Prompts = session.NewPrompts(thread.TextOf)
 	t.Scheduler = scheduler.New(t.Session.LinkedFrom, t.idleWithNothingDue)
-	t.Landing = landing.New(t.Session, t.Thread.OutstandingNames, t.Thread.HasOutstanding, func(id string) bool {
+	t.Landing = landing.New(t.Session, t.Thread.OutstandingNames, t.Thread.HasOutstanding, t.Merge.NotLanded, func(id string) bool {
 		_, waits := t.Prompts.Next(id)
 		return waits
 	})
@@ -80,7 +80,7 @@ func New() *Things {
 // with nothing on its way to it, zero when it is not.
 func (t *Things) idleWithNothingDue(id string) time.Time {
 	_, waits := t.Prompts.Next(id)
-	return t.Session.IdleWithNothingDue(id, waits, t.Thread.HasOutstanding, t.Landing.HidesIdle)
+	return t.Session.IdleWithNothingDue(id, waits, t.Thread.HasOutstanding, t.hidesIdle)
 }
 
 // Marked returns the line logged for the change id, its data cut down to what
@@ -136,4 +136,11 @@ func (t *Things) Removable(id string) bool {
 // read the change id of or that has none.
 func (t *Things) Remember(l log.Line) error {
 	return t.Change.Remember(l)
+}
+
+// hidesIdle reports whether docket is to hide that the session is idle: its
+// landing does, or a branch of it waits to land. The page, the nudge and the
+// flag of a run ask it, so that they agree.
+func (t *Things) hidesIdle(id string, ended bool) bool {
+	return t.Landing.HidesIdle(id, ended) || t.Merge.NotLanded(id) != ""
 }

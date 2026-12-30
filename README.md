@@ -59,14 +59,17 @@ landed, also when the push failed. A branch that conflicts with main,
 whose `script/test` fails on top of it or that is gone goes back to its
 session with why. A session that hands in a branch while it is being
 landed is told to wait for the outcome, then rebase it on main and hand
-it in again. A branch whose landing broke, as on a full disk, stays in
-the queue and is tried again at the next hand-in in its project, also
-when its own session hands it in again. Docket takes the `land-branches`
-beside its own program, else the one on PATH (`go run` leaves none
-beside docket). A stop of docket ends the run or push under way, and the
-next start tries every branch that waits, in order; one that had already
-landed is only pushed, and its session told. With `-no-merge` docket
-lands and pushes none of the branches that wait.
+it in again. While a branch of a session waits, docket does not mark the
+session idle or nudge it, and does not type "land the plane" into it:
+the Land button and the land tool are refused with which branches wait.
+A branch whose landing broke, as on a full disk, stays in the queue and
+is tried again at the next hand-in in its project, also when its own
+session hands it in again. Docket takes the `land-branches` beside its
+own program, else the one on PATH (`go run` leaves none beside docket).
+A stop of docket ends the run or push under way, and the next start
+tries every branch that waits, in order; one that had already landed is
+only pushed, and its session told. With `-no-merge` docket lands and
+pushes none of the branches that wait.
 
 A session with docket on refuses permission prompts. In one you started
 by hand, `/docket off` brings them back; in a tab docket opened it does

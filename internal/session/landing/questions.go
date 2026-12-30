@@ -55,7 +55,8 @@ func (ls *Landings) ClaimedMessageSinceLand(id string) bool {
 // the plane" into; underWay says that a land of the session is running. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
 // not start or that has ended since it last reported in, one already landing or
-// under way, and one with cards neither sent nor withdrawn.
+// under way, one with cards neither sent nor withdrawn, and one with a branch
+// that waits to land.
 func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 	sess := ls.sessions.Find(id)
 	// The tab of one that has ended may run another session by now.
@@ -67,6 +68,9 @@ func (ls *Landings) MayLand(id string, underWay bool) (string, error) {
 	}
 	if names := ls.outstandingNames(id); names != "" {
 		return "", log.Refuse(log.Conflict, "Not landing: threads %s are still outstanding on the docket.", names)
+	}
+	if waits := ls.notLanded(id); waits != "" {
+		return "", log.Refuse(log.Conflict, "%s", waits)
 	}
 	return ls.sessions.Tabs[sess.TabLabel].Started.Tab, nil
 }

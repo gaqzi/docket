@@ -125,3 +125,22 @@ func TestNow_Release_frees_the_mark(t *testing.T) {
 
 	require.False(t, now.Is("s1"), "expected s1 to be landing no more")
 }
+
+func TestLandings_MayLand_refuses_a_session_with_a_branch_that_waits_after_one_with_outstanding_threads(t *testing.T) {
+	const notLanded = "fonts has not landed yet; its outcome arrives as a message"
+	for _, tc := range []struct {
+		name, outstanding, want string
+	}{
+		{name: "a branch that waits", want: notLanded},
+		{name: "threads outstanding too", outstanding: "c1", want: "Not landing: threads c1 are still outstanding on the docket."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStateNotLanded(func(string) string { return tc.outstanding }, func(string) string { return notLanded })
+			applyTo(t, s, opened(1, "p1", "dk-1"), linked(2, "s1", "dk-1"))
+
+			_, err := s.MayLand("s1", false)
+
+			require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: tc.want}, err, "expected why s1 may not land")
+		})
+	}
+}

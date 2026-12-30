@@ -40,7 +40,7 @@ func (s *Sessions) Shown(prompts *Prompts, openThread func(session string) bool,
 		}
 		parts = append(parts, s.heldPart(sess, prompts, openThread, hidden))
 	}
-	return append(parts, s.statedParts(func(st *StatedSession) (Part, bool) { return s.shownStated(st, prompts) })...)
+	return append(parts, s.statedParts(func(st *StatedSession) (Part, bool) { return s.shownStated(st, prompts, hidden) })...)
 }
 
 // ChangedSince returns, in the order of Shown, the sessions the page is to be
@@ -51,8 +51,9 @@ func (s *Sessions) Shown(prompts *Prompts, openThread func(session string) bool,
 // the board does not hold is listed when it is flagged as idle or has a message
 // not claimed, and its state or its name changed after seq, when its flag went
 // after seq, without IdleSince, and when a message of it was added, claimed or
-// dropped after seq. prompts, openThread and hidden are those of Shown.
-func (s *Sessions) ChangedSince(seq int, prompts *Prompts, openThread func(session string) bool, hidden func(session string, ended bool) bool, elsewhere func(*Session) bool) []Part {
+// dropped after seq, or elsewhere reports that what others show of it changed.
+// prompts, openThread and hidden are those of Shown.
+func (s *Sessions) ChangedSince(seq int, prompts *Prompts, openThread func(session string) bool, hidden func(session string, ended bool) bool, elsewhere func(session string) bool) []Part {
 	var parts []Part
 	for _, sess := range s.Board {
 		if sess.Removed > 0 {
@@ -61,11 +62,14 @@ func (s *Sessions) ChangedSince(seq int, prompts *Prompts, openThread func(sessi
 			}
 			continue
 		}
-		if elsewhere(sess) || s.ownChangedAfter(sess, prompts, seq) {
+		if elsewhere(sess.ID) || s.ownChangedAfter(sess, prompts, seq) {
 			parts = append(parts, s.heldPart(sess, prompts, openThread, hidden))
 		}
 	}
-	return append(parts, s.statedParts(func(st *StatedSession) (Part, bool) { return s.changedStated(st, prompts, seq) })...)
+	return append(parts, s.statedParts(func(st *StatedSession) (Part, bool) {
+		p, changed := s.changedStated(st, prompts, hidden, seq)
+		return p, changed || st.Removed == 0 && elsewhere(st.ID)
+	})...)
 }
 
 // ownChangedAfter reports whether a line after seq changed what the page shows of
@@ -122,9 +126,12 @@ func (s *Sessions) statedParts(pick func(*StatedSession) (Part, bool)) []Part {
 }
 
 // shownStated is the part of a session the board does not hold, while it is
-// flagged as idle or has a message not claimed.
-func (s *Sessions) shownStated(st *StatedSession, prompts *Prompts) (Part, bool) {
+// flagged as idle, which hidden takes away, or has a message not claimed.
+func (s *Sessions) shownStated(st *StatedSession, prompts *Prompts, hidden func(session string, ended bool) bool) (Part, bool) {
 	since := s.States[st.ID].IdleFlag()
+	if hidden(st.ID, s.ShowsEnded(st.ID)) {
+		since = 0
+	}
 	p := Part{Session: st.ID, Project: st.Project, IdleSince: since}
 	p.Ended = since != 0 && s.ShowsEnded(st.ID)
 	return s.withAbout(p, prompts), st.Removed == 0 && (since != 0 || prompts.HasMessage(st.ID))
@@ -133,8 +140,8 @@ func (s *Sessions) shownStated(st *StatedSession, prompts *Prompts) (Part, bool)
 // changedStated is the part of a session the board does not hold, when it was
 // removed, its idle flag changed or went, or a message of it was added, claimed
 // or dropped, after seq.
-func (s *Sessions) changedStated(st *StatedSession, prompts *Prompts, seq int) (Part, bool) {
-	p, shown := s.shownStated(st, prompts)
+func (s *Sessions) changedStated(st *StatedSession, prompts *Prompts, hidden func(session string, ended bool) bool, seq int) (Part, bool) {
+	p, shown := s.shownStated(st, prompts, hidden)
 	switch {
 	case st.Removed > 0:
 		return s.removedPart(st.ID, st.Project), st.Removed > seq

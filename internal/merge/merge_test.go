@@ -183,3 +183,34 @@ func TestQueue_LandedAt_is_the_commit_of_a_branch_that_waits_landed_and_not_fini
 	require.Empty(t, q.LandedAt("/w/till", "fonts"), "expected none for a branch not landed")
 	require.Empty(t, q.LandedAt("/w/shop", "cart"), "expected none for a branch that does not wait")
 }
+
+// handedIn has the session hand in the branches of the shop, by lines from seq.
+func handedIn(t *testing.T, set *projection.Set, seq int, session string, branches ...string) {
+	t.Helper()
+	for i, branch := range branches {
+		require.NoError(t, set.Apply(requested(t, seq+i, session, "/w/shop", branch)), "expected %s to be taken", branch)
+	}
+}
+
+func TestQueue_NotLanded_says_which_branches_of_the_session_wait(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		branches []string
+		want     string
+	}{
+		{name: "none", branches: nil, want: ""},
+		{name: "one", branches: []string{"fonts"}, want: "fonts has not landed yet; its outcome arrives as a message"},
+		{name: "two", branches: []string{"fonts", "cart"}, want: "fonts and cart have not landed yet; their outcomes arrive as messages"},
+		{name: "three, in the order handed in", branches: []string{"fonts", "cart", "menu"}, want: "fonts, cart and menu have not landed yet; their outcomes arrive as messages"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, set := newQueue()
+			require.NoError(t, set.Apply(requested(t, 1, "s2", "/w/shop", "hero")), "expected another session's branch to be taken")
+			handedIn(t, set, 2, "s1", tc.branches...)
+
+			got := q.NotLanded("s1")
+
+			require.Equal(t, tc.want, got, "expected what s1 waits for")
+		})
+	}
+}

@@ -39,19 +39,23 @@ type Landings struct {
 	// for a refusal, "" for none, and hasOutstanding reports whether it has one.
 	outstandingNames func(session string) string
 	hasOutstanding   func(session string) bool
+	// notLanded says that branches of a session wait to land, for a refusal, ""
+	// when none does.
+	notLanded func(session string) string
 	// promptWaits reports whether an answer or a message waits for the session.
 	promptWaits func(session string) bool
 }
 
 // New returns Landings with none, of the sessions. outstandingNames names the
 // threads of a session neither sent nor withdrawn, "" for none, hasOutstanding
-// reports whether it has one, and promptWaits whether an answer or a message
-// waits for it. Only the questions ask the three, never a plan or a change.
+// reports whether it has one, notLanded says that branches of it wait, "" when
+// none does, and promptWaits whether an answer or a message waits for it. Only
+// the questions ask the four, never a plan or a change.
 func New(sessions *session.Sessions, outstandingNames func(session string) string,
-	hasOutstanding, promptWaits func(session string) bool,
+	hasOutstanding func(session string) bool, notLanded func(session string) string, promptWaits func(session string) bool,
 ) *Landings {
 	return &Landings{bySession: map[string]*Kept{}, sessions: sessions,
-		outstandingNames: outstandingNames, hasOutstanding: hasOutstanding, promptWaits: promptWaits}
+		outstandingNames: outstandingNames, hasOutstanding: hasOutstanding, notLanded: notLanded, promptWaits: promptWaits}
 }
 
 // Projection returns what the Landings take of the log, their part of the state

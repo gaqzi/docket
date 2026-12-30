@@ -22,7 +22,8 @@ import (
 // waiting for its hand-off. IdleSince is 0 unless the session is flagged: it
 // last said it is idle, docket has not been turned off in it since, each of its
 // threads is sent or withdrawn, it is not replaced, and it shows neither Landing
-// nor a LandNote of having landed or of waiting for its hand-off. It is then the
+// nor a LandNote of having landed or of waiting for its hand-off, and no branch
+// of it waits to land. It is then the
 // time, in unix ms, of the state that began the current run of idle states.
 // Messages are those not claimed, oldest first. A session the board does not
 // hold has only its id, its name, the project it posted, its Messages and,
@@ -66,24 +67,26 @@ type Snapshot struct {
 // their first state line, each session the board does not hold that is flagged
 // as idle or has a message not claimed. Its Threads and Sessions are never nil.
 func (t *Things) Shown() Snapshot {
-	return t.joined(t.Session.Shown(t.Prompts, t.Thread.HasOutstanding, t.Landing.HidesIdle), t.Thread.Stack)
+	return t.joined(t.Session.Shown(t.Prompts, t.Thread.HasOutstanding, t.hidesIdle), t.Thread.Stack)
 }
 
 // ChangedSince returns the threads changed by a line after seq, or quoting a thread
 // so changed, whatever their status, under their sessions; a session with none
 // is left out unless its state changed, it was linked, or what is shown of its
 // land, its end or its replacement changed after seq, a message of it was added,
-// claimed or dropped after it, or a scheduler.started line after it named it.
+// claimed or dropped after it, a branch of it was handed in or left the queue
+// after it, or a scheduler.started line after it named it.
 // A removed session is listed, marked Removed and with no threads, only when it
 // was removed after seq. A session the board does not hold is also listed, after
 // the others: flagged as idle when its state changed after seq, without
-// IdleSince when its flag went after seq, and with what messages it has when
+// IdleSince when its flag went after seq, when a branch of it was handed in or
+// left the queue after seq, and with what messages it has when
 // one was added, claimed or dropped after seq. Its Threads and Sessions are never
 // nil.
 func (t *Things) ChangedSince(seq int) Snapshot {
 	threads := func(id string) []thread.View { return t.Thread.ChangedSince(id, seq) }
-	parts := t.Session.ChangedSince(seq, t.Prompts, t.Thread.HasOutstanding, t.Landing.HidesIdle, func(sess *session.Session) bool {
-		return len(threads(sess.ID)) > 0 || t.Landing.ChangedAfter(sess.ID, seq) || t.Scheduler.MarkedAfter(sess.ID, seq)
+	parts := t.Session.ChangedSince(seq, t.Prompts, t.Thread.HasOutstanding, t.hidesIdle, func(id string) bool {
+		return len(threads(id)) > 0 || t.Landing.ChangedAfter(id, seq) || t.Scheduler.MarkedAfter(id, seq) || t.Merge.ChangedAfter(id, seq)
 	})
 	return t.joined(parts, threads)
 }
@@ -106,8 +109,9 @@ func (t *Things) joined(parts []session.Part, threads func(session string) []thr
 	return snapshot
 }
 
-// Flagged returns the ids of the sessions that Shown flags as idle, in its
-// order.
+// Flagged returns the ids of the sessions that Shown flags as idle, and of
+// those whose flag only a waiting branch takes, as their process can be gone
+// like any other's, in Shown's order.
 func (t *Things) Flagged() []string {
 	return t.Session.Flagged(t.Thread.HasOutstanding, t.Landing.HidesIdle)
 }

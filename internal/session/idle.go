@@ -3,10 +3,10 @@ package session
 import "time"
 
 // IdleSince returns the idle flag of a session on the board: 0 unless its state
-// flags it and it has no open thread, is not replaced and its landing does not
-// hide that it is idle. openThread reports whether it has a thread neither sent
-// nor withdrawn in the current log file, and hidden whether its landing hides
-// that it is idle, given whether it has ended.
+// flags it and it has no open thread, is not replaced and nothing hides that
+// it is idle. openThread reports whether it has a thread neither sent nor
+// withdrawn in the current log file, and hidden whether something hides that it
+// is idle, given whether it has ended.
 func (s *Sessions) IdleSince(sess *Session, openThread func(session string) bool, hidden func(session string, ended bool) bool) int64 {
 	if openThread(sess.ID) || sess.ReplacedTabLabel != "" || hidden(sess.ID, sess.Ended) {
 		return 0

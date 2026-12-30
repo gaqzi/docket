@@ -7,6 +7,7 @@ package merge
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
@@ -34,8 +35,8 @@ func New() *Queue {
 
 // Projection returns what the Queue takes of the log, and its state file.
 func (q *Queue) Projection() projection.Projection {
-	return projection.Projection{Name: "merge", Format: 3, Holds: &q.file, Takes: map[string]projection.Plan{
-		log.ActionOpened: projection.Nothing, logline.ActionMergeRequested: q.file.planRequested,
+	return projection.Projection{Name: "merge", Format: 4, Holds: &q.file, Takes: map[string]projection.Plan{
+		log.ActionOpened: q.file.planOpened, logline.ActionMergeRequested: q.file.planRequested,
 		logline.ActionMergeLanded: q.file.planLanded, logline.ActionMergeFinished: q.file.planFinished,
 		logline.ActionMergeReturned: q.file.planReturned,
 	}, Added: true}
@@ -57,6 +58,29 @@ func (q *Queue) LandedAt(project, name string) string {
 		return q.file.Waiting[i].Landed
 	}
 	return ""
+}
+
+// ChangedAfter reports whether a line after seq added or took out a branch of
+// the session.
+func (q *Queue) ChangedAfter(session string, seq int) bool { return q.file.Changed[session] > seq }
+
+// NotLanded says that the branches of the session that wait, named in the order
+// they came, have not landed yet, "" when none waits.
+func (q *Queue) NotLanded(session string) string {
+	var names []string
+	for _, w := range q.file.Waiting {
+		if w.Session == session {
+			names = append(names, w.Name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0] + " has not landed yet; its outcome arrives as a message"
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " and " + names[last] + " have not landed yet; their outcomes arrive as messages"
 }
 
 // beingLanded is what a session is told when it hands in a branch of its own that
@@ -104,6 +128,21 @@ type queued struct {
 type file struct {
 	// Waiting are the branches that wait, in the order they came.
 	Waiting []queued
+	// Changed holds the seq of the last line of the current log file that added
+	// or took out a branch of each session.
+	Changed map[string]int `json:",omitempty"`
+}
+
+// changed keeps that the line at seq added or took out a branch of the session.
+func (f *file) changed(session string, seq int) {
+	if f.Changed == nil {
+		f.Changed = map[string]int{}
+	}
+	f.Changed[session] = seq
+}
+
+func (f *file) planOpened(log.Line) (func(), error) {
+	return func() { f.Changed = nil }, nil
 }
 
 func (f *file) planRequested(l log.Line) (func(), error) {
@@ -122,6 +161,7 @@ func (f *file) planRequested(l log.Line) (func(), error) {
 	}
 	return func() {
 		f.Waiting = append(f.Waiting, queued{Session: l.Session, Project: d.Project, Name: d.Branch})
+		f.changed(l.Session, l.Seq)
 	}, nil
 }
 
@@ -142,7 +182,7 @@ func (f *file) planFinished(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	return f.planLeaves(d.Project, d.Branch)
+	return f.planLeaves(d.Project, d.Branch, l.Seq)
 }
 
 func (f *file) planReturned(l log.Line) (func(), error) {
@@ -150,16 +190,20 @@ func (f *file) planReturned(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	return f.planLeaves(d.Project, d.Branch)
+	return f.planLeaves(d.Project, d.Branch, l.Seq)
 }
 
-// planLeaves takes the project's waiting branch of the name out of the queue.
-func (f *file) planLeaves(project, name string) (func(), error) {
+// planLeaves takes the project's waiting branch of the name out of the queue, as
+// of the line at seq.
+func (f *file) planLeaves(project, name string, seq int) (func(), error) {
 	i := f.index(project, name)
 	if i < 0 {
 		return nil, notWaiting(project, name)
 	}
-	return func() { f.Waiting = slices.Delete(f.Waiting, i, i+1) }, nil
+	return func() {
+		f.changed(f.Waiting[i].Session, seq)
+		f.Waiting = slices.Delete(f.Waiting, i, i+1)
+	}, nil
 }
 
 func notWaiting(project, name string) error {

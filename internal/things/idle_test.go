@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/backlog/scheduler"
 	"docket/internal/log"
 	"docket/internal/logline"
 	"docket/internal/richtext"
@@ -404,6 +405,71 @@ func TestState_a_removed_state_only_session_stays_removed_when_linked_until_it_a
 	require.Equal(t, []idleStack{{"s1", 0, []string{"c1:open"}}}, idleStacks(back.Shown()), "expected s1 back with its ask")
 }
 
+// The page, the nudge and the flag of a run go by the same mark, and a session
+// whose process is gone is still looked for.
+func TestState_a_branch_that_waits_hides_that_its_session_is_idle(t *testing.T) {
+	t.Parallel()
+	s := apply(t, linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), idles("s1"))...)
+	applyNext(t, s, handingIn(0, "s1", "cart"))
+
+	shown, stuckRuns := s.Shown().Sessions, idleRuns(t, s, scheduler.LiveUnit{})
+	lookedFor := s.Flagged()
+
+	require.Equal(t, []string{"s9"}, sessionsOf(shown), "expected s9 alone listed, s1 having nothing but the mark")
+	require.Zero(t, shown[0].IdleSince, "expected s9 not marked idle")
+	require.Empty(t, stuckRuns, "expected the run of s9 not stuck")
+	require.ElementsMatch(t, []string{"s9", "s1"}, lookedFor, "expected both still looked for")
+}
+
+func sessionsOf(parts []things.SessionPart) []string {
+	ids := []string{}
+	for _, p := range parts {
+		ids = append(ids, p.Session)
+	}
+	return ids
+}
+
+// A page that read the board before reads what changed since: s9 is held by the
+// board and s1 is not.
+func TestState_ChangedSince_takes_the_idle_mark_for_a_branch_that_waits_and_gives_it_back(t *testing.T) {
+	t.Parallel()
+	for _, session := range []string{"s9", "s1"} {
+		t.Run(session, func(t *testing.T) {
+			t.Parallel()
+			s := apply(t, linkedRun(said(0, session, idleState))...)
+			marked := s.Shown().Sessions[len(s.Shown().Sessions)-1].IdleSince
+			before := s.Seq()
+
+			applyNext(t, s, handingIn(0, session, "fonts"))
+			taken, waiting := s.ChangedSince(before).Sessions, s.Seq()
+			applyNext(t, s, finishing(0, session, "fonts", "b1", "fonts landed"))
+			back := s.ChangedSince(waiting).Sessions
+
+			require.Equal(t, []string{session}, sessionsOf(taken), "expected the session listed, for the page to drop its mark")
+			require.NotZero(t, marked, "setup: the mark before")
+			require.Zero(t, taken[0].IdleSince, "expected no mark while fonts waits")
+			require.Equal(t, []string{session}, sessionsOf(back), "expected the session listed once fonts left")
+			require.Equal(t, marked, back[0].IdleSince, "expected the mark back")
+		})
+	}
+}
+
+// s1 is not on the board and s9 is.
+func TestState_ChangedSince_does_not_list_a_removed_session_again_when_its_branch_leaves_the_queue(t *testing.T) {
+	t.Parallel()
+	for _, session := range []string{"s9", "s1"} {
+		t.Run(session, func(t *testing.T) {
+			t.Parallel()
+			s := apply(t, linkedRun(said(0, session, idleState), handingIn(0, session, "fonts"), removed(0, session))...)
+			before := s.Seq()
+
+			applyNext(t, s, finishing(0, session, "fonts", "b1", "fonts landed"))
+
+			require.Empty(t, sessionsOf(s.ChangedSince(before).Sessions), "expected nothing of the removed session")
+		})
+	}
+}
+
 func TestSessions_Ended_is_false_for_a_session_that_ended_was_resumed_and_has_posted_a_state(t *testing.T) {
 	t.Parallel()
 	s := apply(t, linkedRun(ended(0, "s1"), said(0, "s1", idleState))...)
@@ -411,4 +477,13 @@ func TestSessions_Ended_is_false_for_a_session_that_ended_was_resumed_and_has_po
 	got := s.Session.Ended("s1")
 
 	require.False(t, got, "expected the state to say that s1 is there again")
+}
+
+func TestState_ChangedSince_does_not_list_a_session_again_to_a_page_that_read_its_hand_in(t *testing.T) {
+	t.Parallel()
+	s := apply(t, linkedRun(said(0, "s1", idleState), handingIn(0, "s1", "fonts"))...)
+
+	got := s.ChangedSince(s.Seq())
+
+	require.Empty(t, sessionsOf(got.Sessions), "expected nothing since the hand-in's line")
 }

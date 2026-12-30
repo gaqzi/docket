@@ -40,9 +40,22 @@ func newStateAsking(outstandingNames func(session string) string) *state {
 // newStateWaiting is newStateAsking with whether an answer or a message waits
 // for a session, which Due asks.
 func newStateWaiting(outstandingNames func(session string) string, promptWaits func(session string) bool) *state {
+	return newStateOf(outstandingNames, noneWaits, promptWaits)
+}
+
+// newStateNotLanded is newStateAsking with what says that branches of a session
+// wait, which MayLand asks for.
+func newStateNotLanded(outstandingNames, notLanded func(session string) string) *state {
+	return newStateOf(outstandingNames, notLanded, nil)
+}
+
+// noneWaits is the notLanded of sessions with no branch that waits.
+func noneWaits(string) string { return "" }
+
+func newStateOf(outstandingNames, notLanded func(session string) string, promptWaits func(session string) bool) *state {
 	var landings *landing.Landings
 	sessions := session.New(func() []string { return landings.TabLabels() }, nil)
-	landings = landing.New(sessions, outstandingNames, nil, promptWaits)
+	landings = landing.New(sessions, outstandingNames, nil, notLanded, promptWaits)
 	file := &projection.File{Name: "sessions", Format: 4}
 	fillIn := func(l log.Line) (log.Line, error) {
 		_, err := logline.ReadMark(l)

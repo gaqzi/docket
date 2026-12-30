@@ -26,7 +26,7 @@ func TestState_ChangedSince_lists_a_session_whose_state_changed_after_the_line(t
 		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
 		posted(2, "s2", "story-2", `[`+ask("c2", "Which port?")+`]`),
 		said(3, "s2", `{"status":"busy","project":"/work/shop"}`))
-	unchangedElsewhere := func(*session.Session) bool { return false }
+	unchangedElsewhere := func(string) bool { return false }
 
 	got := s.ChangedSince(2, s.Prompts, never, notHidden, unchangedElsewhere)
 

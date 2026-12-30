@@ -484,7 +484,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"the feed's empty", "feed", "", []string{"feed.json is missing or empty"}, ""},
 		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
 		{"the feed of a later docket", "feed", `{"format":3,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 3"},
-		{"the merge queue of a later docket", "merge", `{"format":4,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 4"},
+		{"the merge queue of a later docket", "merge", `{"format":5,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 5"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
@@ -818,7 +818,7 @@ func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 // state-10 was written for the docket that first took branches to land, with
 // merge.json in format 2: the lines of state-9, then fonts and cart of the shop
 // handed in. It is never changed either. scheduler.json is since written in
-// format 4, and merge.json in format 3.
+// format 4, and merge.json in format 4.
 func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-10")
@@ -847,7 +847,7 @@ func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
 // scheduler.json in format 4: the lines of state-10, then the run that writes the
 // stories of al-e.1 and the run that builds it in its place. It is never changed
 // either.
-// merge.json is since written in format 3.
+// merge.json is since written in format 4.
 func TestLoad_reads_the_state_files_with_a_story_run(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-11")
@@ -877,7 +877,7 @@ func TestLoad_reads_the_state_files_with_a_story_run(t *testing.T) {
 // rule, with costs.json in format 2: the lines of state-11, then al-2 of the shop
 // counted under a parent, and al-3 without a transcript. It is never changed
 // either.
-// merge.json is since written in format 3.
+// merge.json is since written in format 4.
 func TestLoad_reads_the_state_files_with_the_costs(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-12")
@@ -923,7 +923,7 @@ func countedWithNone(seq int) log.Line {
 // state-13 was written by the docket that first kept what each session and agent
 // took, with transcripts.json in format 2: the lines of state-12, then what a
 // look found of a session and its agent in the shop. It is never changed either.
-// merge.json is since written in format 3.
+// merge.json is since written in format 4.
 func TestLoad_reads_the_state_files_with_the_transcripts(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-13")
@@ -949,7 +949,7 @@ func TestLoad_reads_the_state_files_with_the_transcripts(t *testing.T) {
 
 // state-14 was written by the docket that first carried on with a landing after a
 // restart, with merge.json in format 3: the lines of state-13, then fonts landed.
-// It is never changed either.
+// It is never changed either. merge.json is since written in format 4.
 func TestLoad_reads_the_state_files_with_a_branch_that_landed(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-14")
@@ -963,8 +963,31 @@ func TestLoad_reads_the_state_files_with_a_branch_that_landed(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	delete(wantTexts, "merge")
+	delete(sampleTexts, "merge")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but merge.json in the shape of the sample")
 	require.Equal(t, "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", got.Merge.LandedAt("/work/shop", "fonts"), "expected the commit fonts landed at")
+}
+
+// state-15 was written by the docket that first told a page of a session whose
+// branch was handed in or left the queue, with merge.json in format 4: the lines
+// of state-14. It is never changed either.
+func TestLoad_reads_the_state_files_with_the_sessions_whose_branches_changed(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-15")
+	lines := linesWithTrends()
+	n := len(lines)
+	want := apply(t, append(lines, slotsSet(n+1, "3"), handingIn(n+2, "s1", "fonts"), handingIn(n+3, "s2", "cart"),
+		storiesStarted(n+4, "al-e.1", "dk-40", "s3"), runStarted(n+5, "al-e.1", "dk-41", "s4"),
+		countedUnderAParent(n+6), countedWithNone(n+7), transcribed(n+8), landedAt(n+9, "s1", "fonts"))...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	require.True(t, got.Merge.ChangedAfter("s2", n+2), "expected cart's hand-in to be kept")
 }
 
 // transcribed is the line at seq that tells of a session and its agent.
@@ -1073,7 +1096,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-14/fields.txt")
+	want := linesOf(t, "testdata/state-15/fields.txt")
 
 	got := stateFields(things.New())
 

@@ -26,7 +26,8 @@ type HeldState struct {
 	// IdleSince is the time, in unix ms, of the state line that began the
 	// current run of idle states, 0 when the state is not idle. Off says that
 	// docket was turned off in the session since the state, and Claimed that the
-	// session picked up answers or a message since it.
+	// session picked up something from docket since it: answers, a message or what
+	// came of its branch.
 	IdleSince int64
 	Off       bool
 	Claimed   bool
@@ -151,12 +152,13 @@ func (s *Sessions) planSessionState(l log.Line) (func(), error) {
 }
 
 // idleRunStart returns the idleSince of a state of the status, said at the
-// time, that follows previous, nil for a session that holds no state.
+// time, that follows previous, nil for a session that holds no state. It goes on
+// from previous unless the session has picked up something from docket since.
 func idleRunStart(previous *HeldState, status string, at time.Time) int64 {
 	if status != logline.StatusIdle {
 		return 0
 	}
-	if since := previous.IdleFlag(); since != 0 {
+	if since := previous.IdleFlag(); since != 0 && !previous.Claimed {
 		return since
 	}
 	return at.UnixMilli()

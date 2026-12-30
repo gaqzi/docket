@@ -47,3 +47,17 @@ func TestState_Leaving_keeps_an_ended_session_of_a_docket_tab_while_its_branch_w
 	require.Equal(t, []string{}, leftData(file), "expected s1 not to leave")
 	require.True(t, s.Session.Started("s1"), "expected s1 still known as started by docket")
 }
+
+func TestState_a_session_may_not_land_while_its_branch_waits(t *testing.T) {
+	t.Parallel()
+	s := apply(t, opened(1, "p1", "dk-1"), linked(2, "s1", "dk-1"), handingIn(3, "s1", "fonts"))
+
+	_, waits := s.Landing.MayLand("s1", false)
+	applyNext(t, s, returning(0, "s1", "fonts", "b1", "fonts did not land"))
+	tab, left := s.Landing.MayLand("s1", false)
+
+	require.Equal(t, &log.RefusalError{Kind: log.Conflict, Text: "fonts has not landed yet; its outcome arrives as a message"}, waits,
+		"expected why s1 may not land while fonts waits")
+	require.NoError(t, left, "expected s1 to land once fonts has left the queue")
+	require.Equal(t, "window:w1", tab, "expected the tab of s1")
+}

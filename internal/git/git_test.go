@@ -95,3 +95,35 @@ func TestProgram_Run_tells_a_caller_that_cancels_apart_from_the_limit(t *testing
 	require.Equal(t, "git did not answer in time", failed.Stderr, "expected the words for a git with no answer")
 	require.False(t, failed.NotRepository(), "expected a failure other than no repository")
 }
+
+func TestProgram_Run_keeps_from_git_what_points_it_at_another_repository(t *testing.T) {
+	t.Setenv("GIT_DIR", "set")
+	t.Setenv("GIT_WORK_TREE", "set")
+	t.Setenv("GIT_COMMON_DIR", "set")
+	t.Setenv("GIT_INDEX_FILE", "set")
+	t.Setenv("GIT_OBJECT_DIRECTORY", "set")
+	t.Setenv("GIT_NAMESPACE", "set")
+	t.Setenv("GIT_ALTERNATE_OBJECT_DIRECTORIES", "set")
+	t.Setenv("GIT_AUTHOR_NAME", "set")
+	program := standIn(t, `echo "GIT_DIR ${GIT_DIR-dropped}"
+echo "GIT_WORK_TREE ${GIT_WORK_TREE-dropped}"
+echo "GIT_COMMON_DIR ${GIT_COMMON_DIR-dropped}"
+echo "GIT_INDEX_FILE ${GIT_INDEX_FILE-dropped}"
+echo "GIT_OBJECT_DIRECTORY ${GIT_OBJECT_DIRECTORY-dropped}"
+echo "GIT_NAMESPACE ${GIT_NAMESPACE-dropped}"
+echo "GIT_ALTERNATE_OBJECT_DIRECTORIES ${GIT_ALTERNATE_OBJECT_DIRECTORIES-dropped}"
+echo "GIT_AUTHOR_NAME ${GIT_AUTHOR_NAME-dropped}"`)
+
+	out, err := program.Run(t.Context(), t.TempDir(), "ls-files")
+
+	require.NoError(t, err, "expected the run to succeed")
+	require.Equal(t, `GIT_DIR dropped
+GIT_WORK_TREE dropped
+GIT_COMMON_DIR dropped
+GIT_INDEX_FILE dropped
+GIT_OBJECT_DIRECTORY dropped
+GIT_NAMESPACE dropped
+GIT_ALTERNATE_OBJECT_DIRECTORIES dropped
+GIT_AUTHOR_NAME set
+`, string(out), "expected the rest of the environment alone")
+}

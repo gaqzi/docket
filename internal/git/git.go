@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,13 +23,15 @@ type Program struct {
 }
 
 // Run runs git with an argument list in dir, under the time limit, and returns
-// its stdout. A failure is an *Error.
+// its stdout. git gets the process's environment without what points it at
+// another repository than the one dir is in. A failure is an *Error.
 func (p Program) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
 	ctx, cancel := context.WithTimeout(ctx, p.Limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, p.Path, args...)
 	cmd.Dir = dir
+	cmd.Env = ownRepositoryEnv(cmd.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = time.Second
@@ -39,6 +42,21 @@ func (p Program) Run(ctx context.Context, dir string, args ...string) ([]byte, e
 		return nil, &Error{Args: args, Stderr: stderr.String(), Cause: err}
 	}
 	return stdout.Bytes(), nil
+}
+
+// ownRepositoryEnv is env without what points git at another repository than
+// the one in the folder it runs in, as a hook's or a shell alias's environment
+// does, or lets it count another's objects as this one's. It changes env.
+func ownRepositoryEnv(env []string) []string {
+	return slices.DeleteFunc(env, func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		switch name {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE",
+			"GIT_ALTERNATE_OBJECT_DIRECTORIES":
+			return true
+		}
+		return false
+	})
 }
 
 // Error is a failed run of git: the arguments git was given, what it wrote to

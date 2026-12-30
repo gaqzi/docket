@@ -241,11 +241,11 @@ leaveReport effects model =
 
 {-| What a card's scroll gave back, as a message: a glide's measured offset.
 -}
-glideMeasured : Maybe { card : String, offset : Maybe Float } -> Msg
+glideMeasured : Maybe { key : String, offset : Maybe Float } -> Msg
 glideMeasured glide =
     case glide of
-        Just { card, offset } ->
-            ThreadsMsg (Threads.GlideMeasured card offset)
+        Just { key, offset } ->
+            ThreadsMsg (Threads.GlideMeasured key offset)
 
         Nothing ->
             NoOp

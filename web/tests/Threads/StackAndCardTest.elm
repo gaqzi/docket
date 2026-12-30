@@ -400,12 +400,12 @@ suite =
                   , startsAt = "c3"
                   }
                 , { name = "a source that a confirmed Send emptied, and a new card brought back, is drawn and kept last in its stack"
-                  , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | briefingDoc = [], id = "c2", source = "lint" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
                             [ Page.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 2
-                            , boardAt 3 [ sessionIn "s1" "/work/shop" [ { sentC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c4", source = "build" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            , boardAt 3 [ sessionIn "s1" "/work/shop" [ { sentC1 | source = "build" }, { card | briefingDoc = [], id = "c2", source = "lint" }, { card | briefingDoc = [], id = "c4", source = "build" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
                   , want = [ "c2", "c4", "c3" ]
                   , startsAt = "c2"
@@ -444,12 +444,12 @@ suite =
                   , startsAt = "c3"
                   }
                 , { name = "a sent card that an older board shows again, without the card that stayed in its source, is drawn and kept after the other source"
-                  , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c3", source = "build" } ] ]
+                  , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | briefingDoc = [], id = "c2", source = "lint" }, { card | briefingDoc = [], id = "c3", source = "build" } ] ]
                   , steps =
                         apply
                             [ Page.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 3
-                            , boardAt 2 [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ] ]
+                            , boardAt 2 [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | briefingDoc = [], id = "c2", source = "lint" } ] ]
                             ]
                   , want = [ "c2", "c1" ]
                   , startsAt = "c2"

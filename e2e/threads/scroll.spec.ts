@@ -4,15 +4,11 @@
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { barBottom, frames, restingY, whollyInView } from "../helpers/screen";
+import { barBottom, frames, restingY, ROOM_KEPT, whollyInView } from "../helpers/screen";
 import { Ask, session } from "../helpers/session";
 import {
   answeredLabel, detailTitled, detailToggle, optionDetails, options, recordScrollTo, Seen, thread, whileOn,
 } from "./you";
-
-// What the page keeps free at the window's bottom for the sync line, while no
-// reload bar shows.
-const ROOM_KEPT = 142;
 
 let server: Server;
 const servers: Server[] = [];
@@ -114,6 +110,7 @@ async function expectGliding(page: Page) {
 
 async function goToFirst(page: Page) {
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(thread(page, "Which port?"))).toHaveCount(1);
   await restingY(page, 10);
 }
@@ -151,6 +148,7 @@ test("the thread you go on to ends in view", { tag: "@long" }, async ({ page }) 
     await startWithThree({ host: long });
     await open(page);
     expect((await edges(host)).bottom - (await edges(host)).top).toBeGreaterThan(800);
+    await page.keyboard.press("j");
     await page.keyboard.press("j");
     await expect(whileOn(port)).toHaveCount(1);
 
@@ -191,6 +189,9 @@ test("the thread you go on to ends in view", { tag: "@long" }, async ({ page }) 
     await startWithThree({ user: long });
     await open(page);
     const bottom = await barBottom(page);
+    // Onto the briefing first, so that the next j still has the thread to scroll to.
+    await page.keyboard.press("j");
+    await restingY(page, 10);
     await host.evaluate((el, bottom) => window.scrollBy(0, el.getBoundingClientRect().top - bottom - 20), bottom);
     await page.keyboard.press("j");
     await expect(whileOn(port)).toHaveCount(1);
@@ -312,6 +313,7 @@ test("the thread you go on to ends in view", { tag: "@long" }, async ({ page }) 
 // Opens the page with details, and goes to the second thread.
 async function openOnHost(page: Page) {
   await open(page);
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(whileOn(thread(page, "Which port?"))).toHaveCount(1);
   await page.keyboard.press("j");

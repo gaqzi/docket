@@ -129,7 +129,7 @@ boardAt seq sessions =
 
 answeredC1 : Snapshot.Card
 answeredC1 =
-    { card | id = "c1", status = Answered, answer = "8080" }
+    { unbriefed | id = "c1", status = Answered, answer = "8080" }
 
 
 sentC1 : Snapshot.Card
@@ -149,7 +149,14 @@ threeCards =
 
 cardNamed : String -> Snapshot.Card
 cardNamed cardId =
-    { card | id = cardId }
+    { unbriefed | id = cardId }
+
+
+{-| The fixtures' card with no briefing, which would be a stop of its own.
+-}
+unbriefed : Snapshot.Card
+unbriefed =
+    { card | briefingDoc = [] }
 
 
 appliedTo : List Page.Msg -> Page.Model

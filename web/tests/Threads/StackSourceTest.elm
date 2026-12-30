@@ -224,6 +224,7 @@ drawnSource source =
                   , Just
                         { name = source.name
                         , set = "story-1-set"
+                        , stop = Nothing
                         , title = source.title
                         , briefing = source.briefing
                         , folded = source.folded

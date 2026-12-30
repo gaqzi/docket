@@ -284,3 +284,12 @@ export const fileLines = (file: Locator) => file.locator('[data-part="line"]');
 export const markedLine = (file: Locator) => file.locator('[data-part="line"][data-marked="true"]');
 export const whileNumbered = (line: Locator, number: number) =>
   line.and(line.page().locator(`[data-line="${number}"]`));
+
+// What the page keeps free at the window's bottom for the sync line, while no
+// reload bar shows.
+export const ROOM_KEPT = 142;
+
+// Whether target ends above the room kept for the line at the window's bottom.
+// One pixel is allowed, as the browser scrolls by whole pixels.
+export const clearOfTheLine = (target: Locator) =>
+  target.evaluate((el, room) => el.getBoundingClientRect().bottom <= window.innerHeight - room + 1, ROOM_KEPT);

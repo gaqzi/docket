@@ -69,6 +69,7 @@ async function openOnPort(page: Page) {
   await page.goto(`${server.url}/`);
   await expect(thread(page, "Which port?")).toHaveCount(1);
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(thread(page, "Which port?"))).toHaveCount(1);
 }
 

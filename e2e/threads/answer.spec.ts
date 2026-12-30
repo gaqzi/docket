@@ -152,6 +152,7 @@ test("you pick by letter, and go on to the next thread", async ({ page }) => {
   await page.goto(`${server.url}/`);
   await expect(title).toHaveCount(1);
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(port)).toHaveCount(1);
 
   await page.keyboard.press("b");
@@ -182,6 +183,7 @@ async function startWithYesOrNo() {
 async function onTitle(page: Page) {
   await page.goto(`${server.url}/`);
   await expect(thread(page, "Which port?")).toHaveCount(1);
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(whileOn(thread(page, "Which title?"))).toHaveCount(1);
 }
@@ -404,6 +406,7 @@ test("you take back your last answer, and are on that thread again", async ({ pa
   await page.goto(`${server.url}/`);
   await expect(title).toHaveCount(1);
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(port)).toHaveCount(1);
   await page.keyboard.press("b");
   await expect(whilePickAnswered(port)).toHaveCount(1);
@@ -437,6 +440,7 @@ async function answeredFirst(page: Page) {
   await page.goto(`${server.url}/`);
   await expect(thread(page, "Ship it?")).toHaveCount(1);
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(port)).toHaveCount(1);
   await page.keyboard.press("a");
   await expect(whilePickAnswered(port)).toHaveCount(1);
@@ -452,10 +456,12 @@ test("you send one stack by key, and are shown the thread you go on to", async (
     const ship = thread(page, "Ship it?");
     await answeredFirst(page);
     await page.keyboard.press("l");
+    await page.keyboard.press("j");
     await expect(whileOn(ship)).toHaveCount(1);
     await page.keyboard.press("a");
     await expect(whilePickAnswered(ship)).toHaveCount(1);
     await page.keyboard.press("h");
+    await page.keyboard.press("j");
     await expect(whileOn(port)).toHaveCount(1);
 
     await page.keyboard.press("Shift+S");
@@ -472,8 +478,10 @@ test("you send one stack by key, and are shown the thread you go on to", async (
     const port = thread(page, "Which port?");
     const ship = thread(page, "Ship it?");
     await page.keyboard.press("j");
+    await page.keyboard.press("j");
     await expect(whileOn(user)).toHaveCount(1);
     await page.keyboard.press("l");
+    await page.keyboard.press("j");
     await expect(whileOn(port)).toHaveCount(1);
     const taken = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.ok(),

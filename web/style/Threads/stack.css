@@ -83,6 +83,25 @@
   line-height: 23px;
 }
 
+/* An active briefing is marked as an active thread is, and raised like it over
+   what would paint over its outline. */
+.src > [data-part="briefing"][data-place="focused"] {
+  position: relative;
+  z-index: 1;
+  background: var(--focused-ground);
+  color: var(--focused-ink);
+  outline: 2px solid var(--focused-line);
+}
+
+/* On the focused ground its headings and lines take that ground's colours. */
+.src > [data-part="briefing"][data-place="focused"] .md-heading {
+  color: inherit;
+}
+
+.src > [data-part="briefing"][data-place="focused"] :is(blockquote, hr, th, td) {
+  border-color: var(--focused-muted);
+}
+
 .src > [data-piece="card"] {
   margin-left: 20px;
 }

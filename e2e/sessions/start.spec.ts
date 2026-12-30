@@ -161,6 +161,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     await page.keyboard.press("Escape");
     await expect(form).toHaveCount(0);
     await page.keyboard.press("j");
+    await page.keyboard.press("j");
     await expect(whileOn(asked)).toHaveCount(1);
 
     await opener.click();

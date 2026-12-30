@@ -30,7 +30,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Status(..))
 import Threads.Press as Press
 import Threads.RepeatedTitles as RepeatedTitles
-import Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, sourceLines, startHere, stopsOf, topicPlaces)
+import Threads.ShownThreads exposing (Briefing, ShownGroup, SourceLine(..), StackPlace(..), Stop(..), TopicPlace(..), briefingElementId, briefingStops, groupKeyOf, shownLanes, sourceLines, startHere, stopsOf, topicPlaces)
 import Threads.ThreadCard as ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads.Threads as Threads
 
@@ -474,7 +474,8 @@ viewTopic heading =
 
 {-| A source of a stack: its name, the set of threads under its briefing, its
 title when it is a bead that has one, its briefing, whether the owner folded
-it, and its cards. topic is the heading of its topic, when it is
+it, and its cards. stop says, when the keys stop at the briefing, the id of its
+element and whether the owner is on it. topic is the heading of its topic, when it is
 the first under it; indented, whether it stands under one; followUp, whether it
 stands under the thread it continues; named, whether it has a source line.
 -}
@@ -483,6 +484,7 @@ type alias Source msg =
     , set : String
     , title : Maybe String
     , briefing : RichText.Doc
+    , stop : Maybe { id : String, active : Bool }
     , folded : Bool
     , cards : List ( String, Html msg )
     , topic : Maybe String
@@ -519,7 +521,7 @@ goes in as a string, empty for none, as a new `Just` would defeat the laziness.
 lazyBriefing : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
 lazyBriefing links onToggle source =
     Html.map (fromFoldEvent links (onToggle source.set))
-        (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.folded source.briefing links.prefixes links.project)
+        (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.folded source.briefing links.prefixes links.project (Maybe.withDefault "" (Maybe.map .id source.stop)) (Maybe.map .active source.stop == Just True))
 
 
 {-| The source and the first line of a briefing that is drawn whole higher up,
@@ -547,13 +549,13 @@ repeatedLine name title briefing prefixes project =
         ]
 
 
-lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
+lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> String -> Bool -> Html FoldEvent
 lazyBriefingEvents =
-    Html.Lazy.lazy6 (\name title folded briefing prefixes project -> briefingEvents name title folded briefing prefixes project)
+    Html.Lazy.lazy8 (\name title folded briefing prefixes project stop active -> briefingEvents name title folded briefing prefixes project stop active)
 
 
-briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
-briefingEvents name title folded briefing prefixes project =
+briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> String -> Bool -> Html FoldEvent
+briefingEvents name title folded briefing prefixes project stop active =
     let
         links : Links LinkEvent
         links =
@@ -570,17 +572,31 @@ briefingEvents name title folded briefing prefixes project =
         lineAttribute =
             attribute "data-part" "source-line"
 
-        briefingAttribute : Attribute FoldEvent
-        briefingAttribute =
+        briefingAttributes : List (Attribute FoldEvent)
+        briefingAttributes =
             attribute "data-part" "briefing"
+                :: (if stop == "" then
+                        []
+
+                    else
+                        [ id stop
+                        , attribute "data-place"
+                            (if active then
+                                "focused"
+
+                             else
+                                "none"
+                            )
+                        ]
+                   )
     in
     if List.isEmpty rest then
-        div [ briefingAttribute ] [ div [ lineAttribute ] parts ]
+        div briefingAttributes [ div [ lineAttribute ] parts ]
 
     else
         details
-            (briefingAttribute
-                :: on "toggle" (Decode.map Toggled toggledOpen)
+            (briefingAttributes
+                ++ on "toggle" (Decode.map Toggled toggledOpen)
                 :: openAttributes (not folded)
             )
             [ summary [ lineAttribute ] parts
@@ -677,8 +693,8 @@ viewSession config context state session sources seats =
         lines =
             sourceLines sources
 
-        viewGroup : ( TopicPlace, ShownGroup ) -> SourceLine -> List Seats.Seat -> Source msg
-        viewGroup ( place, group ) line cardSeats =
+        viewGroup : ( TopicPlace, ShownGroup ) -> ( SourceLine, Maybe Briefing ) -> List Seats.Seat -> Source msg
+        viewGroup ( place, group ) ( line, stop ) cardSeats =
             let
                 first : Card
                 first =
@@ -703,6 +719,7 @@ viewSession config context state session sources seats =
             , set = group.set
             , title = Dict.get first.source config.beadTitles
             , briefing = drawnBriefing
+            , stop = Maybe.map (\briefing -> { id = briefingElementId briefing, active = state.focused == Just (BriefingStop briefing) }) stop
             , folded = Set.member ( session.session, group.set ) state.foldedBriefings
             , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) group.cards))
             , topic =
@@ -737,7 +754,7 @@ viewSession config context state session sources seats =
             if List.any (\c -> state.typing == Just c.id) shown then
                 ActiveTyping
 
-            else if List.any (\stop -> state.focused == Just stop) (stopsOf sources) then
+            else if List.any (\stop -> state.focused == Just stop) (stopsOf session.session sources) then
                 Active
 
             else if state.focused == Nothing && List.any (\c -> startHere page == Just c.id) shown then
@@ -745,7 +762,7 @@ viewSession config context state session sources seats =
 
             else
                 Inactive
-        , sources = inSeats seats (List.map2 (\(( _, group ) as placed) line -> ( groupKeyOf page group.first, viewGroup placed line )) (topicPlaces sources) lines)
+        , sources = inSeats seats (List.map2 (\(( _, group ) as placed) line -> ( groupKeyOf page group.first, viewGroup placed line )) (topicPlaces sources) (List.map2 Tuple.pair lines (briefingStops session.session sources)))
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)

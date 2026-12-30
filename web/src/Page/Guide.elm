@@ -235,6 +235,13 @@ stackSamples noop =
     , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
     , captioned "briefing folded" (briefed True)
     , captioned "briefing open" (briefed False)
+    , captioned "briefing active"
+        (StackView.stack
+            { base
+                | activity = Active
+                , sources = [ ( "story-1", Just { source | stop = Just { id = "guide-briefing", active = True } } ) ]
+            }
+        )
     , captioned "topic"
         (StackView.stack
             { base
@@ -709,6 +716,7 @@ sampleSource noop =
     , set = "0"
     , title = Nothing
     , briefing = RichText.fromText "Waiting on the port choice"
+    , stop = Nothing
     , folded = False
     , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
     , topic = Nothing

@@ -321,6 +321,7 @@ test("you keep typing while threads come and go", async ({ page }) => {
       await route.continue();
     });
     await page.keyboard.press("j");
+    await page.keyboard.press("j");
     await expect(whileOn(thread(page, first))).toHaveCount(1);
     await page.keyboard.press("a");
     await expect(whileOn(thread(page, second))).toHaveCount(1);
@@ -548,6 +549,7 @@ test("a modal tells you when the thread you type in is withdrawn", async ({ page
     await modal(page).getByRole("button", { name: "OK" }).click();
 
     await expect(modal(page)).toHaveCount(0);
+    await page.keyboard.press("j");
     await page.keyboard.press("j");
     await expect(whileOn(thread(page, "Which port?"))).toHaveCount(1);
   });

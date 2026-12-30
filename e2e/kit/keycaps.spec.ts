@@ -45,6 +45,7 @@ async function focusFirstThread(page: Page) {
   await page.goto(`${server.url}/`);
   await expect(port(page)).toContainText("Which port?");
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(port(page)).toHaveAttribute("data-place", "focused");
 }
 
@@ -152,6 +153,7 @@ test("the Send button's S-s keycap is drawn to the right of its label", async ({
 test("with a mouse the keycaps show, also on a narrow window", async ({ page }) => {
   await asks([{ title: "Today", body: "We use 4747." }]);
   await openThread(page, 390);
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(port(page)).toHaveAttribute("data-place", "focused");
 

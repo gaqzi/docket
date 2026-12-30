@@ -1,4 +1,4 @@
-module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, focusedThread, fresh, keyDown, keyUp, messages, onBox, openedDetails, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, focusedThread, fresh, keyDown, keyUp, messages, onBox, openedDetails, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, scrollsOf, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main and Page: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -187,6 +187,9 @@ cardToScroll msg before =
                     Scroll.Card card _ ->
                         Just ( card, motion )
 
+                    Scroll.Briefing _ ->
+                        Nothing
+
                     Scroll.Element _ ->
                         Nothing
             )
@@ -204,6 +207,9 @@ openedDetails msg before =
                 case target of
                     Scroll.Card _ details ->
                         details
+
+                    Scroll.Briefing _ ->
+                        []
 
                     Scroll.Element _ ->
                         []
@@ -223,6 +229,9 @@ stackToScroll msg =
                         Just ( element, motion )
 
                     Scroll.Card _ _ ->
+                        Nothing
+
+                    Scroll.Briefing _ ->
                         Nothing
             )
         |> List.head

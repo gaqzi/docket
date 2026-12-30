@@ -1,4 +1,4 @@
-module Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), Stop(..), TopicPlace(..), answerOf, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, startStop, stopAfter, stopsOf, threadOf, topicPlaces, typedIn)
+module Threads.ShownThreads exposing (Briefing, ShownGroup, SourceLine(..), StackPlace(..), Stop(..), TopicPlace(..), answerOf, briefingElementId, briefingStops, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, startStop, stopAfter, stopsOf, threadOf, topicPlaces, typedIn)
 
 {-| Which threads the page shows and in which order, the stops the keys go
 through among them, and where the owner's attention is. Every function here is
@@ -40,6 +40,21 @@ type alias ShownGroup =
 -}
 type Stop
     = ThreadStop String
+    | BriefingStop Briefing
+
+
+{-| A briefing as a stop: known by the set of threads under it, so that it stays
+the same one when the first of them goes.
+-}
+type alias Briefing =
+    { session : String
+    , set : String
+    }
+
+
+briefingElementId : Briefing -> String
+briefingElementId briefing =
+    "briefing-" ++ briefing.session ++ "-" ++ briefing.set
 
 
 {-| The thread a stop is, for what acts on a thread.
@@ -49,6 +64,9 @@ threadOf stop =
     case stop of
         ThreadStop card ->
             Just card
+
+        BriefingStop _ ->
+            Nothing
 
 
 {-| The card with the id, when it is shown.
@@ -60,12 +78,34 @@ shownCard model id =
         |> List.head
 
 
-{-| The stops of a stack with these groups, in the order the keys go through
-them.
+{-| For each group of a session's stack, the briefing the keys stop at over its
+cards, when there is one: where it is drawn whole.
 -}
-stopsOf : List ShownGroup -> List Stop
-stopsOf =
-    List.concatMap (.cards >> List.map (.id >> ThreadStop))
+briefingStops : String -> List ShownGroup -> List (Maybe Briefing)
+briefingStops session groups =
+    List.map2
+        (\group line ->
+            if line == WholeLine && not (List.isEmpty group.first.briefingDoc) then
+                Just { session = session, set = group.set }
+
+            else
+                Nothing
+        )
+        groups
+        (sourceLines groups)
+
+
+{-| The stops of a session's stack with these groups, in the order the keys go
+through them.
+-}
+stopsOf : String -> List ShownGroup -> List Stop
+stopsOf session groups =
+    List.concat
+        (List.map2
+            (\briefing group -> List.filterMap (Maybe.map BriefingStop) [ briefing ] ++ List.map (.id >> ThreadStop) group.cards)
+            (briefingStops session groups)
+            groups
+        )
 
 
 {-| The stops of each shown stack, in page order.
@@ -74,14 +114,35 @@ stacks : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict Str
 stacks model =
     shownProjects model
         |> List.concatMap Tuple.second
-        |> List.map (Tuple.second >> stopsOf)
+        |> List.map (\( session, groups ) -> stopsOf session.session groups)
 
 
-{-| The stop to start at: that of the card to start with.
+{-| The stop to start at: the card to start with, or its briefing when that card
+is the top one under it.
 -}
 startStop : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> Maybe Stop
 startStop model =
-    Maybe.map ThreadStop (startHere model)
+    Maybe.map (startingAt (List.concat (stacks model))) (startHere model)
+
+
+{-| Where the owner starts for a thread among these stops: at its briefing when
+that stands right before it, and otherwise at the thread.
+-}
+startingAt : List Stop -> String -> Stop
+startingAt stops card =
+    case stops of
+        (BriefingStop briefing) :: (((ThreadStop next) :: _) as later) ->
+            if next == card then
+                BriefingStop briefing
+
+            else
+                startingAt later card
+
+        _ :: later ->
+            startingAt later card
+
+        [] ->
+            ThreadStop card
 
 
 {-| The stop `offset` places from the focused one in its stack, clamped to the

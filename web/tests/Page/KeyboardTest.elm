@@ -3,7 +3,7 @@ module Page.KeyboardTest exposing (suite)
 import Connection.Requests as Requests
 import Dict
 import Expect
-import Fixtures exposing (card, emptyBoard, emptyDetail, emptySession)
+import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Kit.RichText as RichText
@@ -1724,6 +1724,18 @@ withSessions sessions =
 arrivedAfter : List Snapshot.Session -> List Snapshot.Session -> Page.Model
 arrivedAfter first later_ =
     update (TestPage.boardLoaded { emptyBoard | seq = 2, sessions = later_ }) (withSessions first)
+
+
+{-| The fixtures' card with no briefing, which would be a stop of its own.
+-}
+card : Snapshot.Card
+card =
+    let
+        briefed : Snapshot.Card
+        briefed =
+            Fixtures.card
+    in
+    { briefed | briefing = "", briefingDoc = [] }
 
 
 open : String -> Snapshot.Card

@@ -443,7 +443,7 @@ stackWithBriefing prefixes briefing =
     in
     StackView.stack
         { base
-            | sources = [ ( "one", Just { name = "story-1", set = "story-1-set", title = Nothing, briefing = RichText.fromText briefing, folded = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True, repeated = False } ) ]
+            | sources = [ ( "one", Just { name = "story-1", set = "story-1-set", stop = Nothing, title = Nothing, briefing = RichText.fromText briefing, folded = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True, repeated = False } ) ]
             , total = 1
             , links =
                 { links

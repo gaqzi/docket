@@ -66,8 +66,8 @@ bead's.
 -}
 table : List Row
 table =
-    [ single Page "j" "next thread" NextCard
-    , single Page "k" "previous thread" PreviousCard
+    [ single Page "j" "next thread or briefing" NextCard
+    , single Page "k" "previous thread or briefing" PreviousCard
     , single Page "l" "next stack" NextStack
     , single Page "h" "previous stack" PreviousStack
     , single Page "u" "go back" GoBack

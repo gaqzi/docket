@@ -1180,7 +1180,8 @@ card cardId =
         base =
             Fixtures.card
     in
-    { base | id = cardId }
+    -- no briefing, which would be a stop of its own
+    { base | id = cardId, briefingDoc = [] }
 
 
 cardWith : Snapshot.Status -> String -> Snapshot.Card

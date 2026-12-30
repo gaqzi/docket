@@ -109,6 +109,9 @@ movedTo stop =
         ThreadStop card ->
             Threads.CardMoved card
 
+        BriefingStop briefing ->
+            Threads.BriefingMoved briefing
+
 
 {-| Starts typing in the focused card's field; fails when nothing is focused.
 -}
@@ -147,8 +150,8 @@ parkKeyed threads =
             Decode.fail "no card is focused"
 
 
-{-| Sends the focused card's session; fails when no shown card is focused or
-its session has nothing to send.
+{-| Sends the stack of the stop the owner is on; fails when they are on none or
+it has nothing to send.
 -}
 sendKeyed : Threads.Shown pressed -> Decoder Threads.Msg
 sendKeyed threads =
@@ -157,7 +160,7 @@ sendKeyed threads =
             Keys.keyedOnce |> Decode.map (\() -> Threads.SendKeyed session)
 
         Nothing ->
-            Decode.fail "no focused card has an answered card in its stack to send"
+            Decode.fail "no stack with answers to send holds where the owner is"
 
 
 {-| Opens or closes the focused card's details; fails when nothing is focused
@@ -240,8 +243,8 @@ cardMove threads offset =
 
 
 {-| The first stop of the stack `offset` places from the focused one's stack;
-the focused stop itself when that is past the first or last stack; the Start
-here card when nothing shown is focused.
+the focused stop itself when that is past the first or last stack; where the
+owner starts when nothing shown is focused.
 -}
 stackMove : Threads.Shown pressed -> Int -> Decoder Threads.Msg
 stackMove threads offset =

@@ -380,7 +380,7 @@ stackWithBriefing briefing =
     in
     StackView.stack
         { base
-            | sources = [ ( "card-1", Just { name = "story-1", set = "story-1-set", title = Nothing, briefing = RichText.fromText briefing, folded = False, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True, repeated = False } ) ]
+            | sources = [ ( "card-1", Just { name = "story-1", set = "story-1-set", stop = Nothing, title = Nothing, briefing = RichText.fromText briefing, folded = False, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True, repeated = False } ) ]
             , total = 1
             , links =
                 { links

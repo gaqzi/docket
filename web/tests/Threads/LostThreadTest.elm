@@ -154,7 +154,8 @@ question id asked =
         card =
             Fixtures.card
     in
-    { card | id = id, question = asked }
+    -- no briefing, which would be a stop of its own
+    { card | id = id, question = asked, briefingDoc = [] }
 
 
 boardAt : Int -> List Snapshot.Card -> Snapshot.Snapshot

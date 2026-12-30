@@ -8,7 +8,7 @@ import { Box, box, fontSize, openAtWidth, openOnPhone, sidewaysBy } from "../hel
 import { Ask, session } from "../helpers/session";
 import {
   answeredLabel, briefing, countFigure, fields, firstOption, option, park, parkButton, parkedTag, pick, stack,
-  thread, topicHeading, underProject, useButton,
+  thread, topicHeading, underProject, useButton, whileOn,
 } from "./you";
 
 let server: Server;
@@ -544,6 +544,20 @@ test("a briefing's links and the line beside its threads stand clear of the grou
       await page.emulateMedia({ colorScheme: scheme });
       await expect(briefingOver(page, "Which title?"), `the repeated line in ${scheme}`).toHaveCSS("color", quiet);
       await expect(briefingOver(page, "Which log?"), `the briefing of one line in ${scheme}`).not.toHaveCSS("color", quiet);
+    }
+  });
+
+  await test.step("an active briefing's links, headings and lines are in the colours of its ground", async () => {
+    await page.keyboard.press("j");
+    await expect(whileOn(over)).toHaveCount(1);
+    for (const { scheme, muted } of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const ink = await over.evaluate((el) => getComputedStyle(el).color);
+      await expect(link, `the link in ${scheme}`).toHaveCSS("color", ink);
+      await expect(over.locator(".md-heading"), `the heading in ${scheme}`).toHaveCSS("color", ink);
+      await expect(over.locator("blockquote"), `the quote's line in ${scheme}`).toHaveCSS("border-left-color", muted);
+      for (const part of ["hr", "th >> nth=0", "td >> nth=0"])
+        await expect(over.locator(part), `the line of ${part} in ${scheme}`).toHaveCSS("border-top-color", muted);
     }
   });
 

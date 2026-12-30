@@ -31,6 +31,7 @@ async function openOnThread(page: Page) {
   await page.goto(`${server.url}/`);
   await expect(portThread(page)).toBeVisible();
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(portThread(page))).toHaveCount(1);
 }
 

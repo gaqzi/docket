@@ -9,9 +9,9 @@ import { dirname, join } from "node:path";
 import { Server, linesInLog, startServer } from "../helpers/docket";
 import { rexStandIn } from "../helpers/rex";
 import { session } from "../helpers/session";
-import { bar, barBottom, frames, keyList, outlineBelow, sectionLinks, stacksLine, whollyInView } from "../helpers/screen";
+import { bar, barBottom, clearOfTheLine, frames, keyList, outlineBelow, sectionLinks, stacksLine, whollyInView } from "../helpers/screen";
 import {
-  activeLabel, firstOption, notSentLine, option, park, sessionMark, sessionName, stack, startHereTag, thread,
+  activeLabel, briefing, firstOption, notSentLine, option, park, sessionMark, sessionName, stack, startHereTag, thread,
   typingTag, whileElsewhere, whileOn, whilePickAnswered, whileTypeAnswered, whileTypingIn,
 } from "./you";
 
@@ -55,6 +55,40 @@ async function open(page: Page) {
   await expect(thread(page, "Keep the flag?")).toHaveCount(1);
 }
 
+test("you move onto a briefing, and one below the window comes into view", async ({ page }) => {
+  await startWithThree();
+  await ask("s2", "story-2", [{ question: "Which index?" }], "Search is next.", "/work/till");
+  const first = briefing(page).filter({ hasText: "the next step" });
+  const later = briefing(page).filter({ hasText: "Search is next." });
+  const port = thread(page, "Which port?");
+  const look = (of: Locator) =>
+    of.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.backgroundColor, s.color, s.outlineStyle, s.outlineWidth, s.outlineColor];
+    });
+
+  await page.setViewportSize({ width: 1000, height: 500 });
+  await page.goto(`${server.url}/`);
+  await expect(thread(page, "Which index?")).toHaveCount(1);
+
+  await page.keyboard.press("j");
+
+  await expect(whileOn(first)).toHaveCount(1);
+  const activeBriefing = await look(first);
+
+  await page.keyboard.press("j");
+
+  await expect(whileOn(port)).toHaveCount(1);
+  expect(activeBriefing, "an active briefing should look as the thread you are on does").toEqual(await look(port));
+  await expect(later).not.toBeInViewport();
+
+  await page.keyboard.press("l");
+
+  await expect(whileOn(later)).toHaveCount(1);
+  await expect.poll(() => whollyInView(later), { message: "the briefing should be wholly in view" }).toBe(true);
+  await expect.poll(() => clearOfTheLine(later), { message: "the briefing should be clear of the line at the bottom" }).toBe(true);
+});
+
 test("you go to the next thread and back, clear of the bar", async ({ page }) => {
   await startWithThree();
   const port = thread(page, "Which port?");
@@ -62,6 +96,7 @@ test("you go to the next thread and back, clear of the bar", async ({ page }) =>
   const flag = thread(page, "Keep the flag?");
 
   await open(page);
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(whileOn(port)).toHaveCount(1);
   await test.step("the thread you are on shows its outline below it, above the next thread", async () => {
@@ -128,7 +163,8 @@ test("you go to the next thread and back, clear of the bar", async ({ page }) =>
   });
 
   await test.step("you go to a thread taller than the room under the bar, and its top is at the bar's bottom", async () => {
-    for (let n = 4; n <= 9; n++) await page.keyboard.press("j");
+    // One press more than the threads, for the briefing over story-2.
+    for (let n = 3; n <= 9; n++) await page.keyboard.press("j");
 
     await expect(whileOn(numbered(9))).toHaveCount(1);
     const bottom = await barBottom(page);
@@ -207,6 +243,7 @@ test("letters typed in a field are text, not keys", async ({ page }) => {
   // With c1 answered, u would undo it and S would send it, and from c2 both
   // j and k have a thread to move to.
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await page.keyboard.press("a");
   await expect(whilePickAnswered(port)).toHaveCount(1);
   await expect(whileOn(title)).toHaveCount(1);
@@ -271,10 +308,12 @@ test("you go from stack to stack", async ({ page }) => {
   await expect(ship).toHaveCount(1);
   await page.keyboard.press("j");
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(title)).toHaveCount(1);
 
   await test.step("you press l, and are on a thread of the next stack", async () => {
     await page.keyboard.press("l");
+    await page.keyboard.press("j");
 
     await expect(whileOn(ship)).toHaveCount(1);
     await expect(whileElsewhere(title)).toHaveCount(1);
@@ -282,6 +321,7 @@ test("you go from stack to stack", async ({ page }) => {
 
   await test.step("you press h, and are on the first thread of the stack before", async () => {
     await page.keyboard.press("h");
+    await page.keyboard.press("j");
 
     await expect(whileOn(port)).toHaveCount(1);
     await expect(whileElsewhere(ship)).toHaveCount(1);

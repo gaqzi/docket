@@ -5,7 +5,7 @@ import Page.Guide.Samples exposing (byCaption, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, exactText, tag, text)
-import TestQuery exposing (dataPart, dataPiece, dataState, openAttribute)
+import TestQuery exposing (dataPart, dataPiece, dataPlace, dataState, openAttribute)
 
 
 {-| The section's samples, in the order the guide draws them.
@@ -18,6 +18,7 @@ captions =
     , "waiting, long message"
     , "briefing folded"
     , "briefing open"
+    , "briefing active"
     , "topic"
     , "follow-up"
     , "waiting, open"
@@ -89,6 +90,16 @@ suite =
                 , ( "briefing open", 1 )
                 ]
             )
+        , test "the active briefing sample is an active stack whose briefing is the one marked, and no card is" <|
+            \_ ->
+                shown
+                    |> byCaption "briefing active"
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "active" ]
+                        , Query.find [ dataPart "briefing" ] >> Query.has [ dataPlace "focused" ]
+                        , Query.findAll [ dataPiece "card", dataPlace "focused" ] >> Query.count (Expect.equal 0)
+                        ]
         , test "the topic sample is a heading over two indented sources, and a third that is not" <|
             \_ ->
                 shown

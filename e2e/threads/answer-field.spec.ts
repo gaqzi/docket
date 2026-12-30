@@ -66,6 +66,7 @@ async function focused(page: Page) {
   await page.goto(`${server.url}/`);
   await expect(port(page)).toHaveCount(1);
   await page.keyboard.press("j");
+  await page.keyboard.press("j");
   await expect(whileOn(port(page))).toHaveCount(1);
   await expect(portField(page), "the answer field should be a textarea").toHaveCount(1);
   await portField(page).focus();

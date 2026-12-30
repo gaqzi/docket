@@ -50,7 +50,7 @@ keyListSuite =
                     |> Expect.all
                         [ Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Page)))
                         , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Card)))
-                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next thread" ]
+                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next thread or briefing" ]
                         , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 7 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
                         , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
                         , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
@@ -77,12 +77,12 @@ keyListSuite =
                 )
                 threadRows
             )
-        , test "the row of j reads j, then next thread" <|
+        , test "the row of j reads j, then next thread or briefing" <|
             \_ ->
                 rowAt 0
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 1)
-                        , Query.has [ containing [ keycapLabelled "j" ], text "next thread" ]
+                        , Query.has [ containing [ keycapLabelled "j" ], text "next thread or briefing" ]
                         ]
         , test "the pick row reads a to g pick an option, two keycaps with to between" <|
             \_ ->

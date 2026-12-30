@@ -51,7 +51,7 @@ import State.Snapshot as Snapshot exposing (Card, Snapshot, Status(..))
 import Task
 import Threads.CardView as CardView
 import Threads.PageOrder as PageOrder exposing (PageOrder)
-import Threads.ShownThreads exposing (ShownGroup, StackPlace(..), Stop(..), answerOf, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, stopAfter, threadOf, typedIn)
+import Threads.ShownThreads exposing (Briefing, ShownGroup, StackPlace(..), Stop(..), answerOf, briefingElementId, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, stacks, stopAfter, threadOf, typedIn)
 
 
 type alias State =
@@ -105,6 +105,7 @@ type Msg
     | WaitingToggled String Bool
     | CardFocused String
     | CardMoved String
+    | BriefingMoved Briefing
     | GlideMeasured String (Maybe Float)
     | OptionKeyed String String
     | ParkKeyed String
@@ -175,9 +176,12 @@ update context msg state =
         CardMoved card ->
             endingPress ( focusCard card state, moveTo (placeOfStop (ThreadStop card)) Jump )
 
-        GlideMeasured card offset ->
+        BriefingMoved briefing ->
+            endingPress ( focusStop (BriefingStop briefing) state, moveTo (placeOfStop (BriefingStop briefing)) Jump )
+
+        GlideMeasured key offset ->
             ( state
-            , if context.screen == "board" && state.focused == Just (ThreadStop card) then
+            , if context.screen == "board" && Maybe.map glideKey state.focused == Just key then
                 [ Do (Ports.glide offset) ]
 
               else
@@ -365,6 +369,9 @@ reportStep state msg =
         CardMoved _ ->
             ReportStep.Listed "CardMoved"
 
+        BriefingMoved _ ->
+            ReportStep.Listed "BriefingMoved"
+
         GlideMeasured _ _ ->
             ReportStep.Unlisted "GlideMeasured"
 
@@ -458,14 +465,17 @@ send.
 sendableSessionOf : Shown pressed -> Stop -> Maybe String
 sendableSessionOf threads stop =
     let
-        isThere : Card -> Bool
-        isThere card =
+        holds : Snapshot.Session -> Bool
+        holds s =
             case stop of
                 ThreadStop id ->
-                    card.id == id && not (Snapshot.isGone (drawnCard threads card))
+                    List.any (\c -> c.id == id && not (Snapshot.isGone (drawnCard threads c))) s.cards
+
+                BriefingStop briefing ->
+                    s.session == briefing.session
     in
     threads.board.sessions
-        |> List.filter (\s -> List.any isThere s.cards)
+        |> List.filter holds
         |> List.map .session
         |> List.filter (\session -> cardsToSend threads session /= Nothing)
         |> List.head
@@ -499,8 +509,26 @@ settle : ( Context, State ) -> Context -> State -> State
 settle ( before, held ) context state =
     -- The order follows the marks, and the seats follow the order.
     orderAgainIfNeeded before context state
+        |> leaveGoneBriefing context
         |> updateSeats context
         |> forgetSeats (shown before held ()) context
+
+
+{-| Takes the owner off a briefing that no shown thread stands under any more.
+A briefing has nothing typed, so no dialog opens.
+-}
+leaveGoneBriefing : Context -> State -> State
+leaveGoneBriefing context state =
+    case state.focused of
+        Just (BriefingStop briefing) ->
+            if List.any (List.member (BriefingStop briefing)) (stacks (shown context state ())) then
+                state
+
+            else
+                { state | focused = Nothing }
+
+        _ ->
+            state
 
 
 {-| Lays the page out again when the message changed the marks, which hide and
@@ -614,6 +642,18 @@ focusStop stop state =
     { state | focused = Just stop, typing = typingAfterFocus stop state.typing }
 
 
+{-| What a glide to a stop is measured under.
+-}
+glideKey : Stop -> String
+glideKey stop =
+    case stop of
+        ThreadStop card ->
+            card
+
+        BriefingStop briefing ->
+            briefingElementId briefing
+
+
 {-| What the page scrolls to for a stop.
 -}
 placeOfStop : Stop -> Scroll.Target
@@ -621,6 +661,9 @@ placeOfStop stop =
     case stop of
         ThreadStop card ->
             Scroll.Card card []
+
+        BriefingStop briefing ->
+            Scroll.Briefing (briefingElementId briefing)
 
 
 {-| After an answer, focus moves to the stop after the answered card, or to the
@@ -688,7 +731,8 @@ sendStackAndMoveOn context session state =
 
                 active : Maybe Stop
                 active =
-                    activeAfterSend (cardIdsOf session context.board)
+                    activeAfterSend session
+                        (cardIdsOf session context.board)
                         (List.map (drawnCard context) (shownCardsInOrder threads))
                         state.focused
             in
@@ -715,13 +759,13 @@ sendStackAndMoveOn context session state =
             ( state, [ Acted ] )
 
 
-{-| Where to be after a send of the stack with these cards, given the
+{-| Where to be after a send of the session's stack with these cards, given the
 shown cards as drawn, in page order: the owner's card while it is open or in
-another stack, else the first open card from the top of the sent stack on, going
+another stack, or their briefing while it is in another stack, else the first open card from the top of the sent stack on, going
 on from the top of the page; none when no card is open.
 -}
-activeAfterSend : List String -> List Card -> Maybe Stop -> Maybe Stop
-activeAfterSend stackCards cards focused =
+activeAfterSend : String -> List String -> List Card -> Maybe Stop -> Maybe Stop
+activeAfterSend session stackCards cards focused =
     let
         isOpen : Card -> Bool
         isOpen card =
@@ -736,6 +780,9 @@ activeAfterSend stackCards cards focused =
             case stop of
                 ThreadStop id ->
                     List.any (\card -> card.id == id && (isOpen card || not (isInStack card))) cards
+
+                BriefingStop briefing ->
+                    briefing.session /= session
 
         fromSentStack : () -> List Card
         fromSentStack () =
@@ -926,6 +973,10 @@ leaveSession session board state =
                         |> List.filter (\s -> s.session == session)
                         |> List.concatMap .cards
                         |> List.any (\c -> c.id == id)
+
+                -- leaveGoneBriefing drops it once the stack is not shown
+                BriefingStop _ ->
+                    False
     in
     if Maybe.map isTheirs state.focused == Just True then
         { state | focused = Nothing, typing = Nothing }
@@ -996,6 +1047,10 @@ dropFocusIf gone state =
             else
                 ( state, Nothing )
 
+        -- a briefing has nothing typed; see leaveGoneBriefing
+        Just (BriefingStop _) ->
+            ( state, Nothing )
+
         Nothing ->
             ( state, Nothing )
 
@@ -1057,13 +1112,17 @@ encode state =
         ++ encodeOpenQuotes state.earlier
 
 
-{-| A thread's stop is saved as its id, as pages saved before stops hold it.
+{-| A thread's stop is saved as its id, as pages saved before stops hold it; a
+briefing's as its session and set.
 -}
 encodeStop : Stop -> Encode.Value
 encodeStop stop =
     case stop of
         ThreadStop card ->
             Encode.string card
+
+        BriefingStop briefing ->
+            Encode.object [ ( "session", Encode.string briefing.session ), ( "set", Encode.string briefing.set ) ]
 
 
 {-| The folded briefings; nothing when none is, as a page saved before them,
@@ -1143,6 +1202,16 @@ encodeEarlier content =
             Encode.object [ ( "error", Encode.string why ) ]
 
 
+stopDecoder : Decoder Stop
+stopDecoder =
+    Decode.oneOf
+        [ Decode.map ThreadStop Decode.string
+        , Decode.map2 (\session set -> BriefingStop { session = session, set = set })
+            (Decode.field "session" Decode.string)
+            (Decode.field "set" Decode.string)
+        ]
+
+
 {-| Reads what encode wrote; the group keys and the seats are left to be drawn up
 from what the page shows.
 -}
@@ -1172,7 +1241,7 @@ decoder =
                 )
             )
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
-        |> andMap (Decode.field "focused" (Decode.nullable (Decode.map ThreadStop Decode.string)))
+        |> andMap (Decode.field "focused" (Decode.nullable stopDecoder))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         -- A report saved before the order was kept has none: today's order is the deliberate fallback.

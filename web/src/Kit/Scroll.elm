@@ -17,22 +17,28 @@ type Motion
 
 
 {-| Where the page scrolls to: a card, with the element ids of the details a
-message opened on it, or a stack or a Work line by its element id.
+message opened on it, a briefing by its element id, which is gone to as a card
+is, or a stack or a Work line by its element id.
 -}
 type Target
     = Card String (List String)
+    | Briefing String
     | Element String
 
 
 {-| Scrolls the page to the target. A stack or a session's line is only ever
-jumped to, whatever the motion: the owner asked. A glide to a card gives it and
-the measured offset back.
+jumped to, whatever the motion: the owner asked. A glide to a card or a
+briefing gives its key, the card's id or the briefing's element id, and the
+measured offset back.
 -}
-scrollTo : Motion -> Target -> Cmd (Maybe { card : String, offset : Maybe Float })
+scrollTo : Motion -> Target -> Cmd (Maybe { key : String, offset : Maybe Float })
 scrollTo motion target =
     case target of
         Card card opened ->
             scrollToCard motion card opened
+
+        Briefing id ->
+            scrollIntoView motion { key = id, element = id }
 
         Element id ->
             jumpTo id |> Cmd.map (\_ -> Nothing)
@@ -41,33 +47,28 @@ scrollTo motion target =
 {-| Scrolls the page for a move to a card: to what the message opened on it, when
 it opened any details, and otherwise to the card.
 -}
-scrollToCard : Motion -> String -> List String -> Cmd (Maybe { card : String, offset : Maybe Float })
+scrollToCard : Motion -> String -> List String -> Cmd (Maybe { key : String, offset : Maybe Float })
 scrollToCard motion card opened =
     if List.isEmpty opened then
-        scrollIntoView motion card
+        scrollIntoView motion { key = card, element = cardElementId card }
 
     else
         jumpToOpened card opened |> Cmd.map (\_ -> Nothing)
 
 
-{-| Scrolls the page so the card is in view between the bar and the sync line,
-and not at all if it already is. A glide gives the card
+{-| Scrolls the page so the element is in view between the bar and the sync line,
+and not at all if it already is. A glide gives the key
 and the measured offset back, since a task cannot call a port.
 -}
-scrollIntoView : Motion -> String -> Cmd (Maybe { card : String, offset : Maybe Float })
-scrollIntoView motion card =
-    let
-        id : String
-        id =
-            cardElementId card
-    in
+scrollIntoView : Motion -> { key : String, element : String } -> Cmd (Maybe { key : String, offset : Maybe Float })
+scrollIntoView motion { key, element } =
     case motion of
         Jump ->
-            jumpTo id |> Cmd.map (\_ -> Nothing)
+            jumpTo element |> Cmd.map (\_ -> Nothing)
 
         Glide ->
-            offsetShowing id
-                |> Task.attempt (Result.map (\( _, offset ) -> Just { card = card, offset = offset }) >> Result.withDefault Nothing)
+            offsetShowing element
+                |> Task.attempt (Result.map (\( _, offset ) -> Just { key = key, offset = offset }) >> Result.withDefault Nothing)
 
 
 {-| Scrolls straight to where the element is in view between the bar and the

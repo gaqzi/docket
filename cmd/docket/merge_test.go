@@ -49,6 +49,23 @@ func newShop(t *testing.T) shop {
 	return s
 }
 
+// addRemote gives the shop a bare remote that has main, and returns it.
+func (s shop) addRemote(t *testing.T) string {
+	t.Helper()
+	remote := filepath.Join(s.root, "shop.git")
+	s.git(t, s.root, "init", "-q", "--bare", "-b", "main", remote)
+	s.git(t, s.main, "remote", "add", "origin", remote)
+	s.git(t, s.main, "push", "-q", "-u", "origin", "main")
+	return remote
+}
+
+// testFontsWith commits script on fonts as its script/test.
+func (s shop) testFontsWith(t *testing.T, script string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "script", "test"), []byte(script), 0o700), "setup: the script/test of fonts")
+	s.git(t, s.worktree, "commit", "-q", "-am", "change the tests")
+}
+
 // env is the environment of docket and git on the shop: no git configuration but
 // the shop's, a cache folder of its own and the marks of docket's dev shell.
 func (s shop) env() []string {
@@ -185,12 +202,8 @@ func claimed(t *testing.T, base, session string) string {
 func TestDocket_gives_back_a_branch_whose_tests_fail_and_moves_neither_main(t *testing.T) {
 	t.Parallel()
 	s := newShop(t)
-	remote := filepath.Join(s.root, "shop.git")
-	s.git(t, s.root, "init", "-q", "--bare", "-b", "main", remote)
-	s.git(t, s.main, "remote", "add", "origin", remote)
-	s.git(t, s.main, "push", "-q", "-u", "origin", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "script", "test"), []byte("#!/bin/sh\nexit 1\n"), 0o700), "setup: a failing script/test")
-	s.git(t, s.worktree, "commit", "-q", "-am", "break the tests")
+	remote := s.addRemote(t)
+	s.testFontsWith(t, "#!/bin/sh\nexit 1\n")
 	main := s.git(t, s.main, "rev-parse", "main")
 	base, logFile, _ := startLanding(t, s)
 
@@ -221,8 +234,7 @@ func heldTests(root string) string {
 func TestDocket_killed_before_it_read_the_outcome_tells_the_session_without_testing_again(t *testing.T) {
 	t.Parallel()
 	s := newShop(t)
-	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "script", "test"), []byte(heldTests(s.root)), 0o700), "setup: a script/test that waits")
-	s.git(t, s.worktree, "commit", "-q", "-am", "hold the tests")
+	s.testFontsWith(t, heldTests(s.root))
 	commit := s.git(t, s.main, "rev-parse", "fonts")
 	base, logFile, first := startLanding(t, s)
 	handInFonts(t, base, "claude-1", s)

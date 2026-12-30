@@ -263,7 +263,8 @@ groups layout shown cards =
         stacked : List Group
         stacked =
             byTopic others
-                |> List.concatMap bySource
+                |> List.concatMap (gathered .source)
+                |> List.filterMap groupOf
                 |> List.foldl (place (topicIn cards)) kept
     in
     putFollowUps followUps (List.map .id others) stacked
@@ -340,40 +341,31 @@ place topicOf group stack =
 go by source instead, each where its first card came.
 -}
 byTopic : List Snapshot.Card -> List (List Snapshot.Card)
-byTopic cards =
-    let
-        together : Snapshot.Card -> ( String, String )
-        together c =
+byTopic =
+    gathered
+        (\c ->
             if c.topic == "" then
                 ( "", c.source )
 
             else
                 ( c.topic, "" )
-    in
-    unique (List.map together cards)
-        |> List.map (\key -> List.filter (\c -> together c == key) cards)
-
-
-bySource : List Snapshot.Card -> List Group
-bySource cards =
-    List.foldl
-        (\c found ->
-            if List.any (\group -> group.source == c.source) found then
-                List.map
-                    (\group ->
-                        if group.source == c.source then
-                            { group | ids = group.ids ++ [ c.id ] }
-
-                        else
-                            group
-                    )
-                    found
-
-            else
-                found ++ [ { source = c.source, ids = [ c.id ], follows = Nothing } ]
         )
-        []
-        cards
+
+
+{-| The cards of each value, in order of first appearance.
+-}
+gathered : (Snapshot.Card -> a) -> List Snapshot.Card -> List (List Snapshot.Card)
+gathered value cards =
+    unique (List.map value cards)
+        |> List.map (\one -> List.filter (\c -> value c == one) cards)
+
+
+{-| The group of cards of one source; none of no cards.
+-}
+groupOf : List Snapshot.Card -> Maybe Group
+groupOf cards =
+    List.head cards
+        |> Maybe.map (\first -> { source = first.source, ids = List.map .id cards, follows = Nothing })
 
 
 {-| The names already shown that are still present, then the new ones.

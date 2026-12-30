@@ -1,11 +1,13 @@
 // Black-box tests of script/dev, run against a temporary copy of the repo
 // with the real script/dev, a stub node_modules/.bin/elm, a stub go and a stub
-// docket, so nothing is built and no network is used. Every scenario of
-// dk-5lb.29 is here because script/dev is all glue; the two outlines are
+// docket, so nothing is built and no network is used; the go stub writes a
+// land-branches that holds only its build stamp. Every scenario of
+// dk-5lb.29 is here because script/dev is all glue; its two outlines are
 // tables. The stub docket stands for "answers GET /api/snapshot": while it runs
 // it holds a lock directory (so a second one started before the first exited
 // fails and leaves a marker) and a file, "serving", that names its pid, the
-// time its build started, its arguments and the log it replayed. The stub go
+// time its build started, that of the tmp/land-branches it found, its
+// arguments and the log it replayed. The stub go
 // stamps each binary with the nanosecond its build started, so "built after
 // the save" is a comparison of two numbers.
 
@@ -31,11 +33,13 @@ import (
 
 const devDocketTemplate = `#!/bin/sh
 stamp=@STAMP@
+land=$(sed -n 's/^stamp=//p' tmp/land-branches 2>/dev/null)
 if ! mkdir "$STATE/bound" 2>/dev/null; then echo "$$" > "$STATE/conflict"; exit 1; fi
 mkdir -p "$STATE/runs"
 {
 	echo "pid=$$"
 	echo "stamp=$stamp"
+	echo "land=$land"
 	echo "args=$*"
 	echo "board=$(tr '\n' ',' < "$STATE/log" 2>/dev/null)"
 } > "$STATE/runs/$$"
@@ -55,7 +59,7 @@ while :; do sleep 1 & sp=$!; wait $sp; done
 const devStubGo = `#!/bin/sh
 echo "go $*" >> "$STATE/go.log"
 pwd -P >> "$STATE/go.pwd"
-if [ $# -ne 4 ] || [ "$1" != build ] || [ "$2" != -o ] || [ "$4" != ./cmd/docket ]; then
+if [ $# -ne 4 ] || [ "$1" != build ] || [ "$2" != -o ] || { [ "$4" != ./cmd/docket ] && [ "$4" != ./cmd/land-branches ]; }; then
 	echo "stub go: unexpected arguments: $*" >&2
 	exit 3
 fi
@@ -63,6 +67,14 @@ out=$3
 stamp=$(date +%s%N)
 mkdir "$STATE/inbuild" 2>/dev/null || touch "$STATE/overlap"
 trap 'rmdir "$STATE/inbuild" 2>/dev/null' EXIT
+if [ "$4" = ./cmd/land-branches ]; then
+	if grep -q SYNTAX_ERROR cmd/land-branches/land.go; then
+		echo "cmd/land-branches/land.go:1:1: syntax error: unexpected SYNTAX_ERROR" >&2
+		exit 1
+	fi
+	printf '#!/bin/sh\nstamp=%s\n' "$stamp" > "$out" && chmod +x "$out"
+	exit
+fi
 if grep -q SYNTAX_ERROR internal/server/server.go; then
 	echo "internal/server/server.go:1:1: syntax error: unexpected SYNTAX_ERROR" >&2
 	exit 1
@@ -88,6 +100,7 @@ echo "// app $(date +%s%N)" > app.js
 // the two outlines plus the stubs' inputs.
 var devFiles = []string{
 	"cmd/docket/main.go",
+	"cmd/land-branches/land.go",
 	"internal/server/server.go",
 	"internal/server/server_test.go",
 	"web/embed.go",
@@ -138,6 +151,9 @@ type serving struct {
 	stamp int64
 	args  string
 	board string
+	// land is the build stamp of the tmp/land-branches in place when this
+	// docket started, 0 when there was none.
+	land int64
 }
 
 // devRepo makes the temporary repo with the real script/dev and the stubs,
@@ -229,6 +245,14 @@ func (d *devRun) output(t *testing.T) string {
 	return out
 }
 
+// parseStamp reads a build stamp; an empty one is 0.
+func parseStamp(v string) (int64, error) {
+	if v == "" {
+		return 0, nil
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
 // parseServing reads the serving file; there is none while no docket serves.
 func parseServing(path string) (serving, bool, error) {
 	b, err := os.ReadFile(path)
@@ -249,6 +273,12 @@ func parseServing(path string) (serving, bool, error) {
 		case "stamp":
 			if s.stamp, err = strconv.ParseInt(v, 10, 64); err != nil {
 				return serving{}, false, fmt.Errorf("expected a build stamp in the serving file: %w", err)
+			}
+		case "land":
+			// Empty when the docket found no tmp/land-branches.
+			s.land, err = parseStamp(v)
+			if err != nil {
+				return serving{}, false, fmt.Errorf("expected a stamp of land-branches in the serving file: %w", err)
 			}
 		case "args":
 			s.args = v
@@ -514,6 +544,7 @@ func TestScriptDev_RestartsDocketOnANewBuildWhenAServerSourceIsSaved(t *testing.
 	}{
 		{"internal/server/server.go", nil, false},
 		{"cmd/docket/main.go", nil, false},
+		{"cmd/land-branches/land.go", nil, false},
 		{"web/embed.go", nil, false},
 		{"go.mod", nil, false},
 		{"go.sum", nil, false},
@@ -549,6 +580,7 @@ func TestScriptDev_RestartsDocketOnANewBuildWhenAServerSourceIsSaved(t *testing.
 			require.True(t, exists(filepath.Join(state, "exited", strconv.Itoa(before.pid))), "expected the previous docket to have stopped on SIGTERM and finished exiting")
 			require.False(t, exists(filepath.Join(state, "conflict")), "expected the new docket to start only after the previous one exited")
 			require.Equal(t, "-tailnet -port 5000", after.args, "expected the same address and flags after the restart")
+			require.GreaterOrEqual(t, after.land, saved, "expected a tmp/land-branches built after the save in place when the new docket started")
 			require.Equal(t, tt.wantElm, d.elmRunsSince(t, saved), "expected web/app.js rebuilt with elm make --optimize only for an Elm source")
 			require.Equal(t, tt.wantRewritten, readFile(t, filepath.Join(root, "web", "app.js")) != pageBefore, "expected web/app.js rewritten, by elm run in web/, only for an Elm source")
 			require.True(t, noneAfter(d.elmStamps(t), after.stamp), "expected elm to finish its run before the docket serving after the save was built")
@@ -566,7 +598,7 @@ func TestScriptDev_BuildsAndServesFromTheRepoWhenRunFromAnotherDirectory(t *test
 
 	realRoot, err := filepath.EvalSymlinks(root)
 	require.NoError(t, err, "expected to resolve the repo root")
-	require.Equal(t, realRoot+"\n", readFile(t, filepath.Join(state, "go.pwd")), "expected go build to run in the repo root, not the caller's directory")
+	require.Equal(t, realRoot+"\n"+realRoot+"\n", readFile(t, filepath.Join(state, "go.pwd")), "expected both go builds to run in the repo root, not the caller's directory")
 }
 
 func TestScriptDev_BuildsThePageBeforeTheFirstDocketWhenItIsMissing(t *testing.T) {
@@ -667,19 +699,31 @@ func TestScriptDev_KeepsTheLogAcrossARestart(t *testing.T) {
 
 func TestScriptDev_KeepsThePreviousDocketServingWhenABuildFails(t *testing.T) {
 	t.Parallel()
-	root, state, env := devRepo(t, true)
-	d := startDev(t, root, state, env)
-	before := d.waitUp(t)
+	for _, tt := range []struct{ name, source string }{
+		{name: "of docket", source: "internal/server/server.go"},
+		{name: "of land-branches", source: "cmd/land-branches/land.go"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root, state, env := devRepo(t, true)
+			d := startDev(t, root, state, env)
+			before := d.waitUp(t)
+			docket := readFile(t, filepath.Join(root, "tmp", "docket"))
+			landBranches := readFile(t, filepath.Join(root, "tmp", "land-branches"))
 
-	save(t, root, "internal/server/server.go", "SYNTAX_ERROR\n")
+			save(t, root, tt.source, "SYNTAX_ERROR\n")
 
-	want := "script/dev: build failed; still serving the previous build"
-	waitFor(t, 5*time.Second, d.printed(want),
-		"expected script/dev to print %q within 5s; output:\n%s", want, d.out)
-	require.Contains(t, d.output(t), "internal/server/server.go:1:1: syntax error: unexpected SYNTAX_ERROR", "expected script/dev to print the compiler's error")
-	after, ok := d.serving(t)
-	require.True(t, ok && alive(after.pid), "expected the docket that ran before to still answer")
-	require.Equal(t, before, after, "expected the same docket to be serving")
+			want := "script/dev: build failed; still serving the previous build"
+			waitFor(t, 5*time.Second, d.printed(want),
+				"expected script/dev to print %q within 5s; output:\n%s", want, d.out)
+			require.Contains(t, d.output(t), tt.source+":1:1: syntax error: unexpected SYNTAX_ERROR", "expected script/dev to print the compiler's error")
+			after, ok := d.serving(t)
+			require.True(t, ok && alive(after.pid), "expected the docket that ran before to still answer")
+			require.Equal(t, before, after, "expected the same docket to be serving")
+			require.Equal(t, docket, readFile(t, filepath.Join(root, "tmp", "docket")), "expected the previous tmp/docket left in place")
+			require.Equal(t, landBranches, readFile(t, filepath.Join(root, "tmp", "land-branches")), "expected the previous tmp/land-branches left in place")
+		})
+	}
 }
 
 func TestScriptDev_RestartsDocketWhenAFailedBuildIsFixed(t *testing.T) {

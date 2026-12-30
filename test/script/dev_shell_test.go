@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -198,9 +199,12 @@ func TestDevShell_inside_the_shell_a_script_runs_without_nix(t *testing.T) {
 		args: []string{"-port", "4800"},
 	})
 
-	want := bootstrapRun{calls: []string{fmt.Sprintf(
-		"%s go [build] [-o] [tmp/docket] [./cmd/docket]", root)}}
-	require.Equal(t, want, got, "expected script/server to build docket without nix")
+	slices.Sort(got.calls)
+	want := bootstrapRun{calls: []string{
+		fmt.Sprintf("%s go [build] [-o] [tmp/docket] [./cmd/docket]", root),
+		fmt.Sprintf("%s go [build] [-o] [tmp/land-branches] [./cmd/land-branches]", root),
+	}}
+	require.Equal(t, want, got, "expected script/server to build docket and land-branches without nix")
 }
 
 func TestDevShell_a_shell_that_is_not_docket_after_re_entry_stops_with_exit_2(t *testing.T) {

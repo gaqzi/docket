@@ -4,9 +4,11 @@
 # Usage: script/server [docket flags]
 #
 # Builds the page (web/app.js) when it is missing or older than web/src,
-# builds the server to tmp/docket, then runs it in the foreground with
-# -tailnet, so it listens on 127.0.0.1 and this machine's Tailscale
-# addresses, port 4747, and prints one `docket on http://...` line.
+# builds the server to tmp/docket and land-branches beside it to
+# tmp/land-branches, then, only if both build, runs the server in the
+# foreground with -tailnet, so it listens on 127.0.0.1 and this machine's
+# Tailscale addresses, port 4747, and prints one `docket on http://...`
+# line.
 # Flags such as -port, -listen, -host and -log are passed through
 # (see `script/server -h`). Stop it with Ctrl-C.
 # Enters docket's nix dev shell itself when run outside it.
@@ -26,4 +28,5 @@ fi
 
 mkdir -p tmp
 go build -o tmp/docket ./cmd/docket || exit 1
+go build -o tmp/land-branches ./cmd/land-branches || exit 1
 exec tmp/docket -tailnet "$@"

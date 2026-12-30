@@ -1,5 +1,5 @@
-// The order of the steps that land what waits, with a stand-in for docket and
-// for the program that lands.
+// The order of the steps that land what waits, and which branch they tell is
+// being landed, with a stand-in for docket and for the program that lands.
 
 package merge_test
 
@@ -50,6 +50,12 @@ type docket struct {
 	lands map[string]error
 	// during runs while a branch is being landed.
 	during func(repo, branch string)
+	// logging runs while a line is being logged.
+	logging func(action string)
+	// watched, when set, is what may change only inside a look; told is what it
+	// was when the last look ended.
+	watched func() bool
+	told    bool
 	// ran are the branches land-branches was run with, as "<repo> <branch>".
 	ran    []string
 	stderr bytes.Buffer
@@ -57,7 +63,7 @@ type docket struct {
 
 func newDocket(t *testing.T, waiting ...merge.Branch) *docket {
 	t.Helper()
-	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}}
+	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}, logging: func(string) {}}
 }
 
 func (d *docket) steps() *merge.Steps {
@@ -65,8 +71,12 @@ func (d *docket) steps() *merge.Steps {
 }
 
 func (d *docket) look(f func(merge.Held)) {
+	d.unchangedSinceTheLastLook("when the next look began")
 	d.locked = true
-	defer func() { d.locked = false }()
+	defer func() {
+		d.locked = false
+		d.told = d.watched != nil && d.watched()
+	}()
 	f(merge.Held{
 		Waiting:     slices.Clone(d.waiting),
 		NextPrompt:  func() string { return fmt.Sprintf("b%d", d.prompts+1) },
@@ -80,6 +90,7 @@ func (d *docket) record(session, action string, data any) error {
 	if !d.locked {
 		d.t.Errorf("expected %s to be logged under the lock", action)
 	}
+	d.logging(action)
 	if action == d.failing && session == fonts.Session {
 		return errors.New("disk full")
 	}
@@ -96,12 +107,22 @@ func (d *docket) land(_ context.Context, repo, branch string) (merge.Landed, err
 	if d.locked {
 		d.t.Errorf("expected %s to be landed without the lock", branch)
 	}
+	d.unchangedSinceTheLastLook("when land-branches was run")
 	d.ran = append(d.ran, repo+" "+branch)
 	d.during(repo, branch)
 	if err := d.lands[repo+" "+branch]; err != nil {
 		return merge.Landed{}, err
 	}
 	return merge.Landed{Commit: commit, Tests: 2}, nil
+}
+
+// unchangedSinceTheLastLook fails the test when watched changed with no look
+// holding the lock.
+func (d *docket) unchangedSinceTheLastLook(when string) {
+	d.t.Helper()
+	if d.watched != nil && d.watched() != d.told {
+		d.t.Errorf("expected what is watched to change inside a look alone, and it was %t %s", !d.told, when)
+	}
 }
 
 // landedLines are the two lines of a branch that landed and was told text under
@@ -256,4 +277,94 @@ func TestSteps_DocketStarted_sets_aside_what_waited_and_not_what_is_handed_in_la
 	steps.Run(t.Context())
 
 	require.Equal(t, []string{"/w/shop cart"}, d.ran, "expected the branch handed in since alone to be run")
+}
+
+// beingLanded are those of fonts, cart and tillFonts that the steps tell are
+// being landed.
+func beingLanded(s *merge.Steps) []merge.Branch {
+	var landing []merge.Branch
+	for _, b := range []merge.Branch{fonts, cart, tillFonts} {
+		if s.Landing(b.Project, b.Name) {
+			landing = append(landing, b)
+		}
+	}
+	return landing
+}
+
+// told is what beingLanded gave at a moment.
+type told struct {
+	at      string
+	landing []merge.Branch
+}
+
+func TestSteps_Landing_is_true_of_a_branch_from_the_start_of_its_run_to_the_line_that_finishes_it(t *testing.T) {
+	d := newDocket(t, fonts, cart, tillFonts)
+	steps := d.steps()
+	var got []told
+	ask := func(at string) { got = append(got, told{at: at, landing: beingLanded(steps)}) }
+	d.during = func(string, string) { ask("land-branches runs") }
+	d.logging = ask
+
+	ask("before the run")
+	steps.Run(t.Context())
+	ask("after the run")
+
+	require.Equal(t, []told{
+		{at: "before the run", landing: nil},
+		{at: "land-branches runs", landing: []merge.Branch{fonts}},
+		{at: "merge.landed", landing: []merge.Branch{fonts}},
+		{at: "merge.finished", landing: []merge.Branch{fonts}},
+		{at: "land-branches runs", landing: []merge.Branch{cart}},
+		{at: "merge.landed", landing: []merge.Branch{cart}},
+		{at: "merge.finished", landing: []merge.Branch{cart}},
+		{at: "land-branches runs", landing: []merge.Branch{tillFonts}},
+		{at: "merge.landed", landing: []merge.Branch{tillFonts}},
+		{at: "merge.finished", landing: []merge.Branch{tillFonts}},
+		{at: "after the run", landing: nil},
+	}, got, "expected the branch of the run under way alone")
+}
+
+func TestSteps_Landing_changes_inside_a_Look_alone_and_ends_with_the_run(t *testing.T) {
+	for _, tc := range []struct {
+		name, failing string
+		lands         error
+	}{
+		{name: "it lands", failing: "", lands: nil},
+		{name: "land-branches fails", failing: "", lands: errors.New("main has no script/test")},
+		{name: "that it landed cannot be logged", failing: "merge.landed", lands: nil},
+		{name: "that it is finished cannot be logged", failing: "merge.finished", lands: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDocket(t, fonts)
+			d.failing = tc.failing
+			d.lands["/w/shop fonts"] = tc.lands
+			steps := d.steps()
+			d.watched = func() bool { return steps.Landing(fonts.Project, fonts.Name) }
+			var during bool
+			d.during = func(string, string) { during = d.watched() }
+
+			steps.Run(t.Context())
+
+			d.unchangedSinceTheLastLook("after the run")
+			require.True(t, during, "expected fonts told as being landed while land-branches ran")
+			require.False(t, d.watched(), "expected fonts not told as being landed after the run")
+		})
+	}
+}
+
+func TestSteps_Landing_is_false_of_a_branch_set_aside_when_docket_started(t *testing.T) {
+	steps := newDocket(t, fonts).steps()
+	steps.DocketStarted()
+
+	got := beingLanded(steps)
+
+	require.Empty(t, got, "expected no branch told as being landed, also not the one set aside")
+}
+
+func TestSteps_Landing_is_false_with_no_steps(t *testing.T) {
+	var steps *merge.Steps
+
+	got := steps.Landing("/w/shop", "fonts")
+
+	require.False(t, got, "expected a docket that lands nothing to land no branch")
 }

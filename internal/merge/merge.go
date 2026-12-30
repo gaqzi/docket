@@ -46,19 +46,23 @@ func (q *Queue) Waiting() []Branch {
 }
 
 // MayHandIn tells what a hand-in of the project's branch of the name by the session
-// meets: waits is true when it waits already as the session's, and a
-// log.Conflict refusal says that it waits as another's, which is named by what
-// nameOf gives for it, else by its id.
-func (q *Queue) MayHandIn(session, project, name string, nameOf func(string) string) (waits bool, err error) {
+// meets: waits is true when it waits already as the session's and is not being
+// landed. A log.Conflict refusal says that it waits as another's, which is named
+// by what nameOf gives for it, else by its id, or else that it is the session's
+// and landing, which says whether the branch is being landed, is true.
+func (q *Queue) MayHandIn(session, project, name string, nameOf func(string) string, landing bool) (waits bool, err error) {
 	i := q.file.index(project, name)
 	if i < 0 {
 		return false, nil
 	}
 	other := q.file.Waiting[i].Session
-	if other == session {
-		return true, nil
+	if other != session {
+		return false, log.Refuse(log.Conflict, "%s was handed in by %s", name, cmp.Or(nameOf(other), other))
 	}
-	return false, log.Refuse(log.Conflict, "%s was handed in by %s", name, cmp.Or(nameOf(other), other))
+	if landing {
+		return false, log.Refuse(log.Conflict, "%s is being landed. Wait for the message about it, then rebase on main and call the merge tool again", name)
+	}
+	return true, nil
 }
 
 // file is what the state file of the queue holds, under the names of its fields.

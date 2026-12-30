@@ -98,9 +98,9 @@ func gitReason(failed *git.Error) string {
 	return failed.Cause.Error()
 }
 
-// queueMerge logs the branch handed in and answers. A branch that waits as the
-// session's own is answered as done, and one that waits as another's is refused,
-// each with nothing logged.
+// queueMerge logs the branch handed in and answers. A branch that waits its turn
+// as the session's own is answered as done, and one that waits as another's or is
+// being landed is refused, each with nothing logged.
 func (s *server) queueMerge(w http.ResponseWriter, session string, handed logline.MergeRequested) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -108,7 +108,7 @@ func (s *server) queueMerge(w http.ResponseWriter, session string, handed loglin
 	if s.answerResent(w, handed.Change) {
 		return
 	}
-	waits, err := s.board.Merge.MayHandIn(session, handed.Project, handed.Branch, s.board.Session.Name)
+	waits, err := s.board.Merge.MayHandIn(session, handed.Project, handed.Branch, s.board.Session.Name, s.merges.Landing(handed.Project, handed.Branch))
 	if err != nil {
 		s.failures.Write(w, err)
 		return

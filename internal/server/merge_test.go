@@ -347,7 +347,7 @@ func TestServer_lands_one_branch_at_a_time_over_all_projects(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(standIn.Dir, "overlap"), "expected no run while another went on")
 }
 
-func TestServer_a_new_log_file_while_branches_are_landing_and_waiting_changes_nothing(t *testing.T) {
+func TestServer_a_branch_being_landed_is_refused_also_in_a_new_log_file_and_run_again_once_its_outcome_came(t *testing.T) {
 	t.Parallel()
 	repo, standIn := newHandedRepository(t), standInLandBranches(t)
 	gitIn(t, repo.main, "branch", "cart")
@@ -357,17 +357,31 @@ func TestServer_a_new_log_file_while_branches_are_landing_and_waiting_changes_no
 	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"), handIn("s2:1", "s2", repo.main, "cart"))
 	awaitCalls(t, standIn, 1)
 	// Handed in again by its own session while it is being landed.
+	const wait = "fonts is being landed. Wait for the message about it, then rebase on main and call the merge tool again"
 	logged := e.logged()
-	e.given(handIn("s1:2", "s1", repo.main, "fonts"))
+	require.Equal(t, wait, e.errorText(e.exec(handIn("s1:2", "s1", repo.main, "fonts")), 409), "expected to be told to wait")
+	gitIn(t, repo.worktree, "commit", "-q", "--allow-empty", "-m", "more fonts")
+	require.Equal(t, wait, e.errorText(e.exec(handIn("s1:3", "s1", repo.main, "fonts")), 409), "expected to be told to wait with a new commit too")
+	e.requireJSON(`{}`, e.exec(handIn("s1:1", "s1", repo.worktree, "fonts")), 200)
 	require.Equal(t, logged, e.logged(), "expected nothing logged for a branch being landed")
 
 	e.startNewFile()
+	logged = e.logged()
+	require.Equal(t, wait, e.errorText(e.exec(handIn("s1:4", "s1", repo.main, "fonts")), 409), "expected to be told to wait also in a new log file")
+	require.Equal(t, logged, e.logged(), "expected nothing logged in the new log file")
 	release()
 	e.awaitLines("merge.finished", 2)
 
 	require.Equal(t, []testsetup.LandCall{{Repo: repo.main, Branch: "fonts"}, {Repo: repo.main, Branch: "cart"}}, standIn.Calls(t), "expected one run each")
 	e.requireJSON(`{"batch":"b1","text":"fonts landed on main at 1a2b3c4d. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."}`,
 		e.claim("s1"), 200)
+	require.Equal(t, "unknown session s1", e.errorText(e.claim("s1"), 404), "expected s1 told once, with nothing more in line")
+
+	e.given(handIn("s1:5", "s1", repo.main, "fonts"))
+	e.awaitLines("merge.finished", 3)
+
+	require.Equal(t, []testsetup.LandCall{{Repo: repo.main, Branch: "fonts"}, {Repo: repo.main, Branch: "cart"}, {Repo: repo.main, Branch: "fonts"}},
+		standIn.Calls(t), "expected fonts run once more when handed in after the outcome")
 }
 
 func TestServer_a_branch_that_did_not_land_is_said_once_and_stays_aside(t *testing.T) {
@@ -390,6 +404,9 @@ func TestServer_a_branch_that_did_not_land_is_said_once_and_stays_aside(t *testi
 
 	require.Equal(t, []testsetup.LandCall{{Repo: repo.main, Branch: "fonts"}, {Repo: repo.main, Branch: "till"}, {Repo: repo.main, Branch: "cart"}, {Repo: repo.main, Branch: "menu"}},
 		standIn.Calls(t), "expected fonts and till run once, also with a new log file")
+	logged := e.logged()
+	e.given(handIn("s1:2", "s1", repo.main, "fonts"))
+	require.Equal(t, logged, e.logged(), "expected fonts, set aside, taken again with nothing logged")
 	require.Equal(t, 1, strings.Count(stderr.String(), "cannot land fonts of "+repo.main+": main has no script/test\n"),
 		"expected it said once, got %q", stderr.String())
 	require.Equal(t, 1, strings.Count(stderr.String(), "cannot land till of "+repo.main+": exit status 4\n"),
@@ -435,17 +452,19 @@ func TestServer_once_stopping_logs_the_run_that_lands_and_begins_no_other(t *tes
 func TestServer_a_hand_in_answered_with_nothing_logged_is_remembered_once_the_branch_has_landed(t *testing.T) {
 	t.Parallel()
 	repo, standIn := newHandedRepository(t), standInLandBranches(t)
+	gitIn(t, repo.main, "branch", "cart")
 	release := standIn.Holds(t, "fonts")
 	e := startRex(t, lands(standIn))
 	e.docket.Watch(t.Context())
 	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
 	awaitCalls(t, standIn, 1)
-	e.given(handIn("s1:2", "s1", repo.main, "fonts"))
+	// cart waits its turn, and is handed in again.
+	e.given(handIn("s1:2", "s1", repo.main, "cart"), handIn("s1:3", "s1", repo.main, "cart"))
 	release()
-	e.awaitLines("merge.finished", 1)
+	e.awaitLines("merge.finished", 2)
 	logged := e.logged()
 
-	got := e.exec(handIn("s1:2", "s1", repo.main, "fonts"))
+	got := e.exec(handIn("s1:3", "s1", repo.main, "cart"))
 
 	e.requireJSON(`{}`, got, 200)
 	require.Equal(t, logged, e.logged(), "expected nothing more logged")
@@ -464,6 +483,9 @@ func TestServer_after_a_restart_a_branch_that_waited_is_not_run_by_a_later_hand_
 	e.restarted()
 	e.docket.Watch(t.Context())
 
+	logged := e.logged()
+	e.given(handIn("s1:2", "s1", repo.main, "fonts"))
+	require.Equal(t, logged, e.logged(), "expected fonts, which waited when docket started, taken with nothing logged")
 	refused := e.exec(handIn("s2:1", "s2", repo.main, "fonts"))
 	e.given(handIn("s2:2", "s2", repo.main, "cart"))
 	e.awaitLines("merge.finished", 1)

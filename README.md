@@ -54,7 +54,9 @@ After the development setup:
 
 A session can hand docket a finished branch. Docket lands it on its
 repository's main with `land-branches`, one branch at a time, and tells
-the session once it has landed. It takes the `land-branches` beside its
+the session once it has landed. A session that hands in a branch while
+it is being landed is told to wait for the outcome, then rebase it on
+main and hand it in again. Docket takes the `land-branches` beside its
 own program, else the one on PATH (`go run` leaves none beside docket).
 A branch that still waited when docket stopped or restarted is not
 landed after the start, also when it is handed in again: it stays in the

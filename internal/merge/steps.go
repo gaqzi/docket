@@ -31,7 +31,8 @@ type Held struct {
 }
 
 // Steps land what waits, one branch at a time. Its fields are all set before the
-// first Run. It is not safe for concurrent use.
+// first Run. It is not safe for concurrent use, but for Landing, which may be
+// called while Run goes on by a caller that holds the lock Look takes.
 type Steps struct {
 	// Look calls its func with what is held, under whatever lock guards it.
 	Look func(func(Held))
@@ -45,6 +46,17 @@ type Steps struct {
 
 	// aside holds the branches that wait and are not run again.
 	aside map[Branch]bool
+	// landing is the branch of the run under way, nil for none. It changes inside
+	// a Look alone.
+	landing *Branch
+}
+
+// Landing reports whether the project's branch of the name is being landed: from
+// the Look that picks it to the one that logs it finished, or in which its run
+// breaks. Its caller holds the lock Look takes, so it is not called around a
+// Look. Nil Steps land nothing.
+func (s *Steps) Landing(project, name string) bool {
+	return s != nil && s.landing != nil && s.landing.Project == project && s.landing.Name == name
 }
 
 // Run lands the branches that wait, in the order they came, those handed in
@@ -73,29 +85,38 @@ func (s *Steps) DocketStarted() {
 	})
 }
 
-// next is the first branch to run now, and whether there is one.
+// next is the first branch to run now, and whether there is one. That branch is
+// being landed from here on.
 func (s *Steps) next(ctx context.Context) (Branch, bool) {
 	if ctx.Err() != nil || s.RefuseStep() != nil {
 		return Branch{}, false
 	}
-	var waiting []Branch
-	s.Look(func(held Held) { waiting = held.Waiting })
-	i := slices.IndexFunc(waiting, func(b Branch) bool { return !s.aside[b] })
-	if i < 0 {
-		return Branch{}, false
-	}
-	return waiting[i], true
+	var branch Branch
+	var found bool
+	s.Look(func(held Held) {
+		i := slices.IndexFunc(held.Waiting, func(b Branch) bool { return !s.aside[b] })
+		if i < 0 {
+			return
+		}
+		branch, found = held.Waiting[i], true
+		s.landing = &branch
+	})
+	return branch, found
 }
 
 // run lands one branch and tells its session.
 func (s *Steps) run(ctx context.Context, b Branch) {
 	landed, err := s.Land(ctx, b.Project, b.Name)
 	if err != nil {
+		s.Look(func(Held) { s.landing = nil })
 		s.failed(ctx, b, err)
 		return
 	}
 	// Also once docket is stopping: main has the branch.
-	s.Look(func(held Held) { err = record(held, b, landed) })
+	s.Look(func(held Held) {
+		err = record(held, b, landed)
+		s.landing = nil
+	})
 	if err != nil {
 		s.setAside(b)
 		errout.Printf(s.Stderr, "cannot log that %s of %s landed: %s\n", errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(err.Error()))

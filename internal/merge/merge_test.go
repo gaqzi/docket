@@ -54,21 +54,23 @@ func TestQueue_MayHandIn_tells_what_a_hand_in_meets(t *testing.T) {
 	q, set := newQueue()
 	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts of shop to be taken")
 	require.NoError(t, set.Apply(requested(t, 2, "s9", "/w/shop", "menu")), "expected menu of shop to be taken")
+	require.NoError(t, set.Apply(requested(t, 3, "s2", "/w/till", "fonts")), "expected fonts of till to be taken")
 	for _, tc := range []struct {
 		name, session, project, branch string
-		waits                          bool
+		landing, waits                 bool
 		err                            error
 	}{
-		{name: "a waiting branch of its own", session: "s1", project: "/w/shop", branch: "fonts", waits: true, err: nil},
-		{name: "a waiting branch of a named session", session: "s2", project: "/w/shop", branch: "fonts", waits: false,
+		{name: "a branch of its own that is being landed", session: "s1", project: "/w/shop", branch: "fonts", landing: true, waits: false,
+			err: &log.RefusalError{Kind: log.Conflict, Text: "fonts is being landed. Wait for the message about it, then rebase on main and call the merge tool again"}},
+		{name: "a waiting branch of a named session", session: "s2", project: "/w/shop", branch: "fonts", landing: true, waits: false,
 			err: &log.RefusalError{Kind: log.Conflict, Text: "fonts was handed in by Fonts"}},
-		{name: "a waiting branch of a session with no name", session: "s2", project: "/w/shop", branch: "menu", waits: false,
+		{name: "a waiting branch of a session with no name", session: "s2", project: "/w/shop", branch: "menu", landing: false, waits: false,
 			err: &log.RefusalError{Kind: log.Conflict, Text: "menu was handed in by s9"}},
-		{name: "a branch of that name of another project", session: "s2", project: "/w/till", branch: "fonts", waits: false, err: nil},
-		{name: "another branch of the project", session: "s2", project: "/w/shop", branch: "cart", waits: false, err: nil},
+		{name: "a waiting branch of its own, of that name of another project", session: "s2", project: "/w/till", branch: "fonts", landing: false, waits: true, err: nil},
+		{name: "another branch of the project", session: "s2", project: "/w/shop", branch: "cart", landing: false, waits: false, err: nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			waits, err := q.MayHandIn(tc.session, tc.project, tc.branch, named)
+			waits, err := q.MayHandIn(tc.session, tc.project, tc.branch, named, tc.landing)
 
 			require.Equal(t, tc.err, err, "expected this refusal, or none")
 			require.Equal(t, tc.waits, waits, "expected whether it waits as the session's")

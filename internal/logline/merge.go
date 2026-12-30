@@ -29,8 +29,12 @@ type MergeLanded struct {
 // queue, and telling its session what came of it.
 const ActionMergeFinished = "merge.finished"
 
-// PushNone is the Push of a branch whose main was not pushed.
-const PushNone = "none"
+// The Push of a branch whose main was pushed, and of one whose main had no
+// upstream to push to. A push that failed has git's reason in their place.
+const (
+	PushDone = "done"
+	PushNone = "none"
+)
 
 // MergeFinished is the data of a merge.finished line: the branch, what became
 // of pushing main, and the id and text of the prompt its session is given.

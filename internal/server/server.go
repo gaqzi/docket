@@ -177,11 +177,14 @@ type Bd struct {
 	Limit time.Duration
 }
 
-// Git is the git program, which shows which files a project holds.
+// Git is the git program, which shows which files a project holds and pushes
+// the main that a branch landed on.
 type Git struct {
 	Path string
-	// Limit ends each run.
+	// Limit ends each run but a push.
 	Limit time.Duration
+	// PushLimit ends a push.
+	PushLimit time.Duration
 }
 
 // Rex is the rex program, which opens a started session's tab.

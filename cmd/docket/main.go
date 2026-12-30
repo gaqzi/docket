@@ -29,8 +29,11 @@ import (
 	"docket/internal/server"
 )
 
-// programLimit ends each run of bd and of git.
+// programLimit ends each run of bd and of git but a push.
 const programLimit = 5 * time.Second
+
+// pushLimit ends a push, which has a remote to wait for.
+const pushLimit = time.Minute
 
 // stopLimit is how long serve waits for the requests in flight before it cuts
 // them.
@@ -186,7 +189,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		listen.URL(ifaces, listeners[0].Addr().String()),
 		filepath.Join(filepath.Dir(settings.LogPath), "reports"),
 		server.Bd{Path: "bd", Limit: programLimit},
-		server.Git{Path: "git", Limit: programLimit},
+		gitProgram(),
 		server.Rex{Path: settings.RexProgram, Limit: rexLimit},
 		http.DefaultClient,
 		server.WithBuild(server.BuildLabel(debug.ReadBuildInfo())),
@@ -232,6 +235,11 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	// After the listeners have ended, so that no new request asks for more work.
 	handler.Close()
 	return err
+}
+
+// gitProgram is the git docket runs.
+func gitProgram() server.Git {
+	return server.Git{Path: "git", Limit: programLimit, PushLimit: pushLimit}
 }
 
 // programFolder is the folder docket's own program is in, blank when that cannot

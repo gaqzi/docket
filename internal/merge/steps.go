@@ -39,6 +39,10 @@ type Steps struct {
 	// Land lands the branch of the repository on main, without the lock. Its
 	// error says why the branch is not on main.
 	Land func(ctx context.Context, repo, branch string) (Landed, error)
+	// Push pushes main of the repository to its upstream, without the lock, and
+	// is false when main has none. It ends when ctx does. Its error is why git
+	// could not push, as the session is told it.
+	Push func(ctx context.Context, repo string) (bool, error)
 	// RefuseStep returns why no run may begin any more, nil while one may.
 	RefuseStep func() error
 	// Stderr is told of a branch that did not land or could not be logged.
@@ -53,17 +57,19 @@ type Steps struct {
 
 // Landing reports whether the project's branch of the name is being landed: from
 // the Look that picks it to the one that logs it finished, or in which its run
-// breaks. Its caller holds the lock Look takes, so it is not called around a
-// Look. Nil Steps land nothing.
+// ends without that. Its caller holds the lock Look takes, so it is not called
+// around a Look. Nil Steps land nothing.
 func (s *Steps) Landing(project, name string) bool {
 	return s != nil && s.landing != nil && s.landing.Project == project && s.landing.Name == name
 }
 
 // Run lands the branches that wait, in the order they came, those handed in
 // meanwhile too, and returns when none is left to run, ctx has ended or
-// RefuseStep refuses. A branch that does not land, or whose landing cannot be
-// logged, is said on Stderr, stays in the queue and is not run again by these
-// Steps. Nor is one that DocketStarted set aside.
+// RefuseStep refuses. Each that lands is logged, pushed and then finished with
+// what its session is told, before the next is run. A branch that does not land,
+// or whose landing cannot be logged, is said on Stderr, stays in the queue and
+// is not run again by these Steps. Nor is one whose push the end of ctx broke,
+// or one that DocketStarted set aside.
 func (s *Steps) Run(ctx context.Context) {
 	for {
 		branch, ok := s.next(ctx)
@@ -104,7 +110,7 @@ func (s *Steps) next(ctx context.Context) (Branch, bool) {
 	return branch, found
 }
 
-// run lands one branch and tells its session.
+// run lands one branch and, when it lands, has it finished.
 func (s *Steps) run(ctx context.Context, b Branch) {
 	landed, err := s.Land(ctx, b.Project, b.Name)
 	if err != nil {
@@ -112,15 +118,44 @@ func (s *Steps) run(ctx context.Context, b Branch) {
 		s.failed(ctx, b, err)
 		return
 	}
+	s.finish(ctx, b, landed)
+}
+
+// finish logs that the branch landed, pushes main, and logs that the branch is
+// finished, with what its session is told.
+func (s *Steps) finish(ctx context.Context, b Branch, landed Landed) {
 	// Also once docket is stopping: main has the branch.
+	var err error
 	s.Look(func(held Held) {
-		err = record(held, b, landed)
+		if err = recordLanded(held, b, landed); err != nil {
+			s.landing = nil
+		}
+	})
+	if err != nil {
+		s.unlogged(b, err)
+		return
+	}
+	pushed, pushErr := s.Push(ctx, b.Project)
+	// A push that the end of ctx broke has no outcome to tell: the branch stays
+	// as landed and not told of.
+	if pushErr != nil && ctx.Err() != nil {
+		s.Look(func(Held) { s.landing = nil })
+		s.setAside(b)
+		return
+	}
+	s.Look(func(held Held) {
+		err = recordFinished(held, b, landed.Commit, pushed, pushErr)
 		s.landing = nil
 	})
 	if err != nil {
-		s.setAside(b)
-		errout.Printf(s.Stderr, "cannot log that %s of %s landed: %s\n", errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(err.Error()))
+		s.unlogged(b, err)
 	}
+}
+
+// unlogged sets aside a branch that landed and could not be logged, and says so.
+func (s *Steps) unlogged(b Branch, err error) {
+	s.setAside(b)
+	errout.Printf(s.Stderr, "cannot log that %s of %s landed: %s\n", errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(err.Error()))
 }
 
 // failed sets aside a branch that did not land, and says why unless docket is
@@ -140,24 +175,42 @@ func (s *Steps) setAside(b Branch) {
 	s.aside[b] = true
 }
 
-// record logs that the branch landed, then that it is finished, with what its
-// session is told.
-func record(held Held, b Branch, landed Landed) error {
+// recordLanded logs that the branch landed.
+func recordLanded(held Held, b Branch, landed Landed) error {
 	line := logline.MergeLanded{Project: b.Project, Branch: b.Name, Commit: landed.Commit, Tests: landed.Tests}
 	if err := held.RecordBegun(b.Session, logline.ActionMergeLanded, line); err != nil {
 		return fmt.Errorf("log %s: %w", logline.ActionMergeLanded, err)
 	}
-	finished := logline.MergeFinished{Project: b.Project, Branch: b.Name, Push: logline.PushNone,
-		Batch: held.NextPrompt(), Text: landedText(b.Name, landed.Commit, held.HasLandTool(b.Session))}
+	return nil
+}
+
+// recordFinished logs that the branch, landed at commit, is finished, with what
+// came of the push and what its session is told.
+func recordFinished(held Held, b Branch, commit string, pushed bool, pushErr error) error {
+	push, said := pushOutcome(pushed, pushErr)
+	finished := logline.MergeFinished{Project: b.Project, Branch: b.Name, Push: push,
+		Batch: held.NextPrompt(), Text: landedText(b.Name, commit, said, held.HasLandTool(b.Session))}
 	if err := held.RecordBegun(b.Session, logline.ActionMergeFinished, finished); err != nil {
 		return fmt.Errorf("log %s: %w", logline.ActionMergeFinished, err)
 	}
 	return nil
 }
 
+// pushOutcome is what the merge.finished line holds of a push, and what the
+// session's text says of it.
+func pushOutcome(pushed bool, err error) (push, said string) {
+	switch {
+	case err != nil:
+		return err.Error(), " but could not be pushed: " + errout.OneLine(err.Error())
+	case pushed:
+		return logline.PushDone, " and is pushed"
+	}
+	return logline.PushNone, ""
+}
+
 // landedText is what a session is told of its branch that landed.
-func landedText(branch, commit string, hasLandTool bool) string {
-	text := fmt.Sprintf("%s landed on main at %.8s. Finish what is left of the task, such as removing the branch and its worktree and closing its beads", branch, commit)
+func landedText(branch, commit, pushSaid string, hasLandTool bool) string {
+	text := fmt.Sprintf("%s landed on main at %.8s%s. Finish what is left of the task, such as removing the branch and its worktree and closing its beads", branch, commit, pushSaid)
 	if hasLandTool {
 		text += ", then call the land tool"
 	}

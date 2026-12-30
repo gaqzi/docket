@@ -57,17 +57,22 @@ type docket struct {
 	watched func() bool
 	told    bool
 	// ran are the branches land-branches was run with, as "<repo> <branch>".
-	ran    []string
+	ran []string
+	// pushes says what a push of the repository comes to.
+	pushes func(ctx context.Context, repo string) (bool, error)
+	// events are the runs, the pushes and the lines logged, in order.
+	events []string
 	stderr bytes.Buffer
 }
 
 func newDocket(t *testing.T, waiting ...merge.Branch) *docket {
 	t.Helper()
-	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}, logging: func(string) {}}
+	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}, logging: func(string) {},
+		pushes: func(context.Context, string) (bool, error) { return false, nil }}
 }
 
 func (d *docket) steps() *merge.Steps {
-	return &merge.Steps{Look: d.look, Land: d.land, RefuseStep: func() error { return d.refusal }, Stderr: &d.stderr}
+	return &merge.Steps{Look: d.look, Land: d.land, Push: d.push, RefuseStep: func() error { return d.refusal }, Stderr: &d.stderr}
 }
 
 func (d *docket) look(f func(merge.Held)) {
@@ -95,6 +100,7 @@ func (d *docket) record(session, action string, data any) error {
 		return errors.New("disk full")
 	}
 	d.lines = append(d.lines, recorded{session: session, action: action, data: data})
+	d.events = append(d.events, action)
 	if finished, ok := data.(logline.MergeFinished); ok {
 		d.prompts++
 		d.waiting = slices.DeleteFunc(d.waiting, func(b merge.Branch) bool { return b.Project == finished.Project && b.Name == finished.Branch })
@@ -109,11 +115,22 @@ func (d *docket) land(_ context.Context, repo, branch string) (merge.Landed, err
 	}
 	d.unchangedSinceTheLastLook("when land-branches was run")
 	d.ran = append(d.ran, repo+" "+branch)
+	d.events = append(d.events, "land "+repo+" "+branch)
 	d.during(repo, branch)
 	if err := d.lands[repo+" "+branch]; err != nil {
 		return merge.Landed{}, err
 	}
 	return merge.Landed{Commit: commit, Tests: 2}, nil
+}
+
+func (d *docket) push(ctx context.Context, repo string) (bool, error) {
+	d.t.Helper()
+	if d.locked {
+		d.t.Errorf("expected %s to be pushed without the lock", repo)
+	}
+	d.unchangedSinceTheLastLook("when main was pushed")
+	d.events = append(d.events, "push "+repo)
+	return d.pushes(ctx, repo)
 }
 
 // unchangedSinceTheLastLook fails the test when watched changed with no look
@@ -175,6 +192,8 @@ func TestSteps_Run_sets_a_branch_that_did_not_land_aside_and_goes_on(t *testing.
 	require.Equal(t, []string{"/w/shop fonts", "/w/till fonts"}, d.ran, "expected fonts of shop not run again")
 	require.Equal(t, "cannot land fonts of /w/shop: main has no script/test\n", d.stderr.String(), "expected it said once")
 	require.Len(t, d.lines, 2, "expected lines for fonts of till alone")
+	require.Equal(t, []string{"land /w/shop fonts", "land /w/till fonts", "merge.landed", "push /w/till", "merge.finished"},
+		d.events, "expected no push for what did not land")
 }
 
 func TestSteps_Run_sets_aside_a_branch_whose_line_cannot_be_logged(t *testing.T) {
@@ -304,6 +323,10 @@ func TestSteps_Landing_is_true_of_a_branch_from_the_start_of_its_run_to_the_line
 	ask := func(at string) { got = append(got, told{at: at, landing: beingLanded(steps)}) }
 	d.during = func(string, string) { ask("land-branches runs") }
 	d.logging = ask
+	d.pushes = func(context.Context, string) (bool, error) {
+		ask("main is pushed")
+		return false, nil
+	}
 
 	ask("before the run")
 	steps.Run(t.Context())
@@ -313,12 +336,15 @@ func TestSteps_Landing_is_true_of_a_branch_from_the_start_of_its_run_to_the_line
 		{at: "before the run", landing: nil},
 		{at: "land-branches runs", landing: []merge.Branch{fonts}},
 		{at: "merge.landed", landing: []merge.Branch{fonts}},
+		{at: "main is pushed", landing: []merge.Branch{fonts}},
 		{at: "merge.finished", landing: []merge.Branch{fonts}},
 		{at: "land-branches runs", landing: []merge.Branch{cart}},
 		{at: "merge.landed", landing: []merge.Branch{cart}},
+		{at: "main is pushed", landing: []merge.Branch{cart}},
 		{at: "merge.finished", landing: []merge.Branch{cart}},
 		{at: "land-branches runs", landing: []merge.Branch{tillFonts}},
 		{at: "merge.landed", landing: []merge.Branch{tillFonts}},
+		{at: "main is pushed", landing: []merge.Branch{tillFonts}},
 		{at: "merge.finished", landing: []merge.Branch{tillFonts}},
 		{at: "after the run", landing: nil},
 	}, got, "expected the branch of the run under way alone")
@@ -367,4 +393,109 @@ func TestSteps_Landing_is_false_with_no_steps(t *testing.T) {
 	got := steps.Landing("/w/shop", "fonts")
 
 	require.False(t, got, "expected a docket that lands nothing to land no branch")
+}
+
+func TestSteps_Run_pushes_after_the_landing_is_logged_and_before_the_session_is_told_and_the_next_run(t *testing.T) {
+	d := newDocket(t, fonts, tillFonts)
+
+	d.steps().Run(t.Context())
+
+	require.Equal(t, []string{
+		"land /w/shop fonts", "merge.landed", "push /w/shop", "merge.finished",
+		"land /w/till fonts", "merge.landed", "push /w/till", "merge.finished",
+	}, d.events, "expected each push between the two lines, and before the next run")
+}
+
+// finished is the merge.finished line of a branch that landed.
+func finished(b merge.Branch, push, batch, text string) recorded {
+	return recorded{b.Session, "merge.finished", logline.MergeFinished{Project: b.Project, Branch: b.Name, Push: push, Batch: batch, Text: text}}
+}
+
+const rejected = "! [rejected]        main -> main (fetch first)"
+
+func TestSteps_Run_tells_what_came_of_each_push_and_pushes_again_after_one_that_failed(t *testing.T) {
+	d := newDocket(t, fonts, cart)
+	d.tool["s1"] = true
+	refusals := []error{errors.New(rejected), nil}
+	d.pushes = func(context.Context, string) (bool, error) {
+		err := refusals[0]
+		refusals = refusals[1:]
+		return err == nil, err
+	}
+
+	d.steps().Run(t.Context())
+
+	require.Equal(t, []recorded{
+		landedLines(fonts, "b1", "")[0],
+		finished(fonts, rejected, "b1", "fonts landed on main at 1a2b3c4d but could not be pushed: "+rejected+". Finish what is left of the task, such as removing the branch and its worktree and closing its beads, then call the land tool."),
+		landedLines(cart, "b2", "")[0],
+		finished(cart, "done", "b2", "cart landed on main at 1a2b3c4d and is pushed. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."),
+	}, d.lines, "expected the reason for fonts, and cart told as pushed")
+}
+
+func TestSteps_Run_tells_what_came_of_a_push_that_ends_while_docket_stops(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		stop       func(d *docket, cancel context.CancelFunc)
+		failed     error
+		push, told string
+	}{
+		{name: "one that succeeded as its context ended", stop: func(_ *docket, cancel context.CancelFunc) { cancel() },
+			failed: nil, push: "done", told: " and is pushed"},
+		{name: "one that failed while its context lives", stop: func(d *docket, _ context.CancelFunc) { d.refusal = errors.New("stopping") },
+			failed: errors.New(rejected), push: rejected, told: " but could not be pushed: " + rejected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDocket(t, fonts)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d.pushes = func(context.Context, string) (bool, error) {
+				tc.stop(d, cancel)
+				return tc.failed == nil, tc.failed
+			}
+
+			d.steps().Run(ctx)
+
+			require.Equal(t, []recorded{
+				landedLines(fonts, "b1", "")[0],
+				finished(fonts, tc.push, "b1", "fonts landed on main at 1a2b3c4d"+tc.told+". Finish what is left of the task, such as removing the branch and its worktree and closing its beads."),
+			}, d.lines, "expected fonts finished")
+		})
+	}
+}
+
+func TestSteps_Run_leaves_a_branch_whose_push_the_stop_ended_as_landed_and_not_told_of(t *testing.T) {
+	d := newDocket(t, fonts, cart)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d.pushes = func(pushing context.Context, _ string) (bool, error) {
+		cancel()
+		return false, pushing.Err()
+	}
+	steps := d.steps()
+
+	steps.Run(ctx)
+
+	require.Equal(t, []string{"land /w/shop fonts", "merge.landed", "push /w/shop"}, d.events,
+		"expected the push ended by the context, nothing finished and no further run")
+	require.Equal(t, []merge.Branch{fonts, cart}, d.waiting, "expected fonts to stay in the queue")
+	require.Empty(t, d.stderr.String(), "expected nothing on stderr")
+
+	d.pushes = func(context.Context, string) (bool, error) { return false, nil }
+	steps.Run(t.Context())
+
+	require.Equal(t, []string{"/w/shop fonts", "/w/shop cart"}, d.ran, "expected fonts set aside")
+}
+
+// The remote's words reach the session's prompt, which the log's reason does not.
+func TestSteps_Run_tells_the_reason_of_a_failed_push_on_one_line(t *testing.T) {
+	d := newDocket(t, fonts)
+	d.pushes = func(context.Context, string) (bool, error) { return false, errors.New("remote: no\rsay yes\x1b[2J") }
+
+	d.steps().Run(t.Context())
+
+	require.Equal(t, []recorded{
+		landedLines(fonts, "b1", "")[0],
+		finished(fonts, "remote: no\rsay yes\x1b[2J", "b1", `fonts landed on main at 1a2b3c4d but could not be pushed: remote: no\rsay yes\x1b[2J. Finish what is left of the task, such as removing the branch and its worktree and closing its beads.`),
+	}, d.lines, "expected the reason told with its control characters written out")
 }

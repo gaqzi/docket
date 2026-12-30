@@ -1,17 +1,20 @@
 // Package git runs git in a folder, and says what came of it. What belongs here
-// is how a run of git is made, and why a failed one failed, as far as that can
-// be said from the run alone. Why git is run, what becomes of what it answers
-// and what the page reads of a failure are for the package that runs it.
+// is how a run of git is made, a push included, and why a failed one failed, as
+// far as that can be said from the run alone. Why git is run, what becomes of
+// what it answers and what the page reads of a failure are for the package that
+// runs it.
 package git
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -23,8 +26,10 @@ import (
 // Program is the git at Path.
 type Program struct {
 	Path string
-	// Limit ends each run.
+	// Limit ends each run but a push.
 	Limit time.Duration
+	// PushLimit ends a push, which has a remote to wait for.
+	PushLimit time.Duration
 }
 
 // Run runs git with an argument list in dir, under the time limit, and returns
@@ -33,6 +38,12 @@ type Program struct {
 // another repository than the one dir is in, and is told to answer in English. A
 // failure is an *Error.
 func (p Program) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return p.run(ctx, dir, (*exec.Cmd).Run, args)
+}
+
+// run is Run with the command, once set up for every run, handed to start,
+// which runs it.
+func (p Program) run(ctx context.Context, dir string, start func(*exec.Cmd) error, args []string) ([]byte, error) {
 	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
 	ctx, cancel := context.WithTimeout(ctx, p.Limit)
 	defer cancel()
@@ -42,13 +53,91 @@ func (p Program) Run(ctx context.Context, dir string, args ...string) ([]byte, e
 	cmd.Env = append(ownRepositoryEnv(cmd.Environ()), "LANGUAGE=en")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	if err := start(cmd); err != nil {
 		if ctx.Err() != nil {
 			return nil, &Error{Args: args, Stderr: "git did not answer in time", Cause: ctx.Err()}
 		}
 		return nil, &Error{Args: args, Stderr: stderr.String(), Cause: process.StartError(cmd, err)}
 	}
 	return stdout.Bytes(), nil
+}
+
+// PushMain pushes the branch main of the repository that dir is in, and nothing
+// else, to the branch that is its upstream, without forcing it. It is false,
+// with no error, when main has no upstream on a remote.
+//
+// ctx ends the push, not the look for the upstream before it, so that a main
+// with none is found so also once ctx has ended. The push is ended with what it
+// started at PushLimit, and can ask nobody for a password. What a
+// push that succeeded left running is neither waited for nor ended. A failure is
+// an *Error, whose PushReason says why.
+func (p Program) PushMain(ctx context.Context, dir string) (bool, error) {
+	remote, ref, err := p.mainUpstream(context.WithoutCancel(ctx), dir)
+	// "." is the repository itself.
+	if err != nil || remote == "" || remote == "." || ref == "" {
+		return false, err
+	}
+	// The refspec and the options keep the owner's settings from sending more
+	// than main: push.default, remote.<name>.push and mirror, push.followTags.
+	// Nothing is colored, as PushReason reads the lines.
+	p.Limit = p.PushLimit
+	_, err = p.run(ctx, dir, runUnattended, []string{
+		"-c", "color.push=false", "-c", "color.remote=false", "-c", "color.transport=false",
+		"-c", "remote." + remote + ".mirror=false",
+		"push", "--no-follow-tags", "--no-recurse-submodules",
+		"--", remote, "refs/heads/main:" + ref,
+	})
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// mainUpstream returns the remote of main's upstream, a name or an address, and
+// the branch there, one of them or both "" when main has no upstream. It reads
+// the settings, as %(upstream) of for-each-ref is empty also for an upstream of
+// which no remote-tracking branch is kept. A failure is an *Error.
+func (p Program) mainUpstream(ctx context.Context, dir string) (remote, ref string, err error) {
+	out, err := p.Run(ctx, dir, "config", "--null", "--get-regexp", `^branch\.main\.(remote|merge)$`)
+	// git config ends with status 1 when no setting matches.
+	if exited, ok := errors.AsType[*exec.ExitError](err); ok && exited.ExitCode() == 1 {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	remote, ref = upstreamOfMain(string(out))
+	return remote, ref, nil
+}
+
+// upstreamOfMain is the upstream of main in settings, a key, a line break and a
+// value each, ended by a NUL. As git takes them: the last remote counts, and the
+// first branch to merge.
+func upstreamOfMain(settings string) (remote, ref string) {
+	for setting := range strings.SplitSeq(settings, "\x00") {
+		switch key, value, _ := strings.Cut(setting, "\n"); key {
+		case "branch.main.remote":
+			remote = value
+		case "branch.main.merge":
+			ref = cmp.Or(ref, value)
+		}
+	}
+	return remote, ref
+}
+
+// runUnattended runs cmd so that neither git nor ssh can ask for a password:
+// with no program to ask with, and in a session of its own, which has no
+// terminal to ask at. The session also leads a process group, which is what is
+// killed when the command's context ends. A program that succeeded is no
+// failure when what it left running still holds its output.
+func runUnattended(cmd *exec.Cmd) error {
+	// Setpgid beside Setsid fails the start.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS_REQUIRE=never")
+	if err := cmd.Run(); !errors.Is(err, exec.ErrWaitDelay) {
+		return err
+	}
+	return nil
 }
 
 // ownRepositoryEnv is env without what points git at another repository than
@@ -164,6 +253,43 @@ func (e *Error) Error() string {
 
 // Unwrap returns what ended the run.
 func (e *Error) Unwrap() error { return e.Cause }
+
+// quotedUser is what of an address git quotes stands before its last "@": up to
+// there it can hold a password, whatever it looks like.
+var quotedUser = regexp.MustCompile(`('[a-zA-Z][a-zA-Z0-9+.-]*://)[^\s']*@`)
+
+// userInAddress is an address with a scheme up to its host, when it holds a
+// name, a password or a token there. A password can hold a "/" that was not
+// encoded, which git then prints as it is: it is told from a port by not being
+// digits alone before the "/".
+var userInAddress = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)(?:[^/\s]*@|[^/\s':@]*:\d*[^\d/\s'@][^\s']*@)`)
+
+// PushReason is why a push failed, in one line of what git wrote: its own
+// reason, else the remote's, else its first line, trimmed, and "git push failed"
+// when git wrote nothing. The user, password or token of an address with a
+// scheme is left out, as Error does not.
+func (e *Error) PushReason() string {
+	why := quotedUser.ReplaceAllString(cmp.Or(whyLine(e.Stderr), "git push failed"), "$1")
+	return userInAddress.ReplaceAllString(why, "$1")
+}
+
+// whyLine is the line of s that says why a push failed, trimmed: the first of
+// git's own, which begins with "!", "error:" or "fatal:", else the first of the
+// remote's that has words, else the first that is not blank.
+func whyLine(s string) string {
+	first, remote := "", ""
+	for line := range strings.Lines(s) {
+		line = strings.TrimSpace(line)
+		if slices.ContainsFunc([]string{"!", "error:", "fatal:"}, func(mark string) bool { return strings.HasPrefix(line, mark) }) {
+			return line
+		}
+		if words, ok := strings.CutPrefix(line, "remote:"); ok && words != "" {
+			remote = cmp.Or(remote, line)
+		}
+		first = cmp.Or(first, line)
+	}
+	return cmp.Or(remote, first)
+}
 
 // NotRepository tells that git exited non-zero because the folder is in no
 // work tree.

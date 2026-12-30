@@ -154,7 +154,18 @@ func (s *server) mergeSteps(program *landbranches.Program) *merge.Steps {
 		Land: func(ctx context.Context, repo, branch string) (merge.Landed, error) {
 			landed, err := program.Land(ctx, repo, branch)
 			return merge.Landed(landed), err
-		}}
+		},
+		Push: s.pushMain}
+}
+
+// pushMain is the merge.Steps Push of the server. A failed run of git comes back
+// as its reason alone, as the whole of it can hold an address with a password.
+func (s *server) pushMain(ctx context.Context, repo string) (bool, error) {
+	pushed, err := s.git.PushMain(ctx, repo)
+	if failed, ok := errors.AsType[*git.Error](err); ok {
+		return false, errors.New(failed.PushReason())
+	}
+	return pushed, err
 }
 
 // mergeLook is the merge.Steps Look of the server. It takes mu.

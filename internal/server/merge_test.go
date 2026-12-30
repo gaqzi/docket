@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -493,4 +494,123 @@ func TestServer_after_a_restart_a_branch_that_waited_is_not_run_by_a_later_hand_
 	require.Equal(t, 409, refused.status, "expected fonts to wait still as s1's, got %s", refused.body)
 	require.Equal(t, []testsetup.LandCall{{Repo: repo.main, Branch: "fonts"}, {Repo: repo.main, Branch: "cart"}}, standIn.Calls(t),
 		"expected fonts run before the restart alone, and cart past it")
+}
+
+// ownGit has the server of a rexEnv run the real git with no configuration but
+// the repository's own, as a push is changed by the owner's.
+func ownGit(t *testing.T) func(*rexSetup) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "git")
+	testsetup.WriteScript(t, path, "#!/bin/sh\nGIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 exec git \"$@\"\n")
+	return func(s *rexSetup) {
+		s.git = server.Git{Path: path, Limit: 8 * time.Second, PushLimit: time.Minute}
+	}
+}
+
+// remoteOf gives main of repo the same branch of a new bare repository as its
+// upstream, and returns that repository.
+func remoteOf(t *testing.T, repo handedRepository) string {
+	t.Helper()
+	remote := filepath.Join(filepath.Dir(repo.main), "shop.git")
+	gitIn(t, repo.main, "init", "-q", "--bare", "-b", "main", remote)
+	gitIn(t, repo.main, "remote", "add", "origin", remote)
+	gitIn(t, repo.main, "push", "-q", "-u", "origin", "main")
+	return remote
+}
+
+// mainOf is the commit of main in the repository at dir.
+func mainOf(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "refs/heads/main").Output()
+	require.NoError(t, err, "expected the commit of main in %s", dir)
+	return strings.TrimSpace(string(out))
+}
+
+// movesMain is a run that does move main to the branch, and says so.
+const movesMain = `
+GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" merge -q --ff-only "$branch" >&2 || exit 4
+printf '{"outcome":"landed","branch":"%s","commit":"%s","tests":1}\n' "$branch" "$(git -C "$repo" rev-parse refs/heads/main)"`
+
+// pushOf is what the merge.finished line says of the push.
+func (e *env) pushOf() any {
+	e.t.Helper()
+	for _, line := range e.logged() {
+		if line.Action == "merge.finished" {
+			return decodeMap(e.t, string(line.Data))["push"]
+		}
+	}
+	return nil
+}
+
+// Black box, with the refused push below.
+func TestServer_a_branch_that_landed_is_pushed_before_its_session_is_told(t *testing.T) {
+	t.Parallel()
+	repo, standIn := newHandedRepository(t), standInLandBranches(t)
+	remote := remoteOf(t, repo)
+	standIn.Behaves(t, movesMain)
+	e := startRex(t, lands(standIn), ownGit(t))
+	e.docket.Watch(t.Context())
+
+	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
+	e.awaitLines("merge.finished", 1)
+
+	require.Equal(t, repo.commit, mainOf(t, remote), "expected the remote's main at what landed")
+	require.Equal(t, "done", e.pushOf(), "expected the push logged")
+	e.requireJSON(`{"batch":"b1","text":"fonts landed on main at `+repo.commit[:8]+` and is pushed. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."}`,
+		e.claim("s1"), 200)
+}
+
+func TestServer_a_push_the_remote_refuses_is_told_with_git_s_reason(t *testing.T) {
+	t.Parallel()
+	repo, standIn := newHandedRepository(t), standInLandBranches(t)
+	remote := remoteOf(t, repo)
+	// The remote's main gets a commit that the repository does not have.
+	elsewhere := filepath.Join(filepath.Dir(repo.main), "elsewhere")
+	gitIn(t, repo.main, "clone", "-q", remote, elsewhere)
+	gitIn(t, elsewhere, "commit", "-q", "--allow-empty", "-m", "theirs")
+	gitIn(t, elsewhere, "push", "-q", "origin", "main")
+	theirs := mainOf(t, remote)
+	standIn.Behaves(t, movesMain)
+	e := startRex(t, lands(standIn), ownGit(t))
+	e.docket.Watch(t.Context())
+
+	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
+	e.awaitLines("merge.finished", 1)
+
+	require.Equal(t, theirs, mainOf(t, remote), "expected the remote's main kept")
+	require.Equal(t, "! [rejected]        main -> main (fetch first)", e.pushOf(), "expected git's reason logged")
+	e.requireJSON(`{"batch":"b1","text":"fonts landed on main at `+repo.commit[:8]+` but could not be pushed: ! [rejected]        main -> main (fetch first). Finish what is left of the task, such as removing the branch and its worktree and closing its beads."}`,
+		e.claim("s1"), 200)
+}
+
+func TestServer_Close_ends_the_push_under_way_and_leaves_the_branch_waiting(t *testing.T) {
+	t.Parallel()
+	repo, standIn := newHandedRepository(t), standInLandBranches(t)
+	remoteOf(t, repo)
+	standIn.Behaves(t, movesMain)
+	// The hook's child is what the push started. Its id is moved into place.
+	testsetup.WriteScript(t, filepath.Join(repo.main, ".git", "hooks", "pre-push"),
+		"#!/bin/sh\nsleep 30 &\necho $! >child.tmp\nmv child.tmp child\nwait\n")
+	stderr := &syncBuffer{}
+	e := startRex(t, lands(standIn), ownGit(t), func(s *rexSetup) { s.stderr = stderr })
+	e.docket.Watch(t.Context())
+	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
+	child := filepath.Join(repo.main, "child")
+	require.Eventually(t, func() bool { _, err := os.Stat(child); return err == nil }, 10*time.Second, 10*time.Millisecond,
+		"expected main to be pushed")
+	pid, err := strconv.Atoi(strings.TrimSpace(readText(t, child)))
+	require.NoError(t, err, "setup: the child's process id")
+
+	e.stop()
+
+	require.Eventually(t, func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH }, 5*time.Second, 10*time.Millisecond,
+		"expected what the push started to have ended")
+	require.Contains(t, readText(t, e.path), "merge.landed", "expected fonts logged as landed")
+	require.NotContains(t, readText(t, e.path), "merge.finished", "expected fonts not told of")
+	require.NotContains(t, stderr.String(), "fonts", "expected nothing said of a push docket ended")
+
+	e.restarted()
+
+	refused := e.exec(handIn("s2:1", "s2", repo.main, "fonts"))
+	require.Equal(t, 409, refused.status, "expected fonts to wait still as s1's, got %s", refused.body)
 }

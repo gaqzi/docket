@@ -176,12 +176,14 @@ func gitReason(stderr, stdout string) string {
 }
 
 // ownGitEnv is env without what points git at another repository than the one
-// in the folder it runs in, as a hook's environment does.
+// in the folder it runs in, as a hook's environment does, or lets it count
+// another's objects as this one's.
 func ownGitEnv(env []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
-		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE":
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE",
+			"GIT_ALTERNATE_OBJECT_DIRECTORIES":
 			return true
 		}
 		return false

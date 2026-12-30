@@ -33,7 +33,7 @@ func TestScriptEnv_drops_every_git_variable_and_sets_CI(t *testing.T) {
 
 func TestOwnGitEnv_drops_only_what_points_git_at_another_repository(t *testing.T) {
 	env := []string{
-		"GIT_DIR=/a", "GIT_WORK_TREE=/b", "GIT_COMMON_DIR=/c", "GIT_INDEX_FILE=/d", "GIT_OBJECT_DIRECTORY=/e", "GIT_NAMESPACE=f",
+		"GIT_DIR=/a", "GIT_WORK_TREE=/b", "GIT_COMMON_DIR=/c", "GIT_INDEX_FILE=/d", "GIT_OBJECT_DIRECTORY=/e", "GIT_NAMESPACE=f", "GIT_ALTERNATE_OBJECT_DIRECTORIES=/g",
 		"GIT_CONFIG_GLOBAL=/config", "GIT_AUTHOR_NAME=Hook", "CI=false", "PATH=/bin",
 	}
 

@@ -5,8 +5,10 @@ package scheduler_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -15,8 +17,15 @@ import (
 	"docket/internal/logline"
 )
 
+// stillLabelled is b with the label that asks for its stories.
+func stillLabelled(b scheduler.Bead) scheduler.Bead {
+	b.Bead.Labels = []string{"ready:define"}
+	return b
+}
+
 // awaiting is b, awaiting its stories and of the priority.
 func awaiting(priority int, b scheduler.Bead) scheduler.Bead {
+	b = stillLabelled(b)
 	b.Bead.AwaitsStories = true
 	b.Bead.Priority = priority
 	return b
@@ -212,6 +221,7 @@ func TestRuns_SuccessorEnding_of_a_tab_of_a_story_run_is_that_of_the_stories(t *
 		lines    []log.Line
 		tabLabel string
 	}{
+		{"finished, with no build yet", []log.Line{storyRunOfPhase(), written(4, "al-e.1")}, "stories-al-e.1"},
 		{"taken out by the build", buildOfPhaseStarted(), "stories-al-e.1"},
 		{"and the build has left the runs held", buildOfPhaseStarted(line(3, "scheduler", logline.ActionSchedulerLeft, `{"epic":"al-e.1"}`)), "stories-al-e.1"},
 		{"the successor of a successor, both opened after the build started", buildOfPhaseStarted(
@@ -346,4 +356,159 @@ func TestRound_Run_starts_stories_and_builds_in_one_order_and_each_bead_once(t *
 			require.Equal(t, tt.held, m.tabLabels(), "expected these runs held")
 		})
 	}
+}
+
+// writtenPhase is the epic al-e.1 once its stories are written, ready to be
+// built, and its one story.
+func writtenPhase() []scheduler.Bead {
+	return []scheduler.Bead{ready(0, under("al-e", "al-e.1", "epic", "open")), under("al-e.1", "al-e.1.1", "story", "open")}
+}
+
+// roundOf is a round of a scheduler that is on, told the lines, which reads the
+// beads and has two slots, one of which the run of dk-2 holds.
+func (m *madeUp) roundOf(lines []log.Line, beads ...scheduler.Bead) *scheduler.Round {
+	m.t.Helper()
+	m.switchOn()
+	m.apply(lines...)
+	round := m.startingRound(nil, nil, nil)
+	round.Beads = reads(beads...)
+	round.UnsetSlots = 2
+	round.Tabs = func(context.Context) ([]string, error) { return []string{"window:w1", "window:w2"}, nil }
+	return round
+}
+
+// storyRunOfPhase is the start of the run that writes the stories of al-e.1.
+func storyRunOfPhase() log.Line { return storiesStarted(3, "al-e.1", "stories-al-e.1", "s2") }
+
+func TestRound_Run_starts_the_build_in_the_slot_of_a_story_run_that_has_finished(t *testing.T) {
+	m := newMadeUp(t)
+	round := m.roundOf([]log.Line{storyRunOfPhase()}, writtenPhase()...)
+
+	round.Run(t.Context(), minute(5))
+	round.Run(t.Context(), minute(6))
+
+	require.Len(t, m.wrote("wrote scheduler.defined"), 1, "expected the finish logged once")
+	require.Equal(t, []string{"opened tab-al-e.1"}, m.opened(), "expected the build opened")
+	require.Equal(t, []string{"dk-30", "tab-al-e.1"}, m.tabLabels(), "expected the build in place of the story run")
+}
+
+// elsewhere is b in another project.
+func elsewhere(b scheduler.Bead) scheduler.Bead {
+	b.Project = "/work/other"
+	return b
+}
+
+// Each leaves the run of al-e.1 writing its stories.
+func TestRound_Run_finishes_no_story_run(t *testing.T) {
+	phase := under("al-e", "al-e.1", "epic", "open")
+	tests := []struct {
+		name  string
+		beads []scheduler.Bead
+	}{
+		{"while its bead has the label, also when bd ready does not list it", []scheduler.Bead{stillLabelled(phase)}},
+		{"while only another project's bead of the same id lacks it", []scheduler.Bead{elsewhere(phase)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMadeUp(t)
+			round := m.roundOf([]log.Line{storyRunOfPhase()}, tt.beads...)
+
+			round.Run(t.Context(), minute(5))
+
+			require.Empty(t, m.wrote("wrote scheduler.defined"), "expected no finish logged")
+		})
+	}
+}
+
+// written is the line that says the stories of the bead are written.
+func written(seq int, bead string) log.Line {
+	return line(seq, "scheduler", logline.ActionSchedulerDefined, `{"epic":"`+bead+`"}`)
+}
+
+// The run of dk-2 is of the same made-up idle session as the story run of
+// al-e.1.
+func TestRuns_takes_a_finished_story_run_as_over(t *testing.T) {
+	m := newMadeUp(t)
+	m.apply(storyRunOfPhase(), written(4, "al-e.1"))
+	noUnit := func(string, string) scheduler.LiveUnit { return scheduler.LiveUnit{} }
+	weekOn := minute(3).Add(7*24*time.Hour + time.Second)
+
+	stuck := m.runs.Stuck(noUnit)
+	unfinished := m.runs.Unfinished()
+	leaving := m.runs.LongOver(weekOn, func(string) bool { return false })
+
+	require.Equal(t, []string{"dk-2"}, []string{stuck[0].Bead}, "expected no nudge or flag for al-e.1")
+	require.Len(t, stuck, 1, "expected dk-2 alone to be stuck")
+	require.Equal(t, []scheduler.UnfinishedRun{{Bead: "dk-2", Tab: "window:w1"}}, unfinished, "expected al-e.1 to take no slot")
+	require.Equal(t, []log.Entry{{Session: "scheduler", Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Bead: "al-e.1"}}}, leaving, "expected al-e.1 to leave a week after its start")
+}
+
+// refusingFinishes has each scheduler.defined line of round fail with refusal
+// while it is set.
+func (m *madeUp) refusingFinishes(round *scheduler.Round, refusal *error) {
+	look := round.Look
+	round.Look = func(f func(scheduler.Held)) {
+		look(func(held scheduler.Held) {
+			held.RecordBegun = func(session, kind string, data any) error {
+				if kind == logline.ActionSchedulerDefined && *refusal != nil {
+					return *refusal
+				}
+				return m.write(session, kind, data)
+			}
+			f(held)
+		})
+	}
+}
+
+func TestRound_Run_holds_the_build_back_until_the_finish_of_the_story_run_is_logged(t *testing.T) {
+	m := newMadeUp(t)
+	round := m.roundOf([]log.Line{storyRunOfPhase()}, writtenPhase()...)
+	round.UnsetSlots = 3
+	refusal := errors.New("disk full")
+	m.refusingFinishes(round, &refusal)
+
+	round.Run(t.Context(), minute(5))
+	openedUnlogged, said := m.opened(), m.stderr.String()
+	refusal = nil
+	round.Run(t.Context(), minute(6))
+
+	require.Empty(t, openedUnlogged, "expected no build before the finish is logged")
+	require.Equal(t, "scheduler cannot log that the stories of al-e.1 are written: disk full\n", said, "expected the failure on stderr")
+	require.Len(t, m.wrote("wrote scheduler.defined"), 1, "expected the finish logged by the next round")
+	require.Equal(t, []string{"opened tab-al-e.1"}, m.opened(), "expected the build opened once it is")
+}
+
+func TestRound_Run_logs_no_finish_of_a_story_run_that_has_ended_and_builds_its_bead(t *testing.T) {
+	m := newMadeUp(t)
+	round := m.roundOf([]log.Line{storyRunOfPhase()}, writtenPhase()...)
+	round.Tabs = func(context.Context) ([]string, error) { return nil, nil }
+
+	round.Run(t.Context(), minute(5))
+
+	require.Equal(t, []string{`{"epic":"dk-2","why":"tab gone"}`, `{"epic":"al-e.1","why":"tab gone"}`}, m.endings,
+		"expected one end of each run whose tab is gone")
+	require.Empty(t, m.wrote("wrote scheduler.defined"), "expected no finish logged")
+	require.Equal(t, []string{"opened tab-al-e.1"}, m.opened(), "expected the build opened")
+}
+
+func TestLoad_takes_a_finished_story_run_from_a_scheduler_file_as_finished(t *testing.T) {
+	_, before := apply(t, storyRunOfPhase(), written(4, "al-e.1"))
+	rs, set := newSet()
+
+	_, damaged, err := set.Load(map[string][]byte{"scheduler": texts(t, before)["scheduler"]}, 0, 5)
+
+	require.NoError(t, err, "expected the file to be read")
+	require.Empty(t, damaged, "expected the file to be whole")
+	require.Empty(t, rs.Unfinished(), "expected the run finished still")
+}
+
+func TestRound_Run_finishes_the_story_run_of_a_bead_that_is_not_to_be_built(t *testing.T) {
+	m := newMadeUp(t)
+	phase := under("al-e", "al-e.1", "epic", "open")
+	round := m.roundOf([]log.Line{storyRunOfPhase()}, phase, ready(0, under("", "al-9", "story", "open")))
+
+	round.Run(t.Context(), minute(5))
+
+	require.Len(t, m.wrote("wrote scheduler.defined"), 1, "expected the finish logged")
+	require.Equal(t, []string{"opened tab-al-9"}, m.opened(), "expected al-9 alone started, in the freed slot")
 }

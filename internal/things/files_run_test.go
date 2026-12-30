@@ -144,7 +144,9 @@ func beforeTheFeed() []log.Line {
 // it follows beforeTheFeed too. Its last line logs the bead of everyAction
 // closed again.
 func nextDay() []log.Line {
-	lines := append(nextDayBeforeTrends(), costed("al-1", "2026-12-02T09:00:00Z"))
+	lines := append(nextDayBeforeTrends(),
+		line(0, "scheduler", logline.ActionSchedulerDefined, `{"epic":"dk-2"}`),
+		costed("al-1", "2026-12-02T09:00:00Z"))
 	for i := range lines {
 		lines[i].Seq = len(everyAction()) + 1 + i
 	}

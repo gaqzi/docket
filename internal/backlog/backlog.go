@@ -49,6 +49,12 @@ type Bead struct {
 	AwaitsStories bool `json:"-"`
 }
 
+// HasDefineLabel reports whether the bead itself has the label that asks for its
+// stories to be written, whether or not bd ready lists it.
+func (b Bead) HasDefineLabel() bool {
+	return slices.Contains(b.Labels, defineLabel)
+}
+
 // Section is one project's beads. Error says why its beads could not be listed,
 // and ReadyError why none of them could be told ready. StartAs is the name a
 // start takes for the project, blank when no session can be started in it.

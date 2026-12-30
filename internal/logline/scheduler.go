@@ -9,6 +9,9 @@ const (
 	// ActionSchedulerStarted is the scheduler having opened a tab for a bead,
 	// which starts its run.
 	ActionSchedulerStarted = "scheduler.started"
+	// ActionSchedulerDefined is docket having found that the stories a run was to
+	// write are written, which finishes the run.
+	ActionSchedulerDefined = "scheduler.defined"
 	// ActionSchedulerEnded is docket having found that a run ended before it was
 	// ready to land, which frees its slot.
 	ActionSchedulerEnded = "scheduler.ended"
@@ -52,6 +55,11 @@ type SchedulerStarted struct {
 	Tab      string `json:"window"`
 	Session  string `json:"session,omitempty"`
 	For      string `json:"for,omitempty"`
+}
+
+// SchedulerDefined is the data of a scheduler.defined line: the bead of the run.
+type SchedulerDefined struct {
+	Bead string `json:"epic"`
 }
 
 // SchedulerEnded is the data of a scheduler.ended line: the bead of the run and

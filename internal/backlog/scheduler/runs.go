@@ -77,6 +77,7 @@ func (rs *Runs) Projection() projection.Projection {
 		logline.ActionSchedulerEnded: rs.kept.planEnded, logline.ActionSchedulerLeft: rs.kept.planLeft,
 		logline.ActionSchedulerPasted: rs.kept.planPasted, logline.ActionSchedulerNudged: rs.kept.planNudged,
 		logline.ActionPosted: rs.kept.planPosted, logline.ActionSchedulerSlots: rs.kept.planSlots,
+		logline.ActionSchedulerDefined: rs.kept.planDefined,
 	}, Added: true, Whole: rs.kept.whole}
 }
 
@@ -113,7 +114,8 @@ type run struct {
 	// Status is what the last status line of the run's unit says.
 	Status runStatus
 	// Finished says that a status line after the start gave the run's unit the
-	// standing done or landed.
+	// standing done or landed, or, of a story run, that a scheduler.defined line
+	// said the stories are written.
 	Finished bool
 	// ThreadSinceDone says that a thread was posted since the unit was done, Pasted
 	// and Block hold the text pasted and not submitted and the block it is in,
@@ -164,8 +166,10 @@ type runStatus struct {
 // landed reports whether the last status of the run's unit is landed.
 func (r run) landed() bool { return r.Status.Standing == "landed" }
 
-// over reports whether the run has landed or ended.
-func (r run) over() bool { return r.landed() || !r.Ended.IsZero() }
+// over reports whether the run has landed or ended, or has written its stories.
+func (r run) over() bool {
+	return r.landed() || !r.Ended.IsZero() || r.For == logline.ForStories && r.Finished
+}
 
 // unfinished reports whether the run has neither finished nor ended.
 func (r run) unfinished() bool { return !r.Finished && r.Ended.IsZero() }
@@ -221,9 +225,15 @@ func (rs *Runs) ScheduledFor(tabLabel string) string {
 }
 
 // HasUnfinished reports whether a run has not ended and has had no status line
-// with the standing done or landed for its unit since it started.
+// with the standing done or landed for its unit since it started, and, of a story
+// run, no scheduler.defined line.
 func (rs *Runs) HasUnfinished() bool {
 	return slices.ContainsFunc(rs.kept.Runs, run.unfinished)
+}
+
+// hasUnfinishedRunOf reports whether the run held of the bead is unfinished.
+func (rs *Runs) hasUnfinishedRunOf(bead string) bool {
+	return slices.ContainsFunc(rs.kept.Runs, func(r run) bool { return r.Bead == bead && r.unfinished() })
 }
 
 // Unfinished returns the runs that HasUnfinished counts, in the order they
@@ -237,6 +247,17 @@ func (rs *Runs) Unfinished() []UnfinishedRun {
 		}
 	}
 	return runs
+}
+
+// writingStories returns the bead of each unfinished run that writes stories.
+func (rs *Runs) writingStories() []beadKey {
+	var keys []beadKey
+	for _, r := range rs.kept.Runs {
+		if r.For == logline.ForStories && r.unfinished() {
+			keys = append(keys, beadKey{r.Project, r.Bead})
+		}
+	}
+	return keys
 }
 
 // List returns each run the scheduler holds, in the order they started, never
@@ -280,8 +301,7 @@ func (r run) lastTab() runTab { return r.Tabs[len(r.Tabs)-1] }
 // toSecond is the instant in UTC, to the second.
 func toSecond(at time.Time) time.Time { return at.UTC().Truncate(time.Second) }
 
-// UnderWay reports whether the session is of a run that has neither ended nor
-// landed.
+// UnderWay reports whether the session is of a run that is not over.
 func (rs *Runs) UnderWay(session string) bool {
 	return slices.ContainsFunc(rs.kept.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
 }
@@ -496,6 +516,20 @@ func (s *kept) planEnded(l log.Line) (func(), error) {
 		return nil, nil
 	}
 	return func() { s.Runs[i].Ended, s.Runs[i].Why = l.At, d.Why }, nil
+}
+
+// planDefined takes a scheduler.defined line, which finishes the run of its
+// bead.
+func (s *kept) planDefined(l log.Line) (func(), error) {
+	var d logline.SchedulerDefined
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Bead == d.Bead })
+	if i < 0 {
+		return nil, nil
+	}
+	return func() { s.Runs[i].Finished = true }, nil
 }
 
 // planLeft takes a scheduler.left line.

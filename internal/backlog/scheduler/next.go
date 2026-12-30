@@ -111,10 +111,10 @@ func isOpen(status string) bool {
 	return false
 }
 
-// Next returns the first candidate the scheduler may still start and worked
-// does not report, and the candidates after it. There is none while the
-// unfinished runs take every one of the slots. worked reports whether a unit
-// that has not landed works on the bead of the project.
+// Next returns the first candidate the scheduler may still start, of which it has
+// no unfinished run and worked does not report, and the candidates after it.
+// There is none while the unfinished runs take every one of the slots. worked
+// reports whether a unit that has not landed works on the bead of the project.
 func (rs *Runs) Next(candidates []Bead, slots int, worked func(project, bead string) bool) (next Bead, later []Bead, ok bool) {
 	if !rs.hasFreeSlot(slots) {
 		return Bead{}, nil, false
@@ -141,7 +141,7 @@ func (rs *Runs) Upcoming(candidates []Bead, slots int, worked func(project, bead
 // firstToStart is Next, whatever the unfinished runs take.
 func (rs *Runs) firstToStart(candidates []Bead, worked func(project, bead string) bool) (first Bead, later []Bead, ok bool) {
 	for i, c := range candidates {
-		if !rs.startedBefore(c) && !worked(c.Project, c.Bead.ID) {
+		if !rs.startedBefore(c) && !rs.hasUnfinishedRunOf(c.Bead.ID) && !worked(c.Project, c.Bead.ID) {
 			return c, candidates[i+1:], true
 		}
 	}

@@ -9,6 +9,7 @@ package server_test
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -77,4 +78,76 @@ func TestScheduler_leaves_a_phase_that_waits_for_another_alone(t *testing.T) {
 	e.settle()
 
 	require.Equal(t, []opening{{Dir: e.alpha, Mode: "bypassPermissions", Prompt: storyPromptFor("al-e.1")}}, e.openings(), "expected the only tab to be for al-e.1")
+}
+
+// definedLines is the log's scheduler.defined lines.
+func (e *schedEnv) definedLines() []loggedLine {
+	e.t.Helper()
+	return slices.DeleteFunc(append([]loggedLine{}, e.lines()...), func(l loggedLine) bool { return l.Action != "scheduler.defined" })
+}
+
+// blocking makes the beads what alpha's bd lists, of which it says that all but
+// the last are ready.
+func (e *schedEnv) blocking(beads ...readyBead) {
+	e.t.Helper()
+	e.beads(e.alpha, beads...)
+	e.put(filepath.Join(e.alpha, ".ready.json"), mustJSONString(beads[:len(beads)-1]))
+}
+
+func TestScheduler_writes_and_builds_the_phases_of_a_feature_one_after_the_other(t *testing.T) {
+	t.Parallel()
+	e := newScheduler(t, "linux")
+	phase := func(id string) readyBead { return childOf("al-e", ofType("epic", epic(id, "A phase", 1))) }
+	story := func(parent string) readyBead {
+		return childOf(parent, ofType("story", unlabelled(epic(parent+".1", "A story", 1))))
+	}
+	e.blocking(awaiting(phase("al-e.1")), awaiting(phase("al-e.2")))
+	e.knowProjects("al")
+	e.switchOn()
+	e.settle()
+	e.requireOK(e.reportIn("claude-7", after(e.windowsAsked()[0], "docket")))
+	seq := mustJSONString(e.onBoard("seq"))
+
+	e.blocking(phase("al-e.1"), story("al-e.1"), awaiting(phase("al-e.2")))
+	e.settle()
+	changes := e.do("GET", "/api/snapshot?since="+seq, "", "")
+	e.record(e.alpha, "al-e.1", landed)
+	e.logStatus("al-e.1", "landed")
+	e.beads(e.alpha, awaiting(phase("al-e.2")))
+	e.settle()
+	e.beads(e.alpha, phase("al-e.2"), story("al-e.2"))
+	e.settle()
+
+	require.Equal(t, []opening{
+		{Dir: e.alpha, Mode: "bypassPermissions", Prompt: storyPromptFor("al-e.1")},
+		dispatched(e.alpha, "al-e.1"),
+		{Dir: e.alpha, Mode: "bypassPermissions", Prompt: storyPromptFor("al-e.2")},
+		dispatched(e.alpha, "al-e.2"),
+	}, e.openings(), "expected each phase's stories and then its build")
+	require.Equal(t, []loggedLine{
+		{"scheduler", "scheduler.defined", map[string]any{"epic": "al-e.1"}},
+		{"scheduler", "scheduler.defined", map[string]any{"epic": "al-e.2"}},
+	}, e.definedLines(), "expected a line as each phase's stories were written")
+	require.Equal(t, 200, changes.status, "expected the changes, got %s", changes.body)
+	require.Equal(t, []any{map[string]any{"session": "claude-7", "project": e.alpha, "cards": []any{}, "firstPrompt": storyPromptFor("al-e.1")}},
+		decodeMap(t, changes.body)["sessions"], "expected the session that wrote the stories changed, and no longer marked")
+}
+
+func TestScheduler_takes_a_story_run_as_unfinished_while_the_beads_of_its_project_cannot_be_read(t *testing.T) {
+	t.Parallel()
+	e := newScheduler(t, "linux")
+	e.beads(e.alpha, ofType("epic", awaiting(epic("al-e.1", "Install it", 1))))
+	beta := e.project(filepath.Join(e.workspace, "beta"), "be")
+	e.beads(beta)
+	e.knowProjects("al", "be")
+	e.switchOn()
+	e.settle()
+	e.beads(beta, ofType("story", epic("be-9", "Beta", 1)))
+	e.beads(e.alpha, ofType("epic", epic("al-e.1", "Install it", 1)))
+	e.put(filepath.Join(e.alpha, ".listfail"), lockedDB)
+
+	e.settle()
+
+	require.Empty(t, e.definedLines(), "expected no finish logged")
+	require.Len(t, e.openings(), 1, "expected no tab beside that of al-e.1's stories")
 }

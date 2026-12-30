@@ -126,7 +126,8 @@ type Round struct {
 
 // Run logs what the units now show, flags the runs that stayed idle after their
 // nudge, ends the runs that failed or lost their tab and nudges the idle ones,
-// all as of now. Then, with the scheduler on, it logs the runs whose tabs are open with
+// all as of now. Then, with the scheduler on, it reads the beads, logs the story
+// runs whose stories are written, logs the runs whose tabs are open with
 // their start not fully logged, and starts the candidates in the free slots. It
 // does no more than the first two of these when it cannot check the tabs of the
 // runs.
@@ -155,6 +156,7 @@ func (rd *Round) Run(ctx context.Context, now time.Time) {
 	if ctx.Err() != nil {
 		return
 	}
+	rd.finishStoryRuns(beads)
 	// Asked once, of all the beads: the starts and the line that names the bead
 	// held back take what is left of it.
 	candidates := Candidates(beads)

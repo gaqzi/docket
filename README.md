@@ -135,14 +135,15 @@ one JSON file for each kind of thing:
   set, each bead whose build it has ever started, each whose stories it
   has ever had written, and its runs, with when and why a run ended,
   also a story run that the build of its bead has taken the place of. A
-  run writes the stories of a bead or builds it. A run that is not yet
-  done ends when its work has failed or its tab is gone. Switched on,
-  the scheduler fills its free slots with both by priority: it has the
-  stories written of a bead labelled `ready:define` that `bd ready`
-  lists, and builds one labelled `ready:dispatch`. A slot is a place for
-  one run not yet done. You set how many there are, from 0 to the
-  machine's cores; until you do, there are half as many as cores,
-  rounded down and at least one.
+  run writes the stories of a bead or builds it. One that writes stories
+  is done once its bead no longer has `ready:define`, and the bead can
+  then be built. A run that is not yet done ends when its work has
+  failed or its tab is gone. Switched on, the scheduler fills its free
+  slots with both by priority: it has the stories written of a bead
+  labelled `ready:define` that `bd ready` lists, and builds one labelled
+  `ready:dispatch`. A slot is a place for one run not yet done. You set
+  how many there are, from 0 to the machine's cores; until you do, there
+  are half as many as cores, rounded down and at least one.
 - `feed.json`: the unread entries of the owner's feed, and the number of
   the last entry.
 - `merge.json`: the branches that wait to land on main.

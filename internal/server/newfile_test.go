@@ -765,6 +765,7 @@ func everyRow() []row {
 		{"scheduler", "scheduler.pasted", `{"epic":"al-9","block":"block:b1","text":"continue"}`},
 		{"scheduler", "scheduler.nudged", `{"epic":"al-9","token":"dk-30"}`},
 		{"scheduler", "scheduler.ended", `{"epic":"al-9","why":"tab gone"}`},
+		{"scheduler", "scheduler.defined", `{"epic":"al-9"}`},
 		{"s1", "feed.posted", `{"id":"f1","project":"/work/shop","name":"","title":"Landed shop-12 on main","text":"All green."}`},
 		{"s2", "feed.posted", `{"id":"f2","project":"/work/shop","name":"Fix fonts","title":"Landed shop-13 on main","text":"All green."}`},
 		{"p1", "feed.read", `{"id":"f1"}`},

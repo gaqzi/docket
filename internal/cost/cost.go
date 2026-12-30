@@ -5,7 +5,7 @@ import "time"
 
 // Bead is what cost needs to know of a bead.
 type Bead struct {
-	ID, Title, Type          string
+	ID, Title, Type, Parent  string
 	Created, Started, Closed time.Time // zero Closed: not closed; zero Started: never started
 }
 
@@ -14,6 +14,9 @@ type Tokens struct {
 	OutputTokens      int64 `json:"outputTokens"`
 	FreshInputTokens  int64 `json:"freshInputTokens"`
 	CachedInputTokens int64 `json:"cachedInputTokens"`
+	// WrittenInputTokens are those of FreshInputTokens that were written to the
+	// cache.
+	WrittenInputTokens int64 `json:"writtenInputTokens"`
 }
 
 // Role is what the agents of one role took.

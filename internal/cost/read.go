@@ -49,16 +49,13 @@ type row struct {
 }
 
 // readRun reads a transcript, if it was changed after changedAfter. found is
-// false when it was not, or is gone. It fails when the transcript's meta file
-// could not be taken.
+// false when it was not. It fails when the transcript cannot be read, one that
+// is gone since it was listed included, or its meta file could not be taken.
 func readRun(t transcript, changedAfter time.Time) (read run, found bool, err error) {
 	if t.metaErr != nil {
 		return run{}, false, t.metaErr
 	}
 	file, info, err := openRegular(t.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return run{}, false, nil
-	}
 	if err != nil {
 		return run{}, false, fmt.Errorf("read a transcript: %w", err)
 	}
@@ -134,5 +131,7 @@ func (r *run) addRow(line []byte) {
 		OutputTokens:      said.OutputTokens,
 		FreshInputTokens:  said.InputTokens + said.CacheCreationInputTokens,
 		CachedInputTokens: said.CacheReadInputTokens,
+
+		WrittenInputTokens: said.CacheCreationInputTokens,
 	}}
 }

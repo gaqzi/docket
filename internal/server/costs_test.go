@@ -119,6 +119,7 @@ type closedRecord struct {
 	Created time.Time `json:"created_at"`
 	Started time.Time `json:"started_at"`
 	Closed  time.Time `json:"closed_at"`
+	Parent  string    `json:"parent,omitempty"`
 }
 
 // closedAt is a bead as bd lists one closed then, an hour after it was started.
@@ -176,7 +177,7 @@ func (e *costEnv) costLines() []costLine {
 }
 
 // printed is the line that holds what script/cost prints for the bead, as bd of
-// the project at root lists it now.
+// the project at root lists it now, counted by the rule of today.
 func (e *costEnv) printed(root, id string) costLine {
 	e.t.Helper()
 	beads, err := cost.ReadBeads([]byte(readText(e.t, filepath.Join(root, ".list.json"))))
@@ -188,6 +189,7 @@ func (e *costEnv) printed(root, id string) costLine {
 	require.True(e.t, ok, "setup: expected a line for %s", id)
 	data := decodeMap(e.t, mustJSONString(line))
 	data["project"] = root
+	data["rule"] = float64(2)
 	return costLine{Data: data}
 }
 
@@ -209,30 +211,107 @@ func TestLogCosts_logs_what_a_landed_bead_that_has_a_transcript_took(t *testing.
 	t.Parallel()
 	e := startCosts(t)
 	alpha := e.knownProject("alpha")
-	e.lists(alpha, closedAt("al-1", landedAt), closedAt("al-2", landedAt))
+	// al-2 has a parent, which the line of a bead without a transcript leaves out.
+	without := closedAt("al-2", landedAt)
+	without.Parent = "al-1"
+	e.lists(alpha, closedAt("al-1", landedAt), without)
+	// Before Claude Code has written any transcript, nothing is logged.
+	e.clock.hold(landedAt.Add(61 * time.Minute))
+	e.logCosts()
+	require.Contains(t, e.stderr.String(), "cannot read any transcripts: ", "expected it said of all projects")
 	e.transcribed(alpha, "al-1")
 	agent := filepath.Join(e.transcriptDir(alpha, "al-1"), "s", "subagents", "agent-a1")
 	writeFile(t, agent+".meta.json", `{"agentType":"bjornstack:green","description":"Make al-1 pass"}`)
 	writeFile(t, agent+".jsonl", `{"type":"user","timestamp":"2026-12-20T09:20:00Z"}
 {"type":"assistant","timestamp":"2026-12-20T09:23:00Z","message":{"id":"m2","model":"sonnet","usage":{"input_tokens":11,"cache_creation_input_tokens":2,"cache_read_input_tokens":17,"output_tokens":19}}}
 `)
-	e.clock.hold(landedAt.Add(61 * time.Minute))
+	// A project with no folder of transcripts, of which no line is logged.
+	e.lists(e.knownProject("beta"), closedAt("be-1", landedAt))
 
 	e.logCosts()
 
 	want := costLine{Data: decodeMap(t, `{
 		"project":`+mustJSONString(alpha)+`,
 		"bead":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z",
-		"deliveryMinutes":60,"workingMinutes":7,
+		"rule":2,"deliveryMinutes":60,"workingMinutes":7,
 		"models":{
-			"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":3},
-			"sonnet":{"outputTokens":19,"freshInputTokens":13,"cachedInputTokens":17}},
+			"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":3,"writtenInputTokens":0},
+			"sonnet":{"outputTokens":19,"freshInputTokens":13,"cachedInputTokens":17,"writtenInputTokens":2}},
 		"roles":[
 			{"role":"main","runs":1,"workingMinutes":4,"purposes":[],
-				"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":3}}},
+				"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":3,"writtenInputTokens":0}}},
 			{"role":"bjornstack:green","runs":1,"workingMinutes":3,"purposes":["Make al-1 pass"],
-				"models":{"sonnet":{"outputTokens":19,"freshInputTokens":13,"cachedInputTokens":17}}}]}`)}
-	require.Equal(t, []costLine{want}, e.costLines(), "expected one line, for al-1")
+				"models":{"sonnet":{"outputTokens":19,"freshInputTokens":13,"cachedInputTokens":17,"writtenInputTokens":2}}}]}`)}
+	none := costLine{Data: decodeMap(t, `{"project":`+mustJSONString(alpha)+`,"bead":"al-2","title":"Bead al-2","type":"feature",
+		"closedAt":"2026-12-20T10:00:00Z","rule":2,"none":true}`)}
+	require.Equal(t, []costLine{want, none}, e.costLines(), "expected what al-1 took, and that al-2 has no transcript")
+}
+
+// countedByTheOldRule makes the folder of e what the docket before the rule left
+// of al-1: its bead.cost line, and trends.json in place of costs.json.
+func (e *costEnv) countedByTheOldRule(project, trends string) {
+	e.t.Helper()
+	e.srv.Close()
+	e.stop()
+	row := `{"seq":` + strconv.Itoa(len(e.logged())+1) + `,"at":"2026-12-20T11:00:00Z","session":"","action":"bead.cost","data":{` +
+		`"project":` + mustJSONString(project) + `,"bead":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z",` +
+		`"deliveryMinutes":60,"workingMinutes":4,"models":{},"roles":[]}}`
+	writeFile(e.t, e.path, readText(e.t, e.path)+row+"\n")
+	// A start and a stop write the state files of the line.
+	e.restarted()
+	e.srv.Close()
+	e.stop()
+	require.NoError(e.t, os.Remove(filepath.Join(e.root, "projection", "costs.json")), "setup: remove costs.json")
+	writeFile(e.t, filepath.Join(e.root, "projection", "trends.json"), trends)
+}
+
+func TestLogCosts_counts_a_bead_counted_by_the_old_rule_again(t *testing.T) {
+	t.Parallel()
+	e := startCosts(t)
+	e.opts = append(e.opts, daily(e.path))
+	e.restarted()
+	alpha := e.knownProject("alpha")
+	bead := closedAt("al-1", landedAt)
+	bead.Parent = "al-9"
+	e.lists(alpha, bead, closedRecord{ID: "al-9", Title: "Parser", Type: "epic", Status: "open"})
+	writeFile(t, filepath.Join(e.transcriptDir(alpha, "al-1"), "s.jsonl"), `{"type":"user","timestamp":"2026-12-20T09:10:00Z"}
+{"type":"assistant","timestamp":"2026-12-20T09:14:00Z","message":{"id":"m1","model":"opus","usage":{"input_tokens":10,"cache_creation_input_tokens":40,"cache_read_input_tokens":200,"output_tokens":30}}}
+`)
+	const trends = `{"format":2,"seq":1,"state":{"Projects":{}}}`
+	e.countedByTheOldRule(alpha, trends)
+	e.restarted()
+	// The day of the old line, so that the log goes on in the same file.
+	e.clock.hold(landedAt.Add(2 * time.Hour))
+
+	e.logCosts()
+
+	lines := e.costLines()
+	require.Len(t, lines, 2, "expected one line more than the old one")
+	require.Equal(t, decodeMap(t, `{
+		"project":`+mustJSONString(alpha)+`,
+		"bead":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z",
+		"rule":2,"parent":{"id":"al-9","title":"Parser"},
+		"deliveryMinutes":60,"workingMinutes":4,
+		"models":{"opus":{"outputTokens":30,"freshInputTokens":50,"cachedInputTokens":200,"writtenInputTokens":40}},
+		"roles":[{"role":"main","runs":1,"workingMinutes":4,"purposes":[],
+			"models":{"opus":{"outputTokens":30,"freshInputTokens":50,"cachedInputTokens":200,"writtenInputTokens":40}}}]}`),
+		lines[1].Data, "expected al-1 counted by the new rule")
+	require.Equal(t, decodeMap(t, `{"Projects":{`+mustJSONString(alpha)+`:{"Beads":{"al-1":{
+		"id":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z","deliveryMinutes":60,"workingMinutes":4,
+		"parent":{"id":"al-9","title":"Parser"},
+		"roles":[{"role":"main","runs":1,"workingMinutes":4,"newInput":10,"writtenInput":40,"cachedInput":200,"output":30}]}}}}}`),
+		e.costsKept(), "expected costs.json to hold al-1")
+	require.JSONEq(t, trends, readText(t, filepath.Join(e.root, "projection", "trends.json")), "expected trends.json left as it was")
+}
+
+// costsKept is what costs.json holds.
+func (e *costEnv) costsKept() map[string]any {
+	e.t.Helper()
+	var file struct {
+		State map[string]any `json:"state"`
+	}
+	require.NoError(e.t, json.Unmarshal([]byte(readText(e.t, filepath.Join(e.root, "projection", "costs.json"))), &file), "expected a JSON state file")
+	return file.State
 }
 
 func TestLogCosts_logs_a_bead_closed_just_now_at_the_first_cost_look_an_hour_after(t *testing.T) {
@@ -319,13 +398,9 @@ func TestLogCosts_after_a_new_log_file_logs_a_bead_no_more_and_the_state_file_ke
 	e.logCosts()
 
 	require.Empty(t, e.costLines(), "expected no line for al-1 after the restart")
-	var file struct {
-		State map[string]any `json:"state"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(readText(t, filepath.Join(e.root, "projection", "trends.json"))), &file), "expected a JSON state file")
-	require.Equal(t, decodeMap(t, `{"Projects":{`+mustJSONString(alpha)+`:{"Newest":"2026-12-20T10:00:00Z","Beads":{"al-1":{
-		"id":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z","deliveryMinutes":60,"workingMinutes":4,"outputTokens":7,
-		"roles":[{"role":"main","runs":1,"workingMinutes":4,"outputTokens":7}]}}}}}`), file.State, "expected the state file to hold the cost of al-1")
+	require.Equal(t, decodeMap(t, `{"Projects":{`+mustJSONString(alpha)+`:{"Beads":{"al-1":{
+		"id":"al-1","title":"Bead al-1","type":"feature","closedAt":"2026-12-20T10:00:00Z","deliveryMinutes":60,"workingMinutes":4,
+		"roles":[{"role":"main","runs":1,"workingMinutes":4,"newInput":1,"writtenInput":0,"cachedInput":3,"output":7}]}}}}}`), e.costsKept(), "expected the state file to hold the cost of al-1")
 }
 
 func TestLogCosts_logs_a_bead_reopened_and_closed_again_a_second_time(t *testing.T) {
@@ -454,6 +529,7 @@ func TestLogCosts_is_ended_by_Close_with_its_bd_run(t *testing.T) {
 	t.Parallel()
 	e := startCosts(t)
 	alpha := e.knownProject("alpha")
+	require.NoError(t, os.MkdirAll(e.transcripts, 0o700), "setup: make the projects folder")
 	e.write(alpha, ".hanglist", "")
 	e.write(alpha, ".hunglists", "")
 	hung := filepath.Join(alpha, ".hunglists")

@@ -16,7 +16,7 @@ const longestPause = 5 * time.Minute
 // for a bead that is not closed or not among those given to Find. skipped names
 // the transcripts read that have rows that are not JSON. It fails, naming the
 // file, when a transcript cannot be read, or Find could not read its meta file
-// or found it not to be JSON; a transcript gone since Find is not there.
+// or found it not to be JSON; a transcript gone since Find cannot be read.
 func (t *Transcripts) Line(id string, changedAfter time.Time) (line Line, found bool, skipped []Skipped, err error) {
 	bead := t.beads[id]
 	if id != "" && bead.Closed.IsZero() {
@@ -105,6 +105,7 @@ func addTokens(models map[string]Tokens, messages map[string]usage) {
 		sum.OutputTokens += m.tokens.OutputTokens
 		sum.FreshInputTokens += m.tokens.FreshInputTokens
 		sum.CachedInputTokens += m.tokens.CachedInputTokens
+		sum.WrittenInputTokens += m.tokens.WrittenInputTokens
 		models[m.model] = sum
 	}
 }

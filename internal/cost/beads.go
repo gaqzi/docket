@@ -13,6 +13,7 @@ type record struct {
 	ID      string    `json:"id"`
 	Title   string    `json:"title"`
 	Type    string    `json:"issue_type"`
+	Parent  string    `json:"parent"`
 	Status  string    `json:"status"`
 	Created time.Time `json:"created_at"`
 	Started time.Time `json:"started_at"`
@@ -31,7 +32,7 @@ func ReadBeads(list []byte) ([]Bead, error) {
 		if r.ID == "" {
 			return nil, fmt.Errorf("a bead in bd's list has no id: title %q", r.Title)
 		}
-		beads[i] = Bead{ID: r.ID, Title: r.Title, Type: r.Type, Created: r.Created.UTC(), Started: r.Started.UTC()}
+		beads[i] = Bead{ID: r.ID, Title: r.Title, Type: r.Type, Parent: r.Parent, Created: r.Created.UTC(), Started: r.Started.UTC()}
 		if r.Status == "closed" {
 			beads[i].Closed = r.Closed.UTC()
 		}

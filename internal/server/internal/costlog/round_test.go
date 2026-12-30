@@ -25,14 +25,16 @@ type gitAnswer struct {
 }
 
 type lineAnswer struct {
+	// none says that there is no transcript.
+	none    bool
 	line    cost.Line
 	skipped []cost.Skipped
 	err     error
 }
 
 type recorded struct {
-	root string
-	line cost.Line
+	root    string
+	counted costlog.Counted
 }
 
 // madeUp is what a Round is handed.
@@ -42,12 +44,20 @@ type madeUp struct {
 	git      map[string]gitAnswer
 	// due holds the beads of each main checkout, all of them due.
 	due map[string][]string
+	// known holds what bd says of a bead beyond its id.
+	known map[string]cost.Bead
 	// lines is what the transcripts say of each bead.
 	lines map[string]lineAnswer
+	// noProjects says why no transcripts at all can be read.
+	noProjects error
+	// noFolder says of a main checkout why it has no folder of transcripts.
+	noFolder map[string]error
 	// findErr fails each look for transcripts.
-	findErr  error
-	recorded []recorded
-	stderr   bytes.Buffer
+	findErr error
+	// recordErr fails each attempt to log.
+	recordErr error
+	recorded  []recorded
+	stderr    bytes.Buffer
 }
 
 // newMadeUp is one project, /work/alpha, in no repository.
@@ -70,6 +80,8 @@ func (m *madeUp) round() costlog.Round {
 		NotRepository: func(err error) bool { return errors.Is(err, errNotRepository) },
 		Beads:         m.beads,
 		Due:           func(root string, _ []cost.Bead) []string { return m.due[root] },
+		ProjectsDir:   func() error { return m.noProjects },
+		Folder:        func(root string) error { return m.noFolder[root] },
 		Find:          func(string, []cost.Bead) (costlog.Transcripts, error) { return m, m.findErr },
 		Record:        m.record,
 		Stderr:        &m.stderr,
@@ -94,6 +106,9 @@ func (m *madeUp) beads(_ context.Context, root string) ([]cost.Bead, error) {
 	beads := make([]cost.Bead, len(ids))
 	for i, id := range ids {
 		beads[i] = cost.Bead{ID: id}
+		if known, ok := m.known[id]; ok {
+			beads[i] = known
+		}
 	}
 	return beads, nil
 }
@@ -105,33 +120,53 @@ func (m *madeUp) Line(id string, _ time.Time) (cost.Line, bool, []cost.Skipped, 
 	if !ok {
 		m.t.Errorf("expected the line of a due bead to be read, got %q", id)
 	}
-	return answer.line, answer.err == nil, answer.skipped, answer.err
+	return answer.line, answer.err == nil && !answer.none, answer.skipped, answer.err
 }
 
-func (m *madeUp) record(_ context.Context, root string, line cost.Line) error {
-	m.recorded = append(m.recorded, recorded{root: root, line: line})
+func (m *madeUp) record(_ context.Context, root string, counted costlog.Counted) error {
+	if m.recordErr != nil {
+		return m.recordErr
+	}
+	m.recorded = append(m.recorded, recorded{root: root, counted: counted})
 	return nil
 }
 
 func readable(id string) lineAnswer { return lineAnswer{line: cost.Line{Bead: id}} }
 
-func alphas(id string) recorded { return recorded{root: "/work/alpha", line: cost.Line{Bead: id}} }
+// took is a bead recorded with a cost.
+func took(id string) costlog.Counted {
+	return costlog.Counted{Bead: cost.Bead{ID: id}, Line: &cost.Line{Bead: id}}
+}
 
-func TestRound_Run_stops_before_a_bead_whose_transcripts_cannot_be_read_and_does_the_rest_next_round(t *testing.T) {
+func alphas(id string) recorded { return recorded{root: "/work/alpha", counted: took(id)} }
+
+func TestRound_Run_goes_past_a_bead_whose_transcripts_cannot_be_read_and_logs_it_at_a_later_round(t *testing.T) {
 	m := newMadeUp(t)
 	m.due["/work/alpha"] = []string{"al-2", "al-3", "al-1"}
 	m.lines = map[string]lineAnswer{"al-1": readable("al-1"), "al-2": readable("al-2"), "al-3": {err: errors.New("read the meta file a1.meta.json: bad")}}
 
 	m.round().Run(t.Context())
 
-	require.Equal(t, []recorded{alphas("al-2")}, m.recorded, "expected the round to stop before al-3")
+	require.Equal(t, []recorded{alphas("al-2"), alphas("al-1")}, m.recorded, "expected the beads but al-3")
 	require.Equal(t, "cannot log the cost of bead al-3 of /work/alpha: read the meta file a1.meta.json: bad\n", m.stderr.String(), "expected the error named")
 
-	m.due["/work/alpha"] = []string{"al-3", "al-1"}
+	m.due["/work/alpha"] = []string{"al-3"}
 	m.lines["al-3"] = readable("al-3")
 	m.round().Run(t.Context())
 
-	require.Equal(t, []recorded{alphas("al-2"), alphas("al-3"), alphas("al-1")}, m.recorded, "expected the rest at the next round")
+	require.Equal(t, []recorded{alphas("al-2"), alphas("al-1"), alphas("al-3")}, m.recorded, "expected al-3 at the next round")
+}
+
+func TestRound_Run_leaves_a_projects_other_beads_for_later_when_one_cannot_be_logged(t *testing.T) {
+	m := newMadeUp(t)
+	m.due["/work/alpha"] = []string{"al-1", "al-2"}
+	m.lines = map[string]lineAnswer{"al-1": readable("al-1"), "al-2": readable("al-2")}
+	m.recordErr = errors.New("disk full")
+
+	m.round().Run(t.Context())
+
+	require.Empty(t, m.recorded, "expected nothing logged")
+	require.Equal(t, "cannot log the cost of bead al-1 of /work/alpha: disk full\n", m.stderr.String(), "expected one failure told")
 }
 
 func TestRound_Run_logs_a_bead_with_rows_that_are_not_JSON_and_says_how_many_it_passed_over(t *testing.T) {
@@ -159,7 +194,7 @@ func TestRound_Run_logs_each_main_checkout_once_and_leaves_out_a_project_git_can
 
 	m.round().Run(t.Context())
 
-	want := []recorded{{root: "/work/plain", line: cost.Line{Bead: "pl-1"}}, {root: "/work/shop", line: cost.Line{Bead: "sh-1"}}}
+	want := []recorded{{root: "/work/plain", counted: took("pl-1")}, {root: "/work/shop", counted: took("sh-1")}}
 	require.Equal(t, want, m.recorded, "expected each main checkout once, without the broken one")
 	require.Equal(t, "cannot find the main checkout of /work/broken: bad config\n", m.stderr.String(), "expected the broken one named")
 }
@@ -174,4 +209,80 @@ func TestRound_Run_names_a_project_whose_transcripts_it_cannot_find(t *testing.T
 
 	require.Empty(t, m.recorded, "expected nothing logged")
 	require.Equal(t, "cannot find the transcripts of /work/alpha: list the projects folder: not a directory\n", m.stderr.String(), "expected alpha named")
+}
+
+func TestRound_Run_records_no_bead_of_a_project_without_a_folder_of_transcripts_and_tries_again(t *testing.T) {
+	const said = "cannot find the transcripts of /work/alpha: no folder of its transcripts: /t/-work-alpha\n"
+	tests := []struct {
+		name string
+		// due are the closed beads of alpha that are to be counted.
+		due []string
+		// want is what two looks say.
+		want string
+		// recorded is what is logged of the beads once the folder is there.
+		recorded []recorded
+	}{
+		{name: "saying so while a closed bead is due", due: []string{"al-1"}, want: said + said,
+			recorded: []recorded{{root: "/work/alpha", counted: costlog.Counted{Bead: cost.Bead{ID: "al-1"}}}}},
+		{name: "in silence while none is due", due: []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMadeUp(t)
+			m.due["/work/alpha"] = tt.due
+			m.lines["al-1"] = lineAnswer{none: true}
+			m.noFolder = map[string]error{"/work/alpha": errors.New("no folder of its transcripts: /t/-work-alpha")}
+
+			m.round().Run(t.Context())
+			m.round().Run(t.Context())
+
+			require.Empty(t, m.recorded, "expected no bead logged")
+			require.Equal(t, tt.want, m.stderr.String(), "expected what is said of alpha")
+
+			m.noFolder = nil
+			m.round().Run(t.Context())
+
+			require.Equal(t, tt.recorded, m.recorded, "expected the due bead logged then")
+		})
+	}
+}
+
+func TestRound_Run_says_once_a_look_that_no_transcripts_can_be_read_and_looks_at_no_project(t *testing.T) {
+	m := newMadeUp(t)
+	m.projects = []string{"/work/alpha", "/work/beta"}
+	// Neither git nor bd answers for these, and no bead is due.
+	m.git = nil
+	m.noProjects = errors.New("list the projects folder: open /t: no such file or directory")
+
+	m.round().Run(t.Context())
+	m.round().Run(t.Context())
+
+	const said = "cannot read any transcripts: list the projects folder: open /t: no such file or directory\n"
+	require.Equal(t, said+said, m.stderr.String(), "expected it said once at each look")
+}
+
+func TestRound_Run_records_a_bead_with_no_transcript_as_one_with_none(t *testing.T) {
+	m := newMadeUp(t)
+	m.due["/work/alpha"] = []string{"al-1"}
+	m.lines["al-1"] = lineAnswer{none: true}
+
+	m.round().Run(t.Context())
+
+	want := []recorded{{root: "/work/alpha", counted: costlog.Counted{Bead: cost.Bead{ID: "al-1"}}}}
+	require.Equal(t, want, m.recorded, "expected al-1 recorded without a line")
+}
+
+func TestRound_Run_records_a_bead_with_the_title_of_its_parent(t *testing.T) {
+	m := newMadeUp(t)
+	m.due["/work/alpha"] = []string{"al-1", "al-9"}
+	m.known = map[string]cost.Bead{"al-1": {ID: "al-1", Parent: "al-9"}, "al-9": {ID: "al-9", Title: "Parser"}}
+	m.lines = map[string]lineAnswer{"al-1": {none: true}, "al-9": {none: true}}
+
+	m.round().Run(t.Context())
+
+	want := []recorded{
+		{root: "/work/alpha", counted: costlog.Counted{Bead: cost.Bead{ID: "al-1", Parent: "al-9"}, ParentTitle: "Parser"}},
+		{root: "/work/alpha", counted: costlog.Counted{Bead: cost.Bead{ID: "al-9", Title: "Parser"}}},
+	}
+	require.Equal(t, want, m.recorded, "expected the title of al-9 with al-1 alone")
 }

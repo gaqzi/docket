@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"strings"
 )
 
@@ -118,10 +117,6 @@ func (v *visits) bead() string {
 // "".
 func beadOfSession(path, root string, beads map[string]Bead) (bead string, err error) {
 	file, _, err := openRegular(path)
-	// Subagents may be where their session's transcript no longer is.
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
 	if err != nil {
 		return "", fmt.Errorf("read a session: %w", err)
 	}

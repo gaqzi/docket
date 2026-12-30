@@ -13,7 +13,7 @@ import (
 
 func TestReadBeads_gives_only_a_closed_bead_a_time_of_closing(t *testing.T) {
 	list := []byte(`[
-		{"id":"al-1","title":"Count","issue_type":"feature","status":"closed",
+		{"id":"al-1","title":"Count","issue_type":"feature","status":"closed","parent":"al-9",
 		 "created_at":"2026-12-01T09:00:00Z","started_at":"2026-12-02T10:00:00Z","closed_at":"2026-12-02T12:00:00Z"},
 		{"id":"al-2","title":"Reopened","issue_type":"bug","status":"open",
 		 "created_at":"2026-12-01T09:00:00Z","started_at":"2026-12-02T10:00:00Z","closed_at":"2026-12-02T12:00:00Z"},
@@ -28,7 +28,7 @@ func TestReadBeads_gives_only_a_closed_bead_a_time_of_closing(t *testing.T) {
 
 	require.NoError(t, err, "expected ReadBeads to read the list")
 	require.Equal(t, []cost.Bead{
-		{ID: "al-1", Title: "Count", Type: "feature", Created: created, Started: started, Closed: closed},
+		{ID: "al-1", Title: "Count", Type: "feature", Parent: "al-9", Created: created, Started: started, Closed: closed},
 		{ID: "al-2", Title: "Reopened", Type: "bug", Created: created, Started: started},
 		{ID: "al-3", Title: "Never started", Type: "task", Created: created, Closed: closed},
 	}, got, "expected the beads of the list")

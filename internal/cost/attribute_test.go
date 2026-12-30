@@ -370,3 +370,61 @@ func TestLine_fails_only_for_the_bead_of_the_folder_with_a_meta_file_it_cannot_t
 		})
 	}
 }
+
+func TestHasFolder_names_the_folder_of_transcripts_that_is_not_there(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+		// under is where the projects folder is, under the one written.
+		under string
+		// missing is what the error names, "" for no error.
+		missing string
+	}{
+		{name: "a project with its main checkout's", files: session(rootFolder, "s1")},
+		{name: "a project with a worktree's alone", files: session(worktree+"al-1-cost", "s1")},
+		{name: "a project with none, beside one whose name starts alike",
+			files: session(rootFolder+"-2", "s1"), missing: rootFolder},
+		{name: "no projects folder", under: "projects", missing: "projects"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := write(t, tt.files)
+
+			err := cost.HasFolder(filepath.Join(dir, tt.under), root)
+
+			requireNames(t, err, dir, tt.missing)
+		})
+	}
+}
+
+// requireNames requires no error for no missing path, and else one that names
+// it under dir.
+func requireNames(t *testing.T, err error, dir, missing string) {
+	t.Helper()
+	if missing == "" {
+		require.NoError(t, err, "expected the folder to be found")
+		return
+	}
+	require.ErrorContains(t, err, filepath.Join(dir, missing), "expected the missing folder named")
+}
+
+func TestCheckProjectsDir_names_a_projects_folder_that_cannot_be_listed(t *testing.T) {
+	tests := []struct {
+		name  string
+		under string
+		// missing is what the error names, "" for no error.
+		missing string
+	}{
+		{name: "one with no project's folder in it"},
+		{name: "none there", under: "projects", missing: "projects"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+
+			err := cost.CheckProjectsDir(filepath.Join(dir, tt.under))
+
+			requireNames(t, err, dir, tt.missing)
+		})
+	}
+}

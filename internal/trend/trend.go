@@ -1,6 +1,7 @@
 // Package trend is what docket keeps of how the work goes over time: what each
 // closed bead took, and which closed beads are due to be counted. Reading what
-// a bead took is not of it.
+// a bead took is not of it. What is kept holds only what was counted by the
+// rule of logline.CostRule.
 package trend
 
 import (
@@ -29,8 +30,9 @@ func New() *Trends {
 }
 
 // Projection returns what the Trends take of the log, and their state file.
+// Lines of an older docket, without the rule, change nothing.
 func (t *Trends) Projection() projection.Projection {
-	return projection.Projection{Name: "trends", Format: 2, Holds: &t.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "costs", Format: 2, Holds: &t.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionBeadCost: t.file.planCost,
 	}, Added: true}
 }
@@ -42,14 +44,13 @@ type Closing struct {
 }
 
 // Due returns the ids of the beads of the project, among closed, that are to be
-// counted at now: those closed at least an hour before, and since the newest
-// closing counted or at it and not counted at it. They are ordered by closing,
-// then id; nil when there is none.
+// counted at now: those closed at least an hour before and not counted at that
+// closing. They are ordered by closing, then id; nil when there is none.
 func (t *Trends) Due(project string, closed []Closing, now time.Time) []string {
 	counted := t.file.Projects[project]
 	var due []Closing
 	for _, c := range closed {
-		if !c.At.IsZero() && !c.At.After(now.Add(-settle)) && !counted.covers(c) {
+		if !c.At.IsZero() && !c.At.After(now.Add(-settle)) && !counted.has(c) {
 			due = append(due, c)
 		}
 	}
@@ -63,47 +64,63 @@ func (t *Trends) Due(project string, closed []Closing, now time.Time) []string {
 	return ids
 }
 
-// file is what the state file of the trends holds.
+// file is what the state file of the costs holds.
 type file struct {
 	// Projects is by the project's folder.
 	Projects map[string]*projectCosts `json:"Projects"`
 }
 
 type projectCosts struct {
-	// Newest is the latest closing counted.
-	Newest time.Time `json:"Newest"`
-	// Beads holds the latest cost of each bead, by id.
+	// Beads holds what is known of each bead counted, by id.
 	Beads map[string]beadCost `json:"Beads"`
 }
 
+// beadCost is what is held of a bead: what it took, or that it has no
+// transcript.
 type beadCost struct {
-	ID              string     `json:"id"`
+	// Spent is nil for a bead with none.
+	*Spent
+
+	ID       string    `json:"id"`
+	ClosedAt time.Time `json:"closedAt"`
+	None     bool      `json:"none,omitempty"`
+}
+
+// Spent is what a bead took. It is exported so that the state file can be read
+// into the beadCost that embeds it.
+type Spent struct {
 	Title           string     `json:"title"`
 	Type            string     `json:"type"`
-	ClosedAt        time.Time  `json:"closedAt"`
 	DeliveryMinutes *int       `json:"deliveryMinutes"`
 	WorkingMinutes  int        `json:"workingMinutes"`
-	OutputTokens    int64      `json:"outputTokens"`
+	Parent          *parent    `json:"parent,omitempty"`
 	Roles           []roleCost `json:"roles"`
 }
 
+type parent struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 type roleCost struct {
+	tokens
+
 	Role           string `json:"role"`
 	Runs           int    `json:"runs"`
 	WorkingMinutes int    `json:"workingMinutes"`
-	OutputTokens   int64  `json:"outputTokens"`
 }
 
-// covers reports whether the closing needs no counting: it is older than the
-// newest counted, or it is at that time and counted. A nil p covers none.
-func (p *projectCosts) covers(c Closing) bool {
-	if p == nil {
-		return false
-	}
-	if c.At.Equal(p.Newest) {
-		return p.Beads[c.ID].ClosedAt.Equal(c.At)
-	}
-	return c.At.Before(p.Newest)
+// tokens are what was taken of each kind, by all the models together.
+type tokens struct {
+	NewInput     int64 `json:"newInput"`
+	WrittenInput int64 `json:"writtenInput"`
+	CachedInput  int64 `json:"cachedInput"`
+	Output       int64 `json:"output"`
+}
+
+// has reports whether the bead is counted at that closing. A nil p has none.
+func (p *projectCosts) has(c Closing) bool {
+	return p != nil && p.Beads[c.ID].ClosedAt.Equal(c.At)
 }
 
 func (f *file) planCost(l log.Line) (func(), error) {
@@ -115,37 +132,48 @@ func (f *file) planCost(l log.Line) (func(), error) {
 		return nil, log.Refuse(log.Invalid, "data of %s lacks a project, a bead or a closing: project %q, bead %q, closedAt %s",
 			l.Action, d.Project, d.Bead, d.ClosedAt.Format(time.RFC3339))
 	}
+	if d.Rule != logline.CostRule {
+		return nil, nil
+	}
 	return func() { f.keep(d) }, nil
 }
 
-// keep puts the cost in place of what was held of its bead.
+// keep puts what the line says in place of what was held of its bead, but for
+// a bead with a cost that has no transcript any more: its cost stays.
 func (f *file) keep(d logline.BeadCost) {
 	p := f.Projects[d.Project]
 	if p == nil {
 		p = &projectCosts{Beads: map[string]beadCost{}}
 		f.Projects[d.Project] = p
 	}
-	p.Beads[d.Bead] = costOf(d)
-	if d.ClosedAt.After(p.Newest) {
-		p.Newest = d.ClosedAt
+	held := beadCost{ID: d.Bead, ClosedAt: d.ClosedAt, None: d.None}
+	switch {
+	case !d.None:
+		held.Spent = spentOf(d)
+	case p.Beads[d.Bead].Spent != nil:
+		held.None, held.Spent = false, p.Beads[d.Bead].Spent
 	}
+	p.Beads[d.Bead] = held
 }
 
-// costOf is what is held of the line's data.
-func costOf(d logline.BeadCost) beadCost {
+// spentOf is what is held of the cost the line's data tells.
+func spentOf(d logline.BeadCost) *Spent {
 	roles := make([]roleCost, len(d.Roles))
 	for i, r := range d.Roles {
-		roles[i] = roleCost{Role: r.Role, Runs: r.Runs, WorkingMinutes: r.WorkingMinutes, OutputTokens: outputTokens(r.Models)}
+		roles[i] = roleCost{tokens: tokensOf(r.Models), Role: r.Role, Runs: r.Runs, WorkingMinutes: r.WorkingMinutes}
 	}
-	return beadCost{ID: d.Bead, Title: d.Title, Type: d.Type, ClosedAt: d.ClosedAt, DeliveryMinutes: d.DeliveryMinutes,
-		WorkingMinutes: d.WorkingMinutes, OutputTokens: outputTokens(d.Models), Roles: roles}
+	return &Spent{Title: d.Title, Type: d.Type, DeliveryMinutes: d.DeliveryMinutes, WorkingMinutes: d.WorkingMinutes,
+		Parent: (*parent)(d.Parent), Roles: roles}
 }
 
-// outputTokens is the output tokens of all the models together.
-func outputTokens(models map[string]logline.ModelTokens) int64 {
-	var sum int64
+// tokensOf adds up the tokens of the models.
+func tokensOf(models map[string]logline.ModelTokens) tokens {
+	var sum tokens
 	for _, m := range models {
-		sum += m.OutputTokens
+		sum.NewInput += m.FreshInputTokens - m.WrittenInputTokens
+		sum.WrittenInput += m.WrittenInputTokens
+		sum.CachedInput += m.CachedInputTokens
+		sum.Output += m.OutputTokens
 	}
 	return sum
 }

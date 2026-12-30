@@ -85,7 +85,13 @@ func TestMain(m *testing.M) {
 		removeBinaryDir(dir)
 		os.Exit(1)
 	}
-	// No test's docket reads the owner's transcripts.
+	// No test's docket reads the owner's transcripts. The projects folder is
+	// there and empty, so that docket has nothing to say of it.
+	if err := makeProjectsDir(filepath.Join(dir, "claude")); err != nil {
+		fmt.Fprintln(os.Stderr, "expected to make the projects folder of Claude Code:", err)
+		removeBinaryDir(dir)
+		os.Exit(1)
+	}
 	if err := os.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude")); err != nil {
 		fmt.Fprintln(os.Stderr, "expected to set the folder of Claude Code:", err)
 		removeBinaryDir(dir)
@@ -113,6 +119,15 @@ func standInOnPath(dir string) error {
 		return err
 	}
 	return os.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// makeProjectsDir makes configDir and in it the folder of Claude Code's
+// transcripts, empty.
+func makeProjectsDir(configDir string) error {
+	if err := os.Mkdir(configDir, 0o700); err != nil {
+		return err
+	}
+	return os.Mkdir(filepath.Join(configDir, "projects"), 0o700)
 }
 
 func removeBinaryDir(dir string) {

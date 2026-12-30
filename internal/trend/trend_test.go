@@ -1,4 +1,4 @@
-// What the state file of the trends keeps of each bead.cost line, and which
+// What the state file of the costs keeps of each bead.cost line, and which
 // closed beads are due to be counted.
 
 package trend_test
@@ -23,7 +23,9 @@ func logged(t *testing.T, p projection.Projection, data string) {
 	t.Helper()
 	change, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: json.RawMessage(data)})
 	require.NoError(t, err, "expected the line to be taken: %s", data)
-	change()
+	if change != nil {
+		change()
+	}
 }
 
 // loggedAll applies the lines to the projection, in order.
@@ -37,7 +39,7 @@ func loggedAll(t *testing.T, p projection.Projection, lines []string) {
 // costOf is the data of a bead.cost line that says no more than which closing
 // of which bead it is.
 func costOf(project, id string, closed time.Time) string {
-	return `{"project":"` + project + `","bead":"` + id + `","closedAt":"` + closed.Format(time.RFC3339) + `"}`
+	return `{"project":"` + project + `","bead":"` + id + `","closedAt":"` + closed.Format(time.RFC3339) + `","rule":2}`
 }
 
 // held is what the state file holds.
@@ -48,37 +50,106 @@ func held(t *testing.T, p projection.Projection) string {
 	return string(text)
 }
 
-func TestTrends_Projection_is_the_state_file_trends_of_the_bead_cost_lines(t *testing.T) {
+func TestTrends_Projection_is_the_state_file_costs_of_the_bead_cost_lines(t *testing.T) {
 	got := trend.New().Projection()
 
-	require.Equal(t, "trends", got.Name, "expected the name of the state file")
+	require.Equal(t, "costs", got.Name, "expected the name of the state file")
+	require.Equal(t, 2, got.Format, "expected no format that is built again from the log")
 	require.True(t, got.Added, "expected a docket from before the file to have left it out")
 	require.Equal(t, []string{logline.ActionBeadCost, log.ActionOpened}, slices.Sorted(maps.Keys(got.Takes)), "expected the kinds of line taken")
 }
 
-func TestTrends_keeps_the_latest_cost_of_each_bead_and_the_newest_closing_of_each_project(t *testing.T) {
+// counted is a bead.cost line of al-1 by the new rule, closed at 10:00 on the
+// 20th, of a role that took two models.
+const counted = `{"project":"/work/shop","bead":"al-1","title":"Count","type":"feature","closedAt":"2026-12-20T10:00:00Z",` +
+	`"rule":2,"parent":{"id":"al-9","title":"Parser"},"deliveryMinutes":90,"workingMinutes":12,"models":{},` +
+	`"roles":[{"role":"main","runs":2,"workingMinutes":8,"purposes":["Build it"],"models":{` +
+	`"opus":{"outputTokens":30,"freshInputTokens":50,"cachedInputTokens":200,"writtenInputTokens":40},` +
+	`"haiku":{"outputTokens":2,"freshInputTokens":7,"cachedInputTokens":1,"writtenInputTokens":4}}}]}`
+
+// keptOfCounted is what is held of counted, closed at the time given.
+func keptOfCounted(closedAt string) string {
+	return `{"id":"al-1","title":"Count","type":"feature","closedAt":"` + closedAt + `","deliveryMinutes":90,"workingMinutes":12,` +
+		`"parent":{"id":"al-9","title":"Parser"},` +
+		`"roles":[{"role":"main","runs":2,"workingMinutes":8,"newInput":13,"writtenInput":44,"cachedInput":201,"output":32}]}`
+}
+
+// noneOf is a bead.cost line of a bead with no transcript.
+func noneOf(id, closedAt string) string {
+	return `{"project":"/work/shop","bead":"` + id + `","title":"Count","type":"feature","closedAt":"` + closedAt + `","rule":2,"none":true}`
+}
+
+func TestTrends_keeps_what_the_bead_cost_lines_of_the_new_rule_say_of_each_bead(t *testing.T) {
+	const later = "2026-12-21T10:00:00Z"
+	tests := []struct {
+		name  string
+		lines []string
+		// want is the beads held of the shop.
+		want string
+	}{
+		{
+			name:  "the tokens of each role, of the four kinds, of all its models",
+			lines: []string{counted},
+			want:  `{"al-1":` + keptOfCounted("2026-12-20T10:00:00Z") + `}`,
+		},
+		{
+			name: "of a bead with no parent no parent, and no delivery time of one never started",
+			lines: []string{`{"project":"/work/shop","bead":"al-2","title":"Older","type":"bug","closedAt":"2026-12-19T10:00:00Z",` +
+				`"rule":2,"deliveryMinutes":null,"workingMinutes":0,"models":{},"roles":[]}`},
+			want: `{"al-2":{"id":"al-2","title":"Older","type":"bug","closedAt":"2026-12-19T10:00:00Z","deliveryMinutes":null,"workingMinutes":0,"roles":[]}}`,
+		},
+		{
+			name: "only the new work of a bead counted again",
+			lines: []string{counted, `{"project":"/work/shop","bead":"al-1","title":"Again","type":"bug","closedAt":"2026-12-21T10:00:00Z",` +
+				`"rule":2,"deliveryMinutes":null,"workingMinutes":1,"models":{},"roles":[]}`},
+			want: `{"al-1":{"id":"al-1","title":"Again","type":"bug","closedAt":"2026-12-21T10:00:00Z","deliveryMinutes":null,"workingMinutes":1,"roles":[]}}`,
+		},
+		{
+			name:  "of a bead with no transcript its closing and that there is none",
+			lines: []string{noneOf("al-2", later)},
+			want:  `{"al-2":{"id":"al-2","closedAt":"2026-12-21T10:00:00Z","none":true}}`,
+		},
+		{
+			name:  "a bead's cost, at the new closing, when its transcripts are gone since",
+			lines: []string{counted, noneOf("al-1", later)},
+			want:  `{"al-1":` + keptOfCounted(later) + `}`,
+		},
+		{
+			name:  "the later cost of a bead that had none",
+			lines: []string{noneOf("al-1", "2026-12-19T10:00:00Z"), counted},
+			want:  `{"al-1":` + keptOfCounted("2026-12-20T10:00:00Z") + `}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := trend.New().Projection()
+
+			loggedAll(t, p, tt.lines)
+
+			require.JSONEq(t, `{"Projects":{"/work/shop":{"Beads":`+tt.want+`}}}`, held(t, p), "expected the state file")
+		})
+	}
+}
+
+func TestTrends_state_file_is_read_back_as_it_was_written(t *testing.T) {
+	written := trend.New().Projection()
+	loggedAll(t, written, []string{counted, noneOf("al-2", "2026-12-21T10:00:00Z")})
+	read := trend.New().Projection()
+
+	err := json.Unmarshal([]byte(held(t, written)), read.Holds)
+
+	require.NoError(t, err, "expected the state file to be read")
+	require.JSONEq(t, held(t, written), held(t, read), "expected all that was written")
+}
+
+func TestTrends_changes_nothing_at_a_bead_cost_line_of_the_old_rule(t *testing.T) {
 	p := trend.New().Projection()
 
-	logged(t, p, `{"project":"/work/shop","bead":"al-1","title":"First try","type":"task","closedAt":"2026-12-20T10:00:00Z",`+
-		`"deliveryMinutes":5,"workingMinutes":1,"models":{},"roles":[]}`)
-	logged(t, p, `{"project":"/work/shop","bead":"al-1","title":"Count","type":"feature","closedAt":"2026-12-21T10:00:00Z",`+
-		`"deliveryMinutes":90,"workingMinutes":12,`+
-		`"models":{"opus":{"outputTokens":40,"freshInputTokens":30,"cachedInputTokens":20},"haiku":{"outputTokens":2,"freshInputTokens":1,"cachedInputTokens":1}},`+
-		`"roles":[{"role":"main","runs":2,"workingMinutes":8,"purposes":["Build it"],`+
-		`"models":{"opus":{"outputTokens":40,"freshInputTokens":30,"cachedInputTokens":20},"haiku":{"outputTokens":2,"freshInputTokens":1,"cachedInputTokens":1}}}]}`)
-	logged(t, p, `{"project":"/work/shop","bead":"al-2","title":"Older","type":"bug","closedAt":"2026-12-19T10:00:00Z",`+
-		`"deliveryMinutes":null,"workingMinutes":3,"models":{},"roles":[]}`)
-	logged(t, p, `{"project":"/work/blog","bead":"bl-1","title":"Post","type":"task","closedAt":"2026-12-18T10:00:00Z",`+
-		`"deliveryMinutes":1,"workingMinutes":1,"models":{},"roles":[]}`)
+	change, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: json.RawMessage(
+		`{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-12-20T10:00:00Z","workingMinutes":3}`)})
 
-	require.JSONEq(t, `{"Projects":{
-		"/work/shop":{"Newest":"2026-12-21T10:00:00Z","Beads":{
-			"al-1":{"id":"al-1","title":"Count","type":"feature","closedAt":"2026-12-21T10:00:00Z","deliveryMinutes":90,"workingMinutes":12,"outputTokens":42,
-				"roles":[{"role":"main","runs":2,"workingMinutes":8,"outputTokens":42}]},
-			"al-2":{"id":"al-2","title":"Older","type":"bug","closedAt":"2026-12-19T10:00:00Z","deliveryMinutes":null,"workingMinutes":3,"outputTokens":0,"roles":[]}}},
-		"/work/blog":{"Newest":"2026-12-18T10:00:00Z","Beads":{
-			"bl-1":{"id":"bl-1","title":"Post","type":"task","closedAt":"2026-12-18T10:00:00Z","deliveryMinutes":1,"workingMinutes":1,"outputTokens":0,"roles":[]}}}
-	}}`, held(t, p), "expected the state file")
+	require.NoError(t, err, "expected the line to be read")
+	require.Nil(t, change, "expected it to change nothing")
 }
 
 func TestTrends_refuses_a_bead_cost_line_it_cannot_keep(t *testing.T) {
@@ -103,17 +174,15 @@ func TestTrends_refuses_a_bead_cost_line_it_cannot_keep(t *testing.T) {
 	}
 }
 
-func TestTrends_Due_lists_the_closings_an_hour_old_that_are_not_logged_oldest_first(t *testing.T) {
+func TestTrends_Due_lists_the_closings_an_hour_old_that_are_not_counted_oldest_first(t *testing.T) {
 	now := time.Date(2026, time.December, 22, 12, 0, 0, 0, time.UTC)
 	earlier := time.Date(2026, time.December, 20, 10, 0, 0, 0, time.UTC)
 	newest := time.Date(2026, time.December, 21, 10, 0, 0, 0, time.UTC)
 	later := time.Date(2026, time.December, 22, 9, 0, 0, 0, time.UTC)
-	// al-1 is logged at an earlier closing and al-2 at the newest one; another
-	// project has a later one.
 	lines := []string{
-		costOf("/work/shop", "al-1", earlier),
 		costOf("/work/shop", "al-2", newest),
-		costOf("/work/blog", "bl-1", later),
+		costOf("/work/blog", "al-3", earlier),
+		noneOf("al-4", "2026-12-21T10:00:00Z"),
 	}
 	tests := []struct {
 		name    string
@@ -122,7 +191,7 @@ func TestTrends_Due_lists_the_closings_an_hour_old_that_are_not_logged_oldest_fi
 		want    []string
 	}{
 		{
-			name:    "all of a project with nothing logged, by closing and then id",
+			name:    "all of a project with nothing counted, by closing and then id",
 			project: "/work/new",
 			closed:  []trend.Closing{{ID: "n-1", At: later}, {ID: "n-3", At: earlier}, {ID: "n-2", At: earlier}},
 			want:    []string{"n-2", "n-3", "n-1"},
@@ -139,18 +208,18 @@ func TestTrends_Due_lists_the_closings_an_hour_old_that_are_not_logged_oldest_fi
 			closed:  []trend.Closing{{ID: "n-1"}},
 		},
 		{
-			name:    "none closed before the newest closing logged",
+			name:    "one closed before a bead counted, and counted only in another project",
 			project: "/work/shop",
-			closed:  []trend.Closing{{ID: "al-1", At: earlier}, {ID: "al-3", At: newest.Add(-time.Second)}},
+			closed:  []trend.Closing{{ID: "al-2", At: newest}, {ID: "al-3", At: earlier}},
+			want:    []string{"al-3"},
 		},
 		{
-			name:    "at the newest closing logged, those not logged at it",
+			name:    "never one counted as having no transcript",
 			project: "/work/shop",
-			closed:  []trend.Closing{{ID: "al-2", At: newest}, {ID: "al-3", At: newest}, {ID: "al-1", At: newest}},
-			want:    []string{"al-1", "al-3"},
+			closed:  []trend.Closing{{ID: "al-4", At: newest}},
 		},
 		{
-			name:    "a logged bead closed again after it",
+			name:    "a counted bead closed again",
 			project: "/work/shop",
 			closed:  []trend.Closing{{ID: "al-2", At: newest.Add(time.Second)}},
 			want:    []string{"al-2"},

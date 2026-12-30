@@ -67,6 +67,8 @@ func (s *server) logCosts(ctx context.Context) {
 		NotRepository: notRepository,
 		Beads:         s.listCostBeads,
 		Due:           s.dueBeads,
+		ProjectsDir:   func() error { return cost.CheckProjectsDir(s.transcripts) },
+		Folder:        func(root string) error { return cost.HasFolder(s.transcripts, root) },
 		Find: func(root string, beads []cost.Bead) (costlog.Transcripts, error) {
 			return cost.Find(s.transcripts, root, beads)
 		},
@@ -148,20 +150,30 @@ func (s *server) dueBeads(root string, beads []cost.Bead) []string {
 	return s.board.Trend.Due(root, closed, s.clock.Now())
 }
 
-// recordCost logs what a closed bead of the project at root took, unless the
-// cost look has ended. It takes mu.
-func (s *server) recordCost(ctx context.Context, root string, line cost.Line) error {
+// recordCost logs what a closed bead of the project at root took, or that it
+// has no transcript, unless the cost look has ended. It takes mu.
+func (s *server) recordCost(ctx context.Context, root string, counted costlog.Counted) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.costLookEnded(ctx) {
 		return errStopping
 	}
-	_, err := s.record("", logline.ActionBeadCost, beadCostOf(root, line))
+	_, err := s.record("", logline.ActionBeadCost, beadCostOf(root, counted))
 	return err
 }
 
-// beadCostOf is the data of the bead.cost line of a closed bead.
-func beadCostOf(project string, line cost.Line) logline.BeadCost {
+// beadCostOf is the data of the bead.cost line of a closed bead: a
+// logline.BeadNone for one with no transcript, else a logline.BeadCost.
+func beadCostOf(project string, counted costlog.Counted) any {
+	bead, line := counted.Bead, counted.Line
+	if line == nil {
+		return logline.BeadNone{Project: project, Bead: bead.ID, Title: bead.Title, Type: bead.Type, ClosedAt: bead.Closed,
+			Rule: logline.CostRule, None: true}
+	}
+	var parent *logline.ParentBead
+	if bead.Parent != "" {
+		parent = &logline.ParentBead{ID: bead.Parent, Title: counted.ParentTitle}
+	}
 	roles := make([]logline.RoleCost, len(line.Roles))
 	for i, r := range line.Roles {
 		roles[i] = logline.RoleCost{Role: r.Role, Runs: r.Runs, WorkingMinutes: r.WorkingMinutes,
@@ -169,7 +181,7 @@ func beadCostOf(project string, line cost.Line) logline.BeadCost {
 	}
 	return logline.BeadCost{Project: project, Bead: line.Bead, Title: *line.Title, Type: *line.Type,
 		ClosedAt: *line.ClosedAt, DeliveryMinutes: line.DeliveryMinutes, WorkingMinutes: line.WorkingMinutes,
-		Models: modelTokensOf(line.Models), Roles: roles}
+		Models: modelTokensOf(line.Models), Roles: roles, Rule: logline.CostRule, Parent: parent}
 }
 
 // modelTokensOf is the tokens of each model as a line holds them.

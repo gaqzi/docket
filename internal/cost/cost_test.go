@@ -65,24 +65,24 @@ func TestLine_of_a_closed_bead_holds_what_its_transcripts_say(t *testing.T) {
 		DeliveryMinutes: new(120),
 		WorkingMinutes:  9,
 		Models: map[string]cost.Tokens{
-			"opus":   {OutputTokens: 40, FreshInputTokens: 30, CachedInputTokens: 30},
-			"sonnet": {OutputTokens: 44, FreshInputTokens: 33, CachedInputTokens: 33},
-			"haiku":  {OutputTokens: 400, FreshInputTokens: 300, CachedInputTokens: 300},
+			"opus":   {OutputTokens: 40, FreshInputTokens: 30, WrittenInputTokens: 20, CachedInputTokens: 30},
+			"sonnet": {OutputTokens: 44, FreshInputTokens: 33, WrittenInputTokens: 22, CachedInputTokens: 33},
+			"haiku":  {OutputTokens: 400, FreshInputTokens: 300, WrittenInputTokens: 200, CachedInputTokens: 300},
 		},
 		Roles: []cost.Role{
 			{
 				Role: "main", Runs: 1, WorkingMinutes: 7, Purposes: []string{},
-				Models: map[string]cost.Tokens{"opus": {OutputTokens: 40, FreshInputTokens: 30, CachedInputTokens: 30}},
+				Models: map[string]cost.Tokens{"opus": {OutputTokens: 40, FreshInputTokens: 30, WrittenInputTokens: 20, CachedInputTokens: 30}},
 			},
 			{
 				Role: "bjornstack:green", Runs: 3, WorkingMinutes: 10,
 				Purposes: []string{"Make al-1 pass", "Fix the review of al-1"},
-				Models:   map[string]cost.Tokens{"sonnet": {OutputTokens: 44, FreshInputTokens: 33, CachedInputTokens: 33}},
+				Models:   map[string]cost.Tokens{"sonnet": {OutputTokens: 44, FreshInputTokens: 33, WrittenInputTokens: 22, CachedInputTokens: 33}},
 			},
 			{
 				Role: "bjornstack:test-writer", Runs: 1, WorkingMinutes: 4,
 				Purposes: []string{"Write tests for al-1"},
-				Models:   map[string]cost.Tokens{"haiku": {OutputTokens: 400, FreshInputTokens: 300, CachedInputTokens: 300}},
+				Models:   map[string]cost.Tokens{"haiku": {OutputTokens: 400, FreshInputTokens: 300, WrittenInputTokens: 200, CachedInputTokens: 300}},
 			},
 		},
 	}, got, "expected the line of al-1")
@@ -312,17 +312,35 @@ func TestLine_names_the_transcript_it_cannot_read(t *testing.T) {
 	require.ErrorContains(t, err, path, "expected Line to name the file")
 }
 
-func TestLine_counts_a_transcript_gone_since_it_was_found_as_not_there(t *testing.T) {
+func TestLine_names_a_transcript_gone_since_it_was_found(t *testing.T) {
 	dir := write(t, files(session(worktree+"al-1-cost", "s1"), session(worktree+"al-1-cost", "s2")))
+	gone := filepath.Join(dir, worktree+"al-1-cost/s2.jsonl")
 	found, err := cost.Find(dir, root, []cost.Bead{bead("al-1")})
 	require.NoError(t, err, "expected Find to list the transcripts")
-	require.NoError(t, os.Remove(filepath.Join(dir, worktree+"al-1-cost/s2.jsonl")), "setup: remove a transcript")
+	require.NoError(t, os.Remove(gone), "setup: remove a transcript")
 
-	got, ok, _, err := found.Line("al-1", time.Time{})
+	_, _, _, err = found.Line("al-1", time.Time{})
 
-	require.NoError(t, err, "expected Line to pass over the transcript that is gone")
-	require.True(t, ok, "expected a line for al-1")
-	require.Equal(t, map[string]cost.Tokens{"s1": {OutputTokens: 1, FreshInputTokens: 1}}, got.Models, "expected the transcript left to count")
+	require.ErrorContains(t, err, gone, "expected Line to name the transcript that is gone")
+}
+
+// linkToNothing puts at path, under dir, a file that is listed and cannot be
+// opened as it is not there, as one that disappears during a look.
+func linkToNothing(t *testing.T, dir, path string) string {
+	t.Helper()
+	full := filepath.Join(dir, path)
+	require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o700), "setup: make the folder")
+	require.NoError(t, os.Symlink(filepath.Join(dir, "gone"), full), "setup: link to nothing")
+	return full
+}
+
+func TestFind_names_a_session_it_has_to_read_that_is_gone_since_it_was_listed(t *testing.T) {
+	dir := write(t, session(rootFolder, "s2"))
+	gone := linkToNothing(t, dir, rootFolder+"/s1.jsonl")
+
+	_, err := cost.Find(dir, root, []cost.Bead{bead("al-1")})
+
+	require.ErrorContains(t, err, gone, "expected Find to name the session that is gone")
 }
 
 func TestFind_names_the_projects_folder_that_does_not_exist(t *testing.T) {

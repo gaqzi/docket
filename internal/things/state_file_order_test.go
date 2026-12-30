@@ -23,7 +23,7 @@ func TestLoad_names_every_missing_state_file_in_their_order(t *testing.T) {
 		"resends.json is missing or empty",
 		"scheduler.json is missing or empty",
 		"feed.json is missing or empty",
-		"trends.json is missing or empty",
+		"costs.json is missing or empty",
 		"merge.json is missing or empty",
 	}
 	require.NoError(t, err, "expected no texts to be no error")

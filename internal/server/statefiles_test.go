@@ -427,7 +427,7 @@ func TestServer_refuses_to_start_when_open_things_would_be_lost(t *testing.T) {
 			"cannot build the state files again, as no log file kept leads up to line 6: in the copy from the start of the log file at line 6, ",
 			"reports.json is missing or empty", "answers.json is missing or empty", "sessions.json is missing or empty",
 			"units.json is missing or empty", "notifications.json is missing or empty", "resends.json is missing or empty",
-			"scheduler.json is missing or empty", "feed.json is missing or empty", "trends.json is missing or empty",
+			"scheduler.json is missing or empty", "feed.json is missing or empty", "costs.json is missing or empty",
 		}},
 		{"with the log gone and its state files left", []string{"log.jsonl"}, []string{empty}},
 		{"with the log gone and only a copy left", []string{"log.jsonl", "projection"}, []string{empty}},

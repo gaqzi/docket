@@ -79,7 +79,7 @@ function watch(child: ChildProcess): ChildProcess | undefined {
 // the stand-in rex, at <dir>/rex (-rex), so none reaches the real rex; args
 // may override them. CLAUDE_CONFIG_DIR is <dir>/claude, with an empty projects
 // folder, so the owner's transcripts are never read and docket has no missing
-// folder to report; env may override it.
+// folder to report while no closed bead is due; env may override it.
 // args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints; binary is another docket build than global-setup's.
 export async function startServer(
   args: string[] = [],

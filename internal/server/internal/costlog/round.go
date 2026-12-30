@@ -20,6 +20,15 @@ type Transcripts interface {
 	Line(id string, changedAfter time.Time) (cost.Line, bool, []cost.Skipped, error)
 }
 
+// Counted is a bead a round has read the transcripts of.
+type Counted struct {
+	Bead cost.Bead
+	// ParentTitle is the title of the bead's parent, "" when it has none.
+	ParentTitle string
+	// Line is what the bead took, nil when it has no transcript.
+	Line *cost.Line
+}
+
 // Round logs what each closed bead that is due took, in each project docket
 // knows. Every field is set.
 type Round struct {
@@ -39,17 +48,29 @@ type Round struct {
 	// Due returns the ids of the beads whose cost is to be logged now, in the
 	// order to log them.
 	Due func(root string, beads []cost.Bead) []string
+	// ProjectsDir returns why no transcripts of any project can be read, nil
+	// when they can.
+	ProjectsDir func() error
+	// Folder returns why the project at root has no folder of transcripts, nil
+	// when it has one.
+	Folder func(root string) error
 	// Find attributes the transcripts of the project at root.
 	Find func(root string, beads []cost.Bead) (Transcripts, error)
-	// Record logs what a bead of the project at root took.
-	Record func(ctx context.Context, root string, line cost.Line) error
+	// Record logs what a bead of the project at root took, or that it has no
+	// transcript.
+	Record func(ctx context.Context, root string, counted Counted) error
 	// Stderr is told why something was left out.
 	Stderr io.Writer
 }
 
-// Run takes one round.
+// Run takes one round. When no transcripts at all can be read it says so and
+// looks at no project.
 func (r Round) Run(ctx context.Context) {
 	if r.Ended(ctx) {
+		return
+	}
+	if err := r.ProjectsDir(); err != nil {
+		r.report(ctx, "cannot read any transcripts: %s\n", errout.OneLine(err.Error()))
 		return
 	}
 	for _, root := range r.mainCheckouts(ctx, r.Projects(ctx)) {
@@ -99,7 +120,8 @@ func (r Round) report(ctx context.Context, format string, values ...any) {
 }
 
 // logProject logs what each due bead of the project at root took, in the order
-// they are due, and stops at the first that cannot be read or logged.
+// they are due. A bead whose transcripts cannot be read is left out; the first
+// that cannot be logged ends it.
 func (r Round) logProject(ctx context.Context, root string) {
 	beads, err := r.Beads(ctx, root)
 	if err != nil {
@@ -110,34 +132,47 @@ func (r Round) logProject(ctx context.Context, root string) {
 	if len(due) == 0 || r.Ended(ctx) {
 		return
 	}
+	// Where docket looks may be wrong, and a bead logged with none is not
+	// looked for again. It is said only while a bead is due, as a project may
+	// never have had a session.
+	if err := r.Folder(root); err != nil {
+		r.report(ctx, "cannot find the transcripts of %s: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
+		return
+	}
 	found, err := r.Find(root, beads)
 	if err != nil {
 		r.report(ctx, "cannot find the transcripts of %s: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
 		return
 	}
+	byID := map[string]cost.Bead{}
+	for _, bead := range beads {
+		byID[bead.ID] = bead
+	}
 	for _, id := range due {
 		if r.Ended(ctx) {
 			return
 		}
-		if err := r.logBead(ctx, found, root, id); err != nil {
-			r.report(ctx, "cannot log the cost of bead %s of %s: %s\n", errout.OneLine(id), errout.OneLine(root), errout.OneLine(err.Error()))
+		line, ok, skipped, err := found.Line(id, time.Time{})
+		if err != nil {
+			r.reportBead(ctx, root, id, err)
+			continue
+		}
+		for _, f := range skipped {
+			r.report(ctx, "passed over %d rows that are not JSON in %s\n", f.Rows, errout.OneLine(f.File))
+		}
+		bead := byID[id]
+		counted := Counted{Bead: bead, ParentTitle: byID[bead.Parent].Title}
+		if ok {
+			counted.Line = &line
+		}
+		if err := r.Record(ctx, root, counted); err != nil {
+			r.reportBead(ctx, root, id, err)
 			return
 		}
 	}
 }
 
-// logBead reads what the bead took and logs it. A bead with no transcript is
-// logged nothing of.
-func (r Round) logBead(ctx context.Context, found Transcripts, root, id string) error {
-	line, ok, skipped, err := found.Line(id, time.Time{})
-	if err != nil {
-		return err
-	}
-	for _, f := range skipped {
-		r.report(ctx, "passed over %d rows that are not JSON in %s\n", f.Rows, errout.OneLine(f.File))
-	}
-	if !ok {
-		return nil
-	}
-	return r.Record(ctx, root, line)
+// reportBead writes why the bead was not logged.
+func (r Round) reportBead(ctx context.Context, root, id string, err error) {
+	r.report(ctx, "cannot log the cost of bead %s of %s: %s\n", errout.OneLine(id), errout.OneLine(root), errout.OneLine(err.Error()))
 }

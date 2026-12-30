@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -100,6 +101,33 @@ func Find(projectsDir, root string, beads []Bead) (*Transcripts, error) {
 	return found, nil
 }
 
+// CheckProjectsDir fails, naming it, unless projectsDir can be listed: without
+// that no transcript of any project can be read.
+func CheckProjectsDir(projectsDir string) error {
+	if _, err := os.ReadDir(projectsDir); err != nil {
+		return fmt.Errorf("list the projects folder: %w", err)
+	}
+	return nil
+}
+
+// HasFolder fails, naming the folder that is not there, unless projectsDir
+// holds one of the transcripts of the project at root: that of its main
+// checkout or of a worktree.
+func HasFolder(projectsDir, root string) error {
+	entries, err := os.ReadDir(projectsDir)
+	if err != nil {
+		return fmt.Errorf("list the projects folder: %w", err)
+	}
+	main := folderName(root)
+	ofProject := func(entry os.DirEntry) bool {
+		return entry.IsDir() && (entry.Name() == main || strings.HasPrefix(entry.Name(), main+worktreesPart))
+	}
+	if !slices.ContainsFunc(entries, ofProject) {
+		return fmt.Errorf("no folder of its transcripts: %s", filepath.Join(projectsDir, folderName(root)))
+	}
+	return nil
+}
+
 // addFolder adds the transcripts of one project folder, whose worktree is
 // worktreeBead's, or no bead's when it is empty.
 func (t *Transcripts) addFolder(folder, root, worktreeBead string) error {
@@ -107,11 +135,19 @@ func (t *Transcripts) addFolder(folder, root, worktreeBead string) error {
 	if err != nil {
 		return fmt.Errorf("list the transcripts: %w", err)
 	}
+	// listed holds the sessions that have a transcript here: a folder of
+	// subagents may be left where their session's transcript no longer is.
+	listed := map[string]bool{}
+	for _, entry := range entries {
+		if session, ok := strings.CutSuffix(filepath.Join(folder, entry.Name()), ".jsonl"); ok && !entry.IsDir() {
+			listed[session] = true
+		}
+	}
 	placed := map[string]string{}
 	// place is the bead of the session whose transcript and subagents are at
 	// session, read once.
 	place := func(session string) (string, error) {
-		if worktreeBead != "" {
+		if worktreeBead != "" || !listed[session] {
 			return worktreeBead, nil
 		}
 		if bead, ok := placed[session]; ok {

@@ -5,16 +5,25 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"docket/internal/errout"
 	"docket/internal/logline"
 )
 
-// Landed is a branch that is on main: the commit main has with it, and how many
-// times its tests were run to get it there.
-type Landed struct {
+// Outcome is what a run of a branch came to: Returned is "" when the branch is
+// on main, else logline.ReturnedConflict or logline.ReturnedFailed. Tests is how
+// many times its tests were run.
+type Outcome struct {
+	Returned string
+	// Commit is the one main has with a branch that landed.
 	Commit string
 	Tests  int
+	// Onto is the commit of main that a branch not landed was tried on, Files
+	// those in conflict with it and Log the file that the failed tests wrote.
+	Onto  string
+	Files []string
+	Log   string
 }
 
 // Held is what Steps look at and write, for as long as a Look holds it.
@@ -25,6 +34,8 @@ type Held struct {
 	NextPrompt func() string
 	// HasLandTool reports whether the session has the land tool.
 	HasLandTool func(session string) bool
+	// Ended reports whether the session has ended.
+	Ended func(session string) bool
 	// RecordBegun logs a line of the session, of a landing that has begun, so it
 	// writes also while docket stops.
 	RecordBegun func(session, action string, data any) error
@@ -36,16 +47,20 @@ type Held struct {
 type Steps struct {
 	// Look calls its func with what is held, under whatever lock guards it.
 	Look func(func(Held))
+	// Exists reports whether the repository has the branch, without the lock.
+	// Its error says why that cannot be told.
+	Exists func(ctx context.Context, repo, branch string) (bool, error)
 	// Land lands the branch of the repository on main, without the lock. Its
-	// error says why the branch is not on main.
-	Land func(ctx context.Context, repo, branch string) (Landed, error)
+	// error says why nothing is known to have come of the branch.
+	Land func(ctx context.Context, repo, branch string) (Outcome, error)
 	// Push pushes main of the repository to its upstream, without the lock, and
 	// is false when main has none. It ends when ctx does. Its error is why git
 	// could not push, as the session is told it.
 	Push func(ctx context.Context, repo string) (bool, error)
 	// RefuseStep returns why no run may begin any more, nil while one may.
 	RefuseStep func() error
-	// Stderr is told of a branch that did not land or could not be logged.
+	// Stderr is told of a branch whose landing broke or could not be logged, and
+	// of one given back to a session that has ended.
 	Stderr io.Writer
 
 	// aside holds the branches that wait and are not run again.
@@ -56,20 +71,23 @@ type Steps struct {
 }
 
 // Landing reports whether the project's branch of the name is being landed: from
-// the Look that picks it to the one that logs it finished, or in which its run
-// ends without that. Its caller holds the lock Look takes, so it is not called
-// around a Look. Nil Steps land nothing.
+// the Look that picks it to the one that logs it finished or given back, or in
+// which its run ends without either. Its caller holds the lock Look takes, so it
+// is not called around a Look. Nil Steps land nothing.
 func (s *Steps) Landing(project, name string) bool {
 	return s != nil && s.landing != nil && s.landing.Project == project && s.landing.Name == name
 }
 
 // Run lands the branches that wait, in the order they came, those handed in
 // meanwhile too, and returns when none is left to run, ctx has ended or
-// RefuseStep refuses. Each that lands is logged, pushed and then finished with
-// what its session is told, before the next is run. A branch that does not land,
-// or whose landing cannot be logged, is said on Stderr, stays in the queue and
-// is not run again by these Steps. Nor is one whose push the end of ctx broke,
-// or one that DocketStarted set aside.
+// RefuseStep refuses. One that is gone, which is then not run, conflicts or
+// fails its tests is given back: it leaves the queue with what its session is
+// told, which is also said on Stderr when the session has ended. Each that lands
+// is logged, pushed and then finished with what its session is told. All that
+// comes before the next is run. A branch whose landing breaks, or cannot be
+// logged, is said on Stderr, stays in the queue and is not run again by these
+// Steps. Nor is one whose push the end of ctx broke, or one that DocketStarted
+// set aside.
 func (s *Steps) Run(ctx context.Context) {
 	for {
 		branch, ok := s.next(ctx)
@@ -110,20 +128,93 @@ func (s *Steps) next(ctx context.Context) (Branch, bool) {
 	return branch, found
 }
 
-// run lands one branch and, when it lands, has it finished.
+// run lands one branch and, when it lands, has it finished, else gives it back.
 func (s *Steps) run(ctx context.Context, b Branch) {
-	landed, err := s.Land(ctx, b.Project, b.Name)
-	if err != nil {
-		s.Look(func(Held) { s.landing = nil })
-		s.failed(ctx, b, err)
+	there, err := s.Exists(ctx, b.Project, b.Name)
+	if err == nil && !there {
+		s.giveBack(b, Outcome{Returned: logline.ReturnedGone})
 		return
 	}
-	s.finish(ctx, b, landed)
+	var got Outcome
+	if err == nil {
+		got, err = s.Land(ctx, b.Project, b.Name)
+	}
+	switch {
+	case err != nil:
+		s.Look(func(Held) { s.landing = nil })
+		s.failed(ctx, b, err)
+	case got.Returned != "":
+		s.giveBack(b, got)
+	default:
+		s.finish(ctx, b, got)
+	}
+}
+
+// giveBack logs that the branch did not land, which takes it out of the queue,
+// with what its session is told, and says that on Stderr too when the session
+// has ended.
+func (s *Steps) giveBack(b Branch, got Outcome) {
+	line := returned(b, got)
+	var ended bool
+	var err error
+	// Also once docket is stopping: the outcome is known.
+	s.Look(func(held Held) {
+		line.Batch = held.NextPrompt()
+		ended = held.Ended(b.Session)
+		err = held.RecordBegun(b.Session, logline.ActionMergeReturned, line)
+		s.landing = nil
+	})
+	switch {
+	case err != nil:
+		s.setAside(b)
+		errout.Printf(s.Stderr, "cannot log that %s of %s did not land: log %s: %s\n",
+			errout.OneLine(b.Name), errout.OneLine(b.Project), logline.ActionMergeReturned, errout.OneLine(err.Error()))
+	case ended:
+		errout.Printf(s.Stderr, "%s of %s did not land and its session has ended: %s\n",
+			errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(line.Text))
+	}
+}
+
+// returned is the merge.returned line of the branch, but for its prompt id.
+func returned(b Branch, got Outcome) logline.MergeReturned {
+	line := logline.MergeReturned{Project: b.Project, Branch: b.Name, Outcome: got.Returned,
+		Onto: got.Onto, Files: got.Files, Log: got.Log, Text: returnedText(b.Name, got)}
+	// A branch that is gone was not tried.
+	if got.Returned != logline.ReturnedGone {
+		line.Tests = &got.Tests
+	}
+	return line
+}
+
+// oneLineEach lists the names, which come from the branch, each kept on the
+// line of the text they stand in.
+func oneLineEach(names []string) string {
+	kept := make([]string, len(names))
+	for i, name := range names {
+		kept[i] = errout.OneLine(name)
+	}
+	return strings.Join(kept, ", ")
+}
+
+// returnedText is what a session is told of its branch that did not land.
+func returnedText(branch string, got Outcome) string {
+	switch got.Returned {
+	case logline.ReturnedConflict:
+		return fmt.Sprintf("%s did not land: it conflicts with main at %.8s in %s. Rebase it on main, solve the conflict and call the merge tool again.",
+			branch, got.Onto, oneLineEach(got.Files))
+	case logline.ReturnedFailed:
+		return fmt.Sprintf("%s did not land: script/test failed with it on top of %.8s. The log is %s. Fix it and call the merge tool again. "+
+			"If your change is not the cause, find out why the test fails and whether it can be rewritten to pass every time without losing what it was meant to prove. "+
+			"If it can, do that in a commit of its own on this branch. "+
+			"If you find no reasonable way, ask the owner, with what you found and the solutions you see.",
+			branch, got.Onto, got.Log)
+	}
+	return branch + " did not land: the branch is gone and its changes are not on main."
 }
 
 // finish logs that the branch landed, pushes main, and logs that the branch is
 // finished, with what its session is told.
-func (s *Steps) finish(ctx context.Context, b Branch, landed Landed) {
+func (s *Steps) finish(ctx context.Context, b Branch, landed Outcome) {
 	// Also once docket is stopping: main has the branch.
 	var err error
 	s.Look(func(held Held) {
@@ -158,7 +249,7 @@ func (s *Steps) unlogged(b Branch, err error) {
 	errout.Printf(s.Stderr, "cannot log that %s of %s landed: %s\n", errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(err.Error()))
 }
 
-// failed sets aside a branch that did not land, and says why unless docket is
+// failed sets aside a branch whose landing broke, and says why unless docket is
 // ending, which is then taken to be why.
 func (s *Steps) failed(ctx context.Context, b Branch, err error) {
 	s.setAside(b)
@@ -176,7 +267,7 @@ func (s *Steps) setAside(b Branch) {
 }
 
 // recordLanded logs that the branch landed.
-func recordLanded(held Held, b Branch, landed Landed) error {
+func recordLanded(held Held, b Branch, landed Outcome) error {
 	line := logline.MergeLanded{Project: b.Project, Branch: b.Name, Commit: landed.Commit, Tests: landed.Tests}
 	if err := held.RecordBegun(b.Session, logline.ActionMergeLanded, line); err != nil {
 		return fmt.Errorf("log %s: %w", logline.ActionMergeLanded, err)

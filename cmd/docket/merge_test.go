@@ -1,8 +1,8 @@
 // Landing through the binary: a handed-in branch lands with the real
-// land-branches beside it, started without the marks of the dev shell, which is
-// the black-box test of the landing. The rules are tested in internal/merge,
+// land-branches beside it, started without the marks of the dev shell, and one
+// whose tests fail goes back to its session with neither main moved. These are
+// the black-box tests of the landing. The rules are tested in internal/merge,
 // internal/landbranches and internal/server.
-
 package main_test
 
 import (
@@ -125,14 +125,7 @@ func appendIfMerge(lines []mergeLine, l mergeLine) []mergeLine {
 func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
 	t.Parallel()
 	s := newShop(t)
-	bin := t.TempDir()
-	require.NoError(t, os.Link(docketBinary, filepath.Join(bin, "docket")), "setup: docket in the folder")
-	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "land-branches"), "docket/cmd/land-branches").CombinedOutput()
-	require.NoError(t, err, "setup: build land-branches, got: %s", out)
-	logFile := filepath.Join(s.root, "log.jsonl")
-	cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "docket"), testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-workspace", s.workspace)...)
-	cmd.Env = s.env()
-	base := startListening(t, cmd)
+	base, logFile := startLanding(t, s)
 	got := post(t, base+"/api/sessions/start", `{"project":"shop","mode":"auto","prompt":"fonts"}`, [2]string{"Docket-Page", "p1"}, [2]string{"Docket-Change", "p1:1"})
 	require.Equal(t, http.StatusOK, got.status, "setup: start a session, got %s", got.body)
 	var started struct {
@@ -145,14 +138,9 @@ func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
 
 	handInFonts(t, base, "claude-1", s)
 
-	var claimed string
-	require.Eventually(t, func() bool {
-		var status int
-		status, claimed = tryClaim(t.Context(), base, "claude-1")
-		return status == http.StatusOK
-	}, 30*time.Second, 20*time.Millisecond, "expected the session to be told of the landing")
+	told := claimed(t, base, "claude-1")
 	text := "fonts landed on main at " + commit[:8] + ". Finish what is left of the task, such as removing the branch and its worktree and closing its beads, then call the land tool."
-	require.JSONEq(t, `{"batch":"b1","text":"`+text+`"}`, claimed, "expected the outcome, given as answers are")
+	require.JSONEq(t, `{"batch":"b1","text":"`+text+`"}`, told, "expected the outcome, given as answers are")
 	got = post(t, base+"/api/sessions/claude-1/claim", "")
 	require.Equal(t, http.StatusNoContent, got.status, "expected nothing more to claim, got %s", got.body)
 	require.Equal(t, commit, s.git(t, s.main, "rev-parse", "main"), "expected main to have fonts")
@@ -164,4 +152,59 @@ func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
 		{"claude-1", "merge.landed", map[string]any{"project": s.main, "branch": "fonts", "commit": commit, "tests": 1.0}},
 		{"claude-1", "merge.finished", map[string]any{"project": s.main, "branch": "fonts", "push": "none", "batch": "b1", "text": text}},
 	}, mergeLines(t, logFile), "expected the three lines of the landing")
+}
+
+// startLanding starts a docket on the shop with land-branches beside it, and
+// returns its address and its log.
+func startLanding(t *testing.T, s shop) (base, logFile string) {
+	t.Helper()
+	bin := t.TempDir()
+	require.NoError(t, os.Link(docketBinary, filepath.Join(bin, "docket")), "setup: docket in the folder")
+	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "land-branches"), "docket/cmd/land-branches").CombinedOutput()
+	require.NoError(t, err, "setup: build land-branches, got: %s", out)
+	logFile = filepath.Join(s.root, "log.jsonl")
+	cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "docket"), testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-workspace", s.workspace)...)
+	cmd.Env = s.env()
+	return startListening(t, cmd), logFile
+}
+
+// claimed waits for the session to be told something, and returns it.
+func claimed(t *testing.T, base, session string) string {
+	t.Helper()
+	var body string
+	require.Eventually(t, func() bool {
+		var status int
+		status, body = tryClaim(t.Context(), base, session)
+		return status == http.StatusOK
+	}, 30*time.Second, 20*time.Millisecond, "expected the session to be told what came of its branch")
+	return body
+}
+
+func TestDocket_gives_back_a_branch_whose_tests_fail_and_moves_neither_main(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	remote := filepath.Join(s.root, "shop.git")
+	s.git(t, s.root, "init", "-q", "--bare", "-b", "main", remote)
+	s.git(t, s.main, "remote", "add", "origin", remote)
+	s.git(t, s.main, "push", "-q", "-u", "origin", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "script", "test"), []byte("#!/bin/sh\nexit 1\n"), 0o700), "setup: a failing script/test")
+	s.git(t, s.worktree, "commit", "-q", "-am", "break the tests")
+	main := s.git(t, s.main, "rev-parse", "main")
+	base, logFile := startLanding(t, s)
+
+	handInFonts(t, base, "claude-1", s)
+	got := claimed(t, base, "claude-1")
+
+	lines := mergeLines(t, logFile)
+	require.Len(t, lines, 2, "expected the branch handed in and given back, got %v", lines)
+	log, _ := lines[1].Data["log"].(string)
+	require.FileExists(t, log, "expected the log of the failed tests")
+	text := "fonts did not land: script/test failed with it on top of " + main[:8] + ". The log is " + log + ". Fix it and call the merge tool again. " +
+		"If your change is not the cause, find out why the test fails and whether it can be rewritten to pass every time without losing what it was meant to prove. " +
+		"If it can, do that in a commit of its own on this branch. If you find no reasonable way, ask the owner, with what you found and the solutions you see."
+	require.JSONEq(t, `{"batch":"b1","text":"`+text+`"}`, got, "expected to be told why")
+	require.Equal(t, mergeLine{"claude-1", "merge.returned", map[string]any{"project": s.main, "branch": "fonts", "outcome": "failed", "onto": main, "log": log, "tests": 1.0, "batch": "b1", "text": text}},
+		lines[1], "expected the line that gives fonts back")
+	require.Equal(t, main, s.git(t, s.main, "rev-parse", "main"), "expected main not moved")
+	require.Equal(t, main, s.git(t, remote, "rev-parse", "main"), "expected the remote's main not moved")
 }

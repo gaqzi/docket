@@ -302,6 +302,12 @@ func landedAt(seq int, session, branch string) log.Line {
 	return line(seq, session, "merge.landed", `{"project":"/work/shop","branch":"`+branch+`","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}`)
 }
 
+// returning is the line that gives the shop's branch back, and tells the session
+// text under the prompt id batch.
+func returning(seq int, session, branch, batch, text string) log.Line {
+	return line(seq, session, "merge.returned", `{"project":"/work/shop","branch":"`+branch+`","outcome":"gone","batch":"`+batch+`","text":"`+text+`"}`)
+}
+
 // finishing is the line that takes the shop's branch out of the queue and tells
 // the session text under the prompt id batch.
 func finishing(seq int, session, branch, batch, text string) log.Line {

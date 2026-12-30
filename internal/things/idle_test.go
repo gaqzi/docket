@@ -403,3 +403,12 @@ func TestState_a_removed_state_only_session_stays_removed_when_linked_until_it_a
 	require.Equal(t, []things.SessionPart{}, restartedShown, "expected no stack after a restart")
 	require.Equal(t, []idleStack{{"s1", 0, []string{"c1:open"}}}, idleStacks(back.Shown()), "expected s1 back with its ask")
 }
+
+func TestSessions_Ended_is_false_for_a_session_that_ended_was_resumed_and_has_posted_a_state(t *testing.T) {
+	t.Parallel()
+	s := apply(t, linkedRun(ended(0, "s1"), said(0, "s1", idleState))...)
+
+	got := s.Session.Ended("s1")
+
+	require.False(t, got, "expected the state to say that s1 is there again")
+}

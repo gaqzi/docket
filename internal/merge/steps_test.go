@@ -62,17 +62,27 @@ type docket struct {
 	pushes func(ctx context.Context, repo string) (bool, error)
 	// events are the runs, the pushes and the lines logged, in order.
 	events []string
-	stderr bytes.Buffer
+	// returns is what a run of a project's branch comes to that does not land
+	// it, gone the branches that are not there, unknown those git cannot say
+	// that of, ended the sessions that have ended, and looking runs while a
+	// branch is looked for.
+	returns map[string]merge.Outcome
+	gone    map[string]bool
+	unknown map[string]error
+	ended   map[string]bool
+	looking func()
+	stderr  bytes.Buffer
 }
 
 func newDocket(t *testing.T, waiting ...merge.Branch) *docket {
 	t.Helper()
 	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}, logging: func(string) {},
-		pushes: func(context.Context, string) (bool, error) { return false, nil }}
+		pushes:  func(context.Context, string) (bool, error) { return false, nil },
+		returns: map[string]merge.Outcome{}, gone: map[string]bool{}, unknown: map[string]error{}, ended: map[string]bool{}, looking: func() {}}
 }
 
 func (d *docket) steps() *merge.Steps {
-	return &merge.Steps{Look: d.look, Land: d.land, Push: d.push, RefuseStep: func() error { return d.refusal }, Stderr: &d.stderr}
+	return &merge.Steps{Look: d.look, Exists: d.exists, Land: d.land, Push: d.push, RefuseStep: func() error { return d.refusal }, Stderr: &d.stderr}
 }
 
 func (d *docket) look(f func(merge.Held)) {
@@ -86,6 +96,7 @@ func (d *docket) look(f func(merge.Held)) {
 		Waiting:     slices.Clone(d.waiting),
 		NextPrompt:  func() string { return fmt.Sprintf("b%d", d.prompts+1) },
 		HasLandTool: func(session string) bool { return d.tool[session] },
+		Ended:       func(session string) bool { return d.ended[session] },
 		RecordBegun: d.record,
 	})
 }
@@ -105,10 +116,23 @@ func (d *docket) record(session, action string, data any) error {
 		d.prompts++
 		d.waiting = slices.DeleteFunc(d.waiting, func(b merge.Branch) bool { return b.Project == finished.Project && b.Name == finished.Branch })
 	}
+	if returned, ok := data.(logline.MergeReturned); ok {
+		d.prompts++
+		d.waiting = slices.DeleteFunc(d.waiting, func(b merge.Branch) bool { return b.Project == returned.Project && b.Name == returned.Branch })
+	}
 	return nil
 }
 
-func (d *docket) land(_ context.Context, repo, branch string) (merge.Landed, error) {
+func (d *docket) exists(_ context.Context, repo, branch string) (bool, error) {
+	d.t.Helper()
+	if d.locked {
+		d.t.Errorf("expected %s to be looked for without the lock", branch)
+	}
+	d.looking()
+	return !d.gone[repo+" "+branch], d.unknown[repo+" "+branch]
+}
+
+func (d *docket) land(_ context.Context, repo, branch string) (merge.Outcome, error) {
 	d.t.Helper()
 	if d.locked {
 		d.t.Errorf("expected %s to be landed without the lock", branch)
@@ -118,9 +142,12 @@ func (d *docket) land(_ context.Context, repo, branch string) (merge.Landed, err
 	d.events = append(d.events, "land "+repo+" "+branch)
 	d.during(repo, branch)
 	if err := d.lands[repo+" "+branch]; err != nil {
-		return merge.Landed{}, err
+		return merge.Outcome{}, err
 	}
-	return merge.Landed{Commit: commit, Tests: 2}, nil
+	if got, ok := d.returns[repo+" "+branch]; ok {
+		return got, nil
+	}
+	return merge.Outcome{Commit: commit, Tests: 2}, nil
 }
 
 func (d *docket) push(ctx context.Context, repo string) (bool, error) {
@@ -350,12 +377,21 @@ func TestSteps_Landing_is_true_of_a_branch_from_the_start_of_its_run_to_the_line
 	}, got, "expected the branch of the run under way alone")
 }
 
+func comesBack(d *docket, does bool) {
+	if does {
+		d.returns["/w/shop fonts"] = failing()
+	}
+}
+
 func TestSteps_Landing_changes_inside_a_Look_alone_and_ends_with_the_run(t *testing.T) {
 	for _, tc := range []struct {
 		name, failing string
 		lands         error
+		returns       bool
 	}{
 		{name: "it lands", failing: "", lands: nil},
+		{name: "it comes back", failing: "", lands: nil, returns: true},
+		{name: "that it came back cannot be logged", failing: "merge.returned", lands: nil, returns: true},
 		{name: "land-branches fails", failing: "", lands: errors.New("main has no script/test")},
 		{name: "that it landed cannot be logged", failing: "merge.landed", lands: nil},
 		{name: "that it is finished cannot be logged", failing: "merge.finished", lands: nil},
@@ -364,6 +400,7 @@ func TestSteps_Landing_changes_inside_a_Look_alone_and_ends_with_the_run(t *test
 			d := newDocket(t, fonts)
 			d.failing = tc.failing
 			d.lands["/w/shop fonts"] = tc.lands
+			comesBack(d, tc.returns)
 			steps := d.steps()
 			d.watched = func() bool { return steps.Landing(fonts.Project, fonts.Name) }
 			var during bool

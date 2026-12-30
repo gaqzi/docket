@@ -151,11 +151,22 @@ func (s *server) mergeSteps(program *landbranches.Program) *merge.Steps {
 		return nil
 	}
 	return &merge.Steps{Look: s.mergeLook, RefuseStep: s.refuseStep, Stderr: s.backgroundStderr,
-		Land: func(ctx context.Context, repo, branch string) (merge.Landed, error) {
+		Exists: s.branchExists,
+		Land: func(ctx context.Context, repo, branch string) (merge.Outcome, error) {
 			landed, err := program.Land(ctx, repo, branch)
-			return merge.Landed(landed), err
+			return merge.Outcome(landed), err
 		},
 		Push: s.pushMain}
+}
+
+// branchExists is the merge.Steps Exists of the server. A failed run of git
+// comes back as the first line of what git said, or what ended it.
+func (s *server) branchExists(ctx context.Context, repo, branch string) (bool, error) {
+	_, found, err := s.git.BranchCommit(ctx, repo, branch)
+	if failed, ok := errors.AsType[*git.Error](err); ok {
+		return false, errors.New(gitReason(failed))
+	}
+	return found, err
 }
 
 // pushMain is the merge.Steps Push of the server. A failed run of git comes back
@@ -178,6 +189,7 @@ func (s *server) mergeLook(f func(merge.Held)) {
 		// Things in place during a look.
 		NextPrompt:  func() string { return s.board.Prompts.NextID() },
 		HasLandTool: func(session string) bool { return s.board.Session.Started(session) },
+		Ended:       func(session string) bool { return s.board.Session.Ended(session) },
 		// recordStep, as a branch that landed is logged also while stopping.
 		RecordBegun: func(session, action string, data any) error {
 			_, err := s.recordStep(session, action, data)

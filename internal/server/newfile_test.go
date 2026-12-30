@@ -772,6 +772,8 @@ func everyRow() []row {
 		{"s1", "merge.requested", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`},
 		{"s1", "merge.landed", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}`},
 		{"s1", "merge.finished", `{"project":"/work/shop","branch":"fonts","push":"none","batch":"b99","text":"fonts landed"}`},
+		{"s1", "merge.requested", `{"project":"/work/shop","branch":"menu","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`},
+		{"s1", "merge.returned", `{"project":"/work/shop","branch":"menu","outcome":"gone","batch":"b100","text":"menu is gone"}`},
 		{"", "bead.cost", `{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-03-09T10:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{},"roles":[]}`},
 		{"", "transcripts.cost", `{"project":"/work/shop","transcripts":[{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-03-09T10:00:00Z","endedAt":"2026-03-09T10:00:00Z","turns":1,"workingMinutes":0,"size":1,"days":[]}]}`},
 	})

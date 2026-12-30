@@ -400,6 +400,7 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 		{"a run long over", "scheduler", []log.Line{line(1, "scheduler", logline.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w1"}`)},
 			line(2, "scheduler", "scheduler.left", `{"epic":"dk-2"}`), `"dk-30"`},
 		{"a branch finished", "merge", []log.Line{handingIn(1, "s1", "fonts")}, finishing(2, "s1", "fonts", "b1", "Landed"), `"fonts"`},
+		{"a branch given back", "merge", []log.Line{handingIn(1, "s1", "fonts")}, returning(2, "s1", "fonts", "b1", "Gone"), `"fonts"`},
 		{"an entry marked read", "feed", []log.Line{posting(1, "s1", "f1", "", "Landed shop-12 on main")}, reading(2, "f1"), `shop-12`},
 		{"notifications off", "notifications", []log.Line{line(1, "p1", logline.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
 			line(2, "p1", logline.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`), `push.example`},

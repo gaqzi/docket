@@ -45,3 +45,31 @@ type MergeFinished struct {
 	Batch   string `json:"batch"`
 	Text    string `json:"text"`
 }
+
+// ActionMergeReturned is docket giving a branch that did not land back to its
+// session: the branch leaves the queue.
+const ActionMergeReturned = "merge.returned"
+
+// The Outcome of a branch that was given back: it conflicts with main, its tests
+// failed on top of main, or it is no longer there.
+const (
+	ReturnedConflict = "conflict"
+	ReturnedFailed   = "failed"
+	ReturnedGone     = "gone"
+)
+
+// MergeReturned is the data of a merge.returned line: the branch, why it did not
+// land, what that outcome holds, and the id and text of the prompt its session
+// is given. Onto is the commit of main it was tried on, Files those in conflict,
+// Log the file the failed tests wrote and Tests how many times they were run.
+type MergeReturned struct {
+	Project string   `json:"project"`
+	Branch  string   `json:"branch"`
+	Outcome string   `json:"outcome"`
+	Onto    string   `json:"onto,omitempty"`
+	Files   []string `json:"files,omitempty"`
+	Log     string   `json:"log,omitempty"`
+	Tests   *int     `json:"tests,omitempty"`
+	Batch   string   `json:"batch"`
+	Text    string   `json:"text"`
+}

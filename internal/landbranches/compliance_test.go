@@ -32,7 +32,7 @@ const (
 
 // lander is what a case asks to land a branch.
 type lander interface {
-	Land(ctx context.Context, repo, branch string) (landbranches.Landed, error)
+	Land(ctx context.Context, repo, branch string) (landbranches.Outcome, error)
 }
 
 // place is a land-branches with repositories of its own, which no other case
@@ -46,6 +46,9 @@ type place interface {
 	head(t *testing.T, repo string) string
 	// refusing gives a repository and a branch of it that does not land.
 	refusing(t *testing.T, how way) (repo, branch string)
+	// onto is the commit of main that a branch of the repository which did not
+	// land was tried on.
+	onto(t *testing.T, repo string) string
 	// hanging gives a repository and a branch whose run does not end by itself.
 	// running waits until the run is under way and returns the id of the process
 	// that keeps it from ending.
@@ -65,8 +68,8 @@ func testLander(t *testing.T, newPlace func(*testing.T) place) {
 		again, err := p.lander().Land(ctx, repo, "fonts")
 		require.NoError(t, err, "expected fonts to have landed already")
 
-		require.Equal(t, landbranches.Landed{Commit: landed, Tests: 1}, first, "expected main's commit after one test run")
-		require.Equal(t, landbranches.Landed{Commit: landed, Tests: 0}, again, "expected the same commit with no test run")
+		require.Equal(t, landbranches.Outcome{Commit: landed, Tests: 1}, first, "expected main's commit after one test run")
+		require.Equal(t, landbranches.Outcome{Commit: landed, Tests: 0}, again, "expected the same commit with no test run")
 	})
 
 	t.Run("spaces, quotes and non-ASCII letters are taken as they are", func(t *testing.T) {
@@ -78,19 +81,42 @@ func testLander(t *testing.T, newPlace func(*testing.T) place) {
 		got, err := p.lander().Land(ctx, repo, branch)
 
 		require.NoError(t, err, "expected the branch to land")
-		require.Equal(t, landbranches.Landed{Commit: p.head(t, repo), Tests: 1}, got, "expected the branch landed")
+		require.Equal(t, landbranches.Outcome{Commit: p.head(t, repo), Tests: 1}, got, "expected the branch landed")
 	})
 
-	// Both of these are told by the status alone.
-	byStatus := func(string, string) string { return "exit status 1" }
 	for _, tc := range []struct {
 		name string
 		how  way
-		// reason is what the error says of the way it did not land.
+		want landbranches.Outcome
+		// logged says that the outcome names a log, whose path varies.
+		logged bool
+	}{
+		{name: "a branch that fails its checks is failed", how: failsItsChecks,
+			want: landbranches.Outcome{Returned: landbranches.Failed, Tests: 1}, logged: true},
+		{name: "a branch that conflicts with main is in conflict", how: conflictsWithMain,
+			want: landbranches.Outcome{Returned: landbranches.Conflict, Files: []string{"fonts.txt"}}, logged: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p, ctx := newPlace(t), limited(t)
+			repo, branch := p.refusing(t, tc.how)
+
+			got, err := p.lander().Land(ctx, repo, branch)
+
+			require.NoError(t, err, "expected what came of %s", branch)
+			require.Equal(t, tc.logged, got.Log != "", "expected a log named only for failed checks, got %q", got.Log)
+			want := tc.want
+			want.Onto, want.Log = p.onto(t, repo), got.Log
+			require.Equal(t, want, got, "expected the outcome on top of main")
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		how  way
+		// reason is what the error says of why it could not be tried.
 		reason func(repo, branch string) string
 	}{
-		{name: "a branch that fails its checks fails by its status", how: failsItsChecks, reason: byStatus},
-		{name: "a branch that conflicts with main fails by its status", how: conflictsWithMain, reason: byStatus},
 		{name: "a branch that is not there fails naming the branch", how: isNotThere, reason: func(_, branch string) string { return branch }},
 		{name: "a folder in no repository fails naming the folder", how: isInNoRepository, reason: func(repo, _ string) string { return repo }},
 	} {
@@ -102,7 +128,7 @@ func testLander(t *testing.T, newPlace func(*testing.T) place) {
 			got, err := p.lander().Land(ctx, repo, branch)
 
 			require.ErrorContains(t, err, tc.reason(repo, branch), "expected %s of %s not to land", branch, repo)
-			require.Equal(t, landbranches.Landed{}, got, "expected nothing landed")
+			require.Equal(t, landbranches.Outcome{}, got, "expected nothing landed")
 		})
 	}
 
@@ -120,7 +146,7 @@ func testLander(t *testing.T, newPlace func(*testing.T) place) {
 		})
 
 		require.ErrorContains(t, got.err, "stopped", "expected the run to say it was stopped")
-		require.Equal(t, landbranches.Landed{}, got.landed, "expected nothing landed")
+		require.Equal(t, landbranches.Outcome{}, got.landed, "expected nothing landed")
 		require.ErrorIs(t, syscall.Kill(pid, 0), syscall.ESRCH, "expected the process %d to have ended with the run", pid)
 	})
 }
@@ -135,7 +161,7 @@ func limited(t *testing.T) context.Context {
 
 // ran is what a call of Land came back with.
 type ran struct {
-	landed landbranches.Landed
+	landed landbranches.Outcome
 	err    error
 }
 

@@ -132,6 +132,12 @@ func (p realPlace) head(t *testing.T, repo string) string {
 	return p.git(t, repo, "rev-parse", "main")
 }
 
+// onto is main as it is, which a branch that did not land has not moved.
+func (p realPlace) onto(t *testing.T, repo string) string {
+	t.Helper()
+	return p.head(t, repo)
+}
+
 func (p realPlace) refusing(t *testing.T, how way) (string, string) {
 	t.Helper()
 	switch how {

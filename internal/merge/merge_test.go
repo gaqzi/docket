@@ -125,6 +125,7 @@ func TestQueue_a_branch_leaves_when_finished_and_not_when_landed(t *testing.T) {
 		want         []merge.Branch
 	}{
 		{name: "finished", action: logline.ActionMergeFinished, want: []merge.Branch{{Session: "s2", Project: "/w/till", Name: "fonts"}}},
+		{name: "returned", action: logline.ActionMergeReturned, want: []merge.Branch{{Session: "s2", Project: "/w/till", Name: "fonts"}}},
 		{name: "landed", action: logline.ActionMergeLanded, want: []merge.Branch{{Session: "s1", Project: "/w/shop", Name: "fonts"}, {Session: "s2", Project: "/w/till", Name: "fonts"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

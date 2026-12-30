@@ -55,6 +55,10 @@ func (p standInPlace) refusing(t *testing.T, how way) (string, string) {
 	return "/w/shop", "fonts"
 }
 
+func (p standInPlace) onto(*testing.T, string) string {
+	return "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c"
+}
+
 func (p standInPlace) hanging(t *testing.T) (string, string, func() int) {
 	t.Helper()
 	p.standIn.Holds(t, "fonts")
@@ -68,14 +72,23 @@ func (p standInPlace) hanging(t *testing.T) (string, string, func() int) {
 // landedLine is the outcome line of fonts landed.
 const landedLine = `echo '{"outcome":"landed","branch":"fonts","commit":"c0ffee","tests":2}'`
 
-func TestProgram_Land_returns_what_landed_by_the_outcome_line_alone(t *testing.T) {
+// conflictLine is the outcome line of fonts in conflict.
+const conflictLine = `echo '{"outcome":"conflict","branch":"fonts","onto":"c0ffee","files":["a","docs/b"],"tests":0}'`
+
+func TestProgram_Land_returns_what_came_of_the_branch_by_the_outcome_line_alone(t *testing.T) {
 	t.Parallel()
+	landed := landbranches.Outcome{Commit: "c0ffee", Tests: 2}
 	for _, tc := range []struct {
 		name   string
 		behave string
+		want   landbranches.Outcome
 	}{
-		{name: "with warnings on stderr", behave: "echo 'warning: slow' >&2\n" + landedLine + "\necho 'warning: left behind' >&2"},
-		{name: "when the run then ends with another status", behave: landedLine + "\nexit 4"},
+		{name: "with warnings on stderr", behave: "echo 'warning: slow' >&2\n" + landedLine + "\necho 'warning: left behind' >&2", want: landed},
+		{name: "landed when the run then ends with another status", behave: landedLine + "\nexit 4", want: landed},
+		{name: "a conflict with a warning on stderr", behave: conflictLine + "\necho 'warning: slow' >&2\nexit 1",
+			want: landbranches.Outcome{Returned: landbranches.Conflict, Onto: "c0ffee", Files: []string{"a", "docs/b"}}},
+		{name: "failed checks", behave: `echo '{"outcome":"failed","branch":"fonts","onto":"c0ffee","log":"/c/logs/1.log","tests":2}'` + "\nexit 1",
+			want: landbranches.Outcome{Returned: landbranches.Failed, Onto: "c0ffee", Log: "/c/logs/1.log", Tests: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -84,8 +97,8 @@ func TestProgram_Land_returns_what_landed_by_the_outcome_line_alone(t *testing.T
 
 			got, err := landbranches.Program{Beside: standIn.Dir, Grace: grace}.Land(limited(t), "/w/shop", "fonts")
 
-			require.NoError(t, err, "expected fonts to have landed")
-			require.Equal(t, landbranches.Landed{Commit: "c0ffee", Tests: 2}, got, "expected the commit and the runs of the line")
+			require.NoError(t, err, "expected what came of fonts")
+			require.Equal(t, tc.want, got, "expected what the line says")
 			require.Equal(t, []testsetup.LandCall{{Repo: "/w/shop", Branch: "fonts"}}, standIn.Calls(t), "expected one run, for fonts of /w/shop")
 		})
 	}
@@ -99,7 +112,11 @@ func TestProgram_Land_gives_the_reason_of_a_run_that_did_not_land(t *testing.T) 
 		reason string
 	}{
 		{name: "the last line of stderr", behave: "echo 'warning: slow' >&2\necho 'main has no script/test' >&2\nexit 2", reason: "main has no script/test"},
-		{name: "a conflict with a warning by the warning", behave: `echo '{"outcome":"conflict","branch":"fonts","onto":"c0ffee","files":["a"],"tests":0}'` + "\necho 'warning: slow' >&2\nexit 1", reason: "warning: slow"},
+		{name: "a conflict does not count of a run that could not try", behave: conflictLine + "\nexit 2", reason: "exit status 2"},
+		{name: "a conflict does not count of a run that could not go on", behave: conflictLine + "\nexit 4", reason: "exit status 4"},
+		{name: "a conflict does not count of a run that a signal ended", behave: conflictLine + "\nkill -s KILL $$", reason: "signal: killed"},
+		{name: "an outcome docket does not know is none", behave: `echo '{"outcome":"paused","branch":"fonts"}'` + "\nexit 1", reason: "exit status 1"},
+		{name: "a conflict of another branch is not this one's", behave: `echo '{"outcome":"conflict","branch":"cart","onto":"c0ffee","files":["a"]}'` + "\nexit 1", reason: "exit status 1"},
 		{name: "a run that a signal ended by the signal", behave: "kill -s KILL $$", reason: "signal: killed"},
 		{name: "a success with no outcome line by its status", behave: "exit 0", reason: "exit status 0"},
 		{name: "the outcome line of another branch is not this one's", behave: `echo '{"outcome":"landed","branch":"cart","commit":"c0ffee","tests":1}'`, reason: "exit status 0"},
@@ -113,7 +130,7 @@ func TestProgram_Land_gives_the_reason_of_a_run_that_did_not_land(t *testing.T) 
 			got, err := landbranches.Program{Beside: standIn.Dir, Grace: grace}.Land(limited(t), "/w/shop", "fonts")
 
 			requireReason(t, tc.reason, err)
-			require.Equal(t, landbranches.Landed{}, got, "expected nothing landed")
+			require.Equal(t, landbranches.Outcome{}, got, "expected nothing landed")
 		})
 	}
 }
@@ -154,7 +171,7 @@ func TestProgram_Land_says_why_land_branches_could_not_be_started(t *testing.T) 
 
 	require.ErrorContains(t, err, "land-branches", "expected the reason to name the program")
 	require.ErrorContains(t, err, "not found", "expected the reason to say it is not there")
-	require.Equal(t, landbranches.Landed{}, got, "expected nothing landed")
+	require.Equal(t, landbranches.Outcome{}, got, "expected nothing landed")
 }
 
 func TestProgram_Land_leaves_the_dev_shell_marks_out_of_the_environment(t *testing.T) {
@@ -220,7 +237,7 @@ func TestProgram_Land_returns_what_landed_when_the_run_lands_after_its_context_e
 	})
 
 	require.NoError(t, got.err, "expected fonts to have landed")
-	require.Equal(t, landbranches.Landed{Commit: "c0ffee", Tests: 2}, got.landed, "expected what landed")
+	require.Equal(t, landbranches.Outcome{Commit: "c0ffee", Tests: 2}, got.landed, "expected what landed")
 }
 
 func TestProgram_Land_kills_a_run_that_outlasts_the_grace_after_SIGTERM(t *testing.T) {

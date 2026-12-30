@@ -56,3 +56,9 @@ func (s *Sessions) ShowsEnded(id string) bool {
 	st := s.statedSession(id)
 	return s.EndedAt[id] > 0 || st != nil && st.Closed
 }
+
+// Ended reports whether the session has ended, or its tab was closed, and it has
+// posted no state and no ask since, also for a session not on the board.
+func (s *Sessions) Ended(id string) bool {
+	return s.endedLast(id)
+}

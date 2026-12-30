@@ -32,6 +32,7 @@ func (p *Prompts) Projection() projection.Projection {
 		log.ActionOpened: a.planOpened, log.ActionStarted: a.planLogStarted,
 		logline.ActionSent: p.planSent, logline.ActionMessaged: a.planMessaged, logline.ActionClaimed: a.planClaimed,
 		logline.ActionRemoved: a.planRemoved, logline.ActionMergeFinished: a.planMergeFinished,
+		logline.ActionMergeReturned: a.planMergeReturned,
 	}}
 }
 
@@ -103,10 +104,24 @@ func (a *answers) planMergeFinished(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
+	return a.planTold(l.Session, d.Batch, d.Text), nil
+}
+
+// planMergeReturned takes a merge.returned line, which does so too.
+func (a *answers) planMergeReturned(l log.Line) (func(), error) {
+	var d logline.MergeReturned
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return a.planTold(l.Session, d.Batch, d.Text), nil
+}
+
+// planTold queues the prompt of id and text that docket tells the session.
+func (a *answers) planTold(session, id, text string) func() {
 	return func() {
-		a.Waiting = append(a.Waiting, prompt{ID: d.Batch, Session: l.Session, Text: d.Text})
+		a.Waiting = append(a.Waiting, prompt{ID: id, Session: session, Text: text})
 		a.Last++
-	}, nil
+	}
 }
 
 func (a *answers) planClaimed(l log.Line) (func(), error) {

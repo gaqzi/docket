@@ -37,6 +37,7 @@ func (q *Queue) Projection() projection.Projection {
 	return projection.Projection{Name: "merge", Format: 2, Holds: &q.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionMergeRequested: q.file.planRequested,
 		logline.ActionMergeLanded: projection.Nothing, logline.ActionMergeFinished: q.file.planFinished,
+		logline.ActionMergeReturned: q.file.planReturned,
 	}, Added: true}
 }
 
@@ -95,9 +96,22 @@ func (f *file) planFinished(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	i := f.index(d.Project, d.Branch)
+	return f.planLeaves(d.Project, d.Branch)
+}
+
+func (f *file) planReturned(l log.Line) (func(), error) {
+	var d logline.MergeReturned
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return f.planLeaves(d.Project, d.Branch)
+}
+
+// planLeaves takes the project's waiting branch of the name out of the queue.
+func (f *file) planLeaves(project, name string) (func(), error) {
+	i := f.index(project, name)
 	if i < 0 {
-		return nil, log.Refuse(log.NotFound, "branch %s of %s does not wait", d.Branch, d.Project)
+		return nil, log.Refuse(log.NotFound, "branch %s of %s does not wait", name, project)
 	}
 	return func() { f.Waiting = slices.Delete(f.Waiting, i, i+1) }, nil
 }

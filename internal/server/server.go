@@ -32,7 +32,7 @@
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, in feed.go.
 //   - The merge queue: asking git of a branch a session hands in, taking it in,
-//     and handing the steps that land what waits their lock, log and
+//     and handing the steps that land what waits their lock, log, git and
 //     land-branches, in merge.go. The reasons git gives for refusing a hand-in,
 //     and their order, are in internal/handin. The order of those steps and what
 //     a session is told are of merge.
@@ -1432,8 +1432,8 @@ func (s *server) record(session, action string, data any) (log.Line, error) {
 
 // recordStep checks the line of a step already taken and logs it, though the
 // server is stopping: Close waits for the step. The step is a rex step, whose
-// caller is between rex.Limited and the call of its func, or a branch that
-// landed. The caller holds s.mu.
+// caller is between rex.Limited and the call of its func, or one of a branch
+// handed in: that it landed, is finished or came back. The caller holds s.mu.
 func (s *server) recordStep(session, action string, data any) (log.Line, error) {
 	return s.door.Write(session, action, data, nil)
 }

@@ -14,12 +14,13 @@ import (
 // name, and is idle with its message and its prompt in different rows; s2 has a
 // name too. Its last lines put two entries on the feed, of which f1 is read,
 // log what a bead took and what a session did, set the scheduler's number of slots and hand in the
-// branches fonts and cart, of which fonts lands.
+// branches fonts and cart, of which fonts lands, and menu, which comes back.
 func everyAction() []log.Line {
 	return timed(numbered(append(everyActionBeforeTrends(), costed("al-1", "2026-12-01T09:00:00Z"),
 		line(0, "", logline.ActionTranscriptsCost, transcriptsOfTheShop),
 		line(0, "p1", "scheduler.slots", `{"slots":3}`), handingIn(0, "s1", "fonts"), handingIn(0, "s2", "cart"),
-		landedAt(0, "s1", "fonts"), finishing(0, "s1", "fonts", "b8", "fonts landed"))...)...)
+		landedAt(0, "s1", "fonts"), finishing(0, "s1", "fonts", "b8", "fonts landed"),
+		handingIn(0, "s1", "menu"), returning(0, "s1", "menu", "b9", "menu is gone"))...)...)
 }
 
 // transcriptsOfTheShop is the data of a transcripts.cost line.

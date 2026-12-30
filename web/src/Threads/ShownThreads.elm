@@ -1,4 +1,4 @@
-module Threads.ShownThreads exposing (Briefing, ShownGroup, SourceLine(..), StackPlace(..), Stop(..), TopicPlace(..), answerOf, briefingElementId, briefingStops, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, startStop, stopAfter, stopsOf, threadOf, topicPlaces, typedIn)
+module Threads.ShownThreads exposing (Briefing, ShownGroup, SourceLine(..), StackPlace(..), Stop(..), TopicPlace(..), answerOf, briefingElementId, briefingStops, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, startStop, startingAt, stopAfter, stopsOf, threadOf, threadsUnder, topicPlaces, typedIn)
 
 {-| Which threads the page shows and in which order, the stops the keys go
 through among them, and where the owner's attention is. Every function here is
@@ -106,6 +106,19 @@ stopsOf session groups =
             (briefingStops session groups)
             groups
         )
+
+
+{-| The ids of the threads under a briefing: those of every group of its set,
+wherever on the stack it is drawn.
+-}
+threadsUnder : { page | board : Snapshot, sync : UnsentChanges.Queue, marks : Dict String ChangedThreads.Mark, order : PageOrder } -> Briefing -> List String
+threadsUnder model briefing =
+    shownProjects model
+        |> List.concatMap Tuple.second
+        |> List.filter (\( session, _ ) -> session.session == briefing.session)
+        |> List.concatMap Tuple.second
+        |> List.filter (\group -> group.set == briefing.set)
+        |> List.concatMap (.cards >> List.map .id)
 
 
 {-| The stops of each shown stack, in page order.

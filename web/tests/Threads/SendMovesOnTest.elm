@@ -321,6 +321,8 @@ stack name cards =
     { base | session = name }
 
 
+{-| An open card with no briefing, so that a send goes to the card itself.
+-}
 open : String -> Snapshot.Card
 open cardId =
     let
@@ -328,7 +330,7 @@ open cardId =
         base =
             Fixtures.card
     in
-    { base | id = cardId, options = [ "yes", "no" ] }
+    { base | id = cardId, options = [ "yes", "no" ], briefing = "", briefingDoc = [] }
 
 
 answered : String -> Snapshot.Card

@@ -4,7 +4,7 @@
 
 import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "../helpers/docket";
-import { frames, restingY, whollyInView } from "../helpers/screen";
+import { clearOfTheLine, frames, restingY, whollyInView } from "../helpers/screen";
 import { session } from "../helpers/session";
 import {
   activeLabel, answeredLabel, briefing, countFigure, countLabel, fields, option, park, parkedTag, pick, send, source,
@@ -472,11 +472,11 @@ test("you send one stack by key, and are shown the thread you go on to", async (
     await expect(whilePickAnswered(ship)).toHaveCount(1);
   });
 
-  await test.step("you send a finished stack, and are shown the next stack's thread from below the window, active and wholly in view", async () => {
+  await test.step("you send a finished stack, and are shown the next stack's briefing from below the window, active and wholly in view", async () => {
     await openThreeStacks(page);
     const user = thread(page, "Which user?");
     const port = thread(page, "Which port?");
-    const ship = thread(page, "Ship it?");
+    const next = briefing(stack(page, "s3"));
     await page.keyboard.press("j");
     await page.keyboard.press("j");
     await expect(whileOn(user)).toHaveCount(1);
@@ -497,16 +497,19 @@ test("you send one stack by key, and are shown the thread you go on to", async (
     await restingY(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await restingY(page, 10);
-    const below = await ship.evaluate((el) => ({ top: el.getBoundingClientRect().top, window: window.innerHeight }));
-    expect(below.top, "c3 should start below the window").toBeGreaterThan(below.window);
+    const below = await next.evaluate((el) => ({ top: el.getBoundingClientRect().top, window: window.innerHeight }));
+    expect(below.top, "the briefing over c3 should start below the window").toBeGreaterThan(below.window);
 
     await page.keyboard.press("Shift+S");
 
     await expect(port).toHaveCount(0);
-    await expect(whileOn(ship)).toHaveCount(1);
+    await expect(whileOn(next)).toHaveCount(1);
     await expect(activeLabel(stack(page, "s3"))).toHaveText("active");
     await expect
-      .poll(() => whollyInView(ship), { message: "c3 should be wholly in view" })
+      .poll(() => whollyInView(next), { message: "the briefing over c3 should be wholly in view" })
+      .toBe(true);
+    await expect
+      .poll(() => clearOfTheLine(next), { message: "the briefing over c3 should be clear of the line at the bottom" })
       .toBe(true);
   });
 });

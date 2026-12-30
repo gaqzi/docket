@@ -51,7 +51,7 @@ import State.Snapshot as Snapshot exposing (Card, Snapshot, Status(..))
 import Task
 import Threads.CardView as CardView
 import Threads.PageOrder as PageOrder exposing (PageOrder)
-import Threads.ShownThreads exposing (Briefing, ShownGroup, StackPlace(..), Stop(..), answerOf, briefingElementId, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, stacks, stopAfter, threadOf, typedIn)
+import Threads.ShownThreads exposing (Briefing, ShownGroup, StackPlace(..), Stop(..), answerOf, briefingElementId, groupKeyOf, shownCard, shownCardsInOrder, shownLanes, stacks, startingAt, stopAfter, threadOf, threadsUnder, typedIn)
 
 
 type alias State =
@@ -710,9 +710,9 @@ glideToFocused state =
         |> Maybe.withDefault []
 
 
-{-| Sends the session's answered cards. When that changes the card the owner is
-on, it ends any typing, blurs the buttons of the card moved from, as
-sendAndMoveOn does, glides to the new card, and has that scroll made again on a
+{-| Sends the session's answered cards. When that changes where the owner is, it
+ends any typing, blurs the buttons of a card moved from, as sendAndMoveOn does,
+glides to the new card or briefing, and has that scroll made again on a
 snapshot shown once the sent cards have left the page.
 -}
 sendStackAndMoveOn : Context -> String -> State -> ( State, List (Effect Msg) )
@@ -757,9 +757,10 @@ sendStackAndMoveOn context session state =
 
 
 {-| Where to be after a send of the session's stack, on the page as it is when
-sent: where the owner is while that is in another stack or is an open card; else
-at the first open card from the top of the sent stack on, going on from the top
-of the page; nowhere when no card is open.
+sent: where the owner is while that is in another stack, is an open card, or is a
+briefing with an open card under it; else at the first open card from the top of
+the sent stack on, going on from the top of the page, or at its briefing when
+that card is the top one under it; nowhere when no card is open.
 -}
 activeAfterSend : Shown pressed -> String -> Maybe Stop -> Maybe Stop
 activeAfterSend threads session focused =
@@ -787,7 +788,7 @@ activeAfterSend threads session focused =
                     List.any (\card -> card.id == id && (isOpen card || not (isInStack card))) cards
 
                 BriefingStop briefing ->
-                    briefing.session /= session
+                    briefing.session /= session || List.any (\card -> isOpen card && List.member card.id (threadsUnder threads briefing)) cards
 
         fromSentStack : () -> List Card
         fromSentStack () =
@@ -805,7 +806,7 @@ activeAfterSend threads session focused =
         (fromSentStack () ++ cards)
             |> List.filter isOpen
             |> List.head
-            |> Maybe.map (.id >> ThreadStop)
+            |> Maybe.map (.id >> startingAt (List.concat (stacks threads)))
 
 
 cardIdsOf : String -> Snapshot -> List String

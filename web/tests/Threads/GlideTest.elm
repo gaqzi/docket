@@ -253,6 +253,8 @@ boardOf seq cards =
     { base | seq = seq, sessions = [ Fixtures.session cards ] }
 
 
+{-| A card with no briefing, so that a Send goes to the card itself.
+-}
 card : String -> Snapshot.Card
 card id =
     let
@@ -260,7 +262,7 @@ card id =
         base =
             Fixtures.card
     in
-    { base | id = id }
+    { base | id = id, briefing = "", briefingDoc = [] }
 
 
 answered : String -> Snapshot.Card

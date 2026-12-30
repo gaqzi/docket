@@ -1,7 +1,7 @@
 module Threads.BriefingStopTest exposing (suite)
 
-{-| The keys stop on a briefing: what is marked active, and what the keys do
-from it.
+{-| The keys and a Send stop on a briefing: what is marked active, and what the
+keys do from it.
 
 The page: the stack "checkout" with the threads c1 and c2 of one call and c3 of
 another, and under it the stack "search" with c4.
@@ -92,13 +92,37 @@ suite =
                 , ( "a later stack's", [ "j", "l" ], "search" )
                 ]
             )
-        , test "a Send of another stack leaves the owner on the briefing" <|
+        , describe "after a Send the owner is"
+            (List.map sendRow
+                [ { name = "on the next stack's briefing", before = ( [ provider ], [ index, language ] ), keys = [ "j", "j" ], after = ( [ answeredCard provider ], [ index, language ] ), sent = "checkout", want = onBriefing "Search is next." }
+                , { name = "on the thread where they left off, under a parked one", before = ( [ answeredCard provider ], [ parked index, language ] ), keys = [ "j", "h", "j" ], after = ( [ answeredCard provider ], [ parked index, language ] ), sent = "checkout", want = onThread "Which language?" }
+                , { name = "still on a briefing in another stack, though its threads are all answered", before = ( [ provider ], [ index, language ] ), keys = [ "j", "l" ], after = ( [ answeredCard provider ], [ answeredCard index, answeredCard language ] ), sent = "checkout", want = onBriefing "Search is next." }
+                , { name = "still on a briefing when another stack is sent", before = ( checkout, search ), keys = [ "j" ], after = ( checkout, [ answeredCard index ] ), sent = "search", want = onBriefing "Cards are next." }
+                , { name = "still on a briefing of the sent stack while a thread under it is open", before = ( checkout, search ), keys = [ "j" ], after = ( [ answeredCard provider, form, mail ], search ), sent = "checkout", want = onBriefing "Cards are next." }
+                , { name = "on the next thread of a set they have begun", before = ( [ provider, form ], search ), keys = [ "j", "j" ], after = ( [ answeredCard provider, form ], search ), sent = "checkout", want = onThread "Keep the form?" }
+                , { name = "on from a briefing with only answered and parked threads under it", before = ( checkout, search ), keys = [ "j" ], after = ( [ answeredCard provider, parked form, mail ], search ), sent = "checkout", want = onBriefing "Receipts are next." }
+                , { name = "still on a briefing whose open thread is under its repeated first line", before = ( cardsDrawnTwice, [] ), keys = [ "j" ], after = ( List.map answeredIfProvider cardsDrawnTwice, [] ), sent = "checkout", want = onBriefing "Cards are next." }
+                , { name = "nowhere with no open thread left", before = ( [ provider ], [ index ] ), keys = [ "j" ], after = ( [ answeredCard provider ], [ parked index ] ), sent = "checkout", want = nothingActive }
+                ]
+            )
+        , test "the page glides to the briefing a Send goes to, and again once the sent threads have left" <|
             \_ ->
-                board
-                    |> press "j"
-                    |> changed 2 checkout [ { index | status = Answered, answer = "yes" } ]
-                    |> apply [ Page.ThreadsMsg (Threads.SendPressed "search") ]
-                    |> onBriefing "Cards are next."
+                let
+                    onSent : Page.Model
+                    onSent =
+                        shows 1 [ answeredCard provider ] search |> apply [ Page.ThreadsMsg (Threads.CardFocused "c1") ]
+
+                    sendKeyed : Page.Msg
+                    sendKeyed =
+                        Page.ThreadsMsg (Threads.SendKeyed "checkout")
+                in
+                ( TestPage.scrollsOf sendKeyed onSent
+                , TestPage.scrollsOf (TestPage.boardLoaded (snapshotOf 2 [ { provider | status = Sent } ] search)) (apply [ sendKeyed ] onSent)
+                )
+                    |> Expect.equal
+                        ( [ ( Scroll.Briefing "briefing-search-c4", Scroll.Glide ) ]
+                        , [ ( Scroll.Briefing "briefing-search-c4", Scroll.Glide ) ]
+                        )
         , test "the stack of an active briefing is marked active, its Send shows its key, and no thread shows keys or Start here" <|
             \_ ->
                 board
@@ -250,9 +274,55 @@ scrolledBy key model =
             []
 
 
+type alias SendRow =
+    { name : String
+    , before : ( List Snapshot.Card, List Snapshot.Card )
+    , keys : List String
+    , after : ( List Snapshot.Card, List Snapshot.Card )
+    , sent : String
+    , want : Page.Model -> Expectation
+    }
+
+
+{-| The keys on the page as it was before, the answers as after, then a click on
+the Send of the stack sent.
+-}
+sendRow : SendRow -> Test
+sendRow row =
+    test row.name <|
+        \_ ->
+            List.foldl press (shows 1 (Tuple.first row.before) (Tuple.second row.before)) row.keys
+                |> changed 2 (Tuple.first row.after) (Tuple.second row.after)
+                |> apply [ Page.ThreadsMsg (Threads.SendPressed row.sent) ]
+                |> row.want
+
+
+nothingActive : Page.Model -> Expectation
+nothingActive =
+    viewing
+        >> Expect.all
+            [ Query.findAll [ dataPlace "focused" ] >> Query.count (Expect.equal 0)
+            , Query.findAll [ dataPart "active-label" ] >> Query.count (Expect.equal 0)
+            ]
+
+
 answeredCard : Snapshot.Card -> Snapshot.Card
 answeredCard card =
     { card | status = Answered, answer = "yes" }
+
+
+parked : Snapshot.Card -> Snapshot.Card
+parked card =
+    { card | status = Later }
+
+
+answeredIfProvider : Snapshot.Card -> Snapshot.Card
+answeredIfProvider card =
+    if card.id == provider.id then
+        answeredCard card
+
+    else
+        card
 
 
 {-| A follow-up of the first set's words under the thread of another set, which
@@ -464,6 +534,11 @@ mail =
 index : Snapshot.Card
 index =
     briefed "search" "Search is next." "c4" "Which index?"
+
+
+language : Snapshot.Card
+language =
+    briefed "search" "Search is next." "c6" "Which language?"
 
 
 briefed : String -> String -> String -> String -> Snapshot.Card

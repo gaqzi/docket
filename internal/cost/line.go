@@ -101,13 +101,17 @@ func addTokens(models map[string]Tokens, messages map[string]usage) {
 		if m.tokens == (Tokens{}) {
 			continue
 		}
-		sum := models[m.model]
-		sum.OutputTokens += m.tokens.OutputTokens
-		sum.FreshInputTokens += m.tokens.FreshInputTokens
-		sum.CachedInputTokens += m.tokens.CachedInputTokens
-		sum.WrittenInputTokens += m.tokens.WrittenInputTokens
-		models[m.model] = sum
+		models[m.model] = models[m.model].plus(m.tokens)
 	}
+}
+
+// plus is both taken together.
+func (t Tokens) plus(more Tokens) Tokens {
+	t.OutputTokens += more.OutputTokens
+	t.FreshInputTokens += more.FreshInputTokens
+	t.CachedInputTokens += more.CachedInputTokens
+	t.WrittenInputTokens += more.WrittenInputTokens
+	return t
 }
 
 // working is the sum of the gaps of at most longestPause between times in order.

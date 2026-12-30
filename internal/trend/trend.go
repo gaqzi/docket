@@ -1,7 +1,7 @@
 // Package trend is what docket keeps of how the work goes over time: what each
-// closed bead took, and which closed beads are due to be counted. Reading what
-// a bead took is not of it. What is kept holds only what was counted by the
-// rule of logline.CostRule.
+// closed bead took, and which closed beads are due to be counted, and what each
+// session and agent took. Reading what they took is not of it. What is kept of
+// a bead holds only what was counted by the rule of logline.CostRule.
 package trend
 
 import (
@@ -18,15 +18,18 @@ import (
 // that landed it has ended its transcript.
 const settle = time.Hour
 
-// Trends is what the closed beads of each project took. It changes by a line
-// alone, told to its Projection, and is not safe for concurrent use.
+// Trends is what the closed beads of each project took, and what its sessions
+// and agents did. It changes by a line alone, told to its Projection or its
+// TranscriptsProjection, and is not safe for concurrent use.
 type Trends struct {
-	file file
+	file        file
+	transcripts transcriptsFile
 }
 
-// New returns Trends that hold no bead.
+// New returns Trends that hold nothing.
 func New() *Trends {
-	return &Trends{file: file{Projects: map[string]*projectCosts{}}}
+	return &Trends{file: file{Projects: map[string]*projectCosts{}},
+		transcripts: transcriptsFile{Projects: map[string]*projectTranscripts{}}}
 }
 
 // Projection returns what the Trends take of the log, and their state file.

@@ -219,3 +219,16 @@ func TestFind_fails_on_a_session_it_cannot_read(t *testing.T) {
 		})
 	}
 }
+
+func TestFind_gives_agents_that_stayed_behind_the_bead_of_their_session(t *testing.T) {
+	beads := []cost.Bead{bead("al-1")}
+	dir := write(t, files(
+		session(worktree+"al-1-cost", "s1"),
+		agent(rootFolder+"/s1", "a1", "Find the caller", ""),
+	))
+
+	found, err := cost.Find(dir, root, beads)
+
+	require.NoError(t, err, "expected Find to read the transcripts")
+	require.Equal(t, map[string][]string{"al-1": {"a1", "s1"}}, attributed(t, found, beads, time.Time{}), "expected the agent with its session")
+}

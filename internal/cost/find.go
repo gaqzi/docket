@@ -1,8 +1,9 @@
-// Which transcripts a project has, and which bead each belongs to.
+// Which transcripts a project has, by session, and which bead each belongs to.
 
 package cost
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +53,8 @@ type transcriptFile struct {
 	purpose string
 	// metaErr is why its meta file cannot be taken, which fails its line.
 	metaErr error
+	// metaMissing says that it has no meta file.
+	metaMissing bool
 }
 
 // subagent is a transcript of a subagent, with what decides its bead.
@@ -81,25 +84,40 @@ func Find(projectsDir, root string, beads []Bead) (*Transcripts, error) {
 	for _, b := range beads {
 		found.beads[b.ID] = b
 	}
-	folders, err := os.ReadDir(projectsDir)
+	sessions, err := sessionsOf(projectsDir, root, found.beads, func(err error) error { return err })
 	if err != nil {
-		return nil, fmt.Errorf("list the projects folder: %w", err)
+		return nil, err
 	}
-	main := folderName(root)
-	for _, folder := range folders {
-		worktree, isWorktree := strings.CutPrefix(folder.Name(), main+worktreesPart)
-		if !folder.IsDir() || !isWorktree && folder.Name() != main {
-			continue
-		}
-		worktreeBead := ""
-		if isWorktree {
-			worktreeBead = beadOfWorktree(worktree, found.beads)
-		}
-		if err := found.addFolder(filepath.Join(projectsDir, folder.Name()), root, worktreeBead); err != nil {
+	for _, id := range slices.Sorted(maps.Keys(sessions)) {
+		if err := found.addSession(sessions[id], root); err != nil {
 			return nil, err
 		}
 	}
 	return found, nil
+}
+
+// addSession adds the transcripts of one session: each on the bead of the
+// worktree's folder it is in, else on the one its rows tell. Its subagents that
+// name no bead are on that of the longest one.
+func (t *Transcripts) addSession(s *session, root string) error {
+	ofSession := s.bead
+	for _, file := range s.files {
+		bead := file.bead
+		if bead == "" {
+			var err error
+			if bead, err = beadOfSession(file.path, root, t.beads); err != nil {
+				return err
+			}
+		}
+		if file.path == s.path {
+			ofSession = bead
+		}
+		t.byBead[bead] = append(t.byBead[bead], transcriptFile{path: file.path, role: mainRole})
+	}
+	for id, bead := range beadsOfSubagents(s.agents, t.beads, ofSession) {
+		t.byBead[bead] = append(t.byBead[bead], s.agents[id].transcriptFile)
+	}
+	return nil
 }
 
 // CheckProjectsDir fails, naming it, unless projectsDir can be listed: without
@@ -115,52 +133,53 @@ func CheckProjectsDir(projectsDir string) error {
 // holds one of the transcripts of the project at root: that of its main
 // checkout or of a worktree.
 func HasFolder(projectsDir, root string) error {
-	entries, err := os.ReadDir(projectsDir)
+	folders, err := projectFolders(projectsDir, root, nil)
 	if err != nil {
-		return fmt.Errorf("list the projects folder: %w", err)
+		return err
 	}
-	main := folderName(root)
-	ofProject := func(entry os.DirEntry) bool {
-		return entry.IsDir() && (entry.Name() == main || strings.HasPrefix(entry.Name(), main+worktreesPart))
-	}
-	if !slices.ContainsFunc(entries, ofProject) {
+	if len(folders) == 0 {
 		return fmt.Errorf("no folder of its transcripts: %s", filepath.Join(projectsDir, folderName(root)))
 	}
 	return nil
 }
 
-// addFolder adds the transcripts of one project folder, whose worktree is
-// worktreeBead's, or no bead's when it is empty.
-func (t *Transcripts) addFolder(folder, root, worktreeBead string) error {
-	sessions, err := listSessions(folder, func(err error) error { return err })
+// projectFolder is a folder of a project's transcripts: of its main checkout,
+// or of a worktree.
+type projectFolder struct {
+	path string
+	// bead is the bead whose worktree's it is, "" when it is no bead's.
+	bead string
+}
+
+// projectFolders returns the folders of the project at root among those of
+// projectsDir, in the order of their names.
+func projectFolders(projectsDir, root string, beads map[string]Bead) ([]projectFolder, error) {
+	entries, err := os.ReadDir(projectsDir)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("list the projects folder: %w", err)
 	}
-	for _, session := range sessions {
-		sessionBead := worktreeBead
-		if sessionBead == "" && session.listed {
-			sessionBead, err = beadOfSession(session.path, root, t.beads)
-			if err != nil {
-				return err
-			}
+	main := folderName(root)
+	var folders []projectFolder
+	for _, entry := range entries {
+		worktree, isWorktree := strings.CutPrefix(entry.Name(), main+worktreesPart)
+		if !entry.IsDir() || !isWorktree && entry.Name() != main {
+			continue
 		}
-		if session.listed {
-			t.byBead[sessionBead] = append(t.byBead[sessionBead], transcriptFile{path: session.path, role: mainRole})
+		folder := projectFolder{path: filepath.Join(projectsDir, entry.Name())}
+		if isWorktree {
+			folder.bead = beadOfWorktree(worktree, beads)
 		}
-		for id, bead := range beadsOfSubagents(session.agents, t.beads, sessionBead) {
-			t.byBead[bead] = append(t.byBead[bead], session.agents[id].transcriptFile)
-		}
+		folders = append(folders, folder)
 	}
-	return nil
+	return folders, nil
 }
 
 // sessionFiles are the files of one session in one project folder.
 type sessionFiles struct {
 	id string
-	// path is where its transcript is, when listed, else where it would be:
-	// Claude Code moves a transcript, and its subagents may stay.
+	// path is its transcript, "" when the folder has none: Claude Code moves a
+	// transcript, and its subagents may stay.
 	path   string
-	listed bool
 	agents map[string]subagent
 }
 
@@ -176,16 +195,17 @@ func listSessions(folder string, fail func(error) error) ([]sessionFiles, error)
 	byID := map[string]*sessionFiles{}
 	for _, entry := range entries {
 		id, isTranscript := strings.CutSuffix(entry.Name(), ".jsonl")
-		if !entry.IsDir() && !isTranscript {
+		// A file named ".jsonl" is of no session.
+		if id == "" || !entry.IsDir() && !isTranscript {
 			continue
 		}
 		session := byID[id]
 		if session == nil {
-			session = &sessionFiles{id: id, path: filepath.Join(folder, id+".jsonl")}
+			session = &sessionFiles{id: id}
 			byID[id] = session
 		}
 		if !entry.IsDir() {
-			session.listed = true
+			session.path = filepath.Join(folder, entry.Name())
 			continue
 		}
 		session.agents, err = readSubagents(filepath.Join(folder, id, "subagents"))
@@ -200,6 +220,72 @@ func listSessions(folder string, fail func(error) error) ([]sessionFiles, error)
 		sessions = append(sessions, *byID[id])
 	}
 	return sessions, nil
+}
+
+// session is what there is of one session in the folders of its project.
+type session struct {
+	id string
+	// files are its transcripts: Claude Code writes one, and each is counted.
+	files []folderTranscript
+	// path is its transcript, "" when there is none; of two, the longer one.
+	path string
+	size int64
+	// bead is the bead whose worktree's folder holds the transcript, or without
+	// one its subagents, "" for none.
+	bead   string
+	agents map[string]subagent
+}
+
+// sessionsOf returns the sessions of the project at root, by id, from all its
+// folders. fail is as in listSessions.
+func sessionsOf(projectsDir, root string, beads map[string]Bead, fail func(error) error) (map[string]*session, error) {
+	folders, err := projectFolders(projectsDir, root, beads)
+	if err != nil {
+		return nil, err
+	}
+	sessions := map[string]*session{}
+	for _, folder := range folders {
+		listed, err := listSessions(folder.path, fail)
+		if err != nil {
+			return nil, err
+		}
+		for _, files := range listed {
+			s := sessions[files.id]
+			if s == nil {
+				s = &session{id: files.id, agents: map[string]subagent{}}
+				sessions[files.id] = s
+			}
+			s.add(files, folder.bead)
+		}
+	}
+	return sessions, nil
+}
+
+// folderTranscript is a session's transcript in one folder.
+type folderTranscript struct {
+	path string
+	// bead is that of the folder, "" for none.
+	bead string
+}
+
+// add adds what a folder, of the worktree of bead, holds of the session.
+func (s *session) add(files sessionFiles, bead string) {
+	maps.Copy(s.agents, files.agents)
+	if files.path == "" {
+		if s.path == "" && bead != "" {
+			s.bead = bead
+		}
+		return
+	}
+	s.files = append(s.files, folderTranscript{path: files.path, bead: bead})
+	var size int64
+	// One that cannot be looked at is taken as empty: reading it says why.
+	if info, err := os.Stat(files.path); err == nil {
+		size = info.Size()
+	}
+	if s.path == "" || size > s.size {
+		s.path, s.size, s.bead = files.path, size, bead
+	}
 }
 
 // readDir is os.ReadDir, with nothing in a folder that does not exist.
@@ -224,16 +310,16 @@ func readSubagents(dir string) (map[string]subagent, error) {
 		}
 		name, isAgent := strings.CutPrefix(entry.Name(), "agent-")
 		id, isTranscript := strings.CutSuffix(name, ".jsonl")
-		if entry.IsDir() || !isAgent || !isTranscript {
+		if entry.IsDir() || !isAgent || !isTranscript || id == "" {
 			return nil
 		}
-		said, metaErr := readMeta(strings.TrimSuffix(path, ".jsonl") + ".meta.json")
+		said, missing, metaErr := readMeta(strings.TrimSuffix(path, ".jsonl") + ".meta.json")
 		role := said.AgentType
 		if role == "" {
 			role = unknownRole
 		}
 		agents[id] = subagent{
-			path: path, role: role, purpose: said.Description, metaErr: metaErr,
+			path: path, role: role, purpose: said.Description, metaErr: metaErr, metaMissing: missing,
 			id:     id,
 			parent: said.ParentAgentID,
 		}
@@ -243,19 +329,18 @@ func readSubagents(dir string) (map[string]subagent, error) {
 }
 
 // readMeta reads a meta file; a missing one says nothing.
-func readMeta(path string) (meta, error) {
+func readMeta(path string) (said meta, missing bool, err error) {
 	data, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return meta{}, nil
+		return meta{}, true, nil
 	}
 	if err != nil {
-		return meta{}, fmt.Errorf("read a meta file: %w", err)
+		return meta{}, false, fmt.Errorf("read a meta file: %w", err)
 	}
-	var said meta
 	if err := json.Unmarshal(data, &said); err != nil {
-		return meta{}, fmt.Errorf("read the meta file %s: %w", path, err)
+		return meta{}, false, fmt.Errorf("read the meta file %s: %w", path, err)
 	}
-	return said, nil
+	return said, false, nil
 }
 
 // readRegular is os.ReadFile of a file that openRegular opens.
@@ -272,18 +357,33 @@ func readRegular(path string) (data []byte, err error) {
 // one its description or a parent's names, else sessionBead.
 func beadsOfSubagents(agents map[string]subagent, beads map[string]Bead, sessionBead string) map[string]string {
 	of := map[string]string{}
-	for id, agent := range agents {
-		of[id] = sessionBead
-		seen := map[string]bool{}
-		for ok := true; ok && !seen[agent.id]; agent, ok = agents[agent.parent] {
-			seen[agent.id] = true
-			if named := namedBead(agent.purpose, beads); named != "" {
-				of[id] = named
-				break
-			}
-		}
+	for id := range agents {
+		named, _ := beadNamedFor(id, agents, beads)
+		of[id] = cmp.Or(named, sessionBead)
 	}
 	return of
+}
+
+// beadNamedFor is the bead that the description of the subagent id, or of a
+// parent of it, names, or "" when none does. whole is false when none is named
+// and a meta file that could have named one is missing or cannot be taken.
+func beadNamedFor(id string, agents map[string]subagent, beads map[string]Bead) (named string, whole bool) {
+	seen := map[string]bool{}
+	for !seen[id] {
+		seen[id] = true
+		agent, ok := agents[id]
+		if !ok || agent.metaMissing || agent.metaErr != nil {
+			return "", false
+		}
+		if named := namedBead(agent.purpose, beads); named != "" {
+			return named, true
+		}
+		if agent.parent == "" {
+			break
+		}
+		id = agent.parent
+	}
+	return "", true
 }
 
 // namedBead is the bead whose id the description names, or "" when it names

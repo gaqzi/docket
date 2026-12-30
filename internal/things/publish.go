@@ -33,6 +33,7 @@ func (t *Things) subscribe() []projection.Projection {
 		t.Scheduler.Projection(),
 		t.Feed.Projection(),
 		t.Trend.Projection(),
+		t.Trend.TranscriptsProjection(),
 		t.Merge.Projection(),
 	}
 }

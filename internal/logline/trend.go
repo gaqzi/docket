@@ -65,3 +65,42 @@ type ModelTokens struct {
 	// cache; lines of a docket from before it lack it.
 	WrittenInputTokens int64 `json:"writtenInputTokens"`
 }
+
+// ActionTranscriptsCost is docket logging what sessions and agents took.
+const ActionTranscriptsCost = "transcripts.cost"
+
+// TranscriptsCost is the data of a transcripts.cost line: all that one look
+// found new in a project's transcripts.
+type TranscriptsCost struct {
+	Project     string       `json:"project"`
+	Transcripts []Transcript `json:"transcripts"`
+}
+
+// Transcript is what one session, or one agent it started, did. ID is its own
+// and Session that of its session, the same for a session.
+type Transcript struct {
+	ID      string `json:"id"`
+	Session string `json:"session"`
+	// Bead is "" for none, and Description is "" for a session.
+	Bead           string    `json:"bead"`
+	Role           string    `json:"role"`
+	Description    string    `json:"description"`
+	StartedAt      time.Time `json:"startedAt"`
+	EndedAt        time.Time `json:"endedAt"`
+	Turns          int       `json:"turns"`
+	WorkingMinutes int       `json:"workingMinutes"`
+	// Size is that of its file, in bytes.
+	Size int64           `json:"size"`
+	Days []TranscriptDay `json:"days"`
+}
+
+// TranscriptDay is what a transcript took on one day of docket's time zone.
+type TranscriptDay struct {
+	Day string `json:"day"`
+	// NewInput was sent without the cache, WrittenInput written to it and
+	// CachedInput read from it.
+	NewInput     int64 `json:"newInput"`
+	WrittenInput int64 `json:"writtenInput"`
+	CachedInput  int64 `json:"cachedInput"`
+	Output       int64 `json:"output"`
+}

@@ -1,5 +1,5 @@
-// Package costlog is a round of logging what closed beads took: the order of its
-// steps, with git, bd, the transcripts and docket's log handed in.
+// Package costlog is a round of logging what closed beads, sessions and agents
+// took: the order of its steps, with git, bd, the transcripts and docket's log handed in.
 package costlog
 
 import (
@@ -29,8 +29,8 @@ type Counted struct {
 	Line *cost.Line
 }
 
-// Round logs what each closed bead that is due took, in each project docket
-// knows. Every field is set.
+// Round logs what each closed bead that is due took, and what each session and
+// agent took that changed, in each project docket knows. Every field is set.
 type Round struct {
 	// Ended reports whether the round is to take no further step.
 	Ended func(ctx context.Context) bool
@@ -59,6 +59,11 @@ type Round struct {
 	// Record logs what a bead of the project at root took, or that it has no
 	// transcript.
 	Record func(ctx context.Context, root string, counted Counted) error
+	// Changed reads the transcripts of the project at root that are due, as
+	// cost.Changed does.
+	Changed func(ctx context.Context, root string, beads []cost.Bead) (cost.Changes, error)
+	// Keep logs what the transcripts of the project at root did, all at once.
+	Keep func(ctx context.Context, root string, transcripts []cost.Transcript) error
 	// Stderr is told why something was left out.
 	Stderr io.Writer
 }
@@ -119,24 +124,33 @@ func (r Round) report(ctx context.Context, format string, values ...any) {
 	errout.Printf(r.Stderr, format, values...)
 }
 
-// logProject logs what each due bead of the project at root took, in the order
-// they are due. A bead whose transcripts cannot be read is left out; the first
-// that cannot be logged ends it.
+// logProject logs what the beads of the project at root took, and then its
+// transcripts. It logs neither for a project without a folder of them: where
+// docket looks may be wrong, and a bead logged with none is not looked for
+// again. It says so only while a bead is due, as a project may never have had a
+// session.
 func (r Round) logProject(ctx context.Context, root string) {
 	beads, err := r.Beads(ctx, root)
 	if err != nil {
 		r.report(ctx, "cannot read the beads of %s for their cost: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
 		return
 	}
-	due := r.Due(root, beads)
-	if len(due) == 0 || r.Ended(ctx) {
+	if err := r.Folder(root); err != nil {
+		if len(r.Due(root, beads)) > 0 {
+			r.report(ctx, "cannot find the transcripts of %s: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
+		}
 		return
 	}
-	// Where docket looks may be wrong, and a bead logged with none is not
-	// looked for again. It is said only while a bead is due, as a project may
-	// never have had a session.
-	if err := r.Folder(root); err != nil {
-		r.report(ctx, "cannot find the transcripts of %s: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
+	r.logBeads(ctx, root, beads)
+	r.logTranscripts(ctx, root, beads)
+}
+
+// logBeads logs what each due bead of the project at root took, in the order
+// they are due. A bead whose transcripts cannot be read is left out; the first
+// that cannot be logged ends it.
+func (r Round) logBeads(ctx context.Context, root string, beads []cost.Bead) {
+	due := r.Due(root, beads)
+	if len(due) == 0 || r.Ended(ctx) {
 		return
 	}
 	found, err := r.Find(root, beads)
@@ -157,9 +171,7 @@ func (r Round) logProject(ctx context.Context, root string) {
 			r.reportBead(ctx, root, id, err)
 			continue
 		}
-		for _, f := range skipped {
-			r.report(ctx, "passed over %d rows that are not JSON in %s\n", f.Rows, errout.OneLine(f.File))
-		}
+		r.reportSkipped(ctx, skipped)
 		bead := byID[id]
 		counted := Counted{Bead: bead, ParentTitle: byID[bead.Parent].Title}
 		if ok {
@@ -169,6 +181,39 @@ func (r Round) logProject(ctx context.Context, root string) {
 			r.reportBead(ctx, root, id, err)
 			return
 		}
+	}
+}
+
+// logTranscripts logs what the transcripts of the project at root did that are
+// due, unless the round ends while they are read.
+func (r Round) logTranscripts(ctx context.Context, root string, beads []cost.Bead) {
+	if r.Ended(ctx) {
+		return
+	}
+	changes, err := r.Changed(ctx, root, beads)
+	if err != nil {
+		r.report(ctx, "cannot find the transcripts of %s: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
+		return
+	}
+	for _, unread := range changes.Unread {
+		r.report(ctx, "cannot log a transcript of %s: %s\n", errout.OneLine(root), errout.OneLine(unread.Error()))
+	}
+	r.reportSkipped(ctx, changes.Skipped)
+	for _, f := range changes.Untimed {
+		r.report(ctx, "passed over %d turns without a time in %s\n", f.Rows, errout.OneLine(f.File))
+	}
+	if len(changes.Transcripts) == 0 || r.Ended(ctx) {
+		return
+	}
+	if err := r.Keep(ctx, root, changes.Transcripts); err != nil {
+		r.report(ctx, "cannot log the transcripts of %s: %s\n", errout.OneLine(root), errout.OneLine(err.Error()))
+	}
+}
+
+// reportSkipped writes how many rows of which files were passed over.
+func (r Round) reportSkipped(ctx context.Context, skipped []cost.Skipped) {
+	for _, f := range skipped {
+		r.report(ctx, "passed over %d rows that are not JSON in %s\n", f.Rows, errout.OneLine(f.File))
 	}
 }
 

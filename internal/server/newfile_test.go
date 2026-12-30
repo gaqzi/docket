@@ -151,7 +151,7 @@ func TestServer_the_log_from_before_daily_files_is_closed_under_its_first_day(t 
 	require.True(t, strings.HasPrefix(readText(t, filepath.Join(filepath.Dir(path), "log-2026-03-06.jsonl")), old), "expected the closed file to hold the 2700 lines")
 	require.Equal(t, 2702, seq, "expected the seq of the new file's first line")
 	require.Equal(t, map[string]string{"c1": "open"}, got, "expected the ask on the board after a restart")
-	require.Len(t, atStart, 10, "expected the state files written at the first start")
+	require.Len(t, atStart, 11, "expected the state files written at the first start")
 }
 
 func TestServer_goes_on_in_the_same_log_file(t *testing.T) {
@@ -773,6 +773,7 @@ func everyRow() []row {
 		{"s1", "merge.landed", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}`},
 		{"s1", "merge.finished", `{"project":"/work/shop","branch":"fonts","push":"none","batch":"b99","text":"fonts landed"}`},
 		{"", "bead.cost", `{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-03-09T10:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{},"roles":[]}`},
+		{"", "transcripts.cost", `{"project":"/work/shop","transcripts":[{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-03-09T10:00:00Z","endedAt":"2026-03-09T10:00:00Z","turns":1,"workingMinutes":0,"size":1,"days":[]}]}`},
 	})
 }
 

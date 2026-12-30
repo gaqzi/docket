@@ -22,6 +22,8 @@ type run struct {
 	times []time.Time
 	// messages holds the usage of each assistant message, by its id.
 	messages map[string]usage
+	// size is that of the file when it was opened.
+	size int64
 	// skipped is how many rows are not JSON.
 	skipped int
 }
@@ -30,6 +32,8 @@ type run struct {
 type usage struct {
 	model  string
 	tokens Tokens
+	// at is when its row was written.
+	at time.Time
 }
 
 // row is what is decoded of a transcript's row.
@@ -63,7 +67,7 @@ func readRun(t transcriptFile, changedAfter time.Time) (read run, found bool, er
 	if !info.ModTime().After(changedAfter) {
 		return run{}, false, nil
 	}
-	read = run{transcriptFile: t, messages: map[string]usage{}}
+	read = run{transcriptFile: t, size: info.Size(), messages: map[string]usage{}}
 	if err := eachRow(file, read.addRow); err != nil {
 		return run{}, false, fmt.Errorf("read the transcript %s: %w", t.path, err)
 	}
@@ -107,13 +111,17 @@ func eachRow(transcript io.Reader, row func(line []byte)) error {
 	}
 }
 
-// addRow adds one row, counting it as skipped when it cannot be decoded. A
+// addRow adds one row, counting it as skipped when it cannot be decoded and is
+// written whole. A
 // value of another shape than expected only leaves its field empty.
 func (r *run) addRow(line []byte) {
 	var read row
 	err := json.Unmarshal(line, &read)
 	if _, otherShape := errors.AsType[*json.UnmarshalTypeError](err); err != nil && !otherShape {
-		r.skipped++
+		// A last row without its newline is still being written.
+		if bytes.HasSuffix(line, []byte("\n")) {
+			r.skipped++
+		}
 		return
 	}
 	if !read.Timestamp.IsZero() {
@@ -125,9 +133,20 @@ func (r *run) addRow(line []byte) {
 	said := read.Message.Usage
 	counted, seen := r.messages[read.Message.ID]
 	if seen && said.OutputTokens < counted.tokens.OutputTokens {
+		// The message has the tokens of another row, and this one's time if it
+		// has none yet.
+		if counted.at.IsZero() {
+			counted.at = read.Timestamp
+			r.messages[read.Message.ID] = counted
+		}
 		return
 	}
-	r.messages[read.Message.ID] = usage{model: read.Message.Model, tokens: Tokens{
+	// A message has the time of any of its rows.
+	at := read.Timestamp
+	if at.IsZero() {
+		at = counted.at
+	}
+	r.messages[read.Message.ID] = usage{model: read.Message.Model, at: at, tokens: Tokens{
 		OutputTokens:      said.OutputTokens,
 		FreshInputTokens:  said.InputTokens + said.CacheCreationInputTokens,
 		CachedInputTokens: said.CacheReadInputTokens,

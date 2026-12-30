@@ -1,4 +1,5 @@
-// Package cost reads from the transcripts what a bead took in time and tokens.
+// Package cost reads from the transcripts what a bead took in time and tokens,
+// and what each session and agent did.
 package cost
 
 import "time"

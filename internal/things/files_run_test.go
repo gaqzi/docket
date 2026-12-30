@@ -13,13 +13,22 @@ import (
 // is idle again, and s13 was removed and goes on saying it is idle. s14 has a
 // name, and is idle with its message and its prompt in different rows; s2 has a
 // name too. Its last lines put two entries on the feed, of which f1 is read,
-// log what a bead took, set the scheduler's number of slots and hand in the
+// log what a bead took and what a session did, set the scheduler's number of slots and hand in the
 // branches fonts and cart, of which fonts lands.
 func everyAction() []log.Line {
 	return timed(numbered(append(everyActionBeforeTrends(), costed("al-1", "2026-12-01T09:00:00Z"),
+		line(0, "", logline.ActionTranscriptsCost, transcriptsOfTheShop),
 		line(0, "p1", "scheduler.slots", `{"slots":3}`), handingIn(0, "s1", "fonts"), handingIn(0, "s2", "cart"),
 		landedAt(0, "s1", "fonts"), finishing(0, "s1", "fonts", "b8", "fonts landed"))...)...)
 }
+
+// transcriptsOfTheShop is the data of a transcripts.cost line.
+const transcriptsOfTheShop = `{"project":"/work/shop","transcripts":[` +
+	`{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-12-02T08:00:00Z","endedAt":"2026-12-02T08:05:00Z",` +
+	`"turns":3,"workingMinutes":5,"size":900,"days":[{"day":"2026-12-02","newInput":10,"writtenInput":40,"cachedInput":200,"output":30}]},` +
+	`{"id":"a1","session":"s1","bead":"al-1","role":"implementer","description":"Build al-1","startedAt":"2026-12-02T08:01:00Z",` +
+	`"endedAt":"2026-12-02T08:03:00Z","turns":1,"workingMinutes":2,"size":300,` +
+	`"days":[{"day":"2026-12-02","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}]}]}`
 
 // everyActionBeforeTrends is everyAction as it was before docket logged what
 // beads took: what testdata/two-days/one was written from.

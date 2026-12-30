@@ -192,8 +192,8 @@ func asText(files map[string][]byte) map[string]string {
 // The files in testdata/two-days hold what docket wrote of the two days before the
 // code that writes its state files moved. A story which moves code never changes
 // them. A story which changes a format on purpose adds a folder beside them. They
-// are from before costs.json and merge.json, so those and the lines that change
-// them are left out.
+// are from before costs.json, transcripts.json and merge.json, so those and the
+// lines that change them are left out.
 // one-scheduler-3 and two-scheduler-3 are one and two with scheduler.json in
 // format 3, and the folders ending in 4 are them in format 4.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
@@ -214,10 +214,11 @@ func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing
 }
 
 // withoutLaterFiles takes out of the state files of each line those added since
-// the kept days: costs.json and merge.json.
+// the kept days: costs.json, transcripts.json and merge.json.
 func withoutLaterFiles(after []map[string][]byte) {
 	for _, files := range after {
 		delete(files, "costs")
+		delete(files, "transcripts")
 		delete(files, "merge")
 	}
 }
@@ -567,6 +568,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
@@ -597,6 +599,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "sessions")
@@ -625,6 +628,7 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(sampleTexts, "sessions")
 	delete(wantTexts, "reports")
@@ -656,6 +660,7 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "feed")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
@@ -689,6 +694,7 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "reports")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(sampleTexts, "reports")
 	delete(wantTexts, "scheduler")
@@ -725,6 +731,7 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
@@ -770,6 +777,7 @@ func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
 	delete(sampleTexts, "scheduler")
 	delete(wantTexts, "merge")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	// Of an older docket, and passed over.
 	delete(sampleTexts, "trends")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but scheduler.json in the shape of the sample")
@@ -795,6 +803,7 @@ func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "merge")
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(sampleTexts, "trends")
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
@@ -822,6 +831,7 @@ func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(sampleTexts, "trends")
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
@@ -848,6 +858,7 @@ func TestLoad_reads_the_state_files_with_a_story_run(t *testing.T) {
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "costs")
+	delete(wantTexts, "transcripts")
 	delete(sampleTexts, "trends")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
@@ -873,7 +884,9 @@ func TestLoad_reads_the_state_files_with_the_costs(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	wantTexts := asText(texts(t, want))
+	delete(wantTexts, "transcripts")
+	require.Equal(t, wantTexts, asText(sample), "expected today's state files but transcripts.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
@@ -895,6 +908,36 @@ func countedWithNone(seq int) log.Line {
 	l := line(seq, "", logline.ActionBeadCost, `{"project":"/work/shop","bead":"al-3","title":"Count","type":"task",`+
 		`"closedAt":"2026-12-02T10:00:00Z","rule":2,"none":true}`)
 	l.At = time.Date(2026, time.December, 27, 9, 1, 0, 0, time.UTC)
+	return l
+}
+
+// state-13 was written by the docket that first kept what each session and agent
+// took, with transcripts.json in format 2: the lines of state-12, then what a
+// look found of a session and its agent in the shop. It is never changed either.
+func TestLoad_reads_the_state_files_with_the_transcripts(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-13")
+	lines := linesWithTrends()
+	n := len(lines)
+	want := apply(t, append(lines, slotsSet(n+1, "3"), handingIn(n+2, "s1", "fonts"), handingIn(n+3, "s2", "cart"),
+		storiesStarted(n+4, "al-e.1", "dk-40", "s3"), runStarted(n+5, "al-e.1", "dk-41", "s4"),
+		countedUnderAParent(n+6), countedWithNone(n+7), transcribed(n+8))...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// transcribed is the line at seq that tells of a session and its agent.
+func transcribed(seq int) log.Line {
+	l := line(seq, "", logline.ActionTranscriptsCost, transcriptsOfTheShop)
+	l.At = time.Date(2026, time.December, 27, 9, 2, 0, 0, time.UTC)
 	return l
 }
 
@@ -997,7 +1040,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-12/fields.txt")
+	want := linesOf(t, "testdata/state-13/fields.txt")
 
 	got := stateFields(things.New())
 

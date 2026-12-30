@@ -1,5 +1,5 @@
-// The cost looks, which log what closed beads took: at start and then every
-// hour, in each project docket knows. costlog holds the order of a look's steps.
+// The cost looks, which log what closed beads took, and what each session and
+// agent did: at start and then every hour, in each project docket knows. costlog holds the order of a look's steps.
 
 package server
 
@@ -21,8 +21,9 @@ import (
 // costLookInterval is how often docket looks for what closed beads took.
 const costLookInterval = time.Hour
 
-// LogCosts logs what each closed bead that is due took, in each project docket
-// knows, and returns when that is done. One cost look runs at a time. Close and
+// LogCosts logs what each closed bead that is due took, and what each session
+// and agent did whose transcript changed, in each project docket knows, and
+// returns when that is done. One cost look runs at a time. Close and
 // ctx end it. A failure is written to the server's stderr, and the next cost
 // look tries again. Without WithTranscripts, or after Close, it does nothing.
 func (s *Server) LogCosts(ctx context.Context) {
@@ -73,6 +74,11 @@ func (s *server) logCosts(ctx context.Context) {
 			return cost.Find(s.transcripts, root, beads)
 		},
 		Record: s.recordCost,
+		Changed: func(ctx context.Context, root string, beads []cost.Bead) (cost.Changes, error) {
+			return cost.Changed(s.transcripts, root, beads, s.keptTranscripts(root), s.zone,
+				func() bool { return s.costLookEnded(ctx) })
+		},
+		Keep:   s.recordTranscripts,
 		Stderr: s.stderr,
 	}.Run(ctx)
 }
@@ -191,4 +197,45 @@ func modelTokensOf(models map[string]cost.Tokens) map[string]logline.ModelTokens
 		of[model] = logline.ModelTokens(tokens)
 	}
 	return of
+}
+
+// keptTranscripts is what is kept of each transcript of the project at root. It
+// takes mu.
+func (s *server) keptTranscripts(root string) map[cost.Ref]cost.Kept {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := map[cost.Ref]cost.Kept{}
+	for _, k := range s.board.Trend.Kept(root) {
+		kept[cost.Ref{Session: k.Session, ID: k.ID}] = cost.Kept{Bead: k.Bead, Size: k.Size}
+	}
+	return kept
+}
+
+// recordTranscripts logs what the transcripts of the project at root did, in
+// one line, unless the cost look has ended. It takes mu.
+func (s *server) recordTranscripts(ctx context.Context, root string, transcripts []cost.Transcript) error {
+	line := transcriptsCostOf(root, transcripts)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.costLookEnded(ctx) {
+		return errStopping
+	}
+	_, err := s.record("", logline.ActionTranscriptsCost, line)
+	return err
+}
+
+// transcriptsCostOf is the data of the transcripts.cost line of a project.
+func transcriptsCostOf(project string, transcripts []cost.Transcript) logline.TranscriptsCost {
+	line := logline.TranscriptsCost{Project: project, Transcripts: make([]logline.Transcript, len(transcripts))}
+	for i, t := range transcripts {
+		days := make([]logline.TranscriptDay, len(t.Days))
+		for j, d := range t.Days {
+			days[j] = logline.TranscriptDay{Day: d.Day, NewInput: d.Tokens.FreshInputTokens - d.Tokens.WrittenInputTokens,
+				WrittenInput: d.Tokens.WrittenInputTokens, CachedInput: d.Tokens.CachedInputTokens, Output: d.Tokens.OutputTokens}
+		}
+		line.Transcripts[i] = logline.Transcript{ID: t.ID, Session: t.Session, Bead: t.Bead, Role: t.Role,
+			Description: t.Description, StartedAt: t.StartedAt, EndedAt: t.EndedAt, Turns: t.Turns,
+			WorkingMinutes: t.WorkingMinutes, Size: t.Size, Days: days}
+	}
+	return line
 }

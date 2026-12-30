@@ -25,7 +25,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `change` | It takes a change once, however often it is sent. | What the change does: the thing. Reading the header it comes in: `request`. | log, log/projection, logline |
 | `clock` | Reads the system clock and measures elapsed time, so that code under test can be handed both instead. | When something is due: the thing that is due. | nothing |
 | `cmdline` | Parses docket's command line. | Doing what it asks for: `cmd/docket`. | nothing |
-| `cost` | What the Claude Code transcripts say a bead took in time and tokens. | Running bd for the beads: `cmd/cost`, and `server` for its cost looks. Printing: `cmd/cost`. The files in `~/.claude/sessions`: `sessionfile`. | nothing |
+| `cost` | What the Claude Code transcripts say a bead took in time and tokens, and what each transcript did. | Running bd for the beads: `cmd/cost`, and `server` for its cost looks. Printing: `cmd/cost`. The files in `~/.claude/sessions`: `sessionfile`. | nothing |
 | `errout` | Writes the lines docket puts on its stderr, and keeps a text on one of them. | What a line says: the code that writes it. | nothing |
 | `feed` | What the owner is told that needs no answer. | Finding out that something went wrong: the thing it went wrong in. Reading the request that posts an entry: `server`. Keeping the folder of a session that posts one: `session`. | log, log/projection, logline, richtext |
 | `git` | Runs git in a folder, and says what came of it. | Why it is run: `server`. | process |
@@ -52,7 +52,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `testsetup` | Holds what the tests of more than one package share. | What the tests of one package need: beside those tests. Anything that docket itself runs. | nothing |
 | `things` | Every thing docket keeps, put together: who is told, in which order, and the page's parts joined. | Any rule: the thing it is about. Reading a file, running a program or answering a request: `server`. | backlog/scheduler, change, feed, log, log/projection, logline, merge, notification, report, richtext, session, session/landing, thread, trend, work |
 | `thread` | What a session asks the owner, and what the owner answers. | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`. | log, log/projection, logline, richtext |
-| `trend` | What docket keeps of how the work goes over time: what each closed bead took, and which closed beads are due to be counted. | Reading what a bead took from the transcripts: `cost`. Running bd, reading transcripts and the hourly cost look: `server`. | log, log/projection, logline |
+| `trend` | What docket keeps of how the work goes over time: what each closed bead took, which closed beads are due to be counted, and what each transcript did. | Reading what a bead took or a transcript did, and which transcripts are due: `cost`. Running bd, reading transcripts and the hourly cost look: `server`. | log, log/projection, logline |
 | `work` | What sessions have written down about their pieces of work, read from their work---status records. | Which runs a unit ends: `backlog/scheduler`. What Claude Code's session files say: `sessionfile`. | errout, log, log/projection, logline, sessionfile, smallfile |
 
 ## Who may use whom
@@ -127,6 +127,7 @@ in the code" says where another word, or none, stands for it now.
 | prompt | A text waiting for a session: the owner's answers, a message, or what came of a branch it handed in. | `session` | answers |
 | hand---off | What a landing session writes for the one that goes on. | `session/landing` | the same |
 | cost | What a bead took in time and tokens, read from the transcripts. | `cost` | the same |
+| transcript | What one session, or one agent it started, did, as Claude Code keeps it; it has one role and one bead or none. | `cost` | the same |
 | trend | What docket keeps of how the work goes over time. | `trend` | the same |
 | record | The file a session keeps about one unit. | `work` | the same |
 | session file | The file Claude Code keeps about one session. | `sessionfile` | the same |

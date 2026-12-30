@@ -341,6 +341,8 @@ type server struct {
 
 	// transcripts is the folder of Claude Code's transcripts, "" for no cost looks.
 	transcripts string
+	// zone is docket's time zone, whose days the tokens of a transcript are of.
+	zone *time.Location
 	// costLookMu lets one cost look run at a time; it is taken before mu.
 	costLookMu sync.Mutex
 
@@ -477,6 +479,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		passes:       set.passes,
 		costLooks:    set.costLooks,
 		transcripts:  set.transcripts,
+		zone:         cmp.Or(set.zone, time.Local),
 		kick:         make(chan struct{}, 1),
 		mergeKick:    make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),

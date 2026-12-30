@@ -135,14 +135,15 @@ answers; they arrive later as one message naming each card.
 
 - Take every reversible detail of the story yourself and record each in
   the bead's `--design`. Ask the owner, through the docket, only what
-  `bjornstack:story-definition` calls an open decision, before the ask
+  `bjornstack:story-definition` says to ask the owner, before the ask
   that offers Schedule.
 
 - File it under the open epic the ask's details named, or on its own
   when they named none, labelled with the areas they named
-  (`area:<area>`). The scheduler starts only a bead with no epic; a
-  story under one waits for its epic. It carries no triage label: an
-  approved group becomes a fully defined story, never a triage bead.
+  (`area:<area>`). The scheduler starts a story with no epic by itself;
+  a story under one is built with that epic, once the epic is labelled
+  `ready:dispatch`. It carries no triage label: an approved group
+  becomes a fully defined story, never a triage bead.
 
 ## 6. Mark the reports done
 

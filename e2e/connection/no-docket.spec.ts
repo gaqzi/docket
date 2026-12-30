@@ -32,7 +32,7 @@ import { notSentLine, pick, thread, whilePickAnswered } from "../threads/you";
 import {
   answeredInLog,
   earlierWorker,
-  firstByteAfter,
+  expectNotWaitedFor,
   type Load,
   newestLoad,
   newestServed,
@@ -41,11 +41,6 @@ import {
   record,
   reload,
 } from "./you";
-
-// The page was handed out without a long wait for docket: docket's limit is 3 s.
-async function expectNotWaitedFor(page: Page) {
-  expect(await firstByteAfter(page), "ms from the load's start to the page's first byte").toBeLessThan(4000);
-}
 
 // Docket's page, with its style: only style.css fixes the bar.
 async function expectDocketsPage(page: Page) {
@@ -180,6 +175,9 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
     address: string,
     unreachable: (proxy: Proxy) => Promise<void> | void,
     served: string,
+    // The default is for loads that docket fails at once. It does not show that
+    // they skipped the 3 s.
+    within = 4000,
   ) => async (device: Device) => {
       const { page, proxy } = device;
       await openDocket(device, address);
@@ -187,7 +185,7 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
 
       await reload(page);
 
-      await expectNotWaitedFor(page);
+      await expectNotWaitedFor(page, within);
       await expectDocketsPage(page);
       await expectCurrentSection(page, address);
       await expectNoConnection(page);
@@ -211,6 +209,7 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
       "/backlog",
       replying(everything("silence")),
       "kept-late",
+      6000,
     ),
 
     "docket sends the page but refuses every other request, on /: the page comes up and says No connection": comesUp(

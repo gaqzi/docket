@@ -52,7 +52,8 @@ export async function outOfReach(page: Page, path: Path = "**/api/**"): Promise<
 // how it was served; answers
 // as a network's sign-in page does, naming no build; answers 404; answers with a script of its
 // own, or with a reply taken earlier; passes the reply on naming another build;
-// or passes it on still naming the proxy, which docket refuses.
+// passes it still naming the proxy, which docket refuses; or takes docket's
+// reply at once and sends it on only when told to.
 type Held = { headers: Record<string, string>; body: Buffer };
 export type Reply =
   | "pass"
@@ -70,7 +71,8 @@ export type Reply =
   | "lost"
   | { script: string }
   | { held: Held }
-  | { build: string };
+  | { build: string }
+  | { until: Promise<void> };
 export type Replies = (path: string) => Reply;
 
 export const addresses = ["/", "/work", "/backlog", "/feed"];
@@ -79,6 +81,14 @@ export const isPageFile = (path: string) => [...addresses, "/app.js", "/style.cs
 export const passAll: Replies = () => "pass";
 export const everything = (reply: Reply): Replies => () => reply;
 export const pageFiles = (reply: Reply): Replies => (path) => (isPageFile(path) ? reply : "pass");
+
+// A reply the proxy holds until the step lets it go, for a file that must not
+// arrive before something else has happened, however slow the machine.
+export function holdBack() {
+  let letGo = () => {};
+  const until = new Promise<void>((done) => (letGo = done));
+  return { reply: { until }, letGo };
+}
 
 const contentType = (path: string) =>
   path === "/app.js" ? "text/javascript" : path === "/style.css" ? "text/css" : "text/html; charset=utf-8";
@@ -131,6 +141,14 @@ async function startProxy(target: string) {
     res.writeHead(reply.statusCode!, { ...headers, "content-length": Buffer.byteLength(body) }).end(body);
   };
 
+  const sendWhenLetGo = async (reply: IncomingMessage, res: ServerResponse, until: Promise<void>) => {
+    // Read now: docket may be restarted before the reply is let go.
+    const body = Buffer.concat(await reply.toArray());
+    await until;
+    // The worker may have given the request up.
+    if (!res.destroyed) res.writeHead(reply.statusCode!, reply.headers).end(body);
+  };
+
   const passOn = (
     req: IncomingMessage,
     res: ServerResponse,
@@ -140,6 +158,7 @@ async function startProxy(target: string) {
       lost = false,
       respelled = undefined as [string, string] | undefined,
       build = "",
+      until = undefined as Promise<void> | undefined,
     } = {},
   ) => {
     const headers = { ...req.headers };
@@ -151,6 +170,7 @@ async function startProxy(target: string) {
     const upstream = send(`${proxy.target}${req.url}`, { method: req.method, headers, agent: false }, (reply) => {
       if (lost) return void reply.resume().on("end", () => res.destroy());
       if (respelled) return void sendRespelled(reply, res, respelled);
+      if (until) return void sendWhenLetGo(reply, res, until);
       res.writeHead(reply.statusCode!, build ? { ...reply.headers, "docket-page-build": build } : reply.headers);
       if (inPieces) void sendInPieces(reply, res);
       else reply.pipe(res);
@@ -181,6 +201,7 @@ async function startProxy(target: string) {
     if ("held" in reply) return void res.writeHead(200, reply.held.headers).end(reply.held.body);
     if ("script" in reply) return void res.writeHead(200, { "content-type": "text/javascript" }).end(reply.script);
     if ("build" in reply) return passOn(req, res, { build: reply.build });
+    if ("until" in reply) return passOn(req, res, { until: reply.until });
     const timer = setTimeout(() => {
       timers.delete(timer);
       if (!req.socket.destroyed) passOn(req, res);

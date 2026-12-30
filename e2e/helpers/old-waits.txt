@@ -3,10 +3,9 @@
 2 e2e/backlog/priority.spec.ts read-once
 1 e2e/backlog/start-on-beads.spec.ts read-once
 1 e2e/connection/coming-back.spec.ts read-once
-5 e2e/connection/kept-page.spec.ts fixed-wait
-2 e2e/connection/kept-page.spec.ts read-once
+2 e2e/connection/kept-page.spec.ts fixed-wait
 2 e2e/connection/no-docket.spec.ts fixed-wait
-2 e2e/connection/no-docket.spec.ts read-once
+1 e2e/connection/no-docket.spec.ts read-once
 1 e2e/feed/read.spec.ts read-once
 1 e2e/helpers/docket.test.ts fixed-wait
 1 e2e/helpers/docket.ts fixed-wait

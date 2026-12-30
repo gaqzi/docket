@@ -116,14 +116,9 @@ func (v *visits) bead() string {
 // one, else the one whose worktrees under root the session was mostly in, else
 // "".
 func beadOfSession(path, root string, beads map[string]Bead) (bead string, err error) {
-	file, _, err := openRegular(path)
-	if err != nil {
-		return "", fmt.Errorf("read a session: %w", err)
-	}
-	defer func() { err = errors.Join(err, file.Close()) }()
 	named, prompted := "", false
 	in := visits{byBead: map[string]int{}}
-	err = eachRow(file, func(line []byte) {
+	err = eachRowOf(path, func(line []byte) {
 		var row sessionRow
 		// A row that cannot be decoded says nothing; its line reports it.
 		if json.Unmarshal(line, &row) != nil {
@@ -141,4 +136,14 @@ func beadOfSession(path, root string, beads map[string]Bead) (bead string, err e
 		return named, nil
 	}
 	return in.bead(), nil
+}
+
+// eachRowOf is eachRow of the transcript at path, which openRegular opens.
+func eachRowOf(path string, row func(line []byte)) (err error) {
+	file, _, err := openRegular(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	return eachRow(file, row)
 }

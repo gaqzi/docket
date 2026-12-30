@@ -285,6 +285,10 @@ func (r run) standing() string {
 	switch {
 	case !r.Ended.IsZero():
 		return "ended"
+	case r.For == logline.ForStories && r.Finished:
+		return "stories written"
+	case r.For == logline.ForStories:
+		return "writing stories"
 	case r.Status.Standing == "":
 		return "starting"
 	case r.Status.Standing == "done":

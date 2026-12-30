@@ -297,7 +297,9 @@ suite =
                 shown
                     |> byCaption "scheduler runs"
                     |> Expect.all
-                        [ Query.findAll [ dataPart "run" ] >> Query.count (Expect.equal 8)
+                        [ Query.findAll [ dataPart "run" ] >> Query.count (Expect.equal 10)
                         , Query.findAll [ dataPart "flag" ] >> Query.count (Expect.equal 2)
+                        , Query.has [ text ": writing stories, started" ]
+                        , Query.has [ text ": stories written, started" ]
                         ]
         ]

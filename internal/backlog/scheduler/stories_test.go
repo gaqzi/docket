@@ -310,7 +310,7 @@ func TestRuns_takes_no_status_line_for_a_run_that_writes_stories(t *testing.T) {
 			got := rs.Unfinished()
 
 			require.Equal(t, []scheduler.UnfinishedRun{{Bead: "dk-6", Tab: "window:w1"}}, got, "expected the run as it was")
-			require.Equal(t, "starting", rs.List()[0].Standing, "expected the run as it was")
+			require.Equal(t, "writing stories", rs.List()[0].Standing, "expected the run as it was")
 		})
 	}
 }
@@ -511,4 +511,25 @@ func TestRound_Run_finishes_the_story_run_of_a_bead_that_is_not_to_be_built(t *t
 
 	require.Len(t, m.wrote("wrote scheduler.defined"), 1, "expected the finish logged")
 	require.Equal(t, []string{"opened tab-al-9"}, m.opened(), "expected al-9 alone started, in the freed slot")
+}
+
+func TestRuns_List_says_which_step_a_story_run_is_at(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []log.Line
+		want  string
+	}{
+		{"from its start", []log.Line{storyRunOfPhase()}, "writing stories"},
+		{"once it is finished", []log.Line{storyRunOfPhase(), written(4, "al-e.1")}, "stories written"},
+		{"when it ended before that", []log.Line{storyRunOfPhase(), runEnded(4, "al-e.1", "tab gone")}, "ended"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rs, _ := apply(t, tt.lines...)
+
+			got := rs.List()[0].Standing
+
+			require.Equal(t, tt.want, got, "expected this standing")
+		})
+	}
 }

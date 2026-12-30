@@ -1192,10 +1192,12 @@ sampleRuns =
             Time.millisToPosix 1798194000000
     in
     [ run "sh-17" "Search" "starting" Nothing
+    , run "sh-14" "Gift cards" "writing stories" Nothing
     , run "sh-16" "Fonts" "working" Nothing
     , run "sh-15" "Checkout" "blocked" Nothing
     , run "sh-13" "Phone app" "ready to land" Nothing
     , run "sh-12" "Cart" "landed" Nothing
+    , run "sh-8" "Reviews" "stories written" Nothing
     , run "sh-11" "Invoices" "ended" (Just (Snapshot.Ended "tab gone"))
     , run "sh-10" "Prices" "working" (Just (Snapshot.IdleAfterNudge flaggedAt))
     , run "sh-9" "Stock" "working" (Just (Snapshot.StoppedAfterResume flaggedAt))

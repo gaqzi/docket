@@ -43,11 +43,11 @@ listed connection runs =
         |> List.map (\( _, _, run ) -> run)
 
 
-{-| Whether a run is starting, working or blocked.
+{-| Whether a run is starting, writing stories, working or blocked.
 -}
 anyUnderWay : List Snapshot.Run -> Bool
 anyUnderWay =
-    List.any (\run -> List.member run.standing [ "starting", "working", "blocked" ])
+    List.any (\run -> List.member run.standing [ "starting", "writing stories", "working", "blocked" ])
 
 
 {-| The list of these runs, nothing with none.

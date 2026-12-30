@@ -113,8 +113,10 @@ suite =
                 [ { standing = "starting", beside = " alone", count = 0 }
                 , { standing = "working", beside = " alone", count = 0 }
                 , { standing = "blocked", beside = " alone", count = 0 }
+                , { standing = "writing stories", beside = " alone", count = 0 }
                 , { standing = "ready to land", beside = " beside \"No agents at work\"", count = 1 }
                 , { standing = "landed", beside = " beside \"No agents at work\"", count = 1 }
+                , { standing = "stories written", beside = " beside \"No agents at work\"", count = 1 }
                 , { standing = "ended", beside = " beside \"No agents at work\"", count = 1 }
                 ]
             )

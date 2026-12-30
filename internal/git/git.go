@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"docket/internal/process"
 )
 
 // Program is the git at Path.
@@ -23,23 +25,23 @@ type Program struct {
 }
 
 // Run runs git with an argument list in dir, under the time limit, and returns
-// its stdout. git gets the process's environment without what points it at
+// its stdout. It is started by process.Command, so what git started is killed
+// with it. git gets the process's environment without what points it at
 // another repository than the one dir is in. A failure is an *Error.
 func (p Program) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
 	ctx, cancel := context.WithTimeout(ctx, p.Limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, p.Path, args...)
+	cmd := process.Command(ctx, p.Path, args...)
 	cmd.Dir = dir
 	cmd.Env = ownRepositoryEnv(cmd.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, &Error{Args: args, Stderr: "git did not answer in time", Cause: ctx.Err()}
 		}
-		return nil, &Error{Args: args, Stderr: stderr.String(), Cause: err}
+		return nil, &Error{Args: args, Stderr: stderr.String(), Cause: process.StartError(cmd, err)}
 	}
 	return stdout.Bytes(), nil
 }

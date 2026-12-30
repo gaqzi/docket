@@ -56,18 +56,10 @@ if [ "$1" != update ]; then echo '[]'; exit 0; fi
 echo $$ >> 'RUNS'
 exec sleep 1
 `
-	// heldOutputBd leaves a child in a process group of its own holding its
-	// output, so ending it takes a second more than ending bd alone.
-	heldOutputBd = `#!/bin/sh
+	// heldOutput, as bd or as git, leaves a child in a process group of its own
+	// holding its output, so a run of it returns a second after it was ended.
+	heldOutput = `#!/bin/sh
 bash -c 'set -m; sleep 30 & echo $! >> "$0"; wait' 'CHILDREN' &
-echo $$ >> 'RUNS'
-exec sleep 30
-`
-	// heldOutputGit leaves a child holding its output, so the run returns a
-	// second after docket's limit has ended it.
-	heldOutputGit = `#!/bin/sh
-sleep 30 &
-echo $! >> 'CHILDREN'
 echo $$ >> 'RUNS'
 exec sleep 30
 `
@@ -469,10 +461,10 @@ func TestDocket_at_a_stop_signal_cuts_a_request_still_in_flight_after_5_seconds(
 // from exiting until then.
 func TestDocket_at_SIGTERM_leaves_no_line_for_a_file_request_it_cut_that_ends_before_the_exit(t *testing.T) {
 	t.Parallel()
-	d := startGroupDocket(t, heldOutputBd)
+	d := startGroupDocket(t, heldOutput)
 	bin, project := filepath.Dir(d.runs), t.TempDir()
 	gits, gitChildren := filepath.Join(bin, "gits"), filepath.Join(bin, "git-children")
-	git := strings.NewReplacer("RUNS", gits, "CHILDREN", gitChildren).Replace(heldOutputGit)
+	git := strings.NewReplacer("RUNS", gits, "CHILDREN", gitChildren).Replace(heldOutput)
 	testsetup.WriteScript(t, filepath.Join(bin, "git"), git)
 	t.Cleanup(func() { killRecorded(t, gits, gitChildren) })
 	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")

@@ -6,12 +6,8 @@ package bd
 
 import (
 	"bytes"
-	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 
 	"docket/internal/process"
@@ -38,24 +34,9 @@ func Run(ctx context.Context, path, dir string, args ...string) ([]byte, error) 
 		if ctx.Err() != nil {
 			return nil, &Error{Stderr: TooLate, Cause: ctx.Err()}
 		}
-		// With SysProcAttr set, a missing dir is reported as a failure to
-		// execute bd.
-		if cmd.Process == nil {
-			err = cmp.Or(chdirError(dir), err)
-		}
-		return nil, &Error{Stderr: stderr.String(), Cause: err}
+		return nil, &Error{Stderr: stderr.String(), Cause: process.StartError(cmd, err)}
 	}
 	return stdout.Bytes(), nil
-}
-
-// chdirError returns why dir cannot be changed to, as far as a stat of it
-// tells, else nil.
-func chdirError(dir string) error {
-	_, err := os.Stat(dir)
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		return &fs.PathError{Op: "chdir", Path: dir, Err: failed.Err}
-	}
-	return err
 }
 
 // Error is a failed run of bd: what bd wrote to stderr, or TooLate, and what

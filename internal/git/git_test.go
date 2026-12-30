@@ -5,10 +5,14 @@ package git_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -65,9 +69,7 @@ func TestProgram_Run_tells_apart_a_folder_in_no_repository(t *testing.T) {
 }
 
 func TestProgram_Run_ends_a_git_past_its_limit_and_says_it_did_not_answer(t *testing.T) {
-	// sleep runs as a child of the stand-in, and keeps the output open when the
-	// stand-in is killed.
-	program := standIn(t, "sleep 10\n:")
+	program := standIn(t, "exec sleep 10")
 	program.Limit = 100 * time.Millisecond
 
 	start := time.Now()
@@ -79,8 +81,63 @@ func TestProgram_Run_ends_a_git_past_its_limit_and_says_it_did_not_answer(t *tes
 	require.ErrorIs(t, err, context.DeadlineExceeded, "expected the limit to be the cause")
 	require.Equal(t, "git did not answer in time", failed.Stderr, "expected the words for a git with no answer")
 	require.False(t, failed.NotRepository(), "expected a failure other than no repository")
-	// The limit and the wait for the output come to 1.1 s.
 	require.Less(t, took, 3*time.Second, "expected the run to end soon after its limit")
+}
+
+func TestProgram_Run_names_a_folder_that_is_gone(t *testing.T) {
+	program := standIn(t, ":")
+	gone := filepath.Join(t.TempDir(), "gone")
+
+	_, err := program.Run(t.Context(), gone, "ls-files")
+
+	var failed *git.Error
+	require.ErrorAs(t, err, &failed, "expected a failed run of git")
+	require.ErrorContains(t, err, "chdir "+gone+": no such file or directory", "expected the folder that is gone to be named")
+}
+
+// endProcessNamedIn ends the process whose id is in file, when there is one.
+func endProcessNamedIn(t *testing.T, file string) {
+	t.Helper()
+	said, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	require.NoError(t, err, "cleanup: the child's process id")
+	pid, err := strconv.Atoi(strings.TrimSpace(string(said)))
+	require.NoError(t, err, "cleanup: the child's process id")
+	_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed (agreed cleanup-failure-dropped)
+}
+
+func TestProgram_Run_ends_what_git_started_when_git_is_cut_off(t *testing.T) {
+	t.Parallel()
+	// The child's id is moved into place, so the file is never half written.
+	program := standIn(t, "sleep 30 &\necho $! >child.tmp\nmv child.tmp child\nwait")
+	// Only the cancel is to end this run.
+	program.Limit = time.Minute
+	dir := t.TempDir()
+	child := filepath.Join(dir, "child")
+	t.Cleanup(func() { endProcessNamedIn(t, child) })
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var run sync.WaitGroup
+	var err error
+
+	run.Go(func() {
+		_, err = program.Run(ctx, dir, "ls-files")
+	})
+	require.Eventually(t, func() bool { _, err := os.Stat(child); return err == nil },
+		10*time.Second, 10*time.Millisecond, "setup: expected git's child to say that it runs")
+	cancel()
+	run.Wait()
+
+	require.ErrorIs(t, err, context.Canceled, "expected the cancel to end the run")
+	said, err := os.ReadFile(child)
+	require.NoError(t, err, "setup: the child's process id")
+	pid, err := strconv.Atoi(strings.TrimSpace(string(said)))
+	require.NoError(t, err, "setup: the child's process id")
+	require.Eventually(t, func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) },
+		5*time.Second, 10*time.Millisecond, "expected git's child, process %d, to have ended", pid)
 }
 
 func TestProgram_Run_tells_a_caller_that_cancels_apart_from_the_limit(t *testing.T) {

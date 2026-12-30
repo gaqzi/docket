@@ -731,10 +731,7 @@ sendStackAndMoveOn context session state =
 
                 active : Maybe Stop
                 active =
-                    activeAfterSend session
-                        (cardIdsOf session context.board)
-                        (List.map (drawnCard context) (shownCardsInOrder threads))
-                        state.focused
+                    activeAfterSend threads session state.focused
             in
             if active == state.focused then
                 ( state, [ sent ] )
@@ -759,14 +756,22 @@ sendStackAndMoveOn context session state =
             ( state, [ Acted ] )
 
 
-{-| Where to be after a send of the session's stack with these cards, given the
-shown cards as drawn, in page order: the owner's card while it is open or in
-another stack, or their briefing while it is in another stack, else the first open card from the top of the sent stack on, going
-on from the top of the page; none when no card is open.
+{-| Where to be after a send of the session's stack, on the page as it is when
+sent: where the owner is while that is in another stack or is an open card; else
+at the first open card from the top of the sent stack on, going on from the top
+of the page; nowhere when no card is open.
 -}
-activeAfterSend : String -> List String -> List Card -> Maybe Stop -> Maybe Stop
-activeAfterSend session stackCards cards focused =
+activeAfterSend : Shown pressed -> String -> Maybe Stop -> Maybe Stop
+activeAfterSend threads session focused =
     let
+        cards : List Card
+        cards =
+            List.map (drawnCard threads) (shownCardsInOrder threads)
+
+        stackCards : List String
+        stackCards =
+            cardIdsOf session threads.board
+
         isOpen : Card -> Bool
         isOpen card =
             card.status == Open

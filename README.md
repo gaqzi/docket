@@ -52,6 +52,14 @@ After the development setup:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.
 
+A session can hand docket a finished branch. Docket lands it on its
+repository's main with `land-branches`, one branch at a time, and tells
+the session once it has landed. It takes the `land-branches` beside its
+own program, else the one on PATH (`go run` leaves none beside docket).
+A branch that still waited when docket stopped or restarted is not
+landed after the start, also when it is handed in again: it stays in the
+queue.
+
 A session with docket on refuses permission prompts. In one you started
 by hand, `/docket off` brings them back; in a tab docket opened it does
 not.
@@ -112,7 +120,8 @@ one JSON file for each kind of thing:
 
 - `reports.json`: reports not reviewed, and those in a bead that is not
   closed.
-- `answers.json`: answers and messages no session has picked up.
+- `answers.json`: answers, messages and what came of handed-in branches,
+  which no session has picked up.
 - `sessions.json`: sessions, their names, tabs and earlier threads,
   those that left while removed, and the project folders.
 - `units.json`: the last status of each piece of work.

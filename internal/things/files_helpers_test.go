@@ -296,3 +296,14 @@ func loadBoard(texts map[string][]byte, from, last int) (state *things.Things, d
 func handingIn(seq int, session, branch string) log.Line {
 	return line(seq, session, "merge.requested", `{"project":"/work/shop","branch":"`+branch+`","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`)
 }
+
+// landedAt is docket logging that the shop's branch landed.
+func landedAt(seq int, session, branch string) log.Line {
+	return line(seq, session, "merge.landed", `{"project":"/work/shop","branch":"`+branch+`","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}`)
+}
+
+// finishing is the line that takes the shop's branch out of the queue and tells
+// the session text under the prompt id batch.
+func finishing(seq int, session, branch, batch, text string) log.Line {
+	return line(seq, session, "merge.finished", `{"project":"/work/shop","branch":"`+branch+`","push":"none","batch":"`+batch+`","text":"`+text+`"}`)
+}

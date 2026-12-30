@@ -1,5 +1,6 @@
 // Package merge is the branches handed to docket to land on main: which wait
-// and in what order, and what comes of each. Running git and reading the request
+// and in what order, what comes of each, the order of the steps that land them
+// and the texts a session is told. Running a program and reading the request
 // that hands a branch in are not of it.
 package merge
 
@@ -34,6 +35,7 @@ func New() *Queue {
 func (q *Queue) Projection() projection.Projection {
 	return projection.Projection{Name: "merge", Format: 2, Holds: &q.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionMergeRequested: q.file.planRequested,
+		logline.ActionMergeLanded: projection.Nothing, logline.ActionMergeFinished: q.file.planFinished,
 	}, Added: true}
 }
 
@@ -72,6 +74,18 @@ func (f *file) planRequested(l log.Line) (func(), error) {
 	return func() {
 		f.Waiting = append(f.Waiting, Branch{Session: l.Session, Project: d.Project, Name: d.Branch})
 	}, nil
+}
+
+func (f *file) planFinished(l log.Line) (func(), error) {
+	var d logline.MergeFinished
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	i := f.index(d.Project, d.Branch)
+	if i < 0 {
+		return nil, log.Refuse(log.NotFound, "branch %s of %s does not wait", d.Branch, d.Project)
+	}
+	return func() { f.Waiting = slices.Delete(f.Waiting, i, i+1) }, nil
 }
 
 // index is that of the project's waiting branch of the name, -1 for none.

@@ -14,10 +14,11 @@ import (
 // name, and is idle with its message and its prompt in different rows; s2 has a
 // name too. Its last lines put two entries on the feed, of which f1 is read,
 // log what a bead took, set the scheduler's number of slots and hand in the
-// branch fonts.
+// branches fonts and cart, of which fonts lands.
 func everyAction() []log.Line {
 	return timed(numbered(append(everyActionBeforeTrends(), costed("al-1", "2026-12-01T09:00:00Z"),
-		line(0, "p1", "scheduler.slots", `{"slots":3}`), handingIn(0, "s1", "fonts"))...)...)
+		line(0, "p1", "scheduler.slots", `{"slots":3}`), handingIn(0, "s1", "fonts"), handingIn(0, "s2", "cart"),
+		landedAt(0, "s1", "fonts"), finishing(0, "s1", "fonts", "b8", "fonts landed"))...)...)
 }
 
 // everyActionBeforeTrends is everyAction as it was before docket logged what

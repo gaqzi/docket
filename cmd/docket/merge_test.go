@@ -1,0 +1,167 @@
+// Landing through the binary: a handed-in branch lands with the real
+// land-branches beside it, started without the marks of the dev shell, which is
+// the black-box test of the landing. The rules are tested in internal/merge,
+// internal/landbranches and internal/server.
+
+package main_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/testsetup"
+)
+
+// shop is a repository with the branch fonts, checked out in a worktree and one
+// commit ahead of main, and the folder that holds everything run on it.
+type shop struct{ root, workspace, main, worktree string }
+
+// seenByScript is what the shop's script/test notes of the dev shell's marks.
+const seenByScript = "FLAKE_DEV_SHELL=unset DOCKET_DEV_SHELL_ENTERED=unset\n"
+
+func newShop(t *testing.T) shop {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err, "setup: the temporary folder's real path")
+	s := shop{root: root, workspace: filepath.Join(root, "workspace"), main: filepath.Join(root, "workspace", "shop"), worktree: filepath.Join(root, "shop-fonts")}
+	require.NoError(t, os.MkdirAll(filepath.Join(s.main, "script"), 0o700), "setup: the folder of script/test")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "gitconfig"), []byte("[user]\n\tname = Shop\n\temail = shop@example.com\n[commit]\n\tgpgsign = false\n"), 0o600), "setup: the git config")
+	s.git(t, root, "init", "-q", "-b", "main", s.main)
+	script := "#!/bin/sh\necho \"FLAKE_DEV_SHELL=${FLAKE_DEV_SHELL-unset} DOCKET_DEV_SHELL_ENTERED=${DOCKET_DEV_SHELL_ENTERED-unset}\" >'" + filepath.Join(root, "seen") + "'\n"
+	require.NoError(t, os.WriteFile(filepath.Join(s.main, "script", "test"), []byte(script), 0o700), "setup: script/test")
+	s.git(t, s.main, "add", ".")
+	s.git(t, s.main, "commit", "-q", "-m", "initial")
+	s.git(t, s.main, "worktree", "add", "-q", "-b", "fonts", s.worktree)
+	require.NoError(t, os.WriteFile(filepath.Join(s.worktree, "fonts.txt"), []byte("serif\n"), 0o600), "setup: the work of fonts")
+	s.git(t, s.worktree, "add", ".")
+	s.git(t, s.worktree, "commit", "-q", "-m", "fonts")
+	return s
+}
+
+// env is the environment of docket and git on the shop: no git configuration but
+// the shop's, a cache folder of its own and the marks of docket's dev shell.
+func (s shop) env() []string {
+	return append(os.Environ(),
+		"GIT_CONFIG_GLOBAL="+filepath.Join(s.root, "gitconfig"), "GIT_CONFIG_NOSYSTEM=1",
+		"XDG_CACHE_HOME="+filepath.Join(s.root, "cache"),
+		"FLAKE_DEV_SHELL=docket", "DOCKET_DEV_SHELL_ENTERED=1")
+}
+
+func (s shop) git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir, cmd.Env = dir, s.env()
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "setup: git %v, got: %s", args, out)
+	return strings.TrimSuffix(string(out), "\n")
+}
+
+// tryClaim is the session's claim, for a wait, which asserts nothing: the status,
+// 0 when docket did not answer, and the reply.
+func tryClaim(ctx context.Context, base, session string) (int, string) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/sessions/"+session+"/claim", nil)
+	if err != nil {
+		return 0, err.Error()
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer func() { _ = res.Body.Close() }()
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		return 0, err.Error()
+	}
+	return res.StatusCode, string(got)
+}
+
+// handInFonts has the session hand in the shop's fonts from its worktree.
+func handInFonts(t *testing.T, base, session string, s shop) {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"dir": s.worktree, "branch": "fonts"})
+	require.NoError(t, err, "expected the hand-in to encode")
+	got := post(t, base+"/api/sessions/"+session+"/merge", string(body), [2]string{"Docket-Change", session + ":1"})
+	require.Equal(t, http.StatusOK, got.status, "expected the hand-in to be taken, got %s", got.body)
+	require.JSONEq(t, `{}`, got.body, "expected an empty answer")
+}
+
+type mergeLine struct {
+	Session string         `json:"session"`
+	Action  string         `json:"action"`
+	Data    map[string]any `json:"data"`
+}
+
+// mergeLines are the lines of the log that are about branches.
+func mergeLines(t *testing.T, logFile string) []mergeLine {
+	t.Helper()
+	var lines []mergeLine
+	for _, text := range readLogLines(t, logFile) {
+		var l mergeLine
+		require.NoError(t, json.Unmarshal([]byte(text), &l), "expected a JSON line, got %q", text)
+		lines = appendIfMerge(lines, l)
+	}
+	return lines
+}
+
+// appendIfMerge appends l to lines when it is about a branch.
+func appendIfMerge(lines []mergeLine, l mergeLine) []mergeLine {
+	if strings.HasPrefix(l.Action, "merge.") {
+		return append(lines, l)
+	}
+	return lines
+}
+
+func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	bin := t.TempDir()
+	require.NoError(t, os.Link(docketBinary, filepath.Join(bin, "docket")), "setup: docket in the folder")
+	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "land-branches"), "docket/cmd/land-branches").CombinedOutput()
+	require.NoError(t, err, "setup: build land-branches, got: %s", out)
+	logFile := filepath.Join(s.root, "log.jsonl")
+	cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "docket"), testsetup.DocketArgs(t, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-workspace", s.workspace)...)
+	cmd.Env = s.env()
+	base := startListening(t, cmd)
+	got := post(t, base+"/api/sessions/start", `{"project":"shop","mode":"auto","prompt":"fonts"}`, [2]string{"Docket-Page", "p1"}, [2]string{"Docket-Change", "p1:1"})
+	require.Equal(t, http.StatusOK, got.status, "setup: start a session, got %s", got.body)
+	var started struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(got.body), &started), "setup: the started tab, got %q", got.body)
+	got = post(t, base+"/api/sessions/claude-1/started", `{"tab":"`+started.Token+`"}`)
+	require.Equal(t, http.StatusOK, got.status, "setup: link the session, got %s", got.body)
+	commit := s.git(t, s.main, "rev-parse", "fonts")
+
+	handInFonts(t, base, "claude-1", s)
+
+	var claimed string
+	require.Eventually(t, func() bool {
+		var status int
+		status, claimed = tryClaim(t.Context(), base, "claude-1")
+		return status == http.StatusOK
+	}, 30*time.Second, 20*time.Millisecond, "expected the session to be told of the landing")
+	text := "fonts landed on main at " + commit[:8] + ". Finish what is left of the task, such as removing the branch and its worktree and closing its beads, then call the land tool."
+	require.JSONEq(t, `{"batch":"b1","text":"`+text+`"}`, claimed, "expected the outcome, given as answers are")
+	got = post(t, base+"/api/sessions/claude-1/claim", "")
+	require.Equal(t, http.StatusNoContent, got.status, "expected nothing more to claim, got %s", got.body)
+	require.Equal(t, commit, s.git(t, s.main, "rev-parse", "main"), "expected main to have fonts")
+	seen, err := os.ReadFile(filepath.Join(s.root, "seen"))
+	require.NoError(t, err, "expected script/test to have run")
+	require.Equal(t, seenByScript, string(seen), "expected script/test started without the dev shell's marks")
+	require.Equal(t, []mergeLine{
+		{"claude-1", "merge.requested", map[string]any{"change": "claude-1:1", "format": "change", "project": s.main, "branch": "fonts", "commit": commit}},
+		{"claude-1", "merge.landed", map[string]any{"project": s.main, "branch": "fonts", "commit": commit, "tests": 1.0}},
+		{"claude-1", "merge.finished", map[string]any{"project": s.main, "branch": "fonts", "push": "none", "batch": "b1", "text": text}},
+	}, mergeLines(t, logFile), "expected the three lines of the landing")
+}

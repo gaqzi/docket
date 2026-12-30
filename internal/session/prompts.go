@@ -10,8 +10,8 @@ import (
 )
 
 // Prompts are the prompts no session has picked up: the answers and the messages
-// of the owner. They change by a line alone, told to their Projection, and are
-// not safe for concurrent use.
+// of the owner, and what docket tells a session by itself. They change by a line
+// alone, told to their Projection, and are not safe for concurrent use.
 type Prompts struct {
 	answers
 
@@ -31,7 +31,7 @@ func (p *Prompts) Projection() projection.Projection {
 	return projection.Projection{Name: "answers", Format: 3, Holds: a, Takes: map[string]projection.Plan{
 		log.ActionOpened: a.planOpened, log.ActionStarted: a.planLogStarted,
 		logline.ActionSent: p.planSent, logline.ActionMessaged: a.planMessaged, logline.ActionClaimed: a.planClaimed,
-		logline.ActionRemoved: a.planRemoved,
+		logline.ActionRemoved: a.planRemoved, logline.ActionMergeFinished: a.planMergeFinished,
 	}}
 }
 
@@ -93,6 +93,19 @@ func (p *Prompts) planSent(l log.Line) (func(), error) {
 	return func() {
 		p.Waiting = append(p.Waiting, prompt{ID: d.Prompt, Session: d.Session, Text: p.textOf(d.Answers)})
 		p.Last++
+	}, nil
+}
+
+// planMergeFinished takes a merge.finished line, which holds the id and text of
+// a prompt for its session.
+func (a *answers) planMergeFinished(l log.Line) (func(), error) {
+	var d logline.MergeFinished
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	return func() {
+		a.Waiting = append(a.Waiting, prompt{ID: d.Batch, Session: l.Session, Text: d.Text})
+		a.Last++
 	}, nil
 }
 

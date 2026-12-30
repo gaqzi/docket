@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 
 	"docket/internal/git"
+	"docket/internal/landbranches"
 	"docket/internal/logline"
+	"docket/internal/merge"
 	"docket/internal/process"
 	"docket/internal/request"
 )
@@ -116,4 +118,58 @@ func (s *server) queueMerge(w http.ResponseWriter, session string, handed loglin
 		return
 	}
 	s.applyChange(w, session, logline.ActionMergeRequested, handed)
+	s.askForMerge()
+}
+
+// askForMerge has the landing loop look at the queue soon. It never waits.
+func (s *server) askForMerge() {
+	select {
+	case s.mergeKick <- struct{}{}:
+	default:
+		// A look is already asked for.
+	}
+}
+
+// landBranches lands what waits each time it is asked for, until ctx ends.
+func (s *server) landBranches(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.mergeKick:
+			s.merges.Run(ctx)
+		}
+	}
+}
+
+// mergeSteps are the steps that land what waits with program, nil for no
+// program. The server holds them and not the board, so that a branch set aside
+// stays so when a new log file starts.
+func (s *server) mergeSteps(program *landbranches.Program) *merge.Steps {
+	if program == nil {
+		return nil
+	}
+	return &merge.Steps{Look: s.mergeLook, RefuseStep: s.refuseStep, Stderr: s.backgroundStderr,
+		Land: func(ctx context.Context, repo, branch string) (merge.Landed, error) {
+			landed, err := program.Land(ctx, repo, branch)
+			return merge.Landed(landed), err
+		}}
+}
+
+// mergeLook is the merge.Steps Look of the server. It takes mu.
+func (s *server) mergeLook(f func(merge.Held)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(merge.Held{
+		Waiting: s.board.Merge.Waiting(),
+		// Not the methods of what s.board holds, as a new log file can put new
+		// Things in place during a look.
+		NextPrompt:  func() string { return s.board.Prompts.NextID() },
+		HasLandTool: func(session string) bool { return s.board.Session.Started(session) },
+		// recordStep, as a branch that landed is logged also while stopping.
+		RecordBegun: func(session, action string, data any) error {
+			_, err := s.recordStep(session, action, data)
+			return err
+		},
+	})
 }

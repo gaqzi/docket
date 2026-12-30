@@ -99,3 +99,42 @@ func requireRefused(t *testing.T, kind log.RefusalKind, err error) {
 	require.ErrorAs(t, err, &refused, "expected the line to be refused")
 	require.Equal(t, kind, refused.Kind, "expected this kind of refusal")
 }
+
+// ended is the line of the seq that says what came of the project's branch.
+func ended(t *testing.T, seq int, action, project, branch string) log.Line {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"project": project, "branch": branch})
+	require.NoError(t, err, "expected the data of the line to encode")
+	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: action, Data: data}
+}
+
+func TestQueue_a_branch_leaves_when_finished_and_not_when_landed(t *testing.T) {
+	for _, tc := range []struct {
+		name, action string
+		want         []merge.Branch
+	}{
+		{name: "finished", action: logline.ActionMergeFinished, want: []merge.Branch{{Session: "s2", Project: "/w/till", Name: "fonts"}}},
+		{name: "landed", action: logline.ActionMergeLanded, want: []merge.Branch{{Session: "s1", Project: "/w/shop", Name: "fonts"}, {Session: "s2", Project: "/w/till", Name: "fonts"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, set := newQueue()
+			require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts of shop to be taken")
+			require.NoError(t, set.Apply(requested(t, 2, "s2", "/w/till", "fonts")), "expected fonts of till to be taken")
+
+			err := set.Apply(ended(t, 3, tc.action, "/w/shop", "fonts"))
+
+			require.NoError(t, err, "expected the line to be taken")
+			require.Equal(t, tc.want, q.Waiting(), "expected these to wait")
+		})
+	}
+}
+
+func TestQueue_refuses_to_finish_a_branch_that_does_not_wait(t *testing.T) {
+	q, set := newQueue()
+	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts to be taken")
+
+	err := set.Apply(ended(t, 2, logline.ActionMergeFinished, "/w/till", "fonts"))
+
+	requireRefused(t, log.NotFound, err)
+	require.Equal(t, []merge.Branch{{Session: "s1", Project: "/w/shop", Name: "fonts"}}, q.Waiting(), "expected fonts of shop to wait")
+}

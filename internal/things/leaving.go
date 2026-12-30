@@ -1,9 +1,11 @@
 package things
 
 import (
+	"slices"
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/merge"
 )
 
 // Outside is what Leaving needs to know that the log does not hold. No func of
@@ -27,8 +29,8 @@ type Outside struct {
 // of it stays on the board.
 func (t *Things) Leaving(o Outside) []log.Entry {
 	waits := func(id string) bool {
-		_, waits := t.Prompts.Next(id)
-		return waits
+		_, prompt := t.Prompts.Next(id)
+		return prompt || slices.ContainsFunc(t.Merge.Waiting(), func(b merge.Branch) bool { return b.Session == id })
 	}
 	keeps := func(id string, removed bool) bool { return t.Landing.Keeps(id, o.Landing(id), removed) }
 	lines := t.Session.Leaving(o.Runs, t.Scheduler.UnderWay, waits, keeps)

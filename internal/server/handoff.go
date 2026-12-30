@@ -62,8 +62,9 @@ func readHandOff(path string) (string, error) {
 }
 
 // Watch starts following the lands docket has typed, at once and then every 2
-// seconds, starts the scheduler's passes and, given WithTranscripts, the cost
-// looks for what closed beads took, at once and then every hour, and returns.
+// seconds, starts the scheduler's passes, given WithTranscripts the cost looks
+// for what closed beads took, at once and then every hour, and given
+// WithLandBranches the landing of branches as they are handed in, and returns.
 // All keep the values of ctx and outlive it: Close ends them and waits for
 // them. After Close, Watch does nothing.
 func (s *Server) Watch(ctx context.Context) {
@@ -71,6 +72,9 @@ func (s *Server) Watch(ctx context.Context) {
 	s.background.start(ctx, s.server.schedule)
 	if s.server.transcripts != "" {
 		s.background.start(ctx, s.server.logCostsHourly)
+	}
+	if s.server.merges != nil {
+		s.background.start(ctx, s.server.landBranches)
 	}
 }
 

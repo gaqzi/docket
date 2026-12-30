@@ -78,6 +78,13 @@ func TestMain(m *testing.M) {
 		removeBinaryDir(dir)
 		os.Exit(1)
 	}
+	// No test's docket lands a branch with the owner's land-branches: the stand-in
+	// comes first on PATH, and none lies beside the binary.
+	if err := standInOnPath(dir); err != nil {
+		fmt.Fprintln(os.Stderr, "expected the stand-in land-branches on PATH:", err)
+		removeBinaryDir(dir)
+		os.Exit(1)
+	}
 	// No test's docket reads the owner's transcripts.
 	if err := os.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude")); err != nil {
 		fmt.Fprintln(os.Stderr, "expected to set the folder of Claude Code:", err)
@@ -89,6 +96,23 @@ func TestMain(m *testing.M) {
 		removeBinaryDir(dir)
 		os.Exit(code)
 	}))
+}
+
+// standInOnPath links the stand-in land-branches into a folder of its own below
+// dir and puts that first on PATH.
+func standInOnPath(dir string) error {
+	script, err := filepath.Abs(filepath.Join("..", "..", "internal", "server", "testdata", "land-branches"))
+	if err != nil {
+		return err
+	}
+	folder := filepath.Join(dir, "path")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		return err
+	}
+	if err := os.Symlink(script, filepath.Join(folder, "land-branches")); err != nil {
+		return err
+	}
+	return os.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func removeBinaryDir(dir string) {

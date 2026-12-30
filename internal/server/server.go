@@ -1,7 +1,7 @@
 // Package server is the docket's HTTP side: it validates a request, writes its
-// log line, and only then changes the board and answers. It also runs Rex, bd
-// and git, reads and writes files, sends notifications, and starts the rounds of
-// the landings and of the scheduler.
+// log line, and only then changes the board and answers. It also runs Rex, bd,
+// git and land-branches, reads and writes files, sends notifications, and starts
+// the rounds of the landings and of the scheduler.
 //
 // A rule about a thing is not of it. What of each thing is here:
 //
@@ -31,8 +31,10 @@
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, in feed.go.
-//   - The merge queue: asking git of a branch a session hands in, and taking it
-//     in, in merge.go.
+//   - The merge queue: asking git of a branch a session hands in, taking it in,
+//     and handing the steps that land what waits their lock, log and
+//     land-branches, in merge.go. The order of those steps and what a session is
+//     told are of merge.
 //   - The devices to notify: reading the name of a request, sending and the line
 //     of a new key, in notifications.go.
 //   - A change: what each kind answers, beside its handler.
@@ -83,6 +85,7 @@ import (
 	"docket/internal/git"
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/merge"
 	"docket/internal/metrics"
 	"docket/internal/notification"
 	"docket/internal/project"
@@ -309,6 +312,11 @@ type server struct {
 	rex       rex.Program
 	// steps takes the steps of a landing.
 	steps landing.Steps
+	// merges lands the branches that wait, nil without WithLandBranches.
+	merges *merge.Steps
+	// mergeKick asks for them to be landed; it holds one, so that asking never
+	// waits.
+	mergeKick chan struct{}
 	// closeMu lets one close of a landed or replaced session's tab run at a
 	// time, the owner's or docket's own of a landed one, so that a resend or a
 	// second close waits for the first; it is taken after pollMu and before mu.
@@ -372,7 +380,8 @@ func (s *Server) Stopping() { s.stopping.Store(true) }
 
 // Close ends the prefix lookups, every other bd run, the landing watcher, the
 // scheduler, the sends to push devices and the colouring of files still running
-// or waiting, and returns once they have. It does not end the rex runs of a step
+// or waiting, and returns once they have. A land-branches run under way gets
+// SIGTERM, and is killed if it does not end. It does not end the rex runs of a step
 // under way: it waits for the step, each run within its limit, and for the lines it logs. Call
 // Stopping first: it is Stopping that has a start, a land or a close of a tab
 // sent later get no answer and take no step, and without it a priority change
@@ -468,6 +477,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		costLooks:    set.costLooks,
 		transcripts:  set.transcripts,
 		kick:         make(chan struct{}, 1),
+		mergeKick:    make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),
 		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(cores)),
 	}
@@ -486,9 +496,13 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		Tabs: s.tabIDs, NoSession: rex.NotFound, StartLock: &s.startMu,
 		LabelledTabs: s.rex.LabelledTabs, Start: s.runStart, Open: s.openSessionTab, MarkOpening: s.markOpening,
 		UnsetSlots: s.maxRuns, Cores: cores, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
+	s.merges = s.mergeSteps(set.land)
 	s.unitsScanned.Store(set.sessionsDir == "")
 	if err := s.replayLog(); err != nil {
 		return nil, err
+	}
+	if s.merges != nil {
+		s.merges.DocketStarted()
 	}
 	keeper := s.newKeeper(set.zone)
 	s.door = log.NewDoor(sessionLog, keeper)
@@ -1403,15 +1417,16 @@ func (a changeAnswer) write(w http.ResponseWriter) {
 
 // record checks a line and logs it, and refuses one the board takes with
 // errStopping once the server is stopping. It fails as Write of a log.Door does.
-// The line of a rex step already begun goes through recordStep instead. The
+// The line of a step already taken goes through recordStep instead. The
 // caller holds s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
 	return s.door.Write(session, action, data, s.refuseStep)
 }
 
-// recordStep checks the line of a rex step already begun and logs it, though the
-// server is stopping: Close waits for the step. The caller holds s.mu, and is
-// between rex.Limited and the call of its func.
+// recordStep checks the line of a step already taken and logs it, though the
+// server is stopping: Close waits for the step. The step is a rex step, whose
+// caller is between rex.Limited and the call of its func, or a branch that
+// landed. The caller holds s.mu.
 func (s *server) recordStep(session, action string, data any) (log.Line, error) {
 	return s.door.Write(session, action, data, nil)
 }

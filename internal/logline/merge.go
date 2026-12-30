@@ -12,3 +12,32 @@ type MergeRequested struct {
 	Branch  string `json:"branch"`
 	Commit  string `json:"commit"`
 }
+
+// ActionMergeLanded is land-branches having landed a branch on main.
+const ActionMergeLanded = "merge.landed"
+
+// MergeLanded is the data of a merge.landed line: the branch, the commit main
+// has with it and how many times its tests were run.
+type MergeLanded struct {
+	Project string `json:"project"`
+	Branch  string `json:"branch"`
+	Commit  string `json:"commit"`
+	Tests   int    `json:"tests"`
+}
+
+// ActionMergeFinished is docket being done with a branch, which leaves the
+// queue, and telling its session what came of it.
+const ActionMergeFinished = "merge.finished"
+
+// PushNone is the Push of a branch whose main was not pushed.
+const PushNone = "none"
+
+// MergeFinished is the data of a merge.finished line: the branch, what became
+// of pushing main, and the id and text of the prompt its session is given.
+type MergeFinished struct {
+	Project string `json:"project"`
+	Branch  string `json:"branch"`
+	Push    string `json:"push"`
+	Batch   string `json:"batch"`
+	Text    string `json:"text"`
+}

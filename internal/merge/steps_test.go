@@ -1,0 +1,259 @@
+// The order of the steps that land what waits, with a stand-in for docket and
+// for the program that lands.
+
+package merge_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/logline"
+	"docket/internal/merge"
+)
+
+const commit = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
+
+var (
+	fonts = merge.Branch{Session: "s1", Project: "/w/shop", Name: "fonts"}
+	cart  = merge.Branch{Session: "s2", Project: "/w/shop", Name: "cart"}
+	// tillFonts has the name of fonts, in another project.
+	tillFonts = merge.Branch{Session: "s2", Project: "/w/till", Name: "fonts"}
+)
+
+// recorded is one line logged.
+type recorded struct {
+	session, action string
+	data            any
+}
+
+// docket stands in for what Steps runs in: the queue, the log and what is true
+// of the sessions, held under a lock.
+type docket struct {
+	t       *testing.T
+	waiting []merge.Branch
+	// tool holds the sessions that have the land tool.
+	tool    map[string]bool
+	lines   []recorded
+	prompts int
+	locked  bool
+	// failing is the action whose line of fonts cannot be logged.
+	failing string
+	// refusal is why no run may begin.
+	refusal error
+	// lands is what each project's branch comes to; one not here lands.
+	lands map[string]error
+	// during runs while a branch is being landed.
+	during func(repo, branch string)
+	// ran are the branches land-branches was run with, as "<repo> <branch>".
+	ran    []string
+	stderr bytes.Buffer
+}
+
+func newDocket(t *testing.T, waiting ...merge.Branch) *docket {
+	t.Helper()
+	return &docket{t: t, waiting: waiting, tool: map[string]bool{}, lands: map[string]error{}, during: func(string, string) {}}
+}
+
+func (d *docket) steps() *merge.Steps {
+	return &merge.Steps{Look: d.look, Land: d.land, RefuseStep: func() error { return d.refusal }, Stderr: &d.stderr}
+}
+
+func (d *docket) look(f func(merge.Held)) {
+	d.locked = true
+	defer func() { d.locked = false }()
+	f(merge.Held{
+		Waiting:     slices.Clone(d.waiting),
+		NextPrompt:  func() string { return fmt.Sprintf("b%d", d.prompts+1) },
+		HasLandTool: func(session string) bool { return d.tool[session] },
+		RecordBegun: d.record,
+	})
+}
+
+func (d *docket) record(session, action string, data any) error {
+	d.t.Helper()
+	if !d.locked {
+		d.t.Errorf("expected %s to be logged under the lock", action)
+	}
+	if action == d.failing && session == fonts.Session {
+		return errors.New("disk full")
+	}
+	d.lines = append(d.lines, recorded{session: session, action: action, data: data})
+	if finished, ok := data.(logline.MergeFinished); ok {
+		d.prompts++
+		d.waiting = slices.DeleteFunc(d.waiting, func(b merge.Branch) bool { return b.Project == finished.Project && b.Name == finished.Branch })
+	}
+	return nil
+}
+
+func (d *docket) land(_ context.Context, repo, branch string) (merge.Landed, error) {
+	d.t.Helper()
+	if d.locked {
+		d.t.Errorf("expected %s to be landed without the lock", branch)
+	}
+	d.ran = append(d.ran, repo+" "+branch)
+	d.during(repo, branch)
+	if err := d.lands[repo+" "+branch]; err != nil {
+		return merge.Landed{}, err
+	}
+	return merge.Landed{Commit: commit, Tests: 2}, nil
+}
+
+// landedLines are the two lines of a branch that landed and was told text under
+// the prompt id batch.
+func landedLines(b merge.Branch, batch, text string) []recorded {
+	return []recorded{
+		{b.Session, "merge.landed", logline.MergeLanded{Project: b.Project, Branch: b.Name, Commit: commit, Tests: 2}},
+		{b.Session, "merge.finished", logline.MergeFinished{Project: b.Project, Branch: b.Name, Push: "none", Batch: batch, Text: text}},
+	}
+}
+
+const (
+	fontsText = "fonts landed on main at 1a2b3c4d. Finish what is left of the task, such as removing the branch and its worktree and closing its beads, then call the land tool."
+	cartText  = "cart landed on main at 1a2b3c4d. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."
+)
+
+func TestSteps_Run_lands_what_waits_in_order_and_tells_each_session(t *testing.T) {
+	d := newDocket(t, fonts, cart)
+	d.tool["s1"] = true
+
+	d.steps().Run(t.Context())
+
+	require.Equal(t, []string{"/w/shop fonts", "/w/shop cart"}, d.ran, "expected one run each, in the order they came")
+	require.Equal(t, append(landedLines(fonts, "b1", fontsText), landedLines(cart, "b2", cartText)...), d.lines,
+		"expected each logged, with the land tool named to s1 alone")
+	require.Empty(t, d.stderr.String(), "expected nothing on stderr")
+}
+
+func TestSteps_Run_takes_a_branch_handed_in_while_it_lands_another(t *testing.T) {
+	d := newDocket(t, fonts)
+	d.during = func(_, branch string) {
+		if branch == "fonts" {
+			d.waiting = append(d.waiting, cart)
+		}
+	}
+
+	d.steps().Run(t.Context())
+
+	require.Equal(t, []string{"/w/shop fonts", "/w/shop cart"}, d.ran, "expected cart after fonts, in the same run")
+}
+
+func TestSteps_Run_sets_a_branch_that_did_not_land_aside_and_goes_on(t *testing.T) {
+	d := newDocket(t, fonts, tillFonts)
+	d.lands["/w/shop fonts"] = errors.New("main has no script/test")
+	steps := d.steps()
+
+	steps.Run(t.Context())
+	steps.Run(t.Context())
+
+	require.Equal(t, []string{"/w/shop fonts", "/w/till fonts"}, d.ran, "expected fonts of shop not run again")
+	require.Equal(t, "cannot land fonts of /w/shop: main has no script/test\n", d.stderr.String(), "expected it said once")
+	require.Len(t, d.lines, 2, "expected lines for fonts of till alone")
+}
+
+func TestSteps_Run_sets_aside_a_branch_whose_line_cannot_be_logged(t *testing.T) {
+	for _, tc := range []struct{ name, failing string }{
+		{name: "that it landed", failing: "merge.landed"},
+		{name: "that it is finished", failing: "merge.finished"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDocket(t, fonts, cart)
+			d.failing = tc.failing
+			steps := d.steps()
+
+			steps.Run(t.Context())
+			steps.Run(t.Context())
+
+			require.Equal(t, []string{"/w/shop fonts", "/w/shop cart"}, d.ran, "expected each run once")
+			require.Contains(t, d.stderr.String(), "fonts", "expected stderr to name the branch")
+			require.Contains(t, d.stderr.String(), "disk full", "expected stderr to say why")
+		})
+	}
+}
+
+func TestSteps_Run_says_nothing_of_a_run_that_fails_while_docket_stops(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop func(d *docket, cancel context.CancelFunc)
+	}{
+		{name: "its context has ended", stop: func(_ *docket, cancel context.CancelFunc) { cancel() }},
+		{name: "none may begin any more", stop: func(d *docket, _ context.CancelFunc) { d.refusal = errors.New("stopping") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDocket(t, fonts, cart)
+			d.lands["/w/shop fonts"] = errors.New("stopped")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d.during = func(string, string) { tc.stop(d, cancel) }
+
+			d.steps().Run(ctx)
+
+			require.Empty(t, d.stderr.String(), "expected nothing on stderr")
+			require.Empty(t, d.lines, "expected nothing logged")
+			require.Equal(t, []string{"/w/shop fonts"}, d.ran, "expected no further run")
+		})
+	}
+}
+
+func TestSteps_Run_logs_a_branch_that_landed_while_docket_stops(t *testing.T) {
+	d := newDocket(t, fonts, cart)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d.during = func(string, string) {
+		d.refusal = errors.New("stopping")
+		cancel()
+	}
+
+	d.steps().Run(ctx)
+
+	require.Equal(t, landedLines(fonts, "b1", "fonts landed on main at 1a2b3c4d. Finish what is left of the task, such as removing the branch and its worktree and closing its beads."),
+		d.lines, "expected fonts logged as landed")
+	require.Equal(t, []string{"/w/shop fonts"}, d.ran, "expected no further run")
+}
+
+func TestSteps_Run_begins_no_run(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		waiting []merge.Branch
+		ended   bool
+		refusal error
+	}{
+		{name: "when nothing waits", waiting: nil, ended: false, refusal: nil},
+		{name: "once its context has ended", waiting: []merge.Branch{fonts}, ended: true, refusal: nil},
+		{name: "once docket is stopping", waiting: []merge.Branch{fonts}, ended: false, refusal: errors.New("stopping")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDocket(t, tc.waiting...)
+			d.refusal = tc.refusal
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			cancelIf(tc.ended, cancel)
+
+			d.steps().Run(ctx)
+
+			require.Empty(t, d.ran, "expected no run")
+		})
+	}
+}
+
+func cancelIf(ended bool, cancel context.CancelFunc) {
+	if ended {
+		cancel()
+	}
+}
+
+func TestSteps_DocketStarted_sets_aside_what_waited_and_not_what_is_handed_in_later(t *testing.T) {
+	d := newDocket(t, fonts, tillFonts)
+	steps := d.steps()
+	steps.DocketStarted()
+	d.waiting = append(d.waiting, cart)
+
+	steps.Run(t.Context())
+
+	require.Equal(t, []string{"/w/shop cart"}, d.ran, "expected the branch handed in since alone to be run")
+}

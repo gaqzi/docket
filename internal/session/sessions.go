@@ -445,9 +445,9 @@ func Running(id string, held map[string]bool, last log.Line) bool {
 // Leaving returns the line of each session that is gone with nothing open. No
 // func may be nil. runs reports whether the session is running, as Running says,
 // and told is false when the session files cannot tell. underWay reports
-// whether a run of it is under way, waits whether an answer or a message waits
-// for it, and landing whether its landing still keeps it, given whether it is
-// removed.
+// whether a run of it is under way, waits whether an answer, a message or a
+// branch of it waits, and landing whether its landing still keeps it, given
+// whether it is removed.
 func (s *Sessions) Leaving(
 	runs func(session string) (runs, told bool),
 	underWay, waits func(session string) bool,

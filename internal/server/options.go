@@ -3,6 +3,8 @@ package server
 import (
 	"io"
 	"time"
+
+	"docket/internal/landbranches"
 )
 
 // colourTime is how long a file may take to colour before it is shown plain,
@@ -34,6 +36,8 @@ type options struct {
 	cores       int
 	colourLimit time.Duration
 	transcripts string
+	// land is the land-branches to run, nil for none.
+	land *landbranches.Program
 }
 
 type buildOption string
@@ -184,3 +188,13 @@ func (d transcriptsOption) apply(o *options) { o.transcripts = string(d) }
 // WithTranscripts names the folder of Claude Code's transcripts, from which
 // what closed beads took is logged; blank, the default, means none is.
 func WithTranscripts(dir string) Option { return transcriptsOption(dir) }
+
+type landBranchesOption struct{ program landbranches.Program }
+
+func (l landBranchesOption) apply(o *options) { o.land = &l.program }
+
+// WithLandBranches has Watch land the branches sessions hand in with program.
+// Without this option they wait, and no program is run.
+func WithLandBranches(program landbranches.Program) Option {
+	return landBranchesOption{program: program}
+}

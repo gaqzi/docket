@@ -769,6 +769,8 @@ func everyRow() []row {
 		{"s2", "feed.posted", `{"id":"f2","project":"/work/shop","name":"Fix fonts","title":"Landed shop-13 on main","text":"All green."}`},
 		{"p1", "feed.read", `{"id":"f1"}`},
 		{"s1", "merge.requested", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`},
+		{"s1", "merge.landed", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}`},
+		{"s1", "merge.finished", `{"project":"/work/shop","branch":"fonts","push":"none","batch":"b99","text":"fonts landed"}`},
 		{"", "bead.cost", `{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-03-09T10:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{},"roles":[]}`},
 	})
 }

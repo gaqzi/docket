@@ -1,0 +1,58 @@
+#!/bin/sh
+# The stand-in land-branches. Tests run it through a symlink in a directory of
+# their own (testsetup.LinkStandInLandBranches), which is where it reads and
+# writes. What docket uses of land-branches it answers as the real command does,
+# which the tests in internal/landbranches hold both to; the switch files are its
+# own.
+#
+# It takes only "--repo <folder> -- <branch>". It notes each call, and lands the
+# branch at a fixed commit, with one test run; a branch it has landed before has
+# none. While hold/<branch> is there it does not answer, and SIGTERM then stops
+# it as it stops the real command. With way/<branch> the branch does not land, in
+# the way the file names. With fail/<branch> it writes that to stderr and ends
+# with status 4. A "behave" file is run instead of all this.
+d="${0%/*}"
+if [ "$#" -ne 4 ] || [ "$1" != --repo ] || [ "$3" != -- ]; then
+  echo "stand-in: expected --repo <folder> -- <branch>, got: $*" >&2
+  exit 2
+fi
+repo="$2" branch="$4"
+trap 'echo stopped >&2; exit 4' TERM
+env > "$d/env"
+echo "$$" > "$d/pid"
+printf '%s\037%s\036' "$repo" "$branch" >> "$d/calls"
+if [ -f "$d/behave" ]; then . "$d/behave"; exit; fi
+# The limit ends a stand-in whose test has gone without letting it go on.
+i=0
+while [ -f "$d/hold/$branch" ] && [ "$i" -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+if [ -f "$d/fail/$branch" ]; then cat "$d/fail/$branch" >&2; exit 4; fi
+# The branch as it is written inside a JSON string.
+left="$branch" escaped=""
+while :; do
+  case "$left" in *[\"\\]*) ;; *) break ;; esac
+  plain="${left%%[\"\\]*}"
+  rest="${left#"$plain"}"
+  escaped="$escaped$plain\\${rest%"${rest#?}"}"
+  left="${rest#?}"
+done
+escaped="$escaped$left"
+onto=0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
+if [ -f "$d/way/$branch" ]; then
+  case "$(cat "$d/way/$branch")" in
+    failed)
+      printf '{"outcome":"failed","branch":"%s","onto":"%s","log":"%s","tests":1}\n' "$escaped" "$onto" "$d/log"
+      exit 1 ;;
+    conflict)
+      printf '{"outcome":"conflict","branch":"%s","onto":"%s","files":["fonts.txt"],"tests":0}\n' "$escaped" "$onto"
+      exit 1 ;;
+    no-branch) echo "there is no branch $branch" >&2; exit 2 ;;
+    no-repository) echo "$repo is not in a git repository" >&2; exit 2 ;;
+    *) echo "stand-in: no such way for $branch" >&2; exit 99 ;;
+  esac
+fi
+commit=1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b
+tests=1
+if [ -f "$d/landed/$branch" ]; then tests=0; fi
+mkdir -p "$(dirname "$d/landed/$branch")"
+: > "$d/landed/$branch"
+printf '{"outcome":"landed","branch":"%s","commit":"%s","tests":%d}\n' "$escaped" "$commit" "$tests"

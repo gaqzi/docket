@@ -29,11 +29,12 @@ put the packages to use, and no package uses a command. A Go test,
 | `errout` | Writes the lines docket puts on its stderr, and keeps a text on one of them. | What a line says: the code that writes it. | nothing |
 | `feed` | What the owner is told that needs no answer. | Finding out that something went wrong: the thing it went wrong in. Reading the request that posts an entry: `server`. Keeping the folder of a session that posts one: `session`. | log, log/projection, logline, richtext |
 | `git` | Runs git in a folder, and says what came of it. | Why it is run: `server`. | nothing |
+| `landbranches` | Runs land-branches for one branch, and says what came of it. | Why it is run: `server`. When, and for which branch: `merge`. Testing and merging the branch: `cmd/land-branches`. | process |
 | `listen` | Chooses the addresses docket listens on, with the host names and the page address that go with them. | Opening them: `cmd/docket`. Refusing a request made to another host: `request`. | nothing |
 | `log` | Docket's session log: one JSON line per action, in a new file for a new day. All that can be asked of it is to write a line, to tell the lines again, and to be told each new one. | What a line means: the thing it is about. The state files: `log/projection`. | clock |
 | `log/projection` | It tells each projection the lines it asked for, again when docket starts, keeps on disk what it knows, so that a start need not read everything, and starts a new log file once no projection needs the current one; its `Keeper` is what the log asks and tells. | What is in the file: the thing it belongs to. | log |
 | `logline` | Every kind of line there is, what each holds, and the number in an id. | Rules about them: the things. Numbers, dates, files and the two kinds a log file starts with: `log`. | log |
-| `merge` | The branches handed to docket to land on main. | No state of a session: `session` and `session/landing`. No running of a program: `server`, through `git`. | log, log/projection, logline |
+| `merge` | The branches handed to docket to land on main: which wait and in what order, the order of the steps that land them, and the texts a session is told. | No state of a session: `session` and `session/landing`. No running of a program: `server`, through `git` and `landbranches`. | errout, log, log/projection, logline |
 | `metrics` | Counts how long docket takes to serve requests and to look for work, and exposes the counts in the Prometheus text format. | Timing the request or the look: `server`. | nothing |
 | `notification` | Which phones and browsers to tell, and in what words. | Sending: `push`. Deciding that the owner must be told: the thing it is about. | log, log/projection, logline |
 | `process` | Starts a program so that docket can end all of it, and picks out why it failed. | Which program: the package that runs it. | nothing |
@@ -43,7 +44,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `request` | Who may call, how a request is read, how a no is said, and "nothing new since you last asked". | What is asked for: the thing. What decides from more than the request: `server`. Decoding a body, and the words that refuse a wrong content type: each handler in `server`. | errout, log |
 | `rex` | Runs rex and says what came of it. | Why it is run: `server`, for a land, the request for its hand-off, its closes and its restart `session/landing`, or in the scheduler's round `backlog/scheduler`. | process |
 | `richtext` | Turns text into a tree of blocks and coloured tokens that a page can draw without parsing anything itself, and says which paths of a text the page links to files. | Which text is shown: the thing it is part of. Drawing it: the page, in `web/`. | nothing |
-| `server` | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd and git, sends notifications, follows landings and starts the scheduler's runs. | Any rule about a thing: the package of that thing. | backlog, backlog/scheduler, bd, change, clock, cost, errout, feed, git, log, log/projection, logline, metrics, notification, process, project, push, report, request, rex, richtext, session, session/landing, sessionfile, things, thread, trend, web, work |
+| `server` | Docket's HTTP side and all that it does outside: it checks a request, writes its log line, changes the board and answers, and it runs rex, bd, git and land-branches, sends notifications, follows landings and starts the scheduler's runs. | Any rule about a thing: the package of that thing. | backlog, backlog/scheduler, bd, change, clock, cost, errout, feed, git, landbranches, log, log/projection, logline, merge, metrics, notification, process, project, push, report, request, rex, richtext, session, session/landing, sessionfile, things, thread, trend, web, work |
 | `session` | One Claude Code session, from its start until nothing of it is left. | Its landing: `session/landing`. What Claude Code's own files say: `sessionfile`. Which bead it was started for: `backlog/scheduler`. Typing into the tab: `rex`, run by `session/landing`, `backlog/scheduler` and `server`. What it asks you, and your answers: `thread`. | log, log/projection, logline, richtext |
 | `session/landing` | How a session finishes: from "I want to land" until its tab is closed or another session has taken over. | Running rex, to type and to close: `rex`, which `server` runs or hands in. Merging a branch to main: `merge`. | errout, log, log/projection, logline, session |
 | `sessionfile` | What Claude Code's own files say about its sessions. | What docket makes of it: `session` and `server`. | smallfile |
@@ -64,7 +65,7 @@ what has to be done outside.
 The things are `backlog`, `backlog/scheduler`, `feed`, `merge`,
 `project`, `report`, `session`, `session/landing`, `thread`, `trend` and
 `work`. `change` and `notification` help them. The edges are `bd`,
-`cost`, `git`, `request`, `rex` and `sessionfile`.
+`cost`, `git`, `landbranches`, `request`, `rex` and `sessionfile`.
 
 To find where a rule goes, find the thing it is about: a rule that looks
 at several things belongs to the one it says something of. The comment
@@ -92,8 +93,9 @@ This is the limit. What a package really uses of it is in its row under
 - `change` and `notification` may use `log`, `logline` and
   `log/projection`, and no thing.
 - The edges use none of the things. `request` may use `log`, to know a
-  refusal, and `errout`; `rex`, `bd` and `git` may use `process`, and
-  `sessionfile` may use `smallfile`. `cost` uses nothing of docket.
+  refusal, and `errout`; `rex`, `bd`, `git` and `landbranches` may use
+  `process`, and `sessionfile` may use `smallfile`. `cost` uses nothing
+  of docket.
 - Only `server` may use all of them, and nothing but the command uses
   `server`. `things` may use every thing, `change`, `notification`,
   `log`, `logline`, `log/projection` and `richtext`, to put them
@@ -122,7 +124,7 @@ in the code" says where another word, or none, stands for it now.
 | kind | What sort of thing a line says happened. | `logline` | action; `log.RefusalKind` is why a line was refused |
 | projection | What one thing knows, made from lines alone. | `log/projection` | the same |
 | refuse | To say no to a line before it is written. | the thing | the same |
-| prompt | A text waiting for a session: the owner's answers or a message. | `session` | answers |
+| prompt | A text waiting for a session: the owner's answers, a message, or what came of a branch it handed in. | `session` | answers |
 | hand---off | What a landing session writes for the one that goes on. | `session/landing` | the same |
 | cost | What a bead took in time and tokens, read from the transcripts. | `cost` | the same |
 | trend | What docket keeps of how the work goes over time. | `trend` | the same |

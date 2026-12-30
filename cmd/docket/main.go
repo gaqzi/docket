@@ -22,6 +22,7 @@ import (
 	"docket/internal/cmdline"
 	"docket/internal/cost"
 	"docket/internal/errout"
+	"docket/internal/landbranches"
 	"docket/internal/listen"
 	"docket/internal/log"
 	"docket/internal/log/projection"
@@ -194,6 +195,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHTTPSHosts(httpsHosts),
 		server.WithSessionsDir(settings.SessionsDir),
 		server.WithTranscripts(transcripts),
+		server.WithLandBranches(landbranches.Program{Beside: programFolder()}),
 		server.WithStderr(stderr),
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
@@ -230,6 +232,16 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	// After the listeners have ended, so that no new request asks for more work.
 	handler.Close()
 	return err
+}
+
+// programFolder is the folder docket's own program is in, blank when that cannot
+// be found.
+func programFolder() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Dir(exe)
 }
 
 // listenFunc opens a listener as net.Listen does.

@@ -9,6 +9,12 @@
 // all it started in its process group are ended, and main is not moved. A stop
 // that comes once main has moved changes nothing.
 //
+// What does not end is given up. A run of script/test that takes more than 30
+// minutes is ended as a stop ends it, and has failed. A git command that takes
+// more than 5 minutes is ended with its process group, and counts as one that
+// failed: a merge that left main with the tested commit has still landed the
+// branch. A stop does not end git.
+//
 // One run at a time works on a repository: a second one stops and says so. A run
 // that was killed can leave its script/test running and its worktree; the next
 // run ends the one and removes the other. It ends a process group only when it
@@ -32,6 +38,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 )
 
 const usage = "usage: land-branches [--repo <folder>] <branch>"
@@ -43,6 +50,15 @@ const (
 	statusStopped   = 4
 )
 
+// limits are how long what a run starts may take before it is ended.
+type limits struct {
+	script time.Duration // each run of script/test
+	git    time.Duration // each git command
+}
+
+// builtLimits are the limits of the built command.
+var builtLimits = limits{script: 30 * time.Minute, git: 5 * time.Minute}
+
 // command is what the command line asks for.
 type command struct {
 	repo   string
@@ -51,7 +67,7 @@ type command struct {
 
 func main() {
 	ctx, unregister := stopContext(context.Background(), signal.Ignored)
-	status := run(ctx, os.Args[1:], os.Environ(), os.UserCacheDir, os.Stdout, os.Stderr)
+	status := run(ctx, os.Args[1:], os.Environ(), os.UserCacheDir, builtLimits, os.Stdout, os.Stderr)
 	unregister()
 	os.Exit(status)
 }
@@ -78,8 +94,8 @@ func stopSignals(ignored func(os.Signal) bool) []os.Signal {
 // it, if one did. Once ctx is done the run is stopped: unless the branch has
 // landed, the status is 4 and the last line says so, unless the error is
 // errAfterMerge: then the last line gives the reason of its own.
-func run(ctx context.Context, args, env []string, userCacheDir func() (string, error), stdout, stderr io.Writer) int {
-	status, err := attempt(ctx, args, env, userCacheDir, stdout, stderr)
+func run(ctx context.Context, args, env []string, userCacheDir func() (string, error), within limits, stdout, stderr io.Writer) int {
+	status, err := attempt(ctx, args, env, userCacheDir, within, stdout, stderr)
 	if err != nil {
 		report(stderr, err)
 	}
@@ -96,8 +112,8 @@ func report(stderr io.Writer, stopped error) {
 
 // attempt is run without the report: it returns the error that stopped the
 // command along with the exit status.
-func attempt(ctx context.Context, args, env []string, userCacheDir func() (string, error), stdout, stderr io.Writer) (int, error) {
-	got, status, err := landAsked(ctx, args, env, userCacheDir, stderr)
+func attempt(ctx context.Context, args, env []string, userCacheDir func() (string, error), within limits, stdout, stderr io.Writer) (int, error) {
+	got, status, err := landAsked(ctx, args, env, userCacheDir, within, stderr)
 	if ctx.Err() != nil && got.Outcome != outcomeLanded && !errors.Is(err, errAfterMerge) {
 		// A stop outweighs the rest, and is alone on the last line.
 		return statusStopped, errors.Join(err, errStopped)
@@ -113,7 +129,7 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 
 // landAsked lands what the command line args asks for. With an error it also
 // returns the exit status that error calls for.
-func landAsked(ctx context.Context, args, env []string, userCacheDir func() (string, error), stderr io.Writer) (outcome, int, error) {
+func landAsked(ctx context.Context, args, env []string, userCacheDir func() (string, error), within limits, stderr io.Writer) (outcome, int, error) {
 	asked, err := parseArgs(args)
 	if err != nil {
 		return outcome{}, statusRefused, fmt.Errorf("%w\n%s", err, usage)
@@ -123,9 +139,9 @@ func landAsked(ctx context.Context, args, env []string, userCacheDir func() (str
 		return outcome{}, statusStopped, fmt.Errorf("find the cache folder: %w", err)
 	}
 	lock := &workLock{}
-	git := gitWith(ctx, withCeiling(ownGitEnv(env), ownFolder(cacheDir)), &lock.git)
 	procs := psControl(env)
-	check := scriptTest(ctx, scriptEnv(env), procs)
+	git := gitWith(ctx, withCeiling(ownGitEnv(env), ownFolder(cacheDir)), &lock.git, within.git, procs.signal)
+	check := scriptTest(ctx, scriptEnv(env), procs, within.script)
 	got, err := land(ctx, git, check, procs, lock, cacheDir, asked.repo, asked.branch, stderr)
 	if err != nil {
 		return outcome{}, errorStatus(err), err

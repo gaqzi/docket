@@ -26,6 +26,10 @@ and one that failed is reported with the log of that run.
 What lands is the branch as it was when the run began. A commit added
 later is not landed, nor is anything uncommitted.
 
+A merge driver at a relative path is looked for in the command's
+worktree, so one that is not committed is not found, and the branch can
+then come back as a conflict.
+
 ## A branch that main has already
 
 A branch whose work main has already has landed: nothing is tested, main
@@ -97,7 +101,66 @@ the fast-forward.
 The checks are `script/test` at the root of the branch, run with no
 arguments, with `CI=1`, `PWD` set to that folder, no `OLDPWD`, an empty
 stdin and none of git's `GIT_` variables. Any exit status but 0 fails
-the branch, and so does a `script/test` that cannot be started.
+the branch, and so does a `script/test` that cannot be started or does
+not end within its limit.
+
+## Time limits
+
+So that a landing that hangs does not hold up the next one for ever,
+what does not end is given up. The limits cannot be set from the command
+line.
+
+| What | Limit |
+| -- | -- |
+| each run of `script/test`, from when it is let start | 30m |
+| each git command | 5m |
+
+A `script/test` that has not ended within 30m is ended as a stop ends it
+(see below), and the branch has failed: the outcome is "failed", the
+status 1, and the last line of the log is the following, unless
+something outside the group still writes there:
+
+```
+land-branches: ended script/test after 30m
+```
+
+A git command that has not ended within 5m is ended, with all that runs
+in its process group, such as a hook: with SIGTERM, and with SIGKILL
+what still runs 5 seconds later. The command then counts as one that
+failed. Mostly the run ends with status 4 and a last line that names it,
+such as `git worktree add did not end within 5m`.
+
+The merge into main is the exception, as it may have done its work
+before it was ended. The command looks at main and at the main checkout
+as after any merge that failed (see below): the branch has landed when
+main holds the tested commit, and the files are named when the merge may
+have left the branch's changes in the main checkout.
+
+What an ended git command leaves behind:
+
+| Ended | Left |
+| -- | -- |
+| `git worktree add` | nothing: the command removes the worktree. One that had to be killed leaves the folder and a locked record of it, which the next run clears. |
+| `git rebase` | nothing in your repository: the half-done rebase is in the command's worktree, which is removed, and the branch has not moved. |
+| `git merge` | main moved, or the branch's changes in the main checkout, or neither. |
+| `git worktree remove` | it can leave part of the worktree, which the next run removes. After a conflict or a failed check there is then no outcome line, and the status is 4. |
+| any other | nothing in your main checkout: it reads, or writes in the command's worktree. A merge that only looks runs there too, and can leave objects in the repository that git later removes. |
+
+A git that does not end at SIGTERM is killed, and can then leave a lock
+file, such as `.git/index.lock`. git names the file the next time it
+finds it: remove it once nothing runs that holds it. What a hook puts in
+another process group or session gets no signal.
+
+A stop does not shorten a git command's limit. When a run is stopped and
+a limit then passes, the last line is `stopped`, with two exceptions for
+the merge into main: one that had already moved main is "landed", and
+one that may have left the branch's changes in the main checkout names
+the files last.
+
+A process that not even SIGKILL ends, such as one stuck on a dead
+network mount, is waited for without a limit, and the run with it, as a
+merge left so could still move main. `ps`, which the command asks about
+processes, has no limit either.
 
 ## Stopping a run
 
@@ -123,12 +186,14 @@ group gets no signal from the command and ends only if `script/test`
 ends it.
 
 A git command that is running is not stopped: the run stops once it
-returns. git runs in a session of its own too, so a hook or a signing
-program that asks at the terminal fails at once, and `script/test` has
-no terminal either. git is told to start no maintenance and no file
-system monitor. What a hook leaves running with git's output does not
-hold up the run: a second after git has ended, the output is closed, and
-a git that ended with status 0 has succeeded.
+returns or its limit passes (see "Time limits"). A stop that falls
+together with the limit on `script/test` ends the run as stopped. git
+runs in a session of its own too, so a hook or a signing program that
+asks at the terminal fails at once, and `script/test` has no terminal
+either. git is told to start no maintenance and no file system monitor.
+What a hook leaves running with git's output does not hold up the run: a
+second after git has ended, the output is closed, and a git that ended
+with status 0 has succeeded.
 
 Once the command has started the merge that moves main, main holding the
 tested commit means "landed", also when a commit was added on top of it
@@ -164,12 +229,13 @@ One run at a time works on a repository. A second one stops with status
 touches nothing. It does not wait.
 
 A killed run can leave a git command running, such as a merge held by a
-hook. Each git holds a lock of its own, `git.lock` in the command's
-folder for the repository, which the command gives up once git returns.
-So what a hook left running after its git had returned does not stop a
-later run. A git that still ran when the run was killed keeps the lock,
-as does what it started that still has the lock's file open, and the
-next run stops with status 4, touching nothing, with this last line:
+hook, and nothing then ends it at its limit. Each git holds a lock of
+its own, `git.lock` in the command's folder for the repository, which
+the command gives up once git returns. So what a hook left running after
+its git had returned does not stop a later run. A git that still ran
+when the run was killed keeps the lock, as does what it started that
+still has the lock's file open, and the next run stops with status 4,
+touching nothing, with this last line:
 
 ```
 a killed run's git, or something it started, still holds <cache folder>/land-branches/<main checkout's name>-<8 hex digits>/git.lock

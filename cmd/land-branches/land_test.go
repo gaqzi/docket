@@ -137,7 +137,7 @@ const (
 	readMainAnew
 	resetTree
 	cleanTree
-	checkOutBranch
+	checkOutMain
 	removeTree
 )
 
@@ -192,7 +192,7 @@ func lookedAfter() []step {
 // are called for the round they start, whose main the look for a merge commit is
 // against.
 func anew() []step {
-	return []step{readHeadAnew, readMainAnew, listMerges, resetTree, cleanTree, checkOutBranch}
+	return []step{readHeadAnew, readMainAnew, listMerges, resetTree, cleanTree, checkOutMain}
 }
 
 func removal() []step {
@@ -228,13 +228,13 @@ func (s *standIn) call(name step, at round) string {
 		readMain:         showMain,
 		findScript:       call(mainCheckout, "ls-tree", "--format=%(objecttype)", at.onto, "--", "script/test"),
 		listMerges:       call(mainCheckout, "rev-list", "--merges", "--date-order", "--max-count=1", fontsCommit, "^"+at.onto),
-		addTree:          call(mainCheckout, "worktree", "add", "--force", "--force", "--quiet", "--detach", s.tree, fontsCommit),
-		mergeBranch:      call(mainCheckout, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--allow-unrelated-histories", at.onto, fontsCommit),
-		readMainTree:     call(mainCheckout, "rev-parse", at.onto+"^{tree}"),
-		listOwn:          call(mainCheckout, "rev-list", "--skip=1", fontsCommit, "^"+at.onto),
+		addTree:          call(mainCheckout, "worktree", "add", "--force", "--force", "--quiet", "--detach", s.tree, at.onto),
+		mergeBranch:      call(s.tree, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--allow-unrelated-histories", at.onto, fontsCommit),
+		readMainTree:     call(s.tree, "rev-parse", at.onto+"^{tree}"),
+		listOwn:          call(s.tree, "rev-list", "--skip=1", fontsCommit, "^"+at.onto),
 		lookFromSecond:   s.lookFrom(at, secondCommit),
 		lookFromFirst:    s.lookFrom(at, firstCommit),
-		rebase:           call(s.tree, "rebase", "--quiet", "--strategy=ort", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", at.onto),
+		rebase:           call(s.tree, "rebase", "--quiet", "--strategy=ort", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", at.onto, fontsCommit),
 		listConflicts:    call(s.tree, "diff", "--name-only", "--diff-filter=U", "-z"),
 		readRebased:      call(s.tree, "rev-parse", "HEAD"),
 		listChanged:      changed,
@@ -255,7 +255,7 @@ func (s *standIn) call(name step, at round) string {
 		readMainAnew:     showMain,
 		resetTree:        call(s.tree, "reset", "--quiet", "--hard", "--no-recurse-submodules"),
 		cleanTree:        call(s.tree, "clean", "--quiet", "-d", "--force", "--force"),
-		checkOutBranch:   call(s.tree, "checkout", "--quiet", "--detach", "--no-recurse-submodules", fontsCommit),
+		checkOutMain:     call(s.tree, "checkout", "--quiet", "--detach", "--no-recurse-submodules", at.onto),
 		removeTree:       call(mainCheckout, "worktree", "remove", "--force", s.tree),
 	}[name]
 }
@@ -268,7 +268,7 @@ func (s *standIn) containsCall(at round, now string) string {
 // lookFrom is the look at what merging into main would change of what fonts
 // changed from the commit start to its tip.
 func (s *standIn) lookFrom(at round, start string) string {
-	return call(mainCheckout, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--merge-base="+start, at.onto, fontsCommit)
+	return call(s.tree, "--attr-source="+at.onto, "merge-tree", "--write-tree", "--no-messages", "--merge-base="+start, at.onto, fontsCommit)
 }
 
 // calling is the calls the steps make in the round at.
@@ -926,7 +926,7 @@ func TestLand_stops_at_a_step_of_the_new_start_that_fails(t *testing.T) {
 		{name: "looking for a merge commit on the branch", step: listMerges},
 		{name: "resetting the worktree", step: resetTree},
 		{name: "cleaning the worktree", step: cleanTree},
-		{name: "checking out the branch's commit", step: checkOutBranch},
+		{name: "checking out the new main's commit", step: checkOutMain},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStandIn(t)
@@ -957,6 +957,20 @@ func TestLand_stops_when_the_files_in_conflict_cannot_be_listed(t *testing.T) {
 	require.ErrorIs(t, err, broke, "expected the list's error kept")
 	require.Equal(t, outcome{}, got, "expected no outcome")
 	require.Equal(t, s.calling(first, started(), rebasing(), []step{listConflicts, removeTree}), s.calls, "expected the worktree removed")
+}
+
+// The ended rebase leaves a file in conflict in the index.
+func TestLand_does_not_say_conflict_for_a_rebase_that_was_ended_at_its_limit(t *testing.T) {
+	s := newStandIn(t)
+	s.conflicted = "fonts.txt\x00"
+	s.failLast(s.calling(first, started(), rebasing()), fmt.Errorf("git rebase: %w", errOverdue))
+
+	got, err := s.land(t)
+
+	require.ErrorIs(t, err, errOverdue, "expected the rebase's error")
+	require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
+	require.Equal(t, outcome{}, got, "expected no outcome")
+	require.Equal(t, s.call(removeTree, first), s.calls[len(s.calls)-1], "expected the worktree removed")
 }
 
 func TestLand_looks_for_uncommitted_work_again_after_a_run(t *testing.T) {
@@ -1050,23 +1064,27 @@ func TestLand_does_not_say_landed_when_the_merge_left_main_elsewhere(t *testing.
 
 // The merge has run, and main is not where it was read before it.
 func TestLand_says_landed_when_main_holds_the_tested_commit_once_the_merge_has_run(t *testing.T) {
+	failed := errors.New("the hook failed")
+	ended := fmt.Errorf("the hook failed: %w", errOverdue)
 	for _, tc := range []struct {
 		name     string
 		after    string // where main is read after the merge
 		contains bool
 		fails    []step // the steps that fail
+		err      error  // what each of them fails with
 		asks     bool   // whether main is asked for the commit
 		warned   func(t *testing.T, warnings string)
 	}{
-		{name: "another commit came on top", after: laterMain, contains: true, fails: []step{}, asks: true, warned: requireNoWarning},
-		{name: "the merge failed once main was at the commit", after: testedCommit, contains: false, fails: []step{merge}, asks: false, warned: requireGitsError},
-		{name: "the merge failed and another commit came on top", after: laterMain, contains: true, fails: []step{merge}, asks: true, warned: requireGitsError},
+		{name: "another commit came on top", after: laterMain, contains: true, fails: []step{}, err: nil, asks: true, warned: requireNoWarning},
+		{name: "the merge failed once main was at the commit", after: testedCommit, contains: false, fails: []step{merge}, err: failed, asks: false, warned: requireGitsError},
+		{name: "the merge was ended at its limit once main was at the commit", after: testedCommit, contains: false, fails: []step{merge}, err: ended, asks: false, warned: requireGitsError},
+		{name: "the merge failed and another commit came on top", after: laterMain, contains: true, fails: []step{merge}, err: failed, asks: true, warned: requireGitsError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStandIn(t)
 			s.mains = []string{mainCommit, mainCommit, mainCommit, tc.after}
 			s.contains = tc.contains
-			s.stopAt(landed(), tc.fails, errors.New("the hook failed"))
+			s.stopAt(landed(), tc.fails, tc.err)
 
 			got, err := s.land(t)
 

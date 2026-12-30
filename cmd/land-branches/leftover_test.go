@@ -45,7 +45,7 @@ func runIfAsked(t *testing.T) {
 	var made askedRun
 	require.NoError(t, json.Unmarshal([]byte(asked), &made), "expected the run to be read")
 	var stdout, stderr bytes.Buffer
-	status := run(t.Context(), []string{"--repo", made.Repo, "fonts"}, made.Env, cacheIn(made.Cache), &stdout, &stderr)
+	status := run(t.Context(), []string{"--repo", made.Repo, "fonts"}, made.Env, cacheIn(made.Cache), ample, &stdout, &stderr)
 	require.Fail(t, "expected to be killed while the run goes on", "status %d, stderr %q", status, stderr.String())
 }
 
@@ -94,7 +94,7 @@ done >"$shop/../seen"`))
 	requireRunning(t, left)
 	var stdout, stderr bytes.Buffer
 
-	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), &stdout, &stderr)
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), ample, &stdout, &stderr)
 
 	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
 	landed := r.git(t, "rev-parse", "main")
@@ -143,7 +143,7 @@ wait`, ":"))
 	requireRunning(t, hooked)
 	var stdout, stderr bytes.Buffer
 
-	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), &stdout, &stderr)
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), ample, &stdout, &stderr)
 
 	require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
 	require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", "main")+`","tests":1}`+"\n", stdout.String(), "expected the landed line")
@@ -198,7 +198,7 @@ func TestRun_lands_past_what_is_left_of_a_worktree(t *testing.T) {
 			tc.leave(t, r, tree)
 			var stdout, stderr bytes.Buffer
 
-			status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), &stdout, &stderr)
+			status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), ample, &stdout, &stderr)
 
 			require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
 			landed := r.git(t, "rev-parse", "main")
@@ -808,7 +808,7 @@ while [ ! -e '%[2]s' ] && [ $i -lt 900 ]; do sleep 0.05; i=$((i+1)); done
 	killRun(t, killed)
 	var stdout, stderr bytes.Buffer
 
-	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), &stdout, &stderr)
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(cache), ample, &stdout, &stderr)
 
 	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
 	require.Equal(t, "a killed run's git, or something it started, still holds "+gitLockFile(tree), lastLine(stderr.String()), "expected the reason last")

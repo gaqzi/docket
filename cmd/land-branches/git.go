@@ -25,22 +25,29 @@ var errNotRepository = errors.New("not a git repository")
 // git does to say no, so that it can be told from one that could not tell.
 var errStatusOne = errors.New("git ended with status 1")
 
+// errOverdue is the identity of a git that was ended because it did not end
+// within its limit.
+var errOverdue = errors.New("did not end within its limit")
+
 // gitOutputWait is how long what git left running may keep its output open once
 // git has ended, before that is closed.
 const gitOutputWait = time.Second
 
 // gitWith runs the git on the PATH in env with the environment env. A git that
-// is run is not cut off by a stop: it runs on when ctx is done, and in a session
-// of its own, so that a Ctrl-C does not reach it and it has no terminal to stop
-// at. It is told to start nothing that stays, and to merge as the command asks:
-// without what the owner's branch.main.mergeOptions and pull.twohead say, which
-// can squash a merge or drop the work of the merged branch. A rebase keeps the
-// first pull.twohead it reads, which no setting here replaces, so it has to name
-// its strategy itself. While lock is armed each git is handed it, so that it is
-// held for as long as git runs, also after the command is killed, and it is
-// given up once git has returned. A git that ended with
-// status 0 has succeeded, also when something it started still holds its output.
-func gitWith(ctx context.Context, env []string, lock *gitLock) gitFunc {
+// is run is not cut off by a stop: it runs on when ctx is done. One that has not
+// ended within limit is ended with its process group, as endGroup does, and
+// gives an errOverdue with the command and the limit on its last line. git runs
+// in a session of its own, so that a Ctrl-C does not reach it and it has no
+// terminal to stop at. It is told to start nothing that stays, and to merge as
+// the command asks: without what the owner's branch.main.mergeOptions and
+// pull.twohead say, which can squash a merge or drop the work of the merged
+// branch. A rebase keeps the first pull.twohead it reads, which no setting here
+// replaces, so it has to name its strategy itself. While lock is armed each git
+// is handed it, so that it is held for as long as git runs, also after the
+// command is killed, and it is given up once git has returned. A git that ended
+// with status 0 has succeeded, also when something it started still holds its
+// output.
+func gitWith(ctx context.Context, env []string, lock *gitLock, limit time.Duration, signal signalFunc) gitFunc {
 	return func(dir string, args ...string) ([]byte, error) {
 		program, err := programIn(env, "git")
 		if err != nil {
@@ -52,7 +59,19 @@ func gitWith(ctx context.Context, env []string, lock *gitLock) gitFunc {
 			"-c", "branch.main.mergeOptions=", "-c", "pull.twohead=ort",
 			"-C", dir,
 		}
-		cmd := exec.CommandContext(context.WithoutCancel(ctx), program, append(settings, args...)...)
+		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+		defer cancel()
+		cmd := exec.CommandContext(limited, program, append(settings, args...)...)
+		// Not called once git has been waited for, so what a git that ended left
+		// holding its output gets no signal. A git that ends just as the limit
+		// passes can still count as overdue.
+		ended := false
+		var left error
+		cmd.Cancel = func() error {
+			ended = true
+			left = endGroup(signal, cmd.Process.Pid)
+			return left
+		}
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		cmd.Env = append(slices.Clone(env), "LANGUAGE=en")
 		cmd.Stdout = &stdout
@@ -61,6 +80,10 @@ func gitWith(ctx context.Context, env []string, lock *gitLock) gitFunc {
 		ran, locking := runHolding(cmd, lock)
 		if locking != nil {
 			return nil, fmt.Errorf("git -C %s %s: %w", dir, strings.Join(args, " "), locking)
+		}
+		// A limit that has passed before git starts keeps it from starting.
+		if ended || errors.Is(ran, context.DeadlineExceeded) {
+			return nil, errors.Join(left, overdueError(dir, args, limit))
 		}
 		if ran != nil {
 			reason := gitReason(stderr.String(), stdout.String())
@@ -107,6 +130,17 @@ func gitCommand(args []string) string {
 		}
 	}
 	return ""
+}
+
+// overdueError is the errOverdue of the git run in dir with args that did not end
+// within limit. Its last line names the command, and which one of worktree's.
+func overdueError(dir string, args []string, limit time.Duration) error {
+	command := gitCommand(args)
+	if command == "worktree" {
+		command += " " + gitCommand(args[slices.Index(args, command)+1:])
+	}
+	failed := fmt.Errorf("git -C %s %s was ended:\ngit %s did not end within %s", dir, strings.Join(args, " "), command, spelled(limit))
+	return identifiedError{failed, errOverdue}
 }
 
 // gitFailure is the error of the git command that failed for reason, where

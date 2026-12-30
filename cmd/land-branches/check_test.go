@@ -37,7 +37,7 @@ func TestScriptTest_fails_the_check_at_any_end_but_status_0(t *testing.T) {
 			require.NoError(t, os.Mkdir(filepath.Join(tree, "script"), 0o700), "expected the script folder")
 			require.NoError(t, os.WriteFile(filepath.Join(tree, "script", "test"), []byte(tc.script), tc.mode), "expected script/test")
 
-			got, err := scriptTest(t.Context(), []string{}, withSignals(realLook()))(tree, logs)
+			got, err := scriptTest(t.Context(), []string{}, withSignals(realLook()), ample.script)(tree, logs)
 
 			require.NoError(t, err, "expected a failed check to be no error")
 			written, err := filepath.Glob(filepath.Join(logs, "*"))
@@ -82,7 +82,7 @@ BEGIN {
 			require.NoError(t, os.WriteFile(filepath.Join(tree, "script", "test"), []byte(script), 0o700), "expected script/test")
 			env := append([]string{"PATH=" + os.Getenv("PATH")}, tc.env...)
 
-			got, err := scriptTest(t.Context(), env, withSignals(realLook()))(tree, logs)
+			got, err := scriptTest(t.Context(), env, withSignals(realLook()), ample.script)(tree, logs)
 
 			require.NoError(t, err, "expected script/test to be run")
 			content, err := os.ReadFile(got.log)
@@ -128,22 +128,28 @@ type checked struct {
 	err error
 }
 
-// startCheck runs the check of the tree beside the test.
-func startCheck(ctx context.Context, t *testing.T, tree, logs string) <-chan checked {
+// runBeside does do beside the test, which does not end before do has returned,
+// and gives what it returned.
+func runBeside[T any](t *testing.T, do func() T) <-chan T {
 	t.Helper()
-	return startCheckWith(ctx, t, []string{"PATH=" + os.Getenv("PATH")}, withSignals(realLook()), tree, logs)
-}
-
-func startCheckWith(ctx context.Context, t *testing.T, env []string, procs processControl, tree, logs string) <-chan checked {
-	t.Helper()
-	ended := make(chan checked, 1)
 	var running sync.WaitGroup
 	t.Cleanup(func() { running.Wait() })
-	running.Go(func() {
-		got, err := scriptTest(ctx, env, procs)(tree, logs)
-		ended <- checked{got: got, err: err}
-	})
+	ended := make(chan T, 1)
+	running.Go(func() { ended <- do() })
 	return ended
+}
+
+// checking runs check of the tree and returns what it returned.
+func checking(check checkFunc, tree, logs string) func() checked {
+	return func() checked {
+		got, err := check(tree, logs)
+		return checked{got: got, err: err}
+	}
+}
+
+// realCheck is the check of script/test as the command runs it, with limit.
+func realCheck(ctx context.Context, limit time.Duration) checkFunc {
+	return scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, withSignals(realLook()), limit)
 }
 
 // await is what ended gives within limit.
@@ -229,7 +235,7 @@ func TestScriptTest_names_the_script_s_group_beside_the_tree_until_the_group_has
 			ctx, stop := context.WithCancel(t.Context())
 			t.Cleanup(stop)
 			env := []string{"PATH=" + os.Getenv("PATH"), "TZ=JST-9"}
-			ended := startCheckWith(ctx, t, env, withSignals(psLook(env)), tree, logs)
+			ended := runBeside(t, checking(scriptTest(ctx, env, withSignals(psLook(env)), ample.script), tree, logs))
 			pids := readyProcesses(t, filepath.Join(tree, "ready"))
 			requireFileSoon(t, groupFile(tree))
 			named, err := os.ReadFile(groupFile(tree))
@@ -253,7 +259,7 @@ func TestScriptTest_does_not_start_the_script_once_stopped(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 
-	got, err := scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, withSignals(realLook()))(tree, logs)
+	got, err := scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, withSignals(realLook()), ample.script)(tree, logs)
 
 	require.ErrorIs(t, err, errStopped, "expected the check stopped")
 	require.Equal(t, verdict{}, got, "expected no verdict")
@@ -267,7 +273,7 @@ func TestScriptTest_tells_the_script_and_its_child_to_end_when_stopped(t *testin
 `+listeningChild+sayReady+"wait\n")
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
-	ended := startCheck(ctx, t, tree, logs)
+	ended := runBeside(t, checking(realCheck(ctx, ample.script), tree, logs))
 	pids := readyProcesses(t, filepath.Join(tree, "ready"))
 
 	stop()
@@ -285,7 +291,7 @@ func TestScriptTest_kills_a_stopped_script_that_does_not_listen_after_5_seconds(
 	tree, logs := newTree(t, "trap '' TERM\nsleep 30 &\n"+sayReady+"wait\n")
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
-	ended := startCheck(ctx, t, tree, logs)
+	ended := runBeside(t, checking(realCheck(ctx, ample.script), tree, logs))
 	pids := readyProcesses(t, filepath.Join(tree, "ready"))
 
 	stop()
@@ -310,7 +316,7 @@ func TestScriptTest_ends_what_the_script_left_running_and_keeps_the_verdict(t *t
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tree, logs := newTree(t, listeningChild+sayReady+tc.end)
-			ended := startCheck(t.Context(), t, tree, logs)
+			ended := runBeside(t, checking(realCheck(t.Context(), ample.script), tree, logs))
 			// The script's own id is of a process that has ended by then.
 			left := readyProcesses(t, filepath.Join(tree, "ready"))[1:]
 
@@ -330,7 +336,8 @@ func TestScriptTest_ends_what_the_script_left_running_and_keeps_the_verdict(t *t
 func TestScriptTest_kills_what_the_script_left_running_that_does_not_listen_after_5_seconds(t *testing.T) {
 	t.Parallel()
 	tree, logs := newTree(t, "trap '' TERM\nsleep 30 &\n"+sayReady+"exit 0\n")
-	ended := startCheck(t.Context(), t, tree, logs)
+	// The limit passes while what the script left is being ended.
+	ended := runBeside(t, checking(realCheck(t.Context(), 2*time.Second), tree, logs))
 	left := readyProcesses(t, filepath.Join(tree, "ready"))[1:]
 
 	requireNotEnded(t, ended, 4*time.Second)
@@ -347,7 +354,7 @@ func TestScriptTest_is_stopped_by_a_stop_while_it_ends_what_the_script_left(t *t
 	tree, logs := newTree(t, listeningChild+sayReady+"exit 0\n")
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
-	ended := startCheck(ctx, t, tree, logs)
+	ended := runBeside(t, checking(realCheck(ctx, ample.script), tree, logs))
 	left := readyProcesses(t, filepath.Join(tree, "ready"))[1:]
 	requireFileSoon(t, filepath.Join(tree, "told"))
 
@@ -434,7 +441,7 @@ func newLingeringTree(t *testing.T) (tree, logs string) {
 func checkWithin(t *testing.T, limit time.Duration, look lookFunc, tree, logs string) checked {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
-	ended := startCheckWith(ctx, t, []string{"PATH=" + os.Getenv("PATH")}, withSignals(look), tree, logs)
+	ended := runBeside(t, checking(scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, withSignals(look), ample.script), tree, logs))
 	t.Cleanup(stop)
 	return await(t, ended, limit)
 }
@@ -512,7 +519,7 @@ func TestScriptTest_starts_the_script_only_once_its_group_is_named(t *testing.T)
 		return said, err
 	}
 
-	got, err := scriptTest(t.Context(), []string{"PATH=" + os.Getenv("PATH")}, withSignals(slow))(tree, logs)
+	got, err := scriptTest(t.Context(), []string{"PATH=" + os.Getenv("PATH")}, withSignals(slow), ample.script)(tree, logs)
 
 	require.NoError(t, err, "expected the check run")
 	require.True(t, got.passed, "expected a pass")
@@ -572,7 +579,7 @@ func TestScriptTest_gives_no_verdict_and_keeps_the_group_file_when_the_group_out
 			tree, logs := newTreeInFolder(t, ": >ready\n"+tc.then)
 			ctx, stop := context.WithCancel(t.Context())
 			t.Cleanup(stop)
-			ended := startCheckWith(ctx, t, []string{"PATH=" + os.Getenv("PATH")}, outlivesTheKill(), tree, logs)
+			ended := runBeside(t, checking(scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, outlivesTheKill(), ample.script), tree, logs))
 			requireFileSoon(t, filepath.Join(tree, "ready"))
 
 			tc.begin(stop)
@@ -649,7 +656,7 @@ func TestScriptTest_does_not_start_the_script_when_stopped_while_it_names_the_gr
 		return signalGroup(pgid, asked)
 	}
 
-	got, err := scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, processControl{look: stopping, signal: noSIGTERM})(tree, logs)
+	got, err := scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, processControl{look: stopping, signal: noSIGTERM}, ample.script)(tree, logs)
 
 	require.ErrorIs(t, err, errStopped, "expected the check stopped")
 	require.Equal(t, verdict{}, got, "expected no verdict")
@@ -670,7 +677,7 @@ func TestScriptTest_runs_the_script_in_a_session_of_its_own(t *testing.T) {
 	tree, logs := newTree(t, "sleep 30 &\n"+sayReady+"wait\n")
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
-	ended := startCheck(ctx, t, tree, logs)
+	ended := runBeside(t, checking(realCheck(ctx, ample.script), tree, logs))
 	pids := readyProcesses(t, filepath.Join(tree, "ready"))
 
 	session := sessionOf(t, pids[0])
@@ -678,4 +685,175 @@ func TestScriptTest_runs_the_script_in_a_session_of_its_own(t *testing.T) {
 	require.NotEqual(t, sessionOf(t, os.Getpid()), session, "expected another session than the test's")
 	stop()
 	await(t, ended, 10*time.Second)
+}
+
+// A script that writes to /dev/stdout or /dev/stderr by path opens the log
+// anew, with an offset of its own.
+func TestSayEnded_says_on_a_line_of_its_own_that_script_test_was_ended(t *testing.T) {
+	const ended = "land-branches: ended script/test after 2s\n"
+	for _, tc := range []struct {
+		name    string
+		limit   time.Duration
+		written string // what script/test has written to the log it was given
+		flags   int    // how it then opens the log's name, if it does
+		anew    string // what it writes there
+		want    string
+	}{
+		{name: "after a whole line", limit: 2 * time.Second, written: "waiting for the port\n", flags: 0, anew: "", want: "waiting for the port\n" + ended},
+		{name: "after a line that has no newline", limit: 2 * time.Second, written: "waiting for the port", flags: 0, anew: "", want: "waiting for the port\n" + ended},
+		{name: "in an empty log", limit: 2 * time.Second, written: "", flags: 0, anew: "", want: ended},
+		{name: "after a line written to the log opened anew", limit: 2 * time.Second, written: "", flags: os.O_WRONLY, anew: "waiting for the port\n", want: "waiting for the port\n" + ended},
+		{name: "after the log was emptied by opening it anew", limit: 2 * time.Second, written: "installing the tools of the shop\n", flags: os.O_WRONLY | os.O_TRUNC, anew: "waiting for the port\n", want: "waiting for the port\n" + ended},
+		{name: "at a limit of minutes", limit: 30 * time.Minute, written: "", flags: 0, anew: "", want: "land-branches: ended script/test after 30m\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := t.TempDir()
+			log, err := newLog(logs)
+			require.NoError(t, err, "expected a log")
+			t.Cleanup(func() { require.NoError(t, log.Close(), "expected the log closed") })
+			_, err = log.WriteString(tc.written)
+			require.NoError(t, err, "expected the log written")
+			writeAnew(t, filepath.Join(logs, filepath.Base(log.Name())), tc.flags, tc.anew)
+
+			err = sayEnded(log, tc.limit)
+
+			require.NoError(t, err, "expected the line written")
+			content, err := os.ReadFile(log.Name())
+			require.NoError(t, err, "expected the log to be read")
+			require.Equal(t, tc.want, string(content), "expected the log")
+		})
+	}
+}
+
+// writeAnew opens the file at path once more, with flags, and writes content
+// through that. With no content it leaves the file alone.
+func writeAnew(t *testing.T, path string, flags int, content string) {
+	t.Helper()
+	if content == "" {
+		return
+	}
+	file, err := os.OpenFile(path, flags, 0)
+	require.NoError(t, err, "expected %s opened anew", path)
+	_, err = file.WriteString(content)
+	require.NoError(t, err, "expected %s written anew", path)
+	require.NoError(t, file.Close(), "expected %s closed", path)
+}
+
+func TestNewLog_makes_a_log_in_the_folder_of_logs_that_only_its_owner_may_read(t *testing.T) {
+	logs := filepath.Join(t.TempDir(), "logs")
+
+	log, err := newLog(logs)
+
+	require.NoError(t, err, "expected a log")
+	t.Cleanup(func() { require.NoError(t, log.Close(), "expected the log closed") })
+	found, err := filepath.Glob(filepath.Join(logs, "*.log"))
+	require.NoError(t, err, "expected the logs to be listed")
+	require.Equal(t, []string{log.Name()}, found, "expected the log in the folder, named *.log")
+	info, err := log.Stat()
+	require.NoError(t, err, "expected the log's mode")
+	require.Equal(t, os.FileMode(0o600), info.Mode(), "expected a file only its owner may read and write")
+}
+
+// The script waits for longer than the test does, unless it is ended.
+func TestScriptTest_fails_a_script_past_its_limit_though_it_exits_with_status_0_when_told_to_end(t *testing.T) {
+	t.Parallel()
+	tree, logs := newTree(t, "trap 'exit 0' TERM\necho 'waiting for the port'\nsleep 60 &\n"+sayReady+"wait\n")
+	ended := runBeside(t, checking(realCheck(t.Context(), 2*time.Second), tree, logs))
+	pids := readyProcesses(t, filepath.Join(tree, "ready"))
+
+	// Ended at its limit, and well before three times that.
+	got := await(t, ended, 5*time.Second)
+
+	require.NoError(t, got.err, "expected a failed check to be no error")
+	require.Equal(t, verdict{passed: false, log: got.got.log, runs: 1}, got.got, "expected a failed verdict")
+	content, err := os.ReadFile(got.got.log)
+	require.NoError(t, err, "expected the log to be read")
+	require.Equal(t, "waiting for the port\nland-branches: ended script/test after 2s\n", string(content), "expected the log")
+	requireEnded(t, pids)
+}
+
+// What writes later is in a session of its own, so that ending the script's
+// group leaves it running, with the log the script wrote to.
+func TestScriptTest_keeps_the_line_of_its_limit_whole_when_what_left_its_group_writes_later(t *testing.T) {
+	t.Parallel()
+	tree, logs := newTree(t, `echo 'waiting for the port'
+setsid sh -c 'echo $$ >ready.tmp; mv ready.tmp ready
+i=0; while [ ! -e go-on ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+echo still trying; : >wrote' &
+sleep 60
+`)
+	ended := runBeside(t, checking(realCheck(t.Context(), time.Second), tree, logs))
+	readyProcesses(t, filepath.Join(tree, "ready"))
+	got := await(t, ended, 10*time.Second)
+	require.NoError(t, got.err, "expected the check run")
+
+	writeTo(t, filepath.Join(tree, "go-on"), "")
+	requireFileSoon(t, filepath.Join(tree, "wrote"))
+
+	content, err := os.ReadFile(got.got.log)
+	require.NoError(t, err, "expected the log to be read")
+	require.Equal(t, "waiting for the port\nland-branches: ended script/test after 1s\nstill trying\n", string(content), "expected the log")
+}
+
+// The look takes longer than the limit by itself, so that a limit counted from
+// any time before the script is let start would end it.
+func TestScriptTest_counts_its_limit_from_each_time_it_lets_the_script_start(t *testing.T) {
+	t.Parallel()
+	tree, logs := newTree(t, "sleep 0.2\n")
+	slow := func(pid int) (processLook, error) {
+		<-time.After(1100 * time.Millisecond)
+		return realLook()(pid)
+	}
+	check := scriptTest(t.Context(), []string{"PATH=" + os.Getenv("PATH")}, withSignals(slow), time.Second)
+
+	first := await(t, runBeside(t, checking(check, tree, logs)), 20*time.Second)
+	second := await(t, runBeside(t, checking(check, tree, logs)), 20*time.Second)
+
+	require.NoError(t, first.err, "expected the first check run")
+	require.NoError(t, second.err, "expected the second check run")
+	require.Equal(t, []bool{true, true}, []bool{first.got.passed, second.got.passed}, "expected both to pass")
+}
+
+// atSIGTERM signals process groups for real, and does do before a SIGTERM.
+func atSIGTERM(do func()) processControl {
+	signal := func(pgid int, asked syscall.Signal) (bool, error) {
+		if asked == syscall.SIGTERM {
+			do()
+		}
+		return signalGroup(pgid, asked)
+	}
+	return processControl{look: realLook(), signal: signal}
+}
+
+// The SIGTERM that ends the script is sent for the one of the two that came
+// first, and the other comes before it reaches the script.
+func TestScriptTest_is_stopped_when_a_stop_and_the_limit_fall_together(t *testing.T) {
+	t.Parallel()
+	const limit = time.Second
+	for _, tc := range []struct {
+		name    string
+		atReady func(stop context.CancelFunc) // once the script runs
+		atTERM  func(stop context.CancelFunc)
+	}{
+		{name: "a stop once the limit has passed", atReady: func(context.CancelFunc) {}, atTERM: func(stop context.CancelFunc) { stop() }},
+		{name: "a limit that passes once stopped", atReady: func(stop context.CancelFunc) { stop() }, atTERM: func(context.CancelFunc) { <-time.After(limit) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tree, logs := newTree(t, "sleep 60 &\n"+sayReady+"wait\n")
+			ctx, stop := context.WithCancel(t.Context())
+			t.Cleanup(stop)
+			check := scriptTest(ctx, []string{"PATH=" + os.Getenv("PATH")}, atSIGTERM(func() { tc.atTERM(stop) }), limit)
+			ended := runBeside(t, checking(check, tree, logs))
+			pids := readyProcesses(t, filepath.Join(tree, "ready"))
+
+			tc.atReady(stop)
+			got := await(t, ended, 10*time.Second)
+
+			require.ErrorIs(t, got.err, errStopped, "expected the check stopped")
+			require.Equal(t, []string{"stopped"}, strings.Split(got.err.Error(), "\n"), "expected no other reason")
+			require.Equal(t, verdict{}, got.got, "expected no verdict")
+			requireEnded(t, pids)
+		})
+	}
 }

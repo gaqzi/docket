@@ -55,10 +55,12 @@ const heldScript = `read -r land_branches_go || exit 125; exec "$0" </dev/null`
 // sees of its leader, for a later run to end should this one be killed; when the
 // group cannot be named the script is not started and the check returns an error
 // and no verdict. A group that is still there after it was killed gives
-// errStillRunning and no verdict, and stays named. Once ctx is done the check is
-// stopped: it returns errStopped and no verdict, and does not start script/test
-// if it has not yet.
-func scriptTest(ctx context.Context, env []string, procs processControl) checkFunc {
+// errStillRunning and no verdict, and stays named. A script that has not ended
+// limit after it was let start is ended with its group, and fails the check,
+// with the log saying so on its last line. Once ctx is done the check is
+// stopped, also when the limit has passed: it returns errStopped and no verdict,
+// and does not start script/test if it has not yet.
+func scriptTest(ctx context.Context, env []string, procs processControl, limit time.Duration) checkFunc {
 	return func(tree, logs string) (verdict, error) {
 		if ctx.Err() != nil {
 			return verdict{}, errStopped
@@ -67,7 +69,7 @@ func scriptTest(ctx context.Context, env []string, procs processControl) checkFu
 		if err != nil {
 			return verdict{}, err
 		}
-		got, runErr := runScript(ctx, env, procs, tree, log)
+		got, runErr := runScript(ctx, env, procs, limit, tree, log)
 		if err := log.Close(); err != nil {
 			return verdict{}, errors.Join(runErr, fmt.Errorf("close the log %s: %w", log.Name(), err))
 		}
@@ -75,20 +77,30 @@ func scriptTest(ctx context.Context, env []string, procs processControl) checkFu
 	}
 }
 
+// newLog makes a new log in the folder logs, open to be read and appended to.
 func newLog(logs string) (*os.File, error) {
 	if err := os.MkdirAll(logs, 0o700); err != nil {
 		return nil, fmt.Errorf("make the folder of logs %s: %w", logs, err)
 	}
-	log, err := os.CreateTemp(logs, "*.log")
+	made, err := os.CreateTemp(logs, "*.log")
 	if err != nil {
 		return nil, fmt.Errorf("make a log in %s: %w", logs, err)
+	}
+	if err := made.Close(); err != nil {
+		return nil, fmt.Errorf("close the new log %s: %w", made.Name(), err)
+	}
+	// os.CreateTemp cannot open for append.
+	log, err := os.OpenFile(made.Name(), os.O_RDWR|os.O_APPEND, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open the log %s for append: %w", made.Name(), err)
 	}
 	return log, nil
 }
 
-// runScript runs the tree's script/test once. Every end but status 0 is a
-// failed check, and so is a script that cannot be started.
-func runScript(ctx context.Context, env []string, procs processControl, tree string, log *os.File) (verdict, error) {
+// runScript runs the tree's script/test once, for at most limit. Every end but
+// status 0 is a failed check, and so are a script that cannot be started and one
+// that is ended at its limit.
+func runScript(ctx context.Context, env []string, procs processControl, limit time.Duration, tree string, log *os.File) (verdict, error) {
 	script := filepath.Join(tree, "script", "test")
 	// The shell that holds the script back would run one with no interpreter.
 	if err := startable(script, tree); err != nil {
@@ -113,7 +125,7 @@ func runScript(ctx context.Context, env []string, procs processControl, tree str
 	if err := letStart(ctx, procs.look, group, cmd.Process.Pid, gate); err != nil {
 		return verdict{}, errors.Join(endUnstarted(ctx, procs.signal, cmd, group), fmt.Errorf("start %s: %w", script, err))
 	}
-	return ranVerdict(ctx, procs.signal, cmd, script, group, log.Name())
+	return ranVerdict(ctx, procs.signal, limit, cmd, script, group, log)
 }
 
 // letStart names in the file at group the process group of the held script,
@@ -137,7 +149,7 @@ func letStart(ctx context.Context, look lookFunc, group string, pid int, gate io
 func endUnstarted(ctx context.Context, signal signalFunc, cmd *exec.Cmd, group string) error {
 	atOnce, end := context.WithCancel(ctx)
 	end()
-	waited, left := waitAndEnd(atOnce, signal, cmd)
+	waited, _, left := waitAndEnd(atOnce, signal, cmd)
 	// How a script that was ended here ended is not news.
 	if _, ended := errors.AsType[*exec.ExitError](waited); ended {
 		waited = nil
@@ -151,10 +163,12 @@ func endUnstarted(ctx context.Context, signal signalFunc, cmd *exec.Cmd, group s
 	return waited
 }
 
-// ranVerdict waits for the started script, ends what it leaves of its group and
-// gives the verdict of how it ended, with the log named.
-func ranVerdict(ctx context.Context, signal signalFunc, cmd *exec.Cmd, script, group, log string) (verdict, error) {
-	waited, left := waitAndEnd(ctx, signal, cmd)
+// ranVerdict waits for the script just let start, for at most limit, ends what
+// is left of its group and gives the verdict of how it ended, with the log named.
+func ranVerdict(ctx context.Context, signal signalFunc, limit time.Duration, cmd *exec.Cmd, script, group string, log *os.File) (verdict, error) {
+	limited, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	waited, cut, left := waitAndEnd(limited, signal, cmd)
 	failed := forgetGroup(script, group, left)
 	if ctx.Err() != nil {
 		return verdict{}, errors.Join(failed, errStopped)
@@ -162,13 +176,57 @@ func ranVerdict(ctx context.Context, signal signalFunc, cmd *exec.Cmd, script, g
 	if failed != nil {
 		return verdict{}, failed
 	}
+	// Not stopped, so it was the limit that cut the script off.
+	if cut {
+		if err := sayEnded(log, limit); err != nil {
+			return verdict{}, err
+		}
+		return verdict{passed: false, log: log.Name(), runs: 1}, nil
+	}
 	if _, ended := errors.AsType[*exec.ExitError](waited); ended {
-		return verdict{passed: false, log: log, runs: 1}, nil
+		return verdict{passed: false, log: log.Name(), runs: 1}, nil
 	}
 	if waited != nil {
 		return verdict{}, fmt.Errorf("wait for %s: %w", script, waited)
 	}
-	return verdict{passed: true, log: log, runs: 1}, nil
+	return verdict{passed: true, log: log.Name(), runs: 1}, nil
+}
+
+// sayEnded writes to the log, on a line of its own, that script/test was ended
+// after limit. The log is open for append, so the line goes after all that the
+// log holds, also what a script wrote through an offset of its own by opening the
+// log anew, and what is still written through log goes after the line.
+func sayEnded(log *os.File, limit time.Duration) error {
+	said := "land-branches: ended script/test after " + spelled(limit) + "\n"
+	info, err := log.Stat()
+	if err != nil {
+		return fmt.Errorf("find the end of the log %s: %w", log.Name(), err)
+	}
+	if end := info.Size(); end > 0 {
+		last := make([]byte, 1)
+		if _, err := log.ReadAt(last, end-1); err != nil {
+			return fmt.Errorf("read the end of the log %s: %w", log.Name(), err)
+		}
+		if last[0] != '\n' {
+			said = "\n" + said
+		}
+	}
+	if _, err := io.WriteString(log, said); err != nil {
+		return fmt.Errorf("write %q to the log %s: %w", said, log.Name(), err)
+	}
+	return nil
+}
+
+// spelled is d without its parts of zero at the end: 30m and not 30m0s.
+func spelled(d time.Duration) string {
+	text := d.String()
+	if short, cut := strings.CutSuffix(text, "m0s"); cut {
+		text = short + "m"
+	}
+	if short, cut := strings.CutSuffix(text, "h0m"); cut {
+		text = short + "h"
+	}
+	return text
 }
 
 // forgetGroup removes the file at group once the group of the script has ended.
@@ -248,8 +306,9 @@ func interpreterOf(head string) (string, bool) {
 
 // waitAndEnd waits for the started cmd, which leads a process group, and ends
 // that group as soon as cmd has ended or ctx is done. It returns what cmd.Wait
-// returned, and why the group could not be ended.
-func waitAndEnd(ctx context.Context, signal signalFunc, cmd *exec.Cmd) (waited, left error) {
+// returned, whether ctx was done before cmd had ended, and why the group could
+// not be ended.
+func waitAndEnd(ctx context.Context, signal signalFunc, cmd *exec.Cmd) (waited error, cut bool, left error) {
 	var waiting sync.WaitGroup
 	exited := make(chan struct{})
 	waiting.Go(func() {
@@ -259,10 +318,11 @@ func waitAndEnd(ctx context.Context, signal signalFunc, cmd *exec.Cmd) (waited, 
 	select {
 	case <-exited:
 	case <-ctx.Done():
+		cut = true
 	}
 	left = endGroup(signal, cmd.Process.Pid)
 	waiting.Wait()
-	return waited, left
+	return waited, cut, left
 }
 
 // endGroup ends what runs of the process group pgid: with SIGTERM, and with

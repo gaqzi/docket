@@ -44,7 +44,7 @@ func TestRun_shows_its_usage_unless_given_one_branch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 
-			status := run(t.Context(), tc.args, []string{}, noLookup(t), &stdout, &stderr)
+			status := run(t.Context(), tc.args, []string{}, noLookup(t), ample, &stdout, &stderr)
 
 			require.Equal(t, 2, status, "expected exit status 2")
 			require.Equal(t, "usage: land-branches [--repo <folder>] <branch>", lastLine(stderr.String()), "expected the usage line last")
@@ -57,11 +57,36 @@ func TestRun_stops_when_there_is_no_cache_folder(t *testing.T) {
 	noCache := func() (string, error) { return "", errors.New("$HOME is not defined") }
 	var stdout, stderr bytes.Buffer
 
-	status := run(t.Context(), []string{"fonts"}, []string{}, noCache, &stdout, &stderr)
+	status := run(t.Context(), []string{"fonts"}, []string{}, noCache, ample, &stdout, &stderr)
 
 	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
 	require.Equal(t, "find the cache folder: $HOME is not defined", lastLine(stderr.String()), "expected the reason last")
 	require.Empty(t, stdout.String(), "expected nothing on stdout")
+}
+
+func TestBuiltLimits_give_script_test_30_minutes_and_a_git_command_5(t *testing.T) {
+	require.Equal(t, limits{script: 30 * time.Minute, git: 5 * time.Minute}, builtLimits, "expected the limits of the built command")
+}
+
+func TestSpelled_writes_a_duration_without_its_parts_of_zero(t *testing.T) {
+	for _, tc := range []struct {
+		limit time.Duration
+		want  string
+	}{
+		{limit: 30 * time.Minute, want: "30m"},
+		{limit: 5 * time.Minute, want: "5m"},
+		{limit: 2 * time.Second, want: "2s"},
+		{limit: 10 * time.Second, want: "10s"},
+		{limit: time.Hour, want: "1h"},
+		{limit: 90 * time.Minute, want: "1h30m"},
+		{limit: 90 * time.Second, want: "1m30s"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			got := spelled(tc.limit)
+
+			require.Equal(t, tc.want, got, "expected %d spelled", tc.limit)
+		})
+	}
 }
 
 // A SIGHUP that the command was started ignoring, as with nohup, stays ignored.
@@ -105,11 +130,14 @@ func TestRun_stops_when_the_outcome_cannot_be_written(t *testing.T) {
 	r := newRepository(t)
 	var stderr bytes.Buffer
 
-	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), fullDisk{}, &stderr)
+	status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), ample, fullDisk{}, &stderr)
 
 	require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
 	require.Equal(t, "write that fonts landed: no space left on device", lastLine(stderr.String()), "expected the reason last")
 }
+
+// ample are limits that no honest run of a test reaches.
+var ample = limits{script: 10 * time.Minute, git: 10 * time.Minute}
 
 // cacheIn is a lookup of the user's cache folder that finds dir.
 func cacheIn(dir string) func() (string, error) {

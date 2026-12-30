@@ -71,7 +71,8 @@ func scriptTest(ctx context.Context, env []string, procs processControl, limit t
 		}
 		got, runErr := runScript(ctx, env, procs, limit, tree, log)
 		if err := log.Close(); err != nil {
-			return verdict{}, errors.Join(runErr, fmt.Errorf("close the log %s: %w", log.Name(), err))
+			// runErr goes last, as a stop has to.
+			return verdict{}, errors.Join(fmt.Errorf("close the log %s: %w", log.Name(), err), runErr)
 		}
 		return got, runErr
 	}

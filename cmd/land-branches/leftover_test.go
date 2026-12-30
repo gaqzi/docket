@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -441,27 +442,6 @@ func lockIsFree(t *testing.T, path string, how int) bool {
 	return free
 }
 
-// What the other run has: its script/test, the file of it and its worktree.
-func TestLand_leaves_everything_to_another_run_that_holds_the_lock(t *testing.T) {
-	_, others := startLeft(t, waitingScript)
-	s := newStandIn(t)
-	s.leaveGroup(t, groupOf(others[0], startTime(t, others[0])))
-	left := s.leaveTree(t)
-	_, free := lockNow(t, lockFile(s.tree), syscall.LOCK_EX)
-	require.True(t, free, "expected the other run's lock taken")
-
-	got, err := s.land(t)
-
-	require.ErrorIs(t, err, errRunning, "expected the run stopped at the lock")
-	require.Equal(t, "another land-branches is running for "+mainCheckout, lastLine(err.Error()), "expected the reason last")
-	require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
-	require.Equal(t, outcome{}, got, "expected no outcome")
-	require.Equal(t, s.calling(first, upTo(started(), listMerges)), s.calls, "expected nothing after the look for a merge commit")
-	requireRunning(t, others)
-	require.FileExists(t, groupFile(s.tree), "expected the group file kept")
-	require.FileExists(t, left, "expected the tree folder left")
-}
-
 // A killed run's git still holds its lock, and the run's lock is free.
 func TestLand_leaves_everything_to_the_git_that_holds_git_s_lock(t *testing.T) {
 	_, others := startLeft(t, waitingScript)
@@ -477,8 +457,9 @@ func TestLand_leaves_everything_to_the_git_that_holds_git_s_lock(t *testing.T) {
 	require.Equal(t, "a killed run's git, or something it started, still holds "+gitLockFile(s.tree), lastLine(err.Error()), "expected the reason last")
 	require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
 	require.Equal(t, outcome{}, got, "expected no outcome")
-	require.Equal(t, s.calling(first, upTo(started(), listMerges)), s.calls, "expected nothing after the look for a merge commit")
+	require.Equal(t, s.calling(first, foundPlaces()), s.calls, "expected nothing read after the folders")
 	requireRunning(t, others)
+	require.Empty(t, s.warn.String(), "expected no wait")
 	require.FileExists(t, groupFile(s.tree), "expected the group file kept")
 	require.FileExists(t, left, "expected the tree folder left")
 }
@@ -487,6 +468,7 @@ func TestLand_leaves_everything_to_the_git_that_holds_git_s_lock(t *testing.T) {
 // only shares would let through, and with it a second run.
 func TestLand_holds_the_lock_until_it_ends(t *testing.T) {
 	s := newStandIn(t)
+	require.NoError(t, os.MkdirAll(filepath.Dir(s.tree), 0o700), "expected the command's folder")
 	var free []bool
 	check := func(tree, logs string) (verdict, error) {
 		free = append(free, lockIsFree(t, lockFile(s.tree), syscall.LOCK_SH))
@@ -494,7 +476,7 @@ func TestLand_holds_the_lock_until_it_ends(t *testing.T) {
 	}
 	git := s.git(t)
 	looking := func(dir string, args ...string) ([]byte, error) {
-		if call(dir, args...) == s.call(removeTree, first) {
+		if slices.Contains(s.calling(first, []step{findBranch, removeTree}), call(dir, args...)) {
 			free = append(free, lockIsFree(t, lockFile(s.tree), syscall.LOCK_SH))
 		}
 		return git(dir, args...)
@@ -503,7 +485,7 @@ func TestLand_holds_the_lock_until_it_ends(t *testing.T) {
 	_, err := land(t.Context(), looking, check, withSignals(s.look), &workLock{}, s.cacheDir, repoDir, "fonts", &s.warn)
 
 	require.NoError(t, err, "expected the branch to land")
-	require.Equal(t, []bool{false, false}, free, "expected the lock held at the check and at the removal of the worktree")
+	require.Equal(t, []bool{false, false, false}, free, "expected the lock held at the look for the branch, at the check and at the removal of the worktree")
 	require.True(t, lockIsFree(t, lockFile(s.tree), syscall.LOCK_EX), "expected the lock free after the run")
 }
 
@@ -522,13 +504,14 @@ func TestLand_stops_when_it_cannot_take_the_lock_or_clear_the_tree_folder(t *tes
 	for _, tc := range []struct {
 		name  string
 		leave func(t *testing.T, s *standIn)
+		last  step // the last one before the run stops
 	}{
-		{name: "the lock file cannot be made", leave: func(t *testing.T, s *standIn) {
+		{name: "the lock file cannot be made", last: listWorktrees, leave: func(t *testing.T, s *standIn) {
 			t.Helper()
 			require.NoError(t, os.MkdirAll(filepath.Dir(s.tree), 0o700), "expected the command's folder")
 			denyWrites(t, filepath.Dir(s.tree))
 		}},
-		{name: "a file of the tree folder cannot be removed", leave: func(t *testing.T, s *standIn) {
+		{name: "a file of the tree folder cannot be removed", last: listMerges, leave: func(t *testing.T, s *standIn) {
 			t.Helper()
 			denyWrites(t, filepath.Dir(s.leaveTree(t)))
 		}},
@@ -542,7 +525,7 @@ func TestLand_stops_when_it_cannot_take_the_lock_or_clear_the_tree_folder(t *tes
 			require.ErrorIs(t, err, fs.ErrPermission, "expected the run stopped for want of the right")
 			require.Equal(t, statusStopped, errorStatus(err), "expected status 4")
 			require.Equal(t, outcome{}, got, "expected no outcome")
-			require.Equal(t, s.calling(first, upTo(started(), listMerges)), s.calls, "expected nothing after the look for a merge commit")
+			require.Equal(t, s.calling(first, upTo(started(), tc.last)), s.calls, "expected nothing after the step that stops it")
 		})
 	}
 }

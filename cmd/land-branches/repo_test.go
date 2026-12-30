@@ -357,7 +357,8 @@ func TestRun_refuses_a_call_with_nothing_to_try(t *testing.T) {
 			want := strings.NewReplacer("{shop}", r.path(t), "{merge}", r.git(t, "rev-parse", "fonts~1")[:8]).Replace(tc.reason)
 			require.Equal(t, want, lastLine(stderr.String()), "expected the reason last")
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
-			require.NoDirExists(t, filepath.Join(cache, "land-branches"), "expected no worktree, no log and so no run of script/test")
+			require.NoDirExists(t, treeIn(t, cache, r), "expected no worktree")
+			require.NoDirExists(t, filepath.Join(filepath.Dir(treeIn(t, cache, r)), "logs"), "expected no log and so no run of script/test")
 			require.Equal(t, refs, r.refs(t), "expected every branch and HEAD where it was")
 			require.Equal(t, worktrees, r.git(t, "worktree", "list", "--porcelain"), "expected no worktree made")
 		})
@@ -369,13 +370,15 @@ func TestRun_refuses_a_folder_that_is_in_no_repository_by_its_full_path(t *testi
 	require.NoError(t, err, "expected the temporary folder's real path")
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + notes, "GIT_CONFIG_NOSYSTEM=1"}
 	t.Chdir(notes)
+	cache := t.TempDir()
 	var stdout, stderr bytes.Buffer
 
-	status := run(t.Context(), []string{"fonts"}, env, cacheIn(t.TempDir()), ample, &stdout, &stderr)
+	status := run(t.Context(), []string{"fonts"}, env, cacheIn(cache), ample, &stdout, &stderr)
 
 	require.Equal(t, 2, status, "expected exit status 2, stderr %q", stderr.String())
 	require.Equal(t, notes+" is not in a git repository", lastLine(stderr.String()), "expected the reason last")
 	require.Empty(t, stdout.String(), "expected nothing on stdout")
+	require.NoDirExists(t, filepath.Join(cache, "land-branches"), "expected no lock taken, and so no wait")
 }
 
 func TestRun_stops_when_git_cannot_look_for_a_repository(t *testing.T) {
@@ -1008,6 +1011,7 @@ func TestRun_says_only_that_it_was_stopped_when_it_was_stopped_and_nothing_lande
 
 			require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
 			require.Equal(t, "stopped", lastLine(stderr.String()), "expected the reason last")
+			require.Equal(t, []string{"stopped"}, saidStopped(stderr.String()), "expected stopped said once, got %q", stderr.String())
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 			require.Equal(t, 0, runCount(t, runs), "expected script/test not started")
 			require.Equal(t, refs, r.refs(t), "expected every branch and HEAD where it was")
@@ -1289,9 +1293,10 @@ func TestRun_gives_up_a_git_command_that_goes_past_its_limit(t *testing.T) {
 		limit time.Duration
 		begin func(stop context.CancelFunc)
 		last  string
+		said  []string // each time the word stopped is written
 	}{
-		{name: "with no stop", limit: 2 * time.Second, begin: func(context.CancelFunc) {}, last: "git worktree add did not end within 2s"},
-		{name: "stopped while git hangs", limit: 3 * time.Second, begin: func(stop context.CancelFunc) { stop() }, last: "stopped"},
+		{name: "with no stop", limit: 2 * time.Second, begin: func(context.CancelFunc) {}, last: "git worktree add did not end within 2s", said: nil},
+		{name: "stopped while git hangs", limit: 3 * time.Second, begin: func(stop context.CancelFunc) { stop() }, last: "stopped", said: []string{"stopped"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1312,6 +1317,7 @@ func TestRun_gives_up_a_git_command_that_goes_past_its_limit(t *testing.T) {
 
 			require.Equal(t, 4, status, "expected exit status 4, stderr %q", stderr.String())
 			require.Equal(t, tc.last, lastLine(stderr.String()), "expected the reason last")
+			require.Equal(t, tc.said, saidStopped(stderr.String()), "expected how often stopped is said, got %q", stderr.String())
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 			require.Equal(t, onto, r.git(t, "rev-parse", "main"), "expected main where it was")
 			requireEnded(t, pids)

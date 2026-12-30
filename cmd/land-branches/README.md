@@ -23,8 +23,9 @@ that was already tested, such as by a fast-forward to what the branch is
 built on, the result of that test stands: a commit that passed lands,
 and one that failed is reported with the log of that run.
 
-What lands is the branch as it was when the run began. A commit added
-later is not landed, nor is anything uncommitted.
+What lands is the branch as it was when the run had its turn (see
+"Taking turns"). A commit added later is not landed, nor is anything
+uncommitted.
 
 A merge driver at a relative path is looked for in the command's
 worktree, so one that is not committed is not found, and the branch can
@@ -35,8 +36,8 @@ then come back as a conflict.
 A branch whose work main has already has landed: nothing is tested, main
 stays where it is and the outcome is "landed" with main's commit. So a
 run that was cut off after it had moved main can be run again. The
-command reads this from the repository alone, at the start and on each
-new main.
+command reads this from the repository alone, when the run has its turn
+and on each new main.
 
 main has the work when merging the branch into it would change nothing,
 or when rebasing the branch onto it leaves no commit. The merge is tried
@@ -104,6 +105,36 @@ stdin and none of git's `GIT_` variables. Any exit status but 0 fails
 the branch, and so does a `script/test` that cannot be started or does
 not end within its limit.
 
+## Taking turns
+
+One run at a time works on a repository, whichever of its worktrees it
+is asked for in. A second one writes this line to stderr, once, and
+waits:
+
+```
+waiting for another landing in this repository
+```
+
+It has its turn once the first has ended, also when that one was killed.
+There is no limit to the wait, and no order among several that wait. It
+looks at the branch, at main and at the main checkout only when its turn
+has come, so it takes the branch as it is then and tries it on main as
+the run before left it. A branch refused for one of those is refused
+then, after the wait. A call without exactly one branch, or for a folder
+that is in no git repository, does not wait. Runs for different
+repositories do not wait for each other.
+
+The turn is a lock on the file `lock` in the command's folder for the
+repository (see "Logs"), which `script/test` does not inherit. A run
+that finds, when it gets the lock, that the file was removed or made
+anew meanwhile waits for the file that is there now. Do not remove the
+file or the folder while a run goes on: a run started after that does
+not wait for it. Runs that have different cache folders do not wait for
+each other either.
+
+A `script/test` that itself lands a branch of its own repository waits
+for the run it is part of, until the limit on `script/test` ends it.
+
 ## Time limits
 
 So that a landing that hangs does not hold up the next one for ever,
@@ -114,6 +145,8 @@ line.
 | -- | -- |
 | each run of `script/test`, from when it is let start | 30m |
 | each git command | 5m |
+
+Neither counts the time a run waits for its turn.
 
 A `script/test` that has not ended within 30m is ended as a stop ends it
 (see below), and the branch has failed: the outcome is "failed", the
@@ -168,12 +201,15 @@ SIGTERM, SIGINT (Ctrl-C) and SIGHUP (a closed terminal) stop a run; a
 SIGHUP that the command was started ignoring, as with `nohup`, does not.
 A run that is stopped before the branch is on main moves no branch,
 removes its worktree and ends with status 4, nothing on stdout and
-`stopped` as the last line of stderr. A stop that comes once main has
+`stopped` as the last line of stderr. A run that is stopped while it
+waits for its turn ends the same way, having read and touched nothing of
+the run it waited for, which goes on. A stop that comes once main has
 moved changes nothing: the "landed" line is written and the status is 0.
-So is it for a branch that main has already. A stop during a merge that
-then fails, leaves main where it was and leaves the main checkout clean
-where the branch changes something ends in the same way, with git's
-reason on a line of stderr before `stopped`.
+So is it in a run that has had its turn, for a branch that main has
+already. A stop during a merge that then fails, leaves main where it was
+and leaves the main checkout clean where the branch changes something
+ends in the same way, with git's reason on a line of stderr before
+`stopped`.
 
 `script/test` runs in a session and process group of its own. A stop
 sends that group SIGTERM, and SIGKILL to what still runs 5 seconds
@@ -224,9 +260,8 @@ those files that you made after the look before the merge.
 
 ## A killed run
 
-One run at a time works on a repository. A second one stops with status
-4 and `another land-branches is running for <main checkout>`, and
-touches nothing. It does not wait.
+A killed run gives up its turn, and a run that waited for it goes on,
+unless a git of the killed run still runs, as below.
 
 A killed run can leave a git command running, such as a merge held by a
 hook, and nothing then ends it at its limit. Each git holds a lock of
@@ -288,9 +323,11 @@ would leave the old `script/test` running.
 
 ## Refusals
 
-A branch that cannot be tried is refused before anything is made or run,
-with status 2, nothing on stdout and one of these as the last line of
-stderr:
+A branch that cannot be tried is refused before a worktree is made or
+`script/test` is run, with status 2, nothing on stdout and one of these
+as the last line of stderr. Only the command's folder for the repository
+and its lock files may have been made. All but a wrong command line and
+a folder in no repository are looked at when the run has its turn:
 
 | Reason | When |
 | -- | -- |
@@ -366,7 +403,7 @@ conflict when the branch was rebased onto main: only those of the first
 commit the rebase stops at, so later commits may have more. `tests` is
 how many times `script/test` was started, over all runs, so a conflict
 found after main moved has a count above 0, and a branch that main had
-at the start lands with 0.
+when the run had its turn lands with 0.
 
 ## Exit status
 
@@ -374,5 +411,5 @@ at the start lands with 0.
 | -- | -- |
 | 0 | the branch landed |
 | 1 | the branch conflicts with main or the checks failed; the command has not moved main |
-| 2 | the command line was wrong or the branch was refused; nothing was done |
+| 2 | the command line was wrong or the branch was refused; nothing was tried and no branch moved (see "Refusals" for what may be left) |
 | 4 | it was stopped before the branch landed, or it could not go on, such as when a git command failed, uncommitted work was in the way, the main checkout did not have main checked out or main did not hold the tested commit after the merge; the last line of stderr says why |

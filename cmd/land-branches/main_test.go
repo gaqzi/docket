@@ -12,8 +12,8 @@
 // and the language it answers in, in reason_test.go and the environments in
 // env_test.go. What else a stop does is in check_test.go, land_test.go and
 // repo_test.go, and which signals stop a run, SIGINT among them, in
-// run_test.go. The lock of a run and what a run finds that a killed one left
-// are in leftover_test.go.
+// run_test.go. How runs take turns is in turn_test.go, and what a run finds that
+// a killed one left, git's lock among it, in leftover_test.go.
 
 package main_test
 
@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -366,7 +367,8 @@ func TestLandBranches_refuses_a_branch_that_is_not_there(t *testing.T) {
 	require.Empty(t, got.stdout, "expected nothing on stdout")
 	require.Empty(t, s.runs(t), "expected script/test not run")
 	require.Equal(t, before, s.untouched(t), "expected fonts, the worktrees and the branches as they were")
-	require.NoDirExists(t, s.work(), "expected nothing made")
+	require.NoDirExists(t, filepath.Join(s.work(), "tree"), "expected no worktree made")
+	require.NoDirExists(t, filepath.Join(s.work(), "logs"), "expected no log")
 }
 
 // The script/test starts a child, says which processes they are and waits.
@@ -396,6 +398,7 @@ wait`)
 	require.True(t, ok, "expected a status other than 0, got %v", err)
 	require.Equal(t, 4, exit.ExitCode(), "expected exit status 4, got %v, stderr %q", err, stderr.String())
 	require.Regexp(t, `(\A|\n)stopped\n\z`, stderr.String(), "expected the reason last on stderr")
+	require.Equal(t, []string{"stopped"}, regexp.MustCompile(`\bstopped\b`).FindAllString(stderr.String(), -1), "expected stopped said once, got %q", stderr.String())
 	require.Empty(t, stdout.String(), "expected nothing on stdout")
 	requireGone(t, pids)
 	require.Equal(t, onto, s.rev(t, "main"), "expected main where it was")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/signal"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -142,6 +143,12 @@ var ample = limits{script: 10 * time.Minute, git: 10 * time.Minute}
 // cacheIn is a lookup of the user's cache folder that finds dir.
 func cacheIn(dir string) func() (string, error) {
 	return func() (string, error) { return dir, nil }
+}
+
+// saidStopped is each time the word stopped stands by itself in text. A folder
+// named after a test has it between underscores only.
+func saidStopped(text string) []string {
+	return regexp.MustCompile(`\bstopped\b`).FindAllString(text, -1)
 }
 
 func lastLine(text string) string {

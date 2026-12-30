@@ -1,14 +1,15 @@
 package main
 
-// A run holds the lock of its folder for as long as it goes on, and hands it to
-// no program. Each git it runs holds git's own lock, also after the run is
-// killed, so a run starts only when both are free. Before the script/test of a
-// run starts, the run names its process group beside its worktree. So a run that
-// holds the lock of the run knows that a group named there, and a worktree
-// folder, are what a killed run left.
+// A run holds the lock of its folder from its turn until it ends, and hands it to
+// no program. Each git it then runs holds git's own lock, also after the run is
+// killed, so a run whose turn has come starts only when that is free too. Before
+// the script/test of a run starts, the run names its process group beside its
+// worktree. So a run that holds the lock of the run knows that a group named
+// there, and a worktree folder, are what a killed run left.
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,9 +23,6 @@ import (
 	"syscall"
 	"time"
 )
-
-// errRunning is why a run ends that finds another one holding the lock.
-var errRunning = errors.New("another land-branches is running")
 
 // errGitHeld is why a run ends that finds git's lock held while the lock of the
 // run is free: by the git of a killed run, or by something that git started. The
@@ -82,21 +80,16 @@ func release(file *os.File) error {
 	return errors.Join(syscall.Flock(int(file.Fd()), syscall.LOCK_UN), file.Close())
 }
 
-// lockWork takes into lock the lock of the run's folder, which it makes when
-// needed, and arms git's lock in it. The lock is held until unlock gives it up,
-// or the process has ended. It does not wait: with the lock held by another run
-// it returns errRunning, and with git's lock held errGitHeld.
-func lockWork(lock *workLock, at places) error {
+// lockWork takes into lock the lock of the run's folder, once takeTurn has it
+// for this run, and arms git's lock in the folder. The lock is held until unlock
+// gives it up, or the process has ended. It waits, as takeTurn does, while
+// another run holds the lock. With git's lock held it does not wait and returns
+// errGitHeld.
+func lockWork(ctx context.Context, lock *workLock, at places, warn io.Writer) error {
 	work := filepath.Dir(at.tree)
-	if err := os.MkdirAll(work, 0o700); err != nil {
-		return fmt.Errorf("make the folder of the run %s: %w", work, err)
-	}
-	file, err := os.OpenFile(filepath.Join(work, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := takeTurn(ctx, filepath.Join(work, "lock"), warn)
 	if err != nil {
-		return fmt.Errorf("open the lock of the run: %w", err)
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return errors.Join(file.Close(), lockFailure(at.main, file.Name(), err))
+		return err
 	}
 	git := gitLock{path: filepath.Join(work, "git.lock")}
 	if err := checkFree(git); err != nil {
@@ -118,15 +111,6 @@ func checkFree(git gitLock) error {
 		return fmt.Errorf("give up git's lock: %w", err)
 	}
 	return nil
-}
-
-// lockFailure is why the lock of the file at path was not taken for the main
-// checkout.
-func lockFailure(checkout, path string, failed error) error {
-	if errors.Is(failed, syscall.EWOULDBLOCK) {
-		return fmt.Errorf("%w for %s", errRunning, checkout)
-	}
-	return fmt.Errorf("lock %s: %w", path, failed)
 }
 
 // clearLeft ends the script/test a killed run left running and removes the

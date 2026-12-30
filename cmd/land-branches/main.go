@@ -15,10 +15,12 @@
 // failed: a merge that left main with the tested commit has still landed the
 // branch. A stop does not end git.
 //
-// One run at a time works on a repository: a second one stops and says so. A run
-// that was killed can leave its script/test running and its worktree; the next
-// run ends the one and removes the other. It ends a process group only when it
-// can tell that it is the killed run's, and stops with the reason when it cannot.
+// One run at a time works on a repository: a second one says that it waits, and
+// takes its turn once the first has ended. A stop ends the wait, and the limits
+// do not count it. A run that was killed can leave its script/test running and
+// its worktree; the next run that tries a branch ends the one and removes the
+// other. It ends a process group only when it can tell that it is the killed
+// run's, and stops with the reason when it cannot.
 // While a git of a killed run, or something that git started, still holds git's
 // lock, the next run stops and names the lock.
 //
@@ -116,6 +118,9 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 	got, status, err := landAsked(ctx, args, env, userCacheDir, within, stderr)
 	if ctx.Err() != nil && got.Outcome != outcomeLanded && !errors.Is(err, errAfterMerge) {
 		// A stop outweighs the rest, and is alone on the last line.
+		if errors.Is(err, errStopped) {
+			return statusStopped, err
+		}
 		return statusStopped, errors.Join(err, errStopped)
 	}
 	if err != nil {

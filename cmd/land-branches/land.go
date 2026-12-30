@@ -21,12 +21,14 @@ const (
 	outcomeConflict = "conflict"
 )
 
-// refusal is why a branch cannot be tried. Nothing has been made or run.
+// refusal is why a branch cannot be tried. No worktree or log has been made and
+// no check run.
 type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-// errStopped is why a run that was told to stop ends.
+// errStopped is why a run that was told to stop ends. An error that wraps it has
+// its text alone on the last line.
 var errStopped = errors.New("stopped")
 
 // errAfterMerge is the identity of an error that came once the merge that moves
@@ -74,42 +76,45 @@ type places struct {
 // land puts the branch of the repository holding the folder repo on main, when
 // check passes on the branch's commit rebased onto main. Only one run at a time
 // tries a branch of a repository: land takes that run's lock into lock and gives
-// it up when it returns, and while another holds it, land returns errRunning and
-// ends and removes nothing. It returns errGitHeld, and ends and removes nothing,
-// while a killed run's git, or something that git started, holds git's lock.
-// Holding the run's lock, land first ends the script/test a killed
-// run left running, as procs shows it, returning errUnproven when it cannot tell
-// that the group is that run's and errStillRunning when the group outlives being
-// killed, and removes that run's worktree folder. It tries again for as long as
-// it is overtaken, which is when somebody else moves main meanwhile, and checks
-// no commit twice. A branch whose work main has already has landed, with main's
-// commit and no check. The branch itself is not changed. A branch that conflicts
-// with main or whose checks fail is an outcome and no error. A branch that
-// cannot be tried is a refusal, as is one with a merge commit that main does not
-// have, whether or not main has its work; one that main no longer has when a try
-// is begun again, because main was moved back past it, stops the run with that
-// reason, as no refusal. A worktree that cannot be removed after another error,
-// or once the branch has landed, is written to warn. Once ctx is done main is
-// not moved, and a try that would move it returns errStopped. Once the merge has
-// run, the branch has landed when main holds the tested commit, stop or no stop,
-// and why git failed, if it did, is written to warn. An error then is
-// errAfterMerge, unless the merge failed, left main where it was and left no
-// uncommitted work in the main checkout where the branch changes something.
-// When a failed merge left main without the tested commit and such work is
-// there, the error is also errUncommitted.
+// it up when it returns, and while another holds it, land says so once on warn
+// and waits. The branch, main and the main checkout are read once the lock is
+// taken. A run whose ctx is done while it waits, or as its wait ends, returns
+// errStopped and has ended and removed nothing. It returns errGitHeld, and ends
+// and removes nothing, while a killed run's git, or something that git started,
+// holds git's lock. Holding the run's lock, and once the branch can be tried,
+// land ends the script/test a killed run left running, as procs shows it,
+// returning errUnproven when it cannot tell that the group is that run's and
+// errStillRunning when the group outlives being killed, and removes that run's
+// worktree folder. It tries again for as long as it is overtaken, which is when
+// somebody else moves main meanwhile, and checks no commit twice. A branch
+// whose work main has already has landed, with main's commit and no check. The
+// branch itself is not changed. A branch that conflicts with main or whose
+// checks fail is an outcome and no error. A branch that cannot be tried is a
+// refusal, as is one with a merge commit that main does not have, whether or
+// not main has its work; one that main no longer has when a try is begun again,
+// because main was moved back past it, stops the run with that reason, as no
+// refusal. A worktree that cannot be removed after another error, or once the
+// branch has landed, is written to warn. Once ctx is done main is not moved,
+// and a try that would move it returns errStopped. Once the merge has run, the
+// branch has landed when main holds the tested commit, stop or no stop, and why
+// git failed, if it did, is written to warn. An error then is errAfterMerge,
+// unless the merge failed, left main where it was and left no uncommitted work
+// in the main checkout where the branch changes something. When a failed merge
+// left main without the tested commit and such work is there, the error is also
+// errUncommitted.
 func land(ctx context.Context, git gitFunc, check checkFunc, procs processControl, lock *workLock, cacheDir, repo, branch string, warn io.Writer) (outcome, error) {
 	at, err := findPlaces(git, cacheDir, repo)
 	if err != nil {
 		return outcome{}, err
 	}
+	if err := lockWork(ctx, lock, at, warn); err != nil {
+		return outcome{}, err
+	}
+	defer unlock(lock, warn)
 	commit, onto, err := findCommits(git, at.main, branch)
 	if err != nil {
 		return outcome{}, err
 	}
-	if err := lockWork(lock, at); err != nil {
-		return outcome{}, err
-	}
-	defer unlock(lock, warn)
 	if err := clearLeft(procs, at); err != nil {
 		return outcome{}, err
 	}
@@ -733,7 +738,7 @@ func verdictOf(git gitFunc, check checkFunc, at places, onto, commit string, see
 	}
 	got, err := check(at.tree, at.logs)
 	if err != nil {
-		return verdict{}, fmt.Errorf("check %s: %w", at.tree, err)
+		return verdict{}, fmt.Errorf("check %s:\n%w", at.tree, err)
 	}
 	seen.verdicts[commit] = verdict{passed: got.passed, log: got.log, runs: 0}
 	return got, nil

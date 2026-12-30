@@ -422,7 +422,7 @@ func TestLand_does_not_merge_a_branch_whose_checks_fail(t *testing.T) {
 }
 
 // main has the work too, which a look at that would find.
-func TestLand_refuses_a_branch_with_a_merge_commit_before_it_makes_anything(t *testing.T) {
+func TestLand_refuses_a_branch_with_a_merge_commit_before_it_makes_a_worktree(t *testing.T) {
 	s := newStandIn(t)
 	s.merges = "1a2b3c4d5e6f70819203a4b5c6d7e8f901234567\n"
 	s.merged = []string{mainTree}

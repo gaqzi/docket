@@ -570,9 +570,10 @@ func TestScriptTest_gives_no_verdict_and_keeps_the_group_file_when_the_group_out
 		then    string
 		begin   func(stop context.CancelFunc)
 		stopped bool
+		said    []string // each time the word stopped is in the error
 	}{
-		{name: "a script that passed", then: "exit 0\n", begin: func(context.CancelFunc) {}, stopped: false},
-		{name: "a stopped run", then: "exec sleep 30\n", begin: func(stop context.CancelFunc) { stop() }, stopped: true},
+		{name: "a script that passed", then: "exit 0\n", begin: func(context.CancelFunc) {}, stopped: false, said: nil},
+		{name: "a stopped run", then: "exec sleep 30\n", begin: func(stop context.CancelFunc) { stop() }, stopped: true, said: []string{"stopped"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -587,6 +588,8 @@ func TestScriptTest_gives_no_verdict_and_keeps_the_group_file_when_the_group_out
 
 			require.ErrorIs(t, got.err, errStillRunning, "expected the group said to be still there")
 			require.Equal(t, tc.stopped, errors.Is(got.err, errStopped), "expected the stop told beside it, got %v", got.err)
+			require.Equal(t, tc.said, saidStopped(got.err.Error()), "expected how often stopped is said, got %q", got.err)
+			require.Equal(t, tc.stopped, lastLine(got.err.Error()) == "stopped", "expected stopped alone on the last line only after a stop, got %q", got.err)
 			require.Equal(t, verdict{}, got.got, "expected no verdict")
 			require.FileExists(t, groupFile(tree), "expected the group file kept")
 		})

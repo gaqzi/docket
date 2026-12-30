@@ -32,9 +32,13 @@ const gitOutputWait = time.Second
 // gitWith runs the git on the PATH in env with the environment env. A git that
 // is run is not cut off by a stop: it runs on when ctx is done, and in a session
 // of its own, so that a Ctrl-C does not reach it and it has no terminal to stop
-// at. It is told to start nothing that stays. While lock is armed each git is
-// handed it, so that it is held for as long as git runs, also after the command
-// is killed, and it is given up once git has returned. A git that ended with
+// at. It is told to start nothing that stays, and to merge as the command asks:
+// without what the owner's branch.main.mergeOptions and pull.twohead say, which
+// can squash a merge or drop the work of the merged branch. A rebase keeps the
+// first pull.twohead it reads, which no setting here replaces, so it has to name
+// its strategy itself. While lock is armed each git is handed it, so that it is
+// held for as long as git runs, also after the command is killed, and it is
+// given up once git has returned. A git that ended with
 // status 0 has succeeded, also when something it started still holds its output.
 func gitWith(ctx context.Context, env []string, lock *gitLock) gitFunc {
 	return func(dir string, args ...string) ([]byte, error) {
@@ -43,7 +47,11 @@ func gitWith(ctx context.Context, env []string, lock *gitLock) gitFunc {
 			return nil, gitFailure(gitCommand(args), err.Error(), err)
 		}
 		var stdout, stderr bytes.Buffer
-		settings := []string{"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false", "-C", dir}
+		settings := []string{
+			"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false",
+			"-c", "branch.main.mergeOptions=", "-c", "pull.twohead=ort",
+			"-C", dir,
+		}
 		cmd := exec.CommandContext(context.WithoutCancel(ctx), program, append(settings, args...)...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		cmd.Env = append(slices.Clone(env), "LANGUAGE=en")

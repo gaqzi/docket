@@ -736,7 +736,7 @@ func verdictOf(git gitFunc, check checkFunc, at places, onto, commit string, see
 // rebaseOnto rebases what the worktree tree has out onto the commit onto. A
 // rebase that stops at a conflict returns the files in conflict and no error.
 func rebaseOnto(git gitFunc, tree, onto string) ([]string, error) {
-	_, rebaseErr := git(tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", onto)
+	_, rebaseErr := git(tree, "rebase", "--quiet", "--strategy=ort", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", onto)
 	if rebaseErr == nil {
 		return nil, nil
 	}

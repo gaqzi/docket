@@ -1156,3 +1156,30 @@ func TestGitWith_runs_git_in_a_session_of_its_own(t *testing.T) {
 	writeTo(t, filepath.Join(dir, "go-on"), "")
 	require.NoError(t, await(t, ended, 30*time.Second), "expected git to succeed")
 }
+
+// Each of these has git merge in another way than the command asks for.
+func TestRun_lands_by_fast_forward_whatever_the_owner_s_settings_say_of_merging(t *testing.T) {
+	for _, tc := range []struct {
+		key   string
+		value string
+	}{
+		{key: "branch.main.mergeOptions", value: "--squash"},
+		{key: "branch.main.mergeOptions", value: "-s ours"},
+		{key: "pull.twohead", value: "ours"},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			r := newRepository(t)
+			r.git(t, "config", tc.key, tc.value)
+			onto := r.git(t, "rev-parse", "main")
+			var stdout, stderr bytes.Buffer
+
+			status := run(t.Context(), []string{"--repo", r.dir, "fonts"}, r.env, cacheIn(t.TempDir()), &stdout, &stderr)
+
+			require.Equal(t, 0, status, "expected exit status 0, stderr %q", stderr.String())
+			require.Equal(t, `{"outcome":"landed","branch":"fonts","commit":"`+r.git(t, "rev-parse", "main")+`","tests":1}`+"\n", stdout.String(), "expected the landed line")
+			require.Equal(t, "serif", r.git(t, "show", "main:fonts.txt"), "expected main to hold the branch's work")
+			require.Equal(t, onto, r.git(t, "log", "-1", "--format=%P", "main"), "expected one parent, main's commit before")
+			require.Empty(t, r.git(t, "status", "--porcelain"), "expected the main checkout clean")
+		})
+	}
+}

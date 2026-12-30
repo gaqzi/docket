@@ -234,7 +234,7 @@ func (s *standIn) call(name step, at round) string {
 		listOwn:          call(mainCheckout, "rev-list", "--skip=1", fontsCommit, "^"+at.onto),
 		lookFromSecond:   s.lookFrom(at, secondCommit),
 		lookFromFirst:    s.lookFrom(at, firstCommit),
-		rebase:           call(s.tree, "rebase", "--quiet", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", at.onto),
+		rebase:           call(s.tree, "rebase", "--quiet", "--strategy=ort", "--no-update-refs", "--no-rebase-merges", "--no-rerere-autoupdate", "--reapply-cherry-picks", "--empty=drop", at.onto),
 		listConflicts:    call(s.tree, "diff", "--name-only", "--diff-filter=U", "-z"),
 		readRebased:      call(s.tree, "rev-parse", "HEAD"),
 		listChanged:      changed,
@@ -1034,8 +1034,7 @@ func TestLand_goes_no_further_unless_the_main_checkout_still_has_main_out(t *tes
 	}
 }
 
-// git merge can end with status 0 and leave main where it was, as with
-// branch.main.mergeOptions=--squash.
+// git merge can end with status 0 and leave main where it was.
 func TestLand_does_not_say_landed_when_the_merge_left_main_elsewhere(t *testing.T) {
 	s := newStandIn(t)
 	s.mains = []string{mainCommit}

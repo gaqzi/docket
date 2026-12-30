@@ -5,7 +5,12 @@ that main keeps working. It rebases the branch onto main in a worktree
 of its own, runs `script/test` there and fast-forwards main to exactly
 the commit that was tested. The branch and its worktree are left as they
 are. main only moves by fast-forward, and the command never puts a merge
-commit on it.
+commit on it. It does not go by the git settings
+`branch.main.mergeOptions` and `pull.twohead`, which can have git leave
+the changes staged, make a merge commit or drop the branch's commits. So
+an option that only checks, such as `--verify-signatures` in the first,
+does not reach this merge either. The setting `merge.verifySignatures`
+does reach it.
 
 When somebody else moves main while the checks run, or right before the
 command moves it, the branch is rebased onto the new main and tested

@@ -17,7 +17,7 @@ import (
 
 // run is what was read of one transcript.
 type run struct {
-	transcript
+	transcriptFile
 
 	times []time.Time
 	// messages holds the usage of each assistant message, by its id.
@@ -51,7 +51,7 @@ type row struct {
 // readRun reads a transcript, if it was changed after changedAfter. found is
 // false when it was not. It fails when the transcript cannot be read, one that
 // is gone since it was listed included, or its meta file could not be taken.
-func readRun(t transcript, changedAfter time.Time) (read run, found bool, err error) {
+func readRun(t transcriptFile, changedAfter time.Time) (read run, found bool, err error) {
 	if t.metaErr != nil {
 		return run{}, false, t.metaErr
 	}
@@ -63,7 +63,7 @@ func readRun(t transcript, changedAfter time.Time) (read run, found bool, err er
 	if !info.ModTime().After(changedAfter) {
 		return run{}, false, nil
 	}
-	read = run{transcript: t, messages: map[string]usage{}}
+	read = run{transcriptFile: t, messages: map[string]usage{}}
 	if err := eachRow(file, read.addRow); err != nil {
 		return run{}, false, fmt.Errorf("read the transcript %s: %w", t.path, err)
 	}

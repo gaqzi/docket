@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,11 +42,11 @@ func ProjectsDir(configDir string) (string, error) {
 type Transcripts struct {
 	beads map[string]Bead
 	// byBead holds the transcripts of each bead, and under "" those of none.
-	byBead map[string][]transcript
+	byBead map[string][]transcriptFile
 }
 
-// transcript is one transcript file, with what its place and meta file say.
-type transcript struct {
+// transcriptFile is one transcript file, with what its place and meta file say.
+type transcriptFile struct {
 	path    string
 	role    string
 	purpose string
@@ -55,7 +56,7 @@ type transcript struct {
 
 // subagent is a transcript of a subagent, with what decides its bead.
 type subagent struct {
-	transcript
+	transcriptFile
 
 	id, parent string
 }
@@ -76,7 +77,7 @@ type meta struct {
 // parent: its transcript is its session's bead's, or no bead's, and Line fails
 // for that one.
 func Find(projectsDir, root string, beads []Bead) (*Transcripts, error) {
-	found := &Transcripts{beads: map[string]Bead{}, byBead: map[string][]transcript{}}
+	found := &Transcripts{beads: map[string]Bead{}, byBead: map[string][]transcriptFile{}}
 	for _, b := range beads {
 		found.beads[b.ID] = b
 	}
@@ -131,55 +132,74 @@ func HasFolder(projectsDir, root string) error {
 // addFolder adds the transcripts of one project folder, whose worktree is
 // worktreeBead's, or no bead's when it is empty.
 func (t *Transcripts) addFolder(folder, root, worktreeBead string) error {
-	entries, err := readDir(folder)
+	sessions, err := listSessions(folder, func(err error) error { return err })
 	if err != nil {
-		return fmt.Errorf("list the transcripts: %w", err)
+		return err
 	}
-	// listed holds the sessions that have a transcript here: a folder of
-	// subagents may be left where their session's transcript no longer is.
-	listed := map[string]bool{}
-	for _, entry := range entries {
-		if session, ok := strings.CutSuffix(filepath.Join(folder, entry.Name()), ".jsonl"); ok && !entry.IsDir() {
-			listed[session] = true
+	for _, session := range sessions {
+		sessionBead := worktreeBead
+		if sessionBead == "" && session.listed {
+			sessionBead, err = beadOfSession(session.path, root, t.beads)
+			if err != nil {
+				return err
+			}
 		}
-	}
-	placed := map[string]string{}
-	// place is the bead of the session whose transcript and subagents are at
-	// session, read once.
-	place := func(session string) (string, error) {
-		if worktreeBead != "" || !listed[session] {
-			return worktreeBead, nil
+		if session.listed {
+			t.byBead[sessionBead] = append(t.byBead[sessionBead], transcriptFile{path: session.path, role: mainRole})
 		}
-		if bead, ok := placed[session]; ok {
-			return bead, nil
-		}
-		bead, err := beadOfSession(session+".jsonl", root, t.beads)
-		placed[session] = bead
-		return bead, err
-	}
-	for _, entry := range entries {
-		path := filepath.Join(folder, entry.Name())
-		session, isTranscript := strings.CutSuffix(path, ".jsonl")
-		if !entry.IsDir() && !isTranscript {
-			continue
-		}
-		sessionBead, err := place(session)
-		if err != nil {
-			return err
-		}
-		if !entry.IsDir() {
-			t.byBead[sessionBead] = append(t.byBead[sessionBead], transcript{path: path, role: mainRole})
-			continue
-		}
-		agents, err := readSubagents(filepath.Join(path, "subagents"))
-		if err != nil {
-			return err
-		}
-		for id, bead := range beadsOfSubagents(agents, t.beads, sessionBead) {
-			t.byBead[bead] = append(t.byBead[bead], agents[id].transcript)
+		for id, bead := range beadsOfSubagents(session.agents, t.beads, sessionBead) {
+			t.byBead[bead] = append(t.byBead[bead], session.agents[id].transcriptFile)
 		}
 	}
 	return nil
+}
+
+// sessionFiles are the files of one session in one project folder.
+type sessionFiles struct {
+	id string
+	// path is where its transcript is, when listed, else where it would be:
+	// Claude Code moves a transcript, and its subagents may stay.
+	path   string
+	listed bool
+	agents map[string]subagent
+}
+
+// listSessions returns the sessions that a folder of transcripts holds files of,
+// in the order of their ids. fail is told of a folder that cannot be listed; the
+// error it returns ends the listing, and with nil the listing goes on without
+// what that folder holds.
+func listSessions(folder string, fail func(error) error) ([]sessionFiles, error) {
+	entries, err := readDir(folder)
+	if err != nil {
+		return nil, fail(fmt.Errorf("list the transcripts: %w", err))
+	}
+	byID := map[string]*sessionFiles{}
+	for _, entry := range entries {
+		id, isTranscript := strings.CutSuffix(entry.Name(), ".jsonl")
+		if !entry.IsDir() && !isTranscript {
+			continue
+		}
+		session := byID[id]
+		if session == nil {
+			session = &sessionFiles{id: id, path: filepath.Join(folder, id+".jsonl")}
+			byID[id] = session
+		}
+		if !entry.IsDir() {
+			session.listed = true
+			continue
+		}
+		session.agents, err = readSubagents(filepath.Join(folder, id, "subagents"))
+		if err != nil {
+			if err := fail(err); err != nil {
+				return nil, err
+			}
+		}
+	}
+	sessions := make([]sessionFiles, 0, len(byID))
+	for _, id := range slices.Sorted(maps.Keys(byID)) {
+		sessions = append(sessions, *byID[id])
+	}
+	return sessions, nil
 }
 
 // readDir is os.ReadDir, with nothing in a folder that does not exist.

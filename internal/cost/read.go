@@ -67,7 +67,7 @@ func readRun(t transcript, changedAfter time.Time) (read run, found bool, err er
 		return run{}, false, nil
 	}
 	read = run{transcript: t, messages: map[string]usage{}}
-	if err := read.addRows(file); err != nil {
+	if err := eachRow(file, read.addRow); err != nil {
 		return run{}, false, fmt.Errorf("read the transcript %s: %w", t.path, err)
 	}
 	return read, true, nil
@@ -91,15 +91,15 @@ func openRegular(path string) (*os.File, fs.FileInfo, error) {
 	return file, info, nil
 }
 
-// addRows adds the rows of a transcript, one at a time: a row has no limit of
-// length.
-func (r *run) addRows(rows io.Reader) error {
-	reader := bufio.NewReader(rows)
+// eachRow calls row with each line of a transcript that is not blank, one at a
+// time: a row has no limit of length.
+func eachRow(transcript io.Reader, row func(line []byte)) error {
+	reader := bufio.NewReader(transcript)
 	for {
 		line, err := reader.ReadBytes('\n')
 		// The last row may lack its newline, and then comes with io.EOF.
 		if len(bytes.TrimSpace(line)) > 0 {
-			r.addRow(line)
+			row(line)
 		}
 		if errors.Is(err, io.EOF) {
 			return nil

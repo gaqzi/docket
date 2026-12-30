@@ -16,6 +16,9 @@ import (
 	"slices"
 )
 
+// TypeEpic is the type of a bead that is an epic.
+const TypeEpic = "epic"
+
 // readyLabel marks a bead that dispatch can take once bd ready lists it too.
 const readyLabel = "ready:dispatch"
 

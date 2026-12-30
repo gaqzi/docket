@@ -19,6 +19,8 @@ const (
 	unknownRole = "unknown"
 	// worktreesPart stands between a project's folder name and a worktree's.
 	worktreesPart = "--claude-worktrees-"
+	// worktreesDir stands between a project's folder and a worktree's name.
+	worktreesDir = "/.claude/worktrees/"
 )
 
 // ProjectsDir is the folder of Claude Code's transcripts: projects in
@@ -65,11 +67,13 @@ type meta struct {
 }
 
 // Find attributes every transcript of the project at root, whose main checkout
-// it is, among the folders of projectsDir. It reads folder names and meta files
-// only. It fails when projectsDir does not exist, or when it or a folder in it
-// cannot be read. A meta file that cannot be read, or is not JSON, names
-// no bead and no parent: its transcript is the worktree's bead's, or no bead's,
-// and Line fails for that one.
+// it is, among the folders of projectsDir. It reads folder names and meta files,
+// and the transcript of each session that is not in a bead's worktree. It fails
+// when projectsDir does not exist, when it or a folder in it cannot be read, or,
+// naming the file, when such a session cannot be read, as it may be on any
+// bead. A meta file that cannot be read, or is not JSON, names no bead and no
+// parent: its transcript is its session's bead's, or no bead's, and Line fails
+// for that one.
 func Find(projectsDir, root string, beads []Bead) (*Transcripts, error) {
 	found := &Transcripts{beads: map[string]Bead{}, byBead: map[string][]transcript{}}
 	for _, b := range beads {
@@ -89,7 +93,7 @@ func Find(projectsDir, root string, beads []Bead) (*Transcripts, error) {
 		if isWorktree {
 			worktreeBead = beadOfWorktree(worktree, found.beads)
 		}
-		if err := found.addFolder(filepath.Join(projectsDir, folder.Name()), worktreeBead); err != nil {
+		if err := found.addFolder(filepath.Join(projectsDir, folder.Name()), root, worktreeBead); err != nil {
 			return nil, err
 		}
 	}
@@ -98,24 +102,44 @@ func Find(projectsDir, root string, beads []Bead) (*Transcripts, error) {
 
 // addFolder adds the transcripts of one project folder, whose worktree is
 // worktreeBead's, or no bead's when it is empty.
-func (t *Transcripts) addFolder(folder, worktreeBead string) error {
+func (t *Transcripts) addFolder(folder, root, worktreeBead string) error {
 	entries, err := readDir(folder)
 	if err != nil {
 		return fmt.Errorf("list the transcripts: %w", err)
 	}
+	placed := map[string]string{}
+	// place is the bead of the session whose transcript and subagents are at
+	// session, read once.
+	place := func(session string) (string, error) {
+		if worktreeBead != "" {
+			return worktreeBead, nil
+		}
+		if bead, ok := placed[session]; ok {
+			return bead, nil
+		}
+		bead, err := beadOfSession(session+".jsonl", root, t.beads)
+		placed[session] = bead
+		return bead, err
+	}
 	for _, entry := range entries {
 		path := filepath.Join(folder, entry.Name())
+		session, isTranscript := strings.CutSuffix(path, ".jsonl")
+		if !entry.IsDir() && !isTranscript {
+			continue
+		}
+		sessionBead, err := place(session)
+		if err != nil {
+			return err
+		}
 		if !entry.IsDir() {
-			if filepath.Ext(path) == ".jsonl" {
-				t.byBead[worktreeBead] = append(t.byBead[worktreeBead], transcript{path: path, role: mainRole})
-			}
+			t.byBead[sessionBead] = append(t.byBead[sessionBead], transcript{path: path, role: mainRole})
 			continue
 		}
 		agents, err := readSubagents(filepath.Join(path, "subagents"))
 		if err != nil {
 			return err
 		}
-		for id, bead := range beadsOfSubagents(agents, t.beads, worktreeBead) {
+		for id, bead := range beadsOfSubagents(agents, t.beads, sessionBead) {
 			t.byBead[bead] = append(t.byBead[bead], agents[id].transcript)
 		}
 	}
@@ -189,11 +213,11 @@ func readRegular(path string) (data []byte, err error) {
 }
 
 // beadsOfSubagents returns the bead of each subagent of one session, by id: the
-// one its description or a parent's names, else worktreeBead.
-func beadsOfSubagents(agents map[string]subagent, beads map[string]Bead, worktreeBead string) map[string]string {
+// one its description or a parent's names, else sessionBead.
+func beadsOfSubagents(agents map[string]subagent, beads map[string]Bead, sessionBead string) map[string]string {
 	of := map[string]string{}
 	for id, agent := range agents {
-		of[id] = worktreeBead
+		of[id] = sessionBead
 		seen := map[string]bool{}
 		for ok := true; ok && !seen[agent.id]; agent, ok = agents[agent.parent] {
 			seen[agent.id] = true

@@ -1,9 +1,9 @@
 // Black-box tests of script/cost: the real script, run in a scratch project
 // with generated transcripts in a folder named by CLAUDE_CONFIG_DIR and a
 // stand-in bd on PATH. The scenarios of dk-m7i2.1 are here, with the exit
-// statuses and the main checkout's worktrees. Which bead a transcript belongs
-// to, the working time and the tokens are unit tests in internal/cost, so this
-// file stays small.
+// statuses, the main checkout's worktrees and a session started on a bead. Which
+// bead a transcript belongs to, the working time and the tokens are unit tests
+// in internal/cost, so this file stays small.
 
 package script_test
 
@@ -108,6 +108,11 @@ func (p costProject) worktreeSessions(t *testing.T, at string, ids ...string) {
 // costRow is a user's row at a time of March 2026, given as 02T10:04.
 func costRow(at string) string {
 	return `{"type":"user","timestamp":"2026-03-` + at + `:00.000Z"}`
+}
+
+// costPrompt is the row of a message of the person.
+func costPrompt(at, text string) string {
+	return fmt.Sprintf(`{"type":"user","timestamp":"2026-03-%s:00.000Z","message":{"content":%q}}`, at, text)
 }
 
 // costReply is a row of an assistant's message of so many output tokens.
@@ -376,4 +381,23 @@ func TestCost_leaves_out_only_the_line_of_the_bead_with_a_broken_meta_file(t *te
 	require.Equal(t, 1, got.code, "expected exit status 1, stderr %q", got.stderr)
 	require.Contains(t, got.stderr, meta, "expected the meta file to be named")
 	require.Equal(t, []string{"al-2"}, beadsOf(costLines(t, got.stdout)), "expected the line of al-2 alone")
+}
+
+func TestCost_counts_a_session_started_on_a_bead_for_that_bead(t *testing.T) {
+	p := newCostProject(t)
+	p.giveBeads(t, closedBead("al-1", "01T09:00", "02T09:00", "02T12:00"))
+	p.transcript(t, p.mainFolder()+"/s1.jsonl", "02T10:04",
+		costPrompt("02T10:00", "From now on, put every ask for me on the docket."),
+		costPrompt("02T10:00", "go\n\nBeads: al-1"),
+		costReply("02T10:04", "m1", 500))
+
+	got := p.run(t, p.root)
+
+	require.Equal(t, 0, got.code, "expected script/cost to succeed, stderr: %s", got.stderr)
+	lines := costLines(t, got.stdout)
+	require.Equal(t, map[string]int{"al-1": 500}, outputOf(lines), "expected the session on al-1 alone")
+	require.Equal(t, []costRole{{
+		Role: "main", Runs: 1, WorkingMinutes: 4, Purposes: []string{},
+		Models: map[string]costTokens{"opus": {OutputTokens: 500, FreshInputTokens: 3, CachedInputTokens: 3}},
+	}}, lines[0].Roles, "expected the session as the main role of al-1")
 }

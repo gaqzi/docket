@@ -50,22 +50,28 @@ func Candidates(beads []Bead) []Bead {
 	children := openChildren(beads)
 	var candidates []Bead
 	for _, b := range beads {
-		if b.Bead.Ready && canStart(b.Bead, children[beadKey{b.Project, b.Bead.ID}]) {
+		if b.Bead.Ready && canBuild(b.Bead, children[beadKey{b.Project, b.Bead.ID}]) {
 			candidates = append(candidates, b)
 		}
 	}
 	return candidates
 }
 
-// canStart reports whether a run can be started of the ready bead with these
-// open children. An epic with an open epic under it is a feature, which is built
-// by the runs of its sub-epics.
-func canStart(b backlog.Bead, children []backlog.Bead) bool {
+// canBuild reports whether a run can build the ready bead with these open
+// children: an epic with none has nothing to build.
+func canBuild(b backlog.Bead, children []backlog.Bead) bool {
+	return oneRunTakes(b, children) && (b.Type != typeEpic || len(children) > 0)
+}
+
+// oneRunTakes reports whether the bead with these open children is the work of
+// one run. An epic with an open epic under it is a feature, which the runs of
+// its sub-epics take, and another bead with a parent is taken by its parent's.
+func oneRunTakes(b backlog.Bead, children []backlog.Bead) bool {
 	if b.Type != typeEpic {
 		return b.Parent == ""
 	}
 	isEpic := func(child backlog.Bead) bool { return child.Type == typeEpic }
-	return len(children) > 0 && !slices.ContainsFunc(children, isEpic)
+	return !slices.ContainsFunc(children, isEpic)
 }
 
 // beadKey names a bead among those of all projects.

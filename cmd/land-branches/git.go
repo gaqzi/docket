@@ -25,16 +25,6 @@ var errNotRepository = errors.New("not a git repository")
 // git does to say no, so that it can be told from one that could not tell.
 var errStatusOne = errors.New("git ended with status 1")
 
-// identifiedError is a git failure with an identity and the failure's own
-// message.
-type identifiedError struct {
-	error
-
-	identity error
-}
-
-func (e identifiedError) Is(target error) bool { return target == e.identity }
-
 // gitOutputWait is how long what git left running may keep its output open once
 // git has ended, before that is closed.
 const gitOutputWait = time.Second

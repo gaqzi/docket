@@ -13,6 +13,7 @@ import (
 	"docket/internal/merge"
 	"docket/internal/process"
 	"docket/internal/request"
+	"docket/internal/server/internal/handin"
 )
 
 type mergeRequest struct {
@@ -62,21 +63,16 @@ func (s *server) postMerge(w http.ResponseWriter, r *http.Request) {
 	s.queueMerge(w, session, handed)
 }
 
-// readHandIn asks git for the main checkout and the commit of the branch handed
-// in, as work of s.background. It fails with a *git.Error, or with errStopping
-// when the run was cut short.
+// readHandIn reads the branch handed in from git, as work of s.background. It
+// fails as handin.Read does, with a *git.Error for a failed run, or with
+// errStopping when the run was cut short.
 func (s *server) readHandIn(ctx context.Context, req mergeRequest) (logline.MergeRequested, error) {
 	ctx, done, ok := s.background.join(ctx)
 	if !ok {
 		return logline.MergeRequested{}, errStopping
 	}
 	defer done()
-	handed := logline.MergeRequested{Branch: req.Branch}
-	var err error
-	handed.Project, err = s.git.MainCheckout(ctx, req.Dir)
-	if err == nil {
-		handed.Commit, err = s.git.BranchCommit(ctx, req.Dir, req.Branch)
-	}
+	handed, err := handin.Read(ctx, s.git, req.Dir, req.Branch)
 	// Read before done, which cancels ctx too.
 	if ctx.Err() != nil {
 		return logline.MergeRequested{}, errStopping
@@ -103,8 +99,8 @@ func gitReason(failed *git.Error) string {
 }
 
 // queueMerge logs the branch handed in and answers. A branch that waits as the
-// session's own is answered as done, with nothing logged; the board refuses one
-// that waits as another's.
+// session's own is answered as done, and one that waits as another's is refused,
+// each with nothing logged.
 func (s *server) queueMerge(w http.ResponseWriter, session string, handed logline.MergeRequested) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,7 +108,12 @@ func (s *server) queueMerge(w http.ResponseWriter, session string, handed loglin
 	if s.answerResent(w, handed.Change) {
 		return
 	}
-	if s.board.Merge.WaitsFor(session, handed.Project, handed.Branch) {
+	waits, err := s.board.Merge.MayHandIn(session, handed.Project, handed.Branch, s.board.Session.Name)
+	if err != nil {
+		s.failures.Write(w, err)
+		return
+	}
+	if waits {
 		s.unlogged.Done(handed.Change, s.board.Seq())
 		writeDone(w, s.board.Seq())
 		return

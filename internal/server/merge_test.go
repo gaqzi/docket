@@ -1,10 +1,13 @@
 // What only a running server shows of POST /api/sessions/{session}/merge, and
-// its worst failure: a hand-in git cannot make sense of. The rules of the queue
-// are in internal/merge and what git is asked in internal/git.
+// its worst failure: a hand-in that cannot be landed. The rules of the queue
+// are in internal/merge, the reasons for a refusal and their order in
+// internal/server/internal/handin and what git is asked in internal/git.
 
 package server_test
 
 import (
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,7 +25,7 @@ import (
 )
 
 // handedRepository is a main checkout with the branch fonts, one commit ahead of
-// main and checked out in a worktree.
+// main and checked out in a worktree. main has a script/test.
 type handedRepository struct{ main, worktree, commit string }
 
 func newHandedRepository(t *testing.T) handedRepository {
@@ -31,7 +34,10 @@ func newHandedRepository(t *testing.T) handedRepository {
 	require.NoError(t, err, "setup: the temporary folder's real path")
 	r := handedRepository{main: filepath.Join(root, "shop"), worktree: filepath.Join(root, "shop-fonts")}
 	gitIn(t, root, "init", "-q", "-b", "main", r.main)
-	gitIn(t, r.main, "commit", "-q", "--allow-empty", "-m", "initial")
+	require.NoError(t, os.MkdirAll(filepath.Join(r.main, "script"), 0o700), "setup: the folder of the checks")
+	require.NoError(t, os.WriteFile(filepath.Join(r.main, "script", "test"), []byte("#!/bin/sh\n"), 0o600), "setup: the checks")
+	gitIn(t, r.main, "add", "script/test")
+	gitIn(t, r.main, "commit", "-q", "-m", "initial")
 	gitIn(t, r.main, "worktree", "add", "-q", "-b", "fonts", r.worktree)
 	gitIn(t, r.worktree, "commit", "-q", "--allow-empty", "-m", "fonts")
 	out, err := exec.Command("git", "-C", r.main, "rev-parse", "fonts").Output()
@@ -73,27 +79,50 @@ func TestServer_a_hand_in_sent_again_is_queued_once_also_when_the_branch_is_gone
 	require.Equal(t, logged, e.logged(), "expected nothing more logged")
 }
 
+// fontsWaits is a server on which fonts of repo waits, handed in by s1, which is
+// named "Fonts".
+func fontsWaits(t *testing.T, repo handedRepository) *env {
+	t.Helper()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.rename("p1:1", "s1", "Fonts")
+	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
+	return e
+}
+
 func TestServer_a_hand_in_of_a_branch_that_waits_logs_nothing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, session string
-		status        int
+		name, session, want string
+		status              int
 	}{
-		{name: "by its own session is taken", session: "s1", status: 200},
-		{name: "by another session is refused", session: "s2", status: 409},
+		{name: "by its own session is taken", session: "s1", want: `{}`, status: 200},
+		{name: "by another session is refused", session: "s2", want: `{"error":"fonts was handed in by Fonts"}`, status: 409},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			repo, e := newHandedRepository(t), fresh(t)
-			e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
+			repo := newHandedRepository(t)
+			e := fontsWaits(t, repo)
 			logged := e.logged()
 
 			got := e.exec(handIn(tc.session+":2", tc.session, repo.main, "fonts"))
 
-			require.Equal(t, tc.status, got.status, "expected this status, got %s", got.body)
+			e.requireJSON(tc.want, got, tc.status)
 			require.Equal(t, logged, e.logged(), "expected nothing more logged")
 		})
 	}
+}
+
+func TestServer_a_branch_that_waits_as_another_s_is_refused_first_for_what_keeps_it_from_landing(t *testing.T) {
+	t.Parallel()
+	repo := newHandedRepository(t)
+	e := fontsWaits(t, repo)
+	gitIn(t, repo.main, "rm", "-q", "script/test")
+	gitIn(t, repo.main, "commit", "-q", "-m", "no checks")
+
+	got := e.exec(handIn("s2:1", "s2", repo.main, "fonts"))
+
+	require.Equal(t, "main has no script/test", e.errorText(got, 400), "expected why it cannot land")
 }
 
 func TestServer_a_branch_waits_on_after_a_new_log_file_and_a_restart(t *testing.T) {
@@ -108,30 +137,17 @@ func TestServer_a_branch_waits_on_after_a_new_log_file_and_a_restart(t *testing.
 	require.Equal(t, 409, got.status, "expected fonts to wait still as s1's, got %s", got.body)
 }
 
-func TestServer_a_hand_in_git_cannot_make_sense_of_is_refused_with_its_reason(t *testing.T) {
+func TestServer_a_hand_in_of_a_branch_that_is_not_there_is_refused_and_nothing_is_run(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		// inRepository says whether the folder handed in from is in one.
-		inRepository bool
-		branch, want string
-	}{
-		{name: "a folder in no repository", inRepository: false, branch: "fonts", want: "not a git repository"},
-		{name: "a branch that is not there", inRepository: true, branch: "cart", want: "fatal: "},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			repo, e := newHandedRepository(t), fresh(t)
-			dirs := map[bool]string{true: repo.main, false: t.TempDir()}
+	repo, standIn := newHandedRepository(t), standInLandBranches(t)
+	e := startRex(t, lands(standIn))
+	e.docket.Watch(t.Context())
 
-			got := e.exec(handIn("s1:1", "s1", dirs[tc.inRepository], tc.branch))
+	got := e.exec(handIn("s1:1", "s1", repo.main, "nope"))
 
-			reason := e.errorText(got, 400)
-			require.Contains(t, reason, tc.want, "expected git's reason")
-			require.NotContains(t, reason, "\n", "expected its first line alone")
-			require.Empty(t, e.logged(), "expected nothing logged")
-		})
-	}
+	require.Equal(t, "there is no branch nope", e.errorText(got, 400), "expected why it is not taken")
+	require.Empty(t, e.logged(), "expected nothing logged")
+	require.Empty(t, standIn.Calls(t), "expected land-branches not run")
 }
 
 func TestServer_refuses_a_hand_in_before_git_is_run(t *testing.T) {
@@ -202,6 +218,45 @@ func TestServer_Close_while_git_runs_for_a_hand_in_cuts_it_off_unanswered(t *tes
 
 	require.Error(t, err, "expected the connection cut, got %d %s", got.status, got.body)
 	require.Empty(t, e.logged(), "expected nothing logged")
+}
+
+// execWithin is exec, and fails the test when no answer comes within d. It has a
+// client of its own, as one request's timeout must not end another.
+func (e *env) execWithin(d time.Duration, r request) reply {
+	e.t.Helper()
+	client := &http.Client{Timeout: d, Transport: e.srv.Client().Transport}
+	req, err := http.NewRequestWithContext(e.t.Context(), r.method, e.srv.URL+r.path, strings.NewReader(r.body))
+	require.NoError(e.t, err, "expected the request to be made")
+	for k, v := range r.headers {
+		req.Header.Set(k, v)
+	}
+	res, err := client.Do(req)
+	require.NoError(e.t, err, "expected %s %s to be answered within %s", r.method, r.path, d)
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	require.NoError(e.t, err, "expected the answer of %s %s to be read", r.method, r.path)
+	return reply{status: res.StatusCode, body: string(body)}
+}
+
+func TestServer_answers_a_request_while_git_runs_for_a_hand_in(t *testing.T) {
+	t.Parallel()
+	git, running := hangingGit(t, time.Minute)
+	e, dir := startRex(t, func(s *rexSetup) { s.git = git }), t.TempDir()
+	var err error
+	var sending sync.WaitGroup
+	sending.Go(func() {
+		_, err = e.tryExec(handIn("s1:1", "s1", dir, "fonts"))
+	})
+	require.Eventually(t, func() bool { _, err := os.Stat(running); return err == nil }, 10*time.Second, 10*time.Millisecond,
+		"expected git to be run")
+
+	// A hand-in looks for its change under the server's lock before all else.
+	got := e.execWithin(10*time.Second, handIn("s2:1", "s2", "", "fonts"))
+
+	require.Equal(t, "dir must be an absolute path", e.errorText(got, 400), "expected the second hand-in answered")
+	e.stop()
+	sending.Wait()
+	require.Error(t, err, "expected the first hand-in unanswered all along, and cut off")
 }
 
 func TestServer_a_hand_in_git_fails_with_two_lines_is_refused_with_the_first(t *testing.T) {

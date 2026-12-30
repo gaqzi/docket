@@ -5,6 +5,7 @@
 package merge
 
 import (
+	"cmp"
 	"slices"
 
 	"docket/internal/log"
@@ -44,11 +45,20 @@ func (q *Queue) Waiting() []Branch {
 	return slices.Clone(q.file.Waiting)
 }
 
-// WaitsFor reports whether the project's branch of the name waits, handed in by
-// the session.
-func (q *Queue) WaitsFor(session, project, name string) bool {
+// MayHandIn tells what a hand-in of the project's branch of the name by the session
+// meets: waits is true when it waits already as the session's, and a
+// log.Conflict refusal says that it waits as another's, which is named by what
+// nameOf gives for it, else by its id.
+func (q *Queue) MayHandIn(session, project, name string, nameOf func(string) string) (waits bool, err error) {
 	i := q.file.index(project, name)
-	return i >= 0 && q.file.Waiting[i].Session == session
+	if i < 0 {
+		return false, nil
+	}
+	other := q.file.Waiting[i].Session
+	if other == session {
+		return true, nil
+	}
+	return false, log.Refuse(log.Conflict, "%s was handed in by %s", name, cmp.Or(nameOf(other), other))
 }
 
 // file is what the state file of the queue holds, under the names of its fields.

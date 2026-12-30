@@ -33,8 +33,9 @@
 //   - The feed: whether an entry a session posts is complete, in feed.go.
 //   - The merge queue: asking git of a branch a session hands in, taking it in,
 //     and handing the steps that land what waits their lock, log and
-//     land-branches, in merge.go. The order of those steps and what a session is
-//     told are of merge.
+//     land-branches, in merge.go. The reasons git gives for refusing a hand-in,
+//     and their order, are in internal/handin. The order of those steps and what
+//     a session is told are of merge.
 //   - The devices to notify: reading the name of a request, sending and the line
 //     of a new key, in notifications.go.
 //   - A change: what each kind answers, beside its handler.

@@ -21,3 +21,12 @@ paths: [e2e/**]
   other act the Elm and Go tests show it (dk-sp8). A second button for
   the same act is tested in Elm.
 - A full docket is generated: `e2e/helpers/full-docket.ts` (dk-2q5).
+- **Check a value of the page** with `expect.poll(() => read())`, never
+  `expect(await read())`: a slow machine reads too early. To check that
+  the page did not move, poll `restingY`. Give the answer of something
+  the test did a name first, and check that. Wait for what happens, not
+  for a time. `e2e/helpers/waits.test.ts` checks this in
+  `script/test --target=node`.
+- **On a full docket,** poll a value the page records itself and look
+  with a locator once: while a locator's check is not met, Playwright
+  takes a snapshot of the whole page on each try.

@@ -1,6 +1,7 @@
 // Package trend is what docket keeps of how the work goes over time: what each
-// closed bead took, and which closed beads are due to be counted, and what each
-// session and agent took. Reading what they took is not of it. What is kept of
+// closed bead took, and which closed beads are due to be counted, what each
+// session and agent took, and what a session on no bead was for. Reading what
+// they took and did is not of it. What is kept of
 // a bead holds only what was counted by the rule of logline.CostRule.
 package trend
 

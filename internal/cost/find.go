@@ -181,6 +181,8 @@ type sessionFiles struct {
 	// transcript, and its subagents may stay.
 	path   string
 	agents map[string]subagent
+	// unlisted says that the folder of its agents could not be listed.
+	unlisted bool
 }
 
 // listSessions returns the sessions that a folder of transcripts holds files of,
@@ -210,6 +212,7 @@ func listSessions(folder string, fail func(error) error) ([]sessionFiles, error)
 		}
 		session.agents, err = readSubagents(filepath.Join(folder, id, "subagents"))
 		if err != nil {
+			session.unlisted = true
 			if err := fail(err); err != nil {
 				return nil, err
 			}
@@ -234,6 +237,8 @@ type session struct {
 	// one its subagents, "" for none.
 	bead   string
 	agents map[string]subagent
+	// unlisted says that a folder of its agents could not be listed.
+	unlisted bool
 }
 
 // sessionsOf returns the sessions of the project at root, by id, from all its
@@ -271,6 +276,7 @@ type folderTranscript struct {
 // add adds what a folder, of the worktree of bead, holds of the session.
 func (s *session) add(files sessionFiles, bead string) {
 	maps.Copy(s.agents, files.agents)
+	s.unlisted = s.unlisted || files.unlisted
 	if files.path == "" {
 		if s.path == "" && bead != "" {
 			s.bead = bead

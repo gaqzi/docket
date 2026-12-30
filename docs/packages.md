@@ -52,7 +52,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `testsetup` | Holds what the tests of more than one package share. | What the tests of one package need: beside those tests. Anything that docket itself runs. | nothing |
 | `things` | Every thing docket keeps, put together: who is told, in which order, and the page's parts joined. | Any rule: the thing it is about. Reading a file, running a program or answering a request: `server`. | backlog/scheduler, change, feed, log, log/projection, logline, merge, notification, report, richtext, session, session/landing, thread, trend, work |
 | `thread` | What a session asks the owner, and what the owner answers. | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`. | log, log/projection, logline, richtext |
-| `trend` | What docket keeps of how the work goes over time: what each closed bead took, which closed beads are due to be counted, and what each transcript did. | Reading what a bead took or a transcript did, and which transcripts are due: `cost`. Running bd, reading transcripts and the hourly cost look: `server`. | log, log/projection, logline |
+| `trend` | What docket keeps of how the work goes over time: what each closed bead took, which closed beads are due to be counted, what each transcript did, and what a session on no bead was for. | Reading what a bead took or a transcript did, and which transcripts are due: `cost`. Running bd, reading transcripts and the hourly cost look: `server`. | log, log/projection, logline |
 | `work` | What sessions have written down about their pieces of work, read from their work---status records. | Which runs a unit ends: `backlog/scheduler`. What Claude Code's session files say: `sessionfile`. | errout, log, log/projection, logline, sessionfile, smallfile |
 
 ## Who may use whom
@@ -129,6 +129,7 @@ in the code" says where another word, or none, stands for it now.
 | cost | What a bead took in time and tokens, read from the transcripts. | `cost` | the same |
 | transcript | What one session, or one agent it started, did, as Claude Code keeps it; it has one role and one bead or none. | `cost` | the same |
 | trend | What docket keeps of how the work goes over time. | `trend` | the same |
+| purpose | What a session on no bead was for, worked out from what it did: define, build, both or other. | `trend` | the same; the `purposes` of a bead.cost line are the agents' descriptions |
 | record | The file a session keeps about one unit. | `work` | the same |
 | session file | The file Claude Code keeps about one session. | `sessionfile` | the same |
 | prefix | What the ids of a project's beads start with. | `project` | the same |

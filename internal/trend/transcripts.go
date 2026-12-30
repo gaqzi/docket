@@ -21,6 +21,7 @@ func (t *Trends) TranscriptsProjection() projection.Projection {
 type Kept struct {
 	Session, ID, Bead string
 	Size              int64
+	Purpose           string
 }
 
 // Kept returns what is kept of each transcript of the project, in no order.
@@ -32,7 +33,7 @@ func (t *Trends) Kept(project string) []Kept {
 	var kept []Kept
 	for _, session := range of.Sessions {
 		for _, one := range session {
-			kept = append(kept, Kept{Session: one.Session, ID: one.ID, Bead: one.Bead, Size: one.Size})
+			kept = append(kept, Kept{Session: one.Session, ID: one.ID, Bead: one.Bead, Size: one.Size, Purpose: one.Purpose})
 		}
 	}
 	return kept

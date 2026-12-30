@@ -6,6 +6,7 @@ package cost_test
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,6 +63,7 @@ func TestChanged_tells_what_a_session_and_its_agent_did(t *testing.T) {
 		{
 			ID: "s1", Session: "s1", Role: "main", StartedAt: at(10, 0), EndedAt: at(10, 5),
 			Turns: 3, WorkingMinutes: 5, Size: sizeOf(t, dir, s1),
+			Did:  &cost.Did{Roles: []string{"bjornstack:implementer"}},
 			Days: []cost.Day{{Day: "2026-03-02", Tokens: cost.Tokens{FreshInputTokens: 50, WrittenInputTokens: 40, CachedInputTokens: 200, OutputTokens: 30}}},
 		},
 		{
@@ -135,7 +137,12 @@ func TestChanged_leaves_out_a_transcript_without_a_turn(t *testing.T) {
 func keptOf(found cost.Changes) map[cost.Ref]cost.Kept {
 	kept := map[cost.Ref]cost.Kept{}
 	for _, t := range found.Transcripts {
-		kept[cost.Ref{Session: t.Session, ID: t.ID}] = cost.Kept{Bead: t.Bead, Size: t.Size}
+		of := cost.Kept{Bead: t.Bead, Size: t.Size}
+		// Docket works out a purpose of what a session did.
+		if t.Did != nil {
+			of.Purpose = "other"
+		}
+		kept[cost.Ref{Session: t.Session, ID: t.ID}] = of
 	}
 	return kept
 }
@@ -236,6 +243,37 @@ func TestChanged_reads_a_session_that_moved_to_a_beads_worktree_and_the_agents_t
 	}
 }
 
+// forgetPurposes leaves kept as a docket from before the purposes kept it.
+func forgetPurposes(kept map[cost.Ref]cost.Kept) {
+	for ref, of := range kept {
+		kept[ref] = cost.Kept{Bead: of.Bead, Size: of.Size}
+	}
+}
+
+func TestChanged_reads_again_a_session_on_no_bead_that_is_kept_without_a_purpose(t *testing.T) {
+	dir := write(t, files(sessionAndAgent(), session(worktree+"al-1-cost", "s2")))
+	kept := keptOf(changed(t, dir, nil))
+	forgetPurposes(kept)
+
+	got := changed(t, dir, kept)
+
+	require.Equal(t, map[string]*cost.Did{"s1": {Roles: []string{"worker", "worker"}}}, didsOf(got),
+		"expected s1 alone, not its agents or the session on a bead")
+	maps.Copy(kept, keptOf(got))
+	require.Empty(t, changed(t, dir, kept), "expected nothing once it has its purpose")
+}
+
+func TestChanged_leaves_a_session_without_a_purpose_whose_transcript_is_gone(t *testing.T) {
+	dir := write(t, sessionAndAgent())
+	kept := keptOf(changed(t, dir, nil))
+	kept[cost.Ref{Session: "s1", ID: "s1"}] = cost.Kept{Size: sizeOf(t, dir, rootFolder+"/s1.jsonl")}
+	require.NoError(t, os.Remove(filepath.Join(dir, rootFolder+"/s1.jsonl")), "setup: delete the transcript")
+
+	got := changed(t, dir, kept)
+
+	require.Empty(t, got, "expected nothing read and nothing named")
+}
+
 // halfRow is a row of an assistant's message that is not yet written whole.
 const halfRow = `{"type":"assistant","timestamp":"2026-03-02T10:01:00Z","message":{"id":"m2","mod`
 
@@ -324,7 +362,8 @@ func TestChanged_names_an_agent_whose_meta_file_cannot_be_read_and_leaves_it_for
 	require.Equal(t, []string{meta}, unreadNames(dir, got, meta), "expected a1's meta file named")
 
 	require.NoError(t, os.Chmod(filepath.Join(dir, meta), 0o600), "setup: make the meta file readable")
-	require.Equal(t, map[string]string{"a1": ""}, beadsOf(changed(t, dir, keptOf(got))), "expected a1 once it can be read")
+	require.Equal(t, map[string]string{"s1": "", "a1": ""}, beadsOf(changed(t, dir, keptOf(got))),
+		"expected a1 once it can be read, and s1 with its purpose")
 }
 
 func TestChanged_names_the_meta_file_of_an_agent_of_a_session_that_cannot_be_read(t *testing.T) {
@@ -509,14 +548,15 @@ func TestChanged_reads_an_agent_once_the_bead_named_for_it_is_another_than_kept(
 
 	got := changed(t, dir, keptOf(first))
 
-	require.Equal(t, map[string]string{"a1": "al-2", "a2": "al-2"}, beadsOf(got), "expected a2 on the bead its parent names")
+	require.Equal(t, map[string]string{"s1": "", "a1": "al-2", "a2": "al-2"}, beadsOf(got),
+		"expected a2 on the bead its parent names, and s1 with its purpose")
 }
 
 func TestChanged_reads_a_kept_transcript_whose_file_got_smaller(t *testing.T) {
 	dir := write(t, session(rootFolder, "s1"))
 	kept := keptOf(changed(t, dir, nil))
 	s1 := cost.Ref{Session: "s1", ID: "s1"}
-	kept[s1] = cost.Kept{Size: kept[s1].Size + 1}
+	kept[s1] = cost.Kept{Size: kept[s1].Size + 1, Purpose: "other"}
 
 	got := changed(t, dir, kept)
 
@@ -597,6 +637,7 @@ func TestChanged_keeps_on_its_bead_what_is_kept_on_one_that_bd_no_longer_lists(t
 
 			require.Equal(t, map[string]string{"s1": "al-9", "a1": "al-9", "a3": "al-9"}, beadsOf(got),
 				"expected what grew to stay on al-9, and a new agent of the session on it")
+			require.Nil(t, didsOf(got)["s1"], "expected no purpose for a session on a bead")
 		})
 	}
 }
@@ -712,14 +753,6 @@ func TestChanged_does_not_hold_an_agent_that_stays_on_its_bead_back_for_its_unre
 	got := changed(t, dir, kept)
 
 	require.Equal(t, map[string]string{"a2": "al-2"}, beadsOf(got), "expected a2 logged on al-2")
-}
-
-// grow adds a turn to each of the transcripts under dir.
-func grow(t *testing.T, dir string, paths ...string) {
-	t.Helper()
-	for _, path := range paths {
-		appendRows(t, dir, path, rows(reply("10:01", "m2", "opus", 0, 0, 0, 1)))
-	}
 }
 
 func TestChanged_holds_back_for_an_unreadable_session_only_the_agents_on_its_unlisted_bead(t *testing.T) {

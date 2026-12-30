@@ -17,6 +17,9 @@ type Ref struct{ Session, ID string }
 type Kept struct {
 	Bead string
 	Size int64
+	// Purpose is what was worked out of what a session on no bead did, "" when
+	// nothing was.
+	Purpose string
 }
 
 // Transcript is what one session, or one agent it started, did.
@@ -27,6 +30,9 @@ type Transcript struct {
 	// Size is that of its file, in bytes.
 	Size int64
 	Days []Day
+	// Did is what a session on no bead did, nil for an agent, for a session on a
+	// bead and while an agent of it cannot be read.
+	Did *Did
 }
 
 // Day is what the turns of one day took.
@@ -50,12 +56,13 @@ type Changes struct {
 
 // Changed reads the transcripts of the project at root, as Find finds them,
 // that are due, and returns what each did, with its days in zone: those of
-// which none is kept, or whose file has another size than the one kept, and
-// those on another bead than the one kept. An agent leaves the bead kept of it
-// only when its meta file and its parents' name another, or are all there and
-// name none, or when it took the bead from its session, which is on another
-// now. What is kept on a bead that is not among beads stays on it. The bead of a
-// session that is not due is the one kept. It opens no other transcript, and
+// which none is kept, or whose file has another size than the one kept, those
+// on another bead than the one kept, and the sessions on no bead that are kept
+// without a purpose. An agent leaves the bead kept of it only when its meta file
+// and its parents' name another, or are all there and name none, or when it took
+// the bead from its session, which is on another now. What is kept on a
+// bead that is not among beads stays on it. The bead of a session that is not
+// due is the one kept. It opens no other transcript, and
 // reads none once ended says so.
 //
 // What cannot be read is in Unread, naming the file, and the rest is read. An
@@ -89,7 +96,12 @@ type reader struct {
 	changes Changes
 }
 
-func (r *reader) unread(err error) { r.changes.Unread = append(r.changes.Unread, err) }
+// unread notes why something cannot be read, once however often it is met.
+func (r *reader) unread(err error) {
+	if !slices.Contains(r.changes.Unread, err) {
+		r.changes.Unread = append(r.changes.Unread, err)
+	}
+}
 
 // read reads a whole transcript, as readRun does; none once the reading has
 // ended.
@@ -103,21 +115,27 @@ func (r *reader) read(t transcriptFile) (run, bool, error) {
 // session reads the due transcripts of one session and its agents.
 func (r *reader) session(s *session) {
 	ref := Ref{Session: s.id, ID: s.id}
-	bead, unknown := s.bead, false
+	bead, unknown, purposeless := s.bead, false, false
 	if kept, ok := r.kept[ref]; ok {
-		bead = kept.Bead
+		bead, purposeless = kept.Bead, kept.Bead == "" && kept.Purpose == ""
 	}
-	if s.path != "" && (r.due(ref, s.path) || s.bead != "" && r.moved(ref, s.bead)) {
+	changed := s.path != "" && (r.due(ref, s.path) || s.bead != "" && r.moved(ref, s.bead))
+	if changed || s.path != "" && purposeless {
 		run, found, err := r.read(transcriptFile{path: s.path, role: mainRole})
 		if bead = s.bead; found && bead == "" {
 			bead, err = beadOfSession(s.path, r.root, r.beads)
 		}
 		bead = r.on(ref, bead)
+		var did *Did
+		if err == nil && found && bead == "" {
+			did, err = r.didOnNoBead(s)
+		}
 		if err != nil {
 			r.unread(err)
 			unknown = true
-		} else if found {
-			r.add(Transcript{ID: s.id, Session: s.id, Bead: bead}, run)
+		} else if found && (changed || did != nil || bead != "") {
+			// One read for its purpose alone, which still cannot be told, is not new.
+			r.add(Transcript{ID: s.id, Session: s.id, Bead: bead, Did: did}, run)
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(s.agents)) {
@@ -146,6 +164,30 @@ func (r *reader) session(s *session) {
 			r.add(Transcript{ID: id, Session: s.id, Bead: r.on(ref, to)}, run)
 		}
 	}
+}
+
+// didOnNoBead is what the session did, which is told of one on no bead. It is
+// nil while the meta file of one of its agents, or a folder of them, cannot be
+// read, as a role may be missing. It notes each of those meta files as unread.
+func (r *reader) didOnNoBead(s *session) (*Did, error) {
+	whole := !s.unlisted
+	for _, id := range slices.Sorted(maps.Keys(s.agents)) {
+		if err := s.agents[id].metaErr; err != nil {
+			r.unread(err)
+			whole = false
+		}
+	}
+	if !whole {
+		return nil, nil
+	}
+	did, err := didOf(s.path)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.agents)) {
+		did.Roles = append(did.Roles, s.agents[id].role)
+	}
+	return &did, nil
 }
 
 // moved reports whether the transcript that its files put on bead is on another

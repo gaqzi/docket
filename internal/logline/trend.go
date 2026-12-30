@@ -92,6 +92,10 @@ type Transcript struct {
 	// Size is that of its file, in bytes.
 	Size int64           `json:"size"`
 	Days []TranscriptDay `json:"days"`
+	// Purpose is what a session on no bead was for: define, build, both or
+	// other. An agent and a session on a bead have none, nor have lines of a
+	// docket from before it.
+	Purpose string `json:"purpose,omitempty"`
 }
 
 // TranscriptDay is what a transcript took on one day of docket's time zone.

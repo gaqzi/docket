@@ -214,7 +214,8 @@
         "sessions": "how a session is started"
       },
       "owns": {
-        "trend": "what docket keeps of how the work goes over time"
+        "trend": "what docket keeps of how the work goes over time",
+        "purpose": "what a session on no bead was for, worked out from what it did: define, build, both or other"
       },
       "borrows": ["bead", "project", "session", "start"],
       "loads": ["docket"],

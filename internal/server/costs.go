@@ -206,7 +206,7 @@ func (s *server) keptTranscripts(root string) map[cost.Ref]cost.Kept {
 	defer s.mu.Unlock()
 	kept := map[cost.Ref]cost.Kept{}
 	for _, k := range s.board.Trend.Kept(root) {
-		kept[cost.Ref{Session: k.Session, ID: k.ID}] = cost.Kept{Bead: k.Bead, Size: k.Size}
+		kept[cost.Ref{Session: k.Session, ID: k.ID}] = cost.Kept{Bead: k.Bead, Size: k.Size, Purpose: k.Purpose}
 	}
 	return kept
 }
@@ -236,6 +236,9 @@ func transcriptsCostOf(project string, transcripts []cost.Transcript) logline.Tr
 		line.Transcripts[i] = logline.Transcript{ID: t.ID, Session: t.Session, Bead: t.Bead, Role: t.Role,
 			Description: t.Description, StartedAt: t.StartedAt, EndedAt: t.EndedAt, Turns: t.Turns,
 			WorkingMinutes: t.WorkingMinutes, Size: t.Size, Days: days}
+		if t.Did != nil {
+			line.Transcripts[i].Purpose = trend.PurposeOf(project, trend.Did(*t.Did))
+		}
 	}
 	return line
 }

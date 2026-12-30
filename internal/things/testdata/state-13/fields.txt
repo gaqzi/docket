@@ -204,6 +204,7 @@ transcripts.Projects{}.Sessions{}{}.days[].writtenInput
 transcripts.Projects{}.Sessions{}{}.description
 transcripts.Projects{}.Sessions{}{}.endedAt
 transcripts.Projects{}.Sessions{}{}.id
+transcripts.Projects{}.Sessions{}{}.purpose,omitempty
 transcripts.Projects{}.Sessions{}{}.role
 transcripts.Projects{}.Sessions{}{}.session
 transcripts.Projects{}.Sessions{}{}.size

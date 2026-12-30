@@ -25,7 +25,7 @@ func everyAction() []log.Line {
 // transcriptsOfTheShop is the data of a transcripts.cost line.
 const transcriptsOfTheShop = `{"project":"/work/shop","transcripts":[` +
 	`{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-12-02T08:00:00Z","endedAt":"2026-12-02T08:05:00Z",` +
-	`"turns":3,"workingMinutes":5,"size":900,"days":[{"day":"2026-12-02","newInput":10,"writtenInput":40,"cachedInput":200,"output":30}]},` +
+	`"turns":3,"workingMinutes":5,"size":900,"days":[{"day":"2026-12-02","newInput":10,"writtenInput":40,"cachedInput":200,"output":30}],"purpose":"build"},` +
 	`{"id":"a1","session":"s1","bead":"al-1","role":"implementer","description":"Build al-1","startedAt":"2026-12-02T08:01:00Z",` +
 	`"endedAt":"2026-12-02T08:03:00Z","turns":1,"workingMinutes":2,"size":300,` +
 	`"days":[{"day":"2026-12-02","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}]}]}`

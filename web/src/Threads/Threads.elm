@@ -280,12 +280,12 @@ update context msg state =
             else
                 ( { state | open = Set.remove ( card, title ) state.open }, [] )
 
-        BriefingToggled session source isOpen ->
+        BriefingToggled session set isOpen ->
             if isOpen then
-                ( { state | foldedBriefings = Set.remove ( session, source ) state.foldedBriefings }, [] )
+                ( { state | foldedBriefings = Set.remove ( session, set ) state.foldedBriefings }, [] )
 
             else
-                ( { state | foldedBriefings = Set.insert ( session, source ) state.foldedBriefings }, [] )
+                ( { state | foldedBriefings = Set.insert ( session, set ) state.foldedBriefings }, [] )
 
         WaitingToggled session isOpen ->
             if isOpen then
@@ -348,9 +348,9 @@ reportStep state msg =
         DetailToggled _ _ _ ->
             ReportStep.Listed "DetailToggled"
 
-        BriefingToggled session source isOpen ->
+        BriefingToggled session set isOpen ->
             -- A briefing drawn open toggles too, which nobody did.
-            if isOpen && not (Set.member ( session, source ) state.foldedBriefings) then
+            if isOpen && not (Set.member ( session, set ) state.foldedBriefings) then
                 ReportStep.Unlisted "BriefingToggled"
 
             else
@@ -1035,7 +1035,7 @@ encodeFoldedBriefings foldedBriefings =
     else
         [ ( "foldedBriefings"
           , Encode.set
-                (\( session, source ) -> Encode.object [ ( "session", Encode.string session ), ( "source", Encode.string source ) ])
+                (\( session, set ) -> Encode.object [ ( "session", Encode.string session ), ( "set", Encode.string set ) ])
                 foldedBriefings
           )
         ]
@@ -1139,7 +1139,7 @@ decoder =
             (Decode.oneOf
                 [ Decode.field "foldedBriefings"
                     (Decode.map Set.fromList
-                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "source" Decode.string)))
+                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "set" Decode.string)))
                     )
                 , Decode.succeed Set.empty
                 ]

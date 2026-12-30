@@ -539,6 +539,14 @@ test("a briefing's links and the line beside its threads stand clear of the grou
     }
   });
 
+  await test.step("a source's line repeated after a follow-up is quiet, and a whole briefing of one line is not", async () => {
+    for (const { scheme, quiet } of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(briefingOver(page, "Which title?"), `the repeated line in ${scheme}`).toHaveCSS("color", quiet);
+      await expect(briefingOver(page, "Which log?"), `the briefing of one line in ${scheme}`).not.toHaveCSS("color", quiet);
+    }
+  });
+
   await test.step("on a phone the line beside a thread is the page's quiet colour, not a follow-up's own", async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const { scheme, quiet } of schemes) {

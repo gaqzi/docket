@@ -20,11 +20,14 @@ type alias PageOrder =
     List ( String, List ( String, List Group ) )
 
 
-{-| Cards of one source that stand together. follows is the thread a follow-up
-was put under, when it was.
+{-| Cards of one source that stand together. set names the set they are of,
+which a fold and the keys' stop on its briefing are kept for: it stays when the
+set's first cards go. follows is the thread a follow-up was put under, when it
+was.
 -}
 type alias Group =
     { source : String
+    , set : String
     , ids : List String
     , follows : Maybe String
     }
@@ -61,6 +64,7 @@ encode order =
                                         (\group ->
                                             Encode.object
                                                 ([ ( "source", Encode.string group.source )
+                                                 , ( "set", Encode.string group.set )
                                                  , ( "ids", Encode.list Encode.string group.ids )
                                                  ]
                                                     ++ (group.follows |> Maybe.map (\thread -> [ ( "follows", Encode.string thread ) ]) |> Maybe.withDefault [])
@@ -88,8 +92,10 @@ decoder =
                         (Decode.field "session" Decode.string)
                         (Decode.field "groups"
                             (Decode.list
-                                (Decode.map3 Group
+                                (Decode.map4 Group
                                     (Decode.field "source" Decode.string)
+                                    -- missing on a page saved before sets were kept
+                                    (Decode.oneOf [ Decode.field "set" Decode.string, Decode.succeed "" ])
                                     (Decode.field "ids" (Decode.list Decode.string))
                                     -- missing on a group under no thread, and on a page saved before there were any
                                     (Decode.maybe (Decode.field "follows" Decode.string))
@@ -244,6 +250,7 @@ groups layout shown cards =
             shown
                 |> List.map (\group -> { group | ids = List.filter (\id -> List.any (\c -> c.id == id) cards) group.ids })
                 |> List.filter (\group -> not (List.isEmpty group.ids))
+                |> withSets (standsAs cards)
 
         placed : List String
         placed =
@@ -268,14 +275,14 @@ groups layout shown cards =
                 |> List.filterMap groupOf
                 |> List.foldl (place (standsAs cards)) kept
     in
-    putFollowUps followUps (List.map .id others) stacked
+    putFollowUps (standsAs cards) followUps (List.map .id others) stacked
 
 
 {-| The stack with the follow-ups of the threads under them, in their order, each
 with its own follow-ups under it in turn.
 -}
-putFollowUps : List Snapshot.Card -> List String -> List Group -> List Group
-putFollowUps followUps threads stack =
+putFollowUps : (List String -> Maybe ( String, String )) -> List Snapshot.Card -> List String -> List Group -> List Group
+putFollowUps standing followUps threads stack =
     case threads of
         thread :: later ->
             let
@@ -284,23 +291,29 @@ putFollowUps followUps threads stack =
                     List.filter (\c -> Maybe.map .card c.follows == Just thread) followUps
             in
             -- from the last, as each goes in right after the thread
-            putFollowUps followUps (List.map .id own ++ later) (List.foldr (putAfter thread) stack own)
+            putFollowUps standing followUps (List.map .id own ++ later) (List.foldr (putAfter standing thread) stack own)
 
         [] ->
             stack
 
 
 {-| The stack with the follow-up right after its thread, in a group of its own,
-which splits the thread's group when cards come after the thread there.
+which splits the thread's group when cards come after the thread there. It is
+of the set of a group that stands as it does, when there is one.
 -}
-putAfter : String -> Snapshot.Card -> List Group -> List Group
-putAfter thread followUp =
+putAfter : (List String -> Maybe ( String, String )) -> String -> Snapshot.Card -> List Group -> List Group
+putAfter standing thread followUp stack =
+    let
+        own : Group
+        own =
+            joining standing stack stack { source = followUp.source, set = followUp.id, ids = [ followUp.id ], follows = Just thread }
+    in
     List.concatMap
         (\group ->
             case List.filter (\( _, id ) -> id == thread) (List.indexedMap Tuple.pair group.ids) of
                 ( index, _ ) :: _ ->
                     { group | ids = List.take (index + 1) group.ids }
-                        :: { source = followUp.source, ids = [ followUp.id ], follows = Just thread }
+                        :: own
                         :: (case List.drop (index + 1) group.ids of
                                 [] ->
                                     []
@@ -312,6 +325,80 @@ putAfter thread followUp =
                 [] ->
                     [ group ]
         )
+        stack
+
+
+{-| The group, in the set of the first of the others that has its source and
+stands as it does. When none does it is in a set of its own, whose name no group
+of the stack has: a card that comes back finds its id naming the set it left.
+-}
+joining : (List String -> Maybe ( String, String )) -> List Group -> List Group -> Group -> Group
+joining standing stack others group =
+    others
+        |> List.filter (\other -> other.source == group.source && standing other.ids == standing group.ids)
+        |> List.head
+        |> Maybe.map .set
+        |> Maybe.withDefault (unused (Set.fromList (List.map .set stack)) group.set)
+        |> (\set -> { group | set = set })
+
+
+{-| The groups with the sets a page saved before sets were kept has no names
+for. A group there could hold several briefings, so it is split where the
+briefing changes. A follow-up under its thread is of the set of a group that
+stands as it does; any other group is only of that of the nearest one above that
+is not such a follow-up.
+-}
+withSets : (List String -> Maybe ( String, String )) -> List Group -> List Group
+withSets standing saved =
+    let
+        isUnderThread : Group -> Bool
+        isUnderThread group =
+            List.any (\other -> List.any (\id -> group.follows == Just id) other.ids) saved
+
+        add : Group -> List Group -> List Group
+        add group stack =
+            if group.set /= "" then
+                stack ++ [ group ]
+
+            else
+                let
+                    others : List Group
+                    others =
+                        if isUnderThread group then
+                            stack
+
+                        else
+                            List.filter (not << isUnderThread) stack |> List.reverse |> List.take 1
+                in
+                stack ++ [ joining standing stack others { group | set = String.concat (List.take 1 group.ids) } ]
+    in
+    saved
+        |> List.concatMap
+            (\group ->
+                if group.set == "" then
+                    List.map (\ids -> { group | ids = ids }) (List.foldr (joinRun standing) [] group.ids)
+
+                else
+                    [ group ]
+            )
+        |> List.foldl add []
+
+
+{-| The card at the head of the runs of cards that stand alike: in the first run
+when it stands as that does, and otherwise in a run of its own.
+-}
+joinRun : (List String -> Maybe ( String, String )) -> String -> List (List String) -> List (List String)
+joinRun standing id runs =
+    case runs of
+        run :: later ->
+            if standing run == standing [ id ] then
+                (id :: run) :: later
+
+            else
+                [ id ] :: runs
+
+        [] ->
+            [ [ id ] ]
 
 
 {-| What a group stands as beside its source: the topic and briefing of its
@@ -325,6 +412,11 @@ standsAs cards ids =
         |> Maybe.map (\c -> ( c.topic, c.briefing ))
 
 
+{-| The stack with the group at its end: in the last group when that stands as it
+does and is no follow-up, and otherwise after it. There it is of the last group's
+set when it stands as that does, unless that is a follow-up that repeats a
+briefing from above another set.
+-}
 place : (List String -> Maybe ( String, String )) -> Group -> List Group -> List Group
 place standing group stack =
     case List.reverse stack of
@@ -332,11 +424,31 @@ place standing group stack =
             if last.follows == Nothing && last.source == group.source && standing last.ids == standing group.ids then
                 List.reverse ({ last | ids = last.ids ++ group.ids } :: before)
 
+            else if isBeyondOthers last.set before then
+                stack ++ [ joining standing stack [] group ]
+
             else
-                stack ++ [ group ]
+                stack ++ [ joining standing stack [ last ] group ]
 
         [] ->
             [ group ]
+
+
+{-| Whether the set has a group above another set's, among these groups, nearest
+first.
+-}
+isBeyondOthers : String -> List Group -> Bool
+isBeyondOthers set above =
+    case above of
+        near :: further ->
+            if near.set == set then
+                isBeyondOthers set further
+
+            else
+                List.any (\group -> group.set == set) further
+
+        [] ->
+            False
 
 
 {-| The cards of each topic, in order of first appearance. Those without a topic
@@ -367,7 +479,7 @@ gathered value cards =
 groupOf : List Snapshot.Card -> Maybe Group
 groupOf cards =
     List.head cards
-        |> Maybe.map (\first -> { source = first.source, ids = List.map .id cards, follows = Nothing })
+        |> Maybe.map (\first -> { source = first.source, set = first.id, ids = List.map .id cards, follows = Nothing })
 
 
 {-| The names already shown that are still present, then the new ones.

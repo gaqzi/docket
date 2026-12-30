@@ -52,7 +52,7 @@ scenarios =
                         ]
         , test "a briefing the owner folded stays folded when a thread under it is answered" <|
             \_ ->
-                viewingAfter [ loaded [ invoiceFlow ], fold "invoice-flow" "shop-42", Page.ThreadsMsg (Threads.AnswerPressed "c1" "yes") ]
+                viewingAfter [ loaded [ invoiceFlow ], fold "invoice-flow" "c-invoice-flow", Page.ThreadsMsg (Threads.AnswerPressed "c1" "yes") ]
                     |> sourceOf "invoice-flow"
                     |> Expect.all
                         [ isClosed
@@ -75,7 +75,7 @@ scenarios =
                     |> reads "shop-42" (Just "Blocks the invoice endpoint and its tests.")
         , test "the owner opens a folded briefing again" <|
             \_ ->
-                viewingAfter [ loaded [ invoiceFlow ], fold "invoice-flow" "shop-42", unfold "invoice-flow" "shop-42" ]
+                viewingAfter [ loaded [ invoiceFlow ], fold "invoice-flow" "c-invoice-flow", unfold "invoice-flow" "c-invoice-flow" ]
                     |> sourceOf "invoice-flow"
                     |> isOpen
         , test "six bead sources are asked one title at a time, the next when a reply arrives" <|
@@ -113,27 +113,34 @@ scenarios =
 toggling : Test
 toggling =
     describe "which briefings are folded"
-        [ test "toggling the drawn briefing sends its session, source and state" <|
+        [ test "toggling the drawn briefing sends its session, set and state" <|
             \_ ->
                 viewingAfter [ loaded [ invoiceFlow ] ]
                     |> sourceOf "invoice-flow"
                     |> Query.find [ dataPart "briefing" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool False ) ] ) ]))
-                    |> Event.expect (fold "invoice-flow" "shop-42")
-        , test "folding one source's briefing leaves the same source of another session open" <|
+                    |> Event.expect (fold "invoice-flow" "c-invoice-flow")
+        , test "folding one source's briefing leaves the same source of another session open, also on a page saved before sets were kept" <|
             \_ ->
-                viewingAfter [ loaded twoSessionsOneSource, fold "invoice-flow" "shop-42" ]
-                    |> sourceOf "refunds"
-                    |> isOpen
+                modelAfter [ loaded twoSessionsOneSource ]
+                    |> Page.encodeModel
+                    |> Decode.decodeValue (Decode.dict Decode.value)
+                    |> Result.map
+                        (Dict.insert "layout" (json """[{"project":"/home/ba/workspace/shop","stacks":[{"session":"invoice-flow","groups":[{"source":"shop-42","ids":["c-invoice-flow"]}]},{"session":"refunds","groups":[{"source":"shop-42","ids":["c-refunds"]}]}]}]""")
+                            >> Encode.dict identity identity
+                        )
+                    |> Result.andThen (Decode.decodeValue Page.modelDecoder)
+                    |> Result.map (foldDrawn "invoice-flow" >> viewing >> sourceOf "refunds" >> isOpen)
+                    |> Result.withDefault (Expect.fail "the saved page did not decode")
         , test "folding one source's briefing leaves another source of the session open" <|
             \_ ->
-                viewingAfter [ loaded [ twoSources ], fold "invoice-flow" "shop-42" ]
+                viewingAfter [ loaded [ twoSources ], fold "invoice-flow" "c1" ]
                     |> Query.findAll [ dataPart "briefing" ]
                     |> Query.index 1
                     |> Query.has [ tag "details", openAttribute ]
         , test "toggling a briefing asks nothing" <|
             \_ ->
-                Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (fold "invoice-flow" "shop-42")
+                Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (fold "invoice-flow" "c-invoice-flow")
                     |> Expect.equal []
         , describe "as a step of a report"
             (List.map
@@ -143,20 +150,20 @@ toggling =
                             Main.reportStep (modelAfter before) msg
                                 |> Expect.equal want
                 )
-                [ ( "the toggle of a briefing that is drawn open is none", ( [ loaded [ invoiceFlow ] ], unfold "invoice-flow" "shop-42" ), ReportStep.Unlisted "BriefingToggled" )
-                , ( "folding a briefing is one", ( [ loaded [ invoiceFlow ] ], fold "invoice-flow" "shop-42" ), ReportStep.Listed "BriefingToggled" )
-                , ( "opening a folded briefing is one", ( [ loaded [ invoiceFlow ], fold "invoice-flow" "shop-42" ], unfold "invoice-flow" "shop-42" ), ReportStep.Listed "BriefingToggled" )
+                [ ( "the toggle of a briefing that is drawn open is none", ( [ loaded [ invoiceFlow ] ], unfold "invoice-flow" "c-invoice-flow" ), ReportStep.Unlisted "BriefingToggled" )
+                , ( "folding a briefing is one", ( [ loaded [ invoiceFlow ] ], fold "invoice-flow" "c-invoice-flow" ), ReportStep.Listed "BriefingToggled" )
+                , ( "opening a folded briefing is one", ( [ loaded [ invoiceFlow ], fold "invoice-flow" "c-invoice-flow" ], unfold "invoice-flow" "c-invoice-flow" ), ReportStep.Listed "BriefingToggled" )
                 ]
             )
         , test "folding a BriefingToggled message into a fresh page folds the briefing" <|
             \_ ->
-                Main.restore [ loaded [ invoiceFlow ], fold "invoice-flow" "shop-42" ] TestPage.fresh
+                Main.restore [ loaded [ invoiceFlow ], fold "invoice-flow" "c-invoice-flow" ] TestPage.fresh
                     |> viewing
                     |> sourceOf "invoice-flow"
                     |> isClosed
         , test "a page saved with a briefing folded opens with it folded and the others open" <|
             \_ ->
-                modelAfter [ loaded [ twoSources ], fold "invoice-flow" "shop-42" ]
+                modelAfter [ loaded [ twoSources ], fold "invoice-flow" "c1" ]
                     |> Page.encodeModel
                     |> Decode.decodeValue Page.modelDecoder
                     |> Result.map
@@ -186,14 +193,27 @@ json =
     Decode.decodeString Decode.value >> Result.withDefault Encode.null
 
 
+{-| The page after the owner folds the briefing the session's stack draws.
+-}
+foldDrawn : String -> Page.Model -> Page.Model
+foldDrawn session model =
+    viewing model
+        |> sourceOf session
+        |> Query.find [ dataPart "briefing" ]
+        |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool False ) ] ) ]))
+        |> Event.toResult
+        |> Result.map (\msg -> apply [ msg ] model)
+        |> Result.withDefault model
+
+
 fold : String -> String -> Page.Msg
-fold session source =
-    Page.ThreadsMsg (Threads.BriefingToggled session source False)
+fold session set =
+    Page.ThreadsMsg (Threads.BriefingToggled session set False)
 
 
 unfold : String -> String -> Page.Msg
-unfold session source =
-    Page.ThreadsMsg (Threads.BriefingToggled session source True)
+unfold session set =
+    Page.ThreadsMsg (Threads.BriefingToggled session set True)
 
 
 whichSources : Test

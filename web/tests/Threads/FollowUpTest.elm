@@ -42,29 +42,29 @@ standing =
                   , cards = background
                   , want = [ headed (Briefed "build") (top "c1"), sub "c3", top "c2" ]
                   }
-                , { name = "of another source keeps its own line and briefing, and the line of the source after it is repeated without its briefing"
+                , { name = "of another source keeps its own line and briefing, and the line of the source after it is repeated with its first line only"
                   , cards = [ build "c1", build "c2", following "c1" (review "c3") ]
                   , want =
                         [ headed (Briefed "build") (top "c1")
                         , headed (Briefed "review") (sub "c3")
-                        , headed (Named "build") (top "c2")
+                        , headed (Repeated "build") (top "c2")
                         ]
                   }
-                , { name = "of the source of the thread its own thread continues, after one of another source, has its source's name without its briefing"
+                , { name = "of the source of the thread its own thread continues, after one of another source, has its source's name and the first line of its briefing"
                   , cards = [ build "c1", following "c1" (review "c3"), following "c3" (build "c4") ]
                   , want =
                         [ headed (Briefed "build") (top "c1")
                         , headed (Briefed "review") (sub "c3")
-                        , headed (Named "build") (sub "c4")
+                        , headed (Repeated "build") (sub "c4")
                         ]
                   }
-                , { name = "of a source that has a follow-up further up under the same thread, after one of another source, has its source's name without its briefing"
+                , { name = "of a source that has a follow-up further up under the same thread, after one of another source, has its source's name and the first line of its briefing"
                   , cards = [ build "c1", following "c1" (review "c3"), following "c1" (build "c4"), following "c1" (review "c5") ]
                   , want =
                         [ headed (Briefed "build") (top "c1")
                         , headed (Briefed "review") (sub "c3")
-                        , headed (Named "build") (sub "c4")
-                        , headed (Named "review") (sub "c5")
+                        , headed (Repeated "build") (sub "c4")
+                        , headed (Repeated "review") (sub "c5")
                         ]
                   }
                 , { name = "stands with the other follow-ups of its thread in the order they came"
@@ -87,14 +87,19 @@ standing =
                   , changes = [ sent "c1" background ]
                   , want = [ headed (Briefed "build") (top "c3"), top "c2" ]
                   }
-                , { name = "heads its own follow-up of another source once its thread is sent, and the line of its source after them is repeated without its briefing"
+                , { name = "heads its own follow-up of another source once its thread is sent, and the line of its source after them is repeated with its first line only"
                   , cards = leading
                   , changes = [ sent "c1" leading ]
                   , want =
                         [ headed (Briefed "build") (top "c3")
                         , headed (Briefed "review") (sub "c4")
-                        , headed (Named "build") (top "c2")
+                        , headed (Repeated "build") (top "c2")
                         ]
+                  }
+                , { name = "of another source takes the line repeated after it along once it is sent itself"
+                  , cards = [ build "c1", build "c2", following "c1" (review "c3") ]
+                  , changes = [ sent "c3" [ build "c1", build "c2", following "c1" (review "c3") ] ]
+                  , want = [ headed (Briefed "build") (top "c1"), top "c2" ]
                   }
                 , { name = "is no follow-up: a thread that arrived last keeps its whole line once the thread of another source before it is sent"
                   , cards = [ build "c1", review "c2" ]
@@ -135,11 +140,11 @@ standing =
                                 |> thirdQuestion
                                 |> row.check
                 )
-                [ { name = "is kept in a card under a source's name alone, after a follow-up of the same source whose briefing alone says it"
+                [ { name = "is kept in a card under a source's repeated first line, after a follow-up of the same source whose briefing alone says it"
                   , cards = [ build "c1", asking repeated (build "c2"), saying (following "c1" (build "c3")) ]
                   , check = Query.has [ text "(Fix the fonts)" ]
                   }
-                , { name = "is left out of a card under a source's name alone, when the source's briefing drawn above says it"
+                , { name = "is left out of a card under a source's repeated first line, when the source's briefing drawn above says it"
                   , cards = [ saying (build "c1"), saying (asking repeated (build "c2")), following "c1" (review "c3") ]
                   , check = Query.hasNot [ text "(Fix the fonts)" ]
                   }
@@ -308,7 +313,7 @@ underTopics =
                                     [ stackShows
                                         [ headed (Briefed "build") (top "c1")
                                         , headed (Briefed "review") (sub "c3")
-                                        , headed (Named "build") (top "c2")
+                                        , headed (Repeated "build") (top "c2")
                                         ]
                                     , viewing >> Query.findAll [ dataPart "topic" ] >> Query.count (Expect.equal row.headings)
                                     , viewing >> Query.findAll [ dataPart "source", class "under-topic" ] >> Query.count (Expect.equal row.underTopic)
@@ -336,11 +341,11 @@ underTopics =
                                 |> stackShows
                                     [ headed (Briefed "build") (top "c0")
                                     , headed (Briefed "build") (top "c3")
-                                    , headed (Named "build") (top "c2")
+                                    , headed (Repeated "build") (top "c2")
                                     ]
                 )
-                [ { name = "of another topic, once its thread is sent, is followed by its source's name over the next thread of the first topic", topic = "the cart" }
-                , { name = "with a topic its thread has not, once that thread is sent, is followed by its source's name over the next thread with no topic", topic = "" }
+                [ { name = "of another topic, once its thread is sent, is followed by its source's repeated first line over the next thread of the first topic", topic = "the cart" }
+                , { name = "with a topic its thread has not, once that thread is sent, is followed by its source's repeated first line over the next thread with no topic", topic = "" }
                 ]
         )
 
@@ -450,12 +455,12 @@ changed seq cards =
     apply [ TestPage.boardChanged (snapshotOf seq cards) ]
 
 
-{-| A source line: with the first line of its briefing, with its name alone, or
-with its name whatever else it holds.
+{-| A source line: with the first line of its briefing, with that line repeated,
+where nothing folds, or with its name whatever else it holds.
 -}
 type Line
     = Briefed String
-    | Named String
+    | Repeated String
     | Headed String
 
 
@@ -554,11 +559,11 @@ lineAbove id line =
                 , Query.find [ dataPart "source-line" ] >> Query.find [ dataPart "first-line" ] >> Query.has [ text (name ++ "'s plan.") ]
                 ]
 
-        Named name ->
+        Repeated name ->
             Expect.all
                 [ first
                 , named name
-                , Query.find [ dataPart "source-line" ] >> Query.children [] >> Query.count (Expect.equal 1)
+                , Query.find [ dataPart "source-line" ] >> Query.find [ dataPart "first-line" ] >> Query.has [ text (name ++ "'s plan.") ]
                 , Query.findAll [ tag "summary", dataPart "source-line" ] >> Query.count (Expect.equal 0)
                 ]
 

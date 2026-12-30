@@ -251,7 +251,7 @@ stackSamples noop =
                 | sources =
                     [ ( "story-1", Just { source | cards = List.take 1 source.cards } )
                     , ( "story-2", Just { source | name = "story-2", followUp = True, cards = List.take 1 (List.drop 1 source.cards) } )
-                    , ( "story-1-again", Just { source | briefing = [], cards = List.drop 2 source.cards } )
+                    , ( "story-1-again", Just { source | repeated = True, cards = List.drop 2 source.cards } )
                     ]
             }
         )
@@ -706,6 +706,7 @@ sampleStackConfig noop activity waiting =
 sampleSource : msg -> StackView.Source msg
 sampleSource noop =
     { name = "story-1"
+    , set = "0"
     , title = Nothing
     , briefing = RichText.fromText "Waiting on the port choice"
     , folded = False
@@ -714,6 +715,7 @@ sampleSource noop =
     , indented = False
     , followUp = False
     , named = True
+    , repeated = False
     }
 
 

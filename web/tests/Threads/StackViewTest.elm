@@ -513,6 +513,7 @@ stackIn activity name briefing answered =
                 [ ( "one"
                   , Just
                         { name = name
+                        , set = "one-set"
                         , title = Nothing
                         , briefing = RichText.fromText briefing
                         , folded = False
@@ -521,6 +522,7 @@ stackIn activity name briefing answered =
                         , indented = False
                         , followUp = False
                         , named = True
+                        , repeated = False
                         }
                   )
                 ]
@@ -541,8 +543,8 @@ stackOfTwoSources =
     StackView.stack
         { base
             | sources =
-                [ ( "two", Just { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", folded = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ], topic = Nothing, indented = False, followUp = False, named = True } )
-                , ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText "the server", folded = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True } )
+                [ ( "two", Just { name = "story-2", set = "story-2-set", title = Nothing, briefing = RichText.fromText "the README", folded = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ], topic = Nothing, indented = False, followUp = False, named = True, repeated = False } )
+                , ( "one", Just { name = "story-1", set = "story-1-set", title = Nothing, briefing = RichText.fromText "the server", folded = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ], topic = Nothing, indented = False, followUp = False, named = True, repeated = False } )
                 ]
             , total = 2
         }

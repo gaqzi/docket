@@ -24,15 +24,14 @@ type StackPlace
     | Gone RemovedSessions.RemovedSession
 
 
-{-| A source group the page draws: its cards, led by the first; the thread it
-stands under, when that one is drawn above it; and whether the page's order put
-it under a thread, drawn or not.
+{-| A source group the page draws: the set it is of; its cards, led by the
+first; and the thread it stands under, when that one is drawn above it.
 -}
 type alias ShownGroup =
-    { first : Card
+    { set : String
+    , first : Card
     , cards : List Card
     , under : Maybe String
-    , placedUnderThread : Bool
     }
 
 
@@ -160,7 +159,8 @@ shownGroup session above group =
     of
         first :: rest ->
             Just
-                { first = first
+                { set = group.set
+                , first = first
                 , cards = first :: rest
                 , under =
                     group.follows
@@ -172,7 +172,6 @@ shownGroup session above group =
                                 else
                                     Nothing
                             )
-                , placedUnderThread = group.follows /= Nothing
                 }
 
         [] ->
@@ -271,17 +270,18 @@ joinTopic group runs =
             [ group ] :: runs
 
 
-{-| What a source group has over its cards: no line, its source's name, or its
-source's name with its briefing.
+{-| What a source group has over its cards: no line, its source's name with the
+first line of a briefing that is drawn whole higher up, or its source's name
+with its whole briefing.
 -}
 type SourceLine
     = NoLine
-    | NameAlone
+    | RepeatedLine
     | WholeLine
 
 
-{-| The source line of each group of a stack, so that a follow-up between the
-groups of a source does not repeat that source's briefing.
+{-| The source line of each group of a stack. A set's briefing is drawn whole
+once, at its first group that has it.
 -}
 sourceLines : List ShownGroup -> List SourceLine
 sourceLines =
@@ -290,85 +290,36 @@ sourceLines =
         >> List.reverse
 
 
-{-| What the card's group stands as: groups that share it stand together.
--}
-standsAs : Card -> ( String, String, String )
-standsAs card =
-    ( card.source, card.topic, card.briefing )
-
-
 {-| The source line of a group under the groups above it, nearest first.
 -}
 sourceLine : List ShownGroup -> ShownGroup -> SourceLine
 sourceLine above group =
-    let
-        same : ShownGroup -> Bool
-        same other =
-            standsAs other.first == standsAs group.first
+    if Maybe.map .set (readsOnFrom group above) == Just group.set then
+        NoLine
 
-        -- the groups directly above that the order put under a thread, and
-        -- the ones from the first that it did not
-        ( between, fromBase ) =
-            splitWhile .placedUnderThread [] above
-
-        sameBase : Bool
-        sameBase =
-            List.any same (List.take 1 fromBase)
-
-        -- the line a group further up already has for this one: repeated
-        -- unless all passed since are of its source, each of its topic or
-        -- under a thread
-        repeated : List ShownGroup -> SourceLine
-        repeated passed =
-            if List.all (\g -> g.first.source == group.first.source && g.first.briefing == group.first.briefing && (g.first.topic == group.first.topic || g.under /= Nothing)) passed then
-                NoLine
-
-            else
-                NameAlone
-    in
-    if group.under /= Nothing then
-        if List.any same (List.take 1 above) then
-            NoLine
-
-        else if sameBase || List.any same between then
-            NameAlone
-
-        else
-            WholeLine
-
-    else if (group.placedUnderThread || not (List.isEmpty between)) && sameBase then
-        repeated between
+    else if List.any (\other -> other.set == group.set) above then
+        RepeatedLine
 
     else
-        let
-            -- the groups directly above that are drawn under a thread, and the
-            -- ones from the first that is not
-            ( underRun, fromHead ) =
-                splitWhile (\g -> g.under /= Nothing) [] above
-        in
-        if List.any (\head -> same head && head.placedUnderThread) (List.take 1 fromHead) then
-            -- a follow-up whose thread has left heads the groups under it
-            repeated underRun
-
-        else
-            WholeLine
+        WholeLine
 
 
-{-| The groups at the head of the list that hold, added to those found, and the
-rest.
+{-| The group above that the owner has read last when they come to this one, as
+far as its source line goes: the nearest, but a group that is no follow-up looks
+past the follow-ups with its own source and briefing.
 -}
-splitWhile : (ShownGroup -> Bool) -> List ShownGroup -> List ShownGroup -> ( List ShownGroup, List ShownGroup )
-splitWhile holds found groups =
-    case groups of
-        group :: rest ->
-            if holds group then
-                splitWhile holds (group :: found) rest
+readsOnFrom : ShownGroup -> List ShownGroup -> Maybe ShownGroup
+readsOnFrom group above =
+    case above of
+        near :: further ->
+            if group.under == Nothing && near.under /= Nothing && near.first.source == group.first.source && near.first.briefing == group.first.briefing then
+                readsOnFrom group further
 
             else
-                ( found, groups )
+                Just near
 
         [] ->
-            ( found, [] )
+            Nothing
 
 
 {-| Each topic heading and source the page draws, with its project, in page order.

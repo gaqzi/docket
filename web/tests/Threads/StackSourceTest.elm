@@ -99,12 +99,12 @@ foldSuite =
                     |> Query.find [ dataPart "rest" ]
                     |> Query.find [ tag "ul" ]
                     |> Query.has [ tag "li", text "a" ]
-        , test "toggling it sends the source's name and the new state" <|
+        , test "toggling it sends the set's name and the new state" <|
             \_ ->
                 drawnSource { plain | briefing = twoLines, folded = False }
                     |> Query.find [ dataPart "briefing" ]
                     |> Event.simulate (Event.custom "toggle" (toggled False))
-                    |> Event.expect (Toggled "story-1" False)
+                    |> Event.expect (Toggled "story-1-set" False)
         , test "a briefing with nothing after its first line is a div with nothing to open" <|
             \_ ->
                 drawnSource plain
@@ -223,6 +223,7 @@ drawnSource source =
                 [ ( "one"
                   , Just
                         { name = source.name
+                        , set = "story-1-set"
                         , title = source.title
                         , briefing = source.briefing
                         , folded = source.folded
@@ -231,6 +232,7 @@ drawnSource source =
                         , indented = False
                         , followUp = False
                         , named = True
+                        , repeated = False
                         }
                   )
                 ]

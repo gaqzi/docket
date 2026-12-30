@@ -87,6 +87,12 @@
   margin-left: 20px;
 }
 
+/* A line repeated after a follow-up is quiet, to tell it from a whole briefing
+   of one line. */
+.src > [data-part="briefing"][data-state="repeated"] {
+  color: var(--ink-muted);
+}
+
 /* A web link in the browser's own blue can hardly be read on the dark grounds,
    so it is inked as a bead's link is. */
 .src > [data-part="briefing"] a {

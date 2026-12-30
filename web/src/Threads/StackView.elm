@@ -17,7 +17,7 @@ import Kit.Controls exposing (keycapIf, openAttributes, toggledOpen)
 import Kit.HeldShift as HeldShift
 import Kit.Keys as Keys
 import Kit.RichText as RichText exposing (Inline)
-import Kit.RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, viewBlocks, viewInlines)
+import Kit.RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, fromLinkEvent, plainText, richText, viewBlocks, viewInlines)
 import Kit.Seats as Seats exposing (inSeats, orEmptyNodes)
 import Sessions.LastMessages as LastMessages exposing (firstPromptOf, messageEvents)
 import Sessions.Removing as Removing exposing (Remove, removeOf, removedLine, viewRemove)
@@ -472,7 +472,7 @@ viewTopic heading =
     h4 [ attribute "data-part" "topic" ] [ text heading ]
 
 
-{-| A source of a stack: its name, its
+{-| A source of a stack: its name, the set of threads under its briefing, its
 title when it is a bead that has one, its briefing, whether the owner folded
 it, and its cards. topic is the heading of its topic, when it is
 the first under it; indented, whether it stands under one; followUp, whether it
@@ -480,6 +480,7 @@ stands under the thread it continues; named, whether it has a source line.
 -}
 type alias Source msg =
     { name : String
+    , set : String
     , title : Maybe String
     , briefing : RichText.Doc
     , folded : Bool
@@ -488,6 +489,7 @@ type alias Source msg =
     , indented : Bool
     , followUp : Bool
     , named : Bool
+    , repeated : Bool
     }
 
 
@@ -498,7 +500,10 @@ viewSource links onToggle source =
     Keyed.node "div"
         [ attribute "data-part" "source", classList [ ( "src", True ), ( "under-topic", source.indented ), ( "follow-up", source.followUp ) ] ]
         (( "briefing"
-         , if source.named then
+         , if source.repeated then
+            lazyRepeatedLine links source
+
+           else if source.named then
             lazyBriefing links onToggle source
 
            else
@@ -513,8 +518,33 @@ goes in as a string, empty for none, as a new `Just` would defeat the laziness.
 -}
 lazyBriefing : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
 lazyBriefing links onToggle source =
-    Html.map (fromFoldEvent links (onToggle source.name))
+    Html.map (fromFoldEvent links (onToggle source.set))
         (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.folded source.briefing links.prefixes links.project)
+
+
+{-| The source and the first line of a briefing that is drawn whole higher up,
+which neither folds nor is a stop.
+-}
+lazyRepeatedLine : Links msg -> Source msg -> Html msg
+lazyRepeatedLine links source =
+    Html.map (fromLinkEvent links)
+        (lazyRepeatedLineEvents source.name (Maybe.withDefault "" source.title) source.briefing links.prefixes links.project)
+
+
+lazyRepeatedLineEvents : String -> String -> RichText.Doc -> List String -> String -> Html LinkEvent
+lazyRepeatedLineEvents =
+    Html.Lazy.lazy5 (\name title briefing prefixes project -> repeatedLine name title briefing prefixes project)
+
+
+repeatedLine : String -> String -> RichText.Doc -> List String -> String -> Html LinkEvent
+repeatedLine name title briefing prefixes project =
+    div [ attribute "data-part" "briefing", attribute "data-state" "repeated" ]
+        [ div [ attribute "data-part" "source-line" ]
+            (sourceLineParts (eventLinks prefixes project)
+                (sourceName name title)
+                (RepeatedTitles.briefing { project = project, prefixes = prefixes } name title briefing).line
+            )
+        ]
 
 
 lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
@@ -656,7 +686,7 @@ viewSession config context state session sources seats =
 
                 drawnBriefing : RichText.Doc
                 drawnBriefing =
-                    if line == WholeLine then
+                    if line /= NoLine then
                         first.briefingDoc
 
                     else
@@ -670,9 +700,10 @@ viewSession config context state session sources seats =
                         first.briefingDoc
             in
             { name = first.source
+            , set = group.set
             , title = Dict.get first.source config.beadTitles
             , briefing = drawnBriefing
-            , folded = Set.member ( session.session, first.source ) state.foldedBriefings
+            , folded = Set.member ( session.session, group.set ) state.foldedBriefings
             , cards = orEmptyNodes (inSeats cardSeats (List.map (\c -> ( c.id, \_ -> viewCard config context state session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) group.cards))
             , topic =
                 case place of
@@ -684,6 +715,7 @@ viewSession config context state session sources seats =
             , indented = place /= NoTopic
             , followUp = group.under /= Nothing
             , named = line /= NoLine
+            , repeated = line == RepeatedLine
             }
     in
     (session.firstPrompt
@@ -720,7 +752,7 @@ viewSession config context state session sources seats =
         , refused = Refusals.why (Change.OnSend session.session) (UnsentChanges.refusals context.sync)
         , onSend = config.onThreads (Threads.SendPressed session.session)
         , links = config.links session
-        , onToggleBriefing = \source isOpen -> config.onThreads (Threads.BriefingToggled session.session source isOpen)
+        , onToggleBriefing = \set isOpen -> config.onThreads (Threads.BriefingToggled session.session set isOpen)
         , waiting = session.waiting
         , waitingOpen = Set.member session.session state.openWaiting
         , onToggleWaiting = \isOpen -> config.onThreads (Threads.WaitingToggled session.session isOpen)

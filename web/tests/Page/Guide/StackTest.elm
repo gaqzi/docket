@@ -99,7 +99,7 @@ suite =
                         , Query.findAll [ class "under-topic" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 3)
                         ]
-        , test "the follow-up sample is a thread, an indented follow-up of another source under its own line, and the first source's name alone" <|
+        , test "the follow-up sample is a thread, an indented follow-up of another source under its own line, and the first source's name and first line again, with nothing to fold" <|
             \_ ->
                 shown
                     |> byCaption "follow-up"
@@ -126,7 +126,8 @@ suite =
                             >> Expect.all
                                 [ Query.hasNot [ class "follow-up" ]
                                 , Query.find [ dataPart "source-name" ] >> Query.has [ exactText "story-1" ]
-                                , Query.hasNot [ dataPart "first-line" ]
+                                , Query.has [ dataPart "first-line" ]
+                                , Query.findAll [ tag "summary", dataPart "source-line" ] >> Query.count (Expect.equal 0)
                                 ]
                         ]
         , test "the waiting, open sample is the long waiting message with its fold open" <|

@@ -236,7 +236,7 @@ saved =
                 old : PageOrder.PageOrder
                 old =
                     [ ( "/w/shop", [ ( "s1", [] ), ( "s3", [] ) ] )
-                    , ( "/w/docket", [ ( "s2", [ { source = threadSource, ids = [ "c9" ], follows = Nothing } ] ) ] )
+                    , ( "/w/docket", [ ( "s2", [ { source = threadSource, set = "c9", ids = [ "c9" ], follows = Nothing } ] ) ] )
                     ]
 
                 page : Result Decode.Error Page.Model

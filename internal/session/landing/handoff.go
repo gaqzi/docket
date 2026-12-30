@@ -32,7 +32,7 @@ func (s Steps) Follow(ctx context.Context, l InProgress) error {
 	// asked for before a docket restart is looked for first, so that an open
 	// one is logged; opening or closing then checks for the card.
 	if !l.Closed && !s.mayHaveUnloggedTab(l) {
-		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
+		if off, err := s.callOffIfDue(l.Session); off || err != nil {
 			return err
 		}
 	}
@@ -62,19 +62,19 @@ func (s Steps) reminderDue(l InProgress) bool {
 	return l.ReminderDue(s.Now()) && s.SinceStart() >= reminderGrace
 }
 
-// callOffIfAsked calls the landing of the session off when it has posted a thread
-// since its land, after which it can land again. off says that it had, even if
-// the line could not be logged. It takes a look.
-func (s Steps) callOffIfAsked(id string) (off bool, err error) {
+// callOffIfDue calls the landing of the session off when something calls for it:
+// a thread posted since its land. It can then land again. off says that it did,
+// even if the line could not be logged. It takes a look.
+func (s Steps) callOffIfDue(id string) (off bool, err error) {
 	err = s.Look(func(held Held) error {
-		off, err = held.callOffIfAsked(id)
+		off, err = held.callOffIfDue(id)
 		return err
 	})
 	return off, err
 }
 
-// callOffIfAsked is Steps.callOffIfAsked inside a look.
-func (h Held) callOffIfAsked(id string) (off bool, err error) {
+// callOffIfDue is Steps.callOffIfDue inside a look.
+func (h Held) callOffIfDue(id string) (off bool, err error) {
 	thread := h.Landings.NewAsk(id)
 	if thread == "" {
 		return false, nil
@@ -127,7 +127,7 @@ func (s Steps) failHandOff(l InProgress, cause error) error {
 		if !open || current.Seq != l.Seq || current.HandOff != "" {
 			return nil
 		}
-		if off, err := held.callOffIfAsked(l.Session); off || err != nil {
+		if off, err := held.callOffIfDue(l.Session); off || err != nil {
 			return err
 		}
 		return held.Record(l.Session, logline.ActionRestartFailed, logline.RestartFailed{Error: cause.Error()})
@@ -156,7 +156,7 @@ func (s Steps) LookForLastHandOff(held Held, id string) error {
 	if !open || l.HandOff != "" {
 		return nil
 	}
-	if off, err := held.callOffIfAsked(id); off || err != nil {
+	if off, err := held.callOffIfDue(id); off || err != nil {
 		return err
 	}
 	content, err := s.ReadHandOff(id)

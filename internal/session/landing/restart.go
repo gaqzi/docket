@@ -108,7 +108,7 @@ func (s Steps) announceOpening(l InProgress, tabLabel string) (off bool, err err
 			off = true
 			return nil
 		}
-		if off, err = held.callOffIfAsked(l.Session); off || err != nil {
+		if off, err = held.callOffIfDue(l.Session); off || err != nil {
 			return err
 		}
 		return held.RecordBegun(l.Session, logline.ActionRestartOpening, logline.RestartOpening{TabLabel: tabLabel})
@@ -142,7 +142,7 @@ func (s Steps) replace(ctx context.Context, l InProgress) error {
 		if s.Memory.taken[step] {
 			return nil
 		}
-		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
+		if off, err := s.callOffIfDue(l.Session); off || err != nil {
 			return err
 		}
 	}
@@ -175,7 +175,7 @@ func (s Steps) closeReplaced(ctx context.Context, l InProgress) (closeError stri
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return "", true, nil
 	}
-	if off, err := s.callOffIfAsked(l.Session); off || err != nil {
+	if off, err := s.callOffIfDue(l.Session); off || err != nil {
 		return "", true, err
 	}
 	if listErr != nil {

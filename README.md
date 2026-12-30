@@ -59,10 +59,12 @@ landed, also when the push failed. A branch that conflicts with main,
 whose `script/test` fails on top of it or that is gone goes back to its
 session with why. A session that hands in a branch while it is being
 landed is told to wait for the outcome, then rebase it on main and hand
-it in again. Docket takes the `land-branches` beside its own program,
-else the one on PATH (`go run` leaves none beside docket). A branch that
-still waited when docket stopped or restarted is not landed after the
-start, also when it is handed in again: it stays in the queue.
+it in again. A branch whose landing broke, as on a full disk, stays in
+the queue and is tried again at the next hand-in in its project, also
+when its own session hands it in again. Docket takes the `land-branches`
+beside its own program, else the one on PATH (`go run` leaves none
+beside docket). A branch that still waited when docket stopped or
+restarted is not landed after the start until such a hand-in.
 
 A session with docket on refuses permission prompts. In one you started
 by hand, `/docket off` brings them back; in a tab docket opened it does

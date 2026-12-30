@@ -100,7 +100,8 @@ func gitReason(failed *git.Error) string {
 
 // queueMerge logs the branch handed in and answers. A branch that waits its turn
 // as the session's own is answered as done, and one that waits as another's or is
-// being landed is refused, each with nothing logged.
+// being landed is refused, each with nothing logged. A hand-in that is taken,
+// logged or not, has what is set aside in its project run again.
 func (s *server) queueMerge(w http.ResponseWriter, session string, handed logline.MergeRequested) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -116,9 +117,22 @@ func (s *server) queueMerge(w http.ResponseWriter, session string, handed loglin
 	if waits {
 		s.unlogged.Done(handed.Change, s.board.Seq())
 		writeDone(w, s.board.Seq())
+		s.runAgain(session, handed)
 		return
 	}
-	s.applyChange(w, session, logline.ActionMergeRequested, handed)
+	line, err := s.record(session, logline.ActionMergeRequested, handed)
+	if err != nil {
+		s.failures.Write(w, err)
+		return
+	}
+	s.writeChangeReply(w, line)
+	s.runAgain(session, handed)
+}
+
+// runAgain tells the landing steps of a hand-in taken and has them look at the
+// queue. The caller holds mu.
+func (s *server) runAgain(session string, handed logline.MergeRequested) {
+	s.merges.HandedIn(session, handed.Project, handed.Branch)
 	s.askForMerge()
 }
 

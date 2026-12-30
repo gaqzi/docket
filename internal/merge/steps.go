@@ -41,9 +41,20 @@ type Held struct {
 	RecordBegun func(session, action string, data any) error
 }
 
+// freedBy is the hand-in that has a branch set aside run again.
+type freedBy int
+
+const (
+	// anyInProject is any hand-in in the branch's project.
+	anyInProject freedBy = iota + 1
+	// itsOwn is the hand-in of the branch by its session.
+	itsOwn
+)
+
 // Steps land what waits, one branch at a time. Its fields are all set before the
-// first Run. It is not safe for concurrent use, but for Landing, which may be
-// called while Run goes on by a caller that holds the lock Look takes.
+// first Run. It is not safe for concurrent use, but for Landing and HandedIn,
+// which may be called while Run goes on by a caller that holds the lock Look
+// takes.
 type Steps struct {
 	// Look calls its func with what is held, under whatever lock guards it.
 	Look func(func(Held))
@@ -63,8 +74,9 @@ type Steps struct {
 	// of one given back to a session that has ended.
 	Stderr io.Writer
 
-	// aside holds the branches that wait and are not run again.
-	aside map[Branch]bool
+	// aside holds the branches that wait and are not run, each with the hand-in
+	// that has it run again. It changes inside a Look alone.
+	aside map[Branch]freedBy
 	// landing is the branch of the run under way, nil for none. It changes inside
 	// a Look alone.
 	landing *Branch
@@ -85,9 +97,9 @@ func (s *Steps) Landing(project, name string) bool {
 // told, which is also said on Stderr when the session has ended. Each that lands
 // is logged, pushed and then finished with what its session is told. All that
 // comes before the next is run. A branch whose landing breaks, or cannot be
-// logged, is said on Stderr, stays in the queue and is not run again by these
-// Steps. Nor is one whose push the end of ctx broke, or one that DocketStarted
-// set aside.
+// logged, is said on Stderr and stays in the queue. It is then set aside, as is
+// one whose push the end of ctx broke or one that waited at DocketStarted: it is
+// not run again until HandedIn has it run.
 func (s *Steps) Run(ctx context.Context) {
 	for {
 		branch, ok := s.next(ctx)
@@ -100,13 +112,31 @@ func (s *Steps) Run(ctx context.Context) {
 
 // DocketStarted is told once, before the first Run, that docket has started. It
 // sets aside every branch that already waits, as its landing may have broken
-// before the start: the branch stays in the queue and these Steps do not run it.
+// before the start: the branch stays in the queue and these Steps do not run it
+// until a hand-in in its project.
 func (s *Steps) DocketStarted() {
 	s.Look(func(held Held) {
 		for _, b := range held.Waiting {
-			s.setAside(b)
+			s.setAside(b, anyInProject)
 		}
 	})
+}
+
+// HandedIn is told of each hand-in docket takes, one that logged nothing too:
+// what is set aside in its project is run again, but one that failed or
+// conflicts, whose return could not be logged, only by the hand-in of that
+// branch by its session. A branch being run is not set aside yet, so it takes a
+// later hand-in to have that one run again. Its caller holds the lock Look
+// takes. Nil Steps land nothing.
+func (s *Steps) HandedIn(session, project, name string) {
+	if s == nil {
+		return
+	}
+	for b, by := range s.aside {
+		if b.Project == project && (by == anyInProject || b == Branch{Session: session, Project: project, Name: name}) {
+			delete(s.aside, b)
+		}
+	}
 }
 
 // next is the first branch to run now, and whether there is one. That branch is
@@ -118,7 +148,7 @@ func (s *Steps) next(ctx context.Context) (Branch, bool) {
 	var branch Branch
 	var found bool
 	s.Look(func(held Held) {
-		i := slices.IndexFunc(held.Waiting, func(b Branch) bool { return !s.aside[b] })
+		i := slices.IndexFunc(held.Waiting, func(b Branch) bool { _, aside := s.aside[b]; return !aside })
 		if i < 0 {
 			return
 		}
@@ -141,7 +171,6 @@ func (s *Steps) run(ctx context.Context, b Branch) {
 	}
 	switch {
 	case err != nil:
-		s.Look(func(Held) { s.landing = nil })
 		s.failed(ctx, b, err)
 	case got.Returned != "":
 		s.giveBack(b, got)
@@ -162,11 +191,19 @@ func (s *Steps) giveBack(b Branch, got Outcome) {
 		line.Batch = held.NextPrompt()
 		ended = held.Ended(b.Session)
 		err = held.RecordBegun(b.Session, logline.ActionMergeReturned, line)
+		if err != nil {
+			// A branch that is gone is not tested by a run again; one that failed
+			// or conflicts is, which is for its session to ask for.
+			by := itsOwn
+			if got.Returned == logline.ReturnedGone {
+				by = anyInProject
+			}
+			s.setAside(b, by)
+		}
 		s.landing = nil
 	})
 	switch {
 	case err != nil:
-		s.setAside(b)
 		errout.Printf(s.Stderr, "cannot log that %s of %s did not land: log %s: %s\n",
 			errout.OneLine(b.Name), errout.OneLine(b.Project), logline.ActionMergeReturned, errout.OneLine(err.Error()))
 	case ended:
@@ -219,6 +256,7 @@ func (s *Steps) finish(ctx context.Context, b Branch, landed Outcome) {
 	var err error
 	s.Look(func(held Held) {
 		if err = recordLanded(held, b, landed); err != nil {
+			s.setAside(b, anyInProject)
 			s.landing = nil
 		}
 	})
@@ -230,12 +268,17 @@ func (s *Steps) finish(ctx context.Context, b Branch, landed Outcome) {
 	// A push that the end of ctx broke has no outcome to tell: the branch stays
 	// as landed and not told of.
 	if pushErr != nil && ctx.Err() != nil {
-		s.Look(func(Held) { s.landing = nil })
-		s.setAside(b)
+		s.Look(func(Held) {
+			s.setAside(b, anyInProject)
+			s.landing = nil
+		})
 		return
 	}
 	s.Look(func(held Held) {
 		err = recordFinished(held, b, landed.Commit, pushed, pushErr)
+		if err != nil {
+			s.setAside(b, anyInProject)
+		}
 		s.landing = nil
 	})
 	if err != nil {
@@ -243,27 +286,29 @@ func (s *Steps) finish(ctx context.Context, b Branch, landed Outcome) {
 	}
 }
 
-// unlogged sets aside a branch that landed and could not be logged, and says so.
+// unlogged says that a branch that landed could not be logged.
 func (s *Steps) unlogged(b Branch, err error) {
-	s.setAside(b)
 	errout.Printf(s.Stderr, "cannot log that %s of %s landed: %s\n", errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(err.Error()))
 }
 
 // failed sets aside a branch whose landing broke, and says why unless docket is
 // ending, which is then taken to be why.
 func (s *Steps) failed(ctx context.Context, b Branch, err error) {
-	s.setAside(b)
+	s.Look(func(Held) {
+		s.setAside(b, anyInProject)
+		s.landing = nil
+	})
 	if ctx.Err() != nil || s.RefuseStep() != nil {
 		return
 	}
 	errout.Printf(s.Stderr, "cannot land %s of %s: %s\n", errout.OneLine(b.Name), errout.OneLine(b.Project), errout.OneLine(err.Error()))
 }
 
-func (s *Steps) setAside(b Branch) {
+func (s *Steps) setAside(b Branch, by freedBy) {
 	if s.aside == nil {
-		s.aside = map[Branch]bool{}
+		s.aside = map[Branch]freedBy{}
 	}
-	s.aside[b] = true
+	s.aside[b] = by
 }
 
 // recordLanded logs that the branch landed.

@@ -74,6 +74,12 @@ func (s LandStandIn) Fails(tb testing.TB, branch, line string) {
 	s.write(tb, filepath.Join("fail", branch), line+"\n")
 }
 
+// Works takes back what Fails had a run for the branch do.
+func (s LandStandIn) Works(tb testing.TB, branch string) {
+	tb.Helper()
+	require.NoError(tb, os.Remove(filepath.Join(s.Dir, "fail", branch)), "expected to let the run for %s work", branch)
+}
+
 // Holds keeps a run for the branch from answering until the returned function is
 // called.
 func (s LandStandIn) Holds(tb testing.TB, branch string) (release func()) {

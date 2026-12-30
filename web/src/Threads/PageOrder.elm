@@ -4,7 +4,7 @@ module Threads.PageOrder exposing (Group, Layout(..), PageOrder, decoder, empty,
 (the source and the ids of its cards). It is held in memory only. A project,
 stack, group or card that appears goes after every one of its kind already
 shown, so the card the owner is answering does not move. The cards of a group
-have the same source and the same topic. In the first layout of a page, a
+have the same source, topic and briefing. In the first layout of a page, a
 follow-up that appears together with the thread it continues goes right after
 that thread, in a group of its own.
 -}
@@ -230,10 +230,10 @@ lane layout stacks members =
 
 
 {-| The shown groups without the cards that went, then the new cards: grouped
-by topic and source in order of first appearance, the groups of a topic one
-after another, each group placed in turn against the stack as it stands, joining
-the last group when that has its source and topic and otherwise opening a group
-at the end. In the first layout, a new card that continues another new card is
+by topic, source and briefing in order of first appearance, the groups of a
+topic and of a source one after another, each group placed in turn against the
+stack as it stands, joining the last group when that has its source, topic and
+briefing and otherwise opening a group at the end. In the first layout, a new card that continues another new card is
 left out of that and put under its thread afterwards.
 -}
 groups : Layout -> List Group -> List Snapshot.Card -> List Group
@@ -264,8 +264,9 @@ groups layout shown cards =
         stacked =
             byTopic others
                 |> List.concatMap (gathered .source)
+                |> List.concatMap (gathered .briefing)
                 |> List.filterMap groupOf
-                |> List.foldl (place (topicIn cards)) kept
+                |> List.foldl (place (standsAs cards)) kept
     in
     putFollowUps followUps (List.map .id others) stacked
 
@@ -313,21 +314,22 @@ putAfter thread followUp =
         )
 
 
-{-| The topic of a group, that of its first card.
+{-| What a group stands as beside its source: the topic and briefing of its
+first card.
 -}
-topicIn : List Snapshot.Card -> List String -> Maybe String
-topicIn cards ids =
+standsAs : List Snapshot.Card -> List String -> Maybe ( String, String )
+standsAs cards ids =
     cards
         |> List.filter (\c -> List.head ids == Just c.id)
         |> List.head
-        |> Maybe.map .topic
+        |> Maybe.map (\c -> ( c.topic, c.briefing ))
 
 
-place : (List String -> Maybe String) -> Group -> List Group -> List Group
-place topicOf group stack =
+place : (List String -> Maybe ( String, String )) -> Group -> List Group -> List Group
+place standing group stack =
     case List.reverse stack of
         last :: before ->
-            if last.follows == Nothing && last.source == group.source && topicOf last.ids == topicOf group.ids then
+            if last.follows == Nothing && last.source == group.source && standing last.ids == standing group.ids then
                 List.reverse ({ last | ids = last.ids ++ group.ids } :: before)
 
             else
@@ -360,7 +362,7 @@ gathered value cards =
         |> List.map (\one -> List.filter (\c -> value c == one) cards)
 
 
-{-| The group of cards of one source; none of no cards.
+{-| The group of cards of one source, topic and briefing; none of no cards.
 -}
 groupOf : List Snapshot.Card -> Maybe Group
 groupOf cards =

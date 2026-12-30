@@ -481,8 +481,8 @@ c2, which the page draws in that order with one source line.
 aroundFollowUp : List Snapshot.Card
 aroundFollowUp =
     [ card "c1" |> from "build" |> briefed [ para "dk-1 (Fix the fonts) is built." ]
-    , card "c2" |> from "build" |> asks "Land dk-1 (Fix the fonts)?"
-    , card "c3" |> from "build" |> follows "c1" "Which?" "" |> asks "Land dk-1 (Fix the fonts)?"
+    , card "c2" |> from "build" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> asks "Land dk-1 (Fix the fonts)?"
+    , card "c3" |> from "build" |> briefed [ para "dk-1 (Fix the fonts) is built." ] |> follows "c1" "Which?" "" |> asks "Land dk-1 (Fix the fonts)?"
     ]
 
 

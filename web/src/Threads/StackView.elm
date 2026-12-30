@@ -30,7 +30,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot as Snapshot exposing (Card, Session, Status(..))
 import Threads.Press as Press
 import Threads.RepeatedTitles as RepeatedTitles
-import Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), drawnBriefings, groupKeyOf, shownLanes, sourceLines, startHere, topicPlaces)
+import Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), groupKeyOf, shownLanes, sourceLines, startHere, topicPlaces)
 import Threads.ThreadCard as ThreadCard exposing (SessionOver(..), fromHome, markOf, viewCard)
 import Threads.Threads as Threads
 
@@ -647,8 +647,8 @@ viewSession config context state session sources seats =
         lines =
             sourceLines sources
 
-        viewGroup : ( TopicPlace, ShownGroup ) -> ( SourceLine, RichText.Doc ) -> List Seats.Seat -> Source msg
-        viewGroup ( place, group ) ( line, briefingAbove ) cardSeats =
+        viewGroup : ( TopicPlace, ShownGroup ) -> SourceLine -> List Seats.Seat -> Source msg
+        viewGroup ( place, group ) line cardSeats =
             let
                 first : Card
                 first =
@@ -667,7 +667,7 @@ viewSession config context state session sources seats =
                     RepeatedTitles.above { project = session.project, prefixes = context.board.prefixes }
                         first.source
                         (Maybe.withDefault "" (Dict.get first.source config.beadTitles))
-                        briefingAbove
+                        first.briefingDoc
             in
             { name = first.source
             , title = Dict.get first.source config.beadTitles
@@ -713,7 +713,7 @@ viewSession config context state session sources seats =
 
             else
                 Inactive
-        , sources = inSeats seats (List.map2 (\(( _, group ) as placed) line -> ( groupKeyOf page group.first, viewGroup placed line )) (topicPlaces sources) (List.map2 Tuple.pair lines (drawnBriefings (List.map2 Tuple.pair sources lines))))
+        , sources = inSeats seats (List.map2 (\(( _, group ) as placed) line -> ( groupKeyOf page group.first, viewGroup placed line )) (topicPlaces sources) lines)
         , answered = List.length (List.filter (\c -> (drawnCard context c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (UnsentChanges.sending session.session context.sync)

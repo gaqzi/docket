@@ -1,4 +1,4 @@
-module Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), answerOf, cardAfter, drawnBriefings, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, topicPlaces, typedIn)
+module Threads.ShownThreads exposing (ShownGroup, SourceLine(..), StackPlace(..), TopicPlace(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, sourceLines, stacks, startHere, topicPlaces, typedIn)
 
 {-| Which threads the page shows and in which order, and where the owner's
 attention is among their cards. Every function here is pure.
@@ -6,7 +6,6 @@ attention is among their cards. Every function here is pure.
 
 import Dict exposing (Dict)
 import Kit.Keys as Keys
-import Kit.RichText as RichText
 import Set exposing (Set)
 import State.Changes.ChangedThreads as ChangedThreads
 import State.Changes.RemovedSessions as RemovedSessions
@@ -291,30 +290,11 @@ sourceLines =
         >> List.reverse
 
 
-{-| For each group of a stack with its source line, the briefing that stands
-drawn for it: its own under a whole line, otherwise that of the nearest whole
-line above with its source and topic, and an empty one when there is no such
-line.
+{-| What the card's group stands as: groups that share it stand together.
 -}
-drawnBriefings : List ( ShownGroup, SourceLine ) -> List RichText.Doc
-drawnBriefings =
-    let
-        add : ( ShownGroup, SourceLine ) -> ( Dict ( String, String ) RichText.Doc, List RichText.Doc ) -> ( Dict ( String, String ) RichText.Doc, List RichText.Doc )
-        add ( group, line ) ( drawn, found ) =
-            let
-                key : ( String, String )
-                key =
-                    ( group.first.source, group.first.topic )
-            in
-            if line == WholeLine then
-                ( Dict.insert key group.first.briefingDoc drawn, group.first.briefingDoc :: found )
-
-            else
-                ( drawn, Maybe.withDefault [] (Dict.get key drawn) :: found )
-    in
-    List.foldl add ( Dict.empty, [] )
-        >> Tuple.second
-        >> List.reverse
+standsAs : Card -> ( String, String, String )
+standsAs card =
+    ( card.source, card.topic, card.briefing )
 
 
 {-| The source line of a group under the groups above it, nearest first.
@@ -324,7 +304,7 @@ sourceLine above group =
     let
         same : ShownGroup -> Bool
         same other =
-            other.first.source == group.first.source && other.first.topic == group.first.topic
+            standsAs other.first == standsAs group.first
 
         -- the groups directly above that the order put under a thread, and
         -- the ones from the first that it did not
@@ -340,7 +320,7 @@ sourceLine above group =
         -- under a thread
         repeated : List ShownGroup -> SourceLine
         repeated passed =
-            if List.all (\g -> g.first.source == group.first.source && (g.first.topic == group.first.topic || g.under /= Nothing)) passed then
+            if List.all (\g -> g.first.source == group.first.source && g.first.briefing == group.first.briefing && (g.first.topic == group.first.topic || g.under /= Nothing)) passed then
                 NoLine
 
             else

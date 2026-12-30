@@ -135,18 +135,18 @@ standing =
                                 |> thirdQuestion
                                 |> row.check
                 )
-                [ { name = "is left out of a card under a source's name alone, when the source's briefing drawn above says it"
-                  , cards = [ saying (build "c1"), asking repeated (build "c2"), following "c1" (review "c3") ]
-                  , check = Query.hasNot [ text "(Fix the fonts)" ]
-                  }
-                , { name = "is kept in a card under a source's name alone, when only a briefing drawn nowhere says it"
-                  , cards = [ build "c1", saying (asking repeated (build "c2")), following "c1" (review "c3") ]
+                [ { name = "is kept in a card under a source's name alone, after a follow-up of the same source whose briefing alone says it"
+                  , cards = [ build "c1", asking repeated (build "c2"), saying (following "c1" (build "c3")) ]
                   , check = Query.has [ text "(Fix the fonts)" ]
+                  }
+                , { name = "is left out of a card under a source's name alone, when the source's briefing drawn above says it"
+                  , cards = [ saying (build "c1"), saying (asking repeated (build "c2")), following "c1" (review "c3") ]
+                  , check = Query.hasNot [ text "(Fix the fonts)" ]
                   }
                 , { name = "is left out under its topic's briefing, after a follow-up of the same source on another topic with a briefing of its own"
                   , cards =
                         [ about "the cart" (saying (build "c1"))
-                        , about "the cart" (asking repeated (build "c2"))
+                        , about "the cart" (saying (asking repeated (build "c2")))
                         , about "the till" (following "c1" (build "c3"))
                         ]
                   , check = Query.hasNot [ text "(Fix the fonts)" ]

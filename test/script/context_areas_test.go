@@ -180,6 +180,7 @@ func TestContext_a_bead_about_threads_that_changes_the_page_is_told_of_both(t *t
 		"  Words it owns:",
 		"  - thread: a matter a session opens with you: its ask and your answer; what comes back about it is a new thread, which quotes this one",
 		"  - ask: the question a thread needs you to settle, with its options",
+		"  - briefing: what a session says over the asks of one call: where the work stands and what waits on the answers",
 		"  - stack: one session's threads, under their project",
 		"  - topic: the larger piece of work a thread's source is part of, such as its epic; the sources of one topic stand together under its heading",
 		"  - park: to put a thread aside, to answer or leave later; the log says \"later\"",

@@ -211,6 +211,9 @@ test("a thread's text is drawn with its lists, code and links", async ({
       let bringPrefix = () => {};
       const prefixDue = new Promise<void>((resolve) => (bringPrefix = resolve));
       let loads = 0;
+      // The page before asks on its own, and would take the changed answer, or
+      // get a 304 with no body for it.
+      await page.goto("about:blank");
       await page.context().route("**/api/snapshot*", async (route) => {
         if (loads++ > 0) {
           await prefixDue;

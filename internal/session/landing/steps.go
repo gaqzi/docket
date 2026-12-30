@@ -74,7 +74,8 @@ type Look func(f func(Held) error) error
 
 // Steps takes the steps of a landing. It is made once, with each field set. No
 // step calls Rex in a look. What Memory holds is guarded by the poll's lock, which
-// the server holds round every call of Follow and CloseLanded.
+// the server holds round every call of Follow and CloseLanded, but for the
+// sessions whose tab is being closed, which only a look reads or writes.
 type Steps struct {
 	Typist Typist
 	Look   Look
@@ -141,7 +142,8 @@ func (s Steps) Land(ctx context.Context, id, tab string, since int) (typed bool,
 	}
 	err = s.RemoveHandOff(HandOffPath(s.LogDir, id))
 	if err == nil {
-		_, err = s.typeIntoSession(ctx, id, since, block, LandMessage(s.LogDir, id))
+		goOn := func() error { return s.checkStopped(id, since) }
+		_, err = s.typeIntoSession(ctx, id, goOn, block, LandMessage(s.LogDir, id))
 	}
 	if err != nil {
 		if logErr := s.recordBegun(id, logline.ActionLandFailed, struct{}{}); logErr != nil {
@@ -152,14 +154,14 @@ func (s Steps) Land(ctx context.Context, id, tab string, since int) (typed bool,
 	return true, s.recordBegun(id, logline.ActionLandTyped, struct{}{})
 }
 
-// typeIntoSession types line into the session's block, for a step begun at seq
-// since. It fails with errStopped when the landing was stopped after that, and as
+// typeIntoSession types line into the session's block. It fails as goOn does,
+// which says that the step it types for is to go no further, and as
 // session.Sessions.OffLimitsInLanding does, in either case without pressing
 // Enter; pasted says that the line was pasted before that. It takes a look for
 // each of the two.
-func (s Steps) typeIntoSession(ctx context.Context, id string, since int, block, line string) (pasted bool, err error) {
+func (s Steps) typeIntoSession(ctx context.Context, id string, goOn func() error, block, line string) (pasted bool, err error) {
 	return s.Typist.TypeUnlessHeld(ctx, block, line, func() error {
-		if err := s.checkStopped(id, since); err != nil {
+		if err := goOn(); err != nil {
 			return err
 		}
 		return s.offLimits(id)

@@ -150,7 +150,7 @@ These name a rule. A rule belongs with the thing it is about.
 | removed | The owner took a session off the page; its open threads were withdrawn with it. | `session` | the same |
 | docket on | Docket runs in a session. | `session` | `DocketUse` in `session`, over what the last claim said and when the session was found running, which `docketUse` in `server` keeps, and two marks of off in `session` |
 | may land | Docket may type "land the plane" now. It is not "ready to land", which is a unit that is done. | `session/landing` | `MayLand` |
-| called off | A new ask came while the session was landing. | `session/landing` | the same |
+| called off | A new ask came, or a branch was handed in, while the session was landing. | `session/landing` | the same |
 | stopped | While the session was landing, it ended with no finished hand---off, or the owner asked to remove it, even when a thread not named in that remove kept it on the page. | `session/landing` | the same; in `work` it is a unit whose session no longer runs |
 | closable | The owner may close the tab of a session that has landed or been replaced. | `session/landing` | the same, and `MayClose` |
 | due to close | Docket closes the tab itself now. | `session/landing` | `Due` |

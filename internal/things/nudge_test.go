@@ -118,6 +118,8 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		{"an answer not picked up", after(send, idles("s9")), noUnit, nil},
 		{"an answer picked up, nothing said since", after(send, idles("s9"), claimed(0, "s9", "b1")), noUnit, nil},
 		{"an answer picked up, idle said since", after(send, idles("s9"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(9)},
+		{"a returned branch picked up, idle said since", linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), returning(0, "s9", "fonts", "b1", "gone"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(8)},
+		{"a landed branch picked up after an idle said since it was told", linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), finishing(0, "s9", "fonts", "b1", "landed"), idles("s9"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(9)},
 		{"a message not picked up", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on")), noUnit, nil},
 		{"a message picked up, nothing said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1")), noUnit, nil},
 		{"a message picked up, idle said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(7)},

@@ -676,6 +676,32 @@ func TestServer_Close_ends_the_push_under_way_and_a_restart_pushes_and_tells_wit
 	require.Equal(t, "unknown session s1", e.errorText(e.claim("s1"), 404), "expected s1 told once")
 }
 
+// Which landings a hand-in calls off is in internal/session/landing.
+func TestServer_a_hand_in_calls_a_landing_off_and_the_session_lands_again_once_it_has_heard(t *testing.T) {
+	t.Parallel()
+	repo, standIn := newHandedRepository(t), standInLandBranches(t)
+	e, logDir := landedEnv(t, lands(standIn))
+	e.requireJSON(`{"error":"there is no branch nope"}`, e.exec(handIn("claude-1:1", "claude-1", repo.main, "nope")), 400)
+
+	got := e.exec(handIn("claude-1:2", "claude-1", repo.main, "fonts"))
+
+	e.requireJSON(`{}`, got, 200)
+	require.Equal(t, marks{"landNote": "landing called off: fonts is to land first"}, e.marks("claude-1"), "expected the landing called off")
+	lines := e.logged()
+	require.Equal(t, []string{"land.typed", "merge.requested", "land.called-off"}, e.actions()[len(lines)-3:],
+		"expected one call-off, after the hand-in and none for the refused one")
+	require.Equal(t, map[string]any{"format": "branch", "branch": "fonts"}, e.lastData(), "expected the line to name the branch")
+
+	e.docket.Watch(t.Context())
+	e.awaitLines("merge.finished", 1)
+	require.Equal(t, 200, e.claim("claude-1").status, "setup: claim what came of fonts")
+	calls := len(e.rexCalls())
+
+	e.landed("claude-1")
+
+	require.Contains(t, e.rexCallsAfter(calls), typingCalls("block:b1", landMessage(logDir, "claude-1"))[1], `expected "land the plane" typed`)
+}
+
 // -no-merge is docket given no land-branches.
 func TestServer_without_land_branches_lands_and_pushes_nothing_of_what_waits_at_its_start(t *testing.T) {
 	t.Parallel()
@@ -699,6 +725,26 @@ func TestServer_without_land_branches_lands_and_pushes_nothing_of_what_waits_at_
 	e.neverMoreLines("merge.finished", 0)
 	e.neverMoreLines("merge.returned", 0)
 	require.Equal(t, pushed, mainOf(t, remote), "expected nothing pushed")
+}
+
+// The log is that of a docket that ended between the hand-in's line and the
+// call-off's. The landing is left to the next look, which no Watch makes here.
+func TestServer_a_hand_in_that_finds_its_branch_waiting_calls_no_landing_off_by_itself(t *testing.T) {
+	t.Parallel()
+	repo := newHandedRepository(t)
+	e, _ := landedEnv(t)
+	e.stop()
+	l, err := log.Open(e.path, func(int, int) {})
+	require.NoError(t, err, "setup: open the log")
+	_, err = l.Append("claude-1", logline.ActionMergeRequested, logline.MergeRequested{Project: repo.main, Branch: "fonts", Commit: repo.commit})
+	require.NoError(t, err, "setup: log that fonts waits")
+	e.restarted()
+	logged := e.logged()
+
+	got := e.exec(handIn("claude-1:1", "claude-1", repo.main, "fonts"))
+
+	e.requireJSON(`{}`, got, 200)
+	require.Equal(t, logged, e.logged(), "expected nothing logged, so nothing called off")
 }
 
 // toldToWait is what the session is told when it hands in fonts while it is

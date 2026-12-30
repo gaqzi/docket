@@ -73,3 +73,17 @@ func TestSteps_Follow_asks_for_no_hand_off_in_the_first_10_seconds_of_docket(t *
 		})
 	}
 }
+
+func TestSteps_Follow_leaves_Enter_unpressed_for_a_landing_that_was_called_off_and_begun_again(t *testing.T) {
+	m := newMadeUp(t)
+	l := m.landTyped()
+	m.afterPaste = func() {
+		m.handsIn()
+		m.apply(requested(0, "s1"), typed(0, "s1"))
+	}
+
+	err := m.steps().Follow(t.Context(), l)
+
+	require.NoError(t, err, "expected the first landing to be left alone")
+	require.Equal(t, []string{"pasted into block:b1", "wrote land.called-off", "released s1"}, m.did, "expected no Enter and nothing written of the request")
+}

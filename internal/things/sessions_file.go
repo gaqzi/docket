@@ -29,6 +29,7 @@ type keptSession struct {
 	Project          string
 	Threads          []thread.Kept
 	FirstAsk         string
+	FirstBranch      string `json:",omitempty"`
 	TabLabel         string `json:"Tab"`
 	FirstPrompt      string
 	Linked           int
@@ -67,7 +68,7 @@ func joinSessions(s *session.Sessions, ls *landing.Landings, threads *thread.Thr
 		if kept := landings[sess.ID]; kept != nil {
 			l = *kept
 		}
-		f.Board = append(f.Board, &keptSession{ID: sess.ID, Project: sess.Project, Threads: threadsOf[sess.ID], FirstAsk: l.FirstAsk,
+		f.Board = append(f.Board, &keptSession{ID: sess.ID, Project: sess.Project, Threads: threadsOf[sess.ID], FirstAsk: l.FirstAsk, FirstBranch: l.FirstBranch,
 			TabLabel: sess.TabLabel, FirstPrompt: sess.FirstPrompt, Linked: sess.Linked, Land: l.Land, Ended: sess.Ended, ReplacedTabLabel: sess.ReplacedTabLabel,
 			Changed: max(sess.Changed, l.Changed), Removed: sess.Removed, LastStopped: l.LastStopped, MessageClaimed: sess.MessageClaimed})
 	}
@@ -101,7 +102,8 @@ func dealSessions(read any, s *session.Sessions, ls *landing.Landings, threads *
 			TabLabel: held.TabLabel, FirstPrompt: held.FirstPrompt, Linked: held.Linked, Ended: held.Ended, ReplacedTabLabel: held.ReplacedTabLabel,
 			Changed: held.Changed, Removed: held.Removed, MessageClaimed: held.MessageClaimed})
 		if landingOf[held.ID] == nil {
-			landingOf[held.ID] = &landing.Kept{Land: held.Land, FirstAsk: held.FirstAsk, LastStopped: held.LastStopped, Changed: held.Changed}
+			landingOf[held.ID] = &landing.Kept{Land: held.Land, FirstAsk: held.FirstAsk, FirstBranch: held.FirstBranch,
+				LastStopped: held.LastStopped, Changed: held.Changed}
 			threadsOf[held.ID] = held.Threads
 		}
 	}

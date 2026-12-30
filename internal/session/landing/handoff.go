@@ -28,9 +28,9 @@ func (s Steps) Follow(ctx context.Context, l InProgress) error {
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	// Once the tab is closed, a card no longer calls the landing off. A tab
+	// Once the tab is closed, nothing calls the landing off any more. A tab
 	// asked for before a docket restart is looked for first, so that an open
-	// one is logged; opening or closing then checks for the card.
+	// one is logged; opening or closing then checks.
 	if !l.Closed && !s.mayHaveUnloggedTab(l) {
 		if off, err := s.callOffIfDue(l.Session); off || err != nil {
 			return err
@@ -63,8 +63,8 @@ func (s Steps) reminderDue(l InProgress) bool {
 }
 
 // callOffIfDue calls the landing of the session off when something calls for it:
-// a thread posted since its land. It can then land again. off says that it did,
-// even if the line could not be logged. It takes a look.
+// a thread posted or a branch handed in since its land. It can then land again.
+// off says that it did, even if the line could not be logged. It takes a look.
 func (s Steps) callOffIfDue(id string) (off bool, err error) {
 	err = s.Look(func(held Held) error {
 		off, err = held.callOffIfDue(id)
@@ -75,15 +75,37 @@ func (s Steps) callOffIfDue(id string) (off bool, err error) {
 
 // callOffIfDue is Steps.callOffIfDue inside a look.
 func (h Held) callOffIfDue(id string) (off bool, err error) {
-	thread := h.Landings.NewAsk(id)
-	if thread == "" {
+	line := logline.CalledOff{Thread: h.Landings.NewAsk(id)}
+	if branch := h.Landings.NewBranch(id); line.Thread == "" && branch != "" {
+		line = logline.CalledOff{Format: logline.FormatCalledOffBranch, Branch: branch}
+	}
+	if line == (logline.CalledOff{}) {
 		return false, nil
 	}
-	if err := h.Record(id, logline.ActionLandCalledOff, logline.CalledOff{Thread: thread}); err != nil {
+	// Called off already, by a hand-in beside a step with rex.
+	if _, open := h.openLanding(id); !open {
+		return true, nil
+	}
+	if err := h.Record(id, logline.ActionLandCalledOff, line); err != nil {
 		return true, err
 	}
 	h.Release(id)
 	return true, nil
+}
+
+// HandedIn takes that the session has handed in a branch: it calls the landing
+// of the session off at once, while docket waits for its hand-off and while it
+// restarts the session, but not while a tab asked for is still to be logged, as
+// then only the look, which logs it first, calls off. Nor while docket closes
+// the old tab, when an ask calls nothing off either. It is called inside a look,
+// also beside a step with rex.
+func (s Steps) HandedIn(held Held, id string) error {
+	l, open := held.openLanding(id)
+	if !open || l.Closed || l.Opening != "" && l.Next == "" || s.Memory.closing[id] {
+		return nil
+	}
+	_, err := held.callOffIfDue(id)
+	return err
 }
 
 // takeHandOff records the complete hand-off and, when there is something to
@@ -120,7 +142,8 @@ func (s Steps) recordHandOff(l InProgress, handOff string) (current InProgress, 
 
 // failHandOff records why the hand-off of the landing cannot be taken, which
 // ends the landing, unless it was stopped, is over or has its hand-off by now. A
-// card posted since the land calls it off instead. It takes a look.
+// card posted or a branch handed in since the land calls it off instead. It takes
+// a look.
 func (s Steps) failHandOff(l InProgress, cause error) error {
 	return s.Look(func(held Held) error {
 		current, open := held.openLanding(l.Session)
@@ -146,11 +169,11 @@ func (h Held) openLanding(id string) (InProgress, bool) {
 }
 
 // LookForLastHandOff takes, before the end of the session is recorded, a last
-// look at a landing with no finished hand-off: a card posted since the land
-// calls it off, else a complete hand-off file is recorded, and one that is too
-// large is recorded as a failed restart. A file that cannot be read is written
-// to stderr and counts as not complete. It is called inside a look, and takes
-// none.
+// look at a landing with no finished hand-off: a card posted or a branch handed
+// in since the land calls it off, else a complete hand-off file is recorded, and
+// one that is too large is recorded as a failed restart. A file that cannot be
+// read is written to stderr and counts as not complete. It is called inside a
+// look, and takes none.
 func (s Steps) LookForLastHandOff(held Held, id string) error {
 	l, open := held.openLanding(id)
 	if !open || l.HandOff != "" {

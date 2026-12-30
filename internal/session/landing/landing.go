@@ -68,6 +68,7 @@ func (ls *Landings) Projection(in *projection.File) projection.Projection {
 		logline.ActionLandRequested: ls.planLand, logline.ActionLandTyped: ls.planLand, logline.ActionLandFailed: ls.planLand, logline.ActionLandCalledOff: ls.planLand,
 		logline.ActionHandOffComplete: ls.planLand, logline.ActionHandOffPasted: ls.planLand, logline.ActionHandOffAskedAgain: ls.planLand, logline.ActionHandOffAskFailed: ls.planLand,
 		logline.ActionRestartOpening: ls.planLand, logline.ActionRestartFailed: ls.planLand, logline.ActionReplaced: ls.planLand, logline.ActionCloseFailed: ls.planLand, logline.ActionCloseLeft: ls.planLand,
+		logline.ActionMergeRequested: ls.planHandedIn,
 	}}
 }
 
@@ -87,6 +88,9 @@ type Kept struct {
 	// FirstAsk is the first card posted since the session last asked to land, or
 	// ever when it has not, "" for none.
 	FirstAsk string
+	// FirstBranch is the first branch handed in since the session last asked to
+	// land, or ever when it has not, "" for none.
+	FirstBranch string
 	// LastStopped is the seq of the last line that stopped its landing: a remove,
 	// or an end with no finished hand-off.
 	LastStopped int
@@ -284,6 +288,10 @@ func (ls *Landings) RestartPending(tabLabel string) bool {
 // "", also for a session not on the board.
 func (ls *Landings) NewAsk(id string) string { return ls.landingOf(id).FirstAsk }
 
+// NewBranch returns the first branch the session handed in since it asked to
+// land, or "", also for a session docket did not start.
+func (ls *Landings) NewBranch(id string) string { return ls.landingOf(id).FirstBranch }
+
 // LandStoppedSince reports whether a line after seq stopped the landing of the
 // session: a remove, whether or not that took it off the board, or an end with
 // no finished hand-off.
@@ -304,6 +312,22 @@ func (ls *Landings) planPosted(l log.Line) (func(), error) {
 	}, nil
 }
 
+// planHandedIn takes a merge.requested line of a session docket started.
+func (ls *Landings) planHandedIn(l log.Line) (func(), error) {
+	var d logline.MergeRequested
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	if !ls.sessions.Started(l.Session) {
+		return nil, nil
+	}
+	return func() {
+		if kept := ls.kept(l.Session); kept.FirstBranch == "" {
+			kept.FirstBranch = d.Branch
+		}
+	}, nil
+}
+
 // planLand takes a line of a land or of what follows it.
 func (ls *Landings) planLand(l log.Line) (func(), error) {
 	if !ls.sessions.Started(l.Session) {
@@ -313,7 +337,7 @@ func (ls *Landings) planLand(l log.Line) (func(), error) {
 	case logline.ActionLandRequested:
 		return func() {
 			kept := ls.kept(l.Session)
-			kept.Land.Requested, kept.FirstAsk = l.Seq, ""
+			kept.Land.Requested, kept.FirstAsk, kept.FirstBranch = l.Seq, "", ""
 		}, nil
 	case logline.ActionLandTyped:
 		return func() {
@@ -344,7 +368,11 @@ func planAfterLand(l log.Line, kept *Kept) (func(), error) {
 		}
 		return func() {
 			kept.Land.Typed = 0
-			kept.label(l.Seq, "landing called off: new thread "+d.Thread)
+			note := "landing called off: new thread " + d.Thread
+			if d.Format == logline.FormatCalledOffBranch {
+				note = "landing called off: " + d.Branch + " is to land first"
+			}
+			kept.label(l.Seq, note)
 		}, nil
 	case logline.ActionHandOffComplete:
 		var d logline.HandOffComplete

@@ -6,6 +6,7 @@ package landing
 import (
 	"cmp"
 	"context"
+	"errors"
 
 	"docket/internal/logline"
 )
@@ -100,7 +101,7 @@ func (s Steps) successorName(id, tabLabel string) (name string) {
 }
 
 // announceOpening records that rex is about to be asked for the tab of
-// tabLabel, unless the landing was stopped or a card calls it off. It takes one
+// tabLabel, unless the landing was stopped or something calls it off. It takes one
 // look, so that neither happens between check and line.
 func (s Steps) announceOpening(l InProgress, tabLabel string) (off bool, err error) {
 	err = s.Look(func(held Held) error {
@@ -129,10 +130,10 @@ func (s Steps) failRestart(l InProgress, cause error) error {
 
 // replace closes the session's old tab, once and unless it is closed or was
 // left to the owner, and records that the successor has replaced it. A card
-// posted while the successor opened or the tab's blocks were listed calls the
-// landing off instead, and a stopped landing keeps its tab. The caller holds the
-// poll's lock.
-func (s Steps) replace(ctx context.Context, l InProgress) error {
+// posted or a branch handed in while the successor opened or the tab's blocks
+// were listed calls the landing off instead, and a stopped landing keeps its
+// tab. The caller holds the poll's lock.
+func (s Steps) replace(ctx context.Context, l InProgress) (failed error) {
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
@@ -155,6 +156,7 @@ func (s Steps) replace(ctx context.Context, l InProgress) error {
 	replaced := logline.Replaced{TabLabel: l.Next}
 	if !settled {
 		s.Memory.markTaken(step)
+		defer func() { failed = errors.Join(failed, s.endClose(l.Session)) }()
 		closeError, halted, err := s.closeReplaced(ctx, l)
 		if halted || err != nil {
 			return err
@@ -175,7 +177,7 @@ func (s Steps) closeReplaced(ctx context.Context, l InProgress) (closeError stri
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return "", true, nil
 	}
-	if off, err := s.callOffIfDue(l.Session); off || err != nil {
+	if off, err := s.takeClose(l.Session); off || err != nil {
 		return "", true, err
 	}
 	if listErr != nil {
@@ -191,6 +193,30 @@ func (s Steps) closeReplaced(ctx context.Context, l InProgress) (closeError stri
 		}
 	}
 	return "", false, s.recordOwnClose(l.Session, l.Started.Tab)
+}
+
+// takeClose is callOffIfDue before docket closes the session's old tab. When
+// nothing calls the landing off, a branch handed in from here on does not
+// either, until endClose. Both happen in one look, so that no hand-in comes in
+// between.
+func (s Steps) takeClose(id string) (off bool, err error) {
+	err = s.Look(func(held Held) error {
+		off, err = held.callOffIfDue(id)
+		if !off && err == nil {
+			s.Memory.markClosing(id)
+		}
+		return err
+	})
+	return off, err
+}
+
+// endClose takes back takeClose once the close is logged, or given up. It takes
+// a look.
+func (s Steps) endClose(id string) error {
+	return s.Look(func(Held) error {
+		delete(s.Memory.closing, id)
+		return nil
+	})
 }
 
 // claimedMessageSinceLand is Landings.ClaimedMessageSinceLand. It takes a look.

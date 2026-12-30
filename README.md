@@ -62,6 +62,7 @@ landed is told to wait for the outcome, then rebase it on main and hand
 it in again. While a branch of a session waits, docket does not mark the
 session idle or nudge it, and does not type "land the plane" into it:
 the Land button and the land tool are refused with which branches wait.
+A branch handed in by a session that is landing calls that landing off.
 A branch whose landing broke, as on a full disk, stays in the queue and
 is tried again at the next hand-in in its project, also when its own
 session hands it in again. Docket takes the `land-branches` beside its

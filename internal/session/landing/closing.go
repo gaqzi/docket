@@ -40,9 +40,9 @@ func (ls *Landings) Due(id string) (Closing, bool) {
 // pendingClose returns the session's tab, and whether docket is
 // still to close it on its own, now or once the session is done. It is not for
 // a replaced session, for a tab that is left to the owner, as is that of a
-// session that picked up a message since it asked to land, nor while the
-// session's state names no last message, as docket cannot then tell whether the
-// owner wrote to it.
+// session that picked up a message, posted a thread or handed in a branch since
+// it asked to land, nor while the session's state names no last message, as
+// docket cannot then tell whether the owner wrote to it.
 func (ls *Landings) pendingClose(id string) (tab string, pending bool) {
 	tab, err := ls.MayClose(id)
 	if err != nil {
@@ -58,6 +58,6 @@ func (ls *Landings) pendingClose(id string) (tab string, pending bool) {
 		return "", false
 	}
 	left := ls.sessions.Find(id).Removed > 0 || kept.Land.CloseFailed || kept.Land.Written || kept.Land.Left || ls.sessions.OffSinceLand(id) || ls.ClaimedMessageSinceLand(id) ||
-		ls.sessions.EndedSince(id, kept.Land.Typed) || kept.LastStopped > kept.Land.Typed || kept.FirstAsk != ""
+		ls.sessions.EndedSince(id, kept.Land.Typed) || kept.LastStopped > kept.Land.Typed || kept.FirstAsk != "" || kept.FirstBranch != ""
 	return tab, !left
 }

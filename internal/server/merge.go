@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 
+	"docket/internal/errout"
 	"docket/internal/git"
 	"docket/internal/landbranches"
 	"docket/internal/logline"
@@ -131,6 +132,11 @@ func (s *server) queueMerge(w http.ResponseWriter, session string, handed loglin
 	if err != nil {
 		s.failures.Write(w, err)
 		return
+	}
+	// Before the answer and in the same look, so also when the branch comes back
+	// at once. The branch is taken, so a failure is not the hand-in's.
+	if err := s.steps.HandedIn(s.held(), session); err != nil {
+		errout.Printf(s.stderr, "cannot call off the landing of session %s: %v\n", session, err)
 	}
 	s.writeChangeReply(w, line)
 	s.runAgain(session, handed)

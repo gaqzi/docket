@@ -72,6 +72,8 @@ func ReadMark(l log.Line) (Mark, error) {
 		return readReviewedMark(l)
 	case ActionClaimed:
 		return readClaimedMark(l)
+	case ActionLandCalledOff:
+		return readCalledOffMark(l)
 	case ActionRenameSettled:
 		return readRenameSettledMark(l)
 	}

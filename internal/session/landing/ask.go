@@ -24,6 +24,9 @@ type Memory struct {
 	// taken holds each open, close and self-close of a land that rex was asked
 	// for, so that none is taken twice when its line cannot be logged.
 	taken map[landStep]bool
+	// closing holds each session whose old tab docket is closing. Unlike the
+	// rest, which the poll's lock guards, it is read and written in looks.
+	closing map[string]bool
 }
 
 // landStep names a step rex takes for the land whose land.typed line is at
@@ -43,6 +46,13 @@ func (m *Memory) markTaken(step landStep) {
 
 func (m *Memory) forgetTaken(step landStep) {
 	delete(m.taken, step)
+}
+
+func (m *Memory) markClosing(id string) {
+	if m.closing == nil {
+		m.closing = map[string]bool{}
+	}
+	m.closing[id] = true
 }
 
 // request names the request for the hand-off of the land whose land.typed line
@@ -84,7 +94,7 @@ func (s Steps) askAgain(ctx context.Context, l InProgress) error {
 	if errors.Is(err, session.ErrWaiting) {
 		return s.recordHeldPaste(l, r)
 	}
-	if s.landStoppedSince(l.Session, l.Seq) {
+	if s.checkAwaited(l) != nil {
 		return nil
 	}
 	s.Memory.markTried(r)
@@ -122,9 +132,23 @@ func (s Steps) typeRequest(ctx context.Context, l InProgress, r request) error {
 	if err != nil {
 		return err
 	}
-	pasted, err := s.typeIntoSession(ctx, l.Session, l.Seq, block, HandOffRequest(s.LogDir, l.Session))
+	goOn := func() error { return s.checkAwaited(l) }
+	pasted, err := s.typeIntoSession(ctx, l.Session, goOn, block, HandOffRequest(s.LogDir, l.Session))
 	if pasted && errors.Is(err, session.ErrWaiting) {
 		s.Memory.holdEnter(r, block)
 	}
 	return err
+}
+
+// checkAwaited fails with errStopped unless docket still waits for the hand-off
+// of the landing: it has not been stopped, and nothing has called it off. It
+// takes a look.
+func (s Steps) checkAwaited(l InProgress) error {
+	return s.Look(func(held Held) error {
+		current, open := held.openLanding(l.Session)
+		if held.Landings.LandStoppedSince(l.Session, l.Seq) || !open || current.Seq != l.Seq {
+			return errStopped
+		}
+		return nil
+	})
 }

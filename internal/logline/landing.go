@@ -1,5 +1,12 @@
 package logline
 
+import (
+	"encoding/json"
+	"strconv"
+
+	"docket/internal/log"
+)
+
 // The actions of how a session finishes.
 const (
 	// ActionLandRequested is a session docket started asking to land the plane.
@@ -9,8 +16,8 @@ const (
 	ActionLandTyped = "land.typed"
 	// ActionLandFailed is docket having failed to type it.
 	ActionLandFailed = "land.failed"
-	// ActionLandCalledOff is a card posted by a landing session, which ends the
-	// landing.
+	// ActionLandCalledOff is a card posted or a branch handed in by a landing
+	// session, which ends the landing.
 	ActionLandCalledOff = "land.called-off"
 	// ActionHandOffComplete is the session having written its whole hand-off.
 	ActionHandOffComplete = "handoff.complete"
@@ -46,10 +53,15 @@ const ActionCloseFailed = "session.close-failed"
 const ActionCloseLeft = "session.close-left"
 
 // CalledOff is the data of a land.called-off line: the first thread posted since
-// the land.
+// the land, or, with Format "branch", the first branch handed in since.
 type CalledOff struct {
-	Thread string `json:"card"`
+	Format string `json:"format,omitempty"`
+	Thread string `json:"card,omitempty"`
+	Branch string `json:"branch,omitempty"`
 }
+
+// FormatCalledOffBranch is the CalledOff.Format of a line that names a branch.
+const FormatCalledOffBranch = "branch"
 
 // HandOffComplete is the data of a handoff.complete line: the hand-off, "" when
 // there is nothing to hand over.
@@ -101,4 +113,28 @@ type Replaced struct {
 // CloseFailed is the data of a session.close-failed line.
 type CloseFailed struct {
 	Error string `json:"error"`
+}
+
+// readCalledOffMark is ReadPlainMark for a land.called-off line, which has
+// formats of its own and no change id.
+func readCalledOffMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := Read(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	format, present := keys["format"]
+	if !present {
+		return Mark{}, nil
+	}
+	if string(format) != strconv.Quote(FormatCalledOffBranch) {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var d CalledOff
+	if err := Read(l, &d); err != nil {
+		return Mark{}, err
+	}
+	if d.Branch == "" {
+		return Mark{}, log.Refuse(log.Invalid, "data of %s has the format %q and no branch", l.Action, d.Format)
+	}
+	return Mark{}, nil
 }

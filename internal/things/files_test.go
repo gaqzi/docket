@@ -186,6 +186,11 @@ func asText(files map[string][]byte) map[string]string {
 	for name, text := range files {
 		got[name] = string(text)
 	}
+	// Format 5 of sessions.json adds only a field that is left out when empty, so
+	// a sample of format 4 compares as one of today.
+	if text, ok := got["sessions"]; ok {
+		got["sessions"] = strings.Replace(text, `{"format":5,`, `{"format":4,`, 1)
+	}
 	return got
 }
 
@@ -195,10 +200,11 @@ func asText(files map[string][]byte) map[string]string {
 // are from before costs.json, transcripts.json and merge.json, so those and the
 // lines that change them are left out.
 // one-scheduler-3 and two-scheduler-3 are one and two with scheduler.json in
-// format 3, and the folders ending in 4 are them in format 4.
+// format 3, the folders ending in scheduler-4 are them in format 4, and those
+// ending in sessions-5 have sessions.json in format 5 too.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
 	t.Parallel()
-	folders := []string{"testdata/two-days/one-scheduler-4", "testdata/two-days/two-scheduler-4"}
+	folders := []string{"testdata/two-days/one-sessions-5", "testdata/two-days/two-sessions-5"}
 	for i, tt := range twoDaysBeforeTrends() {
 		t.Run(tt.name, func(t *testing.T) {
 			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
@@ -485,6 +491,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
 		{"the feed of a later docket", "feed", `{"format":3,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 3"},
 		{"the merge queue of a later docket", "merge", `{"format":5,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 5"},
+		{"the sessions of a later docket", "sessions", `{"format":6,"seq":90,"state":{}}`, nil, "sessions.json has the unknown format 6"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
@@ -990,6 +997,33 @@ func TestLoad_reads_the_state_files_with_the_sessions_whose_branches_changed(t *
 	require.True(t, got.Merge.ChangedAfter("s2", n+2), "expected cart's hand-in to be kept")
 }
 
+// linesWithAHandInWhileLanding are the lines of state-15, then a session that
+// hands in a branch while it lands.
+func linesWithAHandInWhileLanding() []log.Line {
+	lines := linesWithTrends()
+	n := len(lines)
+	return append(lines, slotsSet(n+1, "3"), handingIn(n+2, "s1", "fonts"), handingIn(n+3, "s2", "cart"),
+		storiesStarted(n+4, "al-e.1", "dk-40", "s3"), runStarted(n+5, "al-e.1", "dk-41", "s4"),
+		countedUnderAParent(n+6), countedWithNone(n+7), transcribed(n+8), landedAt(n+9, "s1", "fonts"),
+		opened(n+10, "p9", "dk-90"), linked(n+11, "s90", "dk-90"), requested(n+12, "s90"), typed(n+13, "s90"),
+		handingIn(n+14, "s90", "menu"))
+}
+
+// state-16 was written by the docket that first had a branch handed in call a
+// landing off, with sessions.json in format 5. It is never changed either.
+func TestLoad_reads_the_state_files_with_a_branch_handed_in_while_landing(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-16")
+	want := apply(t, linesWithAHandInWhileLanding()...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	require.Equal(t, "menu", got.Landing.NewBranch("s90"), "expected the branch handed in since s90 asked to land")
+}
+
 // transcribed is the line at seq that tells of a session and its agent.
 func transcribed(seq int) log.Line {
 	l := line(seq, "", logline.ActionTranscriptsCost, transcriptsOfTheShop)
@@ -1096,7 +1130,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-15/fields.txt")
+	want := linesOf(t, "testdata/state-16/fields.txt")
 
 	got := stateFields(things.New())
 

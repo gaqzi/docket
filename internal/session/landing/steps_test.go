@@ -45,7 +45,9 @@ type madeUp struct {
 	blocks       int
 	whileListing func()
 	// closeErr fails each close of a window.
-	closeErr error
+	// While a window is closed whileClosing runs.
+	closeErr     error
+	whileClosing func()
 	// tabs is the window of each tab Rex has under a tab label, and whileOpening
 	// runs while it opens one.
 	tabs         map[string]string
@@ -58,7 +60,7 @@ func newMadeUp(t *testing.T) *madeUp {
 	t.Helper()
 	s := newStateWaiting(func(string) string { return "" }, func(string) bool { return false })
 	m := &madeUp{t: t, state: s, data: map[string]string{}, memory: &landing.Memory{}, whileLooking: func() {}, afterPaste: func() {},
-		blocks: 1, whileListing: func() {}, tabs: map[string]string{}, whileOpening: func() {}}
+		blocks: 1, whileListing: func() {}, whileClosing: func() {}, tabs: map[string]string{}, whileOpening: func() {}}
 	for _, l := range numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1")) {
 		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
@@ -183,6 +185,7 @@ func (m *madeUp) BlockCount(_ context.Context, window string) (int, error) {
 
 func (m *madeUp) CloseTab(_ context.Context, window string) error {
 	m.did = append(m.did, "asked to close "+window)
+	m.whileClosing()
 	return m.closeErr
 }
 
@@ -266,4 +269,20 @@ func TestSteps_Land_writes_the_line_of_a_typed_land_though_docket_stops(t *testi
 	require.NoError(t, err, "expected the land of s1 to be typed and logged")
 	require.Equal(t, []string{"wrote land.requested", "pasted into block:b1", "pressed Enter in block:b1", "wrote land.typed"},
 		m.did, "expected the typed line to be written while docket stops")
+}
+
+// apply applies the lines as the next ones of the log, writing nothing down.
+func (m *madeUp) apply(lines ...log.Line) {
+	m.t.Helper()
+	for _, l := range lines {
+		l.Seq = m.state.set.Seq() + 1
+		assert.NoError(m.t, m.state.Apply(l), "expected %s to apply", l.Action)
+	}
+}
+
+// handsIn has s1 hand in fonts while a step runs, as the server takes it.
+func (m *madeUp) handsIn() {
+	m.t.Helper()
+	m.apply(handingIn(0, "s1", "fonts"))
+	assert.NoError(m.t, m.steps().HandedIn(m.held(), "s1"), "expected the hand-in of s1 to be taken")
 }

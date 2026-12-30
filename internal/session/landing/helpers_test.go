@@ -142,3 +142,8 @@ func opening(seq int, session, tabLabel string) log.Line {
 func typedLanding(session string) []log.Line {
 	return []log.Line{opened(0, "p1", "dk-1"), linked(0, session, "dk-1"), requested(0, session), typed(0, session)}
 }
+
+// handingIn is the session handing in the branch of the shop.
+func handingIn(seq int, session, branch string) log.Line {
+	return line(seq, session, logline.ActionMergeRequested, `{"project":"/work/shop","branch":"`+branch+`","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`)
+}

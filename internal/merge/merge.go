@@ -1,0 +1,80 @@
+// Package merge is the branches handed to docket to land on main: which wait
+// and in what order, and what comes of each. Running git and reading the request
+// that hands a branch in are not of it.
+package merge
+
+import (
+	"slices"
+
+	"docket/internal/log"
+	"docket/internal/log/projection"
+	"docket/internal/logline"
+)
+
+// Branch is a branch that waits to land: the session that handed it in, the main
+// checkout of its repository and its name.
+type Branch struct {
+	Session string
+	Project string
+	Name    string
+}
+
+// Queue is the branches that wait, in the order they came. It changes by a line
+// alone, told to its Projection, and is not safe for concurrent use.
+type Queue struct {
+	file file
+}
+
+// New returns an empty Queue.
+func New() *Queue {
+	return &Queue{}
+}
+
+// Projection returns what the Queue takes of the log, and its state file.
+func (q *Queue) Projection() projection.Projection {
+	return projection.Projection{Name: "merge", Format: 2, Holds: &q.file, Takes: map[string]projection.Plan{
+		log.ActionOpened: projection.Nothing, logline.ActionMergeRequested: q.file.planRequested,
+	}, Added: true}
+}
+
+// Waiting returns a copy of the branches that wait, in the order they came.
+func (q *Queue) Waiting() []Branch {
+	return slices.Clone(q.file.Waiting)
+}
+
+// WaitsFor reports whether the project's branch of the name waits, handed in by
+// the session.
+func (q *Queue) WaitsFor(session, project, name string) bool {
+	i := q.file.index(project, name)
+	return i >= 0 && q.file.Waiting[i].Session == session
+}
+
+// file is what the state file of the queue holds, under the names of its fields.
+type file struct {
+	// Waiting are the branches that wait, in the order they came.
+	Waiting []Branch
+}
+
+func (f *file) planRequested(l log.Line) (func(), error) {
+	var d logline.MergeRequested
+	if err := logline.Read(l, &d); err != nil {
+		return nil, err
+	}
+	if d.Project == "" {
+		return nil, log.Refuse(log.Invalid, "project is empty")
+	}
+	if d.Branch == "" {
+		return nil, log.Refuse(log.Invalid, "branch is empty")
+	}
+	if i := f.index(d.Project, d.Branch); i >= 0 {
+		return nil, log.Refuse(log.Conflict, "branch %s of %s already waits, handed in by session %s", d.Branch, d.Project, f.Waiting[i].Session)
+	}
+	return func() {
+		f.Waiting = append(f.Waiting, Branch{Session: l.Session, Project: d.Project, Name: d.Branch})
+	}, nil
+}
+
+// index is that of the project's waiting branch of the name, -1 for none.
+func (f *file) index(project, name string) int {
+	return slices.IndexFunc(f.Waiting, func(b Branch) bool { return b.Project == project && b.Name == name })
+}

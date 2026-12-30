@@ -31,6 +31,8 @@
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, in feed.go.
+//   - The merge queue: asking git of a branch a session hands in, and taking it
+//     in, in merge.go.
 //   - The devices to notify: reading the name of a request, sending and the line
 //     of a new key, in notifications.go.
 //   - A change: what each kind answers, beside its handler.
@@ -541,6 +543,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 	mux.HandleFunc("POST /api/sessions/{session}/land", s.postLand)
 	mux.HandleFunc("POST /api/sessions/{session}/close", s.postClose)
 	mux.HandleFunc("POST /api/sessions/{session}/remove", s.postRemove)
+	mux.HandleFunc("POST /api/sessions/{session}/merge", s.postMerge)
 	mux.HandleFunc("POST /api/sessions/{session}/message", s.postMessage)
 	mux.HandleFunc("POST /api/sessions/{session}/name", s.postName)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)

@@ -16,6 +16,7 @@ import (
 	"docket/internal/feed"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/merge"
 	"docket/internal/notification"
 	"docket/internal/report"
 	"docket/internal/session"
@@ -47,6 +48,8 @@ type Things struct {
 	Feed *feed.Feed
 	// Trend is what docket keeps of how the work goes over time.
 	Trend *trend.Trends
+	// Merge is the branches handed to docket to land on main.
+	Merge *merge.Queue
 	// Work is what docket last wrote down of each unit of work.
 	Work *work.Units
 	// Notification is whom docket may tell, and the key that signs what they get.
@@ -60,7 +63,7 @@ type Things struct {
 
 // New returns Things that have applied no line.
 func New() *Things {
-	t := &Things{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Trend: trend.New(), Work: work.NewUnits(), Notification: notification.New()}
+	t := &Things{marks: newMarks(), Change: change.New(), Report: report.New(), Feed: feed.New(), Trend: trend.New(), Merge: merge.New(), Work: work.NewUnits(), Notification: notification.New()}
 	t.Session = session.New(func() []string { return t.Landing.TabLabels() }, thread.RemoveCovers)
 	t.Thread = thread.New(t.Session.Knows)
 	t.Prompts = session.NewPrompts(thread.TextOf)

@@ -1,0 +1,101 @@
+// The rules of which branches wait: who is next and what is taken. What
+// merge.json holds after each line is in internal/things.
+
+package merge_test
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/log"
+	"docket/internal/log/projection"
+	"docket/internal/logline"
+	"docket/internal/merge"
+)
+
+func unchanged(l log.Line) (log.Line, error) { return l, nil }
+
+// newQueue returns a Queue and the Set that tells it lines.
+func newQueue() (*merge.Queue, *projection.Set) {
+	q := merge.New()
+	return q, projection.New(unchanged, q.Projection())
+}
+
+// requested is the line of the seq with which session hands in the branch.
+func requested(t *testing.T, seq int, session, project, branch string) log.Line {
+	t.Helper()
+	data, err := json.Marshal(logline.MergeRequested{Project: project, Branch: branch, Commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"})
+	require.NoError(t, err, "expected the data of the line to encode")
+	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: session, Action: logline.ActionMergeRequested, Data: data}
+}
+
+func TestQueue_Waiting_holds_the_branches_of_all_projects_in_the_order_they_came(t *testing.T) {
+	q, set := newQueue()
+	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts of shop to be taken")
+	require.NoError(t, set.Apply(requested(t, 2, "s2", "/w/till", "fonts")), "expected fonts of till to be taken")
+	require.NoError(t, set.Apply(requested(t, 3, "s1", "/w/shop", "cart")), "expected cart to be taken")
+
+	got := q.Waiting()
+
+	require.Equal(t, []merge.Branch{
+		{Session: "s1", Project: "/w/shop", Name: "fonts"},
+		{Session: "s2", Project: "/w/till", Name: "fonts"},
+		{Session: "s1", Project: "/w/shop", Name: "cart"},
+	}, got, "expected the branches in the order they came")
+}
+
+func TestQueue_WaitsFor_tells_whether_a_branch_waits_as_the_session_s(t *testing.T) {
+	q, set := newQueue()
+	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts of shop to be taken")
+	for _, tc := range []struct {
+		name, session, project, branch string
+		waits                          bool
+	}{
+		{name: "a waiting branch of its own", session: "s1", project: "/w/shop", branch: "fonts", waits: true},
+		{name: "a waiting branch of another session", session: "s2", project: "/w/shop", branch: "fonts", waits: false},
+		{name: "a branch of that name of another project", session: "s1", project: "/w/till", branch: "fonts", waits: false},
+		{name: "another branch of the project", session: "s1", project: "/w/shop", branch: "cart", waits: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			waits := q.WaitsFor(tc.session, tc.project, tc.branch)
+
+			require.Equal(t, tc.waits, waits, "expected whether it waits as the session's")
+		})
+	}
+}
+
+func TestQueue_refuses_a_branch_that_waits_already(t *testing.T) {
+	q, set := newQueue()
+	require.NoError(t, set.Apply(requested(t, 1, "s1", "/w/shop", "fonts")), "expected fonts to be taken")
+
+	err := set.Apply(requested(t, 2, "s2", "/w/shop", "fonts"))
+
+	requireRefused(t, log.Conflict, err)
+	require.Equal(t, []merge.Branch{{Session: "s1", Project: "/w/shop", Name: "fonts"}}, q.Waiting(), "expected fonts to wait once, as s1's")
+}
+
+func TestQueue_refuses_a_hand_in_with_no_project_or_no_branch(t *testing.T) {
+	for _, tc := range []struct{ name, project, branch string }{
+		{name: "no project", project: "", branch: "fonts"},
+		{name: "no branch", project: "/w/shop", branch: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, set := newQueue()
+
+			err := set.Apply(requested(t, 1, "s1", tc.project, tc.branch))
+
+			requireRefused(t, log.Invalid, err)
+			require.Empty(t, q.Waiting(), "expected nothing to wait")
+		})
+	}
+}
+
+func requireRefused(t *testing.T, kind log.RefusalKind, err error) {
+	t.Helper()
+	var refused *log.RefusalError
+	require.ErrorAs(t, err, &refused, "expected the line to be refused")
+	require.Equal(t, kind, refused.Kind, "expected this kind of refusal")
+}

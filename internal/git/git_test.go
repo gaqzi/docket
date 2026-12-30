@@ -5,8 +5,10 @@ package git_test
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,4 +128,103 @@ GIT_NAMESPACE dropped
 GIT_ALTERNATE_OBJECT_DIRECTORIES dropped
 GIT_AUTHOR_NAME set
 `, string(out), "expected the rest of the environment alone")
+}
+
+// runGit runs the real git in dir with no configuration but a name, and returns
+// what it wrote, without the last newline.
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "setup: git %v, got: %s", args, out)
+	return strings.TrimSuffix(string(out), "\n")
+}
+
+// repository is a main checkout with the branch fonts, one commit ahead of main
+// and checked out in the worktree beside it, and the tag v1.
+func repository(t *testing.T) (main, worktree string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err, "setup: the temporary folder's real path")
+	main, worktree = filepath.Join(root, "Björn's shop"), filepath.Join(root, "Björn's fonts")
+	runGit(t, root, "init", "-q", "-b", "main", main)
+	require.NoError(t, os.Mkdir(filepath.Join(main, "web"), 0o700), "setup: a folder")
+	require.NoError(t, os.WriteFile(filepath.Join(main, "web", "prices.txt"), []byte("apple 1\n"), 0o600), "setup: a file")
+	runGit(t, main, "add", ".")
+	runGit(t, main, "commit", "-q", "-m", "initial")
+	runGit(t, main, "tag", "v1")
+	runGit(t, main, "worktree", "add", "-q", "-b", "fonts", worktree)
+	runGit(t, worktree, "commit", "-q", "--allow-empty", "-m", "fonts")
+	return main, worktree
+}
+
+func TestProgram_MainCheckout_is_the_same_from_every_folder_of_the_repository(t *testing.T) {
+	t.Parallel()
+	main, worktree := repository(t)
+	program := git.Program{Path: "git", Limit: 5 * time.Second}
+	for _, tc := range []struct{ name, dir string }{
+		{name: "from its root", dir: main},
+		{name: "from a folder in it", dir: filepath.Join(main, "web")},
+		{name: "from a worktree", dir: worktree},
+		{name: "from a folder in a worktree", dir: filepath.Join(worktree, "web")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := program.MainCheckout(t.Context(), tc.dir)
+
+			require.NoError(t, err, "expected the main checkout of %s", tc.dir)
+			require.Equal(t, main, got, "expected the main checkout")
+		})
+	}
+}
+
+func TestProgram_MainCheckout_fails_in_no_repository(t *testing.T) {
+	t.Parallel()
+
+	_, err := git.Program{Path: "git", Limit: 5 * time.Second}.MainCheckout(t.Context(), t.TempDir())
+
+	var failed *git.Error
+	require.ErrorAs(t, err, &failed, "expected a failed run of git")
+	require.True(t, failed.NotRepository(), "expected no repository, got: %s", failed.Stderr)
+}
+
+func TestProgram_BranchCommit_is_the_full_id_of_the_branch(t *testing.T) {
+	t.Parallel()
+	main, _ := repository(t)
+	// A tag of the same name is what git would take for the bare name.
+	runGit(t, main, "tag", "fonts", "main")
+	want := runGit(t, main, "rev-parse", "refs/heads/fonts")
+
+	got, err := git.Program{Path: "git", Limit: 5 * time.Second}.BranchCommit(t.Context(), filepath.Join(main, "web"), "fonts")
+
+	require.NoError(t, err, "expected the commit of fonts")
+	require.Equal(t, want, got, "expected the branch's commit, not the tag's")
+}
+
+func TestProgram_BranchCommit_fails_with_a_reason_for_what_is_no_branch(t *testing.T) {
+	t.Parallel()
+	main, _ := repository(t)
+	program := git.Program{Path: "git", Limit: 5 * time.Second}
+	for _, tc := range []struct{ name, branch string }{
+		{name: "a name no branch has", branch: "cart"},
+		{name: "a blank name", branch: ""},
+		{name: "revision syntax on a branch", branch: "fonts~1"},
+		{name: "a branch's commit by a peel", branch: "fonts^{commit}"},
+		{name: "HEAD", branch: "HEAD"},
+		{name: "a tag", branch: "v1"},
+		{name: "a ref in full", branch: "refs/heads/fonts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := program.BranchCommit(t.Context(), main, tc.branch)
+
+			var failed *git.Error
+			require.ErrorAs(t, err, &failed, "expected %q to be no branch, got %q", tc.branch, got)
+			require.NotEmpty(t, strings.TrimSpace(failed.Stderr), "expected a reason from git")
+		})
+	}
 }

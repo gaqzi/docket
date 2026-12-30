@@ -129,6 +129,7 @@ one JSON file for each kind of thing:
   do, there are half as many as cores, rounded down and at least one.
 - `feed.json`: the unread entries of the owner's feed, and the number of
   the last entry.
+- `merge.json`: the branches that wait to land on main.
 
 A line of the log puts an entry in and a later line takes it out;
 nothing else changes them, so the same lines always give the same files.

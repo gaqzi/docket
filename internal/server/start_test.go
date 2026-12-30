@@ -98,6 +98,7 @@ type rexSetup struct {
 	home      string
 	workspace string
 	rex       server.Rex
+	git       server.Git
 	logDir    string
 	stderr    io.Writer
 	// sessions is the folder of the session files, "" for none.
@@ -122,7 +123,7 @@ func startRex(t *testing.T, change ...func(*rexSetup)) *rexEnv {
 	e.mkdir(e.rex)
 	testsetup.LinkStandInRex(t, e.rex)
 	e.reports = filepath.Join(root, "reports")
-	e.setup = rexSetup{home: e.home, workspace: e.workspace,
+	e.setup = rexSetup{home: e.home, workspace: e.workspace, git: pathGit,
 		rex: server.Rex{Path: filepath.Join(e.rex, "rex"), Limit: 8 * time.Second}}
 	for _, c := range change {
 		c(&e.setup)
@@ -149,7 +150,7 @@ func (e *rexEnv) serve() {
 	if e.setup.bd.Path != "" {
 		run = e.setup.bd
 	}
-	h, err := server.New(e.log, e.clock, docketURL, e.reports, run, pathGit, e.setup.rex, http.DefaultClient,
+	h, err := server.New(e.log, e.clock, docketURL, e.reports, run, e.setup.git, e.setup.rex, http.DefaultClient,
 		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(e.srv)}),
 			server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr), server.WithSessionsDir(e.setup.sessions)}, e.setup.opts...)...)
 	if err != nil {

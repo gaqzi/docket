@@ -291,3 +291,8 @@ func loadBoard(texts map[string][]byte, from, last int) (state *things.Things, d
 	}
 	return s, nil, nil
 }
+
+// handingIn is the session handing in the shop's branch to land on main.
+func handingIn(seq int, session, branch string) log.Line {
+	return line(seq, session, "merge.requested", `{"project":"/work/shop","branch":"`+branch+`","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`)
+}

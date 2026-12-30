@@ -570,7 +570,7 @@ func TestServer_writes_a_state_file_deleted_while_it_runs_again_for_the_next_new
 
 	e.startNewFile()
 
-	require.Len(t, projectionOf(t, folder), 9, "expected all nine files again")
+	require.Len(t, projectionOf(t, folder), 10, "expected all ten files again")
 }
 
 func TestServer_stopped_before_its_first_line_starts_again(t *testing.T) {
@@ -847,7 +847,7 @@ func TestServer_starts_on_a_log_from_before_the_state_files_and_keeps_what_it_ho
 
 	require.NoError(t, err, "expected docket to start on FILE, projection/ and the report's file alone")
 	require.Equal(t, "docket built its state files again from the log: there were none\n", told, "expected the first start to say so")
-	require.Len(t, atStart, 9, "expected the state files written at the first start")
+	require.Len(t, atStart, 10, "expected the state files written at the first start")
 	require.Empty(t, again, "expected nothing to tell")
 	require.Equal(t, 200, got.do("GET", "/api/reports/r3", "p1", "").status, "expected r3")
 	got.requireJSON(`{"batch":"b5","text":"c12: Port 8080\n"}`, got.claim("s1"), 200)

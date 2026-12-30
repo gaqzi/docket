@@ -24,6 +24,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logline"
+	"docket/internal/merge"
 	"docket/internal/things"
 )
 
@@ -191,7 +192,8 @@ func asText(files map[string][]byte) map[string]string {
 // The files in testdata/two-days hold what docket wrote of the two days before the
 // code that writes its state files moved. A story which moves code never changes
 // them. A story which changes a format on purpose adds a folder beside them. They
-// are from before trends.json, so it and the lines that change it are left out.
+// are from before trends.json and merge.json, so those and the lines that change
+// them are left out.
 // one-scheduler-3 and two-scheduler-3 are one and two with scheduler.json in
 // format 3.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
@@ -203,7 +205,7 @@ func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing
 			rows := linesOf(t, filepath.Join(folders[i], "lines.txt"))
 
 			after := written(t, tt.before(t), tt.lines)
-			withoutTrends(after)
+			withoutLaterFiles(after)
 
 			got := keptDay{FirstDifference: firstDifference(rows, rowsOf(tt.lines, after)), AtTheEnd: asText(after[len(tt.lines)])}
 			require.Equal(t, want, got, "expected the state files as kept in %s; first difference in lines.txt: %s", folders[i], got.FirstDifference)
@@ -211,10 +213,12 @@ func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing
 	}
 }
 
-// withoutTrends takes trends.json out of the state files of each line.
-func withoutTrends(after []map[string][]byte) {
+// withoutLaterFiles takes out of the state files of each line those added since
+// the kept days: trends.json and merge.json.
+func withoutLaterFiles(after []map[string][]byte) {
 	for _, files := range after {
 		delete(files, "trends")
+		delete(files, "merge")
 	}
 }
 
@@ -466,6 +470,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"the feed's empty", "feed", "", []string{"feed.json is missing or empty"}, ""},
 		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
 		{"the feed of a later docket", "feed", `{"format":3,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 3"},
+		{"the merge queue of a later docket", "merge", `{"format":3,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 3"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
@@ -550,6 +555,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "trends")
+	delete(wantTexts, "merge")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
 	delete(sampleTexts, "answers")
@@ -579,6 +585,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "trends")
+	delete(wantTexts, "merge")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "sessions")
 	delete(sampleTexts, "reports")
@@ -606,6 +613,7 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "trends")
+	delete(wantTexts, "merge")
 	delete(sampleTexts, "sessions")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
@@ -636,6 +644,7 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "feed")
 	delete(wantTexts, "trends")
+	delete(wantTexts, "merge")
 	delete(wantTexts, "reports")
 	delete(sampleTexts, "reports")
 	delete(wantTexts, "scheduler")
@@ -668,6 +677,7 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "reports")
 	delete(wantTexts, "trends")
+	delete(wantTexts, "merge")
 	delete(sampleTexts, "reports")
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
@@ -703,6 +713,7 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "trends")
+	delete(wantTexts, "merge")
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but scheduler.json in the shape of the sample")
@@ -745,6 +756,7 @@ func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
+	delete(wantTexts, "merge")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but scheduler.json in the shape of the sample")
 	opened, again := line(want.Seq()+1, "", log.ActionOpened, `{}`), costed("al-1", "2026-12-02T09:00:00Z")
 	again.Seq = want.Seq() + 2
@@ -765,11 +777,32 @@ func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	wantTexts := asText(texts(t, want))
+	delete(wantTexts, "merge")
+	require.Equal(t, wantTexts, asText(sample), "expected today's state files but merge.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
 	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-10 was written for the docket that first took branches to land, with
+// merge.json in format 2: the lines of state-9, then fonts and cart of the shop
+// handed in. It is never changed either.
+func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-10")
+	lines := linesWithTrends()
+	n := len(lines)
+	want := apply(t, append(lines, slotsSet(n+1, "3"), handingIn(n+2, "s1", "fonts"), handingIn(n+3, "s2", "cart"))...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	require.Equal(t, []merge.Branch{{Session: "s1", Project: "/work/shop", Name: "fonts"}, {Session: "s2", Project: "/work/shop", Name: "cart"}},
+		got.Merge.Waiting(), "expected the branches that wait, in the order they came")
 }
 
 // withoutLeftData takes the data from each session.left line.
@@ -871,7 +904,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-9/fields.txt")
+	want := linesOf(t, "testdata/state-10/fields.txt")
 
 	got := stateFields(things.New())
 

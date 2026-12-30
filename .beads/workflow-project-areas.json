@@ -92,13 +92,15 @@
         "next in line": "the one prompt or rename a session gets now: the oldest waiting prompt, a rename only when no prompt waits",
         "running": "a process holds the session, or it wrote the latest line and that line is not its end",
         "landing now": "a land is running or was typed, and its landing has not stopped, been called off or gone with its session",
-        "held back": "docket types no nudge into the session for now: it is off limits, landing, or no longer the one in its tab"
+        "held back": "docket types no nudge into the session for now: it is off limits, landing, or no longer the one in its tab",
+        "merge": "the branches handed to docket to land on main, in the order they came, and what came of each",
+        "hand in": "to give docket a finished branch to land"
       },
       "borrows": ["thread", "stack", "unit", "change", "log line"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "web/style/Sessions/", "e2e/sessions/", "internal/session/"]
+      "dirs": ["web/src/Sessions/", "web/tests/Sessions/", "web/style/Sessions/", "e2e/sessions/", "internal/session/", "internal/merge/"]
     },
     "backlog": {
       "about": "The beads not closed, and the scheduler that starts work on them.",

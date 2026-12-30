@@ -59,6 +59,36 @@ func ownRepositoryEnv(env []string) []string {
 	})
 }
 
+// MainCheckout returns the folder of the main checkout of the repository that
+// dir is in, which is the same from every worktree of it. A failure is an
+// *Error.
+func (p Program) MainCheckout(ctx context.Context, dir string) (string, error) {
+	args := []string{"worktree", "list", "--porcelain", "-z"}
+	out, err := p.Run(ctx, dir, args...)
+	if err != nil {
+		return "", err
+	}
+	// The main checkout is listed first, and each attribute ends with a NUL.
+	first, _, _ := strings.Cut(string(out), "\x00")
+	main, ok := strings.CutPrefix(first, "worktree ")
+	if !ok {
+		return "", &Error{Args: args, Stderr: "git listed no worktree", Cause: fmt.Errorf("unexpected worktree list in %s: %q", dir, first)}
+	}
+	return main, nil
+}
+
+// BranchCommit returns the full id of the commit of the branch, in the
+// repository that dir is in. The branch is the name of refs/heads/<branch>
+// exactly: no revision syntax is read. A failure, one for no such branch
+// included, is an *Error.
+func (p Program) BranchCommit(ctx context.Context, dir, branch string) (string, error) {
+	out, err := p.Run(ctx, dir, "show-ref", "--verify", "--hash", "refs/heads/"+branch)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // Error is a failed run of git: the arguments git was given, what it wrote to
 // stderr, and what ended the run. Of a run that its context ended, Stderr says
 // that git did not answer in time.

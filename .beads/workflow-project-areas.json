@@ -113,7 +113,7 @@
       "owns": {
         "bead": "one piece of tracked work, kept by bd",
         "priority": "how soon a bead should be done, P0 first; you set it here",
-        "run": "one bead the scheduler started a session for, until that work has landed or the run has ended",
+        "run": "one bead the scheduler started a session for, to write its stories or to build it, until that is done or the run has ended",
         "slot": "a place for one run whose work is not done yet; you set how many there are",
         "missing": "a bead bd once said it does not have; docket does not ask for it again",
         "awaiting use": "landed, and waiting for you to try it; such a bead has the label awaiting-use"

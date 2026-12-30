@@ -1,10 +1,10 @@
-// Package scheduler keeps the slots filled with ready beads: on or off, the
-// number of slots the owner set, the runs, which bead is next, when a run is
-// over or stuck, when it is nudged or flagged, what is typed or said to its
-// session, and a round: the order of its steps, with Rex and bd handed in.
-// Reading the beads is not of it. Opening the tab of a run is not of it, and
-// neither is telling whether a session is idle, or whether something else holds
-// back a nudge.
+// Package scheduler keeps the slots filled with ready beads, each run writing a
+// bead's stories or building it: on or off, the number of slots the owner set,
+// the runs, which bead is next, when a run is over or stuck, when it is nudged or
+// flagged, what is typed or said to its session, and a round: the order of its
+// steps, with Rex and bd handed in. Reading the beads is not of it. Opening the
+// tab of a run is not of it, and neither is telling whether a session is idle, or
+// whether something else holds back a nudge.
 package scheduler
 
 import (
@@ -49,10 +49,9 @@ type RunFlag struct {
 // Marks, and is not safe for concurrent use.
 type Runs struct {
 	kept kept
-	// marks holds, by session, the seq of the scheduler.started line that named
-	// it, which changed what is shown of it. No state file holds it: the lines of
-	// Marks are all in the current log file.
-	marks map[string]int
+	// marks holds what the lines of Marks said, which are all in the current log
+	// file. No state file holds it.
+	marks marks
 	// linkedFrom and idleSince are what New was handed.
 	linkedFrom func(tabLabel string) string
 	idleSince  func(session string) time.Time
@@ -63,14 +62,15 @@ type Runs struct {
 // idleSince since when the session has been idle with nothing on its way to it,
 // zero when it is not.
 func New(linkedFrom func(tabLabel string) string, idleSince func(session string) time.Time) *Runs {
-	return &Runs{marks: map[string]int{}, linkedFrom: linkedFrom, idleSince: idleSince}
+	return &Runs{marks: newMarks(), linkedFrom: linkedFrom, idleSince: idleSince}
 }
 
 // Projection returns what the Runs take of the log, and their state file.
 func (rs *Runs) Projection() projection.Projection {
 	// Its first format is 2, as projection.Set.Load does not use one of format 1
-	// as it stands. Format 3 added Slots, so one of format 2 is read with none.
-	return projection.Projection{Name: "scheduler", Format: 3, Holds: &rs.kept, Takes: map[string]projection.Plan{
+	// as it stands. Format 3 added Slots and format 4 Stories, so a file of an
+	// earlier one is read with none.
+	return projection.Projection{Name: "scheduler", Format: 4, Holds: &rs.kept, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionStatus: rs.kept.planStatus,
 		logline.ActionStarted: rs.kept.planSuccessor, logline.ActionLinked: rs.kept.planLinked,
 		logline.ActionSchedulerSwitched: rs.kept.planSwitched, logline.ActionSchedulerStarted: rs.kept.planStarted,
@@ -87,8 +87,14 @@ type kept struct {
 	On bool
 	// Slots is what the last scheduler.slots line says, nil before any.
 	Slots *int `json:",omitempty"`
-	// Started holds each bead ever started.
+	// Started holds each bead whose build was ever started, and Stories each whose
+	// stories were.
 	Started []string
+	Stories []string `json:",omitempty"`
+	// TakenOut holds each story run that another run of its bead took out of Runs.
+	// Its tabs and sessions still grow by those of successors, and it stays when
+	// the run that took it out leaves.
+	TakenOut []run `json:",omitempty"`
 	// Runs holds the runs not yet taken out, in the order they started.
 	Runs []run
 }
@@ -98,6 +104,9 @@ type run struct {
 	Bead           string `json:"Epic"`
 	Title, Project string
 	StartedAt      time.Time
+	// For is logline.ForStories for a run that writes the bead's stories, and ""
+	// for one that builds it.
+	For string `json:",omitempty"`
 	// Tabs are the run's first tab and those of its successors.
 	Tabs     []runTab
 	Sessions []string
@@ -118,14 +127,25 @@ type run struct {
 	Why             string
 }
 
-// whole fails unless each run has a bead, a project and a tab, each of its
-// tabs has a tab label and a place in Rex, and its bead is among those started.
+// knownFor reports whether a run can be for what value says: to write the
+// stories of its bead, or, with "", to build it.
+func knownFor(value string) bool { return value == "" || value == logline.ForStories }
+
+// whole fails unless each run, held or taken out, is for something known and has
+// a bead, a project and a tab, each of its tabs has a tab label and a place in
+// Rex, and its bead is among those started for what the run is for. A run taken
+// out is also to be one that writes stories.
 func (s *kept) whole() error {
-	broken := slices.ContainsFunc(s.Runs, func(r run) bool {
-		return r.Bead == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Bead) ||
+	broken := func(r run) bool {
+		started := s.Started
+		if r.For == logline.ForStories {
+			started = s.Stories
+		}
+		return !knownFor(r.For) || r.Bead == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(started, r.Bead) ||
 			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.TabLabel == "" || t.Tab == "" })
-	})
-	if broken {
+	}
+	if slices.ContainsFunc(s.Runs, broken) ||
+		slices.ContainsFunc(s.TakenOut, func(r run) bool { return r.For != logline.ForStories || broken(r) }) {
 		return errors.New("holds a run that is not whole")
 	}
 	return nil
@@ -178,9 +198,17 @@ func (rs *Runs) Slots(unset, cores int) int {
 	return min(*rs.kept.Slots, cores)
 }
 
-// Scheduled reports whether the scheduler has ever started the bead.
+// Scheduled reports whether the scheduler has ever started the build of the
+// bead.
 func (rs *Runs) Scheduled(bead string) bool {
 	return slices.Contains(rs.kept.Started, bead)
+}
+
+// startedBefore reports whether the run that would be started of b is not to
+// be: each bead is started once to have its stories written and once to be
+// built, and never for its stories once its build has been.
+func (rs *Runs) startedBefore(b Bead) bool {
+	return rs.Scheduled(b.Bead.ID) || b.ForStories && slices.Contains(rs.kept.Stories, b.Bead.ID)
 }
 
 // ScheduledFor returns the bead of the run the scheduler holds that the tab of
@@ -258,12 +286,28 @@ func (rs *Runs) UnderWay(session string) bool {
 	return slices.ContainsFunc(rs.kept.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
 }
 
-// runOfTabLabel returns the run one of whose tabs has the tab label, nil when
-// there is none.
+// runOfTabLabel returns the run held one of whose tabs has the tab label, nil
+// when there is none.
 func (s *kept) runOfTabLabel(tabLabel string) *run {
-	for i, r := range s.Runs {
-		if slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.TabLabel == tabLabel }) {
-			return &s.Runs[i]
+	if i := slices.IndexFunc(s.Runs, hasTab(tabLabel)); i >= 0 {
+		return &s.Runs[i]
+	}
+	return nil
+}
+
+// hasTab reports of a run whether one of its tabs has the tab label.
+func hasTab(tabLabel string) func(run) bool {
+	return func(r run) bool {
+		return slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.TabLabel == tabLabel })
+	}
+}
+
+// heldOrTakenOut returns the first run that is reports, of those held and then of
+// those taken out, nil when there is none.
+func (s *kept) heldOrTakenOut(is func(run) bool) *run {
+	for _, runs := range [][]run{s.Runs, s.TakenOut} {
+		if i := slices.IndexFunc(runs, is); i >= 0 {
+			return &runs[i]
 		}
 	}
 	return nil
@@ -299,7 +343,8 @@ func (s *kept) planSlots(l log.Line) (func(), error) {
 	return func() { s.Slots = &d.Slots }, nil
 }
 
-// planStarted takes a scheduler.started line.
+// planStarted takes a scheduler.started line, which takes any earlier run of its
+// bead out of the runs.
 func (s *kept) planStarted(l log.Line) (func(), error) {
 	var d logline.SchedulerStarted
 	if err := logline.Read(l, &d); err != nil {
@@ -308,13 +353,29 @@ func (s *kept) planStarted(l log.Line) (func(), error) {
 	if d.Bead == "" || d.Project == "" || d.TabLabel == "" {
 		return nil, log.Refuse(log.Invalid, "data of %s needs an epic, a project and a token", l.Action)
 	}
-	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.TabLabel, d.Tab}}}
+	if !knownFor(d.For) {
+		return nil, log.Refuse(log.Invalid, "data of %s has for %q, want %q or none", l.Action, d.For, logline.ForStories)
+	}
+	started := run{Bead: d.Bead, Title: d.Title, Project: d.Project, StartedAt: l.At, For: d.For,
+		Tabs: []runTab{{d.TabLabel, d.Tab}}}
 	if d.Session != "" {
 		started.Sessions = []string{d.Session}
 	}
 	return func() {
-		if !slices.Contains(s.Started, d.Bead) {
-			s.Started = append(s.Started, d.Bead)
+		beads := &s.Started
+		if d.For == logline.ForStories {
+			beads = &s.Stories
+		}
+		if !slices.Contains(*beads, d.Bead) {
+			*beads = append(*beads, d.Bead)
+		}
+		// At most one run of a bead is held, so that a line that names a run by its
+		// bead means one run.
+		if i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Bead == d.Bead }); i >= 0 {
+			if s.Runs[i].For == logline.ForStories {
+				s.TakenOut = append(s.TakenOut, s.Runs[i])
+			}
+			s.Runs = slices.Delete(s.Runs, i, i+1)
 		}
 		s.Runs = append(s.Runs, started)
 	}, nil
@@ -327,7 +388,7 @@ func (s *kept) planLinked(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	r := s.runOfTabLabel(d.TabLabel)
+	r := s.heldOrTakenOut(hasTab(d.TabLabel))
 	if r == nil || slices.Contains(r.Sessions, l.Session) {
 		return nil, nil
 	}
@@ -341,18 +402,18 @@ func (s *kept) planSuccessor(l log.Line) (func(), error) {
 	if err := logline.Read(l, &d); err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(s.Runs, func(r run) bool { return slices.Contains(r.Sessions, l.Session) })
-	if i < 0 || s.runOfTabLabel(d.TabLabel) != nil {
+	r := s.heldOrTakenOut(func(r run) bool { return slices.Contains(r.Sessions, l.Session) })
+	if r == nil || s.heldOrTakenOut(hasTab(d.TabLabel)) != nil {
 		return nil, nil
 	}
 	return func() {
-		s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.TabLabel, d.Tab})
+		r.Tabs = append(r.Tabs, runTab{d.TabLabel, d.Tab})
 		// A text pasted into the tab before is not to be submitted in this one.
-		s.Runs[i].Pasted, s.Runs[i].Block = "", ""
+		r.Pasted, r.Block = "", ""
 	}, nil
 }
 
-// planStatus takes a status line, which can finish the run of its unit.
+// planStatus takes a status line, which can finish the run that builds its unit.
 func (s *kept) planStatus(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := logline.Read(l, &d); err != nil {
@@ -363,7 +424,10 @@ func (s *kept) planStatus(l log.Line) (func(), error) {
 		value, _ := d[name].(string)
 		return value
 	}
-	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Project == text("project") && r.Bead == text("unit") })
+	// A run that writes stories has no work record, so no unit is its own.
+	i := slices.IndexFunc(s.Runs, func(r run) bool {
+		return r.For != logline.ForStories && r.Project == text("project") && r.Bead == text("unit")
+	})
 	if i < 0 {
 		return nil, nil
 	}

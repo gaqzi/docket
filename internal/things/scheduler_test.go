@@ -94,7 +94,7 @@ func aRun(seq int, bead, tabLabel string, sessions ...string) scheduledRun {
 }
 
 func inFile(seq int, on bool, started []string, runs ...scheduledRun) schedulerFile {
-	return schedulerFile{Format: 3, Seq: seq, State: schedulerState{On: on, Started: started, Runs: runs}}
+	return schedulerFile{Format: 4, Seq: seq, State: schedulerState{On: on, Started: started, Runs: runs}}
 }
 
 func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
@@ -221,4 +221,12 @@ func TestState_Leaving_keeps_the_session_of_a_run_under_way_and_takes_an_old_run
 			require.Equal(t, tt.want, got, "expected these lines at the start of the new file")
 		})
 	}
+}
+
+// storiesStarted is runStarted for the run that writes the stories of the bead.
+func storiesStarted(seq int, bead, tabLabel, session string) log.Line {
+	l := line(seq, "scheduler", logline.ActionSchedulerStarted, `{"epic":"`+bead+`","title":"Phone app","project":"/work/shop","token":"`+
+		tabLabel+`","window":"window:w1","session":"`+session+`","for":"stories"}`)
+	l.At = minute(seq)
+	return l
 }

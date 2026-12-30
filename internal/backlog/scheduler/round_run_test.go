@@ -70,7 +70,8 @@ func (m *madeUp) recordingRound() *scheduler.Round {
 }
 
 // startingRound is a round with three slots that has the beads to start. The
-// tab of the run of a bead has the tab label "tab-" and its id. open are the
+// tab of the run that builds a bead has the tab label "tab-" and its id, and that
+// of the one that writes its stories "stories-" and its id. open are the
 // tabs Rex lists by label, and failures what opening a tab fails with, by tab
 // label.
 func (m *madeUp) startingRound(beads []string, open map[string]string, failures map[string]error) *scheduler.Round {
@@ -98,7 +99,12 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 		m.did = append(m.did, "looked for tabs by label")
 		return open, nil
 	}
-	round.Start = func(b scheduler.Bead) logline.Started { return logline.Started{TabLabel: "tab-" + b.Bead.ID} }
+	round.Start = func(b scheduler.Bead) logline.Started {
+		if b.ForStories {
+			return logline.Started{TabLabel: "stories-" + b.Bead.ID}
+		}
+		return logline.Started{TabLabel: "tab-" + b.Bead.ID}
+	}
 	round.MarkOpening = func(string) func() { return func() {} }
 	round.Open = func(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
 		m.did = append(m.did, "opened "+start.TabLabel)

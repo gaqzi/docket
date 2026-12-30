@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"docket/internal/backlog/scheduler"
 	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
@@ -273,10 +272,7 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 func (s *server) successorEnding(tabLabel string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if bead := s.board.Scheduler.ScheduledFor(tabLabel); bead != "" {
-		return scheduler.UnattendedEnding(bead)
-	}
-	return ""
+	return s.board.Scheduler.SuccessorEnding(tabLabel)
 }
 
 // findTab makes sure the docket session exists and returns the id of the tab rex

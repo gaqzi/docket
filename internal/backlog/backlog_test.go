@@ -100,6 +100,28 @@ func TestMarkReady_needs_the_label_and_bd_ready(t *testing.T) {
 	}
 }
 
+func TestMarkReady_tells_which_beads_await_their_stories(t *testing.T) {
+	waiting := []string{"area:kelp", "ready:define"}
+	for name, tc := range map[string]struct {
+		labels []string
+		ready  string
+		want   bool
+	}{
+		"takes a labelled bead bd lists":           {labels: waiting, ready: `[{"id":"dk-a1"}]`, want: true},
+		"refuses a labelled bead bd does not list": {labels: waiting, ready: `[{"id":"dk-zz"}]`, want: false},
+		"refuses a listed bead without the label":  {labels: []string{"ready:defined"}, ready: `[{"id":"dk-a1"}]`, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			beads := []backlog.Bead{{ID: "dk-a1", Labels: tc.labels}}
+
+			got, err := backlog.MarkReady(beads, []byte(tc.ready))
+
+			require.NoError(t, err, "expected MarkReady() to read the list")
+			require.Equal(t, []backlog.Bead{{ID: "dk-a1", Labels: tc.labels, AwaitsStories: tc.want}}, got, "expected the beads of MarkReady()")
+		})
+	}
+}
+
 func TestMarkReady_leaves_its_input_as_it_was(t *testing.T) {
 	beads := []backlog.Bead{{ID: "dk-a1", Labels: []string{"ready:dispatch"}}}
 

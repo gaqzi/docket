@@ -18,6 +18,7 @@ import (
 	"docket/internal/backlog/scheduler"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logline"
 )
 
 // errStopping is what a made-up docket says once it is stopping.
@@ -29,6 +30,8 @@ type madeUp struct {
 	t    *testing.T
 	runs *scheduler.Runs
 	set  *projection.Set
+	// endings is the data of each scheduler.ended line written, in order.
+	endings []string
 	// did is each line written, thing typed, look, read of the beads and tab
 	// opened, in order.
 	did []string
@@ -102,6 +105,9 @@ func (m *madeUp) write(session, kind string, data any) error {
 	l.At = minute(l.Seq)
 	if err := m.set.Apply(l); err != nil {
 		m.t.Errorf("expected %s to apply: %v", kind, err)
+	}
+	if kind == logline.ActionSchedulerEnded {
+		m.endings = append(m.endings, string(encoded))
 	}
 	m.did = append(m.did, "wrote "+kind)
 	return nil

@@ -223,12 +223,21 @@ func (s *server) isTaken(project, bead string) bool {
 // runStart is the start of the tab of the run of the bead, the tab itself not
 // yet known.
 func (s *server) runStart(b scheduler.Bead) logline.Started {
-	return logline.Started{TabLabel: runTabLabel(b.Project, b.Bead.ID), Project: filepath.Base(b.Project), Dir: b.Project,
-		Mode: session.Mode(s.goos), Prompt: scheduler.Prompt(b.Bead.ID)}
+	prompt, label := scheduler.Prompt(b.Bead.ID), runTabLabel(b.Project, b.Bead.ID)
+	if b.ForStories {
+		prompt, label = scheduler.StoryPrompt(b.Bead.ID), storyTabLabel(b.Project, b.Bead.ID)
+	}
+	return logline.Started{TabLabel: label, Project: filepath.Base(b.Project), Dir: b.Project,
+		Mode: session.Mode(s.goos), Prompt: prompt}
 }
 
-// runTabLabel is the tab label of the run of the bead in the project, the same
-// at every try, so that an open tab is found again.
+// runTabLabel is the tab label of the run that builds the bead in the project,
+// the same at every try, so that an open tab is found again.
 func runTabLabel(project, bead string) string {
 	return session.TabLabelOf(project + "\n" + bead)
+}
+
+// storyTabLabel is runTabLabel of the run that writes the bead's stories.
+func storyTabLabel(project, bead string) string {
+	return session.TabLabelOf(project + "\n" + bead + "\nstories")
 }

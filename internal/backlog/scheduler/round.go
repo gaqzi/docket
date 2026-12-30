@@ -127,7 +127,7 @@ type Round struct {
 // Run logs what the units now show, flags the runs that stayed idle after their
 // nudge, ends the runs that failed or lost their tab and nudges the idle ones,
 // all as of now. Then, with the scheduler on, it logs the runs whose tabs are open with
-// their start not fully logged, and starts ready beads in the free slots. It
+// their start not fully logged, and starts the candidates in the free slots. It
 // does no more than the first two of these when it cannot check the tabs of the
 // runs.
 //

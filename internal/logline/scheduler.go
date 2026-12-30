@@ -36,9 +36,14 @@ type SchedulerSlots struct {
 	Slots int `json:"slots"`
 }
 
+// ForStories is the For of a scheduler.started line whose run writes the stories
+// of its bead.
+const ForStories = "stories"
+
 // SchedulerStarted is the data of a scheduler.started line: the bead and its
 // title, the directory of its project, the run's tab and its tab label
-// and the session that has reported in from it, "" when none has.
+// and the session that has reported in from it, "" when none has, and what the
+// run is for: ForStories, or "" to build the bead.
 type SchedulerStarted struct {
 	Bead     string `json:"epic"`
 	Title    string `json:"title"`
@@ -46,6 +51,7 @@ type SchedulerStarted struct {
 	TabLabel string `json:"token"`
 	Tab      string `json:"window"`
 	Session  string `json:"session,omitempty"`
+	For      string `json:"for,omitempty"`
 }
 
 // SchedulerEnded is the data of a scheduler.ended line: the bead of the run and

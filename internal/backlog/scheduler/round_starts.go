@@ -93,9 +93,12 @@ func (rd *Round) nextCandidate(candidates []Bead) (next Bead, later []Bead, ok b
 	return next, later, ok
 }
 
-// logOpenedRuns logs the missing lines of each bead the scheduler has no start
-// of although the tab of its run was opened, as the log or Rex's tabs show.
-// It asks Rex only for a bead whose tab the log does not have. It does nothing
+// logOpenedRuns logs the missing lines of each run the scheduler has no start
+// of although its tab was opened, as the log or Rex's tabs show. A tab of a run
+// that writes stories is looked for only while the scheduler has started its
+// bead for neither, and before that of the run that builds it, so that it is
+// never logged after it.
+// It asks Rex only for a tab the log does not have. It does nothing
 // with the scheduler off, fails with a *tabListError when Rex cannot list its
 // tabs, and with the error of RefuseStep once the server is stopping.
 func (rd *Round) logOpenedRuns(ctx context.Context, beads []Bead) error {
@@ -104,8 +107,8 @@ func (rd *Round) logOpenedRuns(ctx context.Context, beads []Bead) error {
 	if !rd.on() {
 		return nil
 	}
-	unscheduled := rd.unscheduled(beads)
-	if len(unscheduled) == 0 {
+	unstarted := rd.unstarted(beads)
+	if len(unstarted) == 0 {
 		return nil
 	}
 	ctx, cancel := rd.Limited(ctx, "a look for open tabs")
@@ -115,7 +118,7 @@ func (rd *Round) logOpenedRuns(ctx context.Context, beads []Bead) error {
 	}
 	var unlogged []Bead
 	var err error
-	rd.Look(func(held Held) { unlogged, err = rd.logRunsOfLoggedTabs(held, unscheduled) })
+	rd.Look(func(held Held) { unlogged, err = rd.logRunsOfLoggedTabs(held, unstarted) })
 	if err != nil || len(unlogged) == 0 {
 		return err
 	}
@@ -127,17 +130,22 @@ func (rd *Round) logOpenedRuns(ctx context.Context, beads []Bead) error {
 	return err
 }
 
-// unscheduled returns the beads the scheduler has no start of. It takes a look.
-func (rd *Round) unscheduled(beads []Bead) []Bead {
-	var unscheduled []Bead
+// unstarted returns the runs the scheduler has no start of and could have
+// opened a tab for: of each bead, that which writes its stories and then that
+// which builds it, whatever its labels. It takes a look.
+func (rd *Round) unstarted(beads []Bead) []Bead {
+	var unstarted []Bead
 	rd.Look(func(held Held) {
 		for _, b := range beads {
-			if !held.Runs.Scheduled(b.Bead.ID) {
-				unscheduled = append(unscheduled, b)
+			for _, forStories := range []bool{true, false} {
+				b.ForStories = forStories
+				if !held.Runs.startedBefore(b) {
+					unstarted = append(unstarted, b)
+				}
 			}
 		}
 	})
-	return unscheduled
+	return unstarted
 }
 
 // logRunsOfLoggedTabs logs the start of the run of each bead whose tab the log
@@ -165,7 +173,8 @@ func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) 
 	for _, b := range beads {
 		started := rd.Start(b)
 		tab, open := tabs[started.TabLabel]
-		if !open {
+		// The log's tab of the build may have been logged since.
+		if !open || held.Runs.startedBefore(b) {
 			continue
 		}
 		started.Tab = tab
@@ -222,7 +231,10 @@ func recordTabAndRun(held Held, started logline.Started, b Bead) error {
 // session that has reported in from it by now. The caller is in a look, which
 // gave it held, and is between Limited and the call of its func.
 func recordRun(held Held, started logline.Started, b Bead) error {
-	return held.RecordBegun(Session, logline.ActionSchedulerStarted, logline.SchedulerStarted{
-		Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project, TabLabel: started.TabLabel, Tab: started.Tab,
-		Session: held.LinkedFrom(started.TabLabel)})
+	line := logline.SchedulerStarted{Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project,
+		TabLabel: started.TabLabel, Tab: started.Tab, Session: held.LinkedFrom(started.TabLabel)}
+	if b.ForStories {
+		line.For = logline.ForStories
+	}
+	return held.RecordBegun(Session, logline.ActionSchedulerStarted, line)
 }

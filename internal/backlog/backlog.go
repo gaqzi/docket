@@ -19,6 +19,10 @@ import (
 // readyLabel marks a bead that dispatch can take once bd ready lists it too.
 const readyLabel = "ready:dispatch"
 
+// defineLabel marks a bead whose stories are to be written once bd ready lists
+// it.
+const defineLabel = "ready:define"
+
 // Listed is a bead as bd list and bd ready give it.
 type Listed struct {
 	ID       string   `json:"id"`
@@ -40,6 +44,9 @@ type Bead struct {
 	Parent   string   `json:"parent,omitempty"`
 	Labels   []string `json:"labels"`
 	Ready    bool     `json:"ready"`
+	// AwaitsStories says that bd ready lists the bead and that it waits for its
+	// stories to be written. The page is not told.
+	AwaitsStories bool `json:"-"`
 }
 
 // Section is one project's beads. Error says why its beads could not be listed,
@@ -127,7 +134,8 @@ func Taken(standings []string) bool {
 }
 
 // MarkReady returns a copy of the beads in which those that have the ready
-// label and are in bd ready's output are ready.
+// label and are in bd ready's output are ready, and those in that output with the
+// label ready:define await their stories.
 func MarkReady(beads []Bead, out []byte) ([]Bead, error) {
 	var listed []Listed
 	if err := json.Unmarshal(out, &listed); err != nil {
@@ -140,6 +148,7 @@ func MarkReady(beads []Bead, out []byte) ([]Bead, error) {
 	marked := slices.Clone(beads)
 	for i, b := range marked {
 		marked[i].Ready = unblocked[b.ID] && slices.Contains(b.Labels, readyLabel)
+		marked[i].AwaitsStories = unblocked[b.ID] && slices.Contains(b.Labels, defineLabel)
 	}
 	return marked, nil
 }

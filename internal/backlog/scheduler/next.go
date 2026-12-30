@@ -13,6 +13,9 @@ import (
 type Bead struct {
 	Project string
 	Bead    backlog.Bead
+	// ForStories says that the run of the bead writes its stories, and does not
+	// build it. Candidates and the look for open tabs set it.
+	ForStories bool
 }
 
 // MaxRuns is how many runs the scheduler has unfinished at once on a machine
@@ -42,15 +45,25 @@ func Sort(beads []Bead) {
 // typeEpic is the type of a bead that is an epic.
 const typeEpic = "epic"
 
-// Candidates returns the ready beads a run can be started of, in the order of
-// beads: each epic with an open child and no open child that is an epic,
-// whatever its parent, and each other bead that has no parent. beads are all
-// those of a round, as an epic's children are looked for among them.
+// Candidates returns the beads a run can be started of, in the order of beads,
+// each with ForStories saying what for. A bead that awaits its stories is taken
+// to have them written, and for nothing else: an epic with no open child that is
+// an epic, whatever its parent, or another bead that has no parent. Any other
+// bead is taken to be built when it is ready and is such a bead, an epic only
+// with an open child. beads are all those of a round, as an epic's children are
+// looked for among them.
 func Candidates(beads []Bead) []Bead {
 	children := openChildren(beads)
 	var candidates []Bead
 	for _, b := range beads {
-		if b.Bead.Ready && canBuild(b.Bead, children[beadKey{b.Project, b.Bead.ID}]) {
+		own := children[beadKey{b.Project, b.Bead.ID}]
+		switch {
+		case b.Bead.AwaitsStories:
+			if oneRunTakes(b.Bead, own) {
+				b.ForStories = true
+				candidates = append(candidates, b)
+			}
+		case b.Bead.Ready && canBuild(b.Bead, own):
 			candidates = append(candidates, b)
 		}
 	}
@@ -98,7 +111,7 @@ func isOpen(status string) bool {
 	return false
 }
 
-// Next returns the first candidate the scheduler has never started and worked
+// Next returns the first candidate the scheduler may still start and worked
 // does not report, and the candidates after it. There is none while the
 // unfinished runs take every one of the slots. worked reports whether a unit
 // that has not landed works on the bead of the project.
@@ -128,7 +141,7 @@ func (rs *Runs) Upcoming(candidates []Bead, slots int, worked func(project, bead
 // firstToStart is Next, whatever the unfinished runs take.
 func (rs *Runs) firstToStart(candidates []Bead, worked func(project, bead string) bool) (first Bead, later []Bead, ok bool) {
 	for i, c := range candidates {
-		if !rs.Scheduled(c.Bead.ID) && !worked(c.Project, c.Bead.ID) {
+		if !rs.startedBefore(c) && !worked(c.Project, c.Bead.ID) {
 			return c, candidates[i+1:], true
 		}
 	}

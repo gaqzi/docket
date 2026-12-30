@@ -1,6 +1,10 @@
 package scheduler
 
-import "time"
+import (
+	"time"
+
+	"docket/internal/logline"
+)
 
 // IdleWait is how long a run sits idle before it is nudged, and, after its
 // nudge, before it is flagged.
@@ -47,7 +51,7 @@ func (r StuckRun) FlagDue(now time.Time) (time.Time, bool) {
 }
 
 // Stuck returns the runs that are stuck, in the order they started. unit is
-// asked what the live scan says of the unit of a run.
+// asked what the live scan says of the unit of a run that builds its bead.
 func (rs *Runs) Stuck(unit func(project, bead string) LiveUnit) []StuckRun {
 	var stuck []StuckRun
 	for _, r := range rs.kept.Runs {
@@ -57,7 +61,8 @@ func (rs *Runs) Stuck(unit func(project, bead string) LiveUnit) []StuckRun {
 		tab := r.lastTab()
 		session := rs.linkedFrom(tab.TabLabel)
 		since := rs.idleSince(session)
-		if since.IsZero() || !r.awaitsNobody(unit(r.Project, r.Bead)) {
+		// A run that writes stories has no work record, so no unit is its own.
+		if since.IsZero() || r.For != logline.ForStories && !r.awaitsNobody(unit(r.Project, r.Bead)) {
 			continue
 		}
 		stuck = append(stuck, StuckRun{Bead: r.Bead, Session: session, TabLabel: tab.TabLabel, Tab: tab.Tab,

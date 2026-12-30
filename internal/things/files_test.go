@@ -195,10 +195,10 @@ func asText(files map[string][]byte) map[string]string {
 // are from before trends.json and merge.json, so those and the lines that change
 // them are left out.
 // one-scheduler-3 and two-scheduler-3 are one and two with scheduler.json in
-// format 3.
+// format 3, and the folders ending in 4 are them in format 4.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
 	t.Parallel()
-	folders := []string{"testdata/two-days/one-scheduler-3", "testdata/two-days/two-scheduler-3"}
+	folders := []string{"testdata/two-days/one-scheduler-4", "testdata/two-days/two-scheduler-4"}
 	for i, tt := range twoDaysBeforeTrends() {
 		t.Run(tt.name, func(t *testing.T) {
 			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
@@ -285,6 +285,17 @@ func TestState_a_state_file_behind_a_claim_catches_up_with_it(t *testing.T) {
 	after := written(t, live, lines)
 
 	require.Contains(t, held(t, live, "sessions"), `"Claimed":true`, "expected the claim to be kept")
+	requireCatchUp(t, live, after, lines)
+}
+
+// The two days leave no run taken out by another of its bead.
+func TestState_a_state_file_behind_a_start_that_takes_a_run_out_catches_up_with_it(t *testing.T) {
+	t.Parallel()
+	live := things.New()
+	lines := numbered(asked(0, "s1", "c1"), storiesStarted(0, "al-e.1", "dk-40", "s1"), runStarted(0, "al-e.1", "dk-41", "s2"))
+
+	after := written(t, live, lines)
+
 	requireCatchUp(t, live, after, lines)
 }
 
@@ -767,7 +778,7 @@ func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
 
 // state-9 was written by the docket that first let the owner set the number of
 // slots, with scheduler.json in format 3: the lines of state-8, then 3 slots set.
-// It is never changed either.
+// It is never changed either. scheduler.json is since written in format 4.
 func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-9")
@@ -780,7 +791,10 @@ func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 	require.Empty(t, damaged, "expected no state file to be damaged")
 	wantTexts := asText(texts(t, want))
 	delete(wantTexts, "merge")
-	require.Equal(t, wantTexts, asText(sample), "expected today's state files but merge.json in the shape of the sample")
+	sampleTexts := asText(sample)
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but merge.json and scheduler.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
@@ -789,7 +803,8 @@ func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 
 // state-10 was written for the docket that first took branches to land, with
 // merge.json in format 2: the lines of state-9, then fonts and cart of the shop
-// handed in. It is never changed either.
+// handed in. It is never changed either. scheduler.json is since written in
+// format 4.
 func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-10")
@@ -801,9 +816,35 @@ func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	delete(wantTexts, "scheduler")
+	delete(sampleTexts, "scheduler")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but scheduler.json in the shape of the sample")
 	require.Equal(t, []merge.Branch{{Session: "s1", Project: "/work/shop", Name: "fonts"}, {Session: "s2", Project: "/work/shop", Name: "cart"}},
 		got.Merge.Waiting(), "expected the branches that wait, in the order they came")
+}
+
+// state-11 was written by the docket that first had stories written, with
+// scheduler.json in format 4: the lines of state-10, then the run that writes the
+// stories of al-e.1 and the run that builds it in its place. It is never changed
+// either.
+func TestLoad_reads_the_state_files_with_a_story_run(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-11")
+	lines := linesWithTrends()
+	n := len(lines)
+	want := apply(t, append(lines, slotsSet(n+1, "3"), handingIn(n+2, "s1", "fonts"), handingIn(n+3, "s2", "cart"),
+		storiesStarted(n+4, "al-e.1", "dk-40", "s3"), runStarted(n+5, "al-e.1", "dk-41", "s4"))...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
 }
 
 // withoutLeftData takes the data from each session.left line.
@@ -905,7 +946,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-10/fields.txt")
+	want := linesOf(t, "testdata/state-11/fields.txt")
 
 	got := stateFields(things.New())
 

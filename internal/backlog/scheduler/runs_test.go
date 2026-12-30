@@ -121,6 +121,19 @@ func TestState_Apply_refuses_a_paste_that_does_not_say_what_and_where(t *testing
 	}
 }
 
+func TestState_Apply_refuses_a_run_for_something_docket_does_not_know(t *testing.T) {
+	t.Parallel()
+	_, set := apply(t)
+
+	err := set.Apply(line(1, "scheduler", logline.ActionSchedulerStarted,
+		`{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w1","for":"checks"}`))
+
+	var refusal *log.RefusalError
+	require.ErrorAs(t, err, &refusal, "expected the line refused")
+	require.Equal(t, log.Invalid, refusal.Kind, "expected it refused as invalid")
+	require.ErrorContains(t, err, `"checks"`, "expected the value named")
+}
+
 func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *testing.T) {
 	t.Parallel()
 	_, written := apply(t, switched(1, "true"))
@@ -139,6 +152,12 @@ func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *
 		{"a tab with an empty window", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":""}]}`},
 		{"a later tab that is not whole", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","Tabs":[{"Token":"dk-1","Window":"window:w1"},{"Token":"dk-2","Window":""}]}`},
 		{"an epic that was never started", `["al-f"]`, whole},
+		{"a build run of a bead started only for its stories", `[],"Stories":["al-e"]`, whole},
+		{"a story run of a bead started only to be built", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","For":"stories","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
+		{"a run for something docket does not know", `["al-e"]`, `{"Epic":"al-e","Project":"/work/shop","For":"checks","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
+		{"a story run taken out, of a bead never started for its stories", `["al-e"]`, `],"TakenOut":[{"Epic":"al-e","Project":"/work/shop","For":"stories","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
+		{"a run taken out that is not for stories", `["al-e"]`, `],"TakenOut":[` + whole},
+		{"a run taken out for something docket does not know", `["al-e"]`, `],"TakenOut":[{"Epic":"al-e","Project":"/work/shop","For":"checks","Tabs":[{"Token":"dk-1","Window":"window:w1"}]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -144,6 +144,7 @@ func (s *server) roundLook(f func(scheduler.Held)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f(s.roundHeld())
+	s.keepStandingFacts()
 }
 
 // observeUnits scans the units, logs their statuses and takes in the projects

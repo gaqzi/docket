@@ -8,6 +8,9 @@ import (
 // NudgeText is what docket types into the tab of a stalled run.
 const NudgeText = "continue"
 
+// flagIdle is the kind of the flag of a run still idle after its nudge.
+const flagIdle = "idle after nudge"
+
 // Flags returns, by bead, since when the flag of each stalled run that is to be
 // flagged at now stands.
 func Flags(stalled []StalledRun, now time.Time) map[string]time.Time {
@@ -32,7 +35,7 @@ func Shown(runs []Run, raised map[string]time.Time, stalled []StalledRun) []Run 
 			continue
 		}
 		if i := slices.IndexFunc(runs, func(r Run) bool { return r.Bead == idle.Bead }); i >= 0 {
-			runs[i].Flag = &RunFlag{Kind: "idle after nudge", At: since}
+			runs[i].Flag = &RunFlag{Kind: flagIdle, At: since}
 		}
 	}
 	return runs

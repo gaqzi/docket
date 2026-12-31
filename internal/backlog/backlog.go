@@ -96,10 +96,19 @@ type Section struct {
 	NoRun map[string]NoRun `json:"-"`
 	// Going holds the beads, by id, of which a run of docket's is going.
 	Going map[string]bool `json:"-"`
+	// Runs holds, by bead, docket's run of it that is going or ended unfinished.
+	Runs map[string]Run `json:"-"`
+	// Units holds, by bead, the unit of it that has not landed.
+	Units map[string]Unit `json:"-"`
+	// Said holds, by session id, what each session last said.
+	Said map[string]Said `json:"-"`
 	// StartedBefore holds the beads the scheduler does not start as it has
 	// before, and Refused, by id, why the last start of a bead was refused.
 	StartedBefore map[string]bool   `json:"-"`
 	Refused       map[string]string `json:"-"`
+	// UnitsUnread says that no units scan has ended yet, so that a unit that
+	// works on a bead may be unknown.
+	UnitsUnread bool `json:"-"`
 	// StartsUnlisted says that the workspace could not be listed, so that a
 	// blank StartAs tells nothing.
 	StartsUnlisted bool `json:"-"`
@@ -116,6 +125,30 @@ func (s Section) Unsee(ids []string) {
 			delete(s.NoRun, id)
 		}
 	}
+}
+
+// Run is what docket knows of its run of a bead.
+type Run struct {
+	// Ended says that the run ended, or its unit failed, before the unit landed,
+	// and ForStories that it writes the bead's stories, so that no unit is its
+	// own. Flagged says that it is flagged as idle after its nudge.
+	Ended, ForStories, Flagged bool
+	// Sessions are the run's own, the last of them last.
+	Sessions []string
+}
+
+// Said is what a session last said it is doing: that it waits for the owner in
+// its tab, or that it is idle. OpenThread says that it has a thread neither sent
+// nor withdrawn.
+type Said struct{ Waiting, Idle, OpenThread bool }
+
+// Unit is what docket knows of a unit that has not landed.
+type Unit struct {
+	// Session is the one its record names, and Running says that it runs.
+	// Failed says that dispatch has stopped the unit, and AwaitsOwner that it is
+	// blocked on the owner.
+	Session                      string
+	Running, Failed, AwaitsOwner bool
 }
 
 // Projects returns the distinct known projects that have a prefix or a failed

@@ -24,6 +24,10 @@ func shopSection(labels []string, ids ...string) []backlog.Section {
 	return []backlog.Section{section}
 }
 
+func unitFailed(seq int, bead string) log.Line {
+	return line(seq, "s1", logline.ActionStatus, `{"project":"/work/shop","unit":"`+bead+`","standing":"working","state":"failed"}`)
+}
+
 // runStartedElsewhere is runStarted of a run of /work/zoo.
 func runStartedElsewhere(seq int, bead string) log.Line {
 	return line(seq, "scheduler", logline.ActionSchedulerStarted,
@@ -67,6 +71,41 @@ func TestKnown_Fill_names_the_beads_of_which_a_run_is_going(t *testing.T) {
 			rs.Known().Fill(sections, scheduler.Tries{})
 
 			require.Equal(t, tt.want, sections[0].Going, "expected the going runs")
+		})
+	}
+}
+
+func TestKnown_Fill_gives_each_run_that_is_going_or_ended_unfinished(t *testing.T) {
+	t.Parallel()
+	started := runStarted(1, "dk-2", "dk-30", "s1")
+	stories := storyRunStarted(1, "dk-2")
+	ended := runEnded(2, "dk-2", "tab gone")
+	sessions := []string{"s1"}
+	of := func(run backlog.Run) map[string]backlog.Run { return map[string]backlog.Run{"dk-2": run} }
+	for _, tt := range []struct {
+		name  string
+		lines []log.Line
+		want  map[string]backlog.Run
+	}{
+		{"no run", nil, map[string]backlog.Run{}},
+		{"a run", []log.Line{started}, of(backlog.Run{Sessions: sessions})},
+		{"a run writing stories", []log.Line{stories}, of(backlog.Run{ForStories: true})},
+		{"an ended run", []log.Line{started, ended}, of(backlog.Run{Ended: true, Sessions: sessions})},
+		{"a run whose unit failed, which no pass has ended yet", []log.Line{started, unitFailed(2, "dk-2")},
+			of(backlog.Run{Ended: true, Sessions: sessions})},
+		{"a run of another project", []log.Line{runStartedElsewhere(1, "dk-2")}, map[string]backlog.Run{}},
+		{"an ended run whose unit landed since", []log.Line{started, ended, statusOf(3, "dk-2", "landed")}, map[string]backlog.Run{}},
+		{"a landed run", []log.Line{started, statusOf(2, "dk-2", "landed")}, map[string]backlog.Run{}},
+		{"a run whose stories are written", []log.Line{stories, line(2, "scheduler", logline.ActionSchedulerDefined, `{"epic":"dk-2"}`)},
+			map[string]backlog.Run{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rs, _ := apply(t, tt.lines...)
+			sections := shopSection(nil, "dk-2", "dk-3")
+
+			rs.Known().Fill(sections, scheduler.Tries{})
+
+			require.Equal(t, tt.want, sections[0].Runs, "expected the runs")
 		})
 	}
 }
@@ -188,4 +227,19 @@ func TestRound_keeps_no_refusal_past_a_switch_off(t *testing.T) {
 
 	require.Empty(t, forgotten.Refused, "expected the refusal forgotten at the switch off")
 	require.Empty(t, handed(round, "dk-5", "dk-6").Refused, "expected none kept of a load found failed while off")
+}
+
+func TestRound_Known_marks_the_run_flagged_as_idle_after_its_nudge(t *testing.T) {
+	m := newMadeUp(t)
+	m.flaggedBeside()
+	round := m.recordingRound()
+	round.Run(t.Context(), minute(30))
+	sections := shopSection(nil, "dk-2", "dk-8")
+
+	var known scheduler.Known
+	round.Look(func(held scheduler.Held) { known = round.Known(held) })
+	known.Fill(sections, scheduler.Tries{})
+
+	want := map[string]backlog.Run{"dk-2": {Sessions: []string{"s1"}}, "dk-8": {Flagged: true, Sessions: []string{"s1"}}}
+	require.Equal(t, want, sections[0].Runs, "expected the run of dk-8 flagged")
 }

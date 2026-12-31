@@ -280,6 +280,8 @@ type server struct {
 	home        string
 	units       []work.Unit
 	located     []work.Located
+	// unitsRead says that units holds what a scan read; guarded by mu.
+	unitsRead bool
 	// running holds the sessions the last scan found running, and docket what is
 	// known of their use of docket; guarded by mu.
 	running []sessionfile.Running
@@ -951,9 +953,10 @@ func (s *server) scanUnits() (sessionfile.Names, []*fs.PathError) {
 	names := files.Names()
 	s.running = files.Running()
 	s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
-	s.units = work.Order(work.UnitsOf(s.located))
+	s.units, s.unitsRead = work.Order(work.UnitsOf(s.located)), true
 	s.trustProjects()
 	s.docket.markFound(s.running, s.clock)
+	s.keepStandingFacts()
 	return names, unreadable
 }
 

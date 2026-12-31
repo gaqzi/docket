@@ -12,8 +12,14 @@ const (
 	stateWaiting  = "waiting"
 )
 
-// reasonNoSessions is not said while the workspace cannot be listed.
-const reasonNoSessions = "sessions cannot be started in its project"
+// The reasons that are not said while what they rest on is unknown: that a bead
+// was left takes knowing its units, and that no session can be started takes
+// the workspace listed.
+const (
+	reasonEndedUnfinished = "its run ended unfinished"
+	reasonStartedBefore   = "was started before"
+	reasonNoSessions      = "sessions cannot be started in its project"
+)
 
 // awaitingUseLabel marks a bead that has landed and waits for the owner to try
 // it.
@@ -27,16 +33,23 @@ type Standing struct {
 }
 
 // firstStanding returns the standing of the bead by the rules that come before
-// any waiting: what the bead itself says, and a loop it is in. It is none when
-// none of them fits.
+// any waiting: what the bead itself says, what docket knows of the work on it,
+// and a loop it is in. It is none when none of them fits.
 func (w waiting) firstStanding(id string, loop []string) Standing {
 	bead := w.listed[id]
+	_, worked := w.section.Units[id]
 	switch {
 	case bead.Status == "deferred":
 		return Standing{State: statePutAside, Reason: "deferred"}
 	case slices.Contains(bead.Labels, awaitingUseLabel) && bead.Type != TypeEpic:
 		return Standing{State: stateStuck, Reason: "awaits your use"}
-	case bead.Status == "in_progress" || w.section.Going[id]:
+	case w.endedUnfinished(id):
+		return Standing{State: stateStuck, Reason: reasonEndedUnfinished}
+	case w.awaitsAnswer(id):
+		return Standing{State: stateStuck, Reason: "waits for your answer"}
+	case w.section.Runs[id].Flagged:
+		return Standing{State: stateStuck, Reason: "its run is idle"}
+	case bead.Status == "in_progress" || w.section.Going[id] || worked:
 		return Standing{State: "running", Reason: "in progress"}
 	case loop != nil:
 		return Standing{State: stateStuck, Reason: "in a loop with " + strings.Join(loop, ", ")}
@@ -44,15 +57,56 @@ func (w waiting) firstStanding(id string, loop []string) Standing {
 	return Standing{}
 }
 
+// endedUnfinished reports whether the run of the bead ended and nobody has
+// taken it up: no other running session works on it, and the run's own, if it
+// runs, has not gone on from the failure. A run that wrote the stories of a bead
+// now marked to be built says nothing of it. One also marked for its stories is
+// not marked to be built, as it is started for them only.
+func (w waiting) endedUnfinished(id string) bool {
+	run := w.section.Runs[id]
+	unit := w.section.Units[id]
+	own := slices.Contains(run.Sessions, unit.Session)
+	takenOver := unit.Running && (!own || !unit.Failed && !run.ForStories)
+	labels := w.listed[id].Labels
+	past := run.ForStories && slices.Contains(labels, readyLabel) && !slices.Contains(labels, defineLabel)
+	return run.Ended && !takenOver && !past
+}
+
+// awaitsAnswer reports whether the going run of the bead waits for the owner:
+// its unit is blocked on them, or its last session asks in its tab, or sits idle
+// with a thread.
+func (w waiting) awaitsAnswer(id string) bool {
+	run, held := w.section.Runs[id]
+	if !held || run.Ended {
+		return false
+	}
+	var said Said
+	if len(run.Sessions) > 0 {
+		said = w.section.Said[run.Sessions[len(run.Sessions)-1]]
+	}
+	return said.Waiting || said.Idle && said.OpenThread || !run.ForStories && w.section.Units[id].AwaitsOwner
+}
+
 // standing returns the standing of the bead: that of the first rule that fits
-// it, and none when no rule does, or when what that rule says cannot be told.
-// loop holds the other beads of the loop it is in.
+// it, and none when no rule does, or when what that rule says cannot be told
+// yet. loop holds the other beads of the loop it is in.
 func (w waiting) standing(id string, loop []string) Standing {
 	standing := w.ruled(id, loop)
-	if standing.Reason == reasonNoSessions && w.section.StartsUnlisted {
+	if w.untold(standing.Reason) {
 		return Standing{}
 	}
 	return standing
+}
+
+// untold reports whether what the reason rests on is not known yet.
+func (w waiting) untold(reason string) bool {
+	switch reason {
+	case reasonEndedUnfinished, reasonStartedBefore:
+		return w.section.UnitsUnread
+	case reasonNoSessions:
+		return w.section.StartsUnlisted
+	}
+	return false
 }
 
 // ruled is the standing of the first rule that fits the bead.
@@ -109,7 +163,7 @@ func (w waiting) startStanding(id string) Standing {
 	case w.section.StartAs == "":
 		return Standing{State: stateStuck, Reason: reasonNoSessions}
 	case w.section.StartedBefore[id]:
-		return Standing{State: stateStuck, Reason: "was started before"}
+		return Standing{State: stateStuck, Reason: reasonStartedBefore}
 	case w.notReady[id]:
 		return Standing{State: stateWaiting, Reason: "bd does not call it ready"}
 	case refused:

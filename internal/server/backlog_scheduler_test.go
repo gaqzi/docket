@@ -9,8 +9,10 @@ import (
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -170,6 +172,43 @@ func TestBacklog_says_the_standing_of_a_marked_bead_without_waiting_for_the_serv
 	got := e.backlogLines()
 
 	require.Equal(t, linesOfAl1("waiting: for a slot"), got, "expected al-1 answered while the lock is held")
+}
+
+// The ask has the log name alpha, so that the backlog shows it by its own
+// reads: no pass runs after the restart, and nothing asks for the board, which
+// scans.
+func TestBacklog_after_a_restart_says_what_the_log_holds_of_the_scheduler_before_any_scan(t *testing.T) {
+	t.Parallel()
+	e := noSlotFree(t)
+	e.asks("s1")
+
+	e.restarted()
+
+	require.Eventually(t, func() bool {
+		got, err := e.tryExec(jsonRequest("GET", "/api/backlog", "", ""))
+		return err == nil && strings.Contains(got.body, `"id":"al-1"`)
+	}, passLimit, 20*time.Millisecond, "expected al-1 to be listed")
+	require.Equal(t, linesOfAl1("waiting: for a slot"), e.backlogLines(), "expected the switch of the log")
+}
+
+func TestBacklog_after_a_restart_says_that_a_bead_was_started_before_only_once_the_units_are_read(t *testing.T) {
+	t.Parallel()
+	e := switchedOn(t, 1, []readyBead{al1, al2})
+	e.awaitStarts(1)
+	e.record(e.alpha, "al-1", landed)
+	e.logStatus("al-1", "landed")
+	e.asks("s1")
+
+	e.restarted()
+
+	require.Eventually(t, func() bool {
+		got, err := e.tryExec(jsonRequest("GET", "/api/backlog", "", ""))
+		return err == nil && strings.Contains(got.body, `"id":"al-1"`)
+	}, passLimit, 20*time.Millisecond, "expected al-1 to be listed")
+	unread := e.backlogLines()
+	e.knowProjects("al")
+	require.Equal(t, linesOfAl1(": "), unread, "expected no state before the units are read")
+	require.Equal(t, linesOfAl1("stuck: was started before"), e.backlogLines(), "expected it once they are")
 }
 
 func TestBacklog_after_a_restart_a_bead_started_before_is_said_to_have_been(t *testing.T) {

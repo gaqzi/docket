@@ -29,6 +29,7 @@ func both(first, second func(*backlog.Section)) func(*backlog.Section) {
 func TestHolding_says_what_the_scheduler_does_with_a_marked_bead(t *testing.T) {
 	const running = "running: in progress"
 	going := func(s *backlog.Section) { s.Going = map[string]bool{"al-1": true} }
+	worked := func(s *backlog.Section) { s.Units = map[string]backlog.Unit{"al-1": {}} }
 	noStarts := func(s *backlog.Section) { s.StartAs = "" }
 	unlisted := func(s *backlog.Section) { s.StartsUnlisted = true }
 	unready := func(s *backlog.Section) {
@@ -44,6 +45,8 @@ func TestHolding_says_what_the_scheduler_does_with_a_marked_bead(t *testing.T) {
 	}{
 		{name: "a run of it is going", bead: marked(), knows: going, want: running},
 		{name: "a run of it is going, though it is in a loop", bead: marked("al-2"), knows: going, want: running},
+		{name: "a unit that has not landed works on it", bead: marked(), knows: worked, want: running},
+		{name: "a unit that has not landed works on it, though it is in a loop", bead: marked("al-2"), knows: worked, want: running},
 		{name: "in a project docket cannot start sessions in", bead: marked(),
 			knows: noStarts, want: "stuck: sessions cannot be started in its project"},
 		{name: "in a project docket cannot tell it can start sessions in", bead: marked(),

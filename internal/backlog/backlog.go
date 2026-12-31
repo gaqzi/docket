@@ -94,6 +94,28 @@ type Section struct {
 	// NoRun holds, by id, why docket starts no run of the kind of each of Beads
 	// and of NotesWithParent.
 	NoRun map[string]NoRun `json:"-"`
+	// Going holds the beads, by id, of which a run of docket's is going.
+	Going map[string]bool `json:"-"`
+	// StartedBefore holds the beads the scheduler does not start as it has
+	// before, and Refused, by id, why the last start of a bead was refused.
+	StartedBefore map[string]bool   `json:"-"`
+	Refused       map[string]string `json:"-"`
+	// StartsUnlisted says that the workspace could not be listed, so that a
+	// blank StartAs tells nothing.
+	StartsUnlisted bool `json:"-"`
+	// SchedulerOff says that the scheduler is switched off.
+	SchedulerOff bool `json:"-"`
+}
+
+// Unsee drops from NoRun the marked ones of the beads, which the scheduler
+// never sees, so that docket is said never to start them. What an epic decides
+// of a story is kept. It changes the section's NoRun.
+func (s Section) Unsee(ids []string) {
+	for _, id := range ids {
+		if s.Listed[id].marked() && !s.NoRun[id].byEpic() {
+			delete(s.NoRun, id)
+		}
+	}
 }
 
 // Projects returns the distinct known projects that have a prefix or a failed

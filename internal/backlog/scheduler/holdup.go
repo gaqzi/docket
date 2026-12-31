@@ -56,10 +56,12 @@ func (rd *Round) loadingBeads() map[beadKey]bool {
 	return loading
 }
 
-// ForgetHoldup drops what the last round found to keep the free slots empty.
-// The caller is in a look, and calls it at a switch off.
+// ForgetHoldup drops what the last round found to keep the free slots empty,
+// and why any start was refused. The caller is in a look, and calls it at a
+// switch off.
 func (rd *Round) ForgetHoldup() {
 	rd.holdup = nil
+	rd.forgetRefusals()
 }
 
 // holdupOf is the Holdup of a round that read the beads, with incomplete as

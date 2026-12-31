@@ -75,6 +75,7 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 			rd.failOpen(start.TabLabel, failedOpen{at: now, why: why})
 		}
 		refused[beadKey{next.Project, next.Bead.ID}] = why
+		rd.keepRefusal(beadKey{next.Project, next.Bead.ID}, why)
 		rd.reportStartFailure(next, err)
 		if rd.logOpenedRunsOrReport(ctx, beads, later) != nil || errors.Is(err, context.DeadlineExceeded) {
 			return refused
@@ -119,6 +120,7 @@ func (rd *Round) holdLoad(key string, b Bead) {
 			rd.loading = map[string]Bead{}
 		}
 		rd.loading[key] = b
+		rd.keepLoads()
 	})
 }
 
@@ -168,13 +170,17 @@ func (rd *Round) failLoad(b Bead, key string, now time.Time, err error) {
 	}
 	delay := max(retryDelay, min(2*rd.failedLoads[key].delay, maxRetryDelay))
 	rd.failedLoads[key] = failedLoad{at: now, delay: delay, why: rd.RexReason(err)}
+	rd.keepRefusal(beadKey{b.Project, b.Bead.ID}, rd.failedLoads[key].why)
 	rd.reportStartFailure(b, err)
 }
 
 // dropLoad forgets the load held for the tab label key, if there is one. It
 // takes a look.
 func (rd *Round) dropLoad(key string) {
-	rd.Look(func(Held) { delete(rd.loading, key) })
+	rd.Look(func(Held) {
+		delete(rd.loading, key)
+		rd.keepLoads()
+	})
 	rd.Forget(key)
 }
 
@@ -361,7 +367,7 @@ func (rd *Round) logRunsOfLoggedTabs(held Held, beads []Bead) (unlogged []Bead, 
 			unlogged = append(unlogged, b)
 			continue
 		}
-		if err := recordRun(held, started, b); err != nil {
+		if err := rd.recordRun(held, started, b); err != nil {
 			return nil, err
 		}
 	}
@@ -388,7 +394,7 @@ func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) 
 		if err := held.LinkEarlyReport(started.TabLabel); err != nil {
 			return err
 		}
-		if err := recordRun(held, started, b); err != nil {
+		if err := rd.recordRun(held, started, b); err != nil {
 			return err
 		}
 	}
@@ -416,27 +422,32 @@ func (rd *Round) startRun(ctx context.Context, b Bead, start logline.Started) er
 	if err != nil {
 		return err
 	}
-	rd.Look(func(held Held) { err = recordTabAndRun(held, started, b) })
+	rd.Look(func(held Held) { err = rd.recordTabAndRun(held, started, b) })
 	return err
 }
 
 // recordTabAndRun logs the two lines of a run whose tab is open. The caller is
 // in a look, which gave it held, and is between Limited and the call of its func.
-func recordTabAndRun(held Held, started logline.Started, b Bead) error {
+func (rd *Round) recordTabAndRun(held Held, started logline.Started, b Bead) error {
 	if err := held.RecordBegun(Session, logline.ActionStarted, started); err != nil {
 		return err
 	}
-	return recordRun(held, started, b)
+	return rd.recordRun(held, started, b)
 }
 
 // recordRun logs the start of the run of the bead in the started tab, with the
 // session that has reported in from it by now. The caller is in a look, which
-// gave it held, and is between Limited and the call of its func.
-func recordRun(held Held, started logline.Started, b Bead) error {
+// gave it held, and is between Limited and the call of its func. A refusal of
+// the bead says nothing once its run is written down.
+func (rd *Round) recordRun(held Held, started logline.Started, b Bead) error {
 	line := logline.SchedulerStarted{Bead: b.Bead.ID, Title: b.Bead.Title, Project: b.Project,
 		TabLabel: started.TabLabel, Tab: started.Tab, Session: held.LinkedFrom(started.TabLabel)}
 	if b.ForStories {
 		line.For = logline.ForStories
 	}
-	return held.RecordBegun(Session, logline.ActionSchedulerStarted, line)
+	if err := held.RecordBegun(Session, logline.ActionSchedulerStarted, line); err != nil {
+		return err
+	}
+	rd.dropRefusal(beadKey{b.Project, b.Bead.ID})
+	return nil
 }

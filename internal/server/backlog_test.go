@@ -220,10 +220,10 @@ func TestBacklog_shows_a_failed_bd_list_on_its_project_only(t *testing.T) {
 
 	got := b.backlog()
 
-	b.requireJSON(backlogOf(
+	b.requireProjects(got,
 		projectWith(alpha, repliedBead("al-1", 2, false)),
 		fmt.Sprintf(`{"project":%q,"name":"beta","beads":[],"error":"bd could not list the beads: Error: database is locked"}`, beta),
-	), got, 200)
+	)
 }
 
 func TestBacklog_answers_an_empty_list_of_projects_when_none_is_known(t *testing.T) {
@@ -330,6 +330,13 @@ func repliedBead(id string, priority int, ready bool) string {
 	return fmt.Sprintf(`{"id":%q,"title":"Install it","status":"open","priority":%d,"type":"task","labels":["ready:dispatch"],"ready":%t}`, id, priority, ready)
 }
 
+// requireProjects checks the projects of a backlog reply, for a test that says
+// nothing of what holds the backlog back.
+func (b *beadEnv) requireProjects(got reply, projects ...string) {
+	b.t.Helper()
+	require.JSONEq(b.t, "["+strings.Join(projects, ",")+"]", b.field("projects", got), "expected the projects")
+}
+
 func projectWith(dir string, beads ...string) string {
 	return fmt.Sprintf(`{"project":%q,"name":%q,"beads":[%s]}`, dir, filepath.Base(dir), strings.Join(beads, ","))
 }
@@ -345,7 +352,7 @@ func TestBacklog_marks_a_labelled_bead_ready_when_bd_ready_lists_it(t *testing.T
 
 	got := b.backlog()
 
-	b.requireJSON(backlogOf(projectWith(alpha, `{"id":"al-e","title":"Phone app","status":"open","priority":2,"type":"task","labels":["area:docket","ready:dispatch"],"ready":true}`)), got, 200)
+	b.requireProjects(got, projectWith(alpha, `{"id":"al-e","title":"Phone app","status":"open","priority":2,"type":"task","labels":["area:docket","ready:dispatch"],"ready":true}`))
 }
 
 func TestBacklog_runs_bd_ready_once_in_each_project_and_marks_only_the_beads_it_lists(t *testing.T) {
@@ -365,10 +372,10 @@ func TestBacklog_runs_bd_ready_once_in_each_project_and_marks_only_the_beads_it_
 	readies := b.readies()
 	slices.Sort(readies)
 
-	b.requireJSON(backlogOf(
+	b.requireProjects(got,
 		projectWith(alpha, repliedBead("al-1", 0, false), repliedBead("al-2", 2, true), repliedBead("al-3", 3, true)),
 		projectWith(beta, repliedBead("be-1", 1, true), repliedBead("be-2", 2, false)),
-	), got, 200)
+	)
 	require.Equal(t, []string{alpha + "|ready\x00--json\x00--limit\x000", beta + "|ready\x00--json\x00--limit\x000"}, readies, "expected one bd ready in each project")
 }
 
@@ -389,7 +396,7 @@ func TestBacklog_runs_bd_ready_only_after_the_projects_bd_list_has_answered(t *t
 	release()
 
 	require.Equal(t, 0, whileListing, "expected no bd ready while bd list has not answered")
-	b.requireJSON(backlogOf(projectWith(shop, repliedBead("sh-1", 2, true))), <-pending, 200)
+	b.requireProjects(<-pending, projectWith(shop, repliedBead("sh-1", 2, true)))
 }
 
 func TestBacklog_runs_at_most_4_of_bd_list_and_bd_ready_together(t *testing.T) {

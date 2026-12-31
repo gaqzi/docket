@@ -6,6 +6,11 @@ package backlog
 type NoRun int
 
 const (
+	// NeverSeen is a bead the scheduler does not see. It is the zero value.
+	NeverSeen NoRun = 0
+)
+
+const (
 	// RunOfItsKind says that docket starts beads of that kind.
 	RunOfItsKind NoRun = iota + 1
 	// GoesWithEpic is a story that the run of its marked epic takes.
@@ -23,3 +28,8 @@ const (
 	// ParentNoEpic is a bead whose parent is closed or not an epic.
 	ParentNoEpic
 )
+
+// byEpic reports whether it is what the epic of a story decides.
+func (n NoRun) byEpic() bool {
+	return n == GoesWithEpic || n == BesideSubEpics || n == EpicUnmarked
+}

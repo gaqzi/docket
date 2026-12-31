@@ -71,20 +71,20 @@ func TestBacklog_a_blocked_epics_stories_wait_behind_its_blocker(t *testing.T) {
 		{"id":"al-2","title":"Bead al-2","under":"al-e.1"}]}]`, alpha), b.field("holding", got), "expected al-1 to hold the epic, its story and what waits for that")
 }
 
-func TestBacklog_an_entry_no_rule_fits_is_listed_without_a_state_or_reason(t *testing.T) {
+func TestBacklog_a_marked_feedback_bead_with_no_epic_is_never_started(t *testing.T) {
 	t.Parallel()
 	b := startBead(t, "")
 	alpha := b.project("alpha", "al")
-	b.write(alpha, ".list.json", `[{"id":"al-1","title":"Bead al-1","status":"open","priority":2,"issue_type":"task","labels":["ready:dispatch"]},`+
+	b.write(alpha, ".list.json", `[{"id":"al-1","title":"Bead al-1","status":"open","priority":2,"issue_type":"task","labels":["ready:dispatch","feedback"]},`+
 		openBead("al-2", "al-1")+`]`)
-	b.write(alpha, ".ready.json", `[{"id":"al-1"}]`)
 	b.ask("s1", alpha)
 	b.awaitPrefixes("al")
 
 	got := b.backlog()
 
-	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","behind":[{"id":"al-2","title":"Bead al-2","under":"al-1"}]}]`, alpha),
-		b.field("holding", got), "expected al-1 to be listed without a standing")
+	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","state":"stuck","reason":"docket never starts it",`+
+		`"behind":[{"id":"al-2","title":"Bead al-2","under":"al-1"}]}]`, alpha),
+		b.field("holding", got), "expected al-1 to be listed as never started")
 }
 
 func TestBacklog_a_stuck_bead_that_nothing_waits_for_is_listed_with_none_behind(t *testing.T) {

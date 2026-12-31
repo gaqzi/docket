@@ -135,6 +135,8 @@ type readyBead struct {
 	Type     string   `json:"issue_type,omitempty"`
 	Parent   string   `json:"parent,omitempty"`
 	Labels   []string `json:"labels"`
+	// Dependencies are those the bead has on others, as bd list gives them.
+	Dependencies []map[string]string `json:"dependencies,omitempty"`
 }
 
 func epic(id, title string, priority int) readyBead {
@@ -150,6 +152,12 @@ func ofType(beadType string, b readyBead) readyBead {
 
 func childOf(parent string, b readyBead) readyBead {
 	b.Parent = parent
+	return b
+}
+
+// blockedBy is b blocked by the bead of the id.
+func blockedBy(id string, b readyBead) readyBead {
+	b.Dependencies = []map[string]string{{"issue_id": b.ID, "depends_on_id": id, "type": "blocks"}}
 	return b
 }
 

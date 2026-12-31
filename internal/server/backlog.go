@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,26 @@ func (p *projectSnapshot) get() []string {
 	return slices.Clone(p.projects)
 }
 
+// schedulerSnapshot holds what the standing of a bead takes of the scheduler's
+// runs, as the last line told to the board left them, so that the backlog reads
+// it without s.mu. It is safe for concurrent use.
+type schedulerSnapshot struct {
+	mu    sync.Mutex
+	known scheduler.Known
+}
+
+func (p *schedulerSnapshot) set(known scheduler.Known) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.known = known
+}
+
+func (p *schedulerSnapshot) get() scheduler.Known {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.known
+}
+
 // backlogReply's Workspace is the -workspace folder as the page shows it, without
 // a trailing slash, blank when there is none.
 type backlogReply struct {
@@ -61,14 +82,27 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	scanned := s.unitsScanned.Load()
 	shown, failures, lookups := s.backlogProjects(r.Context())
 	sections := s.listBacklog(r.Context(), shown, failures)
-	names := s.startableNames()
-	backlog.NameStarts(sections, func(dir string) bool { return project.CanStart(dir, s.workspace, names) })
+	s.nameStarts(sections)
 	looking := lookups.PrefixPending(scanned)
 	index := newIndex(sections, lookups.Prefixes, looking)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
-	scheduler.FillNoRuns(sections)
+	// The tries first: a run is logged before its load is dropped, so that one
+	// read is of the load or of the run.
+	tries := s.round.Tries()
+	s.scheduled.get().Fill(sections, tries)
+	unseeForeign(sections, lookups.Prefixes)
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads, Holding: backlog.Holding(sections, looking)})
 	s.closeReports(r.Context(), backlog.Closed(reportBeads))
+}
+
+// unseeForeign tells each section of the beads whose ids are not of its
+// project's prefix, which the scheduler skips.
+func unseeForeign(sections []backlog.Section, prefixes map[string]string) {
+	for _, section := range sections {
+		ids := slices.Collect(maps.Keys(section.Listed))
+		_, foreign := project.SplitByPrefix(ids, prefixes[section.Project], func(id string) string { return id })
+		section.Unsee(foreign)
+	}
 }
 
 // backlogProjects returns the known projects the backlog shows, the reason of
@@ -84,15 +118,18 @@ func (s *server) backlogProjects(ctx context.Context) (shown []string, failures 
 	return backlog.Projects(known, lookups.Prefixes, failures), failures, lookups
 }
 
-// startableNames returns the names of the projects a session can be started in.
-// A workspace that cannot be listed has none, and is written to stderr: the
-// beads are still worth showing.
-func (s *server) startableNames() []string {
+// nameStarts names on each section the project a session can be started in. A
+// workspace that cannot be listed gives none, says so on each section and is
+// written to stderr: the beads are still worth showing.
+func (s *server) nameStarts(sections []backlog.Section) {
 	names, err := project.Startable(s.workspace)
 	if err != nil {
 		errout.Printf(s.stderr, "%v\n", err)
+		for i := range sections {
+			sections[i].StartsUnlisted = true
+		}
 	}
-	return names
+	backlog.NameStarts(sections, func(dir string) bool { return project.CanStart(dir, s.workspace, names) })
 }
 
 // couldNotList starts the sentence of a project whose beads are not listed.

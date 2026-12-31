@@ -345,3 +345,19 @@ func TestMarkReady_marks_no_story_with_a_parent(t *testing.T) {
 		})
 	}
 }
+
+func TestSection_Unsee_drops_what_no_epic_decides_of_the_marked_beads_alone(t *testing.T) {
+	section := backlog.Section{
+		Listed: backlog.ByID([]backlog.Listed{
+			{ID: "zz-1", Labels: []string{"ready:dispatch"}}, {ID: "zz-2", Labels: []string{"ready:define"}}, {ID: "zz-3"},
+		}),
+		NoRun: map[string]backlog.NoRun{
+			"zz-1": backlog.ParentNoEpic, "zz-2": backlog.RunOfItsKind, "zz-3": backlog.NothingOpen, "al-1": backlog.RunOfItsKind,
+		},
+	}
+
+	section.Unsee([]string{"zz-1", "zz-2", "zz-3"})
+
+	want := map[string]backlog.NoRun{"zz-3": backlog.NothingOpen, "al-1": backlog.RunOfItsKind}
+	require.Equal(t, want, section.NoRun, "expected nothing said of the marked beads unseen")
+}

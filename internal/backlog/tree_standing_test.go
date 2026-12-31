@@ -95,7 +95,7 @@ func TestHolding_says_where_the_tree_holds_a_bead(t *testing.T) {
 		{name: "a marked feedback epic under an epic, which is no story",
 			beads: []backlog.Listed{epic(task("al-e")), in("al-e", labelled(labelled(epic(task("al-e.1")), ready), "feedback")),
 				task("al-2", "al-e.1")},
-			want: map[string]string{"al-e": "stuck: needs stories or closing", "al-e.1": ""}},
+			want: map[string]string{"al-e": "stuck: needs stories or closing", "al-e.1": "stuck: docket never starts it"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := backlog.Holding(shop(tc.beads...), false)
@@ -124,6 +124,37 @@ func TestHolding_says_a_marked_bead_waits_that_bd_ready_does_not_list(t *testing
 			got := backlog.Holding(sections, false)
 
 			require.Equal(t, map[string]string{"al-1": tc.want}, lines(got), "expected the line of al-1")
+		})
+	}
+}
+
+// The scheduler never sees a bead whose id lacks its project's prefix.
+func TestHolding_says_of_a_story_without_the_projects_prefix_what_its_epic_decides(t *testing.T) {
+	const ready = "ready:dispatch"
+	going := status(labelled(epic(task("al-e")), ready), "in_progress")
+	story := in("al-e", labelled(task("zz-1"), ready))
+	for _, tc := range []struct {
+		name  string
+		beads []backlog.Listed
+		want  map[string]string
+	}{
+		{name: "a marked epic", beads: []backlog.Listed{going, story, task("al-2", "zz-1")},
+			want: map[string]string{"zz-1": "waiting: goes with epic al-e"}},
+		{name: "an unmarked epic", beads: []backlog.Listed{epic(task("al-e")), story},
+			want: map[string]string{"zz-1": "stuck: its epic is not marked ready"}},
+		{name: "a marked epic with a sub-epic",
+			beads: []backlog.Listed{going, in("al-e", labelled(epic(task("al-e.1")), ready)), story},
+			want:  map[string]string{"al-e.1": "stuck: needs stories or closing", "zz-1": "stuck: a story beside sub-epics"}},
+		{name: "a parent that is no epic", beads: []backlog.Listed{task("al-t"), in("al-t", labelled(task("zz-1"), ready))},
+			want: map[string]string{"zz-1": "stuck: docket never starts it"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sections := shop(tc.beads...)
+			sections[0].Unsee([]string{"zz-1"})
+
+			got := backlog.Holding(sections, false)
+
+			require.Equal(t, tc.want, lines(got), "expected the lines of the entries")
 		})
 	}
 }

@@ -13,25 +13,6 @@ func TreeOf(beads []Bead) Tree {
 	return Tree{children: openChildren(beads), epics: epicsByKey(beads)}
 }
 
-// FillNoRuns sets NoRun on each section, for the backlog to read.
-func FillNoRuns(sections []backlog.Section) {
-	for i, section := range sections {
-		beads := make([]Bead, len(section.Beads))
-		for j, b := range section.Beads {
-			beads[j] = Bead{Project: section.Project, Bead: b}
-		}
-		tree := TreeOf(beads)
-		sections[i].NoRun = make(map[string]backlog.NoRun, len(beads))
-		for _, b := range beads {
-			sections[i].NoRun[b.Bead.ID] = tree.NoRun(b)
-		}
-		// The tree holds them, though they are no work under an epic.
-		for _, note := range backlog.NotesWithParent(section.Listed) {
-			sections[i].NoRun[note.ID] = tree.NoRun(Bead{Project: section.Project, Bead: note})
-		}
-	}
-}
-
 // NoRun says why docket starts no run of the kind of b.
 func (t Tree) NoRun(b Bead) backlog.NoRun {
 	key, parentKey := beadKey{b.Project, b.Bead.ID}, beadKey{b.Project, b.Bead.Parent}

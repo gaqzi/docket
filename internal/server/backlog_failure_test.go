@@ -204,7 +204,7 @@ func TestBacklog_shows_a_failed_bd_run_on_its_project(t *testing.T) {
 
 			got := b.backlog()
 
-			b.requireJSON(backlogOf(fmt.Sprintf(`{"project":%q,"name":"alpha",%s}`, dir, tt.want)), got, 200)
+			b.requireProjects(got, fmt.Sprintf(`{"project":%q,"name":"alpha",%s}`, dir, tt.want))
 			require.Len(t, b.readies(), tt.readyRuns, "expected bd ready run only after a bd list that answered")
 		})
 	}
@@ -222,7 +222,7 @@ func TestBacklog_lists_the_beads_when_a_title_from_bd_is_not_valid_utf8(t *testi
 
 	got := b.backlog()
 
-	b.requireJSON(backlogOf(projectWith(dir, `{"id":"al-1","title":"Fix the log\ufffdn","status":"open","priority":1,"type":"bug","labels":["ready:dispatch"],"ready":true}`)), got, 200)
+	b.requireProjects(got, projectWith(dir, `{"id":"al-1","title":"Fix the log\ufffdn","status":"open","priority":1,"type":"bug","labels":["ready:dispatch"],"ready":true}`))
 }
 
 // The four slots are held by bd updates whose output stays open a second past

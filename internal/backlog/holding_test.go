@@ -63,14 +63,17 @@ func shop(beads ...backlog.Listed) []backlog.Section {
 	return shopUnready("", beads...)
 }
 
-// shopUnready is shop with one bead that bd ready does not list.
+// shopUnready is shop with one bead that bd ready does not list. The scheduler
+// is on, and has started nothing.
 func shopUnready(unready string, listed ...backlog.Listed) []backlog.Section {
 	beads := backlog.Unclosed(listed)
 	for i := range beads {
 		beads[i].Ready = beads[i].ID != unready
 	}
-	sections := []backlog.Section{{Project: "/w/shop", Beads: beads, Listed: backlog.ByID(listed)}}
-	scheduler.FillNoRuns(sections)
+	sections := []backlog.Section{{Project: "/w/shop", StartAs: "shop", Beads: beads, Listed: backlog.ByID(listed)}}
+	(scheduler.Known{}).Fill(sections, scheduler.Tries{})
+	// A Known that holds nothing is of a scheduler that is off.
+	sections[0].SchedulerOff = false
 	return sections
 }
 

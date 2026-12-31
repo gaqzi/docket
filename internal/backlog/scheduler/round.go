@@ -153,6 +153,8 @@ type Round struct {
 	// loadingNext is the first candidate that loads, nil when none does. It is
 	// written and read with the state locked.
 	loadingNext *Bead
+	// tries holds what Tries gives.
+	tries triesKept
 }
 
 // Run logs what the units now show, flags the runs that stayed idle after their

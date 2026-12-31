@@ -3,8 +3,6 @@ package server_test
 import (
 	"fmt"
 	"testing"
-
-	"github.com/stretchr/testify/require"
 )
 
 // The cases of when a bead is ready beyond the labelled and listed one in
@@ -35,8 +33,8 @@ func TestBacklog_a_bead_is_ready_only_with_the_label_and_bd_ready_listing_it(t *
 
 			got := b.backlog()
 
-			require.JSONEq(t, "["+projectWith(alpha, fmt.Sprintf(`{"id":"al-e","title":"Phone app","status":%q,"priority":2,"type":%q,"labels":[%q],"ready":%t}`,
-				tc.status, tc.issueType, tc.label, tc.want))+"]", b.field("projects", got), "expected the bead as ready or not")
+			b.requireProjects(got, projectWith(alpha, fmt.Sprintf(`{"id":"al-e","title":"Phone app","status":%q,"priority":2,"type":%q,"labels":[%q],"ready":%t}`,
+				tc.status, tc.issueType, tc.label, tc.want)))
 		})
 	}
 }

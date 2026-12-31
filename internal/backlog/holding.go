@@ -71,19 +71,19 @@ type holder struct {
 // waiting is who waits for whom among the beads of one project's bd list that
 // are not closed. own holds, by bead, the blockers of its own, epic those of
 // the epics above it and the epic that holds it, and waiters, by blocker, the
-// beads that wait for it either way. noRun is that of the section, and notReady holds the beads that bd
-// ready does not list.
+// beads that wait for it either way. section is that of the project, and
+// notReady holds the beads of it that bd ready does not list.
 type waiting struct {
 	listed             map[string]Listed
 	own, epic, waiters map[string][]string
-	noRun              map[string]NoRun
+	section            Section
 	notReady           map[string]bool
 }
 
 func whoWaits(section Section) waiting {
 	listed := section.Listed
 	w := waiting{listed: listed, own: map[string][]string{}, epic: map[string][]string{}, waiters: map[string][]string{},
-		noRun: section.NoRun, notReady: notListedReady(section)}
+		section: section, notReady: notListedReady(section)}
 	for id, bead := range listed {
 		if bead.Status == statusClosed {
 			continue
@@ -106,7 +106,7 @@ func whoWaits(section Section) waiting {
 // waits for already.
 func (w waiting) holdStories() {
 	for id, bead := range w.listed {
-		if w.noRun[id] != GoesWithEpic || w.firstStanding(id, w.loop(id)) != (Standing{}) {
+		if w.section.NoRun[id] != GoesWithEpic || w.firstStanding(id, w.loop(id)) != (Standing{}) {
 			continue
 		}
 		switch w.standing(bead.Parent, w.loop(bead.Parent)).State {

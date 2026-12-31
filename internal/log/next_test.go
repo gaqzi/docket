@@ -11,7 +11,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logjson"
-	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -64,7 +63,7 @@ const newLines = `{"v":2,"seq":4,"at":"2026-12-18T09:00:00Z","session":"","actio
 
 func openLog(t *testing.T, path string) *log.Log {
 	t.Helper()
-	l, err := log.Open(path, logline.Turn, ignoreDropped)
+	l, err := log.Open(path, ignoreDropped)
 	require.NoError(t, err, "expected the log to open")
 	return l
 }
@@ -281,7 +280,7 @@ func TestLog_Start_mends_the_file_before_it_closes_it(t *testing.T) {
 			path := writeLogFile(t, c.content)
 			folder := filepath.Dir(path)
 			var dropped []droppedCall
-			l, err := log.Open(path, logline.Turn, recordDropped(&dropped))
+			l, err := log.Open(path, recordDropped(&dropped))
 			require.NoError(t, err, "setup: open the log")
 
 			startNew(t, l, firstClosed)

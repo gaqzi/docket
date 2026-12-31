@@ -25,7 +25,6 @@ import (
 	"unicode/utf8"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/report"
 )
 
@@ -35,15 +34,13 @@ const (
 	unreviewed    = "unreviewed"
 )
 
-// entry is one line of the log. Data is that of the line as it stands in the log,
-// and read as docket reads it.
+// entry is one line of the log.
 type entry struct {
 	Seq     int
 	At      string
 	Session string
 	Action  string
 	Data    jsontext.Value
-	read    jsontext.Value
 }
 
 // filed is the data of a report.filed entry that the listing shows.
@@ -317,7 +314,7 @@ func hostOnly(data jsontext.Value) string {
 	var device struct {
 		Host string `json:"host"`
 	}
-	if err := json.Unmarshal(data, &device, log.Old); err != nil || device.Host == "" {
+	if err := json.Unmarshal(data, &device); err != nil || device.Host == "" {
 		return "(device left out)"
 	}
 	return "(host " + device.Host + ")"
@@ -326,7 +323,7 @@ func hostOnly(data jsontext.Value) string {
 // withoutSavedPage rebuilds a JSON object without the saved page's keys (model,
 // messages, scroll), keeping the other keys in the order they had.
 func withoutSavedPage(object []byte) (string, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(object), log.Old)
+	dec := jsontext.NewDecoder(bytes.NewReader(object))
 	if _, err := dec.ReadToken(); err != nil {
 		return "", err
 	}
@@ -392,7 +389,7 @@ func reportsIn(entries []entry) ([]filedReport, error) {
 
 			Attachments []string `json:"attachments"`
 		}
-		if err := json.Unmarshal(e.read, &f); err != nil {
+		if err := json.Unmarshal(e.Data, &f); err != nil {
 			return nil, fmt.Errorf("report.filed on line %d: %w", i+1, err)
 		}
 		reports = append(reports, filedReport{filed: f.filed, at: e.At, index: i, reviewHidden: report.HidesReview(f.Attachments)})
@@ -455,12 +452,12 @@ func readLog(path string) ([]entry, error) {
 		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
 			continue
 		}
-		l, stands, err := log.ReadLine(scanner.Bytes(), logline.Turn)
+		l, err := log.ReadLine(scanner.Bytes())
 		if err != nil {
 			return nil, fmt.Errorf("read log %s line %d: %w", path, line, err)
 		}
 		entries = append(entries, entry{Seq: l.Seq, At: l.At.Format(time.RFC3339Nano), Session: l.Session,
-			Action: l.Action, Data: stands, read: l.Data})
+			Action: l.Action, Data: l.Data})
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read log %s: %w", path, err)

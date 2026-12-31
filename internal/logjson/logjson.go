@@ -1,7 +1,6 @@
 // Package logjson is how encoding/json/v2 writes docket's log and its state
 // files. Give Writing to every call that encodes a line's data, a line or a state
-// file. What is written today is read by encoding/json/v2's defaults; how older
-// data is read is log.Old.
+// file. What it writes is read by encoding/json/v2's defaults.
 package logjson
 
 import (

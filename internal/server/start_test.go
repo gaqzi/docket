@@ -56,7 +56,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -167,7 +166,7 @@ func (e *rexEnv) serve() {
 
 func openLog(path string, now func() time.Time) (*log.Log, error) {
 	if now == nil {
-		return log.Open(path, logline.Turn, func(int, int) {})
+		return log.Open(path, func(int, int) {})
 	}
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
@@ -177,7 +176,7 @@ func openLog(path string, now func() time.Time) (*log.Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	return log.New(file, raw, now, logline.Turn, func(int, int) {})
+	return log.New(file, raw, now, func(int, int) {})
 }
 
 func (e *rexEnv) restarted() {

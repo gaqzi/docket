@@ -23,7 +23,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logjson"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -162,7 +161,7 @@ func startAllowing(t *testing.T, path string, extra ...string) *env {
 // startWithStderr starts a server whose stderr lines go to stderr.
 func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...string) *env {
 	t.Helper()
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
@@ -398,7 +397,7 @@ func loggedIn(t *testing.T, path string) []logged {
 	var lines []logged
 	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w logged
-		require.NoError(t, json.Unmarshal([]byte(l), &w, log.Old), "expected a JSON line, got %q", l)
+		require.NoError(t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
 		lines = append(lines, w)
 	}
 	return lines
@@ -476,7 +475,7 @@ func mustJSON(v any) []byte {
 func decodeMap(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var m map[string]any
-	require.NoError(t, json.Unmarshal([]byte(raw), &m, log.Old), "expected JSON, got %q", raw)
+	require.NoError(t, json.Unmarshal([]byte(raw), &m), "expected JSON, got %q", raw)
 	return m
 }
 

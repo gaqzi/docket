@@ -17,14 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
 // startAtCommit starts a server on the log at path whose build label is commit.
 func startAtCommit(t *testing.T, path, commit string) *env {
 	t.Helper()
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")

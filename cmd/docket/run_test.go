@@ -737,14 +737,14 @@ func TestRun_on_a_log_with_a_cut_off_last_line_drops_it_says_so_and_serves(t *te
 }
 
 func TestRun_on_a_line_the_board_refuses_leaves_a_cut_off_last_line_in_place(t *testing.T) {
-	refused := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1","format":"later"}}` + "\n"
+	refused := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}` + "\n"
 	logFile := logHolding(t, refused+cutOffLine)
 	r := startOnLog(t, logFile)
 
 	err := finish(t, r)
 
-	require.Error(t, err, "expected run to refuse the unknown format")
-	require.Regexp(t, `^cannot read log line 1: .*unknown format "later"`, err.Error(), "expected the error to name line 1 and its format")
+	require.Error(t, err, "expected run to refuse the claim of an unknown batch")
+	require.Regexp(t, `^cannot read log line 1: unknown batch b1`, err.Error(), "expected the error to name line 1 and the batch")
 	kept, readErr := os.ReadFile(logFile)
 	require.NoError(t, readErr, "expected to read the log")
 	require.Equal(t, refused+cutOffLine, string(kept), "expected the log as it was")

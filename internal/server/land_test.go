@@ -22,7 +22,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 )
 
 const (
@@ -383,7 +382,7 @@ func TestServer_a_replayed_land_that_was_never_typed_leaves_the_session_not_land
 	e, _ := startLand(t)
 	e.linked("claude-1")
 	e.srv.Close()
-	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
+	l, err := log.Open(e.path, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("claude-1", "land.requested", struct{}{})
 	require.NoError(t, err, "setup: log a land never typed")

@@ -108,7 +108,7 @@ func (l *Log) Name() string {
 // the seq, only to be read, or nil when there is none beside the log. It fails when
 // the first line of a closed file, or any line of that one, cannot be read.
 func (l *Log) Before(seq int) (*Log, error) {
-	closed, err := readStarts(l.path, l.turn)
+	closed, err := readStarts(l.path)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (l *Log) Before(seq int) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the closed file: %w", err)
 	}
-	before, err := read(last.path, nil, raw, l.turn, func(int, int) {})
+	before, err := read(last.path, nil, raw, func(int, int) {})
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the closed file %s: %w", filepath.Base(last.path), err)
 	}
@@ -143,14 +143,14 @@ type closedStart struct {
 
 // readStarts reads the first line of each closed file beside the log at path, in
 // the order of ClosedFiles. Its error names the file and does not quote the line.
-func readStarts(path string, turn Turn) ([]closedStart, error) {
+func readStarts(path string) ([]closedStart, error) {
 	paths, err := ClosedFiles(path)
 	if err != nil {
 		return nil, err
 	}
 	starts := make([]closedStart, 0, len(paths))
 	for _, path := range paths {
-		start, err := readStart(path, turn)
+		start, err := readStart(path)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read the first line of %s: %w", path, err)
 		}
@@ -161,7 +161,7 @@ func readStarts(path string, turn Turn) ([]closedStart, error) {
 
 // readStart reads the first line of the closed file at path, and no more of it
 // than a read buffer holds past that line.
-func readStart(path string, turn Turn) (closedStart, error) {
+func readStart(path string) (closedStart, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return closedStart{}, err
@@ -175,7 +175,7 @@ func readStart(path string, turn Turn) (closedStart, error) {
 	}
 	// The errors of the decoder and of readStarted are left out, as they may
 	// quote the line.
-	first, _, err := ReadLine(text, turn)
+	first, err := ReadLine(text)
 	if err != nil {
 		return closedStart{}, errors.New("it is not a log line")
 	}

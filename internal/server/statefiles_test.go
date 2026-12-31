@@ -22,7 +22,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -279,7 +278,7 @@ func madeState(t *testing.T, folder string) (shown map[string]any) {
 func tryStart(t *testing.T, folder string) (*env, string, error) {
 	t.Helper()
 	path := filepath.Join(folder, "log.jsonl")
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	var stderr bytes.Buffer
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(folder, "reports"), pathBd, pathGit, noRex, http.DefaultClient,

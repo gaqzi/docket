@@ -38,7 +38,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -194,7 +193,7 @@ func withStderr(w io.Writer) func(*notifySetup) {
 // and the push service's client, and reached at both names on port 4747.
 func startNotifying(t *testing.T, path string, p *pushService, set ...func(*notifySetup)) *env {
 	t.Helper()
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
@@ -844,7 +843,7 @@ func serveAll(t *testing.T, h http.Handler, requests ...request) {
 func TestServer_a_send_that_runs_past_its_limit_of_10_seconds_is_written_to_stderr(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), logline.Turn, func(int, int) {})
+		l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 		require.NoError(t, err, "expected the log to open")
 		stderr := &syncBuffer{}
 		h, err := server.New(l, &testClock{}, docketURL, t.TempDir(), pathBd, pathGit, noRex, &http.Client{Transport: unanswered{}},
@@ -975,7 +974,7 @@ func (u *unwritableKeys) Append(_, _ string, data any) (log.Line, error) {
 
 func TestServer_a_key_pair_that_cannot_be_written_is_in_neither_the_error_nor_stderr(t *testing.T) {
 	t.Parallel()
-	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), logline.Turn, func(int, int) {})
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	unwritable := &unwritableKeys{Log: l}
 	stderr := &syncBuffer{}
@@ -1000,7 +999,7 @@ func TestServer_a_keys_line_that_cannot_be_used_is_not_quoted_in_the_error_or_on
 	closePromptly(t, e.srv, promptly)
 	// No base64 has a "!", so the key cannot be decoded.
 	writeFile(t, e.path, strings.Replace(e.readFile(e.path), `"private":"`, `"private":"!`, 1))
-	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
+	l, err := log.Open(e.path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	stderr := &syncBuffer{}
 

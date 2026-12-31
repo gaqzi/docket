@@ -189,7 +189,7 @@ func (l *Log) goOnIn(file File, next Next) {
 		_ = old.Close()
 	}
 	*l = Log{
-		file: file, path: l.path, now: l.now, turn: l.turn, dropped: l.dropped,
+		file: file, path: l.path, now: l.now, dropped: l.dropped,
 		size: int64(len(next.text)), lines: []Line{next.Line},
 		unsyncedFolder: true,
 	}

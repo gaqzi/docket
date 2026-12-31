@@ -43,7 +43,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -108,7 +107,7 @@ func startFilesOn(t *testing.T, srv *httptest.Server, timeout time.Duration, wra
 	require.NoError(t, os.WriteFile(gitLog, nil, 0o644), "expected the git log to be written")
 	sessions := filepath.Join(root, "sessions")
 	require.NoError(t, os.MkdirAll(sessions, 0o755), "expected the sessions directory to be made")
-	l, err := log.Open(filepath.Join(root, "log.jsonl"), logline.Turn, func(int, int) {})
+	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
@@ -1028,7 +1027,7 @@ func appendLines(t *testing.T, l *log.Log, entries ...logEntry) {
 func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "log.jsonl")
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	posted := jsontext.Value(`{"project":"/work/shop","source":"story-1","briefing":"` + briefing + `","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)

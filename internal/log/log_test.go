@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +71,7 @@ func wireLines(t *testing.T, path string) []wireLine {
 func TestOpen_creates_a_missing_file_and_holds_no_lines(t *testing.T) {
 	path := logPath(t)
 
-	l, err := log.Open(path, logline.Turn, ignoreDropped)
+	l, err := log.Open(path, ignoreDropped)
 
 	require.NoError(t, err, "expected Open on a missing file to succeed")
 	require.FileExists(t, path, "expected Open to create the log file")
@@ -110,12 +109,16 @@ func TestOpen_refuses_a_line_it_cannot_read_and_leaves_the_file_as_it_was(t *tes
 		{name: "an earlier line before a cut-off last line", content: logLine(1) + "\nnot json\n" + logLine(3) + "\n" + cutOff, want: `^cannot read log line 2: jsontext: invalid character 'o' in literal null \(expecting 'u'\) after offset 1$`},
 		{name: "a last line that is JSON and lacks its newline", content: threeLines + logLine(9), want: "^cannot read log line 4: seq is 9, want 4$"},
 		{name: "a last line that is JSON but not a log line and lacks its newline", content: threeLines + `{"seq":"four"}`, want: `^cannot read log line 4: json: (cannot|unable to) unmarshal JSON string into Go int within "/seq"$`},
+		{name: "a whole last line with a byte that is not UTF-8 is not dropped", content: threeLines + strings.Replace(logLine(4), "s1", "s\xff", 1),
+			want: "^cannot read log line 4: jsontext: invalid UTF-8"},
+		{name: "a whole last line with a name twice is not dropped", content: threeLines + strings.Replace(logLine(4), `"session":"s1"`, `"session":"s1","session":"s2"`, 1),
+			want: "^cannot read log line 4: jsontext: duplicate object member name"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeLogFile(t, tt.content)
 
-			_, err := log.Open(path, logline.Turn, ignoreDropped)
+			_, err := log.Open(path, ignoreDropped)
 
 			require.Error(t, err, "expected Open to refuse the unreadable line")
 			require.Regexp(t, tt.want, err.Error(), "expected the error from Open to name the line")
@@ -131,14 +134,12 @@ func TestOpen_reads_the_whole_lines_of_an_unfinished_log_without_touching_it(t *
 	}{
 		{name: "a cut-off last line is not among them", content: threeLines + cutOff},
 		{name: "a last line that lacks its newline is among them", content: unterminated},
-		{name: "one that lacks its newline and holds a byte that is not UTF-8 is among them",
-			content: logLine(1) + "\n" + logLine(2) + "\n" + strings.Replace(logLine(3), "s1", "s\xff", 1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeLogFile(t, tt.content)
 
-			l, err := log.Open(path, logline.Turn, ignoreDropped)
+			l, err := log.Open(path, ignoreDropped)
 
 			require.NoError(t, err, "expected Open to succeed")
 			require.Equal(t, []int{1, 2, 3}, seqs(l.Lines()), "expected the three whole lines")
@@ -179,7 +180,7 @@ func openOn(t *testing.T, content string, dropped func(line, size int)) (l *log.
 	file := appendFile(t, path)
 	t.Cleanup(func() { require.NoError(t, file.Close(), "expected the log file to close") })
 	flaky = &flakyFile{File: file, failWrite: false, failSync: false, failTruncate: false, failRead: false, meanwhile: nil}
-	l, err := log.New(flaky, []byte(content), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, logline.Turn, dropped)
+	l, err := log.New(flaky, []byte(content), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, dropped)
 	require.NoError(t, err, "setup: open the log")
 	return l, flaky, path
 }
@@ -415,7 +416,7 @@ func TestLog_Append_a_failed_write_after_a_mend_leaves_the_mended_file(t *testin
 
 func TestLog_Append_writes_one_flushed_json_line_per_call_and_never_rewrites(t *testing.T) {
 	path := logPath(t)
-	l, err := log.Open(path, logline.Turn, ignoreDropped)
+	l, err := log.Open(path, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	first, err := l.Append("s1", "asks.posted", map[string]string{"source": "story-1"})
@@ -449,7 +450,7 @@ func TestLog_Append_dates_the_line_with_the_time_handed_in(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			path := logPath(t)
 			file := appendFile(t, path)
-			l, err := log.New(file, nil, func() time.Time { return tt.now }, logline.Turn, ignoreDropped)
+			l, err := log.New(file, nil, func() time.Time { return tt.now }, ignoreDropped)
 			require.NoError(t, err, "setup: open the log")
 
 			_, err = l.Append("s1", "batch.claimed", map[string]string{"batch": "b1"})
@@ -464,7 +465,7 @@ func TestLog_Append_dates_the_line_with_the_time_handed_in(t *testing.T) {
 }
 
 func TestOpen_dates_an_appended_line_with_the_current_time(t *testing.T) {
-	l, err := log.Open(logPath(t), logline.Turn, ignoreDropped)
+	l, err := log.Open(logPath(t), ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	before := time.Now()
@@ -477,12 +478,12 @@ func TestOpen_dates_an_appended_line_with_the_current_time(t *testing.T) {
 
 func TestOpen_reads_back_the_lines_and_seq_continues(t *testing.T) {
 	path := logPath(t)
-	l, err := log.Open(path, logline.Turn, ignoreDropped)
+	l, err := log.Open(path, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("s1", "asks.posted", map[string]string{"source": "story-1"})
 	require.NoError(t, err, "setup: append the first line")
 
-	reopened, err := log.Open(path, logline.Turn, ignoreDropped)
+	reopened, err := log.Open(path, ignoreDropped)
 	require.NoError(t, err, "expected the file to reopen")
 	next, err := reopened.Append("p1", "card.answered", map[string]string{"card": "c1"})
 	require.NoError(t, err, "expected Append after reopening to succeed")
@@ -561,7 +562,7 @@ func TestLog_Append_a_failed_write_leaves_the_file_as_it_was(t *testing.T) {
 			path := logPath(t)
 			file := appendFile(t, path)
 			flaky := &flakyFile{File: file, failWrite: false, failSync: false, failTruncate: false, failRead: false, meanwhile: nil}
-			l, err := log.New(flaky, nil, func() time.Time { return time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC) }, logline.Turn, ignoreDropped)
+			l, err := log.New(flaky, nil, func() time.Time { return time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC) }, ignoreDropped)
 			require.NoError(t, err, "setup: open the log")
 			_, err = l.Append("s1", "batch.claimed", map[string]string{"batch": "b1"})
 			require.NoError(t, err, "setup: append the first line")
@@ -572,7 +573,7 @@ func TestLog_Append_a_failed_write_leaves_the_file_as_it_was(t *testing.T) {
 			flaky.failWrite, flaky.failSync = false, false
 			after := readFile(t, path)
 			retried, retryErr := l.Append("s1", "batch.claimed", map[string]string{"batch": "b2"})
-			reopened, reopenErr := log.Open(path, logline.Turn, ignoreDropped)
+			reopened, reopenErr := log.Open(path, ignoreDropped)
 
 			require.Error(t, failed, "expected Append to return an error when the write fails")
 			require.True(t, bytes.Equal([]byte(before), []byte(after)),
@@ -592,7 +593,7 @@ func TestLog_Append_a_failed_first_write_keeps_the_lines_the_log_was_opened_with
 	require.NoError(t, os.WriteFile(path, []byte(good), 0o600), "setup: write the log file")
 	file := appendFile(t, path)
 	flaky := &flakyFile{File: file, failWrite: true, failSync: false, failTruncate: false, failRead: false, meanwhile: nil}
-	l, err := log.New(flaky, []byte(good), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, logline.Turn, ignoreDropped)
+	l, err := log.New(flaky, []byte(good), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	_, err = l.Append("s1", "batch.claimed", map[string]string{"batch": "b2"})

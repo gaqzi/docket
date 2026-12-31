@@ -397,7 +397,7 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 		entry string
 	}{
 		{"a report reviewed", "reports", []log.Line{reportFiled(1, "r1")}, line(2, "", logline.ActionReviewed, `{"id":"r1"}`), `"r1"`},
-		{"a report's bead closed", "reports", []log.Line{reportFiled(1, "r1"), line(2, "", logline.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-7"}`)},
+		{"a report's bead closed", "reports", []log.Line{reportFiled(1, "r1"), line(2, "", logline.ActionReviewed, `{"id":"r1","bead":"dk-7"}`)},
 			line(3, "", logline.ActionReportClosed, `{"id":"r1","bead":"dk-7"}`), `"r1"`},
 		{"an answer picked up", "answers", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1")}, claimed(4, "s1", "b1"), `"b1"`},
 		{"a message picked up", "answers", []log.Line{messaged(1, "s1", "b1", "Continue")}, claimedMessage(2, "s1", "b1"), `Continue`},
@@ -716,7 +716,7 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 		renameSettled(n+6, "s2", "k11"),
 		posting(n+7, "s1", "f1", "", "Landed shop-12 on main"), posting(n+8, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
 		reading(n+9, "f1"))...)
-	lines = append(lines, line(n+10, "", logline.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-abc1"}`),
+	lines = append(lines, line(n+10, "", logline.ActionReviewed, `{"id":"r1","bead":"dk-abc1"}`),
 		line(n+11, "", logline.ActionReportRecovered, `{"id":"r9","bead":"dk-abc2"}`),
 		line(n+12, "", logline.ActionReportsRecovered, `{}`))
 	want := apply(t, lines...)
@@ -746,7 +746,7 @@ func linesWithTrends() []log.Line {
 		renameSettled(n+6, "s2", "k11"),
 		posting(n+7, "s1", "f1", "", "Landed shop-12 on main"), posting(n+8, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
 		reading(n+9, "f1"))...)
-	lines = append(lines, line(n+10, "", logline.ActionReviewed, `{"id":"r1","format":"outcome","bead":"dk-abc1"}`),
+	lines = append(lines, line(n+10, "", logline.ActionReviewed, `{"id":"r1","bead":"dk-abc1"}`),
 		line(n+11, "", logline.ActionReportRecovered, `{"id":"r9","bead":"dk-abc2"}`),
 		line(n+12, "", logline.ActionReportsRecovered, `{}`))
 	al1, be1 := costed("al-1", "2026-12-01T09:00:00Z"), costedInTwoRoles("be-1", "2026-12-01T10:00:00Z")

@@ -55,7 +55,7 @@ func claimed(seq int, session, batch string) log.Line {
 
 // claimedMessage is the claim of a message, claimed that of answers.
 func claimedMessage(seq int, session, batch string) log.Line {
-	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`","format":"kind","kind":"message"}`)
+	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`","kind":"message"}`)
 }
 
 func ask(id, question string) string {
@@ -120,7 +120,7 @@ func TestState_ChangedSince_shows_a_card_in_full_and_follows_its_status(t *testi
 		{"a sent card is sent and keeps its answer", []log.Line{post, answered(2, "c1", "8080"), sent(3, "s1", "b1")},
 			sessionJSON(3, cardJSON("c1", "story-1", "Which port?", "sent", "8080"))},
 		{"each card of a call of the kind format shows its kind as written", []log.Line{line(1, "s1", "asks.posted",
-			`{"format":"kind","kind":"Spike","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+ask("c1", "Which port?")+`,`+ask("c2", "Which host?")+`]}`)},
+			`{"kind":"Spike","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+ask("c1", "Which port?")+`,`+ask("c2", "Which host?")+`]}`)},
 			sessionJSON(1, ofKind("Spike", cardJSON("c1", "story-1", "Which port?", "open", "")), ofKind("Spike", cardJSON("c2", "story-1", "Which host?", "open", "")))},
 	}
 	for _, c := range cases {
@@ -452,7 +452,7 @@ func undone(seq int, card string) log.Line {
 }
 
 func prioritized(seq int) log.Line {
-	return line(seq, "p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`)
+	return line(seq, "p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5"}`)
 }
 
 func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_its_last_pick(t *testing.T) {

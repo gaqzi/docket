@@ -26,7 +26,7 @@ import (
 func TestState_reads_each_line_v1_wrote_to_the_values_and_state_v1_read(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{"testdata/v1-bytes/two-days.txt", "testdata/v1-bytes/types.txt",
-		"testdata/v1-bytes/raw.txt", "../server/testdata/v1-bytes/file-opened.txt"} {
+		"../server/testdata/v1-bytes/file-opened.txt"} {
 		name := filepath.Base(path)
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -53,7 +53,7 @@ func valuesRead(t *testing.T, path string) string {
 		if !strings.HasPrefix(text, `{"seq"`) {
 			continue
 		}
-		l, _, err := log.ReadLine([]byte(text), logline.Turn)
+		l, err := log.ReadLine([]byte(text))
 		require.NoError(t, err, "expected the line %s to be read", text)
 		fmt.Fprintf(&out, "%d %s %q %s %s\n", l.Seq, l.At.Format(time.RFC3339Nano), l.Session, l.Action, values(t, l.Data, l.Action))
 		if err := board.Apply(l); err != nil {

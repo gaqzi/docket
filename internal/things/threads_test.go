@@ -307,6 +307,6 @@ func quotedFollowUp(seq int, id, question, follows, answer string) log.Line {
 
 // followUp is an asks.posted line of one card that follows another of s1.
 func followUp(seq int, id, question, follows string) log.Line {
-	return line(seq, "s1", "asks.posted", `{"format":"kind-follows","kind":"story","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+
+	return line(seq, "s1", "asks.posted", `{"kind":"story","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+
 		strings.TrimSuffix(ask(id, question), "}")+`,"follows":"`+follows+`"}]}`)
 }

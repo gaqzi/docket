@@ -39,7 +39,7 @@ func answered(seq int, card, answer string) log.Line {
 
 // taken is a card.answered line of the card, sent with the change id k1.
 func taken(seq int, card string) log.Line {
-	return line(seq, "card.answered", `{"card":"`+card+`","change":"k1","format":"change"}`)
+	return line(seq, "card.answered", `{"card":"`+card+`","change":"k1"}`)
 }
 
 // kept is the line of taken as a Seen gives it back.
@@ -51,7 +51,7 @@ func opened(seq int) log.Line { return line(seq, log.ActionOpened, `{}`) }
 
 // everyField has each field a Reply keeps, and others it does not.
 const everyField = `{"card":"c1","cards":["c2","c3"],"batch":"b1","id":"r1","asks":[{"id":"c4","title":"Which port?"}],` +
-	`"token":"t1","window":"@1","answer":"8080","project":"/work/tides","change":"k1","format":"change"}`
+	`"token":"t1","window":"@1","answer":"8080","project":"/work/tides","change":"k1"}`
 
 // onlyReplyFields is everyField cut down to a Reply.
 const onlyReplyFields = `{"card":"c1","cards":["c2","c3"],"batch":"b1","id":"r1","asks":[{"id":"c4"}],"token":"t1","window":"@1"}`
@@ -116,7 +116,7 @@ func TestSeen_Apply_refuses_a_line_it_cannot_keep_and_keeps_nothing(t *testing.T
 		data string
 		text string
 	}{
-		{"data that is no Reply", `{"card":7,"change":"k1","format":"change"}`, "data of card.answered is not valid"},
+		{"data that is no Reply", `{"card":7,"change":"k1"}`, "data of card.answered is not valid"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestSeen_Remember_refuses_a_line_it_cannot_keep_and_keeps_nothing(t *testin
 		data string
 		text string
 	}{
-		{"data that is no Reply", `{"card":7,"change":"k1","format":"change"}`, "data of card.answered is not valid"},
+		{"data that is no Reply", `{"card":7,"change":"k1"}`, "data of card.answered is not valid"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

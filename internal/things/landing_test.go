@@ -353,10 +353,10 @@ func writtenOf(t *testing.T, s *things.Things) bool {
 
 func TestState_Apply_marks_a_landing_written_only_by_a_new_prompt_of_the_owner_while_it_is_typed(t *testing.T) {
 	const (
-		prompted = `{"status":"busy","lastPrompt":"Also add tests","format":"prompt","project":"/work/shop"}`
-		kept     = `{"status":"busy","lastPrompt":"Also add tests","samePrompt":true,"format":"prompt","project":"/work/shop"}`
-		own      = `{"status":"busy","lastPrompt":"land the plane. Write to /log/handovers/s1.md","format":"prompt","project":"/work/shop"}`
-		empty    = `{"status":"busy","lastPrompt":"","format":"prompt","project":"/work/shop"}`
+		prompted = `{"status":"busy","lastPrompt":"Also add tests","project":"/work/shop"}`
+		kept     = `{"status":"busy","lastPrompt":"Also add tests","samePrompt":true,"project":"/work/shop"}`
+		own      = `{"status":"busy","lastPrompt":"land the plane. Write to /log/handovers/s1.md","project":"/work/shop"}`
+		empty    = `{"status":"busy","lastPrompt":"","project":"/work/shop"}`
 	)
 	linkedUp := []log.Line{opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"), said(0, "s1", prompted)}
 	typedLand := append(linkedUp[:3:3], requested(0, "s1"), typed(0, "s1"))

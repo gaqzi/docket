@@ -225,9 +225,9 @@ func TestSummaryLine(t *testing.T) {
 func TestReportsIn(t *testing.T) {
 	entries := []entry{
 		step(1, "step.one"),
-		{Seq: 2, At: "T2", Session: "s1", Action: "report.filed", read: jsontext.Value(`{"id":"r2","build":"b","text":"text two","attachments":[]}`)},
+		{Seq: 2, At: "T2", Session: "s1", Action: "report.filed", Data: jsontext.Value(`{"id":"r2","build":"b","text":"text two","attachments":[]}`)},
 		step(3, "step.three"),
-		{Seq: 4, At: "T4", Session: "s1", Action: "report.filed", read: jsontext.Value(`{"id":"r10","build":"b","text":"text ten","attachments":[]}`)},
+		{Seq: 4, At: "T4", Session: "s1", Action: "report.filed", Data: jsontext.Value(`{"id":"r10","build":"b","text":"text ten","attachments":[]}`)},
 	}
 
 	got, err := reportsIn(entries)
@@ -258,7 +258,7 @@ func TestReadLogs_leaves_out_a_closed_file_deleted_after_it_was_listed(t *testin
 // readStep is the entry of the step line at seq as it is read from a log.
 func readStep(seq int) entry {
 	e := step(seq, "step")
-	e.At, e.read = "2026-01-01T00:00:09Z", e.Data
+	e.At = "2026-01-01T00:00:09Z"
 	return e
 }
 

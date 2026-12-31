@@ -79,11 +79,11 @@ func timed(lines ...log.Line) []log.Line {
 
 // changed gives the line the change id the page or a session sent it with.
 func changed(l log.Line, id string) log.Line {
-	format := `"format":"change"`
+	kind := ""
 	if l.Action == logline.ActionPosted {
-		format = `"format":"kind-change","kind":"story"`
+		kind = `,"kind":"story"`
 	}
-	l.Data = []byte(strings.TrimSuffix(string(l.Data), "}") + `,"change":"` + id + `",` + format + `}`)
+	l.Data = []byte(strings.TrimSuffix(string(l.Data), "}") + `,"change":"` + id + `"` + kind + `}`)
 	return l
 }
 
@@ -120,7 +120,7 @@ func linked(seq int, session, tabLabel string) log.Line {
 
 // leftRemoved is the line of a session that left while it was removed.
 func leftRemoved(seq int, session string) log.Line {
-	return line(seq, session, logline.ActionSessionLeft, `{"format":"removed","removed":true}`)
+	return line(seq, session, logline.ActionSessionLeft, `{"removed":true}`)
 }
 
 func requested(seq int, session string) log.Line {
@@ -161,7 +161,7 @@ func replacedBy(seq int, session, tabLabel string) log.Line {
 
 // sentWith is a send of the one answer, as docket now logs it.
 func sentWith(seq int, session, batch, card, answer, reply string) log.Line {
-	return line(seq, "p1", logline.ActionSent, `{"session":"`+session+`","batch":"`+batch+`","format":"answers","answers":[{"card":"`+card+`","answer":"`+answer+`","reply":"`+reply+`"}]}`)
+	return line(seq, "p1", logline.ActionSent, `{"session":"`+session+`","batch":"`+batch+`","answers":[{"card":"`+card+`","answer":"`+answer+`","reply":"`+reply+`"}]}`)
 }
 
 // removed removes the session with all its cards, removedCards with those in
@@ -180,7 +180,7 @@ func called(seq int, session, name string) log.Line {
 }
 
 func renamed(seq int, session, change, name string) log.Line {
-	return line(seq, "p1", "session.renamed", `{"change":"`+change+`","format":"change","session":"`+session+`","name":"`+name+`"}`)
+	return line(seq, "p1", "session.renamed", `{"change":"`+change+`","session":"`+session+`","name":"`+name+`"}`)
 }
 
 // renameSettled is the line of the session having run the rename.

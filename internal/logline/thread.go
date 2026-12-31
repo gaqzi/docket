@@ -1,13 +1,11 @@
 // Package logline is every kind of line there is, but the two a log file
 // starts with, which are in log. What belongs here is each kind, what a line of
-// it holds, and how its data and format are read; the data of a status line
+// it holds, and how its data is read; the data of a status line
 // stays in work, and that of a file.opened line in server. A rule about a line
 // belongs to the package of the thing the line is about.
 package logline
 
 import (
-	"slices"
-
 	"docket/internal/log"
 )
 
@@ -56,10 +54,6 @@ type Ask struct {
 	// for none. Quoted is set when that card was already sent or withdrawn.
 	Follows string `json:"follows,omitempty"`
 	Quoted  *Quote `json:"quoted,omitempty"`
-}
-
-func anyFollows(asks []Ask) bool {
-	return slices.ContainsFunc(asks, func(a Ask) bool { return a.Follows != "" })
 }
 
 // Answered is the data of a card.answered line.

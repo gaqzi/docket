@@ -79,10 +79,10 @@ func readStarted(first Line) (Started, error) {
 }
 
 // readRows returns the rows named, read from the files in folder, in seq order.
-func readRows(folder string, named []Rows, turn Turn) ([]Row, error) {
+func readRows(folder string, named []Rows) ([]Row, error) {
 	var rows []Row
 	for _, of := range named {
-		read, err := readRowsOf(folder, of, turn)
+		read, err := readRowsOf(folder, of)
 		if err != nil {
 			return nil, err
 		}
@@ -94,11 +94,11 @@ func readRows(folder string, named []Rows, turn Turn) ([]Row, error) {
 
 // readRowsOf returns the rows named of one closed file in folder. Its errors
 // name the file and a seq.
-func readRowsOf(folder string, named Rows, turn Turn) ([]Row, error) {
+func readRowsOf(folder string, named Rows) ([]Row, error) {
 	if len(named.Seqs) == 0 {
 		return nil, nil
 	}
-	closed, err := readClosedFile(folder, named.File, turn)
+	closed, err := readClosedFile(folder, named.File)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read seq %d of %q: %w", named.Seqs[0], named.File, err)
 	}
@@ -118,11 +118,10 @@ func readRowsOf(folder string, named Rows, turn Turn) ([]Row, error) {
 type closedFile struct {
 	texts [][]byte
 	first int
-	turn  Turn
 }
 
 // readClosedFile reads the file name of folder, parsing only its first line.
-func readClosedFile(folder, name string, turn Turn) (closedFile, error) {
+func readClosedFile(folder, name string) (closedFile, error) {
 	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
 		return closedFile{}, errors.New("not a plain file name")
 	}
@@ -132,11 +131,11 @@ func readClosedFile(folder, name string, turn Turn) (closedFile, error) {
 	}
 	texts := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
 	// The decoder's error is left out here and in line, as it may quote a row.
-	first, _, err := ReadLine(texts[0], turn)
+	first, err := ReadLine(texts[0])
 	if err != nil {
 		return closedFile{}, errors.New("the file's first line is not a log line")
 	}
-	return closedFile{texts: texts, first: first.Seq, turn: turn}, nil
+	return closedFile{texts: texts, first: first.Seq}, nil
 }
 
 // line returns the line with the seq, found by its place in the file.
@@ -145,7 +144,7 @@ func (f closedFile) line(seq int) (Line, error) {
 	if place < 0 || place >= len(f.texts) {
 		return Line{}, errors.New("the file has no line with that seq")
 	}
-	line, _, err := ReadLine(f.texts[place], f.turn)
+	line, err := ReadLine(f.texts[place])
 	if err != nil {
 		return Line{}, errors.New("the line is not a log line")
 	}

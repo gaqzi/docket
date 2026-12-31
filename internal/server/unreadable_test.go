@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -134,7 +133,7 @@ func TestServer_names_a_folder_it_cannot_read_when_it_starts(t *testing.T) {
 	boardUnits(t, before)
 	before.Close()
 	lockFolder(t, filepath.Join(cwd, ".dispatch"))
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	stderr := &syncBuffer{}
 

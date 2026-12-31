@@ -30,16 +30,15 @@ func newOlderTower(turned string, fails error) *olderTower {
 	return w
 }
 
-func TestSet_Load_turns_the_state_of_an_older_file_with_old_bytes_and_names_twice(t *testing.T) {
+func TestSet_Load_turns_the_state_of_an_older_file(t *testing.T) {
 	t.Parallel()
 	w := newOlderTower(`{"bell":[7]}`, nil)
-	text := "{\"format\":2,\"seq\":4,\"seq\":5,\"state\":{\"bell\":[1],\"gong\":[],\"gong\":[2],\"old\":\"\xff\"}}"
 
-	usable, damaged, err := w.set.Load(map[string][]byte{"tower": []byte(text)}, 0, 6)
+	usable, damaged, err := w.set.Load(map[string][]byte{"tower": []byte(`{"format":2,"seq":4,"state":{"bell":[1]}}`)}, 0, 6)
 
 	require.NoError(t, err, "expected the older file to be read")
 	require.True(t, usable, "expected the older copy used, damaged: %v", damaged)
-	require.Equal(t, []string{"{\"bell\":[1],\"gong\":[2],\"old\":\"\ufffd\"}"}, w.handed, "expected the state handed over to be turned")
+	require.Equal(t, []string{`{"bell":[1]}`}, w.handed, "expected the state handed over to be turned")
 	require.Equal(t, []int{7}, w.bell.Seqs, "expected the turned state dealt")
 }
 
@@ -68,7 +67,11 @@ func TestSet_Load_refuses_a_file_and_quotes_nothing_of_it(t *testing.T) {
 			damaged: []string{"tower.json is not whole JSON"}},
 		{name: "one of its own format with a byte that is not UTF-8", text: "{\"format\":3,\"seq\":4,\"state\":{\"x\":\"\xff\"}}",
 			damaged: []string{"tower.json is not whole JSON"}},
-		{name: "a later one with a name twice", text: `{"format":4,"seq":4,"seq":4,"state":{}}`,
+		{name: "an older one with a name twice", text: `{"format":2,"seq":4,"state":{"bell":[1],"bell":[1]}}`,
+			damaged: []string{"tower.json is not whole JSON"}},
+		{name: "an older one with a byte that is not UTF-8", text: "{\"format\":2,\"seq\":4,\"state\":{\"x\":\"\xff\"}}",
+			damaged: []string{"tower.json is not whole JSON"}},
+		{name: "a later one", text: `{"format":4,"seq":4,"state":{}}`,
 			want: "tower.json has the unknown format 4"},
 	}
 	for _, tt := range tests {

@@ -24,9 +24,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"docket/internal/log"
-	"docket/internal/logline"
 )
 
 const changeHeader = "Docket-Change"
@@ -646,37 +643,6 @@ func TestServer_starts_on_a_log_of_lines_from_before_and_after_the_change_format
 	e := start(t, path)
 
 	require.Equal(t, map[string]string{"c1": "answered", "c2": "answered"}, e.statuses(), "expected both cards answered")
-}
-
-func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
-	line := func(action, data string) string {
-		return `{"seq":3,"at":"2026-12-17T10:00:00Z","session":"p1","action":"` + action + `","data":` + data + `}` + "\n"
-	}
-	tests := []struct {
-		name string
-		line string
-	}{
-		{"an answered line", line("card.answered", `{"card":"c2","answer":"yes","change":"p1:4","format":"later-format"}`)},
-		{"an answered line naming the format of asks", line("card.answered", `{"card":"c2","answer":"yes","format":"kind"}`)},
-		{"an answered line naming the format of reports", line("card.answered", `{"card":"c2","answer":"yes","pageCommit":"abc123","format":"page-commit"}`)},
-		{"an answered line naming the format of reports with a change", line("card.answered", `{"card":"c2","answer":"yes","pageCommit":"abc123","change":"p1:4","format":"page-commit-change"}`)},
-		{"a later line", line("card.later", `{"card":"c2","change":"p1:4","format":"later-format"}`)},
-		{"an undone line", line("card.undone", `{"card":"c1","change":"p1:4","format":"later-format"}`)},
-		{"a sent line", line("session.sent", `{"session":"s1","batch":"b1","change":"p1:4","format":"later-format"}`)},
-		{"a report line", line("report.filed", `{"id":"r1","text":"look","build":"abc123","attachments":[],"page":"folder","change":"p1:4","format":"later-format"}`)},
-		{"a report line naming the format of asks", line("report.filed", `{"id":"r2","page":"folder","format":"kind"}`)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			path := filepath.Join(dir, "log.jsonl")
-			writeFile(t, path, postedLine+answeredLine("2", `{"card":"c1","answer":"yes"}`)+tt.line)
-			_, err := log.Open(path, logline.Turn, func(int, int) {})
-
-			requireErrorPrefix(t, err, "cannot read log line 3:")
-		})
-	}
 }
 
 func requireErrorPrefix(t *testing.T, err error, prefix string) {

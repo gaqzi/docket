@@ -36,7 +36,7 @@ func TestFileOpened_is_written_byte_for_byte(t *testing.T) {
 	typ := loggedType(t, logline.ActionFileOpened)
 	file := &memoryLog{}
 	at := func() time.Time { return time.Date(2026, time.December, 25, 10, 0, 0, 0, time.UTC) }
-	written, err := log.New(file, nil, at, logline.Turn, func(int, int) {})
+	written, err := log.New(file, nil, at, func(int, int) {})
 	require.NoError(t, err, "setup: an empty log")
 
 	_, err = written.Append("p1", logline.ActionFileOpened, fieldsSet(t, typ, "a <b> & c\u2028d\xff", 502))

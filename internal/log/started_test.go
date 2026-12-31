@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -75,7 +74,7 @@ func TestOpen_reads_only_the_rows_the_first_line_names(t *testing.T) {
 			`[{"file":"`+newer+`","seqs":[6]},{"file":"`+older+`","seqs":[2]}]`) + "\n" + logLines(10, 10),
 	})
 
-	l, err := log.Open(filepath.Join(folder, "log.jsonl"), logline.Turn, ignoreDropped)
+	l, err := log.Open(filepath.Join(folder, "log.jsonl"), ignoreDropped)
 
 	require.NoError(t, err, "expected Open to read no row that is not named")
 	apply, repeats := l.Named()
@@ -85,7 +84,7 @@ func TestOpen_reads_only_the_rows_the_first_line_names(t *testing.T) {
 }
 
 func TestLog_Named_is_empty_for_a_log_with_no_started_line(t *testing.T) {
-	l, err := log.Open(writeLogFile(t, threeLines), logline.Turn, ignoreDropped)
+	l, err := log.Open(writeLogFile(t, threeLines), ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	apply, repeats := l.Named()
@@ -123,7 +122,7 @@ func TestOpen_refuses_a_row_it_cannot_follow_and_changes_no_file(t *testing.T) {
 			writeFiles(t, folder, tt.beside)
 			before := filesUnder(t, root)
 
-			_, err := log.Open(filepath.Join(folder, "log.jsonl"), logline.Turn, ignoreDropped)
+			_, err := log.Open(filepath.Join(folder, "log.jsonl"), ignoreDropped)
 
 			require.ErrorContains(t, err, tt.file, "expected the error to name the file")
 			require.ErrorContains(t, err, "seq 17", "expected the error to name the seq")
@@ -149,7 +148,7 @@ func TestOpen_refuses_seqs_that_do_not_run_on_from_a_started_line(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeLogFile(t, tt.content)
 
-			_, err := log.Open(path, logline.Turn, ignoreDropped)
+			_, err := log.Open(path, ignoreDropped)
 
 			require.Error(t, err, "expected Open to refuse the log")
 			require.Regexp(t, tt.want, err.Error(), "expected the error to name the line by its place")

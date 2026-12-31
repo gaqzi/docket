@@ -57,7 +57,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 
 	"docket/internal/testsetup"
@@ -212,7 +211,7 @@ func serveBead(t *testing.T, root, sessions string, stderr io.Writer, limit time
 // serveBeadWith is serveBead with further options for the server.
 func serveBeadWith(t *testing.T, root, sessions string, stderr io.Writer, limit time.Duration, opts []server.Option, wrap ...func(http.Handler) http.Handler) *beadEnv {
 	t.Helper()
-	l, err := log.Open(filepath.Join(root, "log.jsonl"), logline.Turn, func(int, int) {})
+	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	clk := &testClock{}

@@ -13,8 +13,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"docket/internal/log"
 )
 
 // connection is what a report's page.json tells of the page's connection: its
@@ -115,12 +113,6 @@ func readConnection(folder, id string) connection {
 // is not in the record's shape all through, or is longer than the page writes,
 // is unreadable.
 func parseConnection(page []byte) connection {
-	// A page stored by an older docket may hold a name twice, half a character
-	// or a byte that is not UTF-8, and is read as the server reads it.
-	page, err := log.Clean(page)
-	if err != nil {
-		return connection{unreadable: true}
-	}
 	var members map[string]jsontext.Value
 	if err := json.Unmarshal(page, &members); err != nil {
 		return connection{unreadable: true}

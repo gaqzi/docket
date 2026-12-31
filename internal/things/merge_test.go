@@ -82,7 +82,7 @@ func TestState_Shown_says_what_called_each_landing_off_also_after_a_restart(t *t
 	lines := numbered(opened(0, "p1", "dk-1"), linked(0, "s1", "dk-1"), opened(0, "p2", "dk-2"), linked(0, "s2", "dk-2"),
 		requested(0, "s1"), typed(0, "s1"), asked(0, "s1", "c1"), calledOff(0, "s1", "c1"),
 		requested(0, "s2"), typed(0, "s2"), handingIn(0, "s2", "fonts"),
-		line(0, "s2", logline.ActionLandCalledOff, `{"format":"branch","branch":"fonts"}`))
+		line(0, "s2", logline.ActionLandCalledOff, `{"branch":"fonts"}`))
 
 	live, back := apply(t, lines...), restarted(t, lines...)
 

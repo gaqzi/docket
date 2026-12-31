@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -199,7 +198,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"card.exploded","data":{}}` + "\n"
 	require.NoError(t, os.WriteFile(path, []byte(line), 0o600), "expected the log to be written")
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))

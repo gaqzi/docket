@@ -21,12 +21,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
 func TestServer_New_refuses_an_empty_reports_folder(t *testing.T) {
-	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), logline.Turn, func(int, int) {})
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, "", pathBd, pathGit, noRex, http.DefaultClient)
@@ -143,7 +142,7 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+newLine(2, "r2", "look", "tarball"))
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
@@ -167,35 +166,27 @@ func TestServer_a_report_line_naming_the_folder_format_with_an_escaped_spelling_
 	require.Equal(t, want, decodeFiled(t, got.body), "expected the line merged with its page.json though its page value is spelled with an escape")
 }
 
-// A report stored before docket refused a name twice may hold one, which only
-// a hand-made upload could make.
-func TestServer_an_old_report_with_a_name_twice_is_served_with_the_last_value(t *testing.T) {
+func TestServer_answers_500_for_a_stored_page_it_cannot_read(t *testing.T) {
 	t.Parallel()
-	const held = `{"tab":"a","tab":"b","in":[{"tab":"a","tab":"cut \ud83d","n":1.50e1,"big":12345678901234567890}]}`
-	const read = "{\"tab\":\"b\",\"in\":[{\"tab\":\"cut \ufffd\",\"n\":1.50e1,\"big\":12345678901234567890}]}"
-	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"` + reportBuild + `","attachments":[]`
+	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"` + reportBuild + `","attachments":[],"page":"folder"}}` + "\n"
 	tests := []struct {
-		name, log, page string
+		name, page string
 	}{
-		{"in its page.json", line + `,"page":"folder"}}` + "\n", `{"model":` + held + `,"messages":[],"scroll":{}}`},
-		{"in its line, which holds the page", line + `,"model":` + held + `,"messages":[],"scroll":{}}}` + "\n", ""},
+		{"one with a name twice", `{"model":{"tab":"a","tab":"b"},"messages":[],"scroll":{}}`},
+		{"one with a byte that is not UTF-8", "{\"model\":{\"tab\":\"\xff\"},\"messages\":[],\"scroll\":{}}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			path := filepath.Join(dir, "log.jsonl")
-			writeFile(t, path, tt.log)
-			stored := filepath.Join(dir, "reports", "r1", "page.json")
-			writeFile(t, stored, tt.page)
+			writeFile(t, path, line)
+			writeFile(t, filepath.Join(dir, "reports", "r1", "page.json"), tt.page)
 			e := start(t, path)
 
 			got := e.do("GET", "/api/reports/r1", "p1", "")
 
-			require.Equal(t, 200, got.status, "expected the report to be found, got %q", got.body)
-			require.Contains(t, got.body, `"model":`+read, "expected each name once, with its last value, and the numbers' text")
-			require.Equal(t, "look", decodeFiled(t, got.body).Text, "expected the line's text beside it")
-			require.Equal(t, tt.page, e.readFile(stored), "expected the stored page as it was")
+			e.requireJSON(`{"error":"cannot read the page of report r1"}`, got, 500)
 		})
 	}
 }
@@ -231,7 +222,7 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+oldLine(2, "r2", "older"))
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
@@ -261,7 +252,7 @@ func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.
 
 func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *testing.T) {
 	dir := t.TempDir()
-	l, err := log.Open(filepath.Join(dir, "log.jsonl"), logline.Turn, func(int, int) {})
+	l, err := log.Open(filepath.Join(dir, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient,

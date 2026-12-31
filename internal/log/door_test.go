@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 )
 
 // asked is one step a Door took, with what it was given.
@@ -210,7 +209,7 @@ func (r *reader) Written(line log.Line) {
 
 func TestDoor_Write_tells_a_line_that_is_on_disk_and_takes_a_line_from_within_Written(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	r := &reader{t: t, path: path}
 	r.door = log.NewDoor(l, r)

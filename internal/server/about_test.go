@@ -18,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -46,7 +45,7 @@ func startAbout(t *testing.T, lines string, given ...func(*aboutEnv)) *aboutEnv 
 
 func (e *aboutEnv) serve() {
 	e.t.Helper()
-	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
+	l, err := log.Open(e.path, func(int, int) {})
 	require.NoError(e.t, err, "expected the log to open")
 	e.log = &failingLog{Log: l}
 	e.clock = &testClock{}
@@ -804,28 +803,13 @@ func TestServer_starts_on_a_log_from_before_the_owner_s_message_was_kept(t *test
 
 func TestServer_New_refuses_a_state_line_it_cannot_read_naming_the_line(t *testing.T) {
 	t.Parallel()
-	// The line before the refused one leaves s1 no message of the owner.
-	const before = `{"seq":2,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"busy","project":"/work/shop"}}` + "\n"
-	tests := []struct {
-		name string
-		// fields are those of the refused line beside its status and project.
-		fields string
-		want   string
-	}{
-		{"a format of a later docket", `"format":"prompt-v9","lastPrompt":"Make it red"`, `format "prompt-v9"`},
-		{"a null format", `"format":null,"lastPrompt":"Make it red"`, "format null"},
-		{"a samePrompt with no message to keep", `"format":"prompt","samePrompt":true`, "samePrompt"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			lines := postedLine + before + `{"seq":3,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle",` +
-				tt.fields + `,"project":"/work/shop"}}` + "\n"
+	// The line before the refused one leaves s1 no message of the owner to keep.
+	const lines = postedLine +
+		`{"seq":2,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"busy","project":"/work/shop"}}` + "\n" +
+		`{"seq":3,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle","samePrompt":true,"project":"/work/shop"}}` + "\n"
 
-			err := refusedStart(t, lines)
+	err := refusedStart(t, lines)
 
-			requireErrorPrefix(t, err, "cannot read log line 3:")
-			require.ErrorContains(t, err, tt.want, "expected the error to say why the line is refused")
-		})
-	}
+	requireErrorPrefix(t, err, "cannot read log line 3:")
+	require.ErrorContains(t, err, "samePrompt", "expected the error to say why the line is refused")
 }

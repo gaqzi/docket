@@ -49,7 +49,7 @@ func TestState_ListedReports_orders_the_reports_in_and_not_in_a_bead_by_number(t
 	t.Parallel()
 	first, second := int64(1798192860000), int64(1798192920000)
 	s := apply(t, filedReport(1, "r2", "The row is cut", `[]`), filedReport(2, "r10", "The tab is blank", `[]`),
-		line(3, "", logline.ActionReviewed, `{"id":"r10","format":"outcome","bead":"dk-7"}`))
+		line(3, "", logline.ActionReviewed, `{"id":"r10","bead":"dk-7"}`))
 
 	got := s.Listed()
 

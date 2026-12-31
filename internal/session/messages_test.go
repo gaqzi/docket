@@ -19,7 +19,7 @@ func messaged(seq int, session, batch, text string) log.Line {
 
 // claimedMessage is the claim of a message.
 func claimedMessage(seq int, session, batch string) log.Line {
-	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`","format":"kind","kind":"message"}`)
+	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`","kind":"message"}`)
 }
 
 func ended(seq int, session string) log.Line { return plain(seq, session, logline.ActionEnded) }

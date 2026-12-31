@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -35,7 +34,7 @@ func (c *closedStderr) Write([]byte) (int, error) {
 func startDeaf(t *testing.T, stderr *closedStderr, sessions string, git server.Git) *env {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "log.jsonl")
-	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")

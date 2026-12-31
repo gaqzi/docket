@@ -5,7 +5,6 @@ package server_test
 
 import (
 	"bytes"
-	"docket/internal/log"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -110,7 +109,7 @@ type filedData struct {
 func decodeFiled(t *testing.T, raw string) filedData {
 	t.Helper()
 	var d filedData
-	require.NoError(t, json.Unmarshal([]byte(raw), &d, log.Old), "expected the report data to be JSON, got %q", raw)
+	require.NoError(t, json.Unmarshal([]byte(raw), &d), "expected the report data to be JSON, got %q", raw)
 	return d
 }
 

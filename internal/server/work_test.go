@@ -44,7 +44,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -89,7 +88,7 @@ func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer)
 // server's clock.
 func startClocked(t *testing.T, clk *testClock, sessions string, stderr io.Writer) (*httptest.Server, *failingLog) {
 	t.Helper()
-	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), logline.Turn, func(int, int) {})
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewTestServer(t, nil)

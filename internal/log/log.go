@@ -56,8 +56,6 @@ type Log struct {
 	cutOff []byte
 	// unterminated tells that the last whole line still lacks its newline.
 	unterminated bool
-	// turn turns the data of each older line.
-	turn Turn
 	// dropped is told of each cut-off line the Log drops.
 	dropped func(line, size int)
 }
@@ -77,7 +75,7 @@ type File interface {
 // as for New. It fails naming the line number of a line it cannot read, and the
 // file and seq of a named row it cannot read. The caller owes no cleanup beyond
 // exiting.
-func Open(path string, turn Turn, dropped func(line, size int)) (*Log, error) {
+func Open(path string, dropped func(line, size int)) (*Log, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the log %s: %w", path, err)
@@ -86,22 +84,22 @@ func Open(path string, turn Turn, dropped func(line, size int)) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log %s: %w", path, err)
 	}
-	return read(path, file, raw, turn, dropped)
+	return read(path, file, raw, dropped)
 }
 
 // read returns the Log of the file at path, which holds raw, with the rows its
 // first line names.
-func read(path string, file File, raw []byte, turn Turn, dropped func(line, size int)) (*Log, error) {
-	l, err := New(file, raw, clock.System{}.Now, turn, dropped)
+func read(path string, file File, raw []byte, dropped func(line, size int)) (*Log, error) {
+	l, err := New(file, raw, clock.System{}.Now, dropped)
 	if err != nil {
 		return nil, err
 	}
 	l.path = path
 	folder := filepath.Dir(path)
-	if l.apply, err = readRows(folder, l.started.Apply, turn); err != nil {
+	if l.apply, err = readRows(folder, l.started.Apply); err != nil {
 		return nil, err
 	}
-	if l.repeats, err = readRows(folder, l.started.Repeats, turn); err != nil {
+	if l.repeats, err = readRows(folder, l.started.Repeats); err != nil {
 		return nil, err
 	}
 	return l, nil
@@ -115,21 +113,21 @@ func read(path string, file File, raw []byte, turn Turn, dropped func(line, size
 // such a line from the file, with the line's number and its size in bytes. The
 // first line's seq is 1, or for a log.started line one past the seq it follows,
 // or for a log.opened line any, and only the first line may be one of these. New
-// reads no other file. Each line is read as ReadLine does, with turn. It fails naming the line number, its place in the file,
-// of a line it cannot read.
-func New(file File, raw []byte, now func() time.Time, turn Turn, dropped func(line, size int)) (*Log, error) {
+// reads no other file. Each line is read as ReadLine does. It fails naming the
+// line number, its place in the file, of a line it cannot read.
+func New(file File, raw []byte, now func() time.Time, dropped func(line, size int)) (*Log, error) {
 	cutOff, unterminated := unfinishedEnd(raw)
 	whole := raw[:len(raw)-cutOff]
 	l := &Log{
 		file: file, now: now, size: int64(len(whole)),
 		cutOff: bytes.Clone(raw[len(whole):]), unterminated: unterminated,
-		turn: turn, dropped: dropped,
+		dropped: dropped,
 	}
 	if len(whole) == 0 {
 		return l, nil
 	}
 	for i, text := range bytes.Split(bytes.TrimSuffix(whole, []byte("\n")), []byte("\n")) {
-		line, _, err := ReadLine(text, turn)
+		line, err := ReadLine(text)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
@@ -167,13 +165,15 @@ func (l *Log) nextSeq() int {
 }
 
 // unfinishedEnd tells how a last line without a newline ends raw: cutOff is its
-// length when it is not JSON, and unterminated is true when it is.
+// length when it is not JSON, and unterminated is true when it is. A name twice
+// or a byte that is not UTF-8 does not make it cut off: it is then refused as a
+// line, not dropped.
 func unfinishedEnd(raw []byte) (cutOff int, unterminated bool) {
 	last := raw[bytes.LastIndexByte(raw, '\n')+1:]
 	if len(last) == 0 {
 		return 0, false
 	}
-	if jsontext.Value(last).IsValid(Old) {
+	if jsontext.Value(last).IsValid(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)) {
 		return 0, true
 	}
 	return len(last), false

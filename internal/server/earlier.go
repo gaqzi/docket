@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 	"docket/internal/request"
 	"docket/internal/thread"
 )
@@ -97,7 +96,7 @@ func threadInFile(path, id string) (thread.View, bool, error) {
 func decodeLines(raw []byte) ([]log.Line, error) {
 	var lines []log.Line
 	for text := range bytes.Lines(raw) {
-		line, _, err := log.ReadLine(text, logline.Turn)
+		line, err := log.ReadLine(text)
 		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", len(lines)+1, err)
 		}

@@ -11,19 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logline"
 )
 
-func TestServer_takes_of_an_older_line_what_it_took_before_and_after_a_restart(t *testing.T) {
+func TestServer_takes_of_an_older_line_what_it_holds_before_and_after_a_restart(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name, members, data, answer string
+		name, members, data string
 	}{
-		{"the last of an answer that stands twice", ``, `{"card":"c1","answer":"9090","answer":"8080"}`, "a"},
-		{"U+FFFD for a byte that is not UTF-8", ``, "{\"card\":\"c1\",\"answer\":\"a\xff\"}", "a\uFFFD"},
-		{"U+FFFD for half a character", ``, `{"card":"c1","answer":"yes \ud83d"}`, "yes \uFFFD"},
-		{"nothing of a name docket does not know", ``, `{"card":"c1","answer":"8080","later":1}`, "a"},
-		{"a line that says version 1 as one with none", `"v":1,`, `{"card":"c1","answer":"9090","answer":"8080"}`, "a"},
+		{"nothing of a name docket does not know or of a format", ``, `{"card":"c1","answer":"8080","later":1,"format":"change","change":"k1"}`},
+		{"a line that says version 1 as one with none", `"v":1,`, `{"card":"c1","answer":"8080"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,7 +32,7 @@ func TestServer_takes_of_an_older_line_what_it_took_before_and_after_a_restart(t
 
 			claimed := e.claim("s1")
 
-			e.requireJSON(`{"batch":"b1","text":"c1: `+tt.answer+`\n"}`, claimed, 200)
+			e.requireJSON(`{"batch":"b1","text":"c1: a\n"}`, claimed, 200)
 		})
 	}
 }
@@ -66,11 +62,12 @@ func TestServer_does_not_start_on_a_line_it_does_not_take_and_leaves_the_log(t *
 		{"version 0", second(`"v":0,`, answer)},
 		{"version 3", second(`"v":3,`, answer)},
 		{"a version that is a text", second(`"v":"2",`, answer)},
+		{"a name twice on an older line", second("", `{"card":"c1","answer":"9090","answer":"8080"}`)},
+		{"a byte that is not UTF-8 on an older line", second("", "{\"card\":\"c1\",\"answer\":\"a\xff\"}")},
 		{"a format on version 2", second(`"v":2,`, `{"card":"c1","answer":"8080","change":"k1","format":"change"}`)},
 		{"a name twice on version 2", second(`"v":2,`, `{"card":"c1","answer":"9090","answer":"8080"}`)},
 		{"a byte that is not UTF-8 on version 2", second(`"v":2,`, "{\"card\":\"c1\",\"answer\":\"a\xff\"}")},
 		{"such a last line with no newline", strings.TrimSuffix(second(`"v":2,`, "{\"card\":\"c1\",\"answer\":\"a\xff\"}"), "\n")},
-		{"a send of answers that holds none", `{"seq":2,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.sent","data":{"format":"answers","session":"s1","batch":"b1"}}` + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,39 +82,11 @@ func TestServer_does_not_start_on_a_line_it_does_not_take_and_leaves_the_log(t *
 			path := filepath.Join(t.TempDir(), "log.jsonl")
 			writeFile(t, path, postedLine+tt.line)
 
-			_, _ = log.Open(path, logline.Turn, func(int, int) {}) //nolint:errcheck // the refusal is the case above
+			_, _ = log.Open(path, func(int, int) {}) //nolint:errcheck // the refusal is the case above
 
 			require.Equal(t, postedLine+tt.line, readText(t, path), "expected the log byte for byte as it was")
 		})
 	}
-}
-
-func TestServer_serves_an_older_report_line_with_the_last_of_each_name_and_its_numbers_kept(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "log.jsonl")
-	writeFile(t, path, `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"`+reportBuild+
-		`","attachments":[],"model":{"tab":"a","n":9007199254740993,"tab":"b"},"messages":[],"scroll":{}}}`+"\n")
-	e := start(t, path)
-
-	got := e.do("GET", "/api/reports/r1", "p1", "")
-
-	require.Equal(t, 200, got.status, "expected the report, got %q", got.body)
-	require.Contains(t, got.body, `"model":{"n":9007199254740993,"tab":"b"}`, "expected tab once and the number kept")
-}
-
-func TestServer_reads_an_older_line_a_log_started_row_names_with_a_name_twice_and_a_bad_byte(t *testing.T) {
-	t.Parallel()
-	e := start(t, startedLog(t, []row{
-		askRow("c12"),
-		{"p1", "card.answered", "{\"card\":\"c12\",\"answer\":\"9090\",\"answer\":\"a\xff\",\"change\":\"k1\",\"format\":\"change\"}"},
-	}, `"card":"c12",`, named(1, 2), named(2)))
-	repeat := changed("k1", answerRequest("c12", "a\uFFFD"))
-
-	again := e.exec(repeat)
-	e.requireOK(e.send("s1"))
-
-	e.requireJSON(`{}`, again, 200)
-	e.requireJSON(`{"batch":"b1","text":"c12: a`+"\uFFFD"+`\n"}`, e.claim("s1"), 200)
 }
 
 func TestServer_writes_new_lines_as_v2_does(t *testing.T) {

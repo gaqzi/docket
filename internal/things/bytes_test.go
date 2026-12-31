@@ -69,6 +69,36 @@ func TestState_writes_a_raw_value_of_a_line_byte_for_byte(t *testing.T) {
 	require.Equal(t, string(want), rec.ended(t), "expected the line and each state file as expected")
 }
 
+func TestState_reads_back_each_line_of_the_bytes_expected(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"testdata/v2-bytes/two-days.txt", "testdata/v2-bytes/types.txt", "testdata/v2-bytes/raw.txt"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err, "setup: read the bytes expected")
+
+			refused := refusedLines(string(raw))
+
+			require.Empty(t, refused, "expected every line to be read")
+		})
+	}
+}
+
+// refusedLines are why each log line of the text, which holds other rows too,
+// cannot be read.
+func refusedLines(text string) []string {
+	var refused []string
+	for row := range strings.Lines(text) {
+		if !strings.HasPrefix(row, `{"v":`) {
+			continue
+		}
+		if _, err := log.ReadLine([]byte(row)); err != nil {
+			refused = append(refused, err.Error())
+		}
+	}
+	return refused
+}
+
 // recording is a log and the board its lines are applied to, and a text of what
 // both wrote: each line, then the SHA-256 of each state file the line changed or
 // why the board refused it, and at the end the text of each state file.
@@ -107,7 +137,7 @@ func (r *recording) writeFullAndEmpty(t *testing.T, rows []filledLine) {
 func newRecording(t *testing.T) *recording {
 	t.Helper()
 	r := &recording{file: &memory{}, board: things.New(), files: map[string][]byte{}}
-	l, err := log.New(r.file, nil, func() time.Time { return r.now }, logline.Turn, func(int, int) {})
+	l, err := log.New(r.file, nil, func() time.Time { return r.now }, func(int, int) {})
 	require.NoError(t, err, "setup: an empty log")
 	r.log = l
 	return r

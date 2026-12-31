@@ -49,7 +49,7 @@ func quotedFollowUp(seq int, id, question, follows, answer string) log.Line {
 
 // followUp is an asks.posted line of one card that follows another of s1.
 func followUp(seq int, id, question, follows string) log.Line {
-	return line(seq, "s1", "asks.posted", `{"format":"kind-follows","kind":"story","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+
+	return line(seq, "s1", "asks.posted", `{"kind":"story","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+
 		strings.TrimSuffix(ask(id, question), "}")+`,"follows":"`+follows+`"}]}`)
 }
 
@@ -221,10 +221,10 @@ func TestState_Apply_of_a_log_of_asks_from_before_and_after_follow_ups_quotes_th
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "q1")+`,`+ask("c2", "q2")+`]`),
 		answered(2, "c1", "yes"),
-		askPosted(3, "c3", `"format":"kind","kind":"bug"`, ""),
-		askPosted(4, "c4", `"format":"kind-follows","kind":"bug"`, `,"follows":"c1"`),
-		askPosted(5, "c5", `"format":"kind-change-follows","kind":"bug","change":"k1"`, `,"follows":"c9","quoted":{"question":"q9","answer":"one\ntwo"}`),
-		askPosted(6, "c6", `"format":"kind-follows","kind":"bug"`, `,"follows":"c8","quoted":{"question":"q8","answer":""}`),
+		askPosted(3, "c3", `"kind":"bug"`, ""),
+		askPosted(4, "c4", `"kind":"bug"`, `,"follows":"c1"`),
+		askPosted(5, "c5", `"kind":"bug","change":"k1"`, `,"follows":"c9","quoted":{"question":"q9","answer":"one\ntwo"}`),
+		askPosted(6, "c6", `"kind":"bug"`, `,"follows":"c8","quoted":{"question":"q8","answer":""}`),
 	)
 
 	got := changedCards(t, s, 0)

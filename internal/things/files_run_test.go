@@ -135,8 +135,8 @@ func beforeTheFeed() []log.Line {
 		removed(0, "s13"),
 		said(0, "s13", `{"status":"idle","project":"/work/shop"}`),
 
-		said(0, "s14", `{"status":"busy","lastMessage":"Done","lastPrompt":"Make it red","format":"prompt","project":"/work/shop"}`),
-		said(0, "s14", `{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","format":"prompt","project":"/work/shop"}`),
+		said(0, "s14", `{"status":"busy","lastMessage":"Done","lastPrompt":"Make it red","project":"/work/shop"}`),
+		said(0, "s14", `{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","project":"/work/shop"}`),
 		called(0, "s14", "Fix colours"),
 		called(0, "s2", "Fix fonts"),
 
@@ -222,12 +222,12 @@ func nextDayBeforeTrends() []log.Line {
 		messaged(0, "s10", "b7", "Stop there"),
 		removed(0, "s10"),
 		removed(0, "s5"),
-		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}`),
+		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"project":"/work/shop"}`),
 		reportFiled(0, "r3"),
 		// r2's bead closes, r3 stays in one, and an older report is put in one.
-		line(0, "", logline.ActionReviewed, `{"id":"r2","format":"outcome","bead":"dk-abc1"}`),
+		line(0, "", logline.ActionReviewed, `{"id":"r2","bead":"dk-abc1"}`),
 		line(0, "", logline.ActionReportClosed, `{"id":"r2","bead":"dk-abc1"}`),
-		line(0, "", logline.ActionReviewed, `{"id":"r3","format":"outcome","bead":"dk-abc2"}`),
+		line(0, "", logline.ActionReviewed, `{"id":"r3","bead":"dk-abc2"}`),
 		line(0, "", logline.ActionReportRecovered, `{"id":"r9","at":"2026-12-01T09:00:00Z","text":"Older","bead":"dk-abc3"}`),
 		line(0, "", logline.ActionReportsRecovered, `{}`),
 		status(0, "dk-2", "blocked"),
@@ -243,7 +243,7 @@ func nextDayBeforeTrends() []log.Line {
 		line(0, "s7", logline.ActionCloseFailed, `{"error":"rex could not close the tab: no server running"}`),
 		requested(0, "s15"),
 		typed(0, "s15"),
-		said(0, "s15", `{"status":"busy","lastPrompt":"Keep the tab open","format":"prompt","project":"/work/shop"}`),
+		said(0, "s15", `{"status":"busy","lastPrompt":"Keep the tab open","project":"/work/shop"}`),
 		line(0, "s15", "session.close-left", `{}`),
 		asked(0, "s8", "c11"),
 		// A rename not yet run, and one the session has run.

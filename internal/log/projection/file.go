@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"docket/internal/log"
 	"docket/internal/logjson"
 )
 
@@ -60,9 +59,9 @@ func (s *Set) Files() []Contents {
 // leaves it, and one of an older format than its File has is not used as it
 // stands unless from is 0, as for the copy from the start of a log file, so that
 // it is built again from the log, which can hold lines whose effect it does not
-// show. damaged tells the format of such a file, but not of one of format 1. An
-// older file is read with log.Old and its state turned with the File's Older. An Added file may be left out of texts that hold others, and its
-// projections are then empty. A file that its Whole finds wrong is damaged too.
+// show. damaged tells the format of such a file, but not of one of format 1. The
+// state of an older file is turned with the File's Older. An Added file may be
+// left out of texts that hold others, and its projections are then empty. A file that its Whole finds wrong is damaged too.
 // It fails when a text says something this docket or its log, which stops at the
 // line at last, does not know of: a format, a field or a line. Neither damaged nor
 // an error quotes what a file holds.
@@ -82,7 +81,8 @@ func (s *Set) Load(texts map[string][]byte, from, last int) (usable bool, damage
 			damaged = append(damaged, f.Name+".json is missing or empty")
 			continue
 		}
-		e, whole := readEnvelope(text, f.Format)
+		var e envelope
+		whole := json.Unmarshal(text, &e) == nil
 		read := f.Empty()
 		switch {
 		case !whole:
@@ -115,21 +115,6 @@ func (s *Set) Load(texts map[string][]byte, from, last int) (usable bool, damage
 	return !behind && len(damaged) == 0, damaged, nil
 }
 
-// readEnvelope returns the envelope of the text of a state file of which format
-// is docket's own, and whether the text is whole JSON. One of an older format,
-// and one of a later format, is read with log.Old.
-func readEnvelope(text []byte, format int) (envelope, bool) {
-	var e envelope
-	if json.Unmarshal(text, &e) == nil {
-		return e, true
-	}
-	e = envelope{}
-	if json.Unmarshal(text, &e, log.Old) != nil || e.Format == format {
-		return envelope{}, false
-	}
-	return e, true
-}
-
 // readState decodes the state of the file's text into read, turning one of an
 // older format first, and reports whether it holds what docket keeps in such a
 // file.
@@ -139,29 +124,18 @@ func readState(f File, text []byte, e envelope, read any) bool {
 		return false
 	}
 	state := e.State
-	var taken []json.Options
-	if e.Format < f.Format {
-		taken = append(taken, log.Old)
+	if e.Format < f.Format && f.Older != nil {
 		var err error
-		if state, err = turned(f, state); err != nil {
+		if state, err = f.Older(state); err != nil {
 			return false
 		}
 	}
-	return decodeKnown(text, &envelope{}, taken...) == nil && decodeKnown(state, read) == nil
-}
-
-// turned returns the state of a file of an older format as one of docket's own.
-func turned(f File, state jsontext.Value) (jsontext.Value, error) {
-	state, err := log.Clean(state)
-	if err != nil || f.Older == nil {
-		return state, err
-	}
-	return f.Older(state)
+	return decodeKnown(text, &envelope{}) == nil && decodeKnown(state, read) == nil
 }
 
 // decodeKnown decodes the text into v, and fails on a field v does not have.
-func decodeKnown(text []byte, v any, opts ...json.Options) error {
-	return json.Unmarshal(text, v, append(opts, json.RejectUnknownMembers(true))...)
+func decodeKnown(text []byte, v any) error {
+	return json.Unmarshal(text, v, json.RejectUnknownMembers(true))
 }
 
 // CheckSame fails unless each state file of other, a Set of the same projections,

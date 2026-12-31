@@ -10,7 +10,7 @@ import (
 )
 
 func renamed(seq int, session, change, name string) log.Line {
-	return line(seq, "p1", "session.renamed", `{"change":"`+change+`","format":"change","session":"`+session+`","name":"`+name+`"}`)
+	return line(seq, "p1", "session.renamed", `{"change":"`+change+`","session":"`+session+`","name":"`+name+`"}`)
 }
 
 // renameSettled is the line of the session having run the rename.

@@ -350,14 +350,10 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 	request.Answer(w, http.StatusOK, line)
 }
 
-// readStoredPage reads a stored page.json. One stored before docket refused a
-// name twice may hold one, and is read with the last.
+// readStoredPage reads a stored page.json.
 func readStoredPage(path string) (map[string]jsontext.Value, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
-	}
-	if raw, err = log.Clean(raw); err != nil {
 		return nil, err
 	}
 	var page map[string]jsontext.Value

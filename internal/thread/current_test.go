@@ -18,7 +18,7 @@ import (
 func TestState_Apply_of_a_log_of_asks_from_before_and_after_kinds_gives_a_kind_to_the_newer_card_only(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "q1")+`,`+ask("c2", "q2")+`]`),
-		askPosted(2, "c3", `"format":"kind","kind":"bug"`, ""),
+		askPosted(2, "c3", `"kind":"bug"`, ""),
 	)
 
 	cards := s.ChangedSince("s1", 0)

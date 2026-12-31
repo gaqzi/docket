@@ -76,10 +76,13 @@ func discussedOf(id string, s Spent) Discussed {
 			continue
 		}
 		d.AgentsTokens += total
-		d.Roles = append(d.Roles, DiscussedRole{Role: r.Role[strings.LastIndex(r.Role, ":")+1:], Runs: r.Runs, Tokens: total})
+		d.Roles = append(d.Roles, DiscussedRole{Role: roleName(r.Role), Runs: r.Runs, Tokens: total})
 	}
 	slices.SortFunc(d.Roles, func(a, b DiscussedRole) int {
 		return cmp.Or(cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(a.Role, b.Role))
 	})
 	return d
 }
+
+// roleName is the role without what stands before its ":".
+func roleName(role string) string { return role[strings.LastIndex(role, ":")+1:] }

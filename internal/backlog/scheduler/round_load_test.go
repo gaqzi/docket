@@ -331,6 +331,24 @@ func TestRound_ShownNext_is_the_first_bead_that_loads(t *testing.T) {
 	require.Equal(t, "dk-6", nextOf(round), "expected the other that loads once dk-5 is open")
 }
 
+func TestRound_a_load_that_failed_while_the_scheduler_was_off_goes_after_the_others(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round, loads := m.loadingRound("dk-5", "dk-6")
+	round.UnsetSlots = 2
+	round.Run(t.Context(), minute(10))
+	require.NoError(t, m.set.Apply(switched(50, "false")), "expected the scheduler to be switched off")
+	loads.end("tab-dk-5", errors.New("broken"))
+	round.Run(t.Context(), minute(11))
+	require.NoError(t, m.set.Apply(switched(51, "true")), "expected the scheduler to be switched on")
+	m.done()
+
+	round.RunAsked(t.Context(), minute(12))
+
+	require.Equal(t, []string{"loading tab-dk-6"}, m.done(), "expected dk-6 loaded ahead of dk-5")
+	require.Equal(t, "scheduler cannot start dk-5: broken\n", m.stderr.String(), "expected the failure on stderr once")
+}
+
 func TestRound_drops_a_load_that_ends_when_its_run_may_not_start(t *testing.T) {
 	tests := []struct {
 		name string

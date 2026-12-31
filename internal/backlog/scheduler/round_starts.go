@@ -21,11 +21,18 @@ const (
 	maxRetryDelay = 15 * time.Minute
 )
 
-// failedLoad is a load that failed at, and how long from then it is not tried
-// again.
+// failedLoad is a load that failed at, how long from then it is not tried
+// again, and why it failed.
 type failedLoad struct {
 	at    time.Time
 	delay time.Duration
+	why   string
+}
+
+// failedOpen is a tab that could not be opened at, and why.
+type failedOpen struct {
+	at  time.Time
+	why string
 }
 
 // startRuns starts runs of the candidates, in their order, until no slot is
@@ -36,8 +43,9 @@ type failedLoad struct {
 // again, of all the beads, before the next candidate: an open tab takes its
 // slot, and a start that opened none leaves it free. No further run is started
 // when that cannot be done, nor after a start Rex did not answer in time: Rex
-// may still open its tab.
-func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now time.Time, asked bool) {
+// may still open its tab. It returns why each start that was refused was.
+func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now time.Time, asked bool) (refused map[beadKey]string) {
+	refused = map[beadKey]string{}
 	defer rd.keepLoadingNext(candidates)
 	// Only these are dropped when not opened: one that ends from here on asks for
 	// a round of its own.
@@ -57,17 +65,19 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 		_, waited := rd.loading[start.TabLabel]
 		rd.dropLoad(start.TabLabel)
 		if errors.Is(err, rd.Stopping) {
-			return
+			return refused
 		}
 		if err == nil {
 			continue
 		}
+		why := rd.RexReason(err)
 		if waited {
-			rd.failOpen(start.TabLabel, now)
+			rd.failOpen(start.TabLabel, failedOpen{at: now, why: why})
 		}
+		refused[beadKey{next.Project, next.Bead.ID}] = why
 		rd.reportStartFailure(next, err)
-		if !rd.logOpenedRunsOrReport(ctx, beads, later) || errors.Is(err, context.DeadlineExceeded) {
-			return
+		if rd.logOpenedRunsOrReport(ctx, beads, later) != nil || errors.Is(err, context.DeadlineExceeded) {
+			return refused
 		}
 	}
 	for _, key := range loaded {
@@ -75,6 +85,7 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 			rd.dropLoad(key)
 		}
 	}
+	return refused
 }
 
 // readyToOpen reports whether the tab of the run of b, which start is the start
@@ -90,10 +101,7 @@ func (rd *Round) readyToOpen(ctx context.Context, b Bead, start logline.Started,
 	ended, err := rd.Load(ctx, key, start.Dir)
 	switch {
 	case !ended:
-		if rd.loading == nil {
-			rd.loading = map[string]Bead{}
-		}
-		rd.loading[key] = b
+		rd.holdLoad(key, b)
 		return false
 	case err != nil:
 		rd.failLoad(b, key, now, err)
@@ -103,23 +111,49 @@ func (rd *Round) readyToOpen(ctx context.Context, b Bead, start logline.Started,
 	return true
 }
 
+// holdLoad holds the load of the run of b, of the tab label key. It takes a
+// look, as the board counts the loads.
+func (rd *Round) holdLoad(key string, b Bead) {
+	rd.Look(func(Held) {
+		if rd.loading == nil {
+			rd.loading = map[string]Bead{}
+		}
+		rd.loading[key] = b
+	})
+}
+
 // delayed reports whether a delay keeps the run of the tab label key from
 // starting at now, after a load of it that failed or a tab that could not be
 // opened.
 func (rd *Round) delayed(key string, now time.Time) bool {
 	failed := rd.failedLoads[key]
-	return now.Before(failed.at.Add(failed.delay)) || now.Before(rd.failedOpens[key].Add(retryDelay))
+	return now.Before(failed.at.Add(failed.delay)) || now.Before(rd.failedOpens[key].at.Add(retryDelay))
 }
 
-// failOpen keeps when the tab of key, whose load was waited for, could not be
-// opened, at now. Else the round that another load's end asks for would load its
+// failOpen keeps that the tab of key, whose load was waited for, could not be
+// opened. Else the round that another load's end asks for would load its
 // run again at once, and two such runs would load each other again without
 // pause.
-func (rd *Round) failOpen(key string, now time.Time) {
+func (rd *Round) failOpen(key string, failed failedOpen) {
 	if rd.failedOpens == nil {
-		rd.failedOpens = map[string]time.Time{}
+		rd.failedOpens = map[string]failedOpen{}
 	}
-	rd.failedOpens[key] = now
+	rd.failedOpens[key] = failed
+}
+
+// addEarlierRefusals adds to refused why each of candidates that an earlier try
+// still holds back was refused: its last load failed, or its tab could not be
+// opened and it waits out retryDelay at now.
+func (rd *Round) addEarlierRefusals(refused map[beadKey]string, candidates []Bead, now time.Time) {
+	for _, b := range candidates {
+		key, bead := rd.Start(b).TabLabel, beadKey{b.Project, b.Bead.ID}
+		if failed, ok := rd.failedLoads[key]; ok {
+			refused[bead] = failed.why
+		}
+		if failed := rd.failedOpens[key]; now.Before(failed.at.Add(retryDelay)) {
+			refused[bead] = failed.why
+		}
+	}
 }
 
 // failLoad reports that the run of b cannot start as its load failed with err,
@@ -133,13 +167,14 @@ func (rd *Round) failLoad(b Bead, key string, now time.Time, err error) {
 		rd.failedLoads = map[string]failedLoad{}
 	}
 	delay := max(retryDelay, min(2*rd.failedLoads[key].delay, maxRetryDelay))
-	rd.failedLoads[key] = failedLoad{at: now, delay: delay}
+	rd.failedLoads[key] = failedLoad{at: now, delay: delay, why: rd.RexReason(err)}
 	rd.reportStartFailure(b, err)
 }
 
-// dropLoad forgets the load held for the tab label key, if there is one.
+// dropLoad forgets the load held for the tab label key, if there is one. It
+// takes a look.
 func (rd *Round) dropLoad(key string) {
-	delete(rd.loading, key)
+	rd.Look(func(Held) { delete(rd.loading, key) })
 	rd.Forget(key)
 }
 
@@ -196,15 +231,14 @@ func (rd *Round) startable(candidates []Bead) (next Bead, later []Bead, ok bool)
 	return next, later, ok
 }
 
-// logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
-// succeeded. A failure is written to stderr, naming the one of candidates it
+// logOpenedRunsOrReport is logOpenedRuns of beads. A failure is written to stderr, naming the one of candidates it
 // holds back, unless the server is stopping or ctx has ended.
-func (rd *Round) logOpenedRunsOrReport(ctx context.Context, beads, candidates []Bead) bool {
+func (rd *Round) logOpenedRunsOrReport(ctx context.Context, beads, candidates []Bead) error {
 	err := rd.logOpenedRuns(ctx, beads)
 	if err != nil && ctx.Err() == nil && !errors.Is(err, rd.Stopping) {
 		rd.reportOpenedRunsFailure(err, candidates)
 	}
-	return err == nil
+	return err
 }
 
 // reportOpenedRunsFailure writes to stderr why logOpenedRuns failed. Tabs that

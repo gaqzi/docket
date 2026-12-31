@@ -270,7 +270,14 @@ func (e *schedEnv) slotsLines() []loggedLine {
 
 // slotsShown is the slots of the board's scheduler, as decoded.
 func slotsShown(of, cores float64) map[string]any {
-	return map[string]any{"of": of, "cores": cores}
+	return map[string]any{"of": of, "cores": cores, "taken": 0.0}
+}
+
+// ofAndCores is the decoded slots without what is taken and held, which follow
+// the passes.
+func ofAndCores(slots any) map[string]any {
+	shown, _ := slots.(map[string]any)
+	return map[string]any{"of": shown["of"], "cores": shown["cores"]}
 }
 
 // threeStarted is a scheduler on 16 cores, set to 3 slots, that has started
@@ -300,7 +307,7 @@ func TestScheduler_set_to_a_higher_number_of_slots_starts_work_at_once(t *testin
 		{"p1", "scheduler.slots", map[string]any{"slots": 3.0, "change": "p1:n1"}},
 		{"p1", "scheduler.slots", map[string]any{"slots": 4.0, "change": "p1:n2"}},
 	}, e.slotsLines(), "expected one line for each number, tagged with the page's id")
-	require.Equal(t, slotsShown(4, 16), e.schedulerShown()["slots"], "expected the board to show 4 slots of 16 cores")
+	require.Equal(t, ofAndCores(slotsShown(4, 16)), ofAndCores(e.schedulerShown()["slots"]), "expected the board to show 4 slots of 16 cores")
 }
 
 func TestScheduler_refuses_a_number_of_slots_it_cannot_take_and_keeps_the_one_that_holds(t *testing.T) {
@@ -312,7 +319,7 @@ func TestScheduler_refuses_a_number_of_slots_it_cannot_take_and_keeps_the_one_th
 
 	e.requireJSON(`{"error":"a whole number from 0 to 16"}`, got, 400)
 	require.Len(t, e.slotsLines(), 1, "expected no line for the refused number")
-	require.Equal(t, slotsShown(3, 16), e.schedulerShown()["slots"], "expected 3 to hold still")
+	require.Equal(t, ofAndCores(slotsShown(3, 16)), ofAndCores(e.schedulerShown()["slots"]), "expected 3 to hold still")
 }
 
 func TestScheduler_number_of_slots_sent_twice_with_one_change_id_is_logged_once(t *testing.T) {
@@ -358,7 +365,7 @@ func TestScheduler_keeps_the_number_of_slots_over_a_new_file_and_a_restart(t *te
 
 	e.settle()
 
-	require.Equal(t, slotsShown(3, 16), e.schedulerShown()["slots"], "expected the number set still to hold")
+	require.Equal(t, ofAndCores(slotsShown(3, 16)), ofAndCores(e.schedulerShown()["slots"]), "expected the number set still to hold")
 	require.Equal(t, dispatchedIn(e.alpha, []string{"al-a", "al-b", "al-c"}), e.openings(), "expected no tab, as no slot is free")
 }
 
@@ -369,6 +376,6 @@ func TestScheduler_given_no_number_has_half_as_many_slots_as_cores(t *testing.T)
 	e := switchedOn(t, 0, beads)
 
 	require.Equal(t, dispatchedIn(e.alpha, ids[:8]), e.openings(), "expected 8 tabs on 16 cores and no more")
-	require.Equal(t, slotsShown(8, 16), e.schedulerShown()["slots"], "expected the board to show them")
+	require.Equal(t, ofAndCores(slotsShown(8, 16)), ofAndCores(e.schedulerShown()["slots"]), "expected the board to show them")
 	require.Empty(t, e.slotsLines(), "expected no line for a number nobody set")
 }

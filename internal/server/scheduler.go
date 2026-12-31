@@ -41,6 +41,8 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 	s.applyChange(w, page, logline.ActionSchedulerSwitched, logline.SchedulerSwitched{Mark: mark, On: req.On})
 	if s.board.Scheduler.On() {
 		s.askForPass()
+	} else {
+		s.round.ForgetHoldup()
 	}
 }
 
@@ -177,21 +179,32 @@ func (s *server) tabIDs(ctx context.Context) ([]string, error) {
 }
 
 // readProjectBeads returns the beads of the known projects that a session can be
-// started in, by priority, then bead id. A project whose prefix lookup failed or
+// started in, by priority, then bead id, and the names of the projects it cannot
+// read. A project whose prefix lookup failed or
 // whose beads cannot be read gives none, and a bead whose id is not of its
 // project's prefix is left out. Each is written to stderr, unless ctx has ended.
-// A project whose prefix is still being looked up gives none silently.
-func (s *server) readProjectBeads(ctx context.Context) []scheduler.Bead {
-	shown, lookupFailures, _ := s.backlogProjects(ctx)
+// A project whose prefix is still being looked up gives none silently, and
+// incomplete is then scheduler.ErrLookingUp. It is why the workspace cannot be
+// listed, which leaves no project to read, when that is so.
+func (s *server) readProjectBeads(ctx context.Context) (all []scheduler.Bead, unreadable []string, incomplete error) {
+	shown, lookupFailures, lookups := s.backlogProjects(ctx)
 	prefixes := s.prefixes.ByProject()
-	names := s.startableNames()
-	var all []scheduler.Bead
+	names, incomplete := project.Startable(s.workspace)
+	if incomplete != nil {
+		errout.Printf(s.stderr, "%v\n", incomplete)
+	}
+	for dir := range lookups.Running {
+		if project.CanStart(dir, s.workspace, names) {
+			incomplete = scheduler.ErrLookingUp
+		}
+	}
 	for _, dir := range shown {
 		if !project.CanStart(dir, s.workspace, names) {
 			continue
 		}
 		beads, reason := s.listMarkedBeads(ctx, dir, lookupFailures[dir])
 		if reason != "" {
+			unreadable = append(unreadable, filepath.Base(dir))
 			if ctx.Err() == nil {
 				errout.Printf(s.stderr, "scheduler cannot read the beads of %s: %s\n", errout.OneLine(dir), errout.OneLine(reason))
 			}
@@ -206,7 +219,7 @@ func (s *server) readProjectBeads(ctx context.Context) []scheduler.Bead {
 		}
 	}
 	scheduler.Sort(all)
-	return all
+	return all, unreadable, incomplete
 }
 
 // listMarkedBeads is listBeads, then markReadyBeads. It reads nothing and returns

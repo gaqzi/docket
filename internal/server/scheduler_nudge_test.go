@@ -639,10 +639,12 @@ func TestScheduler_flags_a_run_idle_again_20_minutes_after_its_nudge_and_types_n
 	e.settleAt(fortyPast)
 
 	require.Empty(t, e.typedAfter(calls), "expected nothing typed")
+	shown := e.schedulerShown()
+	shown["slots"] = ofAndCores(shown["slots"])
 	require.Equal(t, map[string]any{"on": true, "runs": []any{map[string]any{
 		"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": e.tabLabel, "startedAt": "2020-01-01T10:00:00Z",
 		"standing": "starting", "flag": stuckFlag("2020-01-01T10:20:00Z"),
-	}}, "slots": slotsShown(1, 16)}, e.schedulerShown(), "expected the run flagged on the board")
+	}}, "slots": ofAndCores(slotsShown(1, 16))}, shown, "expected the run flagged on the board")
 }
 
 func TestScheduler_leaves_the_flag_out_of_the_board_as_soon_as_its_cause_is_gone(t *testing.T) {

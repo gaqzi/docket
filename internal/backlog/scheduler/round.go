@@ -16,6 +16,10 @@ import (
 	"docket/internal/logline"
 )
 
+// ErrLookingUp is why the beads of a round may lack whole projects while a
+// bead prefix is still looked up.
+var ErrLookingUp = errors.New("a bead prefix is still looked up")
+
 // ErrHeld is why docket goes no further with a nudge: it is held back, or is no
 // longer to be made.
 var ErrHeld = errors.New("the nudge is held back")
@@ -75,7 +79,9 @@ type Round struct {
 	Hold func(session, tabLabel string) error
 	// RexText words an error of Rex.
 	RexText func(error) string
-	Stderr  io.Writer
+	// RexReason is why Rex refused, without what docket was doing.
+	RexReason func(error) string
+	Stderr    io.Writer
 	// Tabs returns the ids of the tabs Rex has open.
 	Tabs func(ctx context.Context) ([]string, error)
 	// NoSession reports whether an error of Tabs says that there is no Rex
@@ -113,8 +119,10 @@ type Round struct {
 	// Observe writes down what the units now show.
 	Observe func(ctx context.Context)
 	// Beads returns the beads a session can be started on, in the order of Sort,
-	// and says on stderr what it cannot read.
-	Beads func(ctx context.Context) []Bead
+	// and the names of the projects it cannot read, which it also says on stderr.
+	// incomplete says why beads may lack whole projects: ErrLookingUp while
+	// docket may yet learn which are theirs, else why it could read none.
+	Beads func(ctx context.Context) (beads []Bead, unreadable []string, incomplete error)
 
 	// idleFlags holds, by bead, since when each run flagged as idle after its
 	// nudge has stood so. It is written and read with the state locked.
@@ -123,6 +131,10 @@ type Round struct {
 	// beads and after one with the scheduler off. It is written and read with the
 	// state locked.
 	candidates []Bead
+	// holdup is what the last round found to keep the free slots empty, nil
+	// until one has and after one with the scheduler off or ErrLookingUp. It is written and read
+	// with the state locked.
+	holdup *Holdup
 	// heldNudges holds, by tab label, the block a nudge was pasted into and not
 	// submitted in, which covers a scheduler.pasted line that could not be
 	// logged, and unloggedNudges each tab label typed into whose
@@ -132,10 +144,12 @@ type Round struct {
 	// loading holds, by tab label, each run whose load was begun and not yet
 	// acted on, failedLoads, by tab label, each run whose last load failed, and
 	// failedOpens when the tab of a run last could not be opened after its load
-	// was waited for. Only the scheduler's loop touches them.
+	// was waited for. Only the scheduler's loop touches them, but loading, which
+	// the board counts: it is written with the state locked, and read so outside
+	// the loop.
 	loading     map[string]Bead
 	failedLoads map[string]failedLoad
-	failedOpens map[string]time.Time
+	failedOpens map[string]failedOpen
 	// loadingNext is the first candidate that loads, nil when none does. It is
 	// written and read with the state locked.
 	loadingNext *Bead
@@ -175,19 +189,23 @@ func (rd *Round) run(ctx context.Context, now time.Time, asked bool) {
 	if err := rd.endRuns(ctx); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, rd.Stopping) {
 			errout.Printf(rd.Stderr, "scheduler cannot check the tabs of its runs: %s\n", errout.OneLine(rd.RexText(err)))
+			rd.keepHoldup(&Holdup{Failed: rd.RexText(err)})
 		}
 		return
 	}
 	rd.nudgeStuckRuns(ctx, now)
 	if !rd.on() {
 		rd.keepCandidates(nil)
+		// A failed one no longer holds a slot, and is kept as one found with the
+		// scheduler on, for when it is switched on again.
+		rd.takeFailedLoads(ctx, now)
 		for _, key := range rd.endedLoads(ctx) {
 			rd.dropLoad(key)
 		}
 		rd.keepLoadingNext(nil)
 		return
 	}
-	beads := rd.Beads(ctx)
+	beads, unreadable, incomplete := rd.Beads(ctx)
 	// A read the server's Close ended says nothing about the beads.
 	if ctx.Err() != nil {
 		return
@@ -200,10 +218,16 @@ func (rd *Round) run(ctx context.Context, now time.Time, asked bool) {
 	candidates := rd.failedLast(Candidates(beads))
 	rd.keepCandidates(candidates)
 	// A start past a tab that cannot be looked for could open its run twice.
-	if !rd.logOpenedRunsOrReport(ctx, beads, candidates) {
+	if err := rd.logOpenedRunsOrReport(ctx, beads, candidates); err != nil {
+		// A stopping docket has not failed to look.
+		if !errors.Is(err, rd.Stopping) {
+			rd.keepHoldup(&Holdup{Failed: rd.RexText(err)})
+		}
 		return
 	}
-	rd.startRuns(ctx, beads, candidates, now, asked)
+	refused := rd.startRuns(ctx, beads, candidates, now, asked)
+	rd.addEarlierRefusals(refused, candidates, now)
+	rd.keepHoldup(rd.holdupOf(beads, unreadable, refused, incomplete))
 }
 
 // raiseIdleFlags flags, as of now, each run that stayed idle after its nudge,

@@ -116,9 +116,9 @@ func (m *madeUp) oneSlotRound(open map[string]string, failures map[string]error,
 }
 
 // reads is a read of the beads that gives these, in the order of Sort.
-func reads(beads ...scheduler.Bead) func(context.Context) []scheduler.Bead {
+func reads(beads ...scheduler.Bead) func(context.Context) ([]scheduler.Bead, []string, error) {
 	scheduler.Sort(beads)
-	return func(context.Context) []scheduler.Bead { return beads }
+	return func(context.Context) ([]scheduler.Bead, []string, error) { return beads, nil, nil }
 }
 
 // opened is each tab the rounds opened, in order.

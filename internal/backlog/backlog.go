@@ -54,6 +54,12 @@ type Bead struct {
 	AwaitsStories bool `json:"-"`
 }
 
+// HasReadyLabel reports whether the bead itself has the label that marks it
+// ready, whether or not bd ready lists it.
+func (b Bead) HasReadyLabel() bool {
+	return slices.Contains(b.Labels, readyLabel)
+}
+
 // HasDefineLabel reports whether the bead itself has the label that asks for its
 // stories to be written, whether or not bd ready lists it.
 func (b Bead) HasDefineLabel() bool {

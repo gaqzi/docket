@@ -74,6 +74,7 @@ func (m *madeUp) round() *scheduler.Round {
 		RefuseStep: func() error { return nil },
 		Hold:       m.hold,
 		RexText:    func(err error) string { return err.Error() },
+		RexReason:  func(err error) string { return "rex wrote " + err.Error() },
 		Stderr:     &m.stderr,
 		Observe:    func(context.Context) {},
 		Tabs:       func(context.Context) ([]string, error) { return []string{"window:w1"}, nil },

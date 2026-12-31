@@ -512,7 +512,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		Ending: s.successorEnding, Memory: &landing.Memory{},
 		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,
-		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr,
+		Hold: s.holdNudge, RexText: rex.Text, RexReason: rex.Reason, Stderr: s.stderr,
 		Tabs: s.tabIDs, NoSession: rex.NotFound, StartLock: &s.startMu,
 		LabelledTabs: s.rex.LabelledTabs, Start: s.runStart, Open: s.openSessionTab, Load: s.loadRun, Forget: s.loads.Forget, MarkOpening: s.markOpening,
 		UnsetSlots: s.maxRuns, Cores: cores, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
@@ -759,10 +759,15 @@ type schedulerReply struct {
 	Next *nextReply `json:"next,omitempty"`
 }
 
-// slotsReply is how many slots there are, and the most the owner can set.
+// slotsReply is how many slots there are, the most the owner can set, how many
+// are taken and what the last pass found to keep the free ones empty.
 type slotsReply struct {
 	Of    int `json:"of"`
 	Cores int `json:"cores"`
+	Taken int `json:"taken"`
+	// Held is nil before the first pass with the scheduler on, and while it is
+	// off.
+	Held *scheduler.Holdup `json:"held,omitempty"`
 }
 
 // nextReply names the bead the scheduler starts next.
@@ -879,7 +884,8 @@ func (s *server) snapshotBody(ctx context.Context, since *uint64, match []string
 	body.Undo, _ = s.board.Thread.LastChange()
 	body.Scheduler.On = s.board.Scheduler.On()
 	body.Scheduler.Runs = s.round.ShownRuns(s.roundHeld())
-	body.Scheduler.Slots = slotsReply{Of: s.round.ShownSlots(s.roundHeld()), Cores: s.round.Cores}
+	body.Scheduler.Slots = slotsReply{Of: s.round.ShownSlots(s.roundHeld()), Cores: s.round.Cores,
+		Taken: s.round.ShownTaken(s.roundHeld()), Held: s.round.ShownHoldup(s.roundHeld())}
 	if next, ok := s.round.ShownNext(s.roundHeld()); ok {
 		body.Scheduler.Next = &nextReply{ID: next.Bead.ID, Title: next.Bead.Title}
 	}

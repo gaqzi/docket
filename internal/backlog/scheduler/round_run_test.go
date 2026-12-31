@@ -54,9 +54,9 @@ func (m *madeUp) recordingRound() *scheduler.Round {
 		m.did = append(m.did, "listed the windows")
 		return []string{"window:w1"}, nil
 	}
-	round.Beads = func(context.Context) []scheduler.Bead {
+	round.Beads = func(context.Context) ([]scheduler.Bead, []string, error) {
 		m.did = append(m.did, "read the beads")
-		return nil
+		return nil, nil, nil
 	}
 	round.LabelledTabs = func(context.Context) (map[string]string, error) {
 		m.did = append(m.did, "looked for tabs by label")
@@ -88,12 +88,12 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 		})
 	}
 	round.UnsetSlots = 3
-	round.Beads = func(context.Context) []scheduler.Bead {
+	round.Beads = func(context.Context) ([]scheduler.Bead, []string, error) {
 		var ready []scheduler.Bead
 		for _, id := range beads {
 			ready = append(ready, readyBead(id))
 		}
-		return ready
+		return ready, nil, nil
 	}
 	round.LabelledTabs = func(context.Context) (map[string]string, error) {
 		m.did = append(m.did, "looked for tabs by label")

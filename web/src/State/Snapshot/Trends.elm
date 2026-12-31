@@ -8,12 +8,14 @@ import Json.Decode as Decode exposing (Decoder)
 import State.Snapshot exposing (presentOr)
 
 
-{-| project and folder are "" when no project has a story. days are the days
-shown, oldest first, each as "2026-03-02".
+{-| project is "" when no project is shown, and folder when the one shown has
+no story of the days shown. projects are the names of those with a story. days
+are the days shown, oldest first, each as "2026-03-02".
 -}
 type alias Trends =
     { project : String
     , folder : String
+    , projects : List String
     , days : List String
     , metrics : List Metric
     , stories : List Story
@@ -60,9 +62,10 @@ type alias Story =
 
 decoder : Decoder Trends
 decoder =
-    Decode.map5 Trends
+    Decode.map6 Trends
         (optional "project")
         (optional "folder")
+        (Decode.field "projects" (Decode.list Decode.string))
         (Decode.field "days" (Decode.list Decode.string))
         (Decode.field "metrics" (Decode.list metricDecoder))
         (Decode.field "stories" (Decode.list storyDecoder))

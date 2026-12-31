@@ -906,11 +906,13 @@ trendsSamples noop =
                 { toMsg = \_ -> noop
                 , onBead = \_ _ -> noop
                 , touch = False
+                , onPick = \_ -> noop
                 , state = { state | held = Just { body = "", trends = trends } }
                 }
     in
     [ captioned "trends" (shown sampleTrends)
-    , captioned "trends, without any story" (shown { project = "", folder = "", days = [], metrics = [], stories = [] })
+    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], days = [], metrics = [], stories = [] })
+    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], days = [], metrics = [], stories = [] })
     ]
 
 
@@ -937,6 +939,7 @@ sampleTrends =
     in
     { project = "shop"
     , folder = "/work/shop"
+    , projects = [ "shop", "site" ]
     , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
     , metrics =
         [ metric "Working time" "minutes" 12 35 80

@@ -20,6 +20,9 @@ type Overview struct {
 	// when no project has a story.
 	Project string `json:"project,omitzero"`
 	Folder  string `json:"folder,omitzero"`
+	// Projects are the names of the projects with a story, of any day, each
+	// once, in order.
+	Projects []string `json:"projects"`
 	// Days are the days shown, oldest first, each as 2006-01-02.
 	Days []string `json:"days"`
 	// Metrics are all that Trends follows, in order.
@@ -79,12 +82,15 @@ func (t *Trends) Overview(name string, now time.Time, zone *time.Location) Overv
 	today := now.In(zone).Format(time.DateOnly)
 	// Oldest first, so that the last is the one that closed last.
 	var earlier []storyKept
+	var names []string
 	for _, s := range t.stories() {
+		names = append(names, filepath.Base(s.folder))
 		if s.ClosedAt.In(zone).Format(time.DateOnly) < today {
 			earlier = append(earlier, s)
 		}
 	}
-	shown := Overview{Project: name}
+	slices.Sort(names)
+	shown := Overview{Project: name, Projects: slices.Compact(names)}
 	for _, s := range slices.Backward(earlier) {
 		if name == "" || filepath.Base(s.folder) == name {
 			shown.Project, shown.Folder = filepath.Base(s.folder), s.folder

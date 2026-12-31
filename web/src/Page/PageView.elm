@@ -112,6 +112,7 @@ viewScreen model =
         "trends" ->
             [ TrendsSection.viewTrends
                 { toMsg = TrendsSectionMsg
+                , onPick = Just >> TrendsOpened
                 , onBead = \id project -> ModalsMsg (Modals.BeadOpened id project)
                 , touch = model.touch
                 , state = model.trendsSection

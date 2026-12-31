@@ -12,6 +12,10 @@ const patience = 3000;
 const silence = 10000;
 // How long one set is given to be written to the cache.
 const writeLimit = 10000;
+// Whether a load of the address is a load of the page. The project Trends shows
+// stands in its address, and the page reads it there itself.
+const isPage = (url) => Object.hasOwn(views, url.pathname) &&
+  (!url.search || (url.pathname === "/trends" && url.searchParams.has("project")));
 // The page as loaded from the address given, and its files.
 const pathsAt = (address) => [address, "/app.js", "/style.css"];
 
@@ -250,7 +254,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.method !== "GET") return;
-  if (request.mode === "navigate" && Object.hasOwn(views, url.pathname) && !url.search) {
+  if (request.mode === "navigate" && isPage(url)) {
     event.respondWith(loadPage(event, url.pathname));
   } else if (["/app.js", "/style.css"].includes(url.pathname) && url.searchParams.has("build")) {
     event.respondWith(keptFile(request));

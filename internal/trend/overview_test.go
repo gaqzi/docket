@@ -91,7 +91,7 @@ func TestTrends_Overview_reads_each_metric_of_a_story(t *testing.T) {
 func TestTrends_Overview_lists_the_metrics_in_order_with_their_units(t *testing.T) {
 	got := overview(t, "", time.UTC)
 
-	require.JSONEq(t, `{"days":[],"stories":[],"metrics":[`+
+	require.JSONEq(t, `{"days":[],"projects":[],"stories":[],"metrics":[`+
 		`{"name":"Working time","unit":"minutes","days":[]},`+
 		`{"name":"Agents' tokens","unit":"tokens","days":[]},`+
 		`{"name":"Main session's tokens","unit":"tokens","days":[]},`+
@@ -242,4 +242,15 @@ func TestTrends_Overview_shows_one_project(t *testing.T) {
 			require.Equal(t, tt.stories, storyIDs(got), "expected its stories alone")
 		})
 	}
+}
+
+func TestTrends_Overview_lists_each_name_of_a_project_with_a_story_once(t *testing.T) {
+	got := overview(t, "", time.UTC,
+		spent("/work/beta", "be-1", "2026-03-02T10:00:00Z", ""),
+		spent("/work/alpha", "al-1", "2026-03-01T10:00:00Z", ""),
+		spent("/old/alpha", "al-2", "2026-02-27T10:00:00Z", ""),
+		spent("/work/gamma", "ga-1", "2026-03-03T10:00:00Z", ""),
+		spent("/work/delta", "de-1", "2026-03-02T11:00:00Z", `,"type":"epic"`))
+
+	require.Equal(t, []string{"alpha", "beta", "gamma"}, got.Projects, "expected the names in order")
 }

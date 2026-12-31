@@ -34,7 +34,7 @@ func TestTrends_answers_with_the_stories_of_the_project_asked_without_running_bd
 	got := e.do(http.MethodGet, "/api/trends?project=alpha", "page-1", "")
 
 	require.Equal(t, http.StatusOK, got.status, "expected the trends: %s", got.body)
-	require.JSONEq(t, `{"project":"alpha","folder":`+mustJSONString(alpha)+`,"days":["2026-12-21"],
+	require.JSONEq(t, `{"project":"alpha","folder":`+mustJSONString(alpha)+`,"projects":["alpha","beta"],"days":["2026-12-21"],
 		"metrics":[
 			{"name":"Working time","unit":"minutes","days":[{"typical":4}]},
 			{"name":"Agents' tokens","unit":"tokens","days":[null]},

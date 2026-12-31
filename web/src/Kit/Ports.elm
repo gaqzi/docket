@@ -78,9 +78,10 @@ until then, which may be the same one, so that it sets the address, keeps the
 old screen's scroll position and returns to the new one's, once that screen has
 been read (screenRead). With fromTop it scrolls to the top at once instead,
 before any scroll the page's later commands make. Sent while the old screen is
-still drawn.
+still drawn. query is what the address has after the section's path, "" or from
+its "?".
 -}
-port showScreen : { from : String, to : String, fromTop : Bool } -> Cmd msg
+port showScreen : { from : String, to : String, fromTop : Bool, query : String } -> Cmd msg
 
 
 {-| Tells the shell that content, empty or not, has been read: the snapshot's,
@@ -91,9 +92,10 @@ port screenRead : String -> Cmd msg
 
 
 {-| The screen the shell asks for: the address after Back or Forward, or the
-Threads section after a pressed notification.
+Threads section after a pressed notification, with the project the address
+names, if it names one.
 -}
-port screenAsked : (String -> msg) -> Sub msg
+port screenAsked : ({ screen : String, project : Maybe String } -> msg) -> Sub msg
 
 
 {-| Has the shell write this page's load into the connection record, as

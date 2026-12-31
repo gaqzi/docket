@@ -1,4 +1,4 @@
-module Trends.TrendsSection exposing (Context, Dot, Held, Msg(..), State, amount, decoder, encode, initial, open, reportStep, update, viewTrends)
+module Trends.TrendsSection exposing (Context, Dot, Held, Msg(..), State, amount, atAddress, decoder, encode, initial, open, reportStep, update, viewTrends)
 
 {-| The Trends section: the stories of one project, a chart for each metric
 docket replies with. It works out nothing of them but where to draw.
@@ -7,9 +7,9 @@ docket replies with. It works out nothing of them but where to draw.
 import Connection.Effect exposing (Effect(..))
 import Connection.Requests as Requests
 import Dict exposing (Dict)
-import Html exposing (Html, div, h3, p, text)
-import Html.Attributes exposing (attribute, style)
-import Html.Events exposing (onBlur, onClick, onFocus, onMouseEnter, onMouseLeave, preventDefaultOn)
+import Html exposing (Html, div, h3, option, p, select, text)
+import Html.Attributes exposing (attribute, disabled, selected, style, value)
+import Html.Events exposing (onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Ports as Ports
@@ -67,15 +67,23 @@ initial =
     { held = Nothing, project = Nothing, opening = 0, pointed = Nothing, tapped = Nothing }
 
 
-{-| Opens the section: what it shows stays until the reply to a read that names
-no project has come.
+{-| The section as a page starts it, at the project its address names, if it
+names one.
 -}
-open : String -> State -> ( State, List (Effect Msg) )
-open page state =
+atAddress : Maybe String -> State
+atAddress project =
+    { initial | project = project }
+
+
+{-| Opens the section at the project, or at none for docket to choose: what it
+shows stays until the reply to that read has come.
+-}
+open : String -> Maybe String -> State -> ( State, List (Effect Msg) )
+open page project state =
     let
         opened : State
         opened =
-            { state | project = Nothing, opening = state.opening + 1, pointed = Nothing, tapped = Nothing }
+            { state | project = project, opening = state.opening + 1, pointed = Nothing, tapped = Nothing }
     in
     ( opened, [ read page opened ] )
 
@@ -243,23 +251,55 @@ type alias Events msg =
 
 
 {-| The section as docket's last reply has it; nothing in it before the first.
+onPick takes the name of a picked project.
 -}
-viewTrends : { toMsg : Msg -> msg, onBead : String -> String -> msg, touch : Bool, state : State } -> Html msg
+viewTrends : { toMsg : Msg -> msg, onPick : String -> msg, onBead : String -> String -> msg, touch : Bool, state : State } -> Html msg
 viewTrends config =
     Html.section [ attribute "data-piece" "trends" ]
         (case config.state.held of
             Just held ->
-                stories { toMsg = config.toMsg, onBead = config.onBead, touch = config.touch } config.state held.trends
+                viewPicker config.onPick held.trends
+                    ++ stories { toMsg = config.toMsg, onBead = config.onBead, touch = config.touch } config.state held.trends
 
             Nothing ->
                 []
         )
 
 
+{-| The projects to pick from, with the one of what is shown picked, which is
+listed, and cannot be picked, when it has no story. Nothing when none has one.
+-}
+viewPicker : (String -> msg) -> Trends -> List (Html msg)
+viewPicker onPick trends =
+    if List.isEmpty trends.projects then
+        []
+
+    else
+        let
+            unlisted : List (Html msg)
+            unlisted =
+                if List.member trends.project trends.projects then
+                    []
+
+                else
+                    [ option [ disabled True, selected True ] [ text trends.project ] ]
+
+            listed : List (Html msg)
+            listed =
+                List.map (\name -> option [ selected (name == trends.project) ] [ text name ]) trends.projects
+        in
+        -- The value puts the picker back after a pick whose read failed; the
+        -- options' selected sets it when it is first drawn.
+        [ select [ attribute "aria-label" "Project", value trends.project, onInput onPick ] (unlisted ++ listed) ]
+
+
 stories : Events msg -> State -> Trends -> List (Html msg)
 stories events state trends =
     if trends.project == "" then
         [ p [] [ text "No finished stories yet" ] ]
+
+    else if List.isEmpty trends.days then
+        [ p [] [ text ("No finished stories of " ++ trends.project ++ " yet") ] ]
 
     else
         p [ attribute "data-part" "legend" ]

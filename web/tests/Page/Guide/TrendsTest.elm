@@ -14,21 +14,23 @@ captions : List String
 captions =
     [ "trends"
     , "trends, without any story"
+    , "trends, of a project without any story"
     ]
 
 
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the Trends section holds its two samples, in a wide block" <|
+        [ test "the Trends section holds its three samples, in a wide block" <|
             \_ ->
                 shown
                     |> Query.find [ class "samples-wide", containing [ sampleNamed "trends" ] ]
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 2)
+                        [ Query.count (Expect.equal 3)
                         , sample 0 "trends"
                         , sample 1 "trends, without any story"
+                        , sample 2 "trends, of a project without any story"
                         ]
         , test "the trends sample charts each metric, with made-up stories as dots" <|
             \_ ->
@@ -43,4 +45,12 @@ suite =
                 shown
                     |> Query.find [ sampleNamed "trends, without any story" ]
                     |> Query.has [ exactText "No finished stories yet" ]
+        , test "the last names the project and offers the others" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "trends, of a project without any story" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "No finished stories of gone yet" ]
+                        , Query.findAll [ tag "option" ] >> Query.count (Expect.equal 3)
+                        ]
         ]

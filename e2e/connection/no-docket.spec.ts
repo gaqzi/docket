@@ -110,7 +110,7 @@ const hide = (page: Page, before: Before, seed?: Load[]) =>
       const keep = (loads: Load[]) => localStorage.setItem("docket.connection", JSON.stringify(loads));
       if (seed) keep(seed);
       if (before === "just updated") {
-        app.ports.screenAsked.send("board");
+        app.ports.screenAsked.send({ screen: "board", project: null });
         app.ports.connectionTested.send({ run: 1, worker: true });
       }
       Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
@@ -144,14 +144,14 @@ const pressReload = (page: Page, before: Before | "hidden and overwritten") =>
     .getByRole("button", { name: "Reload" })
     .evaluate((button: HTMLElement, before) => {
       if (before === "just updated") {
-        app.ports.screenAsked.send("board");
+        app.ports.screenAsked.send({ screen: "board", project: null });
         app.ports.connectionTested.send({ run: 1, worker: true });
       }
       if (before === "hidden and overwritten") {
         const older = localStorage.getItem("docket.connection")!;
         // Keeps Elm's port busy, so that it cannot write the hide's entry, and
         // so end the guard on it, before Reload is pressed.
-        app.ports.screenAsked.send("board");
+        app.ports.screenAsked.send({ screen: "board", project: null });
         document.dispatchEvent(new Event("visibilitychange"));
         localStorage.setItem("docket.connection", older);
       }
@@ -180,14 +180,18 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
     within = 4000,
   ) => async (device: Device) => {
       const { page, proxy } = device;
-      await openDocket(device, address);
+      // A section is pressed; what an address has beyond it is loaded.
+      const section = address.split("?")[0];
+      await openDocket(device, section);
+      if (section !== address) await page.goto(`${proxy.url}${address}`);
       await unreachable(proxy);
 
       await reload(page);
 
       await expectNotWaitedFor(page, within);
       await expectDocketsPage(page);
-      await expectCurrentSection(page, address);
+      await expectCurrentSection(page, section);
+      await expect(page).toHaveURL(`${proxy.url}${address}`);
       await expectNoConnection(page);
       await expectServed(page, served);
     };
@@ -221,6 +225,12 @@ test("the page comes up though docket cannot be reached", { tag: "@long" }, asyn
     "connections refused, on /work: the page comes up on Work": comesUp("/work", refused, "kept-network-error"),
 
     "connections refused, on /backlog: the page comes up on Backlog": comesUp("/backlog", refused, "kept-network-error"),
+
+    "connections refused, on /trends?project=alpha: the page comes up on Trends": comesUp(
+      "/trends?project=alpha",
+      refused,
+      "kept-network-error",
+    ),
 
     "connections refused, on /feed: the open page keeps the last feed, and comes up on Feed": async (device) => {
       await asking(device).putsOnFeed("Landed shop-12 on main", "It is on main.");

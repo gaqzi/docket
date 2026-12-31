@@ -26,7 +26,7 @@ import Page.CarryOut as CarryOut
 import Page.KeyList as KeyList
 import Page.Modals as Modals
 import Page.NewSnapshot exposing (snapshotReadsStep)
-import Page.OpenSection exposing (openSection, openWorkAt)
+import Page.OpenSection exposing (openSection, openTrends, openWorkAt)
 import Page.Page as Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, trendsContext, workContext)
 import Page.PageKeys as PageKeys
 import Page.PageView as PageView
@@ -83,7 +83,7 @@ subscriptions model =
             , Browser.Events.onKeyDown (PageKeys.cardKeyDecoder model)
             , Ports.reportStored storageMsg
             , Ports.pushReported pushHeardMsg
-            , Ports.screenAsked TabOpened
+            , Ports.screenAsked screenAskedMsg
             , Ports.connectionTested connectionHeardMsg
             , Ports.pageEventSeen pageEventHeardMsg
             , if UnsentChanges.counting model.sync || UnsentReports.counting model.reporter.reports || UnsentPriorities.counting model.priorities || Start.counting model.start.form then
@@ -421,6 +421,9 @@ reportStep model msg =
         TabOpened _ ->
             ReportStep.Listed "TabOpened"
 
+        TrendsOpened _ ->
+            ReportStep.Listed "TrendsOpened"
+
         LastMessagesMsg lastMessagesMsg ->
             LastMessages.reportStep lastMessagesMsg
 
@@ -505,6 +508,9 @@ step msg model =
 
         TabOpened screen ->
             openSection { screen = screen, fromTop = False } model
+
+        TrendsOpened project ->
+            openTrends project model
 
         WorkSessionPressed project session ->
             openWorkAt project session model
@@ -654,6 +660,17 @@ pageEventHeardMsg value =
     ConnectionRecord.pageEventSeenMsg value
         |> Maybe.map ConnectionRecordMsg
         |> Maybe.withDefault NoOp
+
+
+{-| What the shell asks to be shown, as a message.
+-}
+screenAskedMsg : { screen : String, project : Maybe String } -> Msg
+screenAskedMsg asked =
+    if asked.screen == "trends" then
+        TrendsOpened asked.project
+
+    else
+        TabOpened asked.screen
 
 
 {-| Reads what storage answers; anything else is NoOp.

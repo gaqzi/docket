@@ -34,6 +34,115 @@ suite =
         , dots
         , taps
         , saved
+        , picker
+        , addresses
+        ]
+
+
+
+-- PICKING A PROJECT
+
+
+{-| The reply for a project with no story of the days shown.
+-}
+withoutStories : String -> Encode.Value
+withoutStories project =
+    Encode.object
+        [ ( "project", Encode.string project )
+        , ( "projects", Encode.list Encode.string [ "alpha" ] )
+        , ( "days", Encode.list identity [] )
+        , ( "metrics", Encode.list identity [] )
+        , ( "stories", Encode.list identity [] )
+        ]
+
+
+select : Page.Model -> Query.Single Page.Msg
+select model =
+    section model |> Query.find [ tag "select" ]
+
+
+{-| The message of picking the project in the select.
+-}
+picking : String -> Page.Model -> Page.Msg
+picking project model =
+    select model
+        |> Event.simulate (Event.input project)
+        |> Event.toResult
+        |> Result.withDefault Page.NoOp
+
+
+picker : Test
+picker =
+    describe "the project picker"
+        [ test "holds the projects with a story by name, with the one shown picked" <|
+            \_ ->
+                select (showing twoDays)
+                    |> Expect.all
+                        [ Query.has [ attribute (Html.Attributes.value "alpha") ]
+                        , Query.findAll [ tag "option" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.index 0 >> Query.has [ exactText "alpha" ]
+                                , Query.index 1 >> Query.has [ exactText "beta" ]
+                                ]
+                        ]
+        , test "picking one reads it" <|
+            \_ ->
+                asked (showing twoDays) (picking "beta" (showing twoDays))
+                    |> Expect.equal [ "/api/trends?project=beta" ]
+        , test "after a pick whose read failed it stays on the project of the charts, and the picked one is read again" <|
+            \_ ->
+                let
+                    before : Page.Model
+                    before =
+                        showing twoDays
+
+                    pick : Page.Msg
+                    pick =
+                        picking "beta" before
+                in
+                apply [ pick, replyTo before pick Http.NetworkError_ ] before
+                    |> Expect.all
+                        [ select >> Query.has [ attribute (Html.Attributes.value "alpha") ]
+                        , \model -> asked model tick |> Expect.equal [ "/api/trends?project=beta" ]
+                        ]
+        , test "a project docket knows no story of has its name picked, the page says so, and another can be picked" <|
+            \_ ->
+                showing (withoutStories "gone")
+                    |> Expect.all
+                        [ section >> Query.has [ text "No finished stories of gone yet" ]
+                        , section >> none "legend"
+                        , select >> Query.has [ attribute (Html.Attributes.value "gone") ]
+                        , select
+                            >> Query.findAll [ tag "option" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.index 0 >> Query.has [ exactText "gone", attribute (Html.Attributes.disabled True) ]
+                                , Query.index 1 >> Query.has [ exactText "alpha" ]
+                                ]
+                        ]
+        ]
+
+
+addresses : Test
+addresses =
+    describe "the project of the address"
+        [ test "a page opened at an address naming one reads it" <|
+            \_ ->
+                asked (Main.init { flags | view = "trends", project = Just "beta" } |> Tuple.first) Page.Started
+                    |> Expect.equal [ "/api/trends?project=beta" ]
+        , test "going back to an address naming one reads it" <|
+            \_ ->
+                asked (showing twoDays) (Page.TrendsOpened (Just "beta"))
+                    |> Expect.equal [ "/api/trends?project=beta" ]
+        , test "a name with a character the query gives a meaning of its own is read as one name" <|
+            \_ ->
+                asked (Main.init { flags | view = "trends", project = Just "a&b" } |> Tuple.first) Page.Started
+                    |> Expect.equal [ "/api/trends?project=a%26b" ]
+        , test "going back to the plain address names none" <|
+            \_ ->
+                asked (showing twoDays) (Page.TrendsOpened Nothing)
+                    |> Expect.equal [ "/api/trends" ]
         ]
 
 
@@ -123,6 +232,7 @@ reply shown =
     Encode.object
         [ ( "project", Encode.string "alpha" )
         , ( "folder", Encode.string "/w/alpha" )
+        , ( "projects", Encode.list Encode.string [ "alpha", "beta" ] )
         , ( "days", Encode.list Encode.string shown.days )
         , ( "metrics"
           , Encode.list
@@ -308,7 +418,7 @@ reads =
         , test "with no story the page says so, and has no chart" <|
             \_ ->
                 showing
-                    (Encode.object [ ( "days", Encode.list identity [] ), ( "metrics", Encode.list identity [] ), ( "stories", Encode.list identity [] ) ])
+                    (Encode.object [ ( "projects", Encode.list identity [] ), ( "days", Encode.list identity [] ), ( "metrics", Encode.list identity [] ), ( "stories", Encode.list identity [] ) ])
                     |> section
                     |> Expect.all
                         [ Query.has [ text "No finished stories yet" ]

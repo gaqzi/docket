@@ -1,4 +1,4 @@
-module Connection.Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, trendsRequest, trendsResult, undoRequest, uploadReport)
+module Connection.Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, trendsQuery, trendsRequest, trendsResult, undoRequest, uploadReport)
 
 {-| The requests the page sends docket, and how the replies are read, except a
 snapshot's and a report's.
@@ -318,12 +318,20 @@ backlogRequest page =
     }
 
 
+{-| What follows the path to name the project of Trends, in the page's address as
+in a request: "" when none is named.
+-}
+trendsQuery : Maybe String -> String
+trendsQuery project =
+    Maybe.withDefault "" (Maybe.map (\name -> "?project=" ++ Url.percentEncode name) project)
+
+
 {-| Reads what Trends shows, of the project named if one is.
 -}
 trendsRequest : String -> Maybe String -> Request
 trendsRequest page project =
     { method = "GET"
-    , url = "/api/trends" ++ Maybe.withDefault "" (Maybe.map (\name -> "?project=" ++ Url.percentEncode name) project)
+    , url = "/api/trends" ++ trendsQuery project
     , headers = pageHeaders page
     , body = Nothing
     , timeout = Just 30000

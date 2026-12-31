@@ -20,14 +20,6 @@ prompt trends =
 written : String -> Day -> Verdict -> Discussion -> String
 written project day verdict discussion =
     let
-        asOf : String
-        asOf =
-            if day.relative == "today" then
-                writtenDay day.date ++ " so far"
-
-            else
-                writtenDay day.date
-
         numbers : List (List String)
         numbers =
             if discussion.latest then
@@ -50,7 +42,7 @@ written project day verdict discussion =
                     ++ String.fromInt discussion.of_
                     ++ " whose agents took most tokens:"
     in
-    ([ "Docket's Trends says of " ++ project ++ ", as of " ++ asOf ++ ": " ++ verdict.heading ++ "." ]
+    ([ "Docket's Trends says of " ++ project ++ ", as of " ++ asOf day ++ ": " ++ verdict.heading ++ "." ]
         :: numbers
         ++ [ [ listed ]
            , List.map storyOf discussion.stories
@@ -59,6 +51,17 @@ written project day verdict discussion =
     )
         |> List.map (String.join "\n")
         |> String.join "\n\n"
+
+
+{-| The day the prompt is of, as far as it has come.
+-}
+asOf : Day -> String
+asOf day =
+    if day.relative == "today" then
+        writtenDay day.date ++ " so far"
+
+    else
+        writtenDay day.date
 
 
 {-| A metric's line as the box has it.
@@ -102,6 +105,27 @@ lineOf verdict line =
 storyOf : Discussed -> String
 storyOf story =
     let
+        took : String
+        took =
+            amount "minutes" (toFloat story.workingMinutes)
+                ++ (if story.agentsTokens > 0 then
+                        ", " ++ amount "tokens" story.agentsTokens ++ ". " ++ byRole story.roles
+
+                    else if story.mainTokens > 0 then
+                        ", main session " ++ amount "tokens" story.mainTokens
+
+                    else
+                        ""
+                   )
+    in
+    "- " ++ story.id ++ " (" ++ story.title ++ "): " ++ took
+
+
+{-| What the agents of each role took of a story.
+-}
+byRole : List DiscussedRole -> String
+byRole roles =
+    let
         roleOf : DiscussedRole -> String
         roleOf role =
             role.role
@@ -114,18 +138,5 @@ storyOf story =
                         " runs, "
                    )
                 ++ amount "tokens" role.tokens
-
-        took : String
-        took =
-            amount "minutes" (toFloat story.workingMinutes)
-                ++ (if story.agentsTokens > 0 then
-                        ", " ++ amount "tokens" story.agentsTokens ++ ". By role: " ++ String.join "; " (List.map roleOf story.roles)
-
-                    else if story.mainTokens > 0 then
-                        ", main session " ++ amount "tokens" story.mainTokens
-
-                    else
-                        ""
-                   )
     in
-    "- " ++ story.id ++ " (" ++ story.title ++ "): " ++ took
+    "By role: " ++ String.join "; " (List.map roleOf roles)

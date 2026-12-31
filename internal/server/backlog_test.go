@@ -203,7 +203,8 @@ func TestBacklog_lists_a_projects_unclosed_beads_by_priority_then_id_without_fee
 		{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"bug","labels":[],"ready":false},
 		{"id":"al-10","title":"Name the tabs","status":"blocked","priority":2,"type":"feature","labels":["area:docket","ui"],"ready":false},
 		{"id":"al-2","title":"Pick a font","status":"in_progress","priority":2,"type":"task","parent":"al-9","labels":[],"ready":false}
-	]}],"reportBeads":[],"holding":[]}`, alpha), got, 200)
+	]}],"reportBeads":[],"holding":[{"project":%q,"id":"al-10","title":"Name the tabs","state":"stuck","reason":"blocked by hand","behind":[]}]}`,
+		alpha, alpha), got, 200)
 }
 
 func TestBacklog_shows_a_failed_bd_list_on_its_project_only(t *testing.T) {

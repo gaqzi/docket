@@ -19,10 +19,11 @@ type Standing struct {
 	Reason string `json:"reason,omitzero"`
 }
 
-// standingOf returns the standing of the bead: that of the first rule that fits
+// standing returns the standing of the bead: that of the first rule that fits
 // it, and none when no rule does. loop holds the other beads of the loop it is
 // in.
-func standingOf(bead Listed, loop []string) Standing {
+func (w waiting) standing(id string, loop []string) Standing {
+	bead := w.listed[id]
 	switch {
 	case bead.Status == "deferred":
 		return Standing{State: "put aside", Reason: "deferred"}
@@ -32,9 +33,12 @@ func standingOf(bead Listed, loop []string) Standing {
 		return Standing{State: "running", Reason: "in progress"}
 	case loop != nil:
 		return Standing{State: stateStuck, Reason: "in a loop with " + strings.Join(loop, ", ")}
+	// A waiting bead: nothing is said of it yet.
+	case w.waits(id):
+		return Standing{}
 	case bead.Status == "blocked" || bead.Status == "hooked":
 		return Standing{State: stateStuck, Reason: "blocked by hand"}
-	case bead.marked() || bead.Type == TypeEpic:
+	case bead.marked() || bead.Type == TypeEpic || len(w.waiters[id]) == 0:
 		return Standing{}
 	}
 	return Standing{State: stateStuck, Reason: "nothing marks it ready"}

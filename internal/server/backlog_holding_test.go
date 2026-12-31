@@ -85,3 +85,17 @@ func TestBacklog_an_entry_no_rule_fits_is_listed_without_a_state_or_reason(t *te
 	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","behind":[{"id":"al-2","title":"Bead al-2","under":"al-1"}]}]`, alpha),
 		b.field("holding", got), "expected al-1 to be listed without a standing")
 }
+
+func TestBacklog_a_stuck_bead_that_nothing_waits_for_is_listed_with_none_behind(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	alpha := b.project("alpha", "al")
+	b.write(alpha, ".list.json", `[{"id":"al-1","title":"Bead al-1","status":"open","priority":2,"issue_type":"task","labels":["awaiting-use"]}]`)
+	b.ask("s1", alpha)
+	b.awaitPrefixes("al")
+
+	got := b.backlog()
+
+	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","state":"stuck","reason":"awaits your use","behind":[]}]`, alpha),
+		b.field("holding", got), "expected al-1 to be listed with nothing behind it")
+}

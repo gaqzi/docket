@@ -6,8 +6,9 @@ import (
 	"slices"
 )
 
-// Entry is a bead that holds the backlog back: others wait for it, and it
-// waits for none or is in a loop of beads that wait for each other.
+// Entry is a bead that holds the backlog back: others wait for it and it waits
+// for none, or it is in a loop of beads that wait for each other, or it is
+// stuck.
 type Entry struct {
 	Standing
 
@@ -33,14 +34,17 @@ func Holding(sections []Section, looking bool) []Entry {
 	var found []holder
 	for _, section := range sections {
 		w := whoWaits(section.Listed)
-		for id := range w.waiters {
-			loop := w.loop(id)
-			if loop == nil && w.waits(id) {
+		for id, bead := range section.Listed {
+			if bead.Status == statusClosed {
 				continue
 			}
-			bead := section.Listed[id]
+			loop := w.loop(id)
+			standing := w.standing(id, loop)
+			if !w.listsAsEntry(bead, loop, standing) {
+				continue
+			}
 			found = append(found, holder{priority: bead.Priority, entry: Entry{Project: section.Project,
-				ID: id, Title: bead.Title, Standing: standingOf(bead, loop), Behind: w.behind(id)}})
+				ID: id, Title: bead.Title, Standing: standing, Behind: w.behind(id)}})
 		}
 	}
 	slices.SortFunc(found, func(a, b holder) int {
@@ -92,6 +96,17 @@ func whoWaits(listed map[string]Listed) waiting {
 // waits reports whether the bead waits for any.
 func (w waiting) waits(id string) bool {
 	return len(w.own[id]) > 0 || len(w.epic[id]) > 0
+}
+
+// listsAsEntry reports whether the unclosed bead is an entry: others wait for
+// it and it waits for none, or it is in a loop, or it is stuck. A feedback or
+// ruling bead that none waits for is never one.
+func (w waiting) listsAsEntry(bead Listed, loop []string, standing Standing) bool {
+	waitedFor := len(w.waiters[bead.ID]) > 0
+	if !waitedFor && bead.isNote() {
+		return false
+	}
+	return waitedFor && !w.waits(bead.ID) || loop != nil || standing.State == stateStuck
 }
 
 // blockers returns the unclosed beads of the list that the bead's "blocks"

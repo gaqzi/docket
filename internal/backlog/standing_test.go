@@ -106,3 +106,42 @@ func TestHolding_lists_every_bead_of_a_loop_with_all_that_waits_for_it(t *testin
 		})
 	}
 }
+
+// alone is an entry for al-1 with that standing and nothing behind it.
+func alone(state, reason string) backlog.Entry {
+	e := entry("al-1")
+	e.Standing = backlog.Standing{State: state, Reason: reason}
+	return e
+}
+
+func TestHolding_lists_a_stuck_bead_also_when_nothing_waits_for_it(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		beads []backlog.Listed
+		want  []backlog.Entry
+	}{
+		{name: "awaiting use", beads: []backlog.Listed{labelled(task("al-1"), "awaiting-use")},
+			want: []backlog.Entry{alone("stuck", "awaits your use")}},
+		{name: "blocked by hand, but waiting for a bead", beads: []backlog.Listed{task("al-0"), status(task("al-1", "al-0"), "blocked")},
+			want: []backlog.Entry{entry("al-0", under("al-1", "al-0"))}},
+		{name: "awaiting use, though waiting for a bead", beads: []backlog.Listed{task("al-0"), labelled(task("al-1", "al-0"), "awaiting-use")},
+			want: []backlog.Entry{entry("al-0", under("al-1", "al-0")), alone("stuck", "awaits your use")}},
+		{name: "running", beads: []backlog.Listed{status(task("al-1"), "in_progress")}, want: []backlog.Entry{}},
+		{name: "put aside", beads: []backlog.Listed{status(task("al-1"), "deferred")}, want: []backlog.Entry{}},
+		{name: "an idea", beads: []backlog.Listed{task("al-1")}, want: []backlog.Entry{}},
+		{name: "closed", beads: []backlog.Listed{closed(labelled(task("al-1"), "awaiting-use"))}, want: []backlog.Entry{}},
+		{name: "a feedback bead blocked by hand", beads: []backlog.Listed{status(labelled(task("al-1"), "feedback"), "blocked")},
+			want: []backlog.Entry{}},
+		{name: "a ruling bead awaiting use", beads: []backlog.Listed{labelled(labelled(task("al-1"), "ruling"), "awaiting-use")},
+			want: []backlog.Entry{}},
+		{name: "a stuck bead behind nothing stands last, whatever its priority",
+			beads: []backlog.Listed{urgent(labelled(task("al-1"), "awaiting-use"), 0), task("al-2"), task("al-3", "al-2")},
+			want:  []backlog.Entry{entry("al-2", under("al-3", "al-2")), alone("stuck", "awaits your use")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := backlog.Holding(shop(tc.beads...), false)
+
+			require.Equal(t, tc.want, got, "expected the entries of the beads")
+		})
+	}
+}

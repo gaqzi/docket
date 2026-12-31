@@ -129,12 +129,12 @@ func (rs *Runs) tally(beads []Bead, unreadable []string, refused map[beadKey]str
 		key := beadKey{b.Project, b.Bead.ID}
 		noRun := tree.NoRun(b)
 		// A story of an unmarked epic is not built, though it is marked and idle.
-		if noRun == EpicUnmarked && isMarkedAndIdle(b, worked) {
+		if noRun == backlog.EpicUnmarked && isMarkedAndIdle(b, worked) {
 			t.InUnmarkedEpic++
 		}
 		why, isRefused := refused[key]
 		counted := 0
-		if noRun == RunOfItsKind && isMarked(b.Bead) {
+		if noRun == backlog.RunOfItsKind && isMarked(b.Bead) {
 			counted = 1
 		}
 		if counted == 0 && isMarked(b.Bead) && !rs.hasUnfinishedRunOf(b.Bead.ID) {
@@ -166,7 +166,7 @@ func (rs *Runs) tally(beads []Bead, unreadable []string, refused map[beadKey]str
 // noRun is one of the three cases that are counted: an epic in progress or
 // worked on as that, another bead under its case when it is open and not worked
 // on, and an epic that is put aside as on hold.
-func (t *Tally) countNeverStartable(b Bead, noRun NoRun, worked func(project, bead string) bool) {
+func (t *Tally) countNeverStartable(b Bead, noRun backlog.NoRun, worked func(project, bead string) bool) {
 	count := t.neverStartCount(b, noRun)
 	isEpic := b.Bead.Type == backlog.TypeEpic
 	switch {
@@ -182,13 +182,13 @@ func (t *Tally) countNeverStartable(b Bead, noRun NoRun, worked func(project, be
 
 // neverStartCount returns the count of the case of b, a marked bead, nil when it
 // is not counted. A story is one only when marked ready.
-func (t *Tally) neverStartCount(b Bead, noRun NoRun) *int {
+func (t *Tally) neverStartCount(b Bead, noRun backlog.NoRun) *int {
 	switch {
-	case noRun == BesideSubEpics && b.Bead.HasReadyLabel():
+	case noRun == backlog.BesideSubEpics && b.Bead.HasReadyLabel():
 		return &t.StoryBesideSubEpic
-	case noRun == NothingOpen:
+	case noRun == backlog.NothingOpen:
 		return &t.EmptyEpic
-	case noRun == NoMarkedSubEpic:
+	case noRun == backlog.NoMarkedSubEpic:
 		return &t.NoMarkedSubEpic
 	}
 	return nil

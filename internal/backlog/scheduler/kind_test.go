@@ -26,20 +26,20 @@ func TestTree_NoRun_says_why_docket_starts_no_run_of_the_kind_of_a_bead(t *testi
 		name string
 		bead scheduler.Bead
 		rest []scheduler.Bead
-		want scheduler.NoRun
+		want backlog.NoRun
 	}{
-		{name: "a bead with no parent", bead: shopBead("al-1", "task", ""), want: scheduler.RunOfItsKind},
-		{name: "an epic with an open story", bead: epic, rest: []scheduler.Bead{story}, want: scheduler.RunOfItsKind},
-		{name: "a ready:define epic with nothing under it", bead: shopBead("al-e", "epic", "", define), want: scheduler.RunOfItsKind},
-		{name: "an epic with nothing under it", bead: markedEpic, want: scheduler.NothingOpen},
-		{name: "an epic with a marked sub-epic", bead: epic, rest: []scheduler.Bead{markedSubEpic}, want: scheduler.TakenBySubEpics},
-		{name: "an epic with no marked sub-epic", bead: markedEpic, rest: []scheduler.Bead{subEpic}, want: scheduler.NoMarkedSubEpic},
-		{name: "a story of a marked epic", bead: story, rest: []scheduler.Bead{markedEpic}, want: scheduler.GoesWithEpic},
-		{name: "a story beside sub-epics", bead: story, rest: []scheduler.Bead{markedEpic, subEpic}, want: scheduler.BesideSubEpics},
-		{name: "a story of an unmarked epic", bead: story, rest: []scheduler.Bead{epic}, want: scheduler.EpicUnmarked},
-		{name: "a story whose parent is not listed, as a closed one", bead: story, want: scheduler.ParentNoEpic},
+		{name: "a bead with no parent", bead: shopBead("al-1", "task", ""), want: backlog.RunOfItsKind},
+		{name: "an epic with an open story", bead: epic, rest: []scheduler.Bead{story}, want: backlog.RunOfItsKind},
+		{name: "a ready:define epic with nothing under it", bead: shopBead("al-e", "epic", "", define), want: backlog.RunOfItsKind},
+		{name: "an epic with nothing under it", bead: markedEpic, want: backlog.NothingOpen},
+		{name: "an epic with a marked sub-epic", bead: epic, rest: []scheduler.Bead{markedSubEpic}, want: backlog.TakenBySubEpics},
+		{name: "an epic with no marked sub-epic", bead: markedEpic, rest: []scheduler.Bead{subEpic}, want: backlog.NoMarkedSubEpic},
+		{name: "a story of a marked epic", bead: story, rest: []scheduler.Bead{markedEpic}, want: backlog.GoesWithEpic},
+		{name: "a story beside sub-epics", bead: story, rest: []scheduler.Bead{markedEpic, subEpic}, want: backlog.BesideSubEpics},
+		{name: "a story of an unmarked epic", bead: story, rest: []scheduler.Bead{epic}, want: backlog.EpicUnmarked},
+		{name: "a story whose parent is not listed, as a closed one", bead: story, want: backlog.ParentNoEpic},
 		{name: "a story whose parent is not an epic", bead: story, rest: []scheduler.Bead{shopBead("al-e", "task", "", ready)},
-			want: scheduler.ParentNoEpic},
+			want: backlog.ParentNoEpic},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := scheduler.TreeOf(append([]scheduler.Bead{tc.bead}, tc.rest...))

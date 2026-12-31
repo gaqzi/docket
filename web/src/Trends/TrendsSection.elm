@@ -18,6 +18,7 @@ import Kit.ReportStep as ReportStep
 import Kit.RichView as RichView
 import State.Snapshot.Trends as Trends exposing (Day, Metric, Standout, Story, Trends)
 import Trends.Amount exposing (amount)
+import Trends.BuiltAsOneList exposing (viewBuiltAsOne)
 import Trends.Dates exposing (writtenDate, writtenDay)
 import Trends.Prompt exposing (prompt, storyPrompt)
 import Trends.StandOutList exposing (overTimes, viewStandOut)
@@ -483,6 +484,7 @@ stories events state trends =
             ++ p [ attribute "data-part" "legend" ]
                 [ text ("A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth. Orange: " ++ overTimes trends.standOutFactor ++ " the typical story.") ]
             :: List.indexedMap (viewMetric events state trends) trends.metrics
+            ++ viewBuiltAsOne (beadId events trends) trends.builtAsOne
 
 
 {-| What is said with no story to chart: a project with stories on other days

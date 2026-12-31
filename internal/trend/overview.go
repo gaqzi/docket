@@ -48,6 +48,9 @@ type Overview struct {
 	Stories []Story `json:"stories"`
 	// Behind is what may be behind the verdict, nil when nothing is compared.
 	Behind *Behind `json:"behind,omitzero"`
+	// BuiltAsOne are the epics built as one that closed on the days shown, the
+	// last closed first. No metric takes them in.
+	BuiltAsOne []BuiltEpic `json:"builtAsOne,omitzero"`
 }
 
 // Series is one metric over the days shown.
@@ -134,6 +137,7 @@ func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) 
 	if len(earlier) > 0 {
 		shown.Days = daysUpTo(shownDay, earlier[0].ClosedAt.In(zone))
 	}
+	shown.BuiltAsOne = t.builtAsOne(shown.Folder, shown.Days, zone)
 	for _, s := range earlier {
 		closed := s.ClosedAt.In(zone)
 		if day := closed.Format(time.DateOnly); day >= shown.Days[0] {

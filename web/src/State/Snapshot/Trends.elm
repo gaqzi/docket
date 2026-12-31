@@ -1,4 +1,4 @@
-module State.Snapshot.Trends exposing (Behind, Comparison, Day, Discussed, DiscussedRole, Discussion, Epic, Kind, Line, Metric, Number, Range, Rise, Spread, Standout, Story, Trends, Verdict, Work, decoder)
+module State.Snapshot.Trends exposing (Behind, BuiltEpic, Comparison, Day, Discussed, DiscussedRole, Discussion, Epic, Kind, Line, Metric, Number, Range, Rise, Spread, Standout, Story, Trends, Verdict, Work, decoder)
 
 {-| What GET /api/trends answers: one project's stories over the days shown, and
 how each day's spread.
@@ -17,7 +17,8 @@ when none can be, workspace the folder sessions can be started in, "" when
 docket has none, standOut are the stories that took far more than usual, the
 one that stands out most first, standOutFactor how many times the typical one a
 story takes more than to stand out, behind is what may be behind the verdict,
-Nothing when nothing is compared, and days are the days shown, oldest first, each
+Nothing when nothing is compared, builtAsOne are the epics built as one that
+closed on the days shown, and days are the days shown, oldest first, each
 as "2026-03-02".
 -}
 type alias Trends =
@@ -34,6 +35,7 @@ type alias Trends =
     , workspace : String
     , standOut : List Standout
     , behind : Maybe Behind
+    , builtAsOne : List BuiltEpic
     , standOutFactor : Float
     }
 
@@ -196,6 +198,7 @@ decoder =
         |> Decode.map2 (|>) (optional "workspace")
         |> Decode.map2 (|>) (presentOr [] "standOut" (Decode.list standoutDecoder))
         |> Decode.map2 (|>) (presentOr Nothing "behind" (Decode.map Just behindDecoder))
+        |> Decode.map2 (|>) (presentOr [] "builtAsOne" (Decode.list builtDecoder))
         -- 2 in a report of an older page.
         |> Decode.map2 (|>) (presentOr 2 "standOutFactor" Decode.float)
 
@@ -455,3 +458,22 @@ riseDecoder =
         (Decode.field "role" Decode.string)
         (Decode.field "was" Decode.float)
         (Decode.field "mean" Decode.float)
+
+
+{-| An epic built as one; tokens are those of all its roles and kinds.
+-}
+type alias BuiltEpic =
+    { id : String
+    , title : String
+    , workingMinutes : Int
+    , tokens : Float
+    }
+
+
+builtDecoder : Decoder BuiltEpic
+builtDecoder =
+    Decode.map4 BuiltEpic
+        (Decode.field "id" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "workingMinutes" Decode.int)
+        (Decode.field "tokens" Decode.float)

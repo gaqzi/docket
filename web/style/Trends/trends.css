@@ -268,3 +268,12 @@
     margin-left: auto;
   }
 }
+
+/* The epics built as one, under the charts. */
+[data-piece="trends"] [data-part="built-as-one"] {
+  margin-top: 20px;
+}
+
+[data-piece="trends"] [data-part="built"] {
+  margin: 4px 0;
+}

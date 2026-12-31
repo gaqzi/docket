@@ -1,4 +1,4 @@
-module Sessions.StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startBox, startButton, update, viewStart, withForm)
+module Sessions.StartForm exposing (Context, Msg(..), State, askProjects, decoder, encode, focusStartForm, forReport, init, needsProjects, outsideStartForm, reportStep, restored, startAsk, startBox, startButton, update, viewStart, withForm)
 
 {-| The form that starts a session: its messages, how they are handled, how it
 is saved and how it and the button that opens it are drawn. The rules of a
@@ -56,6 +56,13 @@ type Msg
 init : String -> State
 init stored =
     { form = Start.fromStorage stored }
+
+
+{-| The form as a filed report holds it.
+-}
+forReport : State -> State
+forReport state =
+    { state | form = Start.forReport state.form }
 
 
 {-| The form of a restored page, given the live page's.

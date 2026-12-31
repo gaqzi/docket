@@ -331,7 +331,8 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     const held = {
       id: "other-tab:s3",
       start: { project: "docket", mode: "auto", prompt: "held text" },
-      refused: "rex said no",
+      // As of an .envrc that did not load, whose lines the form keeps.
+      refused: "rex said no\nand again",
     };
     await putChanges(page, [held]);
 
@@ -339,7 +340,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
 
     await expect(firstPrompt).toHaveValue(held.start.prompt);
     await expect(firstPrompt).toBeEnabled();
-    await expect(form).toContainText(held.refused);
+    await expect(form).toHaveText(/rex said no\nand again/, { useInnerText: true });
     await expect(auto).toBeChecked();
     await expect(project).toBeVisible();
     await expect(project).toBeChecked();

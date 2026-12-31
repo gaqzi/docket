@@ -498,7 +498,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		Closer: s.rex, CloseMu: &s.closeMu,
 		ReadHandOff: func(session string) (string, error) { return readHandOff(landing.HandOffPath(s.logDir, session)) },
 		Stderr:      s.stderr, Now: s.clock.Now, SinceStart: func() time.Duration { return s.clock.Since(s.started) },
-		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openTab, MarkOpening: s.markOpening, NewTabLabel: newTabLabel,
+		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openSuccessorTab, MarkOpening: s.markOpening, NewTabLabel: newTabLabel,
 		Ending: s.successorEnding, Memory: &landing.Memory{},
 		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,

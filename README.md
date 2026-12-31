@@ -21,10 +21,10 @@ direnv is optional for them. `script/context` and `script/decisions`
 still need the dev shell, so run them where direnv has loaded it, and
 start Claude Code sessions from there too; a session docket starts runs
 in its project's direnv environment, and docket refuses the start when
-the project's `.envrc` is not allowed. git, bd, dolt, claude and rex are
-not in the flake: install them system-wide, direnv too. The Go tests
-fail without rex, as they start private servers of it, and without
-direnv, which they run with a config of its own.
+the project's `.envrc` is not allowed or does not load cleanly. git, bd,
+dolt, claude and rex are not in the flake: install them system-wide,
+direnv too. The Go tests fail without rex, as they start private servers
+of it, and without direnv, which they run with a config of its own.
 
 ## Run it
 

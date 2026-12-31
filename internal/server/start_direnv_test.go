@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -50,4 +51,59 @@ func TestServer_refuses_a_start_in_a_project_whose_envrc_is_not_allowed(t *testi
 	require.Equal(t, "direnv has not allowed the .envrc in "+dir+": run 'direnv allow' in "+dir, e.errorText(got, 400), "expected what to do")
 	require.False(t, slices.ContainsFunc(e.rexCalls(), func(c []string) bool { return slices.Contains(c, "claude") }), "expected no tab opened")
 	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
+}
+
+// allow makes text the .envrc in dir, which the stand-in direnv allows.
+func allow(t *testing.T, dir, text string) {
+	t.Helper()
+	testsetup.WriteFile(t, filepath.Join(dir, ".envrc"), text)
+	testsetup.WriteFile(t, filepath.Join(dir, ".envrc.allowed"), text)
+}
+
+func TestServer_refuses_a_start_in_a_project_whose_envrc_does_not_load(t *testing.T) {
+	t.Parallel()
+	e, dir, _ := startWithDirenv(t)
+	allow(t, dir, "echo first >&2; echo second >&2; exit 1\n")
+
+	got := e.exec(startRequest("p1:1", "docket", "auto", "fix it"))
+
+	require.Equal(t, "the .envrc in "+dir+" did not load:\nfirst\nsecond", e.errorText(got, 400), "expected what was printed")
+	require.False(t, slices.ContainsFunc(e.rexCalls(), func(c []string) bool { return slices.Contains(c, "claude") }), "expected no tab opened")
+	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
+}
+
+func TestScheduler_opens_no_tab_for_a_run_whose_envrc_does_not_load(t *testing.T) {
+	t.Parallel()
+	direnv := testsetup.LinkStandInDirenv(t, t.TempDir())
+	e := newScheduler(t, "linux", func(s *rexSetup) { s.opts = append(s.opts, server.WithDirenv(direnv)) })
+	allow(t, e.alpha, "echo first >&2; echo second >&2; exit 1\n")
+	e.beads(e.alpha, phone)
+	e.knowProjects("al")
+
+	e.switchOn()
+	e.settle()
+
+	require.Contains(t, e.stderr.String(), "scheduler cannot start al-e: the .envrc in "+e.alpha+" did not load:\\nfirst\\nsecond\n", "expected why, on one line")
+	require.Empty(t, e.windowsAsked(), "expected no tab asked for")
+}
+
+func TestServer_a_restart_whose_envrc_does_not_load_says_so_and_prints_why_on_stderr(t *testing.T) {
+	t.Parallel()
+	direnv := testsetup.LinkStandInDirenv(t, t.TempDir())
+	stderr := &syncBuffer{}
+	e, logDir := landedEnv(t, func(s *rexSetup) {
+		s.stderr = stderr
+		s.opts = append(s.opts, server.WithDirenv(direnv))
+	})
+	dir := filepath.Join(e.workspace, "docket")
+	allow(t, dir, "echo first >&2; echo second >&2; exit 1\n")
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	lines := len(e.lines())
+
+	e.poll(4 * time.Minute)
+
+	why := "the .envrc in " + dir + " did not load"
+	require.Equal(t, []string{"handoff.complete", "restart.opening", "restart.failed"}, e.newActions(lines), "expected the lines of the restart")
+	require.Equal(t, note("restart failed: "+why), e.label("claude-1"), "expected no output on the page")
+	require.Equal(t, "cannot restart in "+dir+": "+why+":\\nfirst\\nsecond\n", stderr.String(), "expected why, on stderr")
 }

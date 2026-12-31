@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"docket/internal/change"
+	"docket/internal/direnv"
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/logline"
@@ -271,6 +272,18 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 	}
 	start.Tab = tab
 	return start, nil
+}
+
+// openSuccessorTab is openTab for the session that takes over at a landing. The
+// landing's line, which the page shows, says of an .envrc that did not load only
+// that: what was printed goes to stderr.
+func (s *server) openSuccessorTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
+	started, err := s.openTab(ctx, start, name)
+	if failed, ok := errors.AsType[*direnv.LoadError](err); ok {
+		errout.Printf(s.stderr, "cannot restart in %s: %s\n", errout.OneLine(start.Dir), errout.OneLine(failed.Error()))
+		return logline.Started{}, errors.New(failed.Summary())
+	}
+	return started, err
 }
 
 // successorEnding is what ends the first prompt of the session that replaces

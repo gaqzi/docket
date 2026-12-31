@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"docket/internal/process"
@@ -19,10 +21,22 @@ import (
 // Program is the direnv program.
 type Program struct{ Path string }
 
+// LoadError is an .envrc, in the folder Dir, that did not load. Printed is the
+// end of what direnv and the shell printed while loading it, without colours, or
+// how direnv ended when they printed nothing.
+type LoadError struct{ Dir, Printed string }
+
+func (e *LoadError) Error() string { return e.Summary() + ":\n" + e.Printed }
+
+// Summary is Error without what was printed.
+func (e *LoadError) Summary() string { return "the .envrc in " + e.Dir + " did not load" }
+
 // Within returns command as it is to be run so that it has the direnv
 // environment of dir, an absolute path: command itself when neither dir nor a
-// folder above it has an .envrc, and then direnv is not run. It runs nothing of
-// the .envrc. It fails when direnv would not load it, as not allowed or denied.
+// folder above it has an .envrc, and then direnv is not run. It loads the
+// .envrc once, to see that it does, and fails with a *LoadError when it does
+// not. It fails, running nothing of it, when direnv would not load it, as not
+// allowed or denied.
 func (x Program) Within(ctx context.Context, dir string, command []string) ([]string, error) {
 	if !hasEnvrc(dir) {
 		return command, nil
@@ -61,7 +75,73 @@ func (x Program) Within(ctx context.Context, dir string, command []string) ([]st
 	if *found.Allowed != 0 {
 		return nil, fmt.Errorf("direnv has not allowed the .envrc in %[1]s: run 'direnv allow' in %[1]s", filepath.Dir(found.Path))
 	}
+	if err := x.load(ctx, dir, filepath.Dir(found.Path)); err != nil {
+		return nil, err
+	}
 	return append([]string{x.Path, "exec", dir}, command...), nil
+}
+
+// strict is what the bash that loads an .envrc reads first, so that the load
+// ends at the first command that fails. Unset at once, it reaches no program
+// the .envrc runs.
+const strict = "unset BASH_ENV\nset -e\n"
+
+// load runs the .envrc that dir has, in the folder rc, and fails with a
+// *LoadError when any of it fails. It goes by how direnv ends: an .envrc that
+// leaves a process behind has loaded.
+func (x Program) load(ctx context.Context, dir, rc string) (failed error) {
+	rules, err := writeStrict()
+	if err != nil {
+		return fmt.Errorf("direnv cannot check %s: %w", dir, err)
+	}
+	defer func() {
+		if err := os.Remove(rules); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("direnv cannot check %s: %w", dir, err))
+		}
+	}()
+	cmd := process.Command(ctx, x.Path, "exec", dir, "true")
+	cmd.Dir = dir
+	// nix-direnv would otherwise give the last environment that did load.
+	cmd.Env = append(os.Environ(), "BASH_ENV="+rules, "_nix_direnv_allow_fallback=0")
+	var printed bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &printed, &printed
+	err = cmd.Run()
+	switch {
+	case err == nil || errors.Is(err, exec.ErrWaitDelay):
+		return nil
+	case ctx.Err() != nil:
+		return fmt.Errorf("direnv cannot check %s: %w", dir, context.Cause(ctx))
+	}
+	said := end(printed.String())
+	if said == "" {
+		said = process.StartError(cmd, err).Error()
+	}
+	return &LoadError{Dir: rc, Printed: said}
+}
+
+// terminalCode is a sequence that colours a terminal's text or moves in it.
+var terminalCode = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+
+// printedLines is how many of the last lines of a failed load are kept.
+const printedLines = 20
+
+// end returns the last printedLines lines of printed, without terminal codes.
+func end(printed string) string {
+	lines := strings.Split(strings.TrimRight(terminalCode.ReplaceAllString(printed, ""), "\n"), "\n")
+	return strings.Join(lines[max(0, len(lines)-printedLines):], "\n")
+}
+
+// writeStrict writes strict to a new file and returns its path.
+func writeStrict() (string, error) {
+	file, err := os.CreateTemp("", "docket-strict-*.sh")
+	if err != nil {
+		return "", fmt.Errorf("cannot write the rules of a load: %w", err)
+	}
+	_, err = file.WriteString(strict)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return "", fmt.Errorf("cannot write the rules of a load: %w", errors.Join(err, os.Remove(file.Name())))
+	}
+	return file.Name(), nil
 }
 
 // hasEnvrc reports whether dir or a folder above it has an .envrc.

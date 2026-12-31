@@ -4,6 +4,7 @@
 package direnv_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,6 +77,49 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 		})
 	}
 
+	for _, c := range []struct{ name, envrc, printed string }{
+		{"exits with an error", "export A=1; exit 1\n", ""},
+		{"has a command that fails before its last line", "false\nexport A=1\n", ""},
+		{"names a command there is none of", "no_such_command\n", "no_such_command: command not found"},
+		{"is not shell", "if\n", ""},
+		{"sources a file that is not there", "source_env /nonexistent\nexport A=1\n", ""},
+		{"ends on a false condition", "test -f nope && export A=1\n", ""},
+	} {
+		t.Run("Within says that an .envrc that "+c.name+" did not load", func(t *testing.T) {
+			t.Parallel()
+			s, dir := newDirenv(t), folder(t, c.envrc)
+			s.allow(t, dir)
+
+			_, err := s.program.Within(t.Context(), dir, printing)
+
+			failed, ok := errors.AsType[*direnv.LoadError](err)
+			require.True(t, ok, "expected a LoadError, got %v", err)
+			require.Equal(t, dir, failed.Dir, "expected the folder of the .envrc")
+			require.Contains(t, failed.Printed, c.printed, "expected what the shell printed")
+		})
+	}
+
+	for _, c := range []struct{ name, envrc, want string }{
+		{"exports a variable", "export A=1\n", "1,"},
+		{"has a false condition before its last line", "test -f nope && export B=1\nexport A=1\n", "1,"},
+		{"reads a variable that is not set", "export A=$NOT_SET_ANYWHERE\n", ","},
+		{"sources a file beside it", "source_env other\n", ",1"},
+		{"leaves a process behind", "sleep 2 &\nexport A=1\n", "1,"},
+		{"loads only with nix-direnv told not to fall back", "[ \"${_nix_direnv_allow_fallback-}\" = 0 ]\nexport A=1\n", "1,"},
+	} {
+		t.Run("a command runs in the environment of an .envrc that "+c.name, func(t *testing.T) {
+			t.Parallel()
+			s, dir := newDirenv(t), folder(t, c.envrc)
+			testsetup.WriteFile(t, filepath.Join(dir, "other"), "export B=1\n")
+			s.allow(t, dir)
+
+			got, err := s.program.Within(t.Context(), dir, []string{"sh", "-c", `printf %s,%s "$A" "$B"`})
+
+			require.NoError(t, err, "expected Within to succeed")
+			require.Equal(t, c.want, run(t, got), "expected the exported variables")
+		})
+	}
+
 	for name, spoil := range map[string]func(t *testing.T, s subject, dir string){
 		"never allowed": func(*testing.T, subject, string) {},
 		"edited since it was allowed": func(t *testing.T, s subject, dir string) {
@@ -91,12 +135,13 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 	} {
 		t.Run("Within refuses an .envrc "+name, func(t *testing.T) {
 			t.Parallel()
-			s, dir := newDirenv(t), folder(t, envrc)
+			s, dir := newDirenv(t), folder(t, envrc+"touch ran\n")
 			spoil(t, s, dir)
 
 			_, err := s.program.Within(t.Context(), dir, printing)
 
 			require.ErrorContains(t, err, "run 'direnv allow' in "+dir, "expected what to do")
+			require.NoFileExists(t, filepath.Join(dir, "ran"), "expected nothing of the .envrc run")
 		})
 	}
 }
@@ -129,7 +174,7 @@ func realDirenv(t *testing.T) subject {
 	require.NoError(t, err, "expected an installed direnv")
 	dir := t.TempDir()
 	wrapper := filepath.Join(dir, "direnv")
-	testsetup.WriteScript(t, wrapper, "#!/bin/sh\nexec env -i PATH=\""+os.Getenv("PATH")+"\" HOME=\""+dir+
+	testsetup.WriteScript(t, wrapper, "#!/bin/sh\nexec env -i ${BASH_ENV:+\"BASH_ENV=$BASH_ENV\"} ${_nix_direnv_allow_fallback:+\"_nix_direnv_allow_fallback=$_nix_direnv_allow_fallback\"} PATH=\""+os.Getenv("PATH")+"\" HOME=\""+dir+
 		"\" DIRENV_CONFIG=\""+filepath.Join(dir, "config")+"\" XDG_DATA_HOME=\""+filepath.Join(dir, "data")+"\" \""+installed+"\" \"$@\"\n")
 	tell := func(word string) func(*testing.T, string) {
 		return func(t *testing.T, in string) {

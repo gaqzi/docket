@@ -1,4 +1,4 @@
-module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
+module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
@@ -619,6 +619,37 @@ counting state =
 
         Nothing ->
             False
+
+
+{-| The state as a filed report holds it: a reason of several lines keeps its
+first line, without a colon at its end. The other lines can be what a load
+printed, secrets included.
+-}
+forReport : State -> State
+forReport state =
+    let
+        summary : String -> String
+        summary why =
+            case String.lines why of
+                first :: _ :: _ ->
+                    if String.endsWith ":" first then
+                        String.dropRight 1 first
+
+                    else
+                        first
+
+                _ ->
+                    why
+
+        summarised : Refusal -> Refusal
+        summarised refusal =
+            { refusal | why = summary refusal.why }
+    in
+    { state
+        | refused = Maybe.map summary state.refused
+        , held = List.map summarised state.held
+        , onForm = Maybe.map summarised state.onForm
+    }
 
 
 {-| A report's saved state on the live page: shown as saved, its starts paused,

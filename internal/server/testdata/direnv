@@ -2,9 +2,10 @@
 # A stand-in direnv for docket's tests. "status --json" tells of the .envrc in
 # the folder it runs in or above it, and "exec DIR COMMAND..." sources it and
 # runs the command. An .envrc is allowed while the ".envrc.allowed" beside it
-# holds the same text, and denied with an ".envrc.denied" beside it. A
-# "fail-status" file beside this script's link holds the stderr text of a
-# failing "status".
+# holds the same text, and denied with an ".envrc.denied" beside it. It defines
+# source_env for a file named from the .envrc's folder, and no other function of
+# direnv. A "fail-status" file beside this script's link holds the stderr text of
+# a failing "status".
 find_rc() {
 	at=$1
 	while :; do
@@ -49,9 +50,22 @@ exec)
 			echo "direnv: error $rc is blocked" >&2
 			exit 1
 		fi
-		. "$rc"
 	fi
-	exec "$@"
+	# The .envrc is run by bash, as direnv runs it, which reads BASH_ENV first.
+	exec bash --noprofile --norc -c '
+		source_env() {
+			[ -e "$1" ] || return 1
+			. "./$1"
+		}
+		if [ -n "$1" ]; then
+			from=$PWD
+			cd "${1%/*}"
+			. "$1"
+			cd "$from"
+		fi
+		shift
+		exec "$@"
+	' bash "$rc" "$@"
 	;;
 *)
 	echo "stand-in direnv: unknown command $1" >&2

@@ -368,7 +368,7 @@ reportedPage model scroll reporter =
 
         filed : Model
         filed =
-            { model | reporter = reporter }
+            { model | reporter = reporter, start = StartForm.forReport model.start }
     in
     { page = Encode.encode 0 (wholePage kept filed scroll)
     , refPage = Encode.encode 0 (referencePage kept filed scroll)

@@ -24,6 +24,7 @@
   --disabled-ink: #6b6b66;
   --error-ink: #c0281c;
   --trend-mark: #257de0;
+  --trend-out: #c2410c;
   --code-ground: #3f3f3f;
   --code-marked: #2b2b2b;
   --code-ink: #dcdccc;
@@ -63,6 +64,7 @@
     --disabled-ink: #9f9f8f;
     --error-ink: #cc9393;
     --trend-mark: #8cd0d3;
+    --trend-out: #dfaf8f;
     --code-ground: #3f3f3f;
     --code-marked: #2b2b2b;
     --code-ink: #dcdccc;

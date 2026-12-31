@@ -17,6 +17,7 @@ captions =
     , "trends, of a project without any story"
     , "trends, with few stories"
     , "trends, too early to tell"
+    , "trends, with all that stand out"
     , "trends, of a project no session can be started in"
     , "trends, today so far"
     , "trends, of a day there is not"
@@ -26,21 +27,22 @@ captions =
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the Trends section holds its eight samples, in a wide block" <|
+        [ test "the Trends section holds its nine samples, in a wide block" <|
             \_ ->
                 shown
                     |> Query.find [ class "samples-wide", containing [ sampleNamed "trends" ] ]
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 8)
+                        [ Query.count (Expect.equal 9)
                         , sample 0 "trends"
                         , sample 1 "trends, without any story"
                         , sample 2 "trends, of a project without any story"
                         , sample 3 "trends, with few stories"
                         , sample 4 "trends, too early to tell"
-                        , sample 5 "trends, of a project no session can be started in"
-                        , sample 6 "trends, today so far"
-                        , sample 7 "trends, of a day there is not"
+                        , sample 5 "trends, with all that stand out"
+                        , sample 6 "trends, of a project no session can be started in"
+                        , sample 7 "trends, today so far"
+                        , sample 8 "trends, of a day there is not"
                         ]
         , test "the trends sample charts each metric, with made-up stories as dots" <|
             \_ ->

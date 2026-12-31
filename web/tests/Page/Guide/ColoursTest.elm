@@ -12,12 +12,12 @@ import TestQuery exposing (dataPart)
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the colour list names exactly the epic's 35 variables in order" <|
+        [ test "the colour list names exactly the epic's 36 variables in order" <|
             \_ ->
                 shown
                     |> Query.findAll [ dataPart "palette-name" ]
                     |> Expect.all
-                        (Query.count (Expect.equal 35)
+                        (Query.count (Expect.equal 36)
                             :: List.indexedMap (\i name -> Query.index i >> Query.has [ exactText name ]) paletteNames
                         )
         , test "each swatch is painted with the variable at its position in the list" <|
@@ -25,7 +25,7 @@ suite =
                 shown
                     |> Query.findAll [ class "swatch" ]
                     |> Expect.all
-                        (Query.count (Expect.equal 35)
+                        (Query.count (Expect.equal 36)
                             :: List.indexedMap
                                 (\i name ->
                                     Query.index i
@@ -64,6 +64,7 @@ paletteNames =
     , "--disabled-ink"
     , "--error-ink"
     , "--trend-mark"
+    , "--trend-out"
     , "--code-ground"
     , "--code-marked"
     , "--code-ink"

@@ -902,37 +902,78 @@ trendsSamples noop =
         initial =
             TrendsSection.initial
 
-        shown : Trends.Trends -> Html msg
-        shown trends =
+        drawn : Bool -> Trends.Trends -> Html msg
+        drawn allListed trends =
             let
                 state : TrendsSection.State
                 state =
-                    initial
+                    { initial | allListed = allListed }
             in
             TrendsSection.viewTrends
                 { toMsg = \_ -> noop
                 , onBead = \_ _ -> noop
+                , onBeadHover = \_ _ _ -> noop
+                , onBeadLeave = noop
                 , touch = False
                 , onAddress = \_ -> noop
                 , state = { state | held = Just { body = "", trends = trends } }
                 }
+
+        shown : Trends.Trends -> Html msg
+        shown =
+            drawn False
+
+        opened : Trends.Trends -> Html msg
+        opened =
+            drawn True
     in
     [ captioned "trends" (shown sampleTrends)
-    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "" })
-    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "" })
+    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "", standOut = [], standOutFactor = 2 })
+    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "", standOut = [], standOutFactor = 2 })
     , captioned "trends, with few stories" (shown { sampleTrends | verdict = Just sampleFewStories })
     , captioned "trends, too early to tell" (shown { sampleTrends | verdict = Just sampleTooEarly })
+    , captioned "trends, with all that stand out" (opened { sampleTrends | standOut = sampleStandOut })
     , captioned "trends, of a project no session can be started in" (shown { sampleTrends | startAs = Nothing })
     , captioned "trends, today so far" (shown { sampleTrends | day = Just { date = "2026-03-03", relative = "today", partial = True, before = Just "", after = Nothing } })
     , captioned "trends, of a day there is not"
         (TrendsSection.viewTrends
             { toMsg = \_ -> noop
             , onBead = \_ _ -> noop
+            , onBeadHover = \_ _ _ -> noop
+            , onBeadLeave = noop
             , touch = False
             , onAddress = \_ -> noop
             , state = { initial | noSuchDay = True }
             }
         )
+    ]
+
+
+{-| Six made-up stories that stand out, one more than the list has at first: the
+first of them has a dot in the sample's chart of working time.
+-}
+sampleStandOut : List Trends.Standout
+sampleStandOut =
+    let
+        stands : String -> String -> Float -> Trends.Standout
+        stands id title times =
+            { id = id
+            , title = title
+            , by = "Working time"
+            , times = times
+            , numbers =
+                [ { name = "Working time", unit = "minutes", value = 32 * times, usual = 32, over = True }
+                , { name = "Agents' tokens", unit = "tokens", value = 9300000, usual = 9300000, over = False }
+                ]
+            , roles = []
+            }
+    in
+    [ stands "sh-2" "Fix the totals" 2.5
+    , stands "sh-5" "Move each shelf into a module of its own" 2.4
+    , stands "sh-6" "Count the carts" 2.3
+    , stands "sh-7" "Show what a cart holds" 2.3
+    , stands "sh-8" "Say why a payment failed" 2.2
+    , stands "sh-9" "Keep the order of the shelves" 2.1
     ]
 
 
@@ -964,6 +1005,8 @@ sampleTrends =
     , discuss = Nothing
     , startAs = Just "shop"
     , workspace = "~/workspace"
+    , standOut = List.take 1 sampleStandOut
+    , standOutFactor = 2
     , day = Just { date = "2026-03-03", relative = "yesterday", partial = False, before = Just "2026-03-02", after = Just "now" }
     , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
     , metrics =
@@ -1210,6 +1253,7 @@ palette =
     , "--disabled-ink"
     , "--error-ink"
     , "--trend-mark"
+    , "--trend-out"
     , "--code-ground"
     , "--code-marked"
     , "--code-ink"

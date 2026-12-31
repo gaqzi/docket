@@ -1,4 +1,4 @@
-module Trends.TrendsTest exposing (suite)
+module Trends.TrendsTest exposing (showing, suite)
 
 {-| The Trends section: its link in the bar, when it reads GET /api/trends, the
 charts it draws of a reply, what a dot says and opens, the day shown and the
@@ -449,7 +449,7 @@ charts =
         [ test "a line over them says what is drawn" <|
             \_ ->
                 section (showing twoDays)
-                    |> only "legend" [ exactText "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
+                    |> only "legend" [ exactText "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth. Orange: over twice the typical story." ]
         , test "one for each metric, under its name, with a column for each day under its date" <|
             \_ ->
                 section (showing twoDays)

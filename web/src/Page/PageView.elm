@@ -114,6 +114,8 @@ viewScreen model =
                 { toMsg = TrendsSectionMsg
                 , onAddress = TrendsOpened
                 , onBead = \id project -> ModalsMsg (Modals.BeadOpened id project)
+                , onBeadHover = beadHovered
+                , onBeadLeave = beadHoverEnded
                 , touch = model.touch
                 , state = model.trendsSection
                 }

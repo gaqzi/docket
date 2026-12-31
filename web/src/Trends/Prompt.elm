@@ -1,10 +1,10 @@
-module Trends.Prompt exposing (prompt)
+module Trends.Prompt exposing (prompt, storyPrompt)
 
 {-| The first prompt of a session that discusses what Trends shows, put together
 from docket's reply alone.
 -}
 
-import State.Snapshot.Trends exposing (Day, Discussed, DiscussedRole, Discussion, Line, Trends, Verdict)
+import State.Snapshot.Trends exposing (Day, Discussed, DiscussedRole, Discussion, Line, Number, Standout, Trends, Verdict)
 import Trends.Amount exposing (amount)
 import Trends.Dates exposing (writtenDay)
 import Trends.VerdictBox exposing (changeOf, comparedOf, kindsLine, partOf, tooFew)
@@ -140,3 +140,32 @@ byRole roles =
                 ++ amount "tokens" role.tokens
     in
     "By role: " ++ String.join "; " (List.map roleOf roles)
+
+
+{-| The prompt of one story that stands out, of the project shown; Nothing for
+a reply without its day.
+-}
+storyPrompt : Trends -> Standout -> Maybe String
+storyPrompt trends story =
+    let
+        numberOf : Number -> String
+        numberOf n =
+            "- " ++ n.name ++ ": " ++ amount n.unit n.value ++ ", usually " ++ amount n.unit n.usual
+
+        onDay : Day -> String
+        onDay day =
+            ([ [ "Docket's Trends says that " ++ story.id ++ " (" ++ story.title ++ ") in " ++ trends.project ++ " stands out, as of " ++ asOf day ++ "." ]
+             , List.map numberOf story.numbers
+             ]
+                ++ (if List.isEmpty story.roles then
+                        []
+
+                    else
+                        [ [ byRole story.roles ] ]
+                   )
+                ++ [ [ "First tell me what you think happened, and what in the story, the commits or the transcripts shows it. Propose nothing and change nothing until we have talked about it." ] ]
+            )
+                |> List.map (String.join "\n")
+                |> String.join "\n\n"
+    in
+    Maybe.map onDay trends.day

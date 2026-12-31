@@ -93,7 +93,7 @@ func TestTrends_Overview_reads_each_metric_of_a_story(t *testing.T) {
 func TestTrends_Overview_lists_the_metrics_in_order_with_their_units(t *testing.T) {
 	got := overview(t, "", time.UTC)
 
-	require.JSONEq(t, `{"day":"2026-03-02","relative":"yesterday","after":"now","days":[],"projects":[],"stories":[],"metrics":[`+
+	require.JSONEq(t, `{"day":"2026-03-02","relative":"yesterday","after":"now","standOutFactor":2,"days":[],"projects":[],"stories":[],"metrics":[`+
 		`{"name":"Working time","unit":"minutes","days":[]},`+
 		`{"name":"Agents' tokens","unit":"tokens","days":[]},`+
 		`{"name":"Main session's tokens","unit":"tokens","days":[]},`+

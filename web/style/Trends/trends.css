@@ -16,7 +16,8 @@
 
 [data-piece="trends"] select,
 [data-piece="trends"] [data-part="head"] button,
-[data-piece="trends"] [data-part="discuss"] {
+[data-piece="trends"] [data-part="discuss"],
+[data-piece="trends"] [data-part="more"] {
   padding: 4px 10px;
   background: var(--card-ground);
   border: 1px solid var(--rule);
@@ -198,5 +199,69 @@
 
   [data-piece="trends"] [data-part="verdict"] td[data-part="name"] {
     width: 100%;
+  }
+}
+
+/* A story that stands out, in the chart of what it stands out by. */
+[data-piece="trends"] .dot[data-mark="out"] {
+  fill: var(--trend-out);
+  opacity: 1;
+}
+
+/* The stories that stand out, under the numbers. */
+[data-piece="trends"] [data-part="standing-out"] table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+[data-piece="trends"] [data-part="standing-out"] td {
+  padding: 2px 12px 2px 0;
+  vertical-align: middle;
+}
+
+[data-piece="trends"] [data-part="standing-out"] [data-part="id"],
+[data-piece="trends"] [data-part="standing-out"] [data-part="times"] {
+  white-space: nowrap;
+}
+
+[data-piece="trends"] [data-part="standing-out"] [data-part="title"] {
+  overflow-wrap: anywhere;
+}
+
+[data-piece="trends"] [data-part="standing-out"] [data-part="times"] {
+  color: var(--ink-muted);
+}
+
+[data-piece="trends"] [data-part="standing-out"] [data-part="ask"] {
+  text-align: right;
+  padding-right: 0;
+}
+
+[data-piece="trends"] [data-part="more"] {
+  margin-top: 4px;
+}
+
+/* A row is wider than a phone, so its title stands over its id and numbers. */
+@media (max-width: 600px) {
+  [data-piece="trends"] [data-part="standing-out"] tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    padding: 6px 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  [data-piece="trends"] [data-part="standing-out"] td {
+    padding: 0;
+  }
+
+  [data-piece="trends"] [data-part="standing-out"] [data-part="title"] {
+    order: -1;
+    width: 100%;
+  }
+
+  [data-piece="trends"] [data-part="standing-out"] td[data-part="ask"] {
+    margin-left: auto;
   }
 }

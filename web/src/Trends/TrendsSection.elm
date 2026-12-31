@@ -15,10 +15,12 @@ import Json.Encode as Encode
 import Kit.Controls exposing (cannotStartSentence)
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
-import State.Snapshot.Trends as Trends exposing (Day, Metric, Story, Trends)
+import Kit.RichView as RichView
+import State.Snapshot.Trends as Trends exposing (Day, Metric, Standout, Story, Trends)
 import Trends.Amount exposing (amount)
 import Trends.Dates exposing (writtenDate, writtenDay)
-import Trends.Prompt exposing (prompt)
+import Trends.Prompt exposing (prompt, storyPrompt)
+import Trends.StandOutList exposing (overTimes, viewStandOut)
 import Trends.VerdictBox exposing (viewVerdict)
 import VirtualDom
 
@@ -41,7 +43,8 @@ plainAddress =
 {-| held is the reply shown, with its body as it came, for a report to keep,
 and noSuchDay that docket has refused the day instead. project and day are the
 ones the reads name, and opening counts how often the section has been opened,
-so that a reply to a read of an earlier opening is not taken.
+so that a reply to a read of an earlier opening is not taken. allListed is
+that the owner asked for all the stories that stand out.
 -}
 type alias State =
     { held : Maybe Held
@@ -51,6 +54,7 @@ type alias State =
     , opening : Int
     , pointed : Maybe Dot
     , tapped : Maybe Dot -- shown by a tap on a touch screen, so that the next one opens its bead
+    , allListed : Bool
     }
 
 
@@ -75,6 +79,8 @@ type Msg
     | DotLeft
     | DotTapped Dot
     | DiscussPressed
+    | DiscussStoryPressed Standout
+    | MorePressed
 
 
 {-| What the section reads and does not own.
@@ -88,7 +94,7 @@ type alias Context =
 
 initial : State
 initial =
-    { held = Nothing, noSuchDay = False, project = Nothing, day = Nothing, opening = 0, pointed = Nothing, tapped = Nothing }
+    { held = Nothing, noSuchDay = False, project = Nothing, day = Nothing, opening = 0, pointed = Nothing, tapped = Nothing, allListed = False }
 
 
 {-| The section as a page starts it, at what its address names.
@@ -106,7 +112,7 @@ open page address state =
     let
         opened : State
         opened =
-            { state | noSuchDay = False, project = address.project, day = address.day, opening = state.opening + 1, pointed = Nothing, tapped = Nothing }
+            { state | noSuchDay = False, project = address.project, day = address.day, opening = state.opening + 1, pointed = Nothing, tapped = Nothing, allListed = False }
     in
     ( opened, [ read page opened ] )
 
@@ -148,6 +154,12 @@ update context msg state =
         DiscussPressed ->
             ( state, Maybe.withDefault [] (Maybe.map List.singleton (Maybe.andThen discussing state.held)) )
 
+        DiscussStoryPressed story ->
+            ( state, Maybe.withDefault [] (Maybe.map List.singleton (Maybe.andThen (discussingOne story) state.held)) )
+
+        MorePressed ->
+            ( { state | allListed = True }, [] )
+
 
 {-| The start form asked for, on what is shown.
 -}
@@ -156,6 +168,15 @@ discussing held =
     Maybe.map2 (\project first -> StartWith { project = project, prompt = first })
         held.trends.startAs
         (prompt held.trends)
+
+
+{-| The start form asked for, on one story that stands out.
+-}
+discussingOne : Standout -> Held -> Maybe (Effect Msg)
+discussingOne story held =
+    Maybe.map2 (\project first -> StartWith { project = project, prompt = first })
+        held.trends.startAs
+        (storyPrompt held.trends story)
 
 
 loaded : Result TrendsFailure ( String, Trends ) -> State -> ( State, List (Effect Msg) )
@@ -221,6 +242,12 @@ reportStep msg state =
         DiscussPressed ->
             ReportStep.Listed "DiscussPressed"
 
+        DiscussStoryPressed _ ->
+            ReportStep.Listed "DiscussStoryPressed"
+
+        MorePressed ->
+            ReportStep.Listed "MorePressed"
+
 
 {-| What is shown, for a report; nothing before a reply has come.
 -}
@@ -239,14 +266,20 @@ encode state =
             else
                 []
            )
+        ++ (if state.allListed then
+                [ ( "trendsAllListed", Encode.bool True ) ]
+
+            else
+                []
+           )
 
 
 {-| Reads back what encode wrote among the fields of a saved page.
 -}
 decoder : Decoder State
 decoder =
-    Decode.map2
-        (\kept refused ->
+    Decode.map3
+        (\kept refused all ->
             { initial
                 | held =
                     kept
@@ -257,19 +290,23 @@ decoder =
                                     |> Maybe.map (Held body)
                             )
                 , noSuchDay = refused /= Nothing
+                , allListed = all /= Nothing
             }
         )
         (Decode.maybe (Decode.field "trends" Decode.string))
         (Decode.maybe (Decode.field "trendsNoSuchDay" Decode.bool))
+        (Decode.maybe (Decode.field "trendsAllListed" Decode.bool))
 
 
-{-| What a story's dot sends: onBead takes its id and the project's folder.
-touch is that the screen is a touch screen, where a first tap on a dot only
-shows it.
+{-| What the section's dots and list send: onBead and onBeadHover take a
+story's id and the project's folder. touch is that the screen is a touch
+screen, where a first tap on a dot only shows it.
 -}
 type alias Events msg =
     { toMsg : Msg -> msg
     , onBead : String -> String -> msg
+    , onBeadHover : String -> String -> RichView.Anchor -> msg
+    , onBeadLeave : msg
     , touch : Bool
     }
 
@@ -277,7 +314,16 @@ type alias Events msg =
 {-| The section as docket's last reply has it; nothing in it before the first.
 onAddress takes the address a pick or a button asks for.
 -}
-viewTrends : { toMsg : Msg -> msg, onAddress : Address -> msg, onBead : String -> String -> msg, touch : Bool, state : State } -> Html msg
+viewTrends :
+    { toMsg : Msg -> msg
+    , onAddress : Address -> msg
+    , onBead : String -> String -> msg
+    , onBeadHover : String -> String -> RichView.Anchor -> msg
+    , onBeadLeave : msg
+    , touch : Bool
+    , state : State
+    }
+    -> Html msg
 viewTrends config =
     Html.section [ attribute "data-piece" "trends" ]
         (if config.state.noSuchDay then
@@ -288,7 +334,7 @@ viewTrends config =
                 Just held ->
                     viewHead config.onAddress config.state held.trends
                         ++ viewMissing held.trends
-                        ++ stories { toMsg = config.toMsg, onBead = config.onBead, touch = config.touch } config.state held.trends
+                        ++ stories { toMsg = config.toMsg, onBead = config.onBead, onBeadHover = config.onBeadHover, onBeadLeave = config.onBeadLeave, touch = config.touch } config.state held.trends
 
                 Nothing ->
                     []
@@ -433,9 +479,9 @@ stories events state trends =
         [ p [] [ text (noStories trends) ] ]
 
     else
-        viewBox events trends
+        viewBox events state.allListed trends
             ++ p [ attribute "data-part" "legend" ]
-                [ text "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
+                [ text ("A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth. Orange: " ++ overTimes trends.standOutFactor ++ " the typical story.") ]
             :: List.indexedMap (viewMetric events state trends) trends.metrics
 
 
@@ -477,9 +523,9 @@ noStories trends =
            )
 
 
-viewBox : Events msg -> Trends -> List (Html msg)
-viewBox events trends =
-    Maybe.withDefault [] (Maybe.map (viewVerdict (viewDiscuss events trends) >> List.singleton) trends.verdict)
+viewBox : Events msg -> Bool -> Trends -> List (Html msg)
+viewBox events allListed trends =
+    Maybe.withDefault [] (Maybe.map (viewVerdict (viewDiscuss events trends ++ viewList events allListed trends) >> List.singleton) trends.verdict)
 
 
 {-| The button that asks for a session on what the box says, off with why beside
@@ -507,6 +553,23 @@ viewDiscuss events trends =
     [ div [ attribute "data-part" "actions" ]
         (button [ type_ "button", attribute "data-part" "discuss", pressed ] [ text "Discuss" ] :: why)
     ]
+
+
+{-| The stories that stand out, with the ways into a bead and into a session on
+one.
+-}
+viewList : Events msg -> Bool -> Trends -> List (Html msg)
+viewList events allListed trends =
+    viewStandOut
+        { onBead = \id -> events.onBead id trends.folder
+        , onBeadHover = \id -> events.onBeadHover id trends.folder
+        , onBeadLeave = events.onBeadLeave
+        , onDiscuss = Maybe.map (\_ -> DiscussStoryPressed >> events.toMsg) trends.startAs
+        , onMore = events.toMsg MorePressed
+        }
+        trends.standOutFactor
+        allListed
+        trends.standOut
 
 
 viewMetric : Events msg -> State -> Trends -> Int -> Metric -> Html msg
@@ -783,6 +846,13 @@ linesOf trends story =
         ++ [ writtenDay story.day ++ " " ++ story.time ]
 
 
+{-| Whether docket says the story stands out by the metric.
+-}
+standsOutBy : Metric -> Story -> Trends -> Bool
+standsOutBy metric story trends =
+    List.any (\out -> out.id == story.id && List.any (\n -> n.name == metric.name && n.over) out.numbers) trends.standOut
+
+
 viewDot : Events msg -> Maybe Dot -> Trends -> Metric -> List Float -> Point -> Html msg
 viewDot events tapped trends metric scale point =
     let
@@ -814,6 +884,13 @@ viewDot events tapped trends metric scale point =
     in
     svg "circle"
         ([ attribute "class" "dot"
+         , attribute "data-mark"
+            (if standsOutBy metric point.story trends then
+                "out"
+
+             else
+                ""
+            )
          , attribute "data-part" "dot"
          , across "cx" (acrossOf trends point)
          , across "cy" (heightOf scale point.value)

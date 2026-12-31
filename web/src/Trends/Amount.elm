@@ -1,4 +1,4 @@
-module Trends.Amount exposing (amount)
+module Trends.Amount exposing (amount, tenths)
 
 {-| How the Trends section writes a number.
 -}

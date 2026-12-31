@@ -18,8 +18,8 @@ export const dayButton = (page: Page, name: string) => trendsSection(page).getBy
 
 // Log lines as cost looks leave them, of 90 stories of the project and then 30
 // whose agents took more tokens, all closed days before today wherever the test
-// runs.
-export function worseStoryLines(project: string): string {
+// runs. The last one, sh-119, took minutesOfLast working minutes.
+export function worseStoryLines(project: string, minutesOfLast = 40): string {
   const first = Date.now() - 200 * 60 * 60 * 1000;
   return Array.from({ length: 120 }, (_, i) => {
     const closedAt = new Date(first + i * 60 * 1000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -29,7 +29,7 @@ export function worseStoryLines(project: string): string {
     };
     const cost = {
       project, bead: `sh-${i}`, title: `Story ${i}`, type: "task", closedAt, rule: 2,
-      deliveryMinutes: 60, workingMinutes: 40, models: {}, roles: [green],
+      deliveryMinutes: 60, workingMinutes: i === 119 ? minutesOfLast : 40, models: {}, roles: [green],
     };
     return `${JSON.stringify({ seq: i + 1, at: closedAt, session: "", action: "bead.cost", data: cost })}\n`;
   }).join("");

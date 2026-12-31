@@ -1,4 +1,4 @@
-module State.Snapshot.Trends exposing (Comparison, Day, Discussed, DiscussedRole, Discussion, Kind, Line, Metric, Range, Spread, Story, Trends, Verdict, decoder)
+module State.Snapshot.Trends exposing (Comparison, Day, Discussed, DiscussedRole, Discussion, Kind, Line, Metric, Number, Range, Spread, Standout, Story, Trends, Verdict, decoder)
 
 {-| What GET /api/trends answers: one project's stories over the days shown, and
 how each day's spread.
@@ -14,8 +14,10 @@ verdict is whether the work got worse, Nothing with no story, day is the day
 shown, Nothing in a report of an older page, discuss is what a session that
 discusses it is told of, startAs the name a session is started under, Nothing
 when none can be, workspace the folder sessions can be started in, "" when
-docket has none, and days
-are the days shown, oldest first, each as "2026-03-02".
+docket has none, standOut are the stories that took far more than usual, the
+one that stands out most first, standOutFactor how many times the typical one a
+story takes more than to stand out, and days are the days shown, oldest first, each
+as "2026-03-02".
 -}
 type alias Trends =
     { project : String
@@ -29,6 +31,8 @@ type alias Trends =
     , discuss : Maybe Discussion
     , startAs : Maybe String
     , workspace : String
+    , standOut : List Standout
+    , standOutFactor : Float
     }
 
 
@@ -188,6 +192,9 @@ decoder =
         |> Decode.map2 (|>) (presentOr Nothing "discuss" (Decode.map Just discussionDecoder))
         |> Decode.map2 (|>) (presentOr Nothing "startAs" (Decode.map Just Decode.string))
         |> Decode.map2 (|>) (optional "workspace")
+        |> Decode.map2 (|>) (presentOr [] "standOut" (Decode.list standoutDecoder))
+        -- 2 in a report of an older page.
+        |> Decode.map2 (|>) (presentOr 2 "standOutFactor" Decode.float)
 
 
 {-| A text docket leaves out when it is blank.
@@ -327,3 +334,50 @@ kindDecoder =
         (Decode.field "typical" Decode.float)
         (Decode.field "was" Decode.float)
         (presentOr False "worse" Decode.bool)
+
+
+{-| A story that stands out: by is the metric it took the most times the usual
+one of, times how many, and numbers has one for each metric a story can stand
+out by that it has and docket compared.
+-}
+type alias Standout =
+    { id : String
+    , title : String
+    , by : String
+    , times : Float
+    , numbers : List Number
+    , roles : List DiscussedRole
+    }
+
+
+{-| What a story took of a metric and what was usual; over is that it stands out
+by it.
+-}
+type alias Number =
+    { name : String
+    , unit : String
+    , value : Float
+    , usual : Float
+    , over : Bool
+    }
+
+
+standoutDecoder : Decoder Standout
+standoutDecoder =
+    Decode.map6 Standout
+        (Decode.field "id" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "by" Decode.string)
+        (Decode.field "times" Decode.float)
+        (Decode.field "numbers" (Decode.list numberDecoder))
+        (presentOr [] "roles" (Decode.list roleDecoder))
+
+
+numberDecoder : Decoder Number
+numberDecoder =
+    Decode.map5 Number
+        (Decode.field "name" Decode.string)
+        (Decode.field "unit" Decode.string)
+        (Decode.field "value" Decode.float)
+        (Decode.field "usual" Decode.float)
+        (presentOr False "over" Decode.bool)

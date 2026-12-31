@@ -11,6 +11,8 @@ type metric struct {
 	of func(Spent) (float64, bool)
 	// unjudged is a metric that is shown and never said to be worse or better.
 	unjudged bool
+	// standsOut is a metric by which one story can stand out.
+	standsOut bool
 	// kinds reads what a story that has the metric took of each of kindNames,
 	// nil for a metric that is not of tokens.
 	kinds func(Spent) []float64
@@ -18,8 +20,8 @@ type metric struct {
 
 // metrics are what Trends follows, in the order it shows them.
 var metrics = []metric{
-	{name: "Working time", unit: "minutes", of: func(s Spent) (float64, bool) { return float64(s.WorkingMinutes), true }},
-	tokenMetric("Agents' tokens", func(role string) bool { return role != mainRole }),
+	{name: "Working time", unit: "minutes", standsOut: true, of: func(s Spent) (float64, bool) { return float64(s.WorkingMinutes), true }},
+	standingOut(tokenMetric("Agents' tokens", func(role string) bool { return role != mainRole })),
 	tokenMetric("Main session's tokens", func(role string) bool { return role == mainRole }),
 	// By chance alone delivery time would say worse about 12% of the time.
 	{name: "Delivery time", unit: "minutes", unjudged: true, of: func(s Spent) (float64, bool) {
@@ -68,4 +70,10 @@ func tokensRun(roles []roleCost, wanted func(role string) bool) (tokens, bool) {
 		sum.Output += r.Output
 	}
 	return sum, ran
+}
+
+// standingOut is the metric, as one by which a story can stand out.
+func standingOut(m metric) metric {
+	m.standsOut = true
+	return m
 }

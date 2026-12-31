@@ -32,6 +32,12 @@ type Overview struct {
 	// Discuss is what a session that discusses it is told of, nil with no
 	// story.
 	Discuss *Discussion `json:"discuss,omitzero"`
+	// StandOut are the stories that took far more than usual, the one that
+	// stands out most first.
+	StandOut []Standout `json:"standOut,omitzero"`
+	// StandOutFactor is how many times the usual one a story takes more than to
+	// stand out.
+	StandOutFactor float64 `json:"standOutFactor"`
 	// Days are the days of the charts, oldest first and last the day shown, each
 	// as 2006-01-02; none before the first story.
 	Days []string `json:"days"`
@@ -106,7 +112,7 @@ func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) 
 		}
 	}
 	slices.Sort(names)
-	shown := Overview{Project: name, Projects: slices.Compact(names)}
+	shown := Overview{Project: name, Projects: slices.Compact(names), StandOutFactor: standsOutOver}
 	for _, s := range slices.Backward(earlier) {
 		if name == "" || filepath.Base(s.folder) == name {
 			shown.Project, shown.Folder = filepath.Base(s.folder), s.folder
@@ -121,6 +127,7 @@ func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) 
 	earlier = slices.DeleteFunc(earlier, func(s storyKept) bool { return s.folder != shown.Folder })
 	shown.Verdict = verdictOf(earlier)
 	shown.Discuss = discussionOf(shown.Verdict, earlier)
+	shown.StandOut = standOuts(shown.Verdict, earlier)
 	if len(earlier) > 0 {
 		shown.Days = daysUpTo(shownDay, earlier[0].ClosedAt.In(zone))
 	}

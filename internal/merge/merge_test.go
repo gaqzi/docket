@@ -4,7 +4,8 @@
 package merge_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/merge"
 )
@@ -27,7 +29,7 @@ func newQueue() (*merge.Queue, *projection.Set) {
 // requested is the line of the seq with which session hands in the branch.
 func requested(t *testing.T, seq int, session, project, branch string) log.Line {
 	t.Helper()
-	data, err := json.Marshal(logline.MergeRequested{Project: project, Branch: branch, Commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"})
+	data, err := json.Marshal(logline.MergeRequested{Project: project, Branch: branch, Commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}, logjson.Writing)
 	require.NoError(t, err, "expected the data of the line to encode")
 	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: session, Action: logline.ActionMergeRequested, Data: data}
 }
@@ -57,7 +59,7 @@ func TestQueue_MayHandIn_tells_what_a_hand_in_meets(t *testing.T) {
 	require.NoError(t, set.Apply(requested(t, 3, "s2", "/w/till", "fonts")), "expected fonts of till to be taken")
 	require.NoError(t, set.Apply(requested(t, 4, "s1", "/w/shop", "tabs")), "expected tabs of shop to be taken")
 	require.NoError(t, set.Apply(log.Line{Seq: 5, Session: "s1", Action: logline.ActionMergeLanded,
-		Data: json.RawMessage(`{"project":"/w/shop","branch":"tabs","commit":"c0ffee"}`)}), "expected tabs to be taken as landed")
+		Data: jsontext.Value(`{"project":"/w/shop","branch":"tabs","commit":"c0ffee"}`)}), "expected tabs to be taken as landed")
 	for _, tc := range []struct {
 		name, session, project, branch string
 		landing, waits                 bool
@@ -119,7 +121,7 @@ func requireRefused(t *testing.T, kind log.RefusalKind, err error) {
 // ended is the line of the seq that says what came of the project's branch.
 func ended(t *testing.T, seq int, action, project, branch string) log.Line {
 	t.Helper()
-	data, err := json.Marshal(map[string]any{"project": project, "branch": branch})
+	data, err := json.Marshal(map[string]any{"project": project, "branch": branch}, logjson.Writing)
 	require.NoError(t, err, "expected the data of the line to encode")
 	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: action, Data: data}
 }
@@ -166,7 +168,7 @@ func TestQueue_refuses_what_came_of_a_branch_that_does_not_wait(t *testing.T) {
 // landed is the line of the seq that says the project's branch landed at commit.
 func landed(t *testing.T, seq int, project, branch, commit string) log.Line {
 	t.Helper()
-	data, err := json.Marshal(logline.MergeLanded{Project: project, Branch: branch, Commit: commit, Tests: 1})
+	data, err := json.Marshal(logline.MergeLanded{Project: project, Branch: branch, Commit: commit, Tests: 1}, logjson.Writing)
 	require.NoError(t, err, "expected the data of the line to encode")
 	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: logline.ActionMergeLanded, Data: data}
 }

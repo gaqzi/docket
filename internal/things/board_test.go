@@ -1,8 +1,8 @@
 package things_test
 
 import (
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 	"docket/internal/session"
@@ -18,7 +19,7 @@ import (
 )
 
 func line(seq int, session, action, data string) log.Line {
-	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Session: session, Action: action, Data: jsontext.Value(data)}
 }
 
 func apply(t *testing.T, lines ...log.Line) *things.Things {
@@ -406,8 +407,8 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 // error in the words of the toolchain's JSON package.
 func wrongShape(t *testing.T, action string) string {
 	t.Helper()
-	var keys map[string]json.RawMessage
-	err := jsonv2.Unmarshal([]byte(`[1]`), &keys)
+	var keys map[string]jsontext.Value
+	err := json.Unmarshal([]byte(`[1]`), &keys)
 	require.Error(t, err, "expected a list not to decode into an object")
 	return "data of " + action + " is not valid: " + err.Error()
 }
@@ -719,10 +720,10 @@ func TestState_Apply_refuses_to_withdraw_a_sent_card_with_its_answer_as_the_sess
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
 	want := map[string]any{"cards": []any{"c1", "c2"}}
 
-	raw, err := json.Marshal(logline.Withdrawn{Threads: []string{"c1", "c2"}})
+	raw, err := json.Marshal(logline.Withdrawn{Threads: []string{"c1", "c2"}}, logjson.Writing)
 	require.NoError(t, err, "expected the Withdrawn data to encode")
 	var got map[string]any
-	require.NoError(t, json.Unmarshal(raw, &got), "expected the data of the line to decode")
+	require.NoError(t, json.Unmarshal(raw, &got, logjson.Reading), "expected the data of the line to decode")
 
 	require.Equal(t, want, got, "expected the data of the line")
 	require.Equal(t, "cards.withdrawn", logline.ActionWithdrawn, "expected the action of the line")
@@ -808,7 +809,7 @@ func postedLine(t *testing.T, seq int, tag string) log.Line {
 			{ID: "c" + tag + "2", Question: "q2", Options: []string{"a", "b"}, Why: "why two " + tag,
 				Details: []logline.Detail{{Title: "t", Body: "body two " + tag}}},
 		},
-	})
+	}, logjson.Writing)
 	require.NoError(t, err, "expected the posted data of line %s to encode", tag)
 	return log.Line{Seq: seq, Session: "s1", Action: logline.ActionPosted, Data: data}
 }

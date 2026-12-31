@@ -4,7 +4,7 @@
 package scheduler_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"maps"
 	"testing"
 	"time"
@@ -18,7 +18,7 @@ import (
 )
 
 func line(seq int, session, action, data string) log.Line {
-	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Session: session, Action: action, Data: jsontext.Value(data)}
 }
 
 // minute is the time n minutes after ten.

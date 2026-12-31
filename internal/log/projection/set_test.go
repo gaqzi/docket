@@ -1,8 +1,8 @@
 package projection_test
 
 import (
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"testing"
 	"time"
@@ -20,7 +20,7 @@ const (
 
 // line is a line of the kind rung; its seq is 5 unless a test says another.
 func line() log.Line {
-	return log.Line{Seq: 5, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: rung, Data: json.RawMessage(`{}`)}
+	return log.Line{Seq: 5, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: rung, Data: jsontext.Value(`{}`)}
 }
 
 func unchanged(l log.Line) (log.Line, error) { return l, nil }
@@ -105,7 +105,7 @@ func TestSet_Apply_runs_before_then_every_plan_then_the_changes(t *testing.T) {
 
 func TestSet_Apply_gives_the_plans_the_line_before_filled_in(t *testing.T) {
 	before := func(l log.Line) (log.Line, error) {
-		l.Data = json.RawMessage(`{"filled":true}`)
+		l.Data = jsontext.Value(`{"filled":true}`)
 		return l, nil
 	}
 	var got string
@@ -361,7 +361,7 @@ func TestNothing_refuses_data_that_is_not_a_JSON_object(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			l := line()
-			l.Data = json.RawMessage(c.data)
+			l.Data = jsontext.Value(c.data)
 
 			_, err := projection.Nothing(l)
 
@@ -376,7 +376,7 @@ func TestNothing_refuses_data_that_is_not_a_JSON_object(t *testing.T) {
 func notAnObject(t *testing.T, data string) string {
 	t.Helper()
 	var object map[string]any
-	err := jsonv2.Unmarshal([]byte(data), &object)
+	err := json.Unmarshal([]byte(data), &object)
 	require.Error(t, err, "expected %s not to decode into an object", data)
 	return "data of bell.rung is not valid: " + err.Error()
 }

@@ -5,7 +5,7 @@ package landing_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"testing"
 
@@ -86,7 +86,7 @@ func TestSteps_Follow_calls_the_landing_off_for_a_card_posted_while_the_successo
 	m := newMadeUp(t)
 	m.handedOver()
 	m.whileOpening = func() {
-		m.happens("s1", logline.ActionPosted, json.RawMessage(asked(0, "s1", "a1").Data), "expected s1 to post a card")
+		m.happens("s1", logline.ActionPosted, jsontext.Value(asked(0, "s1", "a1").Data), "expected s1 to post a card")
 	}
 
 	err := m.steps().Follow(t.Context(), m.listed())

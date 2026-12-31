@@ -4,7 +4,7 @@
 package session_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -43,7 +43,7 @@ func (s *state) Check(l log.Line) error { return s.set.Check(l) }
 func (s *state) Apply(l log.Line) error { return s.set.Apply(l) }
 
 func line(seq int, session, action, data string) log.Line {
-	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Session: session, Action: action, Data: jsontext.Value(data)}
 }
 
 func apply(t *testing.T, lines ...log.Line) *state {

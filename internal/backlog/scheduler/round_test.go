@@ -6,7 +6,7 @@ package scheduler_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"sync"
 	"testing"
@@ -18,6 +18,7 @@ import (
 	"docket/internal/backlog/scheduler"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -97,7 +98,7 @@ func (m *madeUp) write(session, kind string, data any) error {
 	if m.writeErr != nil {
 		return m.writeErr
 	}
-	encoded, err := json.Marshal(data)
+	encoded, err := json.Marshal(data, logjson.Writing)
 	if err != nil {
 		m.t.Errorf("expected the data of %s to encode: %v", kind, err)
 	}

@@ -4,12 +4,13 @@
 package thread_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 )
@@ -282,7 +283,7 @@ func postedLine(t *testing.T, seq int, tag string) log.Line {
 			{ID: "c" + tag + "2", Question: "q2", Options: []string{"a", "b"}, Why: "why two " + tag,
 				Details: []logline.Detail{{Title: "t", Body: "body two " + tag}}},
 		},
-	})
+	}, logjson.Writing)
 	require.NoError(t, err, "expected the posted data of line %s to encode", tag)
 	return log.Line{Seq: seq, Session: "s1", Action: logline.ActionPosted, Data: data}
 }

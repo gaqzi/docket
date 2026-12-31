@@ -4,8 +4,8 @@
 package log_test
 
 import (
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -64,11 +64,11 @@ func (p *doorParts) write() (log.Line, error) {
 }
 
 func appendedLine() log.Line {
-	return log.Line{Seq: 7, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: "bell.rung", Data: json.RawMessage(`{"times":2}`)}
+	return log.Line{Seq: 7, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: "bell.rung", Data: jsontext.Value(`{"times":2}`)}
 }
 
 var (
-	checkedStep  = asked{Step: "check", Line: log.Line{Session: "s1", Action: "bell.rung", Data: json.RawMessage(`{"times":2}`)}}
+	checkedStep  = asked{Step: "check", Line: log.Line{Session: "s1", Action: "bell.rung", Data: jsontext.Value(`{"times":2}`)}}
 	gateStep     = asked{Step: "gate"}
 	appendedStep = asked{Step: "append", Session: "s1", Kind: "bell.rung", Data: map[string]int{"times": 2}}
 )
@@ -104,7 +104,7 @@ func TestDoor_Write_asks_nothing_about_data_that_does_not_encode(t *testing.T) {
 
 	// v2 says "cannot" or "unable to", picked at random in each process.
 	require.Regexp(t, `^cannot encode bell\.rung data: json: .+ from Go chan int$`, err, "expected Write to fail on the data")
-	var unsupported *jsonv2.SemanticError
+	var unsupported *json.SemanticError
 	require.ErrorAs(t, err, &unsupported, "expected the error of the encoding")
 	require.Equal(t, log.Line{}, got, "expected no line")
 	require.Empty(t, p.trace, "expected nothing asked and nothing written")

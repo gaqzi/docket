@@ -5,7 +5,8 @@ package things_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"reflect"
 	"slices"
@@ -17,6 +18,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/session/landing"
 	"docket/internal/things"
@@ -27,10 +29,10 @@ func boardText(t *testing.T, s *things.Things) string {
 	t.Helper()
 	var file struct {
 		State struct {
-			Board json.RawMessage `json:"Board"`
+			Board jsontext.Value `json:"Board"`
 		} `json:"state"`
 	}
-	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &file), "expected sessions.json to be JSON")
+	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &file, logjson.Reading), "expected sessions.json to be JSON")
 	return string(file.State.Board)
 }
 
@@ -163,16 +165,16 @@ func filledSessions(t *testing.T, s *things.Things) []byte {
 	// What the file holds is reached by its type, which things does not export.
 	typ := reflect.ValueOf(files[i]).FieldByName("holds").Elem().Type()
 	n := 0
-	state, err := json.Marshal(filled(t, typ, &n).Interface())
+	state, err := json.Marshal(filled(t, typ, &n).Interface(), logjson.Writing)
 	require.NoError(t, err, "expected the filled value to encode")
 	var envelope struct {
-		Format int             `json:"format"`
-		Seq    int             `json:"seq"`
-		State  json.RawMessage `json:"state"`
+		Format int            `json:"format"`
+		Seq    int            `json:"seq"`
+		State  jsontext.Value `json:"state"`
 	}
-	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &envelope), "expected sessions.json to be JSON")
+	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &envelope, logjson.Reading), "expected sessions.json to be JSON")
 	envelope.State = state
-	text, err := json.Marshal(envelope)
+	text, err := json.Marshal(envelope, logjson.Writing)
 	require.NoError(t, err, "expected sessions.json to encode")
 	return append(text, '\n')
 }
@@ -365,7 +367,7 @@ func writtenOf(t *testing.T, s *things.Things) bool {
 			Written bool `json:"Written"`
 		} `json:"Land"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions), "expected the Board to be a list")
+	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions, logjson.Reading), "expected the Board to be a list")
 	require.Len(t, sessions, 1, "expected one session on the board")
 	return sessions[0].Land.Written
 }

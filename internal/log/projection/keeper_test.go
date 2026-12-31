@@ -5,7 +5,8 @@
 package projection_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +41,7 @@ func (f tracedFolder) Write(name string, text []byte) error {
 	var file struct {
 		Seq int `json:"seq"`
 	}
-	if err := json.Unmarshal(text, &file); err != nil {
+	if err := json.Unmarshal(text, &file, logjson.Reading); err != nil {
 		f.t.Errorf("expected a state file of %s: %v", name, err)
 	}
 	*f.trace = append(*f.trace, fmt.Sprintf("write %s@%d", name, file.Seq))
@@ -129,8 +131,8 @@ func TestKeeper_Check_asks_the_set_and_changes_nothing(t *testing.T) {
 	things := freshKept()
 	keeper := &projection.Keeper[*kept]{Kept: things}
 
-	taken := keeper.Check(log.Line{Action: rung, Data: json.RawMessage(`{}`)})
-	refused := keeper.Check(log.Line{Action: "drum.beaten", Data: json.RawMessage(`{}`)})
+	taken := keeper.Check(log.Line{Action: rung, Data: jsontext.Value(`{}`)})
+	refused := keeper.Check(log.Line{Action: "drum.beaten", Data: jsontext.Value(`{}`)})
 
 	require.NoError(t, taken, "expected a known kind to be taken")
 	var refusal *log.RefusalError
@@ -203,7 +205,7 @@ func TestKeeper_Written_goes_on_in_a_new_file_with_new_things(t *testing.T) {
 	}}, seen, "expected Started to find the new things kept and saved")
 	require.Same(t, k.applied[1], seen[0].Keeper, "expected the very things last given to Applied")
 	require.Equal(t, 1, k.asked, "expected the time asked once")
-	require.Equal(t, []log.Line{{Seq: 3, At: nextDay, Action: log.ActionOpened, Data: json.RawMessage(`{}`)}}, k.log.Lines(), "expected the new file dated as Started was told")
+	require.Equal(t, []log.Line{{Seq: 3, At: nextDay, Action: log.ActionOpened, Data: jsontext.Value(`{}`)}}, k.log.Lines(), "expected the new file dated as Started was told")
 }
 
 func TestKeeper_Written_keeps_the_line_and_writes_the_state_file_after_the_next_when_it_cannot(t *testing.T) {

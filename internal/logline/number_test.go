@@ -1,7 +1,7 @@
 package logline_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,7 +32,7 @@ func TestNumber_takes_a_prefix_and_a_positive_number_written_plainly(t *testing.
 }
 
 func TestLastGiven_refuses_a_log_started_line_with_data_it_cannot_read(t *testing.T) {
-	l := log.Line{Action: log.ActionStarted, Data: json.RawMessage(`{"report":"r3","seq":"two"}`)}
+	l := log.Line{Action: log.ActionStarted, Data: jsontext.Value(`{"report":"r3","seq":"two"}`)}
 
 	_, err := logline.LastGiven(l, "r", func(d log.Started) string { return d.Report })
 

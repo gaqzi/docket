@@ -2,7 +2,8 @@ package log_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 
 	"github.com/stretchr/testify/require"
 )
@@ -42,11 +44,11 @@ func rawLines(t *testing.T, path string) []string {
 }
 
 type wireLine struct {
-	Seq     int             `json:"seq"`
-	At      string          `json:"at"`
-	Session string          `json:"session"`
-	Action  string          `json:"action"`
-	Data    json.RawMessage `json:"data"`
+	Seq     int            `json:"seq"`
+	At      string         `json:"at"`
+	Session string         `json:"session"`
+	Action  string         `json:"action"`
+	Data    jsontext.Value `json:"data"`
 }
 
 // wireLines decodes every line of the file, checks that its at is RFC 3339 in
@@ -56,7 +58,7 @@ func wireLines(t *testing.T, path string) []wireLine {
 	var lines []wireLine
 	for _, raw := range rawLines(t, path) {
 		var w wireLine
-		require.NoError(t, json.Unmarshal([]byte(raw), &w), "expected each line to be one JSON object")
+		require.NoError(t, json.Unmarshal([]byte(raw), &w, logjson.Reading), "expected each line to be one JSON object")
 		at, err := time.Parse(time.RFC3339, w.At)
 		require.NoError(t, err, "expected at in RFC 3339 UTC, got %q", w.At)
 		require.True(t, strings.HasSuffix(w.At, "Z"), "expected at in RFC 3339 UTC, got %q", w.At)
@@ -424,8 +426,8 @@ func TestLog_Append_writes_one_flushed_json_line_per_call_and_never_rewrites(t *
 	afterSecond := readFile(t, path)
 
 	want := []wireLine{
-		{Seq: 1, At: "", Session: "s1", Action: "asks.posted", Data: json.RawMessage(`{"source":"story-1"}`)},
-		{Seq: 2, At: "", Session: "p1", Action: "card.answered", Data: json.RawMessage(`{"card":"c1"}`)},
+		{Seq: 1, At: "", Session: "s1", Action: "asks.posted", Data: jsontext.Value(`{"source":"story-1"}`)},
+		{Seq: 2, At: "", Session: "p1", Action: "card.answered", Data: jsontext.Value(`{"card":"c1"}`)},
 	}
 	require.Equal(t, want, wireLines(t, path), "expected two lines, seq 1 and 2, in append order")
 	require.Equal(t, 1, first.Seq, "expected the first Append to return seq 1")

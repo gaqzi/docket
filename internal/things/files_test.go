@@ -5,7 +5,8 @@ package things_test
 import (
 	"cmp"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -23,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/merge"
 	"docket/internal/things"
@@ -337,10 +339,10 @@ func TestState_Apply_takes_the_session_of_a_line_as_it_reads_back_from_a_file(t 
 	t.Parallel()
 	marked := changed(answered(2, "c1", "8080"), "k1")
 	marked.Session = "p\xff\xfe"
-	raw, err := json.Marshal(marked)
+	raw, err := json.Marshal(marked, logjson.Writing)
 	require.NoError(t, err, "setup: encode the line")
 	var readBack log.Line
-	require.NoError(t, json.Unmarshal(raw, &readBack), "setup: read the line back")
+	require.NoError(t, json.Unmarshal(raw, &readBack, logjson.Reading), "setup: read the line back")
 	want := apply(t, asked(1, "s1", "c1"), readBack)
 
 	got := apply(t, asked(1, "s1", "c1"), marked)
@@ -1067,7 +1069,7 @@ func TestLoad_the_state_files_of_an_older_docket_take_the_lines_it_wrote_after_t
 // type, with its omitempty or omitzero when it has one. seen holds the types the walk
 // is inside of.
 func fieldsOf(of reflect.Type, path string, seen []reflect.Type, fields *[]string) {
-	if of == reflect.TypeFor[json.RawMessage]() || of == reflect.TypeFor[time.Time]() || slices.Contains(seen, of) {
+	if of == reflect.TypeFor[jsontext.Value]() || of == reflect.TypeFor[time.Time]() || slices.Contains(seen, of) {
 		return
 	}
 	seen = append(seen, of)
@@ -1146,7 +1148,7 @@ func leavingOf(t *testing.T, s *things.Things, o outside) []string {
 	t.Helper()
 	got := []string{}
 	for _, e := range s.Leaving(o.board()) {
-		data, err := json.Marshal(e.Data)
+		data, err := json.Marshal(e.Data, logjson.Writing)
 		require.NoError(t, err, "expected the data to encode")
 		got = append(got, strings.TrimSpace(e.Action+" "+e.Session+" "+strings.TrimPrefix(string(data), "{}")))
 	}

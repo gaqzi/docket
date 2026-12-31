@@ -4,7 +4,8 @@
 package things_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/things"
 )
@@ -101,7 +103,7 @@ func threadsKept(t *testing.T, s *things.Things) map[string][]threadKept {
 		ID      string       `json:"ID"`
 		Threads []threadKept `json:"Threads"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions), "expected the Board to be a list")
+	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions, logjson.Reading), "expected the Board to be a list")
 	of := map[string][]threadKept{}
 	for _, sess := range sessions {
 		of[sess.ID] = sess.Threads
@@ -300,7 +302,7 @@ func TestState_a_start_with_sessions_json_at_its_last_line_gives_the_threads_of_
 // the answer, given as it is written in JSON.
 func quotedFollowUp(seq int, id, question, follows, answer string) log.Line {
 	l := followUp(seq, id, question, follows)
-	l.Data = json.RawMessage(strings.Replace(string(l.Data), `}]}`, `,"quoted":{"question":"Which port?","answer":"`+answer+`"}}]}`, 1))
+	l.Data = jsontext.Value(strings.Replace(string(l.Data), `}]}`, `,"quoted":{"question":"Which port?","answer":"`+answer+`"}}]}`, 1))
 	return l
 }
 

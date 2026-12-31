@@ -1,7 +1,7 @@
 package thread_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -14,7 +14,7 @@ import (
 // askedInFormat is an asks.posted line of one ask, given as it is written in JSON.
 func askedInFormat(seq int, format, ask string) log.Line {
 	return log.Line{Seq: seq, Session: "s1", Action: logline.ActionPosted,
-		Data: json.RawMessage(`{"format":"` + format + `","kind":"story","project":"/work/shop","source":"story-1","asks":[` + ask + `]}`)}
+		Data: jsontext.Value(`{"format":"` + format + `","kind":"story","project":"/work/shop","source":"story-1","asks":[` + ask + `]}`)}
 }
 
 func TestFromLines_gives_a_follow_up_the_quote_its_line_holds_over_the_card_among_the_lines(t *testing.T) {

@@ -4,7 +4,8 @@
 package trend_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/trend"
 )
@@ -21,7 +23,7 @@ import (
 // logged applies one line to the projection.
 func logged(t *testing.T, p projection.Projection, data string) {
 	t.Helper()
-	change, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: json.RawMessage(data)})
+	change, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: jsontext.Value(data)})
 	require.NoError(t, err, "expected the line to be taken: %s", data)
 	if change != nil {
 		change()
@@ -45,7 +47,7 @@ func costOf(project, id string, closed time.Time) string {
 // held is what the state file holds.
 func held(t *testing.T, p projection.Projection) string {
 	t.Helper()
-	text, err := json.Marshal(p.Holds)
+	text, err := json.Marshal(p.Holds, logjson.Writing)
 	require.NoError(t, err, "expected the state to encode")
 	return string(text)
 }
@@ -136,7 +138,7 @@ func TestTrends_state_file_is_read_back_as_it_was_written(t *testing.T) {
 	loggedAll(t, written, []string{counted, noneOf("al-2", "2026-12-21T10:00:00Z")})
 	read := trend.New().Projection()
 
-	err := json.Unmarshal([]byte(held(t, written)), read.Holds)
+	err := json.Unmarshal([]byte(held(t, written)), read.Holds, logjson.Reading)
 
 	require.NoError(t, err, "expected the state file to be read")
 	require.JSONEq(t, held(t, written), held(t, read), "expected all that was written")
@@ -145,7 +147,7 @@ func TestTrends_state_file_is_read_back_as_it_was_written(t *testing.T) {
 func TestTrends_changes_nothing_at_a_bead_cost_line_of_the_old_rule(t *testing.T) {
 	p := trend.New().Projection()
 
-	change, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: json.RawMessage(
+	change, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: jsontext.Value(
 		`{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-12-20T10:00:00Z","workingMinutes":3}`)})
 
 	require.NoError(t, err, "expected the line to be read")
@@ -166,7 +168,7 @@ func TestTrends_refuses_a_bead_cost_line_it_cannot_keep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := trend.New().Projection()
 
-			_, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: json.RawMessage(tt.data)})
+			_, err := p.Takes[logline.ActionBeadCost](log.Line{Action: logline.ActionBeadCost, Data: jsontext.Value(tt.data)})
 
 			var refusal *log.RefusalError
 			require.ErrorAs(t, err, &refusal, "expected the line refused")

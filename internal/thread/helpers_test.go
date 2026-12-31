@@ -4,7 +4,7 @@
 package thread_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"strings"
@@ -149,7 +149,7 @@ func begun(t *testing.T, files map[string][]byte, lines []log.Line) *state {
 }
 
 func line(seq int, session, action, data string) log.Line {
-	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Session: session, Action: action, Data: jsontext.Value(data)}
 }
 
 const briefing = "the server story; the docs carry on"

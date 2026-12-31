@@ -1,7 +1,7 @@
 package cardtext_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"reflect"
 	"slices"
 	"strings"

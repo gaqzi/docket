@@ -4,20 +4,21 @@
 package things_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
 type schedulerFile struct {
-	Format int            `json:"Format"`
-	Seq    int            `json:"Seq"`
-	State  schedulerState `json:"State"`
+	Format int            `json:"format"`
+	Seq    int            `json:"seq"`
+	State  schedulerState `json:"state"`
 }
 
 type schedulerState struct {
@@ -170,7 +171,7 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 			s := apply(t, tt.lines...)
 
 			var got schedulerFile
-			require.NoError(t, json.Unmarshal(texts(t, s)["scheduler"], &got), "expected a scheduler.json")
+			require.NoError(t, json.Unmarshal(texts(t, s)["scheduler"], &got, logjson.Reading), "expected a scheduler.json")
 
 			require.Equal(t, tt.want, got, "expected scheduler.json as the lines say")
 		})

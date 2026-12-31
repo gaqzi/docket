@@ -1,7 +1,8 @@
 package log_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	_ "time/tzdata"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 
 	"github.com/stretchr/testify/require"
 )
@@ -82,7 +84,7 @@ func appendedText(t *testing.T, l *log.Log) (log.Line, string) {
 	t.Helper()
 	line, err := l.Append("s1", "batch.claimed", map[string]string{"batch": "b9"})
 	require.NoError(t, err, "expected Append to succeed")
-	text, err := json.Marshal(line)
+	text, err := json.Marshal(line, logjson.Writing)
 	require.NoError(t, err, "expected the line to encode")
 	return line, string(text) + "\n"
 }
@@ -225,7 +227,7 @@ func TestLog_Next_gives_the_new_file_its_line_and_writes_nothing(t *testing.T) {
 	next, err := l.Next(newAt, firstClosed)
 
 	require.NoError(t, err, "expected Next to build the new file")
-	require.Equal(t, log.Line{Seq: 4, At: at, Session: "", Action: "log.opened", Data: json.RawMessage(`{}`)}, next.Line, "expected the seq that runs on")
+	require.Equal(t, log.Line{Seq: 4, At: at, Session: "", Action: "log.opened", Data: jsontext.Value(`{}`)}, next.Line, "expected the seq that runs on")
 	require.Equal(t, map[string]string{path: threeLines}, filesUnder(t, filepath.Dir(path)), "expected nothing written")
 }
 

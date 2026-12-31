@@ -1,13 +1,14 @@
 package feed_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
 	"docket/internal/feed"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/richtext"
 
@@ -25,7 +26,7 @@ func newFeed() (*feed.Feed, *projection.Set) {
 // posted is the line of the seq that posts an entry with the id, title and text.
 func posted(t *testing.T, seq int, id, title, text string) log.Line {
 	t.Helper()
-	data, err := json.Marshal(logline.FeedPosted{ID: id, Project: "/work/tides", Name: "moon", Title: title, Text: text})
+	data, err := json.Marshal(logline.FeedPosted{ID: id, Project: "/work/tides", Name: "moon", Title: title, Text: text}, logjson.Writing)
 	require.NoError(t, err, "expected the data of the line to encode")
 	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: logline.ActionFeedPosted, Data: data}
 }

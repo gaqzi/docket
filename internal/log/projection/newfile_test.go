@@ -1,7 +1,7 @@
 package projection_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"os"
@@ -72,7 +72,7 @@ func TestFiles_StartNew_goes_on_in_a_new_file_and_returns_what_a_start_on_it_giv
 
 	require.NoError(t, err, "expected StartNew to start a new file")
 	require.Equal(t, known{Bell: []int{1}, Gong: []int{2}, Applied: []int{3}}, knownOf(got), "expected what StartNew returns")
-	require.Equal(t, []log.Line{{Seq: 3, At: now, Action: log.ActionOpened, Data: json.RawMessage(`{}`)}}, from.Lines(), "expected the new file's lines")
+	require.Equal(t, []log.Line{{Seq: 3, At: now, Action: log.ActionOpened, Data: jsontext.Value(`{}`)}}, from.Lines(), "expected the new file's lines")
 	requireText(t, filepath.Join(dir, closed), lines)
 	require.DirExists(t, filepath.Join(dir, "log.from-3"), "expected the copy of the state files kept")
 }

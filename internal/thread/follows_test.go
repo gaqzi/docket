@@ -5,13 +5,15 @@
 package thread_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -41,7 +43,7 @@ func changedCards(t *testing.T, s *state, seq int) []shownCard {
 // the answer, given as it is written in JSON.
 func quotedFollowUp(seq int, id, question, follows, answer string) log.Line {
 	l := followUp(seq, id, question, follows)
-	l.Data = json.RawMessage(strings.Replace(string(l.Data), `}]}`, `,"quoted":{"question":"Which port?","answer":"`+answer+`"}}]}`, 1))
+	l.Data = jsontext.Value(strings.Replace(string(l.Data), `}]}`, `,"quoted":{"question":"Which port?","answer":"`+answer+`"}}]}`, 1))
 	return l
 }
 
@@ -183,7 +185,7 @@ func TestPostedMarkOf_a_call_with_a_change_id_and_one_follow_up_gives_a_line_tha
 		{ID: "c3", Question: "Which host?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: "It is free on every machine.",
 			Details: []logline.Detail{{Title: "Today", Body: "We log everything at info."}}, Follows: "c1"},
 	}
-	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("k1", "", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks})
+	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("k1", "", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks}, logjson.Writing)
 	require.NoError(t, err, "expected the data of the line to encode")
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), answered(2, "c1", "8080"))
 

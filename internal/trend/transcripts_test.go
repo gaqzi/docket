@@ -3,7 +3,8 @@
 package trend_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/trend"
 )
@@ -31,7 +33,7 @@ func loggedTranscripts(t *testing.T, trends *trend.Trends, lines ...string) {
 	t.Helper()
 	p := trends.TranscriptsProjection()
 	for _, data := range lines {
-		change, err := p.Takes[logline.ActionTranscriptsCost](log.Line{Action: logline.ActionTranscriptsCost, Data: json.RawMessage(data)})
+		change, err := p.Takes[logline.ActionTranscriptsCost](log.Line{Action: logline.ActionTranscriptsCost, Data: jsontext.Value(data)})
 		require.NoError(t, err, "expected the line to be taken: %s", data)
 		change()
 	}
@@ -68,7 +70,7 @@ func TestTrends_state_file_of_the_transcripts_is_read_back_as_it_was_written(t *
 	loggedTranscripts(t, written, transcriptsOf("/work/shop", entry("s1", "s1", "", "3", "100")))
 	read := trend.New().TranscriptsProjection()
 
-	err := json.Unmarshal([]byte(held(t, written.TranscriptsProjection())), read.Holds)
+	err := json.Unmarshal([]byte(held(t, written.TranscriptsProjection())), read.Holds, logjson.Reading)
 
 	require.NoError(t, err, "expected the state file to be read")
 	require.JSONEq(t, held(t, written.TranscriptsProjection()), held(t, read), "expected all that was written")
@@ -88,7 +90,7 @@ func TestTrends_refuses_a_transcripts_cost_line_it_cannot_keep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := trend.New().TranscriptsProjection()
 
-			_, err := p.Takes[logline.ActionTranscriptsCost](log.Line{Action: logline.ActionTranscriptsCost, Data: json.RawMessage(tt.data)})
+			_, err := p.Takes[logline.ActionTranscriptsCost](log.Line{Action: logline.ActionTranscriptsCost, Data: jsontext.Value(tt.data)})
 
 			var refusal *log.RefusalError
 			require.ErrorAs(t, err, &refusal, "expected the line refused")

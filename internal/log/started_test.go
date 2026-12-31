@@ -1,7 +1,7 @@
 package log_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"io/fs"
 	"os"
@@ -59,7 +59,7 @@ func namedRow(file string, seq int) log.Row {
 	return log.Row{
 		File: file,
 		Seq:  seq, At: time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC), Session: "s1", Action: "batch.claimed",
-		Data: json.RawMessage(fmt.Sprintf(`{"batch":"b%d"}`, seq)),
+		Data: jsontext.Value(fmt.Sprintf(`{"batch":"b%d"}`, seq)),
 	}
 }
 

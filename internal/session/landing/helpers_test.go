@@ -4,7 +4,7 @@
 package landing_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"strings"
 	"testing"
 
@@ -68,7 +68,7 @@ func newStateOf(outstandingNames, notLanded func(session string) string, promptW
 func (s *state) Apply(l log.Line) error { return s.set.Apply(l) }
 
 func line(seq int, session, action, data string) log.Line {
-	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Session: session, Action: action, Data: jsontext.Value(data)}
 }
 
 func apply(t *testing.T, lines ...log.Line) *state {

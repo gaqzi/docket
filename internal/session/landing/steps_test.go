@@ -4,7 +4,7 @@ package landing_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/session"
 	"docket/internal/session/landing"
@@ -140,7 +141,7 @@ func (m *madeUp) write(id, kind string, data any) error {
 	if m.writeErr != nil {
 		return m.writeErr
 	}
-	encoded, err := json.Marshal(data)
+	encoded, err := json.Marshal(data, logjson.Writing)
 	assert.NoError(m.t, err, "expected the data of %s to encode", kind)
 	assert.NoError(m.t, m.state.Apply(line(m.state.set.Seq()+1, id, kind, string(encoded))), "expected %s to apply", kind)
 	m.did = append(m.did, "wrote "+kind)

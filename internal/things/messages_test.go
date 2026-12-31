@@ -1,7 +1,7 @@
 package things_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 	"strconv"
@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/session"
 	"docket/internal/session/landing"
@@ -61,7 +62,7 @@ func newLogFile(t *testing.T, s *things.Things, o outside) []log.Line {
 	lines := []log.Line{line(s.Seq()+1, "", log.ActionOpened, `{}`)}
 	require.NoError(t, s.Apply(lines[0]), "expected a new log file")
 	for _, e := range s.Leaving(o.board()) {
-		data, err := json.Marshal(e.Data)
+		data, err := json.Marshal(e.Data, logjson.Writing)
 		require.NoError(t, err, "expected the data of %s to encode", e.Action)
 		l := line(s.Seq()+1, e.Session, e.Action, string(data))
 		require.NoError(t, s.Apply(l), "expected %s to apply", e.Action)
@@ -313,7 +314,7 @@ func claimAll(t *testing.T, s *things.Things, id string) ([]session.Prompt, []lo
 	batches, data := []session.Prompt{}, []logline.Claimed{}
 	for batch, waits := s.Prompts.Next(id); waits; batch, waits = s.Prompts.Next(id) {
 		claim := logline.ClaimedOf(batch.ID, batch.Kind)
-		text, err := json.Marshal(claim)
+		text, err := json.Marshal(claim, logjson.Writing)
 		require.NoError(t, err, "expected the claim to encode")
 		applyNext(t, s, line(0, id, logline.ActionClaimed, string(text)))
 		batches, data = append(batches, batch), append(data, claim)

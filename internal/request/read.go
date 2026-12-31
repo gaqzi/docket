@@ -1,8 +1,11 @@
 package request
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -26,6 +29,51 @@ var changePattern = regexp.MustCompile(`^[A-Za-z0-9:-]{1,80}$`)
 func IsJSON(r *http.Request) bool {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	return err == nil && mediaType == "application/json"
+}
+
+// Read reads all of the request's body, at most MaxBody bytes of it, and
+// decodes its JSON into into. A byte that is not UTF-8, or half of a character,
+// is read as U+FFFD, and a name into does not have is passed over. A body that
+// did not arrive whole fails with an *UnreadError, which holds an
+// *http.MaxBytesError for one over MaxBody.
+func Read(w http.ResponseWriter, r *http.Request, into any) error {
+	body, err := readAll(w, r)
+	if err != nil {
+		return err
+	}
+	return decode(body, into)
+}
+
+// ReadOptional is Read for a request that need not send a body: an empty one
+// leaves into as it is.
+func ReadOptional(w http.ResponseWriter, r *http.Request, into any) error {
+	body, err := readAll(w, r)
+	if err != nil || len(body) == 0 {
+		return err
+	}
+	return decode(body, into)
+}
+
+// UnreadError is a body that did not arrive whole.
+type UnreadError struct {
+	Cause error
+}
+
+func (e *UnreadError) Error() string { return "cannot read the body: " + e.Cause.Error() }
+
+// Unwrap returns Cause.
+func (e *UnreadError) Unwrap() error { return e.Cause }
+
+func readAll(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
+	if err != nil {
+		return nil, &UnreadError{Cause: err}
+	}
+	return body, nil
+}
+
+func decode(body []byte, into any) error {
+	return json.Unmarshal(body, into, jsontext.AllowInvalidUTF8(true))
 }
 
 // RefuseBody answers a body that could not be decoded: 413 when it was

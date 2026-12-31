@@ -1,9 +1,6 @@
 package server
 
 import (
-	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"strconv"
 
@@ -34,7 +31,7 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Cards []string `json:"cards"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+	if err := request.ReadOptional(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

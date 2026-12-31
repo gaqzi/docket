@@ -1,5 +1,5 @@
 // What a request is checked for: its host, origin, content type and body size,
-// control characters, field lengths and session ids.
+// control characters, field lengths and session ids, and how its body is read.
 //
 // Request guards: a refused request changes nothing.
 
@@ -202,10 +202,66 @@ func TestServer_refuses_a_body_over_1_MiB_with_413_and_changes_nothing(t *testin
 
 			got := e.do("POST", c.path, c.page, c.body)
 
-			e.requireRefused(got, 413, "")
+			e.requireRefused(got, 413, "body is over 1048576 bytes")
 			e.requireUnchanged(board, log)
 		})
 	}
+}
+
+func TestServer_refuses_a_body_it_cannot_be_sure_of_and_changes_nothing(t *testing.T) {
+	t.Parallel()
+	const answer, undo = "/api/threads/c2/answer", "/api/undo"
+	cases := []struct {
+		name string
+		path string
+		body string
+		want string
+	}{
+		{"an answer with a name twice", answer, `{"answer":"8080","answer":"9090"}`, "invalid JSON: "},
+		{"an answer with more after it", answer, `{"answer":"8080"} {}`, "invalid JSON: "},
+		{"an answer that is cut off", answer, `{"answer":`, "invalid JSON: "},
+		{"an answer with no body", answer, "", "invalid JSON: "},
+		{"an answer under a name in another case", answer, `{"Answer":"8080"}`, "answer is empty"},
+		{"an undo that is cut off", undo, `{"card":`, "invalid JSON: "},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e := fresh(t)
+			e.post("s1", "story-1", "Which port?")
+			e.post("s1", "story-1", "Which host?")
+			e.answer("c1", "8080")
+			board, log := e.board(), e.logged()
+
+			got := e.do("POST", c.path, "p1", c.body)
+
+			text := e.errorText(got, 400)
+			require.True(t, strings.HasPrefix(text, c.want), "expected an error beginning %q, got %q", c.want, text)
+			e.requireUnchanged(board, log)
+		})
+	}
+}
+
+func TestServer_keeps_an_answer_cut_in_the_middle_of_a_character(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+
+	got := e.do("POST", "/api/threads/c1/answer", "p1", `{"answer":"yes \ud83d"}`)
+
+	require.Equal(t, 200, got.status, "expected the answer taken, got %q", got.body)
+	lines := e.logged()
+	require.Equal(t, "yes \ufffd", decodeMap(t, string(lines[len(lines)-1].Data))["answer"], "expected U+FFFD for the half character")
+}
+
+func TestServer_ignores_a_field_it_does_not_know(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+
+	got := e.do("POST", "/api/threads/c1/answer", "p1", `{"answer":"8080","colour":"red"}`)
+
+	require.Equal(t, 200, got.status, "expected the answer taken, got %q", got.body)
 }
 
 func TestServer_a_field_is_accepted_at_its_length_limit_and_refused_one_over(t *testing.T) {

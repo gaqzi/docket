@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -29,7 +29,7 @@ func (s *server) postScheduler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		On bool `json:"on"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}
@@ -52,9 +52,9 @@ func (s *server) postSlots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Slots json.RawMessage `json:"slots"`
+		Slots jsontext.Value `json:"slots"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

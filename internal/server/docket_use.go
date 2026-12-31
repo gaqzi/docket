@@ -1,10 +1,7 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -92,27 +89,15 @@ type claimWord struct {
 	renamed string
 }
 
-// readClaimWord reads all of a claim's body and returns what it says. It fails
-// with an *http.MaxBytesError on a body over request.MaxBody.
+// readClaimWord reads a claim's body and returns what it says: docket unknown
+// for no body or one with no "on". It fails as request.ReadOptional does, and
+// on a value of the wrong type.
 func readClaimWord(w http.ResponseWriter, r *http.Request) (claimWord, error) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, request.MaxBody))
-	if err != nil {
-		return claimWord{}, fmt.Errorf("cannot read the body: %w", err)
-	}
-	return parseClaimWord(body)
-}
-
-// parseClaimWord is what a claim's body says: docket unknown for no body or one
-// with no "on".
-func parseClaimWord(body []byte) (claimWord, error) {
-	said := claimWord{docket: session.DocketUnknown}
-	if len(body) == 0 {
-		return said, nil
-	}
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := request.ReadOptional(w, r, &req); err != nil {
 		return claimWord{}, err
 	}
+	said := claimWord{docket: session.DocketUnknown}
 	if value, ok := req["on"]; ok {
 		on, ok := value.(bool)
 		if !ok {

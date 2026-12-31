@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -93,7 +92,7 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req notificationRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"docket/internal/errout"
@@ -22,7 +21,7 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var state logline.SessionState
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&state); err != nil {
+	if err := request.Read(w, r, &state); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

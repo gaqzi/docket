@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -39,7 +38,7 @@ func (s *server) postMerge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req mergeRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

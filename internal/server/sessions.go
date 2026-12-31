@@ -1,13 +1,10 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -80,14 +77,12 @@ const startBodyTimeout = 5 * time.Second
 func (s *server) readStartRequest(w http.ResponseWriter, r *http.Request) (startRequest, error) {
 	connection := http.NewResponseController(w)
 	s.setReadDeadline(connection, s.clock.Now().Add(startBodyTimeout))
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, request.MaxBody))
-	if err != nil {
-		return startRequest{}, fmt.Errorf("cannot read the body: %w", err)
-	}
-	// net/http reads on behind the handler, and a deadline would cut that off.
-	s.setReadDeadline(connection, time.Time{})
 	var req startRequest
-	err = json.NewDecoder(bytes.NewReader(body)).Decode(&req)
+	err := request.Read(w, r, &req)
+	// net/http reads on behind the handler, and a deadline would cut that off.
+	if _, unread := errors.AsType[*request.UnreadError](err); !unread {
+		s.setReadDeadline(connection, time.Time{})
+	}
 	return req, err
 }
 
@@ -424,7 +419,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req logline.Linked
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

@@ -1098,7 +1098,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req askRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}
@@ -1209,7 +1209,7 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Answer string `json:"answer"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}
@@ -1243,7 +1243,7 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Card string `json:"card"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+	if err := request.ReadOptional(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}
@@ -1292,7 +1292,7 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Cards []string `json:"cards"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return
 	}

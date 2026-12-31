@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net/http"
@@ -111,9 +111,9 @@ func (s *server) answerResentUnlocked(w http.ResponseWriter, id string) bool {
 // returns false, on a body that does not hold one.
 func readPriority(w http.ResponseWriter, r *http.Request) (int, bool) {
 	var req struct {
-		Priority json.RawMessage `json:"priority"`
+		Priority jsontext.Value `json:"priority"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, request.MaxBody)).Decode(&req); err != nil {
+	if err := request.Read(w, r, &req); err != nil {
 		request.RefuseBody(w, err)
 		return 0, false
 	}

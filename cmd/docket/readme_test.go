@@ -208,6 +208,16 @@ func reportInAClosedFile() map[string]string {
 	return files
 }
 
+// asV2 is the log files with their lines as docket writes them now, v first.
+func asV2(files map[string]string) map[string]string {
+	for name, text := range files {
+		if strings.HasSuffix(name, ".jsonl") {
+			files[name] = strings.ReplaceAll(text, `{"seq":`, `{"v":2,"seq":`)
+		}
+	}
+	return files
+}
+
 // reportAfterStateFiles is a log whose FILE starts at seq 41 from state files, and
 // holds r1 at seq 43.
 func reportAfterStateFiles(t *testing.T) map[string]string {
@@ -307,6 +317,9 @@ func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t 
 		{"a report in a closed file with a newer FILE after it", reportInAClosedFile(), 24,
 			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl"}, noBranchWaits},
 		{"a report in a file that starts from state files", reportAfterStateFiles(t), 43, nil, noBranchWaits},
+		{"a report in FILE, of lines with a version", asV2(reportInFILE(emptyRepository(t))), 44,
+			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl", "log-2026-03-10.jsonl"}, requireNothingGivenBack},
+		{"a report after state files, of lines with a version", asV2(reportAfterStateFiles(t)), 43, nil, noBranchWaits},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

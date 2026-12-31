@@ -223,13 +223,15 @@ line, so it can only be read beside them.)
      rm -f /tmp/r1/reports/r1/reviewed
      seq=$(cat /tmp/r1/reports/r1/seq)
      cd ~/.local/state/docket
-     # The report's file starts at the highest seq that is not past its line.
+     # A line starts with its seq, after "v":2 where it has a version.
+    start='^{\("v":2,\)\{0,1\}"seq":'
+    # The report's file starts at the highest seq that is not past its line.
      file=$(for f in log.jsonl log-????-??-??*.jsonl; do
-         [ -f "$f" ] && echo "$(head -n 1 "$f" | sed 's/^{"seq":\([0-9]*\).*/\1/') $f"
+         [ -f "$f" ] && echo "$(head -n 1 "$f" | sed "s/$start\([0-9]*\).*/\2/") $f"
        done | awk -v seq="$seq" '$1 <= seq' | sort -rn | head -n 1 | cut -d ' ' -f 2)
      nokey='s/"private":"[^"]*"/"private":"left-out"/'
-     sed "/^{\"seq\":$seq,/q" "$file" | sed "$nokey" > /tmp/r1/log.jsonl
-     from=log.from-$(head -n 1 /tmp/r1/log.jsonl | sed 's/^{"seq":\([0-9]*\).*/\1/')
+     sed "/$start$seq,/q" "$file" | sed "$nokey" > /tmp/r1/log.jsonl
+     from=log.from-$(head -n 1 /tmp/r1/log.jsonl | sed "s/$start\([0-9]*\).*/\2/")
      if [ -d "$from" ]; then
        mkdir "/tmp/r1/$from"
        (cd "$from" && for kind in *.json; do sed "$nokey" "$kind" > "/tmp/r1/$from/$kind"; done)

@@ -84,6 +84,19 @@ suite =
                 )
                 [ "start form", "start form, not sent yet", "start form, refused", "start form, earlier start refused" ]
             )
+        , describe "a start form sample that offers projects has the preset dropdown"
+            (List.map
+                (\caption ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ tag "label", containing [ exactText "Preset" ] ]
+                                |> Query.find [ tag "select" ]
+                                |> Query.has [ exactText "Review reports" ]
+                )
+                [ "start form", "start form, not sent yet", "start form, refused", "start form, no projects", "start form, earlier start refused" ]
+            )
         , test "the start form sample holds the first prompt and nothing disabled, marked or refused" <|
             \_ ->
                 shown

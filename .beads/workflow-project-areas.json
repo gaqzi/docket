@@ -84,6 +84,7 @@
         "remove": "to take a session's threads and waiting messages off the docket until it asks again; while it runs, its tab and its line stay",
         "message": "what you write to a session outside a thread",
         "prompt": "what a session is given next: its first prompt, your answers, or a message",
+        "preset": "a first prompt docket keeps ready for you to pick when you start a session",
         "landing": "getting finished work onto main, and the session's clean-up after it",
         "hand-off": "what a landing session writes for the one that goes on from it; a word of the server",
         "tab label": "the label docket gives a Rex tab it opens, the same for every try of one start",

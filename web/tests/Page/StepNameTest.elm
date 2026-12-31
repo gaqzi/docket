@@ -147,6 +147,7 @@ suite =
                 , ( Page.StartFormMsg (StartForm.StartProjectPicked "docket"), "StartProjectPicked" )
                 , ( Page.StartFormMsg (StartForm.StartModePicked "auto"), "StartModePicked" )
                 , ( Page.StartFormMsg (StartForm.StartPromptTyped "fix"), "StartPromptTyped" )
+                , ( Page.StartFormMsg (StartForm.StartPresetPicked "Review reports"), "StartPresetPicked" )
                 , ( Page.StartFormMsg StartForm.StartSubmitted, "StartSubmitted" )
                 , ( Page.BacklogSectionMsg (BacklogSection.BeadTicked bead), "BeadTicked" )
                 , ( Page.BacklogSectionMsg BacklogSection.SelectionStartPressed, "SelectionStartPressed" )

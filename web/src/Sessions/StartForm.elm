@@ -8,7 +8,7 @@ start are Start.elm's, which other components use without the form.
 import Browser.Dom as Dom
 import Connection.Effect exposing (Effect(..))
 import Connection.Requests as Requests
-import Html exposing (Html, button, div, fieldset, input, label, legend, span, text, textarea)
+import Html exposing (Html, button, div, fieldset, input, label, legend, option, select, span, text, textarea)
 import Html.Attributes exposing (attribute, checked, class, disabled, id, name, placeholder, tabindex, type_, value)
 import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
@@ -16,6 +16,7 @@ import Json.Encode as Encode
 import Kit.Controls exposing (unsentLabel)
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
+import Sessions.Presets as Presets
 import State.Changes.Change as Change
 import State.Changes.Start as Start
 import Task
@@ -45,6 +46,7 @@ type Msg
     | StartProjectPicked String
     | StartModePicked String
     | StartPromptTyped String
+    | StartPresetPicked String
     | StartSubmitted
 
 
@@ -90,6 +92,9 @@ update context msg state =
         StartModePicked mode ->
             ( with (Start.pickMode mode state.form), [] )
 
+        StartPresetPicked name ->
+            ( with (Presets.named name |> Maybe.map (\preset -> Start.fill preset state.form) |> Maybe.withDefault state.form), [] )
+
         StartPromptTyped prompt ->
             ( with (Start.typePrompt prompt state.form), [] )
 
@@ -120,6 +125,9 @@ reportStep msg =
 
         StartModePicked _ ->
             ReportStep.Listed "StartModePicked"
+
+        StartPresetPicked _ ->
+            ReportStep.Listed "StartPresetPicked"
 
         StartPromptTyped _ ->
             ReportStep.Typing "StartPromptTyped"
@@ -272,6 +280,7 @@ viewStart toMsg state =
             , onProject = StartProjectPicked >> toMsg
             , onMode = StartModePicked >> toMsg
             , onPrompt = StartPromptTyped >> toMsg
+            , onPreset = StartPresetPicked >> toMsg
             , onSubmit = toMsg StartSubmitted
             , onClose = toMsg StartClosed
             }
@@ -299,6 +308,7 @@ startBox :
     , onProject : String -> msg
     , onMode : String -> msg
     , onPrompt : String -> msg
+    , onPreset : String -> msg
     , onSubmit : msg
     , onClose : msg
     }
@@ -354,6 +364,17 @@ startBox config =
                     (\index -> choice (firstField (index == 0 && config.beads /= Nothing)) "start-mode" config.mode config.onMode)
                     [ "auto", "bypassPermissions" ]
             )
+         , if config.beads == Nothing then
+            label [ class "preset" ]
+                [ text "Preset"
+                , select [ value "", disabled config.waiting, onInput config.onPreset ]
+                    (option [ value "" ] [ text "Pick a preset" ]
+                        :: List.map (\preset -> option [ value preset.name ] [ text preset.name ]) Presets.all
+                    )
+                ]
+
+           else
+            text ""
          , textarea
             [ id "start-prompt"
             , attribute "aria-label" "First prompt"

@@ -342,6 +342,7 @@ type alias StartBox msg =
     , onProject : String -> msg
     , onMode : String -> msg
     , onPrompt : String -> msg
+    , onPreset : String -> msg
     , onSubmit : msg
     , onClose : msg
     }
@@ -363,6 +364,7 @@ sampleStartBox noop =
     , onProject = \_ -> noop
     , onMode = \_ -> noop
     , onPrompt = \_ -> noop
+    , onPreset = \_ -> noop
     , onSubmit = noop
     , onClose = noop
     }

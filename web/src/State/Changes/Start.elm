@@ -1,4 +1,4 @@
-module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, firstPrompt, follow, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
+module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
@@ -424,6 +424,47 @@ pickMode mode state =
 typePrompt : String -> State -> State
 typePrompt prompt state =
     unlessWaiting { state | prompt = prompt, blank = False } state
+
+
+{-| Puts a first prompt that was kept ready on the form, in its project when
+that is among the projects. A prompt that already begins with the ready text is
+left as it is. Else the ready text goes first, as a command runs only from the
+start of a prompt, and what the form held goes below it, without the whole
+copies of the ready text. An edited copy is not one, and stays.
+-}
+fill : { a | project : String, prompt : String } -> State -> State
+fill ready state =
+    let
+        project : String
+        project =
+            if List.member ready.project (Result.withDefault [] state.projects) then
+                ready.project
+
+            else
+                state.project
+
+        prompt : String
+        prompt =
+            if String.startsWith ready.prompt state.prompt then
+                state.prompt
+
+            else
+                let
+                    besides : String
+                    besides =
+                        if String.contains ready.prompt state.prompt then
+                            String.trim (String.replace ready.prompt "" state.prompt)
+
+                        else
+                            state.prompt
+                in
+                if isBlank besides then
+                    ready.prompt
+
+                else
+                    ready.prompt ++ "\n\n" ++ besides
+    in
+    unlessWaiting { state | project = project, prompt = prompt, blank = False } state
 
 
 {-| The changed state, or the held one while its start waits.

@@ -403,3 +403,33 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     }
   });
 });
+
+test("you start a session from a first prompt docket keeps ready", async ({ page }) => {
+  mkdirSync(join(workspace, "shop"));
+  const form = startForm(page);
+  const preset = form.getByRole("combobox", { name: "Preset", exact: true });
+  const project = form.getByRole("radio", { name: "docket", exact: true });
+  const firstPrompt = form.getByRole("textbox", { name: "First prompt" });
+  const ready =
+    "/bjornstack:story-definition Review the open reports with the review-reports skill and define their stories with story-definition. Prepare them to be scheduled by docket.";
+
+  await page.goto(`${server.url}/`);
+  await page.getByRole("button", { name: /^Start a session/ }).click();
+  await expect(project).toBeVisible();
+
+  await expect(preset).toHaveValue("");
+
+  await preset.selectOption("Review reports");
+
+  await expect(firstPrompt).toHaveValue(ready);
+  await expect(project).toBeChecked();
+  await expect(preset).toHaveValue("");
+
+  await form.getByRole("radio", { name: "auto", exact: true }).check();
+  const sent = page.waitForRequest("**/api/sessions/start");
+  await form.getByRole("button", { name: "Start", exact: true }).click();
+
+  const start = (await sent).postDataJSON();
+  expect(start, "the start that is sent").toEqual({ project: "docket", mode: "auto", prompt: ready });
+  await expect(form).toHaveCount(0);
+});

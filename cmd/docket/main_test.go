@@ -331,6 +331,8 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 			args:     []string{"-h"},
 			wantExit: 0,
 			wantErr: "Usage of docket:\n" +
+				"  -direnv string\n" +
+				"    \tdirenv program that loads the environment of a started session's project (default \"direnv\")\n" +
 				"  -host value\n" +
 				"    \textra host name to accept as Host and to notify at, without a port; -tailnet covers docket's own .ts.net name; may be repeated\n" +
 				"  -listen value\n" +

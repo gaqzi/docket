@@ -36,6 +36,7 @@ type options struct {
 	cores       int
 	colourLimit time.Duration
 	transcripts string
+	direnv      string
 	// land is the land-branches to run, nil for none.
 	land *landbranches.Program
 }
@@ -188,6 +189,13 @@ func (d transcriptsOption) apply(o *options) { o.transcripts = string(d) }
 // WithTranscripts names the folder of Claude Code's transcripts, from which
 // what closed beads took is logged; blank, the default, means none is.
 func WithTranscripts(dir string) Option { return transcriptsOption(dir) }
+
+type direnvOption string
+
+func (d direnvOption) apply(o *options) { o.direnv = string(d) }
+
+// WithDirenv names the direnv program; blank, the default, means "direnv".
+func WithDirenv(path string) Option { return direnvOption(path) }
 
 type landBranchesOption struct{ program landbranches.Program }
 

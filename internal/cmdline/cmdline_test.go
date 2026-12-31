@@ -14,11 +14,12 @@ func parsed(change func(*cmdline.Settings)) func(*testing.T, cmdline.Settings, e
 	return func(t *testing.T, got cmdline.Settings, err error) {
 		t.Helper()
 		want := cmdline.Settings{
-			Port:        4747,
-			LogPath:     "/state/docket/log.jsonl",
-			SessionsDir: "/home/nobody/.claude/sessions",
-			RexProgram:  "rex",
-			Workspace:   "/home/nobody/workspace",
+			Port:          4747,
+			LogPath:       "/state/docket/log.jsonl",
+			SessionsDir:   "/home/nobody/.claude/sessions",
+			RexProgram:    "rex",
+			DirenvProgram: "direnv",
+			Workspace:     "/home/nobody/workspace",
 		}
 		change(&want)
 		require.NoError(t, err, "expected the command line to be accepted")
@@ -36,6 +37,8 @@ func failsWith(message string) func(*testing.T, cmdline.Settings, error) {
 
 func TestParse(t *testing.T) {
 	usage := "Usage of docket:\n" +
+		"  -direnv string\n" +
+		"    \tdirenv program that loads the environment of a started session's project (default \"direnv\")\n" +
 		"  -host value\n" +
 		"    \textra host name to accept as Host and to notify at, without a port; -tailnet covers docket's own .ts.net name; may be repeated\n" +
 		"  -listen value\n" +

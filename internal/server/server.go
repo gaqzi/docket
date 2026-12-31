@@ -81,6 +81,7 @@ import (
 	"docket/internal/backlog/scheduler"
 	"docket/internal/change"
 	"docket/internal/clock"
+	"docket/internal/direnv"
 	"docket/internal/errout"
 	"docket/internal/feed"
 	"docket/internal/git"
@@ -314,6 +315,7 @@ type server struct {
 	startMu   sync.Mutex
 	workspace string
 	rex       rex.Program
+	direnv    direnv.Program
 	// steps takes the steps of a landing.
 	steps landing.Steps
 	// merges lands the branches that wait, nil without WithLandBranches.
@@ -474,6 +476,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		push:         pushClient,
 		workspace:    workspace,
 		rex:          rex.Program{Path: rexRuns.Path, Limit: rexRuns.Limit, Join: owner.join, Stopping: errStopping},
+		direnv:       direnv.Program{Path: cmp.Or(set.direnv, "direnv")},
 		opening:      map[string]chan struct{}{},
 		earlyReports: map[string]earlyReport{},
 		logDir:       logDir,

@@ -31,3 +31,14 @@ func DocketArgs(tb testing.TB, flags ...string) []string {
 	rex := LinkStandInRex(tb, tb.TempDir())
 	return append([]string{"-sessions", tb.TempDir(), "-workspace", tb.TempDir(), "-rex", rex}, flags...)
 }
+
+// LinkStandInDirenv links the stand-in direnv,
+// internal/server/testdata/direnv, into dir and returns the link.
+func LinkStandInDirenv(tb testing.TB, dir string) string {
+	tb.Helper()
+	_, here, _, ok := runtime.Caller(0)
+	require.True(tb, ok, "expected the path of this file")
+	direnv := filepath.Join(dir, "direnv")
+	require.NoError(tb, os.Symlink(filepath.Join(filepath.Dir(here), "..", "server", "testdata", "direnv"), direnv), "expected to link the stand-in direnv")
+	return direnv
+}

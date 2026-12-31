@@ -245,20 +245,26 @@ func (s *server) openSessionTab(ctx context.Context, start logline.Started, earl
 const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
 
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
-// session known to exist. Its session is called name, or by its tab label when
-// name is "", and gets an id of its own at every try, as claude can refuse one
-// that was used before.
+// session known to exist. Its session runs in the direnv environment of its
+// folder, and no tab is opened when direnv does not allow that. The session is
+// called name, or by its tab label when name is "", and gets an id of its own at
+// every try, as claude can refuse one that was used before.
 func (s *server) openTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
 	naming := []string{"-n", start.TabLabel}
 	if name != "" {
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
+	command, err := s.direnv.Within(ctx, start.Dir,
+		append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...))
+	if err != nil {
+		return logline.Started{}, err
+	}
 	tab, err := s.rex.OpenTab(ctx, rex.Tab{
 		Label:   start.TabLabel,
 		Dir:     start.Dir,
 		Env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.TabLabel, "DOCKET_URL=" + s.url},
-		Command: append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...),
+		Command: command,
 	})
 	if err != nil {
 		return logline.Started{}, err

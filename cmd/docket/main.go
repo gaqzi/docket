@@ -208,6 +208,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithMaxRuns(0),
 		server.WithCores(0),
 		server.WithColourLimit(0),
+		server.WithDirenv(settings.DirenvProgram),
 	}
 	// Without a program to land with, a branch handed in waits.
 	if !settings.NoMerge {

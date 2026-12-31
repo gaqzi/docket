@@ -19,9 +19,12 @@ answers back as one prompt.
 `script/sniff` and `script/fmt` enter the dev shell themselves, so
 direnv is optional for them. `script/context` and `script/decisions`
 still need the dev shell, so run them where direnv has loaded it, and
-start Claude Code sessions from there too. git, bd, dolt, claude and rex
-are not in the flake: install them system-wide. The Go tests fail
-without rex, as they start private servers of it.
+start Claude Code sessions from there too; a session docket starts runs
+in its project's direnv environment, and docket refuses the start when
+the project's `.envrc` is not allowed. git, bd, dolt, claude and rex are
+not in the flake: install them system-wide, direnv too. The Go tests
+fail without rex, as they start private servers of it, and without
+direnv, which they run with a config of its own.
 
 ## Run it
 
@@ -41,8 +44,10 @@ After the development setup:
    the session log (default `$XDG_STATE_HOME/docket/log.jsonl`, else
    `~/.local/state/docket/log.jsonl`). A session docket starts runs in a
    Rex tab: `-rex PROGRAM` picks the rex program (default `rex` on PATH)
-   and `-workspace DIR` the folder of projects (default `~/workspace`).
-   The page is built into the server: run
+   `-direnv PROGRAM` the direnv that loads a project's environment
+   (default `direnv` on PATH) and `-workspace DIR` the folder of
+   projects (default `~/workspace`). The page is built into the server:
+   run
    `cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js`
    first if `web/app.js` is missing. A session docket opens refuses what
    would need a permission prompt, and has no question dialog and no

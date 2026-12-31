@@ -23,7 +23,9 @@ type Settings struct {
 	LogPath     string
 	SessionsDir string
 	RexProgram  string
-	Workspace   string
+	// DirenvProgram is the direnv a session is started through.
+	DirenvProgram string
+	Workspace     string
 	// NoMerge is that no branch that waits is to be landed or pushed.
 	NoMerge bool
 	// Hosts are the -listen values and Names the -host values, each in the
@@ -47,6 +49,7 @@ func Parse(args []string, defaults Defaults) (Settings, error) {
 	flags.BoolVar(&s.NoMerge, "no-merge", false, "land and push none of the branches that wait")
 	flags.StringVar(&s.SessionsDir, "sessions", defaults.SessionsDir, "folder of Claude Code session files")
 	flags.StringVar(&s.RexProgram, "rex", "rex", "rex program that opens the tab of a started session")
+	flags.StringVar(&s.DirenvProgram, "direnv", "direnv", "direnv program that loads the environment of a started session's project")
 	flags.StringVar(&s.Workspace, "workspace", defaults.Workspace, "folder of the projects a session can be started in")
 	// The flag package wraps the error of a Func flag, so it is kept here.
 	var bad error

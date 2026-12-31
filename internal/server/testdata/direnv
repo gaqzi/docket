@@ -1,0 +1,60 @@
+#!/bin/sh
+# A stand-in direnv for docket's tests. "status --json" tells of the .envrc in
+# the folder it runs in or above it, and "exec DIR COMMAND..." sources it and
+# runs the command. An .envrc is allowed while the ".envrc.allowed" beside it
+# holds the same text, and denied with an ".envrc.denied" beside it. A
+# "fail-status" file beside this script's link holds the stderr text of a
+# failing "status".
+find_rc() {
+	at=$1
+	while :; do
+		if [ -f "$at/.envrc" ]; then
+			rc=$at/.envrc
+			return
+		fi
+		[ "$at" = / ] && return
+		at=$(dirname "$at")
+	done
+}
+allowed() {
+	if [ -f "$rc.denied" ]; then
+		echo 2
+	elif cmp -s "$rc" "$rc.allowed"; then
+		echo 0
+	else
+		echo 1
+	fi
+}
+rc=
+case $1 in
+status)
+	fail=$(dirname "$0")/fail-status
+	if [ -f "$fail" ]; then
+		cat "$fail" >&2
+		exit 1
+	fi
+	find_rc "$(pwd)"
+	if [ -z "$rc" ]; then
+		echo '{"state":{"foundRC":null}}'
+	else
+		printf '{"state":{"foundRC":{"allowed":%s,"path":"%s"}}}\n' "$(allowed)" "$rc"
+	fi
+	;;
+exec)
+	dir=$2
+	shift 2
+	find_rc "$dir"
+	if [ -n "$rc" ]; then
+		if [ "$(allowed)" != 0 ]; then
+			echo "direnv: error $rc is blocked" >&2
+			exit 1
+		fi
+		. "$rc"
+	fi
+	exec "$@"
+	;;
+*)
+	echo "stand-in direnv: unknown command $1" >&2
+	exit 2
+	;;
+esac

@@ -494,7 +494,7 @@ reportPush(findPush());
 // across a reload too. A report's address is no tab's.
 const scrollStoreName = "docket-scroll";
 // The history entry of a report left by a tab says which screen it showed.
-const screenPaths = {board: "/", work: "/work", backlog: "/backlog", feed: "/feed"};
+const screenPaths = {board: "/", work: "/work", backlog: "/backlog", feed: "/feed", trends: "/trends"};
 const screenAt = () => (history.state && history.state.screen) ||
   Object.keys(screenPaths).find((screen) => screenPaths[screen] === location.pathname) || "board";
 function readScroll() {
@@ -521,7 +521,7 @@ function returnTo(screen) {
   if (held === null) scrollOnceDrawn(y);
 }
 // The screens that draw each content the page reads.
-const screensDrawing = {board: ["board", "work", "feed"], backlog: ["backlog"]};
+const screensDrawing = {board: ["board", "work", "feed"], backlog: ["backlog"], trends: ["trends"]};
 app.ports.screenRead.subscribe((content) => {
   const screens = screensDrawing[content];
   screens.forEach((screen) => readScreens.add(screen));

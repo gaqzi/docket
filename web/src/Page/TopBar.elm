@@ -379,11 +379,12 @@ summaryLine counts =
         ++ " parked"
 
 
-{-| The links to the Threads, Work, Backlog and Feed sections, the current
+{-| The links to the Threads, Work, Backlog, Feed and Trends sections, the current
 screen's marked; Threads counts the threads waiting and Work the units and
 sessions that wait on the owner in their terminal, then the idle sessions, when
 there are any. Backlog counts the ready beads, none included, unless there is no
-count yet. Feed counts the unread entries, when there are any. A plain click
+count yet. Feed counts the unread entries, when there are any. Trends has no
+count. A plain click
 sends `onOpen` with the section's screen; any other click is the browser's.
 -}
 tabs : { current : String, waiting : Maybe Int, blocked : Int, idle : Int, ready : Maybe Int, unread : Int, onOpen : String -> msg } -> Html msg
@@ -450,13 +451,14 @@ tabs config =
         -- How much room the names take, which the style cannot measure.
         length : String
         length =
-            namesLength (String.length (threads ++ workName ++ backlogName ++ feedName))
+            namesLength (String.length (threads ++ workName ++ backlogName ++ feedName ++ "Trends"))
     in
     nav [ attribute "data-piece" "tabs", attribute "data-state" "default", attribute "data-names" length ]
         [ tab { screen = "board", address = "/", name = threads }
         , tab { screen = "work", address = "/work", name = workName }
         , tab { screen = "backlog", address = "/backlog", name = backlogName }
         , tab { screen = "feed", address = "/feed", name = feedName }
+        , tab { screen = "trends", address = "/trends", name = "Trends" }
         ]
 
 
@@ -465,10 +467,10 @@ second line at: "long" ones on any phone, "full" ones on a narrow phone only.
 -}
 namesLength : Int -> String
 namesLength characters =
-    if characters > 52 then
+    if characters > 50 then
         "long"
 
-    else if characters > 48 then
+    else if characters > 40 then
         "full"
 
     else

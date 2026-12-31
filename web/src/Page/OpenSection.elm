@@ -11,6 +11,7 @@ import Page.BeadTitles as BeadTitles
 import Page.Page exposing (Model, Msg(..))
 import State.Changes.ShownSnapshot exposing (workLineId)
 import Threads.Threads as Threads
+import Trends.TrendsSection as TrendsSection
 import Work.WorkSection as WorkSection
 
 
@@ -29,16 +30,20 @@ openSection { screen, fromTop } model =
 
             else
                 { model | screen = screen, threads = Threads.leaveTyping model.threads, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogSection = BacklogSection.closeChoices model.backlogSection }
-    in
-    ( shown
-    , Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop })
-        :: (if screen == "backlog" then
-                [ Effect.map BacklogSectionMsg (BacklogSection.read model.page) ]
 
-            else
-                []
-           )
-    )
+        ( opened, reads ) =
+            case screen of
+                "backlog" ->
+                    ( shown, [ Effect.map BacklogSectionMsg (BacklogSection.read model.page) ] )
+
+                "trends" ->
+                    TrendsSection.open model.page shown.trendsSection
+                        |> Tuple.mapBoth (\trends -> { shown | trendsSection = trends }) (List.map (Effect.map TrendsSectionMsg))
+
+                _ ->
+                    ( shown, [] )
+    in
+    ( opened, Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop }) :: reads )
 
 
 {-| Opens the Work section at a session's line.

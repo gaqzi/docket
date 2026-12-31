@@ -29,6 +29,7 @@ import State.Changes.UnsentChanges as UnsentChanges
 import State.Snapshot exposing (Session)
 import Threads.LostThread as LostThread
 import Threads.StackView as StackView
+import Trends.TrendsSection as TrendsSection
 import Work.WorkLines as WorkLines
 import Work.WorkSection as WorkSection
 
@@ -106,6 +107,15 @@ viewScreen model =
                 , onLastMessages = LastMessagesMsg
                 }
                 model.workSection
+            ]
+
+        "trends" ->
+            [ TrendsSection.viewTrends
+                { toMsg = TrendsSectionMsg
+                , onBead = \id project -> ModalsMsg (Modals.BeadOpened id project)
+                , touch = model.touch
+                , state = model.trendsSection
+                }
             ]
 
         "feed" ->

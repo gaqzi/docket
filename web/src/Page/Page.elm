@@ -1,4 +1,4 @@
-module Page.Page exposing (Model, Msg(..), Report, Scroll, beadTitlesStep, encodeModel, messages, modelDecoder, pressContext, removingContext, renameContext, reportDecoder, reportResult, reportedPage, restoreReport, settleWorkTab, shownThreads, starting, tabContext, threadsContext, titlesContext, unsentWritesAtStart, withThreads, workContext)
+module Page.Page exposing (Model, Msg(..), Report, Scroll, beadTitlesStep, encodeModel, messages, modelDecoder, pressContext, removingContext, renameContext, reportDecoder, reportResult, reportedPage, restoreReport, settleWorkTab, shownThreads, starting, tabContext, threadsContext, titlesContext, trendsContext, unsentWritesAtStart, withThreads, workContext)
 
 {-| What the page holds, how it starts, how it is saved and how a saved page is
 opened again, with `Msg`, what can happen to it, and what a component of it is
@@ -40,6 +40,7 @@ import Threads.LostThread as LostThread
 import Threads.Press as Press
 import Threads.ShownThreads exposing (shownSources)
 import Threads.Threads as Threads
+import Trends.TrendsSection as TrendsSection
 import Work.WorkSection as WorkSection
 
 
@@ -48,6 +49,7 @@ type alias Model =
     , screen : String
     , board : Snapshot
     , backlogSection : BacklogSection.State
+    , trendsSection : TrendsSection.State
     , threads : Threads.State
     , workSection : WorkSection.State
     , renameBox : Rename.State -- the open rename box
@@ -96,6 +98,7 @@ type Msg
     | WorkSectionMsg WorkSection.Msg
     | WorkSessionPressed String String
     | FeedSectionMsg FeedSection.Msg
+    | TrendsSectionMsg TrendsSection.Msg
     | RenameMsg Rename.Msg
     | ChangeReplied String Change.Reply
     | RetryTicked
@@ -137,6 +140,7 @@ starting flags =
     , screen = flags.view
     , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], schedulerNext = Nothing, schedulerSlots = Nothing, feed = [], reports = [] }
     , backlogSection = BacklogSection.initial
+    , trendsSection = TrendsSection.initial
     , threads = Threads.initial
     , workSection = WorkSection.initial
     , renameBox = Rename.initial
@@ -285,6 +289,11 @@ pressContext model =
 renameContext : Model -> Rename.Context
 renameContext model =
     { board = model.board, sync = model.sync, workLabel = workLineName model }
+
+
+trendsContext : Model -> TrendsSection.Context
+trendsContext model =
+    { page = model.page, restoring = model.restoring /= Nothing, shown = model.screen == "trends" }
 
 
 tabContext : Model -> BacklogSection.Context
@@ -447,6 +456,7 @@ encodeModelWithBoard board model =
             ++ HeldShift.encode model.heldShift
             ++ encodeScreen model.screen
             ++ BacklogSection.encode model.backlogSection
+            ++ TrendsSection.encode model.trendsSection
             ++ encodeBoardArrived model.board.seq model.boardArrived
             ++ StartForm.encode model.start
             ++ Removing.encodeRemoving model.removing
@@ -515,7 +525,7 @@ one saved before the backlog is on the Threads section.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board threads workSection modals keyList beadTitles queue connection reporter pressed push heldShift screen backlogSection boardArrived priorities start removing openMessages lost renameBox ->
+        (\page board threads workSection modals keyList beadTitles queue connection reporter pressed push heldShift screen backlogSection boardArrived priorities start removing openMessages lost renameBox trendsSection ->
             settleWorkTab <|
                 withThreads Threads.updateSeats <|
                     withThreads Threads.orderDrawn <|
@@ -525,6 +535,7 @@ modelDecoder =
                                 , screen = screen
                                 , board = board
                                 , backlogSection = backlogSection
+                                , trendsSection = trendsSection
                                 , threads = threads
                                 , workSection = workSection
                                 , renameBox = renameBox
@@ -578,6 +589,7 @@ modelDecoder =
         |> andMap LastMessages.decoder
         |> andMap LostThread.decoder
         |> andMap Rename.decoder
+        |> andMap TrendsSection.decoder
 
 
 {-| Reads a filed report's step names, scroll and saved model; its other fields,

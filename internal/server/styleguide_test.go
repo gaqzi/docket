@@ -36,6 +36,7 @@ var palette = []struct{ name, night, day string }{
 	{"--send-ink", "#3f3f3f", "#eeeeee"},
 	{"--disabled-ink", "#9f9f8f", "#6b6b66"},
 	{"--error-ink", "#cc9393", "#c0281c"},
+	{"--trend-mark", "#8cd0d3", "#257de0"},
 	{"--code-ground", "#3f3f3f", "#3f3f3f"},
 	{"--code-marked", "#2b2b2b", "#2b2b2b"},
 	{"--code-ink", "#dcdccc", "#dcdccc"},
@@ -193,7 +194,7 @@ func TestServer_the_stylesheet_declares_every_palette_variable_with_its_night_va
 
 	got := declarationsIn(nightBlock, css.body)
 
-	require.Equal(t, want, got, "expected the 34 variables in the epic's order with their night values")
+	require.Equal(t, want, got, "expected the 35 variables in the epic's order with their night values")
 }
 
 func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_values_on_root(t *testing.T) {
@@ -203,7 +204,7 @@ func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_valu
 
 	got := declarationsIn(dayBlock, mediaBlock.ReplaceAllString(css.body, ""))
 
-	require.Equal(t, want, got, "expected the 34 variables in the epic's order with their day values on a :root outside every @media block")
+	require.Equal(t, want, got, "expected the 35 variables in the epic's order with their day values on a :root outside every @media block")
 }
 
 func TestServer_the_stylesheet_has_no_light_colour_scheme_query(t *testing.T) {

@@ -185,7 +185,7 @@ test("you read an entry, and mark it read", { tag: "@long" }, async ({
 
       await expect
         .poll(() => fit(page))
-        .toEqual({ sections: 4, entries: 1, sideways: 0, outside: [], cut: [] });
+        .toEqual({ sections: 5, entries: 1, sideways: 0, outside: [], cut: [] });
       const button = await markRead(longTitle).boundingBox();
       expect(button?.height, '"Mark read" should be at least 32px high').toBeGreaterThanOrEqual(32);
     });

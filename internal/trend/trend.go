@@ -3,6 +3,9 @@
 // session and agent took, and what a session on no bead was for. Reading what
 // they took and did is not of it. What is kept of
 // a bead holds only what was counted by the rule of logline.CostRule.
+//
+// What the Trends section shows is of it too: the metrics it follows, and the
+// days, stories and spreads of one project.
 package trend
 
 import (

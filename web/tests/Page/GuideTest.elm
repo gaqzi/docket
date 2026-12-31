@@ -17,6 +17,7 @@ import Page.Guide.SendTest as Send
 import Page.Guide.StackTest as Stack
 import Page.Guide.StartFormTest as StartForm
 import Page.Guide.StartedStackTest as StartedStack
+import Page.Guide.TrendsTest as Trends
 import Page.Guide.WorkTest as Work
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -56,6 +57,7 @@ suite =
                         , ( "Started stack", holdsSamples StartedStack.captions )
                         , ( "Work", holdsSamples Work.captions )
                         , ( "Feed", holdsSamples Feed.captions )
+                        , ( "Trends", holdsSamples Trends.captions )
                         , ( "Backlog", holdsSamples Backlog.captions )
                         , ( "Rendered text", holdsSamples RenderedText.captions )
                         , ( "Colours", Query.has [ class "swatch-row" ] )

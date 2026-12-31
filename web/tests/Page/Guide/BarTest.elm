@@ -41,7 +41,7 @@ suite =
                         [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
                         , Query.find [ dataPiece "tabs" ]
                             >> Query.findAll [ tag "a" ]
-                            >> linesRead [ "Threads", "Work", "Backlog", "Feed" ]
+                            >> linesRead [ "Threads", "Work", "Backlog", "Feed", "Trends" ]
                         , Query.has [ dataPart "keys-hint" ]
                         , Query.find [ dataPiece "start-button" ] >> Query.has [ text "Start a session" ]
                         , Query.find [ dataPiece "start-button" ] >> Query.hasNot [ dataPart "unsent" ]

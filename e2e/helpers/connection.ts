@@ -75,7 +75,7 @@ export type Reply =
   | { until: Promise<void> };
 export type Replies = (path: string) => Reply;
 
-export const addresses = ["/", "/work", "/backlog", "/feed"];
+export const addresses = ["/", "/work", "/backlog", "/feed", "/trends"];
 export const isPageFile = (path: string) => [...addresses, "/app.js", "/style.css"].includes(path);
 
 export const passAll: Replies = () => "pass";

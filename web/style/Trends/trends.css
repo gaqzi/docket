@@ -1,0 +1,98 @@
+/* The Trends section: a chart for each metric, drawn in the units of its own
+   box, so that it shrinks with the window and nothing scrolls sideways. */
+[data-piece="trends"] {
+  max-width: 900px;
+  padding: 0 10px;
+}
+
+[data-piece="trends"] [data-part="legend"] {
+  color: var(--ink-muted);
+}
+
+[data-piece="trends"] h3 {
+  margin: 20px 0 2px;
+  font-size: 15px;
+}
+
+[data-piece="trends"] [data-part="chart"] {
+  position: relative;
+}
+
+[data-piece="trends"] svg {
+  display: block;
+  width: 100%;
+}
+
+[data-piece="trends"] .grid {
+  stroke: var(--rule);
+}
+
+[data-piece="trends"] .tick,
+[data-piece="trends"] .date,
+[data-piece="trends"] .value {
+  fill: var(--ink-muted);
+  font-size: 10px;
+}
+
+[data-piece="trends"] .date,
+[data-piece="trends"] .value {
+  fill: var(--ink);
+}
+
+[data-piece="trends"] .value {
+  font-size: 9px;
+  pointer-events: none;
+}
+
+[data-piece="trends"] .wick,
+[data-piece="trends"] .typical {
+  stroke: var(--trend-mark);
+  stroke-width: 2;
+}
+
+[data-piece="trends"] .wick {
+  opacity: 0.5;
+}
+
+[data-piece="trends"] .box {
+  fill: var(--trend-mark);
+  opacity: 0.18;
+}
+
+[data-piece="trends"] .dot {
+  fill: var(--trend-mark);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+[data-piece="trends"] .dot:focus-visible {
+  outline: 2px solid var(--ink);
+  opacity: 1;
+}
+
+[data-piece="trends"] [data-part="detail"] {
+  position: absolute;
+  max-width: 50%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: var(--card-ground);
+  border: 1px solid var(--rule);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* A chart is small on a phone, and its words with it, so they are set larger,
+   and every other day's number stands higher, clear of its neighbours. */
+@media (max-width: 600px) {
+  [data-piece="trends"] .tick,
+  [data-piece="trends"] .date,
+  [data-piece="trends"] .value {
+    font-size: 13px;
+  }
+
+  [data-piece="trends"] .value.odd {
+    transform: translateY(-13px);
+  }
+}

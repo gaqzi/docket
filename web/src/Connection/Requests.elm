@@ -1,4 +1,4 @@
-module Connection.Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Connection.Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, trendsRequest, trendsResult, undoRequest, uploadReport)
 
 {-| The requests the page sends docket, and how the replies are read, except a
 snapshot's and a report's.
@@ -7,7 +7,7 @@ snapshot's and a report's.
 import Dict
 import File exposing (File)
 import Http
-import Json.Decode as Decode
+import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.RichText as RichText
 import State.Changes.Change as Change exposing (Change)
@@ -316,6 +316,42 @@ backlogRequest page =
     , body = Nothing
     , timeout = Just 30000
     }
+
+
+{-| Reads what Trends shows, of the project named if one is.
+-}
+trendsRequest : String -> Maybe String -> Request
+trendsRequest page project =
+    { method = "GET"
+    , url = "/api/trends" ++ Maybe.withDefault "" (Maybe.map (\name -> "?project=" ++ Url.percentEncode name) project)
+    , headers = pageHeaders page
+    , body = Nothing
+    , timeout = Just 30000
+    }
+
+
+{-| Reads the server's answer to a trends request: Ok the body and what it
+holds, Err why there is neither.
+-}
+trendsResult : Decoder a -> Http.Response String -> Result String ( String, a )
+trendsResult decoder response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString decoder body
+                |> Result.map (Tuple.pair body)
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata _ ->
+            Err ("The server refused the trends (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
 
 
 {-| Reads a bead from the project that holds it.

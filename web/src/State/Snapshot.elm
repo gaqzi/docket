@@ -1,4 +1,4 @@
-module State.Snapshot exposing (Card, Counts, Detail, Entry, Held(..), ListedReport, Message, Next, Notifications, Progress, Quote, Refusal, Run, RunFlag(..), Running, Session, Slots, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module State.Snapshot exposing (Card, Counts, Detail, Entry, Held(..), ListedReport, Message, Next, Notifications, Progress, Quote, Refusal, Run, RunFlag(..), Running, Session, Slots, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, presentOr, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 {-| The snapshot: everything open, for all projects, as docket last sent it to
 the page, and how it is read and saved.

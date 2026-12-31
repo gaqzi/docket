@@ -30,11 +30,13 @@ import State.Snapshot as Snapshot
 import State.Snapshot.Backlog as Backlog
 import State.Snapshot.Bead exposing (Bead)
 import State.Snapshot.FileContent as FileContent
+import State.Snapshot.Trends as Trends
 import Threads.CardView as CardView exposing (Answer(..), Place(..))
 import Threads.LostThread as LostThread
 import Threads.StackView as StackView exposing (Activity(..))
 import Threads.ThreadCard exposing (SessionOver(..))
 import Time
+import Trends.TrendsSection as TrendsSection
 import Work.SchedulerRuns as SchedulerRuns
 import Work.WorkSection as WorkSection
 
@@ -142,6 +144,8 @@ view noop =
             [ captioned "feed" (sampleFeed noop)
             , captioned "feed, nothing to read" (FeedSection.feed [])
             ]
+        , h3 [] [ text "Trends" ]
+        , div [ class "samples-wide" ] (trendsSamples noop)
         , h3 [] [ text "Backlog" ]
         , div [ class "samples samples-wide" ] (backlogSamples noop)
         , h3 [] [ text "Rendered text" ]
@@ -886,6 +890,69 @@ sampleUnit standing waitingOn until stopped =
     }
 
 
+{-| The Trends section with made-up stories, and without any.
+-}
+trendsSamples : msg -> List (Html msg)
+trendsSamples noop =
+    let
+        shown : Trends.Trends -> Html msg
+        shown trends =
+            let
+                state : TrendsSection.State
+                state =
+                    TrendsSection.initial
+            in
+            TrendsSection.viewTrends
+                { toMsg = \_ -> noop
+                , onBead = \_ _ -> noop
+                , touch = False
+                , state = { state | held = Just { body = "", trends = trends } }
+                }
+    in
+    [ captioned "trends" (shown sampleTrends)
+    , captioned "trends, without any story" (shown { project = "", folder = "", days = [], metrics = [], stories = [] })
+    ]
+
+
+{-| Three days of a made-up project, the second without a story.
+-}
+sampleTrends : Trends.Trends
+sampleTrends =
+    let
+        story : String -> String -> String -> String -> List (Maybe Float) -> Trends.Story
+        story id title day time values =
+            { id = id, title = title, day = day, time = time, values = values }
+
+        metric : String -> String -> Float -> Float -> Float -> Trends.Metric
+        metric name unit low typical high =
+            let
+                spread : Trends.Spread
+                spread =
+                    { typical = typical
+                    , middle = Just { from = (low + typical) / 2, to = (typical + high) / 2 }
+                    , most = Just { from = low, to = high }
+                    }
+            in
+            { name = name, unit = unit, spreads = [ Just spread, Nothing, Just spread ] }
+    in
+    { project = "shop"
+    , folder = "/work/shop"
+    , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
+    , metrics =
+        [ metric "Working time" "minutes" 12 35 80
+        , metric "Agents' tokens" "tokens" 2000000 8000000 21000000
+        , metric "Main session's tokens" "tokens" 900000 3000000 9000000
+        , metric "Delivery time" "minutes" 20 60 700
+        ]
+    , stories =
+        [ story "sh-1" "Show the cart" "2026-03-01" "09:30" [ Just 12, Just 2000000, Just 900000, Just 20 ]
+        , story "sh-2" "Fix the totals" "2026-03-01" "16:10" [ Just 80, Just 21000000, Just 9000000, Just 700 ]
+        , story "sh-3" "Keep a cart a day" "2026-03-03" "11:00" [ Just 35, Just 8000000, Nothing, Just 60 ]
+        , story "sh-4" "Name each shelf" "2026-03-03" "20:45" [ Just 20, Just 4000000, Just 2000000, Nothing ]
+        ]
+    }
+
+
 sampleFeed : msg -> Html msg
 sampleFeed noop =
     FeedSection.feed
@@ -1043,6 +1110,7 @@ palette =
     , "--send-ink"
     , "--disabled-ink"
     , "--error-ink"
+    , "--trend-mark"
     , "--code-ground"
     , "--code-marked"
     , "--code-ink"

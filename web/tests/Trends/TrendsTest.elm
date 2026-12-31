@@ -1,0 +1,633 @@
+module Trends.TrendsTest exposing (suite)
+
+{-| The Trends section: its link in the bar, when it reads GET /api/trends, the
+charts it draws of a reply, what a dot says and opens, and a report of it.
+-}
+
+import Connection.Effect as Effect
+import Dict
+import Expect exposing (Expectation)
+import Html.Attributes
+import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import Page.Page as Page
+import Page.PageView as PageView
+import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (Selector, attribute, exactText, style, tag, text)
+import TestPage exposing (apply, flags, viewing)
+import TestQuery exposing (dataPart, dataPiece)
+import Trends.TrendsSection as TrendsSection
+
+
+suite : Test
+suite =
+    describe "the Trends section"
+        [ bar
+        , reads
+        , charts
+        , scales
+        , amounts
+        , dots
+        , taps
+        , saved
+        ]
+
+
+
+-- THE PAGE AT TRENDS
+
+
+toTrends : Page.Msg
+toTrends =
+    Page.TabOpened "trends"
+
+
+tick : Page.Msg
+tick =
+    Page.TrendsSectionMsg TrendsSection.TrendsTick
+
+
+onTrends : Page.Model
+onTrends =
+    apply [ toTrends ] TestPage.fresh
+
+
+{-| The addresses asked for by the message.
+-}
+asked : Page.Model -> Page.Msg -> List String
+asked model msg =
+    Main.requestsFor model msg
+        |> List.map .url
+        |> List.filter (String.startsWith "/api/trends")
+
+
+{-| The reply docket gives to the read the message asks for, as the message it
+comes back as.
+-}
+replyTo : Page.Model -> Page.Msg -> Http.Response String -> Page.Msg
+replyTo model msg response =
+    Main.effectsOf model msg
+        |> List.filterMap
+            (\effect ->
+                case effect of
+                    Effect.Ask request read ->
+                        if String.startsWith "/api/trends" request.url then
+                            Just (read response)
+
+                        else
+                            Nothing
+
+                    _ ->
+                        Nothing
+            )
+        |> List.head
+        |> Maybe.withDefault Page.NoOp
+
+
+good : Encode.Value -> Http.Response String
+good value =
+    Http.GoodStatus_ { url = "/api/trends", statusCode = 200, statusText = "OK", headers = Dict.empty } (Encode.encode 0 value)
+
+
+{-| The page on Trends, answered with the reply.
+-}
+showing : Encode.Value -> Page.Model
+showing value =
+    apply [ toTrends, replyTo TestPage.fresh toTrends (good value) ] TestPage.fresh
+
+
+
+-- REPLIES
+
+
+type alias Story =
+    { id : String
+    , day : String
+    , time : String
+    , values : List (Maybe Float)
+    }
+
+
+type Day
+    = Without
+    | One Float
+    | Many { typical : Float, middle : ( Float, Float ), most : ( Float, Float ) }
+
+
+reply : { days : List String, metrics : List ( String, String, List Day ), stories : List Story } -> Encode.Value
+reply shown =
+    Encode.object
+        [ ( "project", Encode.string "alpha" )
+        , ( "folder", Encode.string "/w/alpha" )
+        , ( "days", Encode.list Encode.string shown.days )
+        , ( "metrics"
+          , Encode.list
+                (\( name, unit, days ) ->
+                    Encode.object [ ( "name", Encode.string name ), ( "unit", Encode.string unit ), ( "days", Encode.list day days ) ]
+                )
+                shown.metrics
+          )
+        , ( "stories", Encode.list story shown.stories )
+        ]
+
+
+day : Day -> Encode.Value
+day spread =
+    let
+        range : ( Float, Float ) -> Encode.Value
+        range ( from, to ) =
+            Encode.object [ ( "from", Encode.float from ), ( "to", Encode.float to ) ]
+    in
+    case spread of
+        Without ->
+            Encode.null
+
+        One typical ->
+            Encode.object [ ( "typical", Encode.float typical ) ]
+
+        Many many ->
+            Encode.object [ ( "typical", Encode.float many.typical ), ( "middle", range many.middle ), ( "most", range many.most ) ]
+
+
+story : Story -> Encode.Value
+story one =
+    Encode.object
+        [ ( "id", Encode.string one.id )
+        , ( "title", Encode.string ("Title of " ++ one.id) )
+        , ( "day", Encode.string one.day )
+        , ( "time", Encode.string one.time )
+        , ( "values", Encode.list (Maybe.map Encode.float >> Maybe.withDefault Encode.null) one.values )
+        ]
+
+
+{-| A reply of one metric, working time, on one day with stories of those
+minutes, at noon.
+-}
+minutes : List Float -> Encode.Value
+minutes values =
+    reply
+        { days = [ "2026-03-02" ]
+        , metrics = [ ( "Working time", "minutes", [ Maybe.withDefault Without (Maybe.map One (List.head values)) ] ) ]
+        , stories = List.indexedMap (\i v -> Story ("al-" ++ String.fromInt (i + 1)) "2026-03-02" "12:00" [ Just v ]) values
+        }
+
+
+{-| Two days, the first without a story, and two metrics, the second without a
+value. al-1's and al-2's values are whole powers of ten, at whose heights the
+chart's lines are known.
+-}
+twoDays : Encode.Value
+twoDays =
+    reply
+        { days = [ "2026-03-01", "2026-03-02" ]
+        , metrics =
+            [ ( "Working time", "minutes", [ Without, Many { typical = 100, middle = ( 10, 1000 ), most = ( 10, 100 ) } ] )
+            , ( "Delivery time", "minutes", [ Without, Without ] )
+            ]
+        , stories =
+            [ Story "al-1" "2026-03-02" "00:00" [ Just 10, Nothing ]
+            , Story "al-2" "2026-03-02" "18:00" [ Just 1000, Nothing ]
+            ]
+        }
+
+
+
+-- QUERIES
+
+
+section : Page.Model -> Query.Single Page.Msg
+section model =
+    viewing model |> Query.find [ dataPiece "trends" ]
+
+
+chartOf : Int -> Page.Model -> Query.Single Page.Msg
+chartOf index model =
+    section model |> Query.findAll [ dataPart "metric" ] |> Query.index index
+
+
+at : String -> String -> Selector
+at name value =
+    attribute (Html.Attributes.attribute name value)
+
+
+{-| The texts of the elements of the part, in order, are these.
+-}
+reads_ : String -> List String -> Query.Single msg -> Expectation
+reads_ part texts query =
+    query
+        |> Query.findAll [ dataPart part ]
+        |> Expect.all
+            (Query.count (Expect.equal (List.length texts))
+                :: List.indexedMap (\i shown -> Query.index i >> Query.has [ exactText shown ]) texts
+            )
+
+
+only : String -> List Selector -> Query.Single msg -> Expectation
+only part selectors query =
+    query
+        |> Query.findAll [ dataPart part ]
+        |> Expect.all [ Query.count (Expect.equal 1), Query.first >> Query.has selectors ]
+
+
+none : String -> Query.Single msg -> Expectation
+none part query =
+    query |> Query.findAll [ dataPart part ] |> Query.count (Expect.equal 0)
+
+
+
+-- TESTS
+
+
+bar : Test
+bar =
+    describe "the bar"
+        [ test "has a link Trends after Feed, without a count, that opens /trends" <|
+            \_ ->
+                viewing TestPage.fresh
+                    |> Query.find [ dataPiece "tabs" ]
+                    |> Query.children [ tag "a" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 5)
+                        , Query.index 4 >> Query.has [ attribute (Html.Attributes.href "/trends"), exactText "Trends" ]
+                        ]
+        ]
+
+
+reads : Test
+reads =
+    describe "reading GET /api/trends"
+        [ test "opening the section reads it, naming no project" <|
+            \_ ->
+                asked TestPage.fresh toTrends
+                    |> Expect.equal [ "/api/trends" ]
+        , test "a page opened at /trends reads it" <|
+            \_ ->
+                asked (Main.init { flags | view = "trends" } |> Tuple.first) Page.Started
+                    |> Expect.equal [ "/api/trends" ]
+        , test "it is read every 60 seconds" <|
+            \_ ->
+                Main.ticks
+                    |> List.filter (Tuple.second >> (==) tick)
+                    |> List.map Tuple.first
+                    |> Expect.equal [ 60000 ]
+        , test "a tick reads nothing while another section is shown" <|
+            \_ ->
+                asked (apply [ toTrends, Page.TabOpened "board" ] TestPage.fresh) tick
+                    |> Expect.equal []
+        , test "a later read names the project shown" <|
+            \_ ->
+                asked (showing twoDays) tick
+                    |> Expect.equal [ "/api/trends?project=alpha" ]
+        , test "opening the section again names no project" <|
+            \_ ->
+                asked (apply [ Page.TabOpened "board" ] (showing twoDays)) toTrends
+                    |> Expect.equal [ "/api/trends" ]
+        , test "a reply to a read of an earlier opening is not taken" <|
+            \_ ->
+                apply [ toTrends, toTrends, replyTo TestPage.fresh toTrends (good twoDays) ] TestPage.fresh
+                    |> asked
+                    |> (\ask -> ask tick)
+                    |> Expect.equal [ "/api/trends" ]
+        , test "a failed read keeps the charts" <|
+            \_ ->
+                let
+                    model : Page.Model
+                    model =
+                        showing twoDays
+                in
+                apply [ replyTo model tick Http.NetworkError_ ] model
+                    |> section
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "metric" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPart "dot" ] >> Query.count (Expect.equal 2)
+                        ]
+        , test "with no story the page says so, and has no chart" <|
+            \_ ->
+                showing
+                    (Encode.object [ ( "days", Encode.list identity [] ), ( "metrics", Encode.list identity [] ), ( "stories", Encode.list identity [] ) ])
+                    |> section
+                    |> Expect.all
+                        [ Query.has [ text "No finished stories yet" ]
+                        , none "metric"
+                        , none "legend"
+                        ]
+        , test "before the first reply the section holds nothing" <|
+            \_ ->
+                section onTrends
+                    |> Query.hasNot [ text "No finished stories yet" ]
+        ]
+
+
+charts : Test
+charts =
+    describe "the charts of a reply"
+        [ test "a line over them says what is drawn" <|
+            \_ ->
+                section (showing twoDays)
+                    |> only "legend" [ exactText "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
+        , test "one for each metric, under its name, with a column for each day under its date" <|
+            \_ ->
+                section (showing twoDays)
+                    |> Expect.all
+                        [ Query.findAll [ tag "h3" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.index 0 >> Query.has [ exactText "Working time" ]
+                                , Query.index 1 >> Query.has [ exactText "Delivery time" ]
+                                ]
+                        , Query.findAll [ dataPart "metric" ]
+                            >> Query.each (Expect.all [ reads_ "date" [ "1", "2" ], reads_ "month" [ "Mar", "Mar" ] ])
+                        ]
+        , test "a day's box, thin line and typical line with its number; nothing in a day without" <|
+            \_ ->
+                chartOf 0 (showing twoDays)
+                    |> Expect.all
+                        [ only "box" [ at "y" "16", at "height" "244" ]
+                        , only "wick" [ at "y1" "260", at "y2" "138" ]
+                        , only "typical" [ at "y1" "138", at "y2" "138" ]
+                        , reads_ "value" [ "100 min" ]
+                        ]
+        , test "a day with one story has its typical line and number, and no box or thin line" <|
+            \_ ->
+                chartOf 0 (showing (minutes [ 43 ]))
+                    |> Expect.all
+                        [ none "box"
+                        , none "wick"
+                        , reads_ "value" [ "43 min" ]
+                        ]
+        , test "a chart without a value has its title and columns, and no line of a scale" <|
+            \_ ->
+                chartOf 1 (showing twoDays)
+                    |> Expect.all
+                        [ reads_ "date" [ "1", "2" ]
+                        , reads_ "tick" []
+                        , none "dot"
+                        ]
+        , test "a dot for each story that has the metric, across its column by the time it closed" <|
+            \_ ->
+                chartOf 0 (showing twoDays)
+                    |> Query.findAll [ dataPart "dot" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ at "cx" "352.8", at "cy" "260" ]
+                        , Query.index 1 >> Query.has [ at "cx" "513.6", at "cy" "16" ]
+                        ]
+        ]
+
+
+scales : Test
+scales =
+    describe "the lines of a chart's scale"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        chartOf 0 (showing (minutes row.values))
+                            |> reads_ "tick" row.lines
+            )
+            [ { name = "at 1, 2 and 5 times powers of ten, from one at or below the lowest to one at or above the highest"
+              , values = [ 3, 30 ]
+              , lines = [ "2 min", "5 min", "10 min", "20 min", "50 min" ]
+              }
+            , { name = "from and to a value on a line", values = [ 10, 20 ], lines = [ "10 min", "20 min" ] }
+            , { name = "two when all are one value on a line", values = [ 10, 10 ], lines = [ "10 min", "20 min" ] }
+            , { name = "0 left out of the ends", values = [ 0, 30, 40 ], lines = [ "20 min", "50 min" ] }
+            , { name = "1 and 2 with only zeros", values = [ 0 ], lines = [ "1 min", "2 min" ] }
+            ]
+            ++ [ test "a value of 0 is drawn on the bottom line" <|
+                    \_ ->
+                        chartOf 0 (showing (minutes [ 0, 30 ]))
+                            |> Query.findAll [ dataPart "dot" ]
+                            |> Query.index 0
+                            |> Query.has [ at "cy" "260" ]
+               ]
+        )
+
+
+amounts : Test
+amounts =
+    describe "a number as the section writes it"
+        (List.map
+            (\( unit, value, written ) ->
+                test (unit ++ " " ++ String.fromFloat value ++ " as " ++ written) <|
+                    \_ ->
+                        TrendsSection.amount unit value
+                            |> Expect.equal written
+            )
+            [ ( "minutes", 43.4, "43 min" )
+            , ( "minutes", 599, "599 min" )
+            , ( "minutes", 600, "10 h" )
+            , ( "minutes", 1380, "23 h" )
+            , ( "tokens", 999, "999" )
+            , ( "tokens", 1000, "1k" )
+            , ( "tokens", 850400, "850k" )
+            , ( "tokens", 1000000, "1.0M" )
+            , ( "tokens", 8449000, "8.4M" )
+            , ( "tokens", 13000000, "13.0M" )
+            , ( "tokens", 100000000, "100M" )
+            , ( "tokens", 132400000, "132M" )
+            , ( "tokens", 1200000000, "1.2B" )
+            ]
+        )
+
+
+{-| al-1, closed on 2 March at 14:30, with no main session.
+-}
+al1 : Encode.Value
+al1 =
+    reply
+        { days = [ "2026-03-02" ]
+        , metrics =
+            [ ( "Working time", "minutes", [ One 43 ] )
+            , ( "Agents' tokens", "tokens", [ One 9400000 ] )
+            , ( "Main session's tokens", "tokens", [ Without ] )
+            , ( "Delivery time", "minutes", [ One 60 ] )
+            ]
+        , stories = [ Story "al-1" "2026-03-02" "14:30" [ Just 43, Just 9400000, Nothing, Just 60 ] ]
+        }
+
+
+dotOf : Page.Model -> Query.Single Page.Msg
+dotOf model =
+    chartOf 0 model |> Query.find [ dataPart "dot" ]
+
+
+{-| The page after the event on al-1's dot in the chart of working time.
+-}
+after : ( String, Encode.Value ) -> Page.Model -> Page.Model
+after event model =
+    dotOf model
+        |> Event.simulate event
+        |> Event.toResult
+        |> Result.map (\msg -> apply [ msg ] model)
+        |> Result.withDefault model
+
+
+detail : List String
+detail =
+    [ "al-1", "Title of al-1", "Working time 43 min", "Agents' tokens 9.4M", "Delivery time 60 min", "2 March 14:30" ]
+
+
+dots : Test
+dots =
+    describe "a story's dot"
+        (List.map
+            (\( name, event ) ->
+                test ("shows its story when " ++ name) <|
+                    \_ ->
+                        after event (showing al1)
+                            |> chartOf 0
+                            |> Query.find [ dataPart "detail" ]
+                            |> Query.children []
+                            |> Expect.all
+                                (Query.count (Expect.equal 6)
+                                    :: List.indexedMap (\i line -> Query.index i >> Query.has [ exactText line ]) detail
+                                )
+            )
+            [ ( "it has the focus", Event.focus ), ( "the pointer is on it", Event.mouseEnter ) ]
+            ++ List.map
+                (\( name, come, go ) ->
+                    test ("no longer shows it when " ++ name) <|
+                        \_ ->
+                            showing al1
+                                |> after come
+                                |> after go
+                                |> section
+                                |> none "detail"
+                )
+                [ ( "the focus leaves it", Event.focus, Event.blur ), ( "the pointer leaves it", Event.mouseEnter, Event.mouseLeave ) ]
+            ++ List.map
+                (\( name, event ) ->
+                    test ("opens the story's bead when " ++ name) <|
+                        \_ ->
+                            dotOf (showing al1)
+                                |> Event.simulate event
+                                |> Event.toResult
+                                |> Result.map (Main.requestsFor (showing al1) >> List.map .url)
+                                |> Expect.equal (Ok [ "/api/beads/al-1?project=%2Fw%2Falpha" ])
+                )
+                [ ( "pressed", Event.click )
+                , ( "Enter is pressed on it", keyDown "Enter" )
+                , ( "Space is pressed on it", keyDown " " )
+                ]
+            ++ [ test "takes no other key" <|
+                    \_ ->
+                        dotOf (showing al1)
+                            |> Event.simulate (keyDown "Tab")
+                            |> Event.toResult
+                            |> Expect.err
+               , test "of the last column has its story's box stand from the chart's right edge, inside the page" <|
+                    \_ ->
+                        chartOf 0 (showing twoDays)
+                            |> Query.findAll [ dataPart "dot" ]
+                            |> Query.index 1
+                            |> Event.simulate Event.focus
+                            |> Event.toResult
+                            |> Result.map (\msg -> apply [ msg ] (showing twoDays))
+                            |> Result.map (chartOf 0 >> Query.find [ dataPart "detail" ] >> Query.has [ style "right" "14.4%" ])
+                            |> Result.withDefault (Expect.fail "the dot takes no focus")
+               , test "can be reached by the keys" <|
+                    \_ ->
+                        dotOf (showing al1)
+                            |> Query.has [ at "tabindex" "0", at "role" "button" ]
+               ]
+        )
+
+
+taps : Test
+taps =
+    let
+        held : Page.Model
+        held =
+            apply [ toTrends, replyTo TestPage.phone toTrends (good al1) ] TestPage.phone
+
+        tapped : Page.Model -> Result String (List String)
+        tapped model =
+            dotOf model
+                |> Event.simulate Event.click
+                |> Event.toResult
+                |> Result.map (Main.requestsFor model >> List.map .url)
+
+        bead : Result String (List String)
+        bead =
+            Ok [ "/api/beads/al-1?project=%2Fw%2Falpha" ]
+    in
+    describe "a story's dot on a touch screen"
+        [ test "shows its story on the first tap, and opens nothing" <|
+            \_ ->
+                Expect.all
+                    [ \_ -> tapped held |> Expect.equal (Ok [])
+                    , \_ -> held |> after Event.click |> chartOf 0 |> Query.has [ dataPart "detail" ]
+                    ]
+                    ()
+        , test "opens the bead on the second tap" <|
+            \_ ->
+                held |> after Event.focus |> after Event.click |> tapped |> Expect.equal bead
+        , test "shows its story when the focus comes before the tap, as a browser sends them" <|
+            \_ ->
+                held |> after Event.focus |> tapped |> Expect.equal (Ok [])
+        , test "tapped after another one, shows its own story and opens nothing" <|
+            \_ ->
+                let
+                    other : Page.Model -> Query.Single Page.Msg
+                    other model =
+                        chartOf 1 model |> Query.find [ dataPart "dot" ]
+
+                    first : Page.Model
+                    first =
+                        held |> after Event.click
+
+                    second : Result String Page.Msg
+                    second =
+                        other first |> Event.simulate Event.click |> Event.toResult
+                in
+                Expect.all
+                    [ \_ -> second |> Result.map (Main.requestsFor first >> List.map .url) |> Expect.equal (Ok [])
+                    , \_ ->
+                        second
+                            |> Result.map (\msg -> apply [ msg ] first |> chartOf 1 |> Query.has [ dataPart "detail" ])
+                            |> Result.withDefault (Expect.fail "the other dot takes no click")
+                    ]
+                    ()
+        , test "shows its story first again once the focus has left it" <|
+            \_ ->
+                held |> after Event.click |> after Event.blur |> tapped |> Expect.equal (Ok [])
+        , test "takes no notice of the mouse events a browser makes up for a tap" <|
+            \_ ->
+                dotOf held |> Event.simulate Event.mouseEnter |> Event.toResult |> Expect.err
+        , test "opens the bead at once on Enter" <|
+            \_ ->
+                dotOf held
+                    |> Event.simulate (keyDown "Enter")
+                    |> Event.toResult
+                    |> Result.map (Main.requestsFor held >> List.map .url)
+                    |> Expect.equal bead
+        ]
+
+
+keyDown : String -> ( String, Encode.Value )
+keyDown key =
+    Event.custom "keydown" (Encode.object [ ( "key", Encode.string key ) ])
+
+
+saved : Test
+saved =
+    test "a report's saved page shows the charts it had" <|
+        \_ ->
+            showing twoDays
+                |> Page.encodeModel
+                |> Decode.decodeValue Page.modelDecoder
+                |> Result.map (PageView.view >> Query.fromHtml >> Query.findAll [ dataPart "metric" ] >> Query.count (Expect.equal 2))
+                |> Result.mapError Decode.errorToString
+                |> (\result ->
+                        case result of
+                            Ok expectation ->
+                                expectation
+
+                            Err error ->
+                                Expect.fail error
+                   )

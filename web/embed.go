@@ -38,6 +38,7 @@ var Style = joinStyle()
 //go:embed style/Threads/lost-thread.css
 //go:embed style/Page/bead-title.css
 //go:embed style/Feed/feed.css
+//go:embed style/Trends/trends.css
 //go:embed style/Kit/code.css
 var styleFiles embed.FS
 
@@ -63,6 +64,7 @@ var StyleNames = []string{
 	"Threads/lost-thread.css",
 	"Page/bead-title.css",
 	"Feed/feed.css",
+	"Trends/trends.css",
 	"Kit/code.css",
 }
 

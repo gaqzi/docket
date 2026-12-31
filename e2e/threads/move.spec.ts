@@ -149,7 +149,7 @@ test("you go to the next thread and back, clear of the bar", async ({ page }) =>
 
     await expect(bar(page)).toBeVisible();
     expect((await rect(bar(page))).top, "the bar's top").toBe(0);
-    await expect(sectionLinks(page)).toHaveText(["Threads (9)", "Work", "Backlog (0 ready)", "Feed"]);
+    await expect(sectionLinks(page)).toHaveText(["Threads (9)", "Work", "Backlog (0 ready)", "Feed", "Trends"]);
     await expect(bar(page).getByRole("button", { name: "Report", exact: true })).toBeInViewport();
     await expect(stacksLine(page)).not.toBeInViewport();
     await expect(bar(page), "the bar's ground is solid").toHaveCSS("background-color", /^rgb\(/);

@@ -136,7 +136,7 @@ test("the bar holds its names and buttons on a phone and in any window", async (
     await expectHeadingAndSummaryClear(page);
   });
 
-  await test.step("at 375 the long section names are on one line, under Docket and the buttons", async () => {
+  await test.step("at 375 the long section names take two lines, under Docket and the buttons", async () => {
     for (let i = 0; i < 11; i++) await ask(`Which one, ${i + 2}?`);
     await showLongSectionNames(page);
     await page.setViewportSize({ width: 375, height: 812 });
@@ -150,11 +150,11 @@ test("the bar holds its names and buttons on a phone and in any window", async (
     const { title, links, report } = await barBoxes(page);
     for (const link of links) {
       expect.soft(link.lines, "a section's name should not wrap").toBe(1);
-      expectTextFits(link);
-      expect(link.top, "the section names should share one line").toBe(links[0].top);
+      expect.soft(link.textRight, `${link.name}: the text should end inside the bar's padding`).toBeLessThanOrEqual(link.barEnd + 0.5);
       expect(link.top, "the section names should be below Docket").toBeGreaterThanOrEqual(title.bottom - 0.5);
       expect(link.top, "the section names should be below Report").toBeGreaterThanOrEqual(report.bottom - 0.5);
     }
+    expect(new Set(links.map((link) => link.top)).size, "the section names should take two lines").toBe(2);
     expect(report.top, "Docket and Report should share a row").toBeLessThan(title.bottom);
     expect(title.top, "Docket and Report should share a row").toBeLessThan(report.bottom);
     await expect(sectionLinks(page).first()).toHaveCSS("font-size", "13px");
@@ -226,6 +226,7 @@ test("the bar holds its names and buttons on a phone and in any window", async (
           "Work (12 blocked)",
           "Backlog (123 ready)",
           "Feed (10)",
+          "Trends",
         ]);
         await expect(entries(page)).toHaveCount(10);
         await expect.poll(() => longNamesFit(page, width)).toEqual({ sideways: false, unwhole: [], underBar: false });
@@ -247,6 +248,7 @@ test("the bar holds its names and buttons on a phone and in any window", async (
           "Work (12 blocked)",
           "Backlog (123 ready)",
           "Feed (10)",
+          "Trends",
         ]);
         await expect(entries(mouse)).toHaveCount(10);
         await expect
@@ -262,10 +264,10 @@ test("the bar holds its names and buttons on a phone and in any window", async (
   await test.step("with a mouse the bar holds its rows and heights, whatever it counts", async () => {
     // Each width with the bar's height and rows there.
     for (const { names, label, reports, sizes } of [
-      { names: usualNames, label: "the usual names", reports: 12, sizes: [[437, 104, 3], [451, 68, 2]] },
-      { names: usualNames, label: "the usual names and no reports", reports: 0, sizes: [[420, 104, 2]] },
+      { names: usualNames, label: "the usual names", reports: 12, sizes: [[437, 138, 3], [451, 102, 2], [500, 68, 2]] },
+      { names: usualNames, label: "the usual names and no reports", reports: 0, sizes: [[420, 138, 2]] },
       { names: shortNames, label: "short names", reports: 12, sizes: [[460, 68, 2], [607, 68, 2]] },
-      { names: longNames, label: "long names", reports: 12, sizes: [[437, 138, 3], [451, 102, 2], [481, 68, 2]] },
+      { names: longNames, label: "long names", reports: 12, sizes: [[437, 138, 3], [451, 102, 2], [481, 102, 2], [500, 68, 2]] },
       { names: longestNames, label: "the longest names", reports: 12, sizes: [[451, 102, 2]] },
     ]) {
       const sized = await openWithNames(browser, sizes[0][0], names, reports);
@@ -293,28 +295,28 @@ test("the bar holds its names and buttons on a phone and in any window", async (
 type Names = { sections: string[]; size: string; blocked: number; unread: number; idle: number };
 
 const usualNames: Names = {
-  sections: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed"],
-  size: "full",
+  sections: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed", "Trends"],
+  size: "long",
   blocked: 12,
   unread: 0,
   idle: 0,
 };
 const shortNames: Names = {
-  sections: ["Threads (12)", "Work", "Backlog (123 ready)", "Feed"],
-  size: "short",
+  sections: ["Threads (12)", "Work", "Backlog (123 ready)", "Feed", "Trends"],
+  size: "full",
   blocked: 0,
   unread: 0,
   idle: 0,
 };
 const longNames: Names = {
-  sections: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed (10)"],
+  sections: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed (10)", "Trends"],
   size: "long",
   blocked: 12,
   unread: 10,
   idle: 0,
 };
 const longestNames: Names = {
-  sections: ["Threads (12)", "Work (12 blocked, 3 idle)", "Backlog (123 ready)", "Feed (10)"],
+  sections: ["Threads (12)", "Work (12 blocked, 3 idle)", "Backlog (123 ready)", "Feed (10)", "Trends"],
   size: "long",
   blocked: 12,
   unread: 10,
@@ -406,6 +408,7 @@ const expectSectionNames = (page: Page) =>
     "Work (12 blocked)",
     "Backlog (123 ready)",
     "Feed",
+    "Trends",
   ]);
 
 function expectTextFits(section: SectionBox) {

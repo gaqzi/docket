@@ -222,13 +222,15 @@
       },
       "owns": {
         "trend": "what docket keeps of how the work goes over time",
-        "purpose": "what a session on no bead was for, worked out from what it did: define, build, both or other"
+        "purpose": "what a session on no bead was for, worked out from what it did: define, build, both or other",
+        "metric": "one thing Trends follows over time, with its name and unit",
+        "story": "a bead with a logged cost whose type is neither epic nor decision"
       },
       "borrows": ["bead", "project", "session", "start"],
       "loads": ["docket"],
       "rules": [],
       "may_use": ["connection", "state", "kit"],
-      "dirs": ["internal/trend/"]
+      "dirs": ["web/src/Trends/", "web/tests/Trends/", "web/style/Trends/", "e2e/trends/", "internal/trend/"]
     },
     "page": {
       "about": "What holds the sections together.",
@@ -238,7 +240,7 @@
         "connection": "how a request is written and its reply read"
       },
       "owns": {
-        "section": "one of the page's four screens: Threads, Work, Backlog, Feed",
+        "section": "one of the page's five screens: Threads, Work, Backlog, Feed, Trends",
         "component": "one thing on the page with a module of its own: a section, a box, a modal, the bar",
         "modal": "a box over the page that you close: a bead, a file, or the notice that a thread went while you typed in it",
         "bar": "what stays at the top: the sections, their counts and the buttons"
@@ -246,7 +248,7 @@
       "borrows": ["snapshot", "change", "connection", "key"],
       "loads": ["docket"],
       "rules": [],
-      "may_use": ["kit", "state", "connection", "sessions", "backlog", "feed", "reports", "threads", "work"],
+      "may_use": ["kit", "state", "connection", "sessions", "backlog", "feed", "reports", "threads", "work", "trends"],
       "dirs": ["web/src/Page/", "web/tests/Page/", "web/style/Page/", "e2e/page/"]
     },
     "ui": {

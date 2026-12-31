@@ -27,7 +27,7 @@ import Page.KeyList as KeyList
 import Page.Modals as Modals
 import Page.NewSnapshot exposing (snapshotReadsStep)
 import Page.OpenSection exposing (openSection, openWorkAt)
-import Page.Page as Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, workContext)
+import Page.Page as Page exposing (Model, Msg(..), beadTitlesStep, pressContext, removingContext, renameContext, reportedPage, tabContext, threadsContext, titlesContext, trendsContext, workContext)
 import Page.PageKeys as PageKeys
 import Page.PageView as PageView
 import Page.SendingChanges as SendingChanges
@@ -48,6 +48,7 @@ import Threads.LostThread as LostThread
 import Threads.Press as Press
 import Threads.Threads as Threads
 import Time
+import Trends.TrendsSection as TrendsSection
 import Work.WorkSection as WorkSection
 
 
@@ -108,11 +109,12 @@ beadClicksHeard model =
 
 {-| The page's reads by the clock, as each interval in milliseconds and the
 message it sends: the snapshot poll and the backlog's read, on every section, as
-each section shows the count of ready beads.
+each section shows the count of ready beads, and the Trends section's read, which
+it makes only while it is shown.
 -}
 ticks : List ( Float, Msg )
 ticks =
-    [ ( SnapshotReads.pollInterval, SnapshotReadsMsg SnapshotReads.Tick ), ( backlogInterval, BacklogSectionMsg BacklogSection.BacklogTick ) ]
+    [ ( SnapshotReads.pollInterval, SnapshotReadsMsg SnapshotReads.Tick ), ( backlogInterval, BacklogSectionMsg BacklogSection.BacklogTick ), ( 60000, TrendsSectionMsg TrendsSection.TrendsTick ) ]
 
 
 {-| Hands the press its message.
@@ -431,6 +433,9 @@ reportStep model msg =
         FeedSectionMsg tabMsg ->
             FeedSection.reportStep tabMsg
 
+        TrendsSectionMsg trendsMsg ->
+            TrendsSection.reportStep trendsMsg model.trendsSection
+
         RenameMsg renameMsg ->
             Rename.reportStep renameMsg
 
@@ -543,6 +548,13 @@ step msg model =
 
         FeedSectionMsg tabMsg ->
             ( model, List.map (Effect.map FeedSectionMsg) (FeedSection.update tabMsg) )
+
+        TrendsSectionMsg trendsMsg ->
+            let
+                ( trends, effects ) =
+                    TrendsSection.update (trendsContext model) trendsMsg model.trendsSection
+            in
+            ( { model | trendsSection = trends }, List.map (Effect.map TrendsSectionMsg) effects )
 
         HeldShiftMsg heldShiftMsg ->
             ( { model | heldShift = HeldShift.update heldShiftMsg model.heldShift }, [] )
@@ -712,3 +724,4 @@ startEffects model =
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogSectionMsg (BacklogSection.read model.page) ]
+                ++ List.map (Effect.map TrendsSectionMsg) (Tuple.second (TrendsSection.update (trendsContext model) TrendsSection.TrendsTick model.trendsSection))

@@ -692,14 +692,14 @@ namesRoom =
             (\row ->
                 test row.name <|
                     \_ ->
-                        TopBar.tabs { current = "board", waiting = Just row.waiting, blocked = 1, idle = 0, ready = Just 1, unread = row.unread, onOpen = identity }
+                        TopBar.tabs { current = "board", waiting = Just row.waiting, blocked = 0, idle = 0, ready = Just row.ready, unread = row.unread, onOpen = identity }
                             |> Query.fromHtml
                             |> Query.has [ attribute (Html.Attributes.attribute "data-names" row.want) ]
             )
-            [ { name = "names of 48 characters together are short", waiting = 1, unread = 0, want = "short" }
-            , { name = "names of 49 characters together are full", waiting = 10, unread = 0, want = "full" }
-            , { name = "names of 52 characters together are still full", waiting = 1, unread = 1, want = "full" }
-            , { name = "names of 53 characters together are long", waiting = 10, unread = 1, want = "long" }
+            [ { name = "names of 40 characters together are short", waiting = 0, ready = 100, unread = 0, want = "short" }
+            , { name = "names of 41 characters together are full", waiting = 0, ready = 1000, unread = 0, want = "full" }
+            , { name = "names of 50 characters together are still full", waiting = 1, ready = 10000, unread = 1, want = "full" }
+            , { name = "names of 51 characters together are long", waiting = 10, ready = 10000, unread = 1, want = "long" }
             ]
         )
 
@@ -1041,11 +1041,12 @@ tabsRead threads work current =
         [ Query.find [ dataPiece "tabs" ]
             >> Query.findAll [ tag "a" ]
             >> Expect.all
-                [ Query.count (Expect.equal 4)
+                [ Query.count (Expect.equal 5)
                 , Query.index 0 >> Query.has [ attribute (Html.Attributes.href "/"), exactText threads ]
                 , Query.index 1 >> Query.has [ attribute (Html.Attributes.href "/work"), exactText work ]
                 , Query.index 2 >> Query.has [ attribute (Html.Attributes.href "/backlog"), exactText "Backlog" ]
                 , Query.index 3 >> Query.has [ attribute (Html.Attributes.href "/feed"), exactText "Feed" ]
+                , Query.index 4 >> Query.has [ attribute (Html.Attributes.href "/trends"), exactText "Trends" ]
                 ]
         , currentTab current
         ]
@@ -1069,7 +1070,7 @@ currentTab current =
                                 Query.hasNot [ ariaCurrent ]
                            )
                 )
-                [ "/", "/work", "/backlog", "/feed" ]
+                [ "/", "/work", "/backlog", "/feed", "/trends" ]
             )
 
 

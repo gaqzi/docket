@@ -27,7 +27,7 @@
 //   - The trends: the hourly cost look that lists the closed beads, reads what
 //     each due one took from the transcripts and logs it, in costs.go, with the
 //     order of its steps in internal/costlog. Which closings are due is of
-//     trend.
+//     trend. What the Trends section is answered, in trends.go, is of trend too.
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
 //   - The feed: whether an entry a session posts is complete, and, for each
@@ -553,6 +553,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 	mux.HandleFunc("GET /work", s.serveWorkShell)
 	mux.HandleFunc("GET /backlog", s.serveBacklogShell)
 	mux.HandleFunc("GET /feed", s.serveFeedShell)
+	mux.HandleFunc("GET /trends", s.serveTrendsShell)
 	mux.HandleFunc("GET /_internal/style-guide/{$}", s.serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
@@ -564,6 +565,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 	mux.HandleFunc("GET /api/snapshot", s.getSnapshot)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
 	mux.HandleFunc("GET /api/backlog", s.getBacklog)
+	mux.HandleFunc("GET /api/trends", s.getTrends)
 	mux.HandleFunc("POST /api/beads/{id}/priority", s.postPriority)
 	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
@@ -674,6 +676,10 @@ func (s *server) serveWorkShell(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) serveBacklogShell(w http.ResponseWriter, r *http.Request) {
 	s.serveAppShell(w, r, "backlog")
+}
+
+func (s *server) serveTrendsShell(w http.ResponseWriter, r *http.Request) {
+	s.serveAppShell(w, r, "trends")
 }
 
 func (s *server) serveFeedShell(w http.ResponseWriter, r *http.Request) {

@@ -15,6 +15,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, id)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Trends.TrendsSection as TrendsSection
 
 
 suite : Test
@@ -63,12 +64,13 @@ reading =
             )
         , test "the backlog is read every 15 s" <|
             \_ -> Main.backlogInterval |> Expect.within (Expect.Absolute 0) 15000
-        , test "by the clock, every tab reads the board and, at its own interval, the backlog" <|
+        , test "by the clock, the board and, each at its own interval, the backlog and Trends are read" <|
             \_ ->
                 Main.ticks
                     |> Expect.equal
                         [ ( SnapshotReads.pollInterval, Page.SnapshotReadsMsg SnapshotReads.Tick )
                         , ( Main.backlogInterval, Page.BacklogSectionMsg BacklogSection.BacklogTick )
+                        , ( 60000, Page.TrendsSectionMsg TrendsSection.TrendsTick )
                         ]
         , describe "on a tick"
             (List.map

@@ -235,7 +235,7 @@ body {
 
 /* Long section names that one line cannot hold on a phone take a second line,
    and the bar grows by it. The names are "long" or "full" by their length. */
-@media (max-width: 480px) {
+@media (max-width: 499px) {
   :root:has([data-piece="tabs"][data-names="long"]) {
     --top-bar-height: 102px;
   }

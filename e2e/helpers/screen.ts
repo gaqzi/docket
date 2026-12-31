@@ -177,6 +177,7 @@ export const sectionNames: Record<string, string> = {
   "/work": "Work",
   "/backlog": "Backlog",
   "/feed": "Feed",
+  "/trends": "Trends",
 };
 
 export const pressSection = async (page: Page, address: string) => {

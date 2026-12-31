@@ -41,9 +41,12 @@ type some struct {
 	each taken
 }
 
-// closedInTurn are the bead.cost lines of the stories, closed an hour apart in
-// the order given, all before today.
-func closedInTurn(groups ...some) []string {
+// closedInTurn are the bead.cost lines of the shop's stories, closed an hour
+// apart in the order given, all before today.
+func closedInTurn(groups ...some) []string { return closedIn("/work/shop", groups...) }
+
+// closedIn is closedInTurn for the project of the folder.
+func closedIn(folder string, groups ...some) []string {
 	var lines []string
 	at := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for _, g := range groups {
@@ -53,7 +56,7 @@ func closedInTurn(groups ...some) []string {
 			if g.each.delivery >= 0 {
 				rest += `,"deliveryMinutes":` + strconv.Itoa(g.each.delivery)
 			}
-			lines = append(lines, spent("/work/shop", fmt.Sprintf("al-%03d", len(lines)), at.Format(time.RFC3339), rest))
+			lines = append(lines, spent(folder, fmt.Sprintf("al-%03d", len(lines)), at.Format(time.RFC3339), rest))
 		}
 	}
 	return lines

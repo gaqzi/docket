@@ -219,7 +219,8 @@ suite =
                         , Query.find [ tag "h2" ] >> Query.has [ exactText "Holding the backlog back" ]
                         , Query.findAll [ dataPart "unfold" ] >> linesRead [ "2 behind", "1 behind" ]
                         , Query.hasNot [ dataPart "project" ]
-                        , Query.findAll [ dataPart "standing" ] >> linesRead [ "· stuck: blocked by hand" ]
+                        , Query.findAll [ dataPart "standing" ] >> linesRead [ "· stuck: blocked by hand", "· stuck: awaits your use" ]
+                        , Query.findAll [ dataPart "entry" ] >> Query.count (Expect.equal 3)
                         ]
         , test "the holding list, more than one project sample names each entry's project and says why one was not read" <|
             \_ ->

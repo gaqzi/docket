@@ -432,7 +432,7 @@ backlogSamples noop =
     , captioned "nothing found" (BacklogSection.nothingFound "cart")
     , captioned "nothing selected" (selection 0)
     , captioned "selected" (flowing (selection 2))
-    , captioned "holding list" (sampleHolding noop [ "shop" ] [ ( "shop", "sh-1", 2 ), ( "shop", "sh-2", 1 ) ] [] [])
+    , captioned "holding list" (sampleHolding noop [ "shop" ] [ ( "shop", "sh-1", 2 ), ( "shop", "sh-2", 1 ), ( "shop", "sh-3", 0 ) ] [] [])
     , captioned "holding list, more than one project, not all read"
         (sampleHolding noop [ "shop", "docs", "tools" ] [ ( "shop", "sh-1", 2 ), ( "docs", "do-4", 1 ) ] [ "tools" ] [])
     , captioned "holding list, nothing held" (sampleHolding noop [ "shop" ] [] [] [])
@@ -458,7 +458,7 @@ backlogSamples noop =
 {-| The list of what holds the backlog back over the projects named, with an
 entry of each project, id and number behind, a project of unread not read, and
 the entry of an id in open unfolded. The rows of an entry hang in one chain.
-The entry sh-1 has a standing, the others none.
+The entries sh-1 and sh-3 have a standing, the others none.
 -}
 sampleHolding : msg -> List String -> List ( String, String, Int ) -> List String -> List String -> Html msg
 sampleHolding noop names entries unread open =
@@ -484,11 +484,15 @@ sampleHolding noop names entries unread open =
             , id = beadId
             , title = "Icons"
             , standing =
-                if beadId == "sh-1" then
-                    Just { state = "stuck", reason = "blocked by hand" }
+                case beadId of
+                    "sh-1" ->
+                        Just { state = "stuck", reason = "blocked by hand" }
 
-                else
-                    Nothing
+                    "sh-3" ->
+                        Just { state = "stuck", reason = "awaits your use" }
+
+                    _ ->
+                        Nothing
             , behind =
                 List.map
                     (\n ->

@@ -67,6 +67,20 @@ listing =
                     |> viewing
                     |> Query.find [ dataPart "entry" ]
                     |> lineReads [ "al-1", "Fix fonts", "2 behind", "· stuck: blocked by hand" ]
+        , test "an entry with nothing behind it has no number and no button" <|
+            \_ ->
+                let
+                    alone : Backlog.Entry
+                    alone =
+                        entry "/w/alpha" "al-1" 0
+                in
+                drawn [ alpha ] (Just [ { alone | standing = Just { state = "stuck", reason = "awaits your use" } } ])
+                    |> viewing
+                    |> Query.find [ dataPart "entry" ]
+                    |> Expect.all
+                        [ lineReads [ "al-1", "Fix fonts", "· stuck: awaits your use" ]
+                        , Query.hasNot [ tag "button" ]
+                        ]
         , test "with entries of more than one project each line names its project after the title" <|
             \_ ->
                 drawn [ alpha, shop ] (Just [ entry "/w/alpha" "al-1" 2, entry "/w/shop" "sh-1" 1 ])

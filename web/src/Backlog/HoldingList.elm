@@ -1,7 +1,8 @@
 module Backlog.HoldingList exposing (view)
 
 {-| The list of what holds the backlog back, above the projects: the beads
-others wait for, the standing of each, what waits behind it, and why a project's
+others wait for and the stuck ones, the standing of each, what waits behind it,
+and why a project's
 beads could not be read. It words no state and no reason: it shows what docket
 sends.
 -}
@@ -145,17 +146,22 @@ viewEntry config named entry =
         open =
             List.member ref config.unfolded
 
-        number : Html msg
+        number : List (Html msg)
         number =
-            span [ attribute "data-part" "behind" ]
-                [ text "· "
-                , button
-                    [ type_ "button"
-                    , attribute "data-part" "unfold"
-                    , attribute "aria-expanded" (Controls.boolText open)
-                    , onClick (config.onToggle ref)
+            if List.isEmpty entry.behind then
+                []
+
+            else
+                [ span [ attribute "data-part" "behind" ]
+                    [ text "· "
+                    , button
+                        [ type_ "button"
+                        , attribute "data-part" "unfold"
+                        , attribute "aria-expanded" (Controls.boolText open)
+                        , onClick (config.onToggle ref)
+                        ]
+                        [ text (String.fromInt (List.length entry.behind) ++ " behind") ]
                     ]
-                    [ text (String.fromInt (List.length entry.behind) ++ " behind") ]
                 ]
 
         standing : List (Html msg)
@@ -172,7 +178,7 @@ viewEntry config named entry =
             :: viewTitle entry.title
             :: projectName
             ++ number
-            :: standing
+            ++ standing
             ++ Controls.ifElse open (viewRows config entry entry.id) []
         )
 

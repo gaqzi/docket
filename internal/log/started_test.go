@@ -107,6 +107,7 @@ func TestOpen_refuses_a_row_it_cannot_follow_and_changes_no_file(t *testing.T) {
 		{name: "a missing file of a row read for repeats", file: closed, apply: "[]", repeats: seq17(closed), beside: nil},
 		{name: "no line with the seq", file: closed, apply: seq17(closed), repeats: "[]", beside: map[string]string{closed: logLines(1, 16)}},
 		{name: "a line that is not JSON", file: closed, apply: seq17(closed), repeats: "[]", beside: map[string]string{closed: logLines(1, 16) + "not json\n" + logLines(18, 18)}},
+		{name: "a first line of its file that is not JSON", file: closed, apply: seq17(closed), repeats: "[]", beside: map[string]string{closed: "not json\n" + logLines(2, 18)}},
 		{name: "a line with another seq", file: closed, apply: seq17(closed), repeats: "[]", beside: map[string]string{closed: logLines(1, 16) + logLines(18, 18)}},
 		{name: "a name that leads into a folder", file: "old/" + closed, apply: seq17("old/" + closed), repeats: "[]", beside: map[string]string{"old/" + closed: logLines(1, 20)}},
 		{name: "a name that leads out of the folder", file: "../" + closed, apply: seq17("../" + closed), repeats: "[]", beside: map[string]string{"../" + closed: logLines(1, 20)}},

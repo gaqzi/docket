@@ -1,0 +1,2 @@
+{"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"file.opened","data":{"session":"a \u003cb\u003e \u0026 c\u2028d�","project":"a \u003cb\u003e \u0026 c\u2028d�","path":"a \u003cb\u003e \u0026 c\u2028d�","status":502,"git_error":"a \u003cb\u003e \u0026 c\u2028d�"}}
+{"seq":2,"at":"2026-12-25T10:00:00Z","session":"p1","action":"file.opened","data":{"session":"","project":"","path":"","status":0}}

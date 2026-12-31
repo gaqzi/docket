@@ -1,0 +1,286 @@
+{"seq":1,"at":"2026-12-25T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle","lastMessage":"a \u003cb\u003e \u0026 c\u2028d�","lastPrompt":"a \u003cb\u003e \u0026 c\u2028d�","format":"prompt"}}
+  answers.json 40e448c7fcd60591cff5acc4f0c404719617465823a103bd1bc58f6711d6756f
+  costs.json d417fead423bb1565cc047379a7a2e9bb622ea4457e3b17a094f16be6a93aec6
+  feed.json 3a7ddebad02165ba26eec09accd43f71bf315e2380c1b665b3a562256fc79adc
+  merge.json f9f9b116c5917c5414627a0fc39c092822250c6308f5e45198ee29e9c8c9adbc
+  notifications.json 9461ac742a714acaa167f8d48f7828bf331ec838075f626ffaea01a24b019cb8
+  reports.json da57ef02269fc8ed7e44f8e96d319f6d6b0f43a672ea0782a1d6b149b5979419
+  resends.json d591eb2a0951d066861a69f438db4d176abb54b1ad1cce5546176de88f3a5875
+  scheduler.json b0230033d7875c4932ced332d36a26a7159f67223ec38df139aaf9c8e69937c4
+  sessions.json cc23da64b7a30109cda8b692a2b2e43878c539413935bf57a4ec770f7f600b45
+  transcripts.json d417fead423bb1565cc047379a7a2e9bb622ea4457e3b17a094f16be6a93aec6
+  units.json 90ecbf2cb65fdb213ea436a835c72951e6c1a8562aefdbea2e74e67d501a0d39
+{"seq":2,"at":"2026-12-25T10:00:00Z","session":"docket","action":"notifications.keys","data":{"private":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  notifications.json 421072dc14246002651d0f4d0164bca27b1f66b231ee9fb1612eb85d919b34a7
+{"seq":3,"at":"2026-12-25T10:01:00Z","session":"docket","action":"notifications.keys","data":{"private":""}}
+  refused: data of notifications.keys holds no key
+{"seq":4,"at":"2026-12-25T10:02:00Z","session":"p1","action":"notifications.on","data":{"change":"k10","format":"change","host":"docket","endpoint":"https://push.example/b","p256dh":"a \u003cb\u003e \u0026 c\u2028d�","auth":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  notifications.json 2de2c95d49374367c3b21533d2f6eb544bdd4b7ac45610db30f687c6863fee16
+  resends.json 3a0d706d1a111fc839b141d99acae4ef8f03f4343d3d0d291b610574558ce7eb
+{"seq":5,"at":"2026-12-25T10:03:00Z","session":"p1","action":"notifications.on","data":{"host":"","endpoint":"","p256dh":"","auth":""}}
+  refused: data of notifications.on needs a host, an endpoint and both keys
+{"seq":6,"at":"2026-12-25T10:04:00Z","session":"p1","action":"notifications.on","data":{"change":"k2","format":"change","host":"docket","endpoint":"https://push.example/a","p256dh":"a \u003cb\u003e \u0026 c\u2028d�","auth":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  notifications.json 5ccd8e86a84766402b8748ebf4ecc115ca39175ca21f32a4e22a127a201bb2d2
+  resends.json f1e67353b5d05ae28e00fe6784759ab278e2bf849399bfd2b49a9f6a7f07c2b4
+{"seq":7,"at":"2026-12-25T10:05:00Z","session":"p1","action":"notifications.on","data":{"host":"","endpoint":"","p256dh":"","auth":""}}
+  refused: data of notifications.on needs a host, an endpoint and both keys
+{"seq":8,"at":"2026-12-25T10:06:00Z","session":"p1","action":"notifications.off","data":{"change":"k3","format":"change","endpoint":"https://push.example/a"}}
+  notifications.json 35ef007fe836bb252cb1049578b5e815f5b86725b2d89f968e24153592ab7677
+  resends.json e234ec39bd85676860b0106e9a1eb10e26823757191454d85d321d2f5e0fdb18
+{"seq":9,"at":"2026-12-25T10:07:00Z","session":"p1","action":"notifications.off","data":{"endpoint":""}}
+  refused: data of notifications.off needs an endpoint
+{"seq":10,"at":"2026-12-25T10:08:00Z","session":"docket","action":"notifications.forgotten","data":{"endpoint":"https://push.example/none"}}
+  notifications.json 65b85d1d4d8ee02c71649af1fe8305e7ab9f7ee8e50db813f30b00b23a27dd14
+{"seq":11,"at":"2026-12-25T10:09:00Z","session":"docket","action":"notifications.forgotten","data":{"endpoint":""}}
+  refused: data of notifications.forgotten needs an endpoint
+{"seq":12,"at":"2026-12-25T10:10:00Z","session":"s1","action":"asks.posted","data":{"change":"k4","format":"kind-change-follows-topic","project":"/work/\u003cshop\u003e","source":"a \u003cb\u003e \u0026 c\u2028d�","topic":"a \u003cb\u003e \u0026 c\u2028d�","kind":"story","briefing":"a \u003cb\u003e \u0026 c\u2028d�","blocks":"a \u003cb\u003e \u0026 c\u2028d�","asks":[{"id":"c1","question":"a \u003cb\u003e \u0026 c\u2028d�","options":["a \u003cb\u003e \u0026 c\u2028d�","9090"],"recommendation":"a \u003cb\u003e \u0026 c\u2028d�","why":"a \u003cb\u003e \u0026 c\u2028d�","details":[{"title":"a \u003cb\u003e \u0026 c\u2028d�","body":"a \u003cb\u003e \u0026 c\u2028d�","option":"9090"}],"follows":"c9","quoted":{"question":"a \u003cb\u003e \u0026 c\u2028d�","answer":"a \u003cb\u003e \u0026 c\u2028d�"}},{"id":"c2","question":"a \u003cb\u003e \u0026 c\u2028d�","options":["a \u003cb\u003e \u0026 c\u2028d�","9090"],"recommendation":"a \u003cb\u003e \u0026 c\u2028d�","why":"a \u003cb\u003e \u0026 c\u2028d�","details":[{"title":"a \u003cb\u003e \u0026 c\u2028d�","body":"a \u003cb\u003e \u0026 c\u2028d�","option":"9090"}],"follows":"c9","quoted":{"question":"a \u003cb\u003e \u0026 c\u2028d�","answer":"a \u003cb\u003e \u0026 c\u2028d�"}}]}}
+  resends.json dde88323fbb2a19db947a4dc85961c95c48ac9064ce3dcff7d2d318877894799
+  sessions.json 6e308958fead59cc7a3d569f1eac204c0f5df49518b69c687074823ca0c1f8fa
+{"seq":13,"at":"2026-12-25T10:11:00Z","session":"s1","action":"asks.posted","data":{"project":"","source":"","briefing":"","asks":null}}
+  sessions.json 12a364c50bf8df2d78de901b3c6dcd83af6087c61190e9cd1544885af2013bbc
+{"seq":14,"at":"2026-12-25T10:12:00Z","session":"p1","action":"card.answered","data":{"change":"k5","format":"change","card":"c1","answer":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  resends.json 6bf2ec4232b687fff2e521c238060b952ee3f665329e0cae2bf3f2fb9beb9a5a
+{"seq":15,"at":"2026-12-25T10:13:00Z","session":"p1","action":"card.answered","data":{"card":"","answer":""}}
+  refused: answer is empty
+{"seq":16,"at":"2026-12-25T10:14:00Z","session":"p1","action":"card.later","data":{"change":"k6","format":"change","card":"c2"}}
+  resends.json d01429198f57ce87206e778fa2f65f29b6d9c49c3396bcd0e5f101ce198c2268
+{"seq":17,"at":"2026-12-25T10:15:00Z","session":"p1","action":"card.later","data":{"card":""}}
+  refused: unknown thread 
+{"seq":18,"at":"2026-12-25T10:16:00Z","session":"p1","action":"card.undone","data":{"change":"k7","format":"change","card":"c2"}}
+  resends.json b652ca16daad96c1a590fdbb1895a94f10d01d905fe89de41131835662e07b2c
+{"seq":19,"at":"2026-12-25T10:17:00Z","session":"p1","action":"card.undone","data":{"card":""}}
+  refused: thread  is not the last change; c1 is
+{"seq":20,"at":"2026-12-25T10:18:00Z","session":"p1","action":"session.sent","data":{"change":"k8","format":"answers-change","session":"s1","batch":"b1","answers":[{"card":"c1","answer":"a \u003cb\u003e \u0026 c\u2028d�","reply":"a \u003cb\u003e \u0026 c\u2028d�"}]}}
+  answers.json 4ed6bb92c9c0895bc532e33b444fa6f5ff8de165d013df1ee3c5fe0491af64f0
+  resends.json 555731574cef03f38a80032515e3d94a1e13c95356c6a3d0e7129e6fdf93fa39
+  sessions.json a5c7d70f95a3b90b1fa0a9a6b936ea3a0059d6600c9962d44a205920a7a963e7
+{"seq":21,"at":"2026-12-25T10:19:00Z","session":"p1","action":"session.sent","data":{"session":"","batch":""}}
+  refused: unknown session 
+{"seq":22,"at":"2026-12-25T10:20:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1","format":"kind","kind":"message"}}
+  answers.json 85bd3c5a6dfa8612781e4814aa7c1df557dbb38724250f439c7ae46e86186e35
+  sessions.json 4b596a5b2247999c968878587e3bc1d5ee64173a720eb5b3e96bde7dc897aba0
+{"seq":23,"at":"2026-12-25T10:21:00Z","session":"s1","action":"batch.claimed","data":{"batch":""}}
+  refused: unknown batch 
+{"seq":24,"at":"2026-12-25T10:22:00Z","session":"s1","action":"cards.withdrawn","data":{"change":"k9","format":"change","cards":["c2"]}}
+  resends.json 031d94518cbeb795e90315d2d258d8259c717e8edcac94cb4ed930c22a39d6fd
+  sessions.json 4b39657500e5a3160dd007bc0b82f6bbe6d1930bfbd85c235954613df139150f
+{"seq":25,"at":"2026-12-25T10:23:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":null}}
+  refused: withdraw needs at least one thread
+{"seq":26,"at":"2026-12-25T10:24:00Z","session":"s1","action":"session.state","data":{"status":"idle","waitingFor":"a \u003cb\u003e \u0026 c\u2028d�","lastMessage":"a \u003cb\u003e \u0026 c\u2028d�","lastPrompt":"a \u003cb\u003e \u0026 c\u2028d�","project":"/work/\u003cshop\u003e","format":"prompt","samePrompt":true,"sameMessage":true}}
+  sessions.json a3b6f57611c50bc5a7de926045be2aa6a6d5ff89e4cd784cc0477cf6e528b2a3
+{"seq":27,"at":"2026-12-25T10:25:00Z","session":"s1","action":"session.state","data":{"status":""}}
+  refused: status "" is not busy, idle or waiting
+{"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"change":"k11","format":"change","token":"dk-1","window":"window:w1","project":"a \u003cb\u003e \u0026 c\u2028d�","dir":"/work/\u003cshop\u003e","mode":"auto","prompt":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  resends.json f458eaef1194124bbfc6bf3fa908847c2dec6d93fc420fb56b3acf18cbf0e05b
+  sessions.json 8fd2198b433ae11633488f9c8a0e8a9c13ee046f64d7f810ee99e4d9411fec45
+{"seq":29,"at":"2026-12-25T10:27:00Z","session":"p1","action":"session.started","data":{"token":"","window":"","project":"","dir":"","mode":"","prompt":""}}
+  refused: data of session.started needs a token and a dir
+{"seq":30,"at":"2026-12-25T10:28:00Z","session":"s2","action":"session.linked","data":{"tab":"dk-1"}}
+  sessions.json cce6a740d35bb8ef04099b3b9d97d2352ffd67f54c9f1992d87095ce51adb3b7
+{"seq":31,"at":"2026-12-25T10:29:00Z","session":"s2","action":"session.linked","data":{"tab":""}}
+  refused: no session was started as tab 
+{"seq":32,"at":"2026-12-25T10:30:00Z","session":"s2","action":"session.named","data":{"name":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json f63f94d83d8c112a4d045ee71e321eeab97fa783d1eb90a85b40028d11ba7635
+{"seq":33,"at":"2026-12-25T10:31:00Z","session":"s2","action":"session.named","data":{"name":""}}
+  refused: name of session s2 is empty
+{"seq":34,"at":"2026-12-25T10:32:00Z","session":"p1","action":"session.renamed","data":{"change":"k12","format":"change","session":"s2","name":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  resends.json e3667e94405c0235c46bf46846287a919a3a1999ae1f9e24f7ddd33ff94e9929
+  sessions.json 983972916e8cefc48959eac5cf1d4661dbf35b58a92a1fef1919038edaa354ad
+{"seq":35,"at":"2026-12-25T10:33:00Z","session":"p1","action":"session.renamed","data":{"session":"","name":""}}
+  refused: data of session.renamed needs a session, a name and a change
+{"seq":36,"at":"2026-12-25T10:34:00Z","session":"s2","action":"session.rename-settled","data":{"change":"k12"}}
+  sessions.json 973472346baa02234f7edb3996dc909db5f8ace0a930cc7063abe9c9aebcb4ee
+{"seq":37,"at":"2026-12-25T10:35:00Z","session":"s2","action":"session.rename-settled","data":{"change":""}}
+  refused: session s2 has no rename  to run
+{"seq":38,"at":"2026-12-25T10:36:00Z","session":"p1","action":"session.messaged","data":{"change":"k13","format":"change","session":"s2","batch":"b2","text":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  answers.json 13e833dc4cdd980dc1cee505329c4e3781d7fcdc25e570b94249f79529f0f64a
+  resends.json be98864f6ad2ab92023f289d25723ac2c4769d8e7de6a9344692f4b5e0d6853e
+{"seq":39,"at":"2026-12-25T10:37:00Z","session":"p1","action":"session.messaged","data":{"session":"","batch":"","text":""}}
+  answers.json 1c66c5f08440c1ca12190ad95941bc29909c6bfc63a9e187581e5f3a67ceb220
+{"seq":40,"at":"2026-12-25T10:38:00Z","session":"s2","action":"land.requested","data":{}}
+  sessions.json 294a669f5324ae5f1e31b4d125805ca0c08ec86fa22e8457a59480536795262d
+{"seq":41,"at":"2026-12-25T10:40:00Z","session":"s2","action":"land.typed","data":{}}
+  sessions.json 6aca4c3d9cee4da73857c67e1bcfdd35387cc15ea62438ae945220229aa59d0c
+{"seq":42,"at":"2026-12-25T10:42:00Z","session":"s2","action":"handoff.pasted","data":{"block":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json 776ac8f59c9351b04f22cf0f88077292449ee14e1a9fabaf0d99f3762760d693
+{"seq":43,"at":"2026-12-25T10:43:00Z","session":"s2","action":"handoff.pasted","data":{"block":""}}
+  sessions.json 43ea556ddfacc8791e98f78fe1f7f846e409de3c7c2b5ef9fa7ceaebc08de0c0
+{"seq":44,"at":"2026-12-25T10:44:00Z","session":"s2","action":"handoff.asked-again","data":{}}
+  sessions.json c8c81e43d5486407ae9806c893c65a8321a7d2fd6d2f0fa69af570b8a5b63344
+{"seq":45,"at":"2026-12-25T10:46:00Z","session":"s2","action":"handoff.ask-failed","data":{"error":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json 85c21aa0e7a1b581e5f783ff4300dd231809328db1673d1ea7148a9dc2231001
+{"seq":46,"at":"2026-12-25T10:47:00Z","session":"s2","action":"handoff.ask-failed","data":{"error":""}}
+  sessions.json 6a0143724289fcb7cc8685568a3ded21b5c215cdf0014c2ee5e8f20cb5d9b6c0
+{"seq":47,"at":"2026-12-25T10:48:00Z","session":"s2","action":"handoff.complete","data":{"handoff":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json bcbb2a8e9373f234c876b39fbfeb055073f1dc01ca9e1a0ffca4e8ac13f384fa
+{"seq":48,"at":"2026-12-25T10:49:00Z","session":"s2","action":"handoff.complete","data":{"handoff":""}}
+  sessions.json b994ac0a1fab6e87991fdb1ba2a9993cbd233785f64c31187b7fcc6833616511
+{"seq":49,"at":"2026-12-25T10:50:00Z","session":"s2","action":"restart.opening","data":{"tab":"dk-2"}}
+  sessions.json aa6f13f19d52e5e426e4fc65184f784b3a525c358a752a836da4eea134674b91
+{"seq":50,"at":"2026-12-25T10:51:00Z","session":"s2","action":"restart.opening","data":{"tab":""}}
+  sessions.json 7e608c506597ab6758da7ba7330a221bb710ad3c7c8e105edaa705c279b67634
+{"seq":51,"at":"2026-12-25T10:52:00Z","session":"s2","action":"restart.failed","data":{"error":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json d16f3b449f20c065904c60da0a21760026997f1d7ba7bdd69e56bd3bbe3d1c4e
+{"seq":52,"at":"2026-12-25T10:53:00Z","session":"s2","action":"restart.failed","data":{"error":""}}
+  sessions.json 23e53b023e8cae6ce6f7c7df0168e896efce255e091d36b07b6c45a0a4da4891
+{"seq":53,"at":"2026-12-25T10:54:00Z","session":"p1","action":"session.closed","data":{"change":"k14","format":"change","session":"s2","window":"window:w1"}}
+  resends.json 4d52e380567f165edb3dc6725dc84a736507d0a893208b498ea1f9433b08230e
+  sessions.json 232633fe25f940618367ee958802948bdb1354325838e4daff145d5435b5b774
+{"seq":54,"at":"2026-12-25T10:55:00Z","session":"p1","action":"session.closed","data":{"window":""}}
+  sessions.json b6b99c1d1f6328e0a1fb682b4dfd2325f39febc49065ab36c090a16515a82b45
+{"seq":55,"at":"2026-12-25T10:56:00Z","session":"s2","action":"session.replaced","data":{"tab":"dk-2","closeError":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json 126e0e996fccc5550417184256838452627687e2fc5c97602960fcbf7919b079
+{"seq":56,"at":"2026-12-25T10:57:00Z","session":"s2","action":"session.replaced","data":{"tab":""}}
+  sessions.json 0358e0ead448c98564ffb0bff6e2687091ecb6eedaf660ecd48d82feabeb76b5
+{"seq":57,"at":"2026-12-25T10:58:00Z","session":"s2","action":"session.close-failed","data":{"error":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json e0e9062855476bd128a2f30198d795812a784dff882f23b94253fe63feb1b0a1
+{"seq":58,"at":"2026-12-25T10:59:00Z","session":"s2","action":"session.close-failed","data":{"error":""}}
+  sessions.json d50fa8d289ed9f54467656294ef46d0e9a1ab0831337c185a882a214b8279ec5
+{"seq":59,"at":"2026-12-25T11:00:00Z","session":"s2","action":"land.called-off","data":{"format":"branch","card":"c3","branch":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  sessions.json b6e1f6b49ce1aeb89e332da8de3cb4eceafcc7a11cd28401ecd9faa8cbf961b3
+{"seq":60,"at":"2026-12-25T11:01:00Z","session":"s2","action":"land.called-off","data":{}}
+  refused: session s2 is not landing
+{"seq":61,"at":"2026-12-25T11:02:00Z","session":"s2","action":"session.close-left","data":{}}
+  refused: session s2 is not landing
+{"seq":62,"at":"2026-12-25T11:04:00Z","session":"s2","action":"land.failed","data":{}}
+  sessions.json 71233205efb6b912cb808a8ab20d016ae6e34438a98d999039d808af8b1c9548
+{"seq":63,"at":"2026-12-25T11:06:00Z","session":"s2","action":"session.docket-off","data":{}}
+  sessions.json 645361a788ec322420ee2a67ce5a6d47e2e821dec36d23768563039250278095
+{"seq":64,"at":"2026-12-25T11:08:00Z","session":"s2","action":"session.ended","data":{}}
+  sessions.json b20242e791f687beaa283b906268b9acfeaccda8b2c974d68b4c63384192b6e6
+{"seq":65,"at":"2026-12-25T11:10:00Z","session":"p1","action":"session.removed","data":{"change":"k15","format":"change","session":"s1","cards":["c1"]}}
+  answers.json 948eb335c66f1d044440b826b3703ae946ecf90ae45709f068ed765fcb6e1b43
+  resends.json 7a6fec9eaa16bc8b1aadd5f047439ec14f4496767127600a4f797a039e088b2c
+  sessions.json 9408df14b4b414ea54f84d91b3703c75a4b4b52457faadf6df65e30aedbb3a99
+{"seq":66,"at":"2026-12-25T11:11:00Z","session":"p1","action":"session.removed","data":{"session":""}}
+  answers.json f243b9c0423e08424a03c4a06fb931359d17cfdc93b68011f0318d40f6bfe906
+  sessions.json 98e2de6d873007eb3146d45cb0cfdf26d4094d63de1e3009c0e38923c614bd7f
+{"seq":67,"at":"2026-12-25T11:12:00Z","session":"s1","action":"session.left","data":{"format":"removed","removed":true}}
+  sessions.json 2e760685322b2830ca6bd98f2e9825cf252c54c4d61fe9459b766805fa09239e
+{"seq":68,"at":"2026-12-25T11:13:00Z","session":"s1","action":"session.left","data":{}}
+  sessions.json 1cc259cc1e1aca1608a2060a585089dbf590d03ed5f93336bddce353fa17f8e8
+{"seq":69,"at":"2026-12-25T11:14:00Z","session":"p1","action":"report.filed","data":{"change":"k16","format":"page-commit-change","id":"r1","text":"a \u003cb\u003e \u0026 c\u2028d�","build":"a \u003cb\u003e \u0026 c\u2028d�","pageCommit":"a \u003cb\u003e \u0026 c\u2028d�","attachments":["a \u003cb\u003e \u0026 c\u2028d�"],"page":"folder","model":{"b":"\u003cx\u003e \u0026 y","a":[1.50,"\u2028"]},"messages":{"b":"\u003cx\u003e \u0026 y","a":[1.50,"\u2028"]},"scroll":{"b":"\u003cx\u003e \u0026 y","a":[1.50,"\u2028"]}}}
+  reports.json 36c8727d6bb6da8b8009e371cf3c9a01fd7a09a15d28ba7268a2feb489def08b
+  resends.json 4732bc48690a577680dac3e92cd12d36d3e0e12bad5daaa14338d4fd177b93ac
+{"seq":70,"at":"2026-12-25T11:15:00Z","session":"p1","action":"report.filed","data":{"id":"","text":"","build":"","attachments":null}}
+  refused: report id is empty
+{"seq":71,"at":"2026-12-25T11:16:00Z","session":"","action":"report.reviewed","data":{"id":"r1","format":"outcome","bead":"dk-abc"}}
+  reports.json a6197c756de762e683bf3ae266dc00dbdfb0bfc9d8b014bb82f4675624bf2d1b
+{"seq":72,"at":"2026-12-25T11:17:00Z","session":"","action":"report.reviewed","data":{"id":""}}
+  reports.json 01a78451e5cb50fb1085258f31ab9bc745da64572f7792e931d424e82e05e62f
+{"seq":73,"at":"2026-12-25T11:18:00Z","session":"","action":"report.closed","data":{"id":"r1","bead":"dk-abc"}}
+  reports.json 5bc79f6fd8404ccb67b97427283cb054a7165253cea498e054607dca039bd6e4
+{"seq":74,"at":"2026-12-25T11:19:00Z","session":"","action":"report.closed","data":{"id":"","bead":""}}
+  reports.json 753d76561f0f2a625c01cb9c6966059617b14118b74ff23f382e503fe17bbcb4
+{"seq":75,"at":"2026-12-25T11:20:00Z","session":"","action":"report.recovered","data":{"id":"r9","at":"2026-12-20T09:30:00.000001Z","text":"a \u003cb\u003e \u0026 c\u2028d�","files":["a \u003cb\u003e \u0026 c\u2028d�"],"bead":"dk-abd"}}
+  reports.json 406ae3c24f34f7cc282a6c9a3c387caca9281ab7494c3f9b83a6d2e679653cca
+{"seq":76,"at":"2026-12-25T11:21:00Z","session":"","action":"report.recovered","data":{"id":"","bead":""}}
+  reports.json f38c93d67cd37494d295aed8d43c10220a85123d02f1e31e8fdd2f01e7c094dd
+{"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"change":"k17","format":"change","id":"f1","project":"/work/\u003cshop\u003e","name":"a \u003cb\u003e \u0026 c\u2028d�","title":"a \u003cb\u003e \u0026 c\u2028d�","text":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  feed.json 663d79228dc4bd6df673466e966da51bdf44a4563c6453d4e4de757a97b59db5
+  resends.json f36094166c614b8050ca7b632e95199f35312b70d31522d1e2a4cff14f231d10
+  sessions.json d57d8fb934ee78538520a1fbd3995c64579cff22b8c61b9defb293e18969a3f8
+{"seq":78,"at":"2026-12-25T11:23:00Z","session":"s3","action":"feed.posted","data":{"id":"","project":"","name":"","title":"","text":""}}
+  refused: entry id is empty
+{"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"change":"k18","format":"change","id":"f1"}}
+  feed.json f84657a1f1443b5dd7fbfea5e1d5447f303d6209fbe1a33984aedea03fe04c73
+  resends.json 6e962ef2a0cdbaa9704ad6988575b298d7f4210883f0892c18364da5ebba3976
+{"seq":80,"at":"2026-12-25T11:25:00Z","session":"p1","action":"feed.read","data":{"id":""}}
+  refused: unknown entry 
+{"seq":81,"at":"2026-12-25T11:26:00Z","session":"docket","action":"status","data":{"unit":"dk-2","project":"/work/\u003cshop\u003e","standing":"working","state":"a \u003cb\u003e \u0026 c\u2028d�","why":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  units.json afa63b3b5903c63ce168c91895b4128c26fae86ab4ef417726a22328fbff65c9
+{"seq":82,"at":"2026-12-25T11:27:00Z","session":"docket","action":"status","data":{"unit":""}}
+  units.json 5ecc175734a3c6ab94517e9d6d22a89d51d85ed23980bdbcdc067573ca98640d
+{"seq":83,"at":"2026-12-25T11:28:00Z","session":"","action":"project.known","data":{"dir":"/work/\u003cblog\u003e"}}
+  sessions.json 7a408f863d3edfb415967523905cc1795384db794ac67e01aa22fc80c54938f5
+{"seq":84,"at":"2026-12-25T11:29:00Z","session":"","action":"project.known","data":{"dir":""}}
+  sessions.json 4a392c836e81fbb0f09cc5f704cb2632ff5bff136728e1bb4a120170a2d6e597
+{"seq":85,"at":"2026-12-25T11:30:00Z","session":"p1","action":"bead.prioritized","data":{"change":"k19","format":"change","id":"dk-2","project":"a \u003cb\u003e \u0026 c\u2028d�","priority":1}}
+  resends.json b214473c3bd4b8b4162bbfc2982d2991eb4ef2aa263b37888dbee7822541c3c6
+{"seq":86,"at":"2026-12-25T11:31:00Z","session":"p1","action":"bead.prioritized","data":{"id":"","project":"","priority":0}}
+{"seq":87,"at":"2026-12-25T11:32:00Z","session":"p1","action":"scheduler.switched","data":{"change":"k20","format":"change","on":true}}
+  resends.json 52bc402ce77e643b6836b77c877150d31cf476429c1924a063792aefe2314f26
+  scheduler.json 86c7c83437bad2b5d479b3f947353ea50f4c9997f47564000e910729722dfb9d
+{"seq":88,"at":"2026-12-25T11:33:00Z","session":"p1","action":"scheduler.switched","data":{"on":false}}
+  scheduler.json 624fe5446b3d4904412e04bb779b1e30649da7dfec206d66b1260d3b5385e514
+{"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"scheduler.slots","data":{"change":"k21","format":"change","slots":3}}
+  resends.json e086f5b75647176db1eb953a82f104be7636a1fa2cfed947e823761bc7454d13
+  scheduler.json 7e5fb3f71ef86dde5884f65b8d49716389e30ba6cd107d574dca2dd47babe30f
+{"seq":90,"at":"2026-12-25T11:35:00Z","session":"p1","action":"scheduler.slots","data":{"slots":0}}
+  scheduler.json 423bd2f0f1fab640a53e7b13ad8a7f089c0d8e328e0266c6d878d1d6119a7571
+{"seq":91,"at":"2026-12-25T11:36:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"dk-2","title":"a \u003cb\u003e \u0026 c\u2028d�","project":"/work/\u003cshop\u003e","token":"dk-3","window":"window:w3","session":"s3","for":"stories"}}
+  scheduler.json 13fefd8332bbcc439b76d2bfc0e3a52b64c281a833da4c8d52ace13625bb5daf
+{"seq":92,"at":"2026-12-25T11:37:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"","title":"","project":"","token":"","window":""}}
+  refused: data of scheduler.started needs an epic, a project and a token
+{"seq":93,"at":"2026-12-25T11:38:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"dk-2","block":"a \u003cb\u003e \u0026 c\u2028d�","text":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  scheduler.json 5d004abfee4b181a70f4bca5df341a8d6cf7b661c85ac820fb4810b421c00935
+{"seq":94,"at":"2026-12-25T11:39:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"","block":"","text":""}}
+  refused: data of scheduler.pasted needs an epic, a block and a text
+{"seq":95,"at":"2026-12-25T11:40:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"dk-2","token":"dk-3"}}
+  scheduler.json 015373f9056df1a10ff5b62d26db5ab50a5b4c28a1c581abddbac6fb6fe52733
+{"seq":96,"at":"2026-12-25T11:41:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"","token":""}}
+{"seq":97,"at":"2026-12-25T11:42:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"dk-2","why":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  scheduler.json 0d26668743b8f315a6ac835e7f50c408d80a2af03fc90dbd44f84a3babd69d9b
+{"seq":98,"at":"2026-12-25T11:43:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"","why":""}}
+{"seq":99,"at":"2026-12-25T11:44:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":"dk-2"}}
+  scheduler.json 88af301e754ba6c8776b65fa7404eb2dbfc7f09de24cdba2a48fee7938c39623
+{"seq":100,"at":"2026-12-25T11:45:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":""}}
+{"seq":101,"at":"2026-12-25T11:46:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":"dk-2"}}
+  scheduler.json fc62c9d302d3ee0cbd5179346fc7606c3c5da96a5415c74ee535517addc7f4ce
+{"seq":102,"at":"2026-12-25T11:47:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":""}}
+  scheduler.json 57919ddeeb6c5ff7286e0a58b1d2dacc5c7d2c3e2c906b070a7739535c88d36c
+{"seq":103,"at":"2026-12-25T11:48:00Z","session":"docket","action":"unit.left","data":{"project":"/work/\u003cshop\u003e","unit":"dk-2"}}
+  units.json 555e5a843b5244a302d5a9c4635d186fbc80566322c062f8a3eaad088e9d607c
+{"seq":104,"at":"2026-12-25T11:49:00Z","session":"docket","action":"unit.left","data":{"project":"","unit":""}}
+  units.json 4d5082a57dba0b3ffd44128de6e1600af2893e90e07331f2de3303a142861289
+{"seq":105,"at":"2026-12-25T11:50:00Z","session":"s4","action":"merge.requested","data":{"change":"k22","format":"change","project":"/work/\u003cshop\u003e","branch":"a\u0026b","commit":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  merge.json 48aa1f42f5c7b57fd7b45cded9a9a3ec425831fe33f23a0e49ce6a4576785292
+  resends.json 8814ea384a28e349ea2012c69a2f91f8df0fa81951383b3df8dcce11a9cbec55
+{"seq":106,"at":"2026-12-25T11:51:00Z","session":"s4","action":"merge.requested","data":{"project":"","branch":"","commit":""}}
+  refused: project is empty
+{"seq":107,"at":"2026-12-25T11:52:00Z","session":"s4","action":"merge.landed","data":{"project":"/work/\u003cshop\u003e","branch":"a\u0026b","commit":"a \u003cb\u003e \u0026 c\u2028d�","tests":1}}
+  merge.json f709fb2eb0e9816a34176344d6c27c237e1ca6578ad25c62720aeffe81716b2a
+{"seq":108,"at":"2026-12-25T11:53:00Z","session":"s4","action":"merge.landed","data":{"project":"","branch":"","commit":"","tests":0}}
+  refused: branch  of  does not wait
+{"seq":109,"at":"2026-12-25T11:54:00Z","session":"s4","action":"merge.finished","data":{"project":"/work/\u003cshop\u003e","branch":"a\u0026b","push":"a \u003cb\u003e \u0026 c\u2028d�","batch":"b3","text":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  answers.json 1edfc9f6a3be3abcb29d97f1379954aa39968b1a683171b0ecaa9c4d5a99f055
+  merge.json 9acf751fbd3aec7a2743994f8923e99c4b6aa7de12ac09f4910903708dfe2bdc
+{"seq":110,"at":"2026-12-25T11:55:00Z","session":"s4","action":"merge.finished","data":{"project":"","branch":"","push":"","batch":"","text":""}}
+  refused: branch  of  does not wait
+{"seq":111,"at":"2026-12-25T11:56:00Z","session":"s4","action":"merge.requested","data":{"change":"k23","format":"change","project":"/work/\u003cshop\u003e","branch":"c\u003cd","commit":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  merge.json 387f70daaeedf08e0303a2e051abfff23a059dfbfcc73a600ff8922c45737fa4
+  resends.json 161b76b03f5cefa810f500bebaae0d4ab95d3ff82e6648f5997dd2b14f838fa7
+{"seq":112,"at":"2026-12-25T11:57:00Z","session":"s4","action":"merge.requested","data":{"project":"","branch":"","commit":""}}
+  refused: project is empty
+{"seq":113,"at":"2026-12-25T11:58:00Z","session":"s4","action":"merge.returned","data":{"project":"/work/\u003cshop\u003e","branch":"c\u003cd","outcome":"conflict","onto":"a \u003cb\u003e \u0026 c\u2028d�","files":["a \u003cb\u003e \u0026 c\u2028d�"],"log":"a \u003cb\u003e \u0026 c\u2028d�","tests":2,"batch":"b4","text":"a \u003cb\u003e \u0026 c\u2028d�"}}
+  answers.json 62929eaa70b8e67291b3ad3d8d6700e45f0c3e6d23adab98cedf9ab751c7ed3b
+  merge.json 5997e0108a635a859b0116e63be1df4fae850e67798a5805465c5a828f814135
+{"seq":114,"at":"2026-12-25T11:59:00Z","session":"s4","action":"merge.returned","data":{"project":"","branch":"","outcome":"","batch":"","text":""}}
+  refused: branch  of  does not wait
+{"seq":115,"at":"2026-12-25T12:00:00Z","session":"","action":"bead.cost","data":{"bead":"dk-4","title":"a \u003cb\u003e \u0026 c\u2028d�","type":"a \u003cb\u003e \u0026 c\u2028d�","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"workingMinutes":3,"models":{"a \u003cmodel\u003e":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b \u003cmodel\u003e":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}},"roles":[{"role":"a \u003cb\u003e \u0026 c\u2028d�","runs":1,"workingMinutes":2,"purposes":["a \u003cb\u003e \u0026 c\u2028d�"],"models":{"a \u003cmodel\u003e":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b \u003cmodel\u003e":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}}}],"project":"/work/\u003cshop\u003e","rule":2,"parent":{"id":"dk-5","title":"a \u003cb\u003e \u0026 c\u2028d�"},"none":true}}
+  costs.json 9ec0f407b0a5336ff78c1ac4c8ac73e4165e830f3b4a24e1a5ea3f4bcacc8ee7
+{"seq":116,"at":"2026-12-25T12:01:00Z","session":"","action":"bead.cost","data":{"bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","deliveryMinutes":null,"workingMinutes":0,"models":null,"roles":null,"project":""}}
+  refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
+{"seq":117,"at":"2026-12-25T12:02:00Z","session":"","action":"bead.cost","data":{"bead":"dk-6","title":"a \u003cb\u003e \u0026 c\u2028d�","type":"a \u003cb\u003e \u0026 c\u2028d�","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"workingMinutes":3,"models":{"a \u003cmodel\u003e":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b \u003cmodel\u003e":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}},"roles":[{"role":"a \u003cb\u003e \u0026 c\u2028d�","runs":1,"workingMinutes":2,"purposes":["a \u003cb\u003e \u0026 c\u2028d�"],"models":{"a \u003cmodel\u003e":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b \u003cmodel\u003e":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}}}],"project":"/work/\u003cshop\u003e","rule":2,"parent":{"id":"dk-5","title":"a \u003cb\u003e \u0026 c\u2028d�"},"none":true}}
+  costs.json 63090a1b00a77a1615d6f01fdd4ad107659de3af2b52eb5c58eb48b6805f5011
+{"seq":118,"at":"2026-12-25T12:03:00Z","session":"","action":"bead.cost","data":{"bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","deliveryMinutes":null,"workingMinutes":0,"models":null,"roles":null,"project":""}}
+  refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
+{"seq":119,"at":"2026-12-25T12:04:00Z","session":"","action":"bead.cost","data":{"project":"/work/\u003cshop\u003e","bead":"dk-7","title":"a \u003cb\u003e \u0026 c\u2028d�","type":"a \u003cb\u003e \u0026 c\u2028d�","closedAt":"2026-12-20T09:30:00.000001Z","rule":2,"none":true}}
+  costs.json a9f1171fb9bb016949cf55821ffad20eb8c86c8f52a0790188c142e0d12b4c07
+{"seq":120,"at":"2026-12-25T12:05:00Z","session":"","action":"bead.cost","data":{"project":"","bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","rule":0,"none":false}}
+  refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
+{"seq":121,"at":"2026-12-25T12:06:00Z","session":"","action":"transcripts.cost","data":{"project":"/work/\u003cshop\u003e","transcripts":[{"id":"a1","session":"s1","bead":"dk-4","role":"a \u003cb\u003e \u0026 c\u2028d�","description":"a \u003cb\u003e \u0026 c\u2028d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}]}}
+  transcripts.json fdcc1970b73d7eb10c10be4cc6c306409f408c27674ff29a235031a2f9018d48
+{"seq":122,"at":"2026-12-25T12:07:00Z","session":"","action":"transcripts.cost","data":{"project":"","transcripts":null}}
+  refused: data of transcripts.cost lacks a project
+answers.json {"format":3,"seq":113,"state":{"Last":5,"Waiting":[{"ID":"b2","Session":"s2","Text":"a \u003cb\u003e \u0026 c\u2028d�","Kind":"message","Change":"k13"},{"ID":"b3","Session":"s4","Text":"a \u003cb\u003e \u0026 c\u2028d�","Kind":"","Change":""},{"ID":"b4","Session":"s4","Text":"a \u003cb\u003e \u0026 c\u2028d�","Kind":"","Change":""}],"MessagesChanged":{"":66,"s2":38}}}
+costs.json {"format":2,"seq":119,"state":{"Projects":{"/work/\u003cshop\u003e":{"Beads":{"dk-4":{"id":"dk-4","closedAt":"2026-12-20T09:30:00.000001Z","none":true},"dk-6":{"id":"dk-6","closedAt":"2026-12-20T09:30:00.000001Z","none":true},"dk-7":{"id":"dk-7","closedAt":"2026-12-20T09:30:00.000001Z","none":true}}}}}}
+feed.json {"format":2,"seq":79,"state":{"Last":1,"Entries":[]}}
+merge.json {"format":4,"seq":113,"state":{"Waiting":[],"Changed":{"s4":113}}}
+notifications.json {"format":2,"seq":10,"state":{"private":"a \u003cb\u003e \u0026 c\u2028d�","Devices":[{"host":"docket","endpoint":"https://push.example/b","p256dh":"a \u003cb\u003e \u0026 c\u2028d�","auth":"a \u003cb\u003e \u0026 c\u2028d�"}]}}
+reports.json {"format":3,"seq":76,"state":{"Last":1,"Open":{},"InBead":{"":{"Bead":""},"r9":{"At":"2026-12-20T09:30:00.000001Z","Text":"a \u003cb\u003e \u0026 c\u2028d�","Files":["a \u003cb\u003e \u0026 c\u2028d�"],"Bead":"dk-abd"}},"Recovered":false}}
+resends.json {"format":2,"seq":111,"state":{"This":{"k10":{"seq":4,"at":"2026-12-25T10:02:00Z","session":"p1","action":"notifications.on","data":{}},"k11":{"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"token":"dk-1","window":"window:w1"}},"k12":{"seq":34,"at":"2026-12-25T10:32:00Z","session":"p1","action":"session.renamed","data":{}},"k13":{"seq":38,"at":"2026-12-25T10:36:00Z","session":"p1","action":"session.messaged","data":{"batch":"b2"}},"k14":{"seq":53,"at":"2026-12-25T10:54:00Z","session":"p1","action":"session.closed","data":{"window":"window:w1"}},"k15":{"seq":65,"at":"2026-12-25T11:10:00Z","session":"p1","action":"session.removed","data":{"cards":["c1"]}},"k16":{"seq":69,"at":"2026-12-25T11:14:00Z","session":"p1","action":"report.filed","data":{"id":"r1"}},"k17":{"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"id":"f1"}},"k18":{"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"id":"f1"}},"k19":{"seq":85,"at":"2026-12-25T11:30:00Z","session":"p1","action":"bead.prioritized","data":{"id":"dk-2"}},"k2":{"seq":6,"at":"2026-12-25T10:04:00Z","session":"p1","action":"notifications.on","data":{}},"k20":{"seq":87,"at":"2026-12-25T11:32:00Z","session":"p1","action":"scheduler.switched","data":{}},"k21":{"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"scheduler.slots","data":{}},"k22":{"seq":105,"at":"2026-12-25T11:50:00Z","session":"s4","action":"merge.requested","data":{}},"k23":{"seq":111,"at":"2026-12-25T11:56:00Z","session":"s4","action":"merge.requested","data":{}},"k3":{"seq":8,"at":"2026-12-25T10:06:00Z","session":"p1","action":"notifications.off","data":{}},"k4":{"seq":12,"at":"2026-12-25T10:10:00Z","session":"s1","action":"asks.posted","data":{"asks":[{"id":"c1"},{"id":"c2"}]}},"k5":{"seq":14,"at":"2026-12-25T10:12:00Z","session":"p1","action":"card.answered","data":{"card":"c1"}},"k6":{"seq":16,"at":"2026-12-25T10:14:00Z","session":"p1","action":"card.later","data":{"card":"c2"}},"k7":{"seq":18,"at":"2026-12-25T10:16:00Z","session":"p1","action":"card.undone","data":{"card":"c2"}},"k8":{"seq":20,"at":"2026-12-25T10:18:00Z","session":"p1","action":"session.sent","data":{"batch":"b1"}},"k9":{"seq":24,"at":"2026-12-25T10:22:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":["c2"]}}},"Last":{}}}
+scheduler.json {"format":4,"seq":102,"state":{"On":false,"Slots":0,"Started":null,"Stories":["dk-2"],"Runs":[]}}
+sessions.json {"format":5,"seq":84,"state":{"LastCard":2,"Board":[{"ID":"s2","Project":"/work/\u003cshop\u003e","Threads":null,"FirstAsk":"","Tab":"dk-1","FirstPrompt":"a \u003cb\u003e \u0026 c\u2028d�","Linked":30,"Land":{"Requested":40,"Typed":0,"TypedAt":"2026-12-25T10:40:00Z","Note":"landing called off: a \u003cb\u003e \u0026 c\u2028d� is to land first","Asked":true,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":true,"Over":true,"Failed":true,"CloseFailed":true,"Written":false,"Left":false},"Ended":true,"ReplacedTab":"","Changed":64,"Removed":0,"LastStopped":64}],"States":{},"Names":{"s2":{"Name":"a \u003cb\u003e \u0026 c\u2028d�","Changed":34,"At":"2026-12-25T10:32:00Z","Change":"k12","Unsettled":false}},"Stated":[{"ID":"p1","Project":"","Unflagged":0,"Removed":0,"Closed":true},{"ID":"","Project":"","Unflagged":0,"Removed":66,"Closed":false}],"Off":{"s2":true},"EndedAt":{"s2":64},"Tabs":{"dk-1":{"Started":{"change":"k11","format":"change","token":"dk-1","window":"window:w1","project":"a \u003cb\u003e \u0026 c\u2028d�","dir":"/work/\u003cshop\u003e","mode":"auto","prompt":"a \u003cb\u003e \u0026 c\u2028d�"},"Unused":false}},"Folders":["/work/\u003cshop\u003e","/work/\u003cblog\u003e"],"LeftRemoved":{"s1":true}}}
+transcripts.json {"format":2,"seq":121,"state":{"Projects":{"/work/\u003cshop\u003e":{"Sessions":{"s1":{"a1":{"id":"a1","session":"s1","bead":"dk-4","role":"a \u003cb\u003e \u0026 c\u2028d�","description":"a \u003cb\u003e \u0026 c\u2028d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}}}}}}}
+units.json {"format":2,"seq":104,"state":{"Statuses":{}}}

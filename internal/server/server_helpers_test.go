@@ -42,6 +42,8 @@ type failingLog struct {
 	onFail func()
 	// onAppend, when set, runs after a write succeeds.
 	onAppend func()
+	// onData, when set, is given the data of each line as docket hands it over.
+	onData func(action string, data any)
 	// onStart, when set, runs before a new file is put in place.
 	onStart func()
 	// mendFails is what Mend returns in place of mending, when set.
@@ -68,6 +70,9 @@ func (f *failingLog) Append(session, action string, data any) (log.Line, error) 
 			f.onFail()
 		}
 		return log.Line{}, errors.New("disk full")
+	}
+	if f.onData != nil {
+		f.onData(action, data)
 	}
 	line, err := f.Log.Append(session, action, data)
 	if err == nil && f.onAppend != nil {

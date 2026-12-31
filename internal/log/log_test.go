@@ -129,6 +129,8 @@ func TestOpen_reads_the_whole_lines_of_an_unfinished_log_without_touching_it(t *
 	}{
 		{name: "a cut-off last line is not among them", content: threeLines + cutOff},
 		{name: "a last line that lacks its newline is among them", content: unterminated},
+		{name: "one that lacks its newline and holds a byte that is not UTF-8 is among them",
+			content: logLine(1) + "\n" + logLine(2) + "\n" + strings.Replace(logLine(3), "s1", "s\xff", 1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

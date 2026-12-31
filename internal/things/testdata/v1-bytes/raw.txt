@@ -1,0 +1,23 @@
+{"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"a","text":"\/ \u0041 \u003c","build":"abc","attachments":[]}}
+  answers.json 40e448c7fcd60591cff5acc4f0c404719617465823a103bd1bc58f6711d6756f
+  costs.json d417fead423bb1565cc047379a7a2e9bb622ea4457e3b17a094f16be6a93aec6
+  feed.json 3a7ddebad02165ba26eec09accd43f71bf315e2380c1b665b3a562256fc79adc
+  merge.json f9f9b116c5917c5414627a0fc39c092822250c6308f5e45198ee29e9c8c9adbc
+  notifications.json 9461ac742a714acaa167f8d48f7828bf331ec838075f626ffaea01a24b019cb8
+  reports.json 7d85bea3be749f134106d679584175fbdd3f8e3f3e5f02dce2914bbba7131a6e
+  resends.json d591eb2a0951d066861a69f438db4d176abb54b1ad1cce5546176de88f3a5875
+  scheduler.json b0230033d7875c4932ced332d36a26a7159f67223ec38df139aaf9c8e69937c4
+  sessions.json e2a6adfc615c2812bf2b22513747795bc795c8b987f53474ae7dabacc19c2329
+  transcripts.json d417fead423bb1565cc047379a7a2e9bb622ea4457e3b17a094f16be6a93aec6
+  units.json 90ecbf2cb65fdb213ea436a835c72951e6c1a8562aefdbea2e74e67d501a0d39
+answers.json {"format":3,"seq":0,"state":{"Last":0,"Waiting":null,"MessagesChanged":{}}}
+costs.json {"format":2,"seq":0,"state":{"Projects":{}}}
+feed.json {"format":2,"seq":0,"state":{"Last":0,"Entries":null}}
+merge.json {"format":4,"seq":0,"state":{"Waiting":null}}
+notifications.json {"format":2,"seq":0,"state":{"private":"","Devices":null}}
+reports.json {"format":3,"seq":1,"state":{"Last":1,"Open":{"r1":{"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"a","text":"\/ \u0041 \u003c","build":"abc","attachments":[]}}},"InBead":{},"Recovered":false}}
+resends.json {"format":2,"seq":0,"state":{"This":{},"Last":{}}}
+scheduler.json {"format":4,"seq":0,"state":{"On":false,"Started":null,"Runs":null}}
+sessions.json {"format":5,"seq":0,"state":{"LastCard":0,"Board":null,"States":{},"Names":{},"Stated":null,"Off":{},"EndedAt":{},"Tabs":{},"Folders":null,"LeftRemoved":{}}}
+transcripts.json {"format":2,"seq":0,"state":{"Projects":{}}}
+units.json {"format":2,"seq":0,"state":{"Statuses":{}}}

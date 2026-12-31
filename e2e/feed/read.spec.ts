@@ -166,7 +166,7 @@ test("you read an entry, and mark it read", { tag: "@long" }, async ({
     // The line goes once docket has answered, so the log then holds what it took.
     await expect(syncLine(page)).toHaveCount(0);
     expect(readInLog(), "one feed.read line, for f1").toEqual([
-      { change: (await sent).headers()["docket-change"], format: "change", id: "f1" },
+      { change: (await sent).headers()["docket-change"], id: "f1" },
     ]);
     await expect(entries).toHaveCount(1);
   });

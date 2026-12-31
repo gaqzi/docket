@@ -36,7 +36,7 @@ type SessionPart struct {
 	Threads []thread.View `json:"cards"`
 	// Waiting is nil unless the session is waiting.
 	Waiting   *session.Waiting `json:"waiting,omitempty"`
-	IdleSince int64            `json:"idleSince,omitempty"`
+	IdleSince int64            `json:"idleSince,omitzero"`
 	// LastPrompt and LastMessageDoc are the owner's last message and the
 	// session's last response, set only with IdleSince.
 	LastPrompt     string           `json:"lastPrompt,omitempty"`
@@ -44,15 +44,15 @@ type SessionPart struct {
 	FirstPrompt    string           `json:"firstPrompt,omitempty"`
 	// ScheduledFor is the bead the scheduler opened the session's tab for.
 	ScheduledFor string            `json:"scheduledFor,omitempty"`
-	Landing      bool              `json:"landing,omitempty"`
+	Landing      bool              `json:"landing,omitzero"`
 	LandNote     string            `json:"landNote,omitempty"`
-	Closable     bool              `json:"closable,omitempty"`
-	Ended        bool              `json:"ended,omitempty"`
+	Closable     bool              `json:"closable,omitzero"`
+	Ended        bool              `json:"ended,omitzero"`
 	ReplacedBy   string            `json:"replacedBy,omitempty"`
 	Messages     []session.Message `json:"messages,omitempty"`
 	// Removed says that the owner removed the session; it then carries no threads
 	// and nothing else but its id, name and project.
-	Removed bool `json:"removed,omitempty"`
+	Removed bool `json:"removed,omitzero"`
 }
 
 // Snapshot is what the page is sent of the sessions, whole or a selection of

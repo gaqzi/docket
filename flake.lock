@@ -5,11 +5,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1798563359,
-        "narHash": "sha256-3J2q5Ms7g/uvx21xovJHyxgcn+wb0ag6AusCINpd5SY=",
+        "lastModified": 1798709249,
+        "narHash": "sha256-Z2EPJMhS4icFvdnEpPpDNbubAR5r9lVmTVb2VfZxkGM=",
         "owner": "gaqzi",
         "repo": "bjornstack",
-        "rev": "35a7b2109f4f970eae804eb11d18ffd9121c23b0",
+        "rev": "326f8f6a6b26986708280ffcef3949e4ed09cdf0",
         "type": "github"
       },
       "original": {

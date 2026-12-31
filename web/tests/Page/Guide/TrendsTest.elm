@@ -1,10 +1,10 @@
 module Page.Guide.TrendsTest exposing (captions, suite)
 
-import Expect
+import Expect exposing (Expectation)
 import Page.Guide.Samples exposing (sample, sampleNamed, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (class, containing, exactText, tag)
+import Test.Html.Selector exposing (Selector, class, containing, exactText, tag)
 import TestQuery exposing (dataPart)
 
 
@@ -15,22 +15,26 @@ captions =
     [ "trends"
     , "trends, without any story"
     , "trends, of a project without any story"
+    , "trends, with few stories"
+    , "trends, too early to tell"
     ]
 
 
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the Trends section holds its three samples, in a wide block" <|
+        [ test "the Trends section holds its five samples, in a wide block" <|
             \_ ->
                 shown
                     |> Query.find [ class "samples-wide", containing [ sampleNamed "trends" ] ]
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 3)
+                        [ Query.count (Expect.equal 5)
                         , sample 0 "trends"
                         , sample 1 "trends, without any story"
                         , sample 2 "trends, of a project without any story"
+                        , sample 3 "trends, with few stories"
+                        , sample 4 "trends, too early to tell"
                         ]
         , test "the trends sample charts each metric, with made-up stories as dots" <|
             \_ ->
@@ -52,5 +56,18 @@ suite =
                     |> Expect.all
                         [ Query.has [ exactText "No finished stories of gone yet" ]
                         , Query.findAll [ tag "option" ] >> Query.count (Expect.equal 3)
+                        ]
+        , test "the samples of the box show each heading, each mark and each thing it can say" <|
+            \_ ->
+                let
+                    says : String -> List Selector -> Query.Single msg -> Expectation
+                    says caption selectors =
+                        Query.find [ sampleNamed caption ] >> Query.find [ dataPart "verdict" ] >> Query.has selectors
+                in
+                shown
+                    |> Expect.all
+                        [ says "trends" [ exactText "Got worse", exactText "worse", exactText "better", exactText "not judged", exactText "+35% 116 of 120" ]
+                        , says "trends, with few stories" [ exactText "All systems nominal", exactText "too early to tell, 2 of 30 stories have it", exactText "Few stories: 97 of 120." ]
+                        , says "trends, too early to tell" [ exactText "Too early to tell", exactText "29 of the 30 stories it takes to compare." ]
                         ]
         ]

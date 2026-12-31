@@ -911,8 +911,10 @@ trendsSamples noop =
                 }
     in
     [ captioned "trends" (shown sampleTrends)
-    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], days = [], metrics = [], stories = [] })
-    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], days = [], metrics = [], stories = [] })
+    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, days = [], metrics = [], stories = [] })
+    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, days = [], metrics = [], stories = [] })
+    , captioned "trends, with few stories" (shown { sampleTrends | verdict = Just sampleFewStories })
+    , captioned "trends, too early to tell" (shown { sampleTrends | verdict = Just sampleTooEarly })
     ]
 
 
@@ -940,6 +942,7 @@ sampleTrends =
     { project = "shop"
     , folder = "/work/shop"
     , projects = [ "shop", "site" ]
+    , verdict = Just sampleVerdict
     , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
     , metrics =
         [ metric "Working time" "minutes" 12 35 80
@@ -953,6 +956,77 @@ sampleTrends =
         , story "sh-3" "Keep a cart a day" "2026-03-03" "11:00" [ Just 35, Just 8000000, Nothing, Just 60 ]
         , story "sh-4" "Name each shelf" "2026-03-03" "20:45" [ Just 20, Just 4000000, Just 2000000, Nothing ]
         ]
+    }
+
+
+{-| A made-up verdict with a line of each mark, the kinds of one metric and a
+metric that not all stories have.
+-}
+sampleVerdict : Trends.Verdict
+sampleVerdict =
+    { heading = "Got worse"
+    , stories = 130
+    , needed = 30
+    , full = 120
+    , last = 30
+    , before = 90
+    , lines =
+        [ sampleMetricLine "Working time" "minutes" 130 32 20 "better"
+        , { name = "Agents' tokens"
+          , unit = "tokens"
+          , have = 130
+          , compared =
+                Just
+                    { typical = 16900000
+                    , was = 9300000
+                    , change = Just 81.7
+                    , mark = "worse"
+                    , kinds =
+                        [ { name = "new input", typical = 1200000, was = 723000, worse = True }
+                        , { name = "read from it", typical = 15500000, was = 8300000, worse = True }
+                        , { name = "output", typical = 90000, was = 81000, worse = False }
+                        ]
+                    }
+          }
+        , sampleMetricLine "Main session's tokens" "tokens" 116 6500000 8800000 ""
+        , sampleMetricLine "Delivery time" "minutes" 130 32 46 "not judged"
+        ]
+    }
+
+
+sampleFewStories : Trends.Verdict
+sampleFewStories =
+    { heading = "All systems nominal"
+    , stories = 97
+    , needed = 30
+    , full = 120
+    , last = 24
+    , before = 72
+    , lines =
+        [ sampleMetricLine "Working time" "minutes" 97 18 22 ""
+        , { name = "Main session's tokens", unit = "tokens", have = 2, compared = Nothing }
+        ]
+    }
+
+
+sampleTooEarly : Trends.Verdict
+sampleTooEarly =
+    { heading = "Too early to tell"
+    , stories = 29
+    , needed = 30
+    , full = 120
+    , last = 0
+    , before = 0
+    , lines = [ { name = "Working time", unit = "minutes", have = 29, compared = Nothing } ]
+    }
+
+
+sampleMetricLine : String -> String -> Int -> Float -> Float -> String -> Trends.Line
+sampleMetricLine name unit have was typical mark =
+    { name = name
+    , unit = unit
+    , have = have
+    , compared = Just { typical = typical, was = was, change = Just ((typical - was) / was * 100), mark = mark, kinds = [] }
     }
 
 

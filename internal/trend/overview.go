@@ -23,6 +23,9 @@ type Overview struct {
 	// Projects are the names of the projects with a story, of any day, each
 	// once, in order.
 	Projects []string `json:"projects"`
+	// Verdict is whether its work got worse, by all its stories up to the end of
+	// yesterday; nil when it has none.
+	Verdict *Verdict `json:"verdict,omitzero"`
 	// Days are the days shown, oldest first, each as 2006-01-02.
 	Days []string `json:"days"`
 	// Metrics are all that Trends follows, in order.
@@ -98,6 +101,7 @@ func (t *Trends) Overview(name string, now time.Time, zone *time.Location) Overv
 		}
 	}
 	earlier = slices.DeleteFunc(earlier, func(s storyKept) bool { return s.folder != shown.Folder })
+	shown.Verdict = verdictOf(earlier)
 	if len(earlier) > 0 {
 		shown.Days = daysUpTo(now.In(zone), earlier[0].ClosedAt.In(zone))
 	}

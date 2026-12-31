@@ -1,4 +1,4 @@
-module State.Snapshot.Trends exposing (Metric, Range, Spread, Story, Trends, decoder)
+module State.Snapshot.Trends exposing (Comparison, Kind, Line, Metric, Range, Spread, Story, Trends, Verdict, decoder)
 
 {-| What GET /api/trends answers: one project's stories over the days shown, and
 how each day's spread.
@@ -9,13 +9,15 @@ import State.Snapshot exposing (presentOr)
 
 
 {-| project is "" when no project is shown, and folder when the one shown has
-no story of the days shown. projects are the names of those with a story. days
+no story of the days shown. projects are the names of those with a story,
+verdict is whether the work got worse, Nothing with no story, and days
 are the days shown, oldest first, each as "2026-03-02".
 -}
 type alias Trends =
     { project : String
     , folder : String
     , projects : List String
+    , verdict : Maybe Verdict
     , days : List String
     , metrics : List Metric
     , stories : List Story
@@ -62,10 +64,11 @@ type alias Story =
 
 decoder : Decoder Trends
 decoder =
-    Decode.map6 Trends
+    Decode.map7 Trends
         (optional "project")
         (optional "folder")
         (Decode.field "projects" (Decode.list Decode.string))
+        verdictField
         (Decode.field "days" (Decode.list Decode.string))
         (Decode.field "metrics" (Decode.list metricDecoder))
         (Decode.field "stories" (Decode.list storyDecoder))
@@ -107,3 +110,104 @@ storyDecoder =
         (Decode.field "day" Decode.string)
         (Decode.field "time" Decode.string)
         (Decode.field "values" (Decode.list (Decode.nullable Decode.float)))
+
+
+{-| Whether the work got worse: the heading, how many stories the project has,
+how many it takes to compare and to compare in full, the numbers of the two
+groups compared, and a line for each metric.
+-}
+type alias Verdict =
+    { heading : String
+    , stories : Int
+    , needed : Int
+    , full : Int
+    , last : Int
+    , before : Int
+    , lines : List Line
+    }
+
+
+{-| What one metric did: have is how many stories have it, and compared is
+Nothing when those are too few.
+-}
+type alias Line =
+    { name : String
+    , unit : String
+    , have : Int
+    , compared : Maybe Comparison
+    }
+
+
+{-| The typical story of the last group and of the one before; change is in
+percent, mark is "worse", "better", "not judged" or "", and only a metric of
+tokens has kinds.
+-}
+type alias Comparison =
+    { typical : Float
+    , was : Float
+    , change : Maybe Float
+    , mark : String
+    , kinds : List Kind
+    }
+
+
+type alias Kind =
+    { name : String
+    , typical : Float
+    , was : Float
+    , worse : Bool
+    }
+
+
+{-| The verdict, which docket leaves out with no story.
+-}
+verdictField : Decoder (Maybe Verdict)
+verdictField =
+    presentOr Nothing "verdict" (Decode.map Just verdictDecoder)
+
+
+verdictDecoder : Decoder Verdict
+verdictDecoder =
+    Decode.map7 Verdict
+        (Decode.field "heading" Decode.string)
+        (Decode.field "stories" Decode.int)
+        (Decode.field "needed" Decode.int)
+        (Decode.field "full" Decode.int)
+        (number "last")
+        (number "before")
+        (Decode.field "lines" (Decode.list lineDecoder))
+
+
+{-| A number docket leaves out when it is 0.
+-}
+number : String -> Decoder Int
+number name =
+    presentOr 0 name Decode.int
+
+
+lineDecoder : Decoder Line
+lineDecoder =
+    Decode.map4 Line
+        (Decode.field "name" Decode.string)
+        (Decode.field "unit" Decode.string)
+        (Decode.field "have" Decode.int)
+        (presentOr Nothing "compared" (Decode.map Just comparisonDecoder))
+
+
+comparisonDecoder : Decoder Comparison
+comparisonDecoder =
+    Decode.map5 Comparison
+        (Decode.field "typical" Decode.float)
+        (Decode.field "was" Decode.float)
+        (presentOr Nothing "change" (Decode.map Just Decode.float))
+        (optional "mark")
+        (presentOr [] "kinds" (Decode.list kindDecoder))
+
+
+kindDecoder : Decoder Kind
+kindDecoder =
+    Decode.map4 Kind
+        (Decode.field "name" Decode.string)
+        (Decode.field "typical" Decode.float)
+        (Decode.field "was" Decode.float)
+        (presentOr False "worse" Decode.bool)

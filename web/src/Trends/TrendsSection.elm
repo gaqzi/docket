@@ -16,6 +16,7 @@ import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
 import State.Snapshot.Trends as Trends exposing (Metric, Story, Trends)
 import Trends.Amount exposing (amount)
+import Trends.VerdictBox exposing (viewVerdict)
 import VirtualDom
 
 
@@ -263,9 +264,15 @@ stories events state trends =
         [ p [] [ text ("No finished stories of " ++ trends.project ++ " yet") ] ]
 
     else
-        p [ attribute "data-part" "legend" ]
-            [ text "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
+        viewBox trends.verdict
+            ++ p [ attribute "data-part" "legend" ]
+                [ text "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
             :: List.indexedMap (viewMetric events state trends) trends.metrics
+
+
+viewBox : Maybe Trends.Verdict -> List (Html msg)
+viewBox verdict =
+    Maybe.withDefault [] (Maybe.map (viewVerdict >> List.singleton) verdict)
 
 
 viewMetric : Events msg -> State -> Trends -> Int -> Metric -> Html msg

@@ -40,7 +40,12 @@ func TestTrends_answers_with_the_stories_of_the_project_asked_without_running_bd
 			{"name":"Agents' tokens","unit":"tokens","days":[null]},
 			{"name":"Main session's tokens","unit":"tokens","days":[{"typical":11}]},
 			{"name":"Delivery time","unit":"minutes","days":[{"typical":60}]}],
-		"stories":[{"id":"al-1","title":"Bead al-1","day":"2026-12-21","time":"01:00","values":[4,null,11,60]}]}`,
+		"stories":[{"id":"al-1","title":"Bead al-1","day":"2026-12-21","time":"01:00","values":[4,null,11,60]}],
+		"verdict":{"heading":"Too early to tell","stories":1,"needed":30,"full":120,"lines":[
+			{"name":"Working time","unit":"minutes","have":1},
+			{"name":"Agents' tokens","unit":"tokens","have":0},
+			{"name":"Main session's tokens","unit":"tokens","have":1},
+			{"name":"Delivery time","unit":"minutes","have":1}]}}`,
 		got.body, "expected alpha's")
 	require.Len(t, e.calls(), bdRuns, "expected no run of bd")
 }

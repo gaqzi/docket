@@ -106,3 +106,60 @@
     transform: translateY(-13px);
   }
 }
+
+/* The box over the charts. */
+[data-piece="trends"] [data-part="verdict"] {
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: var(--card-ground);
+  border: 1px solid var(--rule);
+}
+
+[data-piece="trends"] [data-part="verdict"] h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+[data-piece="trends"] [data-part="verdict"] table {
+  border-collapse: collapse;
+}
+
+[data-piece="trends"] [data-part="verdict"] td {
+  padding: 2px 16px 2px 0;
+  vertical-align: top;
+}
+
+[data-piece="trends"] [data-part="number"] {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-piece="trends"] [data-mark="worse"] {
+  font-weight: 700;
+}
+
+[data-piece="trends"] [data-part="mark"],
+[data-piece="trends"] [data-part="compared"],
+[data-piece="trends"] [data-part="kinds"],
+[data-piece="trends"] [data-part="ratios"] {
+  color: var(--ink-muted);
+}
+
+/* A line is wider than a phone, so its name stands over its numbers. */
+@media (max-width: 600px) {
+  [data-piece="trends"] [data-part="verdict"] tr {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    padding: 3px 0;
+  }
+
+  [data-piece="trends"] [data-part="verdict"] td {
+    padding: 0;
+  }
+
+  [data-piece="trends"] [data-part="verdict"] td[data-part="name"] {
+    width: 100%;
+  }
+}

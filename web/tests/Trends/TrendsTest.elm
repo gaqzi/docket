@@ -17,7 +17,7 @@ import Page.PageView as PageView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText, style, tag, text)
+import Test.Html.Selector exposing (Selector, attribute, containing, exactText, style, tag, text)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
 import Trends.Amount as Amount
@@ -37,6 +37,7 @@ suite =
         , saved
         , picker
         , addresses
+        , verdicts
         ]
 
 
@@ -229,21 +230,28 @@ type Day
 
 
 reply : { days : List String, metrics : List ( String, String, List Day ), stories : List Story } -> Encode.Value
-reply shown =
-    Encode.object
-        [ ( "project", Encode.string "alpha" )
-        , ( "folder", Encode.string "/w/alpha" )
-        , ( "projects", Encode.list Encode.string [ "alpha", "beta" ] )
-        , ( "days", Encode.list Encode.string shown.days )
-        , ( "metrics"
-          , Encode.list
-                (\( name, unit, days ) ->
-                    Encode.object [ ( "name", Encode.string name ), ( "unit", Encode.string unit ), ( "days", Encode.list day days ) ]
-                )
-                shown.metrics
-          )
-        , ( "stories", Encode.list story shown.stories )
-        ]
+reply =
+    replyWith []
+
+
+{-| As reply, with further fields.
+-}
+replyWith : List ( String, Encode.Value ) -> { days : List String, metrics : List ( String, String, List Day ), stories : List Story } -> Encode.Value
+replyWith more shown =
+    [ ( "project", Encode.string "alpha" )
+    , ( "folder", Encode.string "/w/alpha" )
+    , ( "projects", Encode.list Encode.string [ "alpha", "beta" ] )
+    , ( "days", Encode.list Encode.string shown.days )
+    , ( "metrics"
+      , Encode.list
+            (\( name, unit, days ) ->
+                Encode.object [ ( "name", Encode.string name ), ( "unit", Encode.string unit ), ( "days", Encode.list day days ) ]
+            )
+            shown.metrics
+      )
+    , ( "stories", Encode.list story shown.stories )
+    ]
+        |> (\fields -> Encode.object (fields ++ more))
 
 
 day : Day -> Encode.Value
@@ -742,3 +750,230 @@ saved =
                             Err error ->
                                 Expect.fail error
                    )
+
+
+
+-- THE BOX OVER THE CHARTS
+
+
+type alias Line =
+    { name : String
+    , unit : String
+    , have : Int
+    , compared : Maybe Compared
+    }
+
+
+type alias Compared =
+    { typical : Float
+    , was : Float
+    , change : Maybe Float
+    , mark : String
+    , kinds : List ( ( String, Bool ), ( Float, Float ) )
+    }
+
+
+lineOf : String -> String -> Compared -> Line
+lineOf name unit compared =
+    { name = name, unit = unit, have = 120, compared = Just compared }
+
+
+compared_ : Float -> Float -> Maybe Float -> String -> Compared
+compared_ was typical change mark =
+    { typical = typical, was = was, change = change, mark = mark, kinds = [] }
+
+
+encodeLine : Line -> Encode.Value
+encodeLine one =
+    let
+        kind : ( ( String, Bool ), ( Float, Float ) ) -> Encode.Value
+        kind ( ( name, worse ), ( was, typical ) ) =
+            Encode.object [ ( "name", Encode.string name ), ( "was", Encode.float was ), ( "typical", Encode.float typical ), ( "worse", Encode.bool worse ) ]
+
+        comparison : Compared -> Encode.Value
+        comparison c =
+            Encode.object
+                ([ ( "typical", Encode.float c.typical ), ( "was", Encode.float c.was ), ( "mark", Encode.string c.mark ), ( "kinds", Encode.list kind c.kinds ) ]
+                    ++ (c.change |> Maybe.map (\change -> [ ( "change", Encode.float change ) ]) |> Maybe.withDefault [])
+                )
+    in
+    Encode.object
+        ([ ( "name", Encode.string one.name ), ( "unit", Encode.string one.unit ), ( "have", Encode.int one.have ) ]
+            ++ (one.compared |> Maybe.map (\c -> [ ( "compared", comparison c ) ]) |> Maybe.withDefault [])
+        )
+
+
+{-| The page on Trends with a verdict of the heading, so many stories and the
+lines.
+-}
+judged : String -> Int -> List Line -> Page.Model
+judged heading count lines =
+    let
+        ( last, before ) =
+            if count < 30 then
+                ( 0, 0 )
+
+            else
+                ( min 30 (count // 4), 3 * min 30 (count // 4) )
+    in
+    showing
+        (replyWith
+            [ ( "verdict"
+              , Encode.object
+                    [ ( "heading", Encode.string heading )
+                    , ( "stories", Encode.int count )
+                    , ( "needed", Encode.int 30 )
+                    , ( "full", Encode.int 120 )
+                    , ( "last", Encode.int last )
+                    , ( "before", Encode.int before )
+                    , ( "lines", Encode.list encodeLine lines )
+                    ]
+              )
+            ]
+            { days = [ "2026-03-02" ], metrics = [ ( "Working time", "minutes", [ One 43 ] ) ], stories = [ Story "al-1" "2026-03-02" "12:00" [ Just 43 ] ] }
+        )
+
+
+box : Page.Model -> Query.Single Page.Msg
+box model =
+    section model |> Query.find [ dataPart "verdict" ]
+
+
+{-| The cells of the box's line of each metric.
+-}
+cells : List (List String) -> Query.Single Page.Msg -> Expectation
+cells rows query =
+    query
+        |> Query.findAll [ tag "tr" ]
+        |> Expect.all
+            (Query.count (Expect.equal (List.length rows))
+                :: List.indexedMap
+                    (\i texts ->
+                        Query.index i
+                            >> Query.findAll [ tag "td" ]
+                            >> Expect.all
+                                (Query.count (Expect.equal (List.length texts))
+                                    :: List.indexedMap (\j shown -> Query.index j >> Query.has [ exactText shown ]) texts
+                                )
+                    )
+                    rows
+            )
+
+
+working : Line
+working =
+    lineOf "Working time" "minutes" (compared_ 40 40 (Just 0) "")
+
+
+agents : Line
+agents =
+    lineOf "Agents' tokens" "tokens" (compared_ 8000000 13000000 (Just 62.5) "worse")
+
+
+verdicts : Test
+verdicts =
+    describe "the box over the charts"
+        [ test "has the heading" <|
+            \_ ->
+                box (judged "Got worse" 120 [ agents ])
+                    |> Query.find [ tag "h2" ]
+                    |> Query.has [ exactText "Got worse" ]
+        , test "has a line for each metric with the typical story, the one before, the change and the mark" <|
+            \_ ->
+                box
+                    (judged "Got worse"
+                        120
+                        [ working
+                        , agents
+                        , lineOf "Main session's tokens" "tokens" (compared_ 6000000 3000000 (Just -50) "better")
+                        , lineOf "Delivery time" "minutes" (compared_ 60 600 (Just 900) "not judged")
+                        ]
+                    )
+                    |> cells
+                        [ [ "Working time", "40 min", "was 40 min", "+0%", "" ]
+                        , [ "Agents' tokens", "13.0M", "was 8.0M", "+63%", "worse" ]
+                        , [ "Main session's tokens", "3.0M", "was 6.0M", "-50%", "better" ]
+                        , [ "Delivery time", "10 h", "was 60 min", "+900%", "not judged" ]
+                        ]
+        , test "a change that rounds to nothing is written as a rise of 0" <|
+            \_ ->
+                box (judged "All systems nominal" 120 [ lineOf "Working time" "minutes" (compared_ 500 499 (Just -0.2) "") ])
+                    |> cells [ [ "Working time", "499 min", "was 500 min", "+0%", "" ] ]
+        , test "with a median before of 0 a line has no percent" <|
+            \_ ->
+                box (judged "All systems nominal" 120 [ lineOf "Working time" "minutes" (compared_ 0 40 Nothing "not judged") ])
+                    |> cells [ [ "Working time", "40 min", "was 0 min", "", "not judged" ] ]
+        , test "a metric too few stories have says how many do" <|
+            \_ ->
+                box (judged "All systems nominal" 120 [ { name = "Main session's tokens", unit = "tokens", have = 2, compared = Nothing } ])
+                    |> cells [ [ "Main session's tokens", "too early to tell, 2 of 30 stories have it" ] ]
+        , test "a metric not all of 120 stories have says how many do beside its change, when the project has 120" <|
+            \_ ->
+                box (judged "All systems nominal" 120 [ { working | have = 116 } ])
+                    |> cells [ [ "Working time", "40 min", "was 40 min", "+0% 116 of 120", "" ] ]
+        , test "a project with fewer than 120 has no such note" <|
+            \_ ->
+                box (judged "All systems nominal" 119 [ { working | have = 116 } ])
+                    |> cells [ [ "Working time", "40 min", "was 40 min", "+0%", "" ] ]
+        , test "says how many stories are compared with how many before" <|
+            \_ ->
+                box (judged "All systems nominal" 97 [ working ])
+                    |> Query.has [ exactText "The last 24 stories against the 72 before." ]
+        , test "has the tokens by kind of each metric of tokens, and once what a token costs" <|
+            \_ ->
+                box
+                    (judged "All systems nominal"
+                        120
+                        [ working
+                        , lineOf "Agents' tokens"
+                            "tokens"
+                            { typical = 13000000
+                            , was = 8000000
+                            , change = Just 62.5
+                            , mark = "worse"
+                            , kinds =
+                                [ ( ( "new input", False ), ( 1000, 1000 ) )
+                                , ( ( "written to the cache", False ), ( 1000000, 1000000 ) )
+                                , ( ( "read from it", True ), ( 6900000, 11900000 ) )
+                                , ( ( "output", False ), ( 100000, 900 ) )
+                                ]
+                            }
+                        , lineOf "Main session's tokens" "tokens" { typical = 1, was = 1, change = Just 0, mark = "", kinds = [ ( ( "output", False ), ( 40000, 40000 ) ) ] }
+                        ]
+                    )
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "kinds" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.index 0 >> Query.has [ exactText "Agents' tokens by kind: new input 1k to 1k, written to the cache 1.0M to 1.0M, read from it 6.9M to 11.9M (worse), output 100k to 900." ]
+                                , Query.index 1 >> Query.has [ exactText "Main session's tokens by kind: output 40k to 40k." ]
+                                ]
+                        , only "ratios" [ exactText "Each token sent is counted once: new, written to the cache, or read from it. Against a new one, a token written costs 1.25 to 2 times as much, one read a tenth or less, and one of output 5 times." ]
+                        ]
+        , test "without tokens by kind it says nothing of what a token costs" <|
+            \_ ->
+                box (judged "All systems nominal" 120 [ working ])
+                    |> none "ratios"
+        , test "warns of few stories under 120" <|
+            \_ ->
+                box (judged "All systems nominal" 119 [ working ])
+                    |> only "few" [ containing [ exactText "Few stories: 119 of 120." ], containing [ text "With this few, the heading can be wrong by chance." ] ]
+        , test "has no warning at 120" <|
+            \_ ->
+                box (judged "All systems nominal" 120 [ working ])
+                    |> none "few"
+        , test "with too few to compare says how many there are, and the charts are shown" <|
+            \_ ->
+                judged "Too early to tell" 29 [ { name = "Working time", unit = "minutes", have = 29, compared = Nothing } ]
+                    |> Expect.all
+                        [ box >> Query.has [ exactText "29 of the 30 stories it takes to compare." ]
+                        , box >> Query.hasNot [ text "The last" ]
+                        , box >> none "few"
+                        , section >> Query.findAll [ dataPart "metric" ] >> Query.count (Expect.equal 1)
+                        ]
+        , test "with no story there is no box" <|
+            \_ ->
+                showing (withoutStories "gone")
+                    |> section
+                    |> none "verdict"
+        ]

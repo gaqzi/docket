@@ -1,0 +1,13 @@
+1 2026-12-25T10:00:00Z "p1" file.opened {"git_error":"a <b> & c d�","path":"a <b> & c d�","project":"a <b> & c d�","session":"a <b> & c d�","status":502}
+2 2026-12-25T10:00:00Z "p1" file.opened {"path":"","project":"","session":"","status":0}
+answers.json {"seq":0,"state":{"Last":0}}
+costs.json {"seq":0}
+feed.json {"seq":0,"state":{"Last":0}}
+merge.json {"seq":0}
+notifications.json {"seq":0,"state":{"private":""}}
+reports.json {"seq":0,"state":{"Last":0,"Recovered":false}}
+resends.json {"seq":0}
+scheduler.json {"seq":0,"state":{"On":false}}
+sessions.json {"seq":0,"state":{"LastCard":0}}
+transcripts.json {"seq":0}
+units.json {"seq":0}

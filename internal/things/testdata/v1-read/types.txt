@@ -1,0 +1,166 @@
+1 2026-12-25T10:00:00Z "s1" session.state {"lastMessage":"a <b> & c d�","lastPrompt":"a <b> & c d�","status":"idle"}
+2 2026-12-25T10:00:00Z "docket" notifications.keys {"private":"a <b> & c d�"}
+3 2026-12-25T10:01:00Z "docket" notifications.keys {"private":""}
+  refused: data of notifications.keys holds no key
+4 2026-12-25T10:02:00Z "p1" notifications.on {"auth":"a <b> & c d�","change":"k10","endpoint":"https://push.example/b","host":"docket","p256dh":"a <b> & c d�"}
+5 2026-12-25T10:03:00Z "p1" notifications.on {"auth":"","endpoint":"","host":"","p256dh":""}
+  refused: data of notifications.on needs a host, an endpoint and both keys
+6 2026-12-25T10:04:00Z "p1" notifications.on {"auth":"a <b> & c d�","change":"k2","endpoint":"https://push.example/a","host":"docket","p256dh":"a <b> & c d�"}
+7 2026-12-25T10:05:00Z "p1" notifications.on {"auth":"","endpoint":"","host":"","p256dh":""}
+  refused: data of notifications.on needs a host, an endpoint and both keys
+8 2026-12-25T10:06:00Z "p1" notifications.off {"change":"k3","endpoint":"https://push.example/a"}
+9 2026-12-25T10:07:00Z "p1" notifications.off {"endpoint":""}
+  refused: data of notifications.off needs an endpoint
+10 2026-12-25T10:08:00Z "docket" notifications.forgotten {"endpoint":"https://push.example/none"}
+11 2026-12-25T10:09:00Z "docket" notifications.forgotten {"endpoint":""}
+  refused: data of notifications.forgotten needs an endpoint
+12 2026-12-25T10:10:00Z "s1" asks.posted {"asks":[{"details":[{"body":"a <b> & c d�","option":"9090","title":"a <b> & c d�"}],"follows":"c9","id":"c1","options":["a <b> & c d�","9090"],"question":"a <b> & c d�","quoted":{"answer":"a <b> & c d�","question":"a <b> & c d�"},"recommendation":"a <b> & c d�","why":"a <b> & c d�"},{"details":[{"body":"a <b> & c d�","option":"9090","title":"a <b> & c d�"}],"follows":"c9","id":"c2","options":["a <b> & c d�","9090"],"question":"a <b> & c d�","quoted":{"answer":"a <b> & c d�","question":"a <b> & c d�"},"recommendation":"a <b> & c d�","why":"a <b> & c d�"}],"blocks":"a <b> & c d�","briefing":"a <b> & c d�","change":"k4","kind":"story","project":"/work/<shop>","source":"a <b> & c d�","topic":"a <b> & c d�"}
+13 2026-12-25T10:11:00Z "s1" asks.posted {"briefing":"","project":"","source":""}
+14 2026-12-25T10:12:00Z "p1" card.answered {"answer":"a <b> & c d�","card":"c1","change":"k5"}
+15 2026-12-25T10:13:00Z "p1" card.answered {"answer":"","card":""}
+  refused: answer is empty
+16 2026-12-25T10:14:00Z "p1" card.later {"card":"c2","change":"k6"}
+17 2026-12-25T10:15:00Z "p1" card.later {"card":""}
+  refused: unknown thread 
+18 2026-12-25T10:16:00Z "p1" card.undone {"card":"c2","change":"k7"}
+19 2026-12-25T10:17:00Z "p1" card.undone {"card":""}
+  refused: thread  is not the last change; c1 is
+20 2026-12-25T10:18:00Z "p1" session.sent {"answers":[{"answer":"a <b> & c d�","card":"c1","reply":"a <b> & c d�"}],"batch":"b1","change":"k8","session":"s1"}
+21 2026-12-25T10:19:00Z "p1" session.sent {"batch":"","session":""}
+  refused: unknown session 
+22 2026-12-25T10:20:00Z "s1" batch.claimed {"batch":"b1","kind":"message"}
+23 2026-12-25T10:21:00Z "s1" batch.claimed {"batch":""}
+  refused: unknown batch 
+24 2026-12-25T10:22:00Z "s1" cards.withdrawn {"cards":["c2"],"change":"k9"}
+25 2026-12-25T10:23:00Z "s1" cards.withdrawn {}
+  refused: withdraw needs at least one thread
+26 2026-12-25T10:24:00Z "s1" session.state {"lastMessage":"a <b> & c d�","lastPrompt":"a <b> & c d�","project":"/work/<shop>","sameMessage":true,"samePrompt":true,"status":"idle","waitingFor":"a <b> & c d�"}
+27 2026-12-25T10:25:00Z "s1" session.state {"status":""}
+  refused: status "" is not busy, idle or waiting
+28 2026-12-25T10:26:00Z "p1" session.started {"change":"k11","dir":"/work/<shop>","mode":"auto","project":"a <b> & c d�","prompt":"a <b> & c d�","token":"dk-1","window":"window:w1"}
+29 2026-12-25T10:27:00Z "p1" session.started {"dir":"","mode":"","project":"","prompt":"","token":"","window":""}
+  refused: data of session.started needs a token and a dir
+30 2026-12-25T10:28:00Z "s2" session.linked {"tab":"dk-1"}
+31 2026-12-25T10:29:00Z "s2" session.linked {"tab":""}
+  refused: no session was started as tab 
+32 2026-12-25T10:30:00Z "s2" session.named {"name":"a <b> & c d�"}
+33 2026-12-25T10:31:00Z "s2" session.named {"name":""}
+  refused: name of session s2 is empty
+34 2026-12-25T10:32:00Z "p1" session.renamed {"change":"k12","name":"a <b> & c d�","session":"s2"}
+35 2026-12-25T10:33:00Z "p1" session.renamed {"name":"","session":""}
+  refused: data of session.renamed needs a session, a name and a change
+36 2026-12-25T10:34:00Z "s2" session.rename-settled {"change":"k12"}
+37 2026-12-25T10:35:00Z "s2" session.rename-settled {"change":""}
+  refused: session s2 has no rename  to run
+38 2026-12-25T10:36:00Z "p1" session.messaged {"batch":"b2","change":"k13","session":"s2","text":"a <b> & c d�"}
+39 2026-12-25T10:37:00Z "p1" session.messaged {"batch":"","session":"","text":""}
+40 2026-12-25T10:38:00Z "s2" land.requested {}
+41 2026-12-25T10:40:00Z "s2" land.typed {}
+42 2026-12-25T10:42:00Z "s2" handoff.pasted {"block":"a <b> & c d�"}
+43 2026-12-25T10:43:00Z "s2" handoff.pasted {"block":""}
+44 2026-12-25T10:44:00Z "s2" handoff.asked-again {}
+45 2026-12-25T10:46:00Z "s2" handoff.ask-failed {"error":"a <b> & c d�"}
+46 2026-12-25T10:47:00Z "s2" handoff.ask-failed {"error":""}
+47 2026-12-25T10:48:00Z "s2" handoff.complete {"handoff":"a <b> & c d�"}
+48 2026-12-25T10:49:00Z "s2" handoff.complete {"handoff":""}
+49 2026-12-25T10:50:00Z "s2" restart.opening {"tab":"dk-2"}
+50 2026-12-25T10:51:00Z "s2" restart.opening {"tab":""}
+51 2026-12-25T10:52:00Z "s2" restart.failed {"error":"a <b> & c d�"}
+52 2026-12-25T10:53:00Z "s2" restart.failed {"error":""}
+53 2026-12-25T10:54:00Z "p1" session.closed {"change":"k14","session":"s2","window":"window:w1"}
+54 2026-12-25T10:55:00Z "p1" session.closed {"window":""}
+55 2026-12-25T10:56:00Z "s2" session.replaced {"closeError":"a <b> & c d�","tab":"dk-2"}
+56 2026-12-25T10:57:00Z "s2" session.replaced {"tab":""}
+57 2026-12-25T10:58:00Z "s2" session.close-failed {"error":"a <b> & c d�"}
+58 2026-12-25T10:59:00Z "s2" session.close-failed {"error":""}
+59 2026-12-25T11:00:00Z "s2" land.called-off {"branch":"a <b> & c d�","card":"c3"}
+60 2026-12-25T11:01:00Z "s2" land.called-off {}
+  refused: session s2 is not landing
+61 2026-12-25T11:02:00Z "s2" session.close-left {}
+  refused: session s2 is not landing
+62 2026-12-25T11:04:00Z "s2" land.failed {}
+63 2026-12-25T11:06:00Z "s2" session.docket-off {}
+64 2026-12-25T11:08:00Z "s2" session.ended {}
+65 2026-12-25T11:10:00Z "p1" session.removed {"cards":["c1"],"change":"k15","session":"s1"}
+66 2026-12-25T11:11:00Z "p1" session.removed {"session":""}
+67 2026-12-25T11:12:00Z "s1" session.left {"removed":true}
+68 2026-12-25T11:13:00Z "s1" session.left {}
+69 2026-12-25T11:14:00Z "p1" report.filed {"attachments":["a <b> & c d�"],"build":"a <b> & c d�","change":"k16","id":"r1","messages":{"a":[1.5," "],"b":"<x> & y"},"model":{"a":[1.5," "],"b":"<x> & y"},"page":"folder","pageCommit":"a <b> & c d�","scroll":{"a":[1.5," "],"b":"<x> & y"},"text":"a <b> & c d�"}
+70 2026-12-25T11:15:00Z "p1" report.filed {"build":"","id":"","text":""}
+  refused: report id is empty
+71 2026-12-25T11:16:00Z "" report.reviewed {"bead":"dk-abc","id":"r1"}
+72 2026-12-25T11:17:00Z "" report.reviewed {"id":""}
+73 2026-12-25T11:18:00Z "" report.closed {"bead":"dk-abc","id":"r1"}
+74 2026-12-25T11:19:00Z "" report.closed {"bead":"","id":""}
+75 2026-12-25T11:20:00Z "" report.recovered {"at":"2026-12-20T09:30:00.000001Z","bead":"dk-abd","files":["a <b> & c d�"],"id":"r9","text":"a <b> & c d�"}
+76 2026-12-25T11:21:00Z "" report.recovered {"bead":"","id":""}
+77 2026-12-25T11:22:00Z "s3" feed.posted {"change":"k17","id":"f1","name":"a <b> & c d�","project":"/work/<shop>","text":"a <b> & c d�","title":"a <b> & c d�"}
+78 2026-12-25T11:23:00Z "s3" feed.posted {"id":"","name":"","project":"","text":"","title":""}
+  refused: entry id is empty
+79 2026-12-25T11:24:00Z "p1" feed.read {"change":"k18","id":"f1"}
+80 2026-12-25T11:25:00Z "p1" feed.read {"id":""}
+  refused: unknown entry 
+81 2026-12-25T11:26:00Z "docket" status {"project":"/work/<shop>","standing":"working","state":"a <b> & c d�","unit":"dk-2","why":"a <b> & c d�"}
+82 2026-12-25T11:27:00Z "docket" status {"unit":""}
+83 2026-12-25T11:28:00Z "" project.known {"dir":"/work/<blog>"}
+84 2026-12-25T11:29:00Z "" project.known {"dir":""}
+85 2026-12-25T11:30:00Z "p1" bead.prioritized {"change":"k19","id":"dk-2","priority":1,"project":"a <b> & c d�"}
+86 2026-12-25T11:31:00Z "p1" bead.prioritized {"id":"","priority":0,"project":""}
+87 2026-12-25T11:32:00Z "p1" scheduler.switched {"change":"k20","on":true}
+88 2026-12-25T11:33:00Z "p1" scheduler.switched {"on":false}
+89 2026-12-25T11:34:00Z "p1" scheduler.slots {"change":"k21","slots":3}
+90 2026-12-25T11:35:00Z "p1" scheduler.slots {"slots":0}
+91 2026-12-25T11:36:00Z "scheduler" scheduler.started {"epic":"dk-2","for":"stories","project":"/work/<shop>","session":"s3","title":"a <b> & c d�","token":"dk-3","window":"window:w3"}
+92 2026-12-25T11:37:00Z "scheduler" scheduler.started {"epic":"","project":"","title":"","token":"","window":""}
+  refused: data of scheduler.started needs an epic, a project and a token
+93 2026-12-25T11:38:00Z "scheduler" scheduler.pasted {"block":"a <b> & c d�","epic":"dk-2","text":"a <b> & c d�"}
+94 2026-12-25T11:39:00Z "scheduler" scheduler.pasted {"block":"","epic":"","text":""}
+  refused: data of scheduler.pasted needs an epic, a block and a text
+95 2026-12-25T11:40:00Z "scheduler" scheduler.nudged {"epic":"dk-2","token":"dk-3"}
+96 2026-12-25T11:41:00Z "scheduler" scheduler.nudged {"epic":"","token":""}
+97 2026-12-25T11:42:00Z "scheduler" scheduler.ended {"epic":"dk-2","why":"a <b> & c d�"}
+98 2026-12-25T11:43:00Z "scheduler" scheduler.ended {"epic":"","why":""}
+99 2026-12-25T11:44:00Z "scheduler" scheduler.defined {"epic":"dk-2"}
+100 2026-12-25T11:45:00Z "scheduler" scheduler.defined {"epic":""}
+101 2026-12-25T11:46:00Z "scheduler" scheduler.left {"epic":"dk-2"}
+102 2026-12-25T11:47:00Z "scheduler" scheduler.left {"epic":""}
+103 2026-12-25T11:48:00Z "docket" unit.left {"project":"/work/<shop>","unit":"dk-2"}
+104 2026-12-25T11:49:00Z "docket" unit.left {"project":"","unit":""}
+105 2026-12-25T11:50:00Z "s4" merge.requested {"branch":"a&b","change":"k22","commit":"a <b> & c d�","project":"/work/<shop>"}
+106 2026-12-25T11:51:00Z "s4" merge.requested {"branch":"","commit":"","project":""}
+  refused: project is empty
+107 2026-12-25T11:52:00Z "s4" merge.landed {"branch":"a&b","commit":"a <b> & c d�","project":"/work/<shop>","tests":1}
+108 2026-12-25T11:53:00Z "s4" merge.landed {"branch":"","commit":"","project":"","tests":0}
+  refused: branch  of  does not wait
+109 2026-12-25T11:54:00Z "s4" merge.finished {"batch":"b3","branch":"a&b","project":"/work/<shop>","push":"a <b> & c d�","text":"a <b> & c d�"}
+110 2026-12-25T11:55:00Z "s4" merge.finished {"batch":"","branch":"","project":"","push":"","text":""}
+  refused: branch  of  does not wait
+111 2026-12-25T11:56:00Z "s4" merge.requested {"branch":"c<d","change":"k23","commit":"a <b> & c d�","project":"/work/<shop>"}
+112 2026-12-25T11:57:00Z "s4" merge.requested {"branch":"","commit":"","project":""}
+  refused: project is empty
+113 2026-12-25T11:58:00Z "s4" merge.returned {"batch":"b4","branch":"c<d","files":["a <b> & c d�"],"log":"a <b> & c d�","onto":"a <b> & c d�","outcome":"conflict","project":"/work/<shop>","tests":2,"text":"a <b> & c d�"}
+114 2026-12-25T11:59:00Z "s4" merge.returned {"batch":"","branch":"","outcome":"","project":"","text":""}
+  refused: branch  of  does not wait
+115 2026-12-25T12:00:00Z "" bead.cost {"bead":"dk-4","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"models":{"a <model>":{"cachedInputTokens":7,"freshInputTokens":6,"outputTokens":5,"writtenInputTokens":8},"b <model>":{"cachedInputTokens":3,"freshInputTokens":2,"outputTokens":1,"writtenInputTokens":4}},"none":true,"parent":{"id":"dk-5","title":"a <b> & c d�"},"project":"/work/<shop>","roles":[{"models":{"a <model>":{"cachedInputTokens":7,"freshInputTokens":6,"outputTokens":5,"writtenInputTokens":8},"b <model>":{"cachedInputTokens":3,"freshInputTokens":2,"outputTokens":1,"writtenInputTokens":4}},"purposes":["a <b> & c d�"],"role":"a <b> & c d�","runs":1,"workingMinutes":2}],"rule":2,"title":"a <b> & c d�","type":"a <b> & c d�","workingMinutes":3}
+116 2026-12-25T12:01:00Z "" bead.cost {"bead":"","closedAt":"0001-01-01T00:00:00Z","project":"","title":"","type":"","workingMinutes":0}
+  refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
+117 2026-12-25T12:02:00Z "" bead.cost {"bead":"dk-6","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"models":{"a <model>":{"cachedInputTokens":7,"freshInputTokens":6,"outputTokens":5,"writtenInputTokens":8},"b <model>":{"cachedInputTokens":3,"freshInputTokens":2,"outputTokens":1,"writtenInputTokens":4}},"none":true,"parent":{"id":"dk-5","title":"a <b> & c d�"},"project":"/work/<shop>","roles":[{"models":{"a <model>":{"cachedInputTokens":7,"freshInputTokens":6,"outputTokens":5,"writtenInputTokens":8},"b <model>":{"cachedInputTokens":3,"freshInputTokens":2,"outputTokens":1,"writtenInputTokens":4}},"purposes":["a <b> & c d�"],"role":"a <b> & c d�","runs":1,"workingMinutes":2}],"rule":2,"title":"a <b> & c d�","type":"a <b> & c d�","workingMinutes":3}
+118 2026-12-25T12:03:00Z "" bead.cost {"bead":"","closedAt":"0001-01-01T00:00:00Z","project":"","title":"","type":"","workingMinutes":0}
+  refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
+119 2026-12-25T12:04:00Z "" bead.cost {"bead":"dk-7","closedAt":"2026-12-20T09:30:00.000001Z","none":true,"project":"/work/<shop>","rule":2,"title":"a <b> & c d�","type":"a <b> & c d�"}
+120 2026-12-25T12:05:00Z "" bead.cost {"bead":"","closedAt":"0001-01-01T00:00:00Z","none":false,"project":"","rule":0,"title":"","type":""}
+  refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
+121 2026-12-25T12:06:00Z "" transcripts.cost {"project":"/work/<shop>","transcripts":[{"bead":"dk-4","days":[{"cachedInput":3,"day":"2026-12-20","newInput":1,"output":4,"writtenInput":2}],"description":"a <b> & c d�","endedAt":"2026-12-20T09:30:00.000001Z","id":"a1","purpose":"build","role":"a <b> & c d�","session":"s1","size":3,"startedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2}]}
+122 2026-12-25T12:07:00Z "" transcripts.cost {"project":""}
+  refused: data of transcripts.cost lacks a project
+answers.json {"seq":113,"state":{"Last":5,"MessagesChanged":{"":66,"s2":38},"Waiting":[{"Change":"k13","ID":"b2","Kind":"message","Session":"s2","Text":"a <b> & c d�"},{"Change":"","ID":"b3","Kind":"","Session":"s4","Text":"a <b> & c d�"},{"Change":"","ID":"b4","Kind":"","Session":"s4","Text":"a <b> & c d�"}]}}
+costs.json {"seq":119,"state":{"Projects":{"/work/<shop>":{"Beads":{"dk-4":{"closedAt":"2026-12-20T09:30:00.000001Z","id":"dk-4","none":true},"dk-6":{"closedAt":"2026-12-20T09:30:00.000001Z","id":"dk-6","none":true},"dk-7":{"closedAt":"2026-12-20T09:30:00.000001Z","id":"dk-7","none":true}}}}}}
+feed.json {"seq":79,"state":{"Last":1}}
+merge.json {"seq":113,"state":{"Changed":{"s4":113}}}
+notifications.json {"seq":10,"state":{"Devices":[{"auth":"a <b> & c d�","endpoint":"https://push.example/b","host":"docket","p256dh":"a <b> & c d�"}],"private":"a <b> & c d�"}}
+reports.json {"seq":76,"state":{"InBead":{"":{"Bead":""},"r9":{"At":"2026-12-20T09:30:00.000001Z","Bead":"dk-abd","Files":["a <b> & c d�"],"Text":"a <b> & c d�"}},"Last":1,"Recovered":false}}
+resends.json {"seq":111,"state":{"This":{"k10":{"action":"notifications.on","at":"2026-12-25T10:02:00Z","seq":4,"session":"p1"},"k11":{"action":"session.started","at":"2026-12-25T10:26:00Z","data":{"token":"dk-1","window":"window:w1"},"seq":28,"session":"p1"},"k12":{"action":"session.renamed","at":"2026-12-25T10:32:00Z","seq":34,"session":"p1"},"k13":{"action":"session.messaged","at":"2026-12-25T10:36:00Z","data":{"batch":"b2"},"seq":38,"session":"p1"},"k14":{"action":"session.closed","at":"2026-12-25T10:54:00Z","data":{"window":"window:w1"},"seq":53,"session":"p1"},"k15":{"action":"session.removed","at":"2026-12-25T11:10:00Z","data":{"cards":["c1"]},"seq":65,"session":"p1"},"k16":{"action":"report.filed","at":"2026-12-25T11:14:00Z","data":{"id":"r1"},"seq":69,"session":"p1"},"k17":{"action":"feed.posted","at":"2026-12-25T11:22:00Z","data":{"id":"f1"},"seq":77,"session":"s3"},"k18":{"action":"feed.read","at":"2026-12-25T11:24:00Z","data":{"id":"f1"},"seq":79,"session":"p1"},"k19":{"action":"bead.prioritized","at":"2026-12-25T11:30:00Z","data":{"id":"dk-2"},"seq":85,"session":"p1"},"k2":{"action":"notifications.on","at":"2026-12-25T10:04:00Z","seq":6,"session":"p1"},"k20":{"action":"scheduler.switched","at":"2026-12-25T11:32:00Z","seq":87,"session":"p1"},"k21":{"action":"scheduler.slots","at":"2026-12-25T11:34:00Z","seq":89,"session":"p1"},"k22":{"action":"merge.requested","at":"2026-12-25T11:50:00Z","seq":105,"session":"s4"},"k23":{"action":"merge.requested","at":"2026-12-25T11:56:00Z","seq":111,"session":"s4"},"k3":{"action":"notifications.off","at":"2026-12-25T10:06:00Z","seq":8,"session":"p1"},"k4":{"action":"asks.posted","at":"2026-12-25T10:10:00Z","data":{"asks":[{"id":"c1"},{"id":"c2"}]},"seq":12,"session":"s1"},"k5":{"action":"card.answered","at":"2026-12-25T10:12:00Z","data":{"card":"c1"},"seq":14,"session":"p1"},"k6":{"action":"card.later","at":"2026-12-25T10:14:00Z","data":{"card":"c2"},"seq":16,"session":"p1"},"k7":{"action":"card.undone","at":"2026-12-25T10:16:00Z","data":{"card":"c2"},"seq":18,"session":"p1"},"k8":{"action":"session.sent","at":"2026-12-25T10:18:00Z","data":{"batch":"b1"},"seq":20,"session":"p1"},"k9":{"action":"cards.withdrawn","at":"2026-12-25T10:22:00Z","data":{"cards":["c2"]},"seq":24,"session":"s1"}}}}
+scheduler.json {"seq":102,"state":{"On":false,"Slots":0,"Stories":["dk-2"]}}
+sessions.json {"seq":84,"state":{"Board":[{"Changed":64,"Ended":true,"FirstAsk":"","FirstPrompt":"a <b> & c d�","ID":"s2","Land":{"Asked":true,"CloseFailed":true,"Closed":true,"Failed":true,"HandOff":"","Left":false,"Next":"","Note":"landing called off: a <b> & c d� is to land first","Opening":"","Over":true,"Pasted":"","Requested":40,"Typed":0,"TypedAt":"2026-12-25T10:40:00Z","Written":false},"LastStopped":64,"Linked":30,"Project":"/work/<shop>","Removed":0,"ReplacedTab":"","Tab":"dk-1"}],"EndedAt":{"s2":64},"Folders":["/work/<shop>","/work/<blog>"],"LastCard":2,"LeftRemoved":{"s1":true},"Names":{"s2":{"At":"2026-12-25T10:32:00Z","Change":"k12","Changed":34,"Name":"a <b> & c d�","Unsettled":false}},"Off":{"s2":true},"Stated":[{"Closed":true,"ID":"p1","Project":"","Removed":0,"Unflagged":0},{"Closed":false,"ID":"","Project":"","Removed":66,"Unflagged":0}],"Tabs":{"dk-1":{"Started":{"change":"k11","dir":"/work/<shop>","mode":"auto","project":"a <b> & c d�","prompt":"a <b> & c d�","token":"dk-1","window":"window:w1"},"Unused":false}}}}
+transcripts.json {"seq":121,"state":{"Projects":{"/work/<shop>":{"Sessions":{"s1":{"a1":{"bead":"dk-4","days":[{"cachedInput":3,"day":"2026-12-20","newInput":1,"output":4,"writtenInput":2}],"description":"a <b> & c d�","endedAt":"2026-12-20T09:30:00.000001Z","id":"a1","purpose":"build","role":"a <b> & c d�","session":"s1","size":3,"startedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2}}}}}}}
+units.json {"seq":104}

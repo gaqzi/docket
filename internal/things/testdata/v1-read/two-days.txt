@@ -1,0 +1,175 @@
+1 2026-12-25T10:01:00Z "" log.opened {}
+2 2026-12-25T10:02:00Z "docket" notifications.keys {"private":"abc"}
+3 2026-12-25T10:03:00Z "p1" notifications.on {"auth":"a","endpoint":"https://push.example/a","host":"docket","p256dh":"p"}
+4 2026-12-25T10:04:00Z "p1" notifications.off {"endpoint":"https://push.example/a"}
+5 2026-12-25T10:05:00Z "docket" notifications.forgotten {"endpoint":"https://push.example/a"}
+6 2026-12-25T10:06:00Z "s1" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c1","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."},{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c2","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+7 2026-12-25T10:07:00Z "p1" card.answered {"answer":"8080","card":"c1"}
+8 2026-12-25T10:08:00Z "p1" card.later {"card":"c2"}
+9 2026-12-25T10:09:00Z "p1" card.undone {"card":"c2"}
+10 2026-12-25T10:10:00Z "p1" session.sent {"answers":[{"answer":"8080","card":"c1","reply":"a"}],"batch":"b1","session":"s1"}
+11 2026-12-25T10:11:00Z "s1" batch.claimed {"batch":"b1"}
+12 2026-12-25T10:12:00Z "s1" cards.withdrawn {"cards":["c2"]}
+13 2026-12-25T10:13:00Z "s1" session.state {"lastMessage":"Running","status":"busy"}
+14 2026-12-25T10:14:00Z "s1" session.state {"sameMessage":true,"status":"waiting","waitingFor":"input needed"}
+15 2026-12-25T10:15:00Z "s2" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c3","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+16 2026-12-25T10:16:00Z "p1" card.answered {"answer":"9090","card":"c3"}
+17 2026-12-25T10:17:00Z "p1" session.sent {"answers":[{"answer":"9090","card":"c3","reply":"b"}],"batch":"b2","session":"s2"}
+18 2026-12-25T10:18:00Z "s2" session.ended {}
+19 2026-12-25T10:19:00Z "p1" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-3","window":"window:w1"}
+20 2026-12-25T10:20:00Z "s3" session.linked {"tab":"dk-3"}
+21 2026-12-25T10:21:00Z "s3" land.requested {}
+22 2026-12-25T10:22:00Z "s3" land.typed {}
+23 2026-12-25T10:23:00Z "s3" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c4","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+24 2026-12-25T10:24:00Z "s3" land.called-off {"card":"c4"}
+25 2026-12-25T10:25:00Z "s3" cards.withdrawn {"cards":["c4"]}
+26 2026-12-25T10:26:00Z "s3" land.requested {}
+27 2026-12-25T10:27:00Z "s3" land.failed {}
+28 2026-12-25T10:28:00Z "s3" session.docket-off {}
+29 2026-12-25T10:29:00Z "s3" session.state {"lastMessage":"May I?","status":"waiting","waitingFor":"permission prompt"}
+30 2026-12-25T10:30:00Z "p1" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-4","window":"window:w1"}
+31 2026-12-25T10:31:00Z "s4" session.linked {"tab":"dk-4"}
+32 2026-12-25T10:32:00Z "s4" land.requested {}
+33 2026-12-25T10:33:00Z "s4" land.typed {}
+34 2026-12-25T10:34:00Z "s4" handoff.pasted {"block":"block:b1"}
+35 2026-12-25T10:35:00Z "s4" handoff.asked-again {}
+36 2026-12-25T10:36:00Z "s4" handoff.ask-failed {"error":"no tab"}
+37 2026-12-25T10:37:00Z "s4" handoff.complete {"handoff":""}
+38 2026-12-25T10:38:00Z "p1" session.closed {"session":"s4","window":"window:w1"}
+39 2026-12-25T10:39:00Z "s4" session.ended {}
+40 2026-12-25T10:40:00Z "s4" session.linked {"tab":"dk-4"}
+41 2026-12-25T10:41:00Z "p1" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-5","window":"window:w1"}
+42 2026-12-25T10:42:00Z "s5" session.linked {"tab":"dk-5"}
+43 2026-12-25T10:43:00Z "s5" land.requested {}
+44 2026-12-25T10:44:00Z "s5" land.typed {}
+45 2026-12-25T10:45:00Z "s5" handoff.complete {"handoff":"go on"}
+46 2026-12-25T10:46:00Z "s5" restart.opening {"tab":"dk-55"}
+47 2026-12-25T10:47:00Z "s5" restart.failed {"error":"no tab"}
+48 2026-12-25T10:48:00Z "p1" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-6","window":"window:w1"}
+49 2026-12-25T10:49:00Z "s6" session.linked {"tab":"dk-6"}
+50 2026-12-25T10:50:00Z "s6" land.requested {}
+51 2026-12-25T10:51:00Z "s6" land.typed {}
+52 2026-12-25T10:52:00Z "s6" handoff.complete {"handoff":"go on"}
+53 2026-12-25T10:53:00Z "s6" restart.opening {"tab":"dk-7"}
+54 2026-12-25T10:54:00Z "s6" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-7","window":"window:w1"}
+55 2026-12-25T10:55:00Z "s6" session.closed {"window":"window:w1"}
+56 2026-12-25T10:56:00Z "s6" session.replaced {"tab":"dk-7"}
+57 2026-12-25T10:57:00Z "s6" session.ended {}
+58 2026-12-25T10:58:00Z "s7" session.linked {"tab":"dk-7"}
+59 2026-12-25T10:59:00Z "s8" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c5","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+60 2026-12-25T11:00:00Z "p1" session.removed {"session":"s8"}
+61 2026-12-25T11:01:00Z "p1" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-9","window":"window:w1"}
+62 2026-12-25T11:02:00Z "s9" session.linked {"tab":"dk-9"}
+63 2026-12-25T11:03:00Z "s9" land.requested {}
+64 2026-12-25T11:04:00Z "s9" land.typed {}
+65 2026-12-25T11:05:00Z "s10" session.state {"lastMessage":"Running","project":"/work/shop","status":"busy"}
+66 2026-12-25T11:06:00Z "s10" session.state {"project":"/work/shop","sameMessage":true,"status":"idle"}
+67 2026-12-25T11:07:00Z "s10" session.state {"lastMessage":"Done","project":"/work/shop","status":"idle"}
+68 2026-12-25T11:08:00Z "s10" session.state {"lastMessage":"Done again","project":"/work/shop","status":"idle"}
+69 2026-12-25T11:09:00Z "s11" session.state {"project":"/work/shop","status":"idle"}
+70 2026-12-25T11:10:00Z "s11" session.docket-off {}
+71 2026-12-25T11:11:00Z "s12" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c6","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+72 2026-12-25T11:12:00Z "s12" cards.withdrawn {"cards":["c6"]}
+73 2026-12-25T11:13:00Z "s12" session.ended {}
+74 2026-12-25T11:14:00Z "s12" session.state {"project":"/work/shop","status":"idle"}
+75 2026-12-25T11:15:00Z "s13" session.state {"project":"/work/shop","status":"idle"}
+76 2026-12-25T11:16:00Z "p1" session.removed {"session":"s13"}
+77 2026-12-25T11:17:00Z "s13" session.state {"project":"/work/shop","status":"idle"}
+78 2026-12-25T11:18:00Z "s14" session.state {"lastMessage":"Done","lastPrompt":"Make it red","project":"/work/shop","status":"busy"}
+79 2026-12-25T11:19:00Z "s14" session.state {"lastPrompt":"Make it blue","project":"/work/shop","sameMessage":true,"status":"idle"}
+80 2026-12-25T11:20:00Z "s14" session.named {"name":"Fix colours"}
+81 2026-12-25T11:21:00Z "s2" session.named {"name":"Fix fonts"}
+82 2026-12-25T11:22:00Z "p1" report.filed {"attachments":["card.png"],"build":"abc123","id":"r1","messages":[{"type":"Started"}],"model":{"page":"p1"},"scroll":{"x":0,"y":120},"text":"look"}
+83 2026-12-25T11:23:00Z "p1" report.filed {"attachments":["card.png"],"build":"abc123","id":"r2","messages":[{"type":"Started"}],"model":{"page":"p1"},"scroll":{"x":0,"y":120},"text":"look"}
+84 2026-12-25T11:24:00Z "docket" status {"project":"/work/shop","standing":"working","unit":"dk-1"}
+85 2026-12-25T11:25:00Z "p1" file.opened {"path":"/work/shop/a.go"}
+86 2026-12-25T11:26:00Z "p1" bead.prioritized {"change":"p1:5","id":"al-1","priority":0,"project":"/work/shop"}
+87 2026-12-25T11:27:00Z "s1" feed.posted {"id":"f1","name":"","project":"/work/shop","text":"All green.","title":"Landed shop-12 on main"}
+88 2026-12-25T11:28:00Z "s2" feed.posted {"id":"f2","name":"Fix fonts","project":"/work/shop","text":"All green.","title":"Landed shop-13 on main"}
+89 2026-12-25T11:29:00Z "p1" feed.read {"id":"f1"}
+90 2026-12-25T11:30:00Z "" bead.cost {"bead":"al-1","closedAt":"2026-12-01T09:00:00Z","models":{"opus":{"cachedInputTokens":1,"freshInputTokens":1,"outputTokens":7}},"project":"/work/shop","roles":[{"models":{"opus":{"cachedInputTokens":1,"freshInputTokens":1,"outputTokens":7}},"role":"main","runs":1,"workingMinutes":3}],"title":"Count","type":"task","workingMinutes":3}
+91 2026-12-25T11:31:00Z "" transcripts.cost {"project":"/work/shop","transcripts":[{"bead":"","days":[{"cachedInput":200,"day":"2026-12-02","newInput":10,"output":30,"writtenInput":40}],"description":"","endedAt":"2026-12-02T08:05:00Z","id":"s1","purpose":"build","role":"main","session":"s1","size":900,"startedAt":"2026-12-02T08:00:00Z","turns":3,"workingMinutes":5},{"bead":"al-1","days":[{"cachedInput":3,"day":"2026-12-02","newInput":1,"output":4,"writtenInput":2}],"description":"Build al-1","endedAt":"2026-12-02T08:03:00Z","id":"a1","role":"implementer","session":"s1","size":300,"startedAt":"2026-12-02T08:01:00Z","turns":1,"workingMinutes":2}]}
+92 2026-12-25T11:32:00Z "p1" scheduler.slots {"slots":3}
+93 2026-12-25T11:33:00Z "s1" merge.requested {"branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","project":"/work/shop"}
+94 2026-12-25T11:34:00Z "s2" merge.requested {"branch":"cart","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","project":"/work/shop"}
+95 2026-12-25T11:35:00Z "s1" merge.landed {"branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","project":"/work/shop","tests":1}
+96 2026-12-25T11:36:00Z "s1" merge.finished {"batch":"b8","branch":"fonts","project":"/work/shop","push":"none","text":"fonts landed"}
+97 2026-12-25T11:37:00Z "s1" merge.requested {"branch":"menu","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","project":"/work/shop"}
+98 2026-12-25T11:38:00Z "s1" merge.returned {"batch":"b9","branch":"menu","outcome":"gone","project":"/work/shop","text":"menu is gone"}
+99 2026-12-25T11:39:00Z "" log.opened {}
+100 2026-12-25T11:40:00Z "" report.reviewed {"id":"r1"}
+101 2026-12-25T11:41:00Z "s1" session.left {}
+102 2026-12-25T11:42:00Z "s4" session.left {}
+103 2026-12-25T11:43:00Z "s6" session.left {}
+104 2026-12-25T11:44:00Z "s8" session.left {"removed":true}
+105 2026-12-25T11:45:00Z "s12" session.left {}
+106 2026-12-25T11:46:00Z "s13" session.left {"removed":true}
+107 2026-12-25T11:47:00Z "p1" scheduler.switched {"on":true}
+108 2026-12-25T11:48:00Z "scheduler" scheduler.started {"epic":"dk-2","project":"/work/shop","session":"s9","title":"Phone app","token":"dk-30","window":"window:w3"}
+109 2026-12-25T11:49:00Z "scheduler" scheduler.started {"epic":"dk-8","project":"/work/shop","session":"s1","title":"Fonts","token":"dk-31","window":"window:w4"}
+110 2026-12-25T11:50:00Z "scheduler" scheduler.left {"epic":"dk-8"}
+111 2026-12-25T11:51:00Z "" unit.left {"project":"/work/shop","unit":"dk-1"}
+112 2026-12-25T11:52:00Z "" project.known {"dir":"/work/blog"}
+113 2026-12-25T11:53:00Z "s2" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c7","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."},{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c8","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","change":"k7","kind":"story","project":"/work/shop","source":"story-1"}
+114 2026-12-25T11:54:00Z "p1" card.answered {"answer":"8080","card":"c7","change":"k8"}
+115 2026-12-25T11:55:00Z "s2" batch.claimed {"batch":"b2"}
+116 2026-12-25T11:56:00Z "p1" session.sent {"answers":[{"answer":"8080","card":"c7","reply":"a"}],"batch":"b3","session":"s2"}
+117 2026-12-25T11:57:00Z "p1" session.removed {"cards":["c8"],"session":"s2"}
+118 2026-12-25T11:58:00Z "s7" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c9","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+119 2026-12-25T11:59:00Z "p1" card.answered {"answer":"Port 1","card":"c9"}
+120 2026-12-25T12:00:00Z "p1" card.answered {"answer":"Port 2","card":"c9"}
+121 2026-12-25T12:01:00Z "p1" card.undone {"card":"c9"}
+122 2026-12-25T12:02:00Z "p1" session.sent {"answers":[{"answer":"Port 1","card":"c9","reply":"Port 1"}],"batch":"b4","session":"s7"}
+123 2026-12-25T12:03:00Z "s9" handoff.complete {"handoff":"go on"}
+124 2026-12-25T12:04:00Z "s9" restart.opening {"tab":"dk-10"}
+125 2026-12-25T12:05:00Z "s9" session.started {"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-10","window":"window:w1"}
+126 2026-12-25T12:06:00Z "s9" session.closed {"window":"window:w1"}
+127 2026-12-25T12:07:00Z "s9" session.replaced {"tab":"dk-10"}
+128 2026-12-25T12:08:00Z "s15" session.linked {"tab":"dk-10"}
+129 2026-12-25T12:09:00Z "p1" session.messaged {"batch":"b5","change":"k9","session":"s14","text":"Continue"}
+130 2026-12-25T12:10:00Z "p1" session.messaged {"batch":"b6","session":"s3","text":"Carry on"}
+131 2026-12-25T12:11:00Z "s3" batch.claimed {"batch":"b6","kind":"message"}
+132 2026-12-25T12:12:00Z "p1" session.messaged {"batch":"b7","session":"s10","text":"Stop there"}
+133 2026-12-25T12:13:00Z "p1" session.removed {"session":"s10"}
+134 2026-12-25T12:14:00Z "p1" session.removed {"session":"s5"}
+135 2026-12-25T12:15:00Z "s14" session.state {"project":"/work/shop","sameMessage":true,"samePrompt":true,"status":"waiting","waitingFor":"input needed"}
+136 2026-12-25T12:16:00Z "p1" report.filed {"attachments":["card.png"],"build":"abc123","id":"r3","messages":[{"type":"Started"}],"model":{"page":"p1"},"scroll":{"x":0,"y":120},"text":"look"}
+137 2026-12-25T12:17:00Z "" report.reviewed {"bead":"dk-abc1","id":"r2"}
+138 2026-12-25T12:18:00Z "" report.closed {"bead":"dk-abc1","id":"r2"}
+139 2026-12-25T12:19:00Z "" report.reviewed {"bead":"dk-abc2","id":"r3"}
+140 2026-12-25T12:20:00Z "" report.recovered {"at":"2026-12-01T09:00:00Z","bead":"dk-abc3","id":"r9","text":"Older"}
+141 2026-12-25T12:21:00Z "" reports.recovered {}
+142 2026-12-25T12:22:00Z "docket" status {"project":"/work/shop","standing":"blocked","unit":"dk-2"}
+143 2026-12-25T12:23:00Z "scheduler" scheduler.pasted {"block":"block:b1","epic":"dk-2","text":"continue"}
+144 2026-12-25T12:24:00Z "scheduler" scheduler.nudged {"epic":"dk-2","token":"dk-30"}
+145 2026-12-25T12:25:00Z "scheduler" scheduler.ended {"epic":"dk-2","why":"tab gone"}
+146 2026-12-25T12:26:00Z "s16" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c10","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+147 2026-12-25T12:27:00Z "p1" card.later {"card":"c10"}
+148 2026-12-25T12:28:00Z "s7" land.requested {}
+149 2026-12-25T12:29:00Z "s7" land.typed {}
+150 2026-12-25T12:30:00Z "s7" handoff.complete {"handoff":""}
+151 2026-12-25T12:31:00Z "s7" session.close-failed {"error":"rex could not close the tab: no server running"}
+152 2026-12-25T12:32:00Z "s15" land.requested {}
+153 2026-12-25T12:33:00Z "s15" land.typed {}
+154 2026-12-25T12:34:00Z "s15" session.state {"lastPrompt":"Keep the tab open","project":"/work/shop","status":"busy"}
+155 2026-12-25T12:35:00Z "s15" session.close-left {}
+156 2026-12-25T12:36:00Z "s8" asks.posted {"asks":[{"details":[{"body":"We log everything at info.","title":"Today"}],"id":"c11","options":["8080","9090"],"question":"Which port?","recommendation":"Use 8080","why":"It is free on every machine."}],"briefing":"the server story; the docs carry on","project":"/work/shop","source":"story-1"}
+157 2026-12-25T12:37:00Z "p1" session.renamed {"change":"k10","name":"Dark theme","session":"s14"}
+158 2026-12-25T12:38:00Z "p1" session.renamed {"change":"k11","name":"Port talk","session":"s2"}
+159 2026-12-25T12:39:00Z "s2" session.rename-settled {"change":"k11"}
+160 2026-12-25T12:40:00Z "s2" feed.posted {"id":"f3","name":"Fix fonts","project":"/work/shop","text":"All green.","title":"Landed shop-14 on main"}
+161 2026-12-25T12:41:00Z "s7" feed.posted {"id":"f4","name":"","project":"/work/shop","text":"All green.","title":"Landed shop-15 on main"}
+162 2026-12-25T12:42:00Z "p1" feed.read {"id":"f3"}
+163 2026-12-25T12:43:00Z "scheduler" scheduler.defined {"epic":"dk-2"}
+164 2026-12-25T12:44:00Z "" bead.cost {"bead":"al-1","closedAt":"2026-12-02T09:00:00Z","models":{"opus":{"cachedInputTokens":1,"freshInputTokens":1,"outputTokens":7}},"project":"/work/shop","roles":[{"models":{"opus":{"cachedInputTokens":1,"freshInputTokens":1,"outputTokens":7}},"role":"main","runs":1,"workingMinutes":3}],"title":"Count","type":"task","workingMinutes":3}
+answers.json {"seq":134,"state":{"Last":9,"MessagesChanged":{"s10":133,"s14":129,"s3":131},"Waiting":[{"Change":"","ID":"b8","Kind":"","Session":"s1","Text":"fonts landed"},{"Change":"","ID":"b9","Kind":"","Session":"s1","Text":"menu is gone"},{"Change":"","ID":"b3","Kind":"","Session":"s2","Text":"c7: a\n"},{"Change":"","ID":"b4","Kind":"","Session":"s7","Text":"c9: Port 1\n"},{"Change":"k9","ID":"b5","Kind":"message","Session":"s14","Text":"Continue"}]}}
+costs.json {"seq":99}
+feed.json {"seq":162,"state":{"Entries":[{"At":"2026-12-25T11:28:00Z","ID":"f2","Name":"Fix fonts","Project":"/work/shop","Session":"s2","Text":"All green.","Title":"Landed shop-13 on main"},{"At":"2026-12-25T12:41:00Z","ID":"f4","Name":"","Project":"/work/shop","Session":"s7","Text":"All green.","Title":"Landed shop-15 on main"}],"Last":4}}
+merge.json {"seq":99,"state":{"Waiting":[{"Name":"cart","Project":"/work/shop","Session":"s2"}]}}
+notifications.json {"seq":99,"state":{"private":"abc"}}
+reports.json {"seq":141,"state":{"InBead":{"r3":{"At":"2026-12-25T12:16:00Z","Bead":"dk-abc2","Files":["card.png"],"Text":"look"},"r9":{"At":"2026-12-01T09:00:00Z","Bead":"dk-abc3","Text":"Older"}},"Last":3,"Recovered":true}}
+resends.json {"seq":158,"state":{"Last":{"p1:5":{"action":"bead.prioritized","at":"2026-12-25T11:26:00Z","data":{"id":"al-1"},"seq":86,"session":"p1"}},"This":{"k10":{"action":"session.renamed","at":"2026-12-25T12:37:00Z","seq":157,"session":"p1"},"k11":{"action":"session.renamed","at":"2026-12-25T12:38:00Z","seq":158,"session":"p1"},"k7":{"action":"asks.posted","at":"2026-12-25T11:53:00Z","data":{"asks":[{"id":"c7"},{"id":"c8"}]},"seq":113,"session":"s2"},"k8":{"action":"card.answered","at":"2026-12-25T11:54:00Z","data":{"card":"c7"},"seq":114,"session":"p1"},"k9":{"action":"session.messaged","at":"2026-12-25T12:09:00Z","data":{"batch":"b5"},"seq":129,"session":"p1"}}}}
+scheduler.json {"seq":163,"state":{"On":true,"Runs":[{"Block":"","CardSinceDone":false,"Ended":"2026-12-25T12:25:00Z","Epic":"dk-2","Finished":true,"Nudged":"2026-12-25T12:24:00Z","Pasted":"","Project":"/work/shop","Resumed":"0001-01-01T00:00:00Z","Sessions":["s9","s15"],"StartedAt":"2026-12-25T11:48:00Z","Status":{"Standing":"blocked","State":"","Why":""},"Tabs":[{"Token":"dk-30","Window":"window:w3"},{"Token":"dk-10","Window":"window:w1"}],"Title":"Phone app","Why":"tab gone"}],"Slots":3,"Started":["dk-2","dk-8"]}}
+sessions.json {"seq":161,"state":{"Board":[{"Changed":18,"Ended":false,"FirstAsk":"c3","FirstPrompt":"","ID":"s2","Land":{"Asked":false,"CloseFailed":false,"Closed":false,"Failed":false,"HandOff":"","Left":false,"Next":"","Note":"","Opening":"","Over":false,"Pasted":"","Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Written":false},"LastStopped":117,"Linked":0,"Project":"/work/shop","Removed":117,"ReplacedTab":"","Tab":"","Threads":[{"Answer":"9090","ID":"c3","Question":"Which port?","Reply":"b","Settled":"sent"},{"Answer":"8080","ID":"c7","Question":"Which port?","Reply":"a","Settled":"sent"},{"Answer":"","ID":"c8","Question":"Which port?","Reply":"","Settled":"withdrawn"}]},{"Changed":24,"Ended":false,"FirstAsk":"","FirstPrompt":"Build it","ID":"s3","Land":{"Asked":false,"CloseFailed":false,"Closed":false,"Failed":false,"HandOff":"","Left":false,"Next":"","Note":"landing called off: new thread c4","Opening":"","Over":false,"Pasted":"","Requested":26,"Typed":0,"TypedAt":"2026-12-25T10:22:00Z","Written":false},"LastStopped":0,"Linked":20,"MessageClaimed":131,"Project":"/work/shop","Removed":0,"ReplacedTab":"","Tab":"dk-3","Threads":[{"Answer":"","ID":"c4","Question":"Which port?","Reply":"","Settled":"withdrawn"}]},{"Changed":47,"Ended":false,"FirstAsk":"","FirstPrompt":"Build it","ID":"s5","Land":{"Asked":false,"CloseFailed":false,"Closed":false,"Failed":true,"HandOff":"go on","Left":false,"Next":"","Note":"restart failed: no tab","Opening":"dk-55","Over":true,"Pasted":"","Requested":43,"Typed":44,"TypedAt":"2026-12-25T10:44:00Z","Written":false},"LastStopped":134,"Linked":42,"Project":"/work/shop","Removed":134,"ReplacedTab":"","Tab":"dk-5"},{"Changed":151,"Ended":false,"FirstAsk":"","FirstPrompt":"Build it","ID":"s7","Land":{"Asked":false,"CloseFailed":true,"Closed":false,"Failed":false,"HandOff":"","Left":false,"Next":"","Note":"rex could not close the tab: no server running","Opening":"","Over":true,"Pasted":"","Requested":148,"Typed":149,"TypedAt":"2026-12-25T12:29:00Z","Written":false},"LastStopped":0,"Linked":58,"Project":"/work/shop","Removed":0,"ReplacedTab":"","Tab":"dk-7","Threads":[{"Answer":"Port 1","ID":"c9","Question":"Which port?","Reply":"Port 1","Settled":"sent"}]},{"Changed":128,"Ended":true,"FirstAsk":"","FirstPrompt":"Build it","ID":"s9","Land":{"Asked":false,"CloseFailed":false,"Closed":true,"Failed":false,"HandOff":"go on","Left":false,"Next":"dk-10","Note":"","Opening":"dk-10","Over":true,"Pasted":"","Requested":63,"Typed":64,"TypedAt":"2026-12-25T11:04:00Z","Written":false},"LastStopped":0,"Linked":62,"Project":"/work/shop","Removed":0,"ReplacedTab":"dk-10","Tab":"dk-9"},{"Changed":153,"Ended":false,"FirstAsk":"","FirstPrompt":"Build it","ID":"s15","Land":{"Asked":false,"CloseFailed":false,"Closed":false,"Failed":false,"HandOff":"","Left":true,"Next":"","Note":"","Opening":"","Over":false,"Pasted":"","Requested":152,"Typed":153,"TypedAt":"2026-12-25T12:33:00Z","Written":true},"LastStopped":0,"Linked":128,"Project":"/work/shop","Removed":0,"ReplacedTab":"","Tab":"dk-10"},{"Changed":0,"Ended":false,"FirstAsk":"c10","FirstPrompt":"","ID":"s16","Land":{"Asked":false,"CloseFailed":false,"Closed":false,"Failed":false,"HandOff":"","Left":false,"Next":"","Note":"","Opening":"","Over":false,"Pasted":"","Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Written":false},"LastStopped":0,"Linked":0,"Project":"/work/shop","Removed":0,"ReplacedTab":"","Tab":"","Threads":[{"Answer":"","ID":"c10","Question":"Which port?","Reply":"","Settled":""}]},{"Changed":0,"Ended":false,"FirstAsk":"c11","FirstPrompt":"","ID":"s8","Land":{"Asked":false,"CloseFailed":false,"Closed":false,"Failed":false,"HandOff":"","Left":false,"Next":"","Note":"","Opening":"","Over":false,"Pasted":"","Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Written":false},"LastStopped":0,"Linked":0,"Project":"/work/shop","Removed":0,"ReplacedTab":"","Tab":"","Threads":[{"Answer":"","ID":"c11","Question":"Which port?","Reply":"","Settled":""}]}],"EndedAt":{"s2":18},"Folders":["/work/shop","/work/blog"],"LastCard":11,"LeftRemoved":{"s13":true},"Names":{"s14":{"At":"2026-12-25T12:37:00Z","Change":"k10","Changed":157,"Name":"Dark theme","Unsettled":true},"s2":{"At":"2026-12-25T12:38:00Z","Change":"k11","Changed":158,"Name":"Port talk","Unsettled":false}},"Off":{"s11":true,"s3":true},"Stated":[{"Closed":false,"ID":"s3","Project":"","Removed":0,"Unflagged":0},{"Closed":false,"ID":"s10","Project":"/work/shop","Removed":133,"Unflagged":0},{"Closed":false,"ID":"s11","Project":"/work/shop","Removed":0,"Unflagged":70},{"Closed":false,"ID":"s14","Project":"/work/shop","Removed":0,"Unflagged":135},{"Closed":false,"ID":"s15","Project":"/work/shop","Removed":0,"Unflagged":0}],"States":{"s11":{"Changed":70,"Claimed":false,"IdleSince":1798196940000,"Off":true,"State":{"project":"/work/shop","status":"idle"}},"s14":{"Changed":135,"Claimed":false,"IdleSince":0,"Off":false,"State":{"lastMessage":"Done","lastPrompt":"Make it blue","project":"/work/shop","status":"waiting","waitingFor":"input needed"}},"s15":{"Changed":154,"Claimed":false,"IdleSince":0,"Off":false,"State":{"lastPrompt":"Keep the tab open","project":"/work/shop","status":"busy"}},"s3":{"Changed":29,"Claimed":true,"IdleSince":0,"Off":false,"State":{"lastMessage":"May I?","status":"waiting","waitingFor":"permission prompt"}}},"Tabs":{"dk-10":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-10","window":"window:w1"},"Unused":false},"dk-3":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-3","window":"window:w1"},"Unused":false},"dk-4":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-4","window":"window:w1"},"Unused":false},"dk-5":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-5","window":"window:w1"},"Unused":false},"dk-6":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-6","window":"window:w1"},"Unused":false},"dk-7":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-7","window":"window:w1"},"Unused":false},"dk-9":{"Started":{"dir":"/work/shop","mode":"auto","project":"shop","prompt":"Build it","token":"dk-9","window":"window:w1"},"Unused":false}}}}
+transcripts.json {"seq":99,"state":{"Projects":{"/work/shop":{"Sessions":{"s1":{"a1":{"bead":"al-1","days":[{"cachedInput":3,"day":"2026-12-02","newInput":1,"output":4,"writtenInput":2}],"description":"Build al-1","endedAt":"2026-12-02T08:03:00Z","id":"a1","role":"implementer","session":"s1","size":300,"startedAt":"2026-12-02T08:01:00Z","turns":1,"workingMinutes":2},"s1":{"bead":"","days":[{"cachedInput":200,"day":"2026-12-02","newInput":10,"output":30,"writtenInput":40}],"description":"","endedAt":"2026-12-02T08:05:00Z","id":"s1","purpose":"build","role":"main","session":"s1","size":900,"startedAt":"2026-12-02T08:00:00Z","turns":3,"workingMinutes":5}}}}}}}
+units.json {"seq":142,"state":{"Statuses":{"/work/shop":{"dk-2":{"project":"/work/shop","standing":"blocked","unit":"dk-2"}}}}}

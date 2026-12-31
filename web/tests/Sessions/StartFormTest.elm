@@ -4,6 +4,7 @@ module Sessions.StartFormTest exposing (suite)
 threads' changes, and docket's answer.
 -}
 
+import Backlog.BacklogSection as BacklogSection
 import Browser.Events
 import Connection.Requests as Requests
 import Connection.SnapshotReads as SnapshotReads
@@ -19,7 +20,7 @@ import Page.Modals as Modals
 import Page.Page as Page
 import Page.PageKeys as PageKeys
 import Reports.Reporter as Reporter
-import Sessions.StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, formTick, frozen, landed, listed, listedIn, prompt, refusal, refused, selected, sentTick, start, startPost, starts, tickDirenv, ticksToStart, unreachable, valued, writesOf)
+import Sessions.StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, formTick, frozen, landed, listed, listedIn, prompt, refusal, refused, selected, sentTick, start, startPost, starts, tickAlpha, tickDirenv, ticksToStart, toggleAdvanced, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -119,7 +120,7 @@ theForm =
                 (\( name, control, ( event, msg ) ) ->
                     test name <|
                         \_ ->
-                            form filled
+                            form (apply [ toggleAdvanced ] filled)
                                 |> Query.find control
                                 |> Event.simulate event
                                 |> Event.expect msg
@@ -127,6 +128,7 @@ theForm =
                 [ ( "a project", [ valued "shop" ], ( Event.click, Page.StartFormMsg (StartForm.StartProjectPicked "shop") ) )
                 , ( "a mode", [ valued "bypassPermissions" ], ( Event.click, Page.StartFormMsg (StartForm.StartModePicked "bypassPermissions") ) )
                 , ( "the first prompt", [ id "start-prompt" ], ( Event.input "fix it", Page.StartFormMsg (StartForm.StartPromptTyped "fix it") ) )
+                , ( "Advanced", [ id "start-advanced" ], ( Event.click, toggleAdvanced ) )
                 , ( "the tick", [ attribute (Html.Attributes.type_ "checkbox") ], ( Event.check True, Page.StartFormMsg (StartForm.StartWithoutDirenvPicked True) ) )
                 , ( "Start", [ id "start-submit" ], ( Event.click, Page.StartFormMsg StartForm.StartSubmitted ) )
                 , ( "close", [ id "start-close" ], ( Event.click, Page.StartFormMsg StartForm.StartClosed ) )
@@ -243,35 +245,43 @@ theForm =
                         [ apply [ Page.TabOpened "backlog" ] >> holdsIt
                         , apply [ Page.TabOpened "backlog", Page.TabOpened "board" ] >> holdsIt
                         ]
-        , test "a card key on the tick Start without direnv does nothing" <|
-            \_ ->
-                let
-                    opened : Page.Model
-                    opened =
-                        apply [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.StartFormMsg StartForm.StartOpened, listed ] start
+        , describe "a card key on a control of the form, in the open fold or not, does nothing"
+            (List.map
+                (\( name, tagName, controlId ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                opened : Page.Model
+                                opened =
+                                    apply [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.StartFormMsg StartForm.StartOpened, listed, toggleAdvanced ] start
 
-                    onTheTick : Encode.Value
-                    onTheTick =
-                        Encode.object
-                            [ ( "key", Encode.string "u" )
-                            , ( "target"
-                              , Encode.object
-                                    [ ( "tagName", Encode.string "INPUT" )
-                                    , ( "type", Encode.string "checkbox" )
-                                    , ( "id", Encode.string "start-without-direnv" )
-                                    , ( "isContentEditable", Encode.bool False )
+                                onTheControl : Encode.Value
+                                onTheControl =
+                                    Encode.object
+                                        [ ( "key", Encode.string "u" )
+                                        , ( "target"
+                                          , Encode.object
+                                                [ ( "tagName", Encode.string tagName )
+                                                , ( "type", Encode.string "checkbox" )
+                                                , ( "id", Encode.string controlId )
+                                                , ( "isContentEditable", Encode.bool False )
+                                                ]
+                                          )
+                                        ]
+                            in
+                            opened
+                                |> Expect.all
+                                    [ form >> Query.has [ id controlId ]
+                                    , \m ->
+                                        Decode.decodeValue (PageKeys.cardKeyDecoder m) onTheControl
+                                            |> Result.toMaybe
+                                            |> Expect.equal Nothing
                                     ]
-                              )
-                            ]
-                in
-                opened
-                    |> Expect.all
-                        [ form >> Query.find [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.has [ id "start-without-direnv" ]
-                        , \m ->
-                            Decode.decodeValue (PageKeys.cardKeyDecoder m) onTheTick
-                                |> Result.toMaybe
-                                |> Expect.equal Nothing
-                        ]
+                )
+                [ ( "the tick Start without direnv", "INPUT", "start-without-direnv" )
+                , ( "the button Advanced", "BUTTON", "start-advanced" )
+                ]
+            )
         , describe "a card key typed in the form does nothing"
             (List.map
                 (\( name, key, tagName ) ->
@@ -711,7 +721,7 @@ heard event model =
 withoutDirenv : Test
 withoutDirenv =
     describe "Start without direnv"
-        [ describe "is a checkbox below the first prompt, just above Start, unticked"
+        [ describe "is out of sight on a newly opened form, in a closed fold Advanced above Start"
             (List.map
                 (\( name, model ) ->
                     test name <|
@@ -721,15 +731,64 @@ withoutDirenv =
                                     [ Query.children [] >> Query.index 3 >> Query.has [ id "start-prompt" ]
                                     , Query.children []
                                         >> Query.index 4
-                                        >> Expect.all
-                                            [ Query.has [ exactText "Start without direnv" ]
-                                            , Query.find [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.has [ checked False ]
-                                            ]
+                                        >> Query.find [ tag "button" ]
+                                        >> Query.has [ id "start-advanced", containing [ exactText "Advanced" ], attribute (Html.Attributes.attribute "aria-expanded" "false") ]
                                     , Query.children [] >> Query.index 5 >> Query.has [ id "start-submit" ]
+                                    , Query.hasNot [ text "Start without direnv" ]
+                                    , Query.findAll [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.count (Expect.equal 0)
                                     ]
                 )
                 [ ( "on a plain start", filled ), ( "on a start on beads", selected ) ]
             )
+        , test "shows unticked once Advanced is pressed" <|
+            \_ ->
+                apply [ toggleAdvanced ] filled
+                    |> Expect.all
+                        [ formTick False
+                        , form
+                            >> Query.find [ id "start-advanced" ]
+                            >> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "true") ]
+                        , form >> Query.has [ exactText "Start without direnv" ]
+                        ]
+        , test "is out of sight again once Advanced is pressed again" <|
+            \_ ->
+                apply [ toggleAdvanced, toggleAdvanced ] filled
+                    |> form
+                    |> Query.hasNot [ text "Start without direnv" ]
+        , test "is out of sight again on the form closed and opened anew with the box unticked" <|
+            \_ ->
+                apply [ toggleAdvanced, Page.StartFormMsg StartForm.StartClosed, Page.StartFormMsg StartForm.StartOpened, listed ] filled
+                    |> form
+                    |> Query.hasNot [ text "Start without direnv" ]
+        , describe "is out of sight, with the box unticked, on a form that was hidden with Advanced open and is shown again"
+            (List.map
+                (\( name, model, msgs ) ->
+                    test name <|
+                        \_ ->
+                            apply msgs model
+                                |> form
+                                |> Query.hasNot [ text "Start without direnv" ]
+                )
+                [ ( "on beads after Close", selected, [ toggleAdvanced, Page.StartFormMsg StartForm.StartClosed, Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] )
+                , ( "on beads after docket took a ticked start", selected, [ toggleAdvanced, tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, landed, tickAlpha "al-2", Page.BacklogSectionMsg BacklogSection.SelectionStartPressed ] )
+                , ( "by a refusal", filled, [ toggleAdvanced, Page.StartFormMsg StartForm.StartSubmitted, Page.StartFormMsg StartForm.StartClosed, refused ] )
+                ]
+            )
+        , test "stays in sight on an open form when a second passes" <|
+            \_ ->
+                apply [ toggleAdvanced, Page.RetryTicked ] filled
+                    |> formTick False
+        , test "cannot be put out of sight while it is ticked" <|
+            \_ ->
+                apply [ toggleAdvanced, tickDirenv, toggleAdvanced ] filled
+                    |> Expect.all
+                        [ formTick True
+                        , form >> Query.find [ id "start-advanced" ] >> Query.has [ disabled True ]
+                        ]
+        , test "stays in sight when it is unticked, on a form that was opened with it ticked" <|
+            \_ ->
+                apply [ tickDirenv, Page.StartFormMsg StartForm.StartClosed, Page.StartFormMsg StartForm.StartOpened, listed, Page.StartFormMsg (StartForm.StartWithoutDirenvPicked False) ] filled
+                    |> formTick False
         , test "ticked, is shown ticked and sent as withoutDirenv" <|
             \_ ->
                 apply [ tickDirenv ] filled
@@ -750,6 +809,6 @@ withoutDirenv =
                     |> formTick True
         , test "is cleared once docket has taken the start" <|
             \_ ->
-                apply [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, landed, Page.StartFormMsg StartForm.StartOpened, listed ] filled
+                apply [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, landed, Page.StartFormMsg StartForm.StartOpened, listed, toggleAdvanced ] filled
                     |> formTick False
         ]

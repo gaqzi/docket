@@ -35,7 +35,7 @@
 }
 
 .start-box .preset,
-.start-box .without-direnv {
+.start-box .advanced {
   margin-bottom: 8px;
 }
 
@@ -77,6 +77,12 @@
 
 .start-box button:disabled {
   opacity: 0.5;
+}
+
+.start-box .advanced button {
+  display: block;
+  border: 0;
+  padding: 4px 0;
 }
 
 .start-box [data-part="submit"] {

@@ -231,13 +231,13 @@ test("the style guide draws every component from the palette", async ({ page }) 
     // This step alone proves it: of the radio buttons that share a name only
     // one stays checked, unless each set has a form of its own.
     const forms = page.locator('[data-piece="start-box"]');
-    await expect(forms).toHaveCount(7);
+    await expect(forms).toHaveCount(9);
     for (const form of await forms.all()) {
       await expect(form.locator('input[name="start-mode"]:checked')).toHaveCount(1);
     }
 
     const offering = forms.filter({ has: page.locator('input[name="start-project"]') });
-    await expect(offering).toHaveCount(4);
+    await expect(offering).toHaveCount(6);
     for (const form of await offering.all()) {
       await expect(form.locator('input[name="start-project"]:checked')).toHaveCount(1);
     }

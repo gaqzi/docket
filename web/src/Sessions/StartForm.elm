@@ -13,7 +13,7 @@ import Html.Attributes exposing (attribute, checked, class, disabled, id, name, 
 import Html.Events exposing (onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Kit.Controls exposing (keycapOf, unsentLabel)
+import Kit.Controls exposing (boolText, ifElse, keycapOf, unsentLabel)
 import Kit.Keys as Keys
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
@@ -23,15 +23,19 @@ import State.Changes.Start as Start
 import Task
 
 
+{-| The start and its form. advanced says that the fold Advanced was opened on
+the form, which also is open while the tick in it is set.
+-}
 type alias State =
-    { form : Start.State }
+    { form : Start.State, advanced : Bool }
 
 
-{-| The start form's state with this form.
+{-| The start form's state with this form. A hidden form that this shows has
+the fold Advanced closed.
 -}
 withForm : Start.State -> State -> State
 withForm form state =
-    { state | form = form }
+    { state | form = form, advanced = state.advanced && state.form.shown }
 
 
 {-| What the form reads of the page.
@@ -48,6 +52,7 @@ type Msg
     | StartModePicked String
     | StartPromptTyped String
     | StartPresetPicked String
+    | StartAdvancedToggled
     | StartWithoutDirenvPicked Bool
     | StartSubmitted
 
@@ -56,7 +61,7 @@ type Msg
 -}
 init : String -> State
 init stored =
-    { form = Start.fromStorage stored }
+    { form = Start.fromStorage stored, advanced = False }
 
 
 {-| The form as a filed report holds it.
@@ -89,7 +94,7 @@ update context msg state =
             in
             -- A focused link or button would keep the first field, drawn once the
             -- projects arrive, from taking the focus.
-            ( with opened, [ askProjects context.page, Do (Ports.releaseFocus ()), focusStartForm opened ] )
+            ( { form = opened, advanced = False }, [ askProjects context.page, Do (Ports.releaseFocus ()), focusStartForm opened ] )
 
         StartClosed ->
             ( with (Start.close state.form), [] )
@@ -109,8 +114,12 @@ update context msg state =
         StartPromptTyped prompt ->
             ( with (Start.typePrompt prompt state.form), [] )
 
+        StartAdvancedToggled ->
+            ( { state | advanced = not state.advanced }, [] )
+
         StartWithoutDirenvPicked ticked ->
-            ( with (Start.tickWithoutDirenv ticked state.form), [] )
+            -- The pick is made in the open fold, which unticking does not close.
+            ( { form = Start.tickWithoutDirenv ticked state.form, advanced = True }, [] )
 
         StartSubmitted ->
             let
@@ -146,6 +155,9 @@ reportStep msg =
         StartPromptTyped _ ->
             ReportStep.Typing "StartPromptTyped"
 
+        StartAdvancedToggled ->
+            ReportStep.Listed "StartAdvancedToggled"
+
         StartWithoutDirenvPicked _ ->
             ReportStep.Listed "StartWithoutDirenvPicked"
 
@@ -157,9 +169,16 @@ reportStep msg =
 -}
 encode : State -> List ( String, Encode.Value )
 encode state =
-    Start.encode state.form
+    (Start.encode state.form
         |> Maybe.map (\value -> [ ( "start", value ) ])
         |> Maybe.withDefault []
+    )
+        ++ (if state.advanced then
+                [ ( "startAdvanced", Encode.bool True ) ]
+
+            else
+                []
+           )
 
 
 {-| Reads back what encode wrote; a page saved without a start has an empty
@@ -167,7 +186,9 @@ form.
 -}
 decoder : Decoder State
 decoder =
-    Decode.map State (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
+    Decode.map2 State
+        (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
+        (Decode.oneOf [ Decode.field "startAdvanced" Decode.bool, Decode.succeed False ])
 
 
 {-| Whether the reply to a start leaves the form open without its projects: a
@@ -202,15 +223,15 @@ askProjects page =
 
 
 {-| Succeeds only when the key event's target is neither the start form itself,
-which holds the focus while its start waits, nor its checkbox, which
-Keys.outsideFields does not take for a field.
+which holds the focus while its start waits, nor its button Advanced or its
+checkbox, which Keys.outsideFields does not take for fields.
 -}
 outsideStartForm : Decoder ()
 outsideStartForm =
     Decode.oneOf [ Decode.at [ "target", "id" ] Decode.string, Decode.succeed "" ]
         |> Decode.andThen
             (\target ->
-                if List.member target [ "start-box", "start-without-direnv" ] then
+                if List.member target [ "start-box", "start-advanced", "start-without-direnv" ] then
                     Decode.fail "the start form has the focus"
 
                 else
@@ -287,6 +308,7 @@ viewStart toMsg state =
             , project = start.project
             , mode = start.mode
             , prompt = start.prompt
+            , advanced = state.advanced
             , withoutDirenv = start.withoutDirenv
             , beads = start.beads
             , waiting = start.wait /= Nothing
@@ -301,6 +323,7 @@ viewStart toMsg state =
             , onMode = StartModePicked >> toMsg
             , onPrompt = StartPromptTyped >> toMsg
             , onPreset = StartPresetPicked >> toMsg
+            , onAdvanced = toMsg StartAdvancedToggled
             , onWithoutDirenv = StartWithoutDirenvPicked >> toMsg
             , onSubmit = toMsg StartSubmitted
             , onClose = toMsg StartClosed
@@ -316,12 +339,16 @@ its start waits for docket nothing on it can be changed or sent.
 A form on beads names their project instead of offering a choice, and with no
 bead left cannot be sent. Each held refused start has a line.
 
+The tick "Start without direnv" is in the fold Advanced, which advanced opens.
+While the box is ticked the fold is open and cannot be closed.
+
 -}
 startBox :
     { projects : Result String (List String)
     , project : String
     , mode : String
     , prompt : String
+    , advanced : Bool
     , withoutDirenv : Bool
     , beads : Maybe (List String)
     , waiting : Bool
@@ -331,6 +358,7 @@ startBox :
     , onMode : String -> msg
     , onPrompt : String -> msg
     , onPreset : String -> msg
+    , onAdvanced : msg
     , onWithoutDirenv : Bool -> msg
     , onSubmit : msg
     , onClose : msg
@@ -338,6 +366,10 @@ startBox :
     -> Html msg
 startBox config =
     let
+        unfolded : Bool
+        unfolded =
+            config.advanced || config.withoutDirenv
+
         choice : List (Html.Attribute msg) -> String -> String -> (String -> msg) -> String -> Html msg
         choice extra group chosen onPick option =
             label []
@@ -407,10 +439,25 @@ startBox config =
             , onInput config.onPrompt
             ]
             []
-         , label [ class "without-direnv" ]
-            [ input [ id "start-without-direnv", type_ "checkbox", checked config.withoutDirenv, disabled config.waiting, onCheck config.onWithoutDirenv ] []
-            , text "Start without direnv"
-            ]
+         , div [ class "advanced" ]
+            (button
+                [ id "start-advanced"
+                , attribute "aria-expanded" (boolText unfolded)
+                , disabled config.withoutDirenv
+                , onClick config.onAdvanced
+                ]
+                [ span [ attribute "aria-hidden" "true" ] [ text (ifElse unfolded "▾ " "▸ ") ], text "Advanced" ]
+                :: (if unfolded then
+                        [ label []
+                            [ input [ id "start-without-direnv", type_ "checkbox", checked config.withoutDirenv, disabled config.waiting, onCheck config.onWithoutDirenv ] []
+                            , text "Start without direnv"
+                            ]
+                        ]
+
+                    else
+                        []
+                   )
+            )
          , button [ id "start-submit", attribute "data-part" "submit", disabled (config.waiting || config.beads == Just []), onClick config.onSubmit ] [ text "Start" ]
          , button [ id "start-close", attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
          , if config.waiting then

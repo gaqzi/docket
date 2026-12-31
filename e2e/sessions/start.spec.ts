@@ -485,8 +485,9 @@ test("you start a session without direnv, to fix an .envrc that stops your start
   await page.getByRole("button", { name: /^Start a session/ }).click();
   await form.getByRole("radio", { name: "docket", exact: true }).check();
   await form.getByRole("textbox", { name: "First prompt" }).fill(prompt);
-  await expect(withoutDirenv).not.toBeChecked();
+  await expect(withoutDirenv).toHaveCount(0);
 
+  await form.getByRole("button", { name: "Advanced" }).click();
   await withoutDirenv.check();
   await submit.click();
 

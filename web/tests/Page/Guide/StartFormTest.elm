@@ -6,7 +6,7 @@ import Page.Guide.Samples exposing (byCaption, disabledAttribute, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, containing, exactText, tag, text)
+import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
 import TestQuery exposing (dataPart, dataPiece)
 
 
@@ -22,6 +22,8 @@ captions =
     , "start form, on beads"
     , "start form, no bead left"
     , "start form, earlier start refused"
+    , "start form, Advanced open"
+    , "start form, without direnv"
     ]
 
 
@@ -109,13 +111,37 @@ suite =
                         , Query.hasNot [ dataPart "refused" ]
                         , Query.hasNot [ dataPart "held" ]
                         ]
+        , test "the start form sample shows the fold Advanced closed" <|
+            \_ ->
+                shown
+                    |> byCaption "start form"
+                    |> Expect.all
+                        [ Query.find [ id "start-advanced" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "false") ]
+                        , Query.findAll [ checkbox ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "the start form, Advanced open sample shows the fold open with the box unticked" <|
+            \_ ->
+                shown
+                    |> byCaption "start form, Advanced open"
+                    |> Expect.all
+                        [ Query.find [ id "start-advanced" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "true") ]
+                        , Query.find [ checkbox ] >> Query.hasNot [ isChecked ]
+                        ]
+        , test "the start form, without direnv sample shows the fold Advanced open with the box ticked" <|
+            \_ ->
+                shown
+                    |> byCaption "start form, without direnv"
+                    |> Expect.all
+                        [ Query.find [ id "start-advanced" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "true") ]
+                        , Query.find [ checkbox ] >> Query.has [ isChecked ]
+                        ]
         , test "the start form, not sent yet sample is marked, with its choices, prompt and Start disabled and Close not" <|
             \_ ->
                 shown
                     |> byCaption "start form, not sent yet"
                     |> Expect.all
                         [ Query.find [ dataPart "unsent" ] >> Query.has [ exactText "Not sent yet" ]
-                        , Query.findAll [ tag "input", disabledAttribute ] >> Query.count (Expect.equal 5)
+                        , Query.findAll [ tag "input", disabledAttribute ] >> Query.count (Expect.equal 4)
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Fix the fonts"), disabledAttribute ]
                         , Query.find [ dataPart "submit" ] >> Query.has [ disabledAttribute ]
                         , Query.find [ dataPart "close" ] >> Query.hasNot [ disabledAttribute ]
@@ -179,12 +205,19 @@ startForms =
     , "start form, on beads"
     , "start form, no bead left"
     , "start form, earlier start refused"
+    , "start form, Advanced open"
+    , "start form, without direnv"
     ]
 
 
 radio : String -> Test.Html.Selector.Selector
 radio group =
     Test.Html.Selector.all [ tag "input", attribute (Html.Attributes.type_ "radio"), attribute (Html.Attributes.name group) ]
+
+
+checkbox : Test.Html.Selector.Selector
+checkbox =
+    Test.Html.Selector.all [ tag "input", attribute (Html.Attributes.type_ "checkbox") ]
 
 
 isChecked : Test.Html.Selector.Selector

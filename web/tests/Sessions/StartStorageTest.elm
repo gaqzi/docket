@@ -10,7 +10,7 @@ import Http
 import Json.Encode as Encode
 import Main
 import Page.Page as Page
-import Sessions.StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, formTick, frozen, frozenHolding, landed, listed, listing, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, selected, sentTick, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, tickDirenv, ticksToStart, unreachable, valued, writesOf)
+import Sessions.StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, formTick, frozen, frozenHolding, landed, listed, listing, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, selected, sentTick, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, tickDirenv, ticksToStart, toggleAdvanced, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -664,9 +664,14 @@ theTick =
                         ]
                     ]
                     |> shown
+                    |> apply [ toggleAdvanced ]
                     |> formTick False
         , test "is on the form of a restored report" <|
             \_ ->
                 restoredFrom (apply [ tickDirenv ] filled)
                     |> formTick True
+        , test "is in sight, unticked, on the form of a report filed with Advanced open" <|
+            \_ ->
+                restoredFrom (apply [ toggleAdvanced ] filled)
+                    |> formTick False
         ]

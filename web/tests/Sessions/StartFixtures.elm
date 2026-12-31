@@ -1,4 +1,4 @@
-module Sessions.StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjects, box, boxIs, buttonMarked, buttonReads, buttonUnmarked, choices, editableHolding, editableWith, emptied, failed, filled, flagsHolding, form, formTick, frozen, frozenHolding, has, landed, listed, listedIn, listedProject, listing, movedOn, named, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, section, selectable, selected, selectionHolding, sentTick, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tick, tickAlpha, tickDirenv, ticked, ticksToStart, unreachable, valued, writesOf)
+module Sessions.StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjects, box, boxIs, buttonMarked, buttonReads, buttonUnmarked, choices, editableHolding, editableWith, emptied, failed, filled, flagsHolding, form, formTick, frozen, frozenHolding, has, landed, listed, listedIn, listedProject, listing, movedOn, named, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, section, selectable, selected, selectionHolding, sentTick, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tick, tickAlpha, tickDirenv, ticked, ticksToStart, toggleAdvanced, unreachable, valued, writesOf)
 
 {-| What two or more of the start's test files set up and check.
 -}
@@ -436,6 +436,11 @@ choices name =
 tickDirenv : Page.Msg
 tickDirenv =
     Page.StartFormMsg (StartForm.StartWithoutDirenvPicked True)
+
+
+toggleAdvanced : Page.Msg
+toggleAdvanced =
+    Page.StartFormMsg StartForm.StartAdvancedToggled
 
 
 {-| The form's checkbox "Start without direnv" is ticked or not.

@@ -327,6 +327,8 @@ startSamples noop =
     , captioned "start form, on beads" (onBeads [ "dk-12" ])
     , captioned "start form, no bead left" (onBeads [])
     , captioned "start form, earlier start refused" (form { base | held = [ { project = "shop", why = "docket is stopping" } ] })
+    , captioned "start form, Advanced open" (form { base | advanced = True })
+    , captioned "start form, without direnv" (form { base | withoutDirenv = True })
     ]
 
 
@@ -337,6 +339,7 @@ type alias StartBox msg =
     , project : String
     , mode : String
     , prompt : String
+    , advanced : Bool
     , withoutDirenv : Bool
     , beads : Maybe (List String)
     , waiting : Bool
@@ -346,6 +349,7 @@ type alias StartBox msg =
     , onMode : String -> msg
     , onPrompt : String -> msg
     , onPreset : String -> msg
+    , onAdvanced : msg
     , onWithoutDirenv : Bool -> msg
     , onSubmit : msg
     , onClose : msg
@@ -361,6 +365,7 @@ sampleStartBox noop =
     , project = "docket"
     , mode = "auto"
     , prompt = "Fix the fonts"
+    , advanced = False
     , withoutDirenv = False
     , beads = Nothing
     , waiting = False
@@ -370,6 +375,7 @@ sampleStartBox noop =
     , onMode = \_ -> noop
     , onPrompt = \_ -> noop
     , onPreset = \_ -> noop
+    , onAdvanced = noop
     , onWithoutDirenv = \_ -> noop
     , onSubmit = noop
     , onClose = noop

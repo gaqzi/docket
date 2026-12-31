@@ -1,22 +1,27 @@
 module Backlog.HoldingList exposing (view)
 
 {-| The list of what holds the backlog back, above the projects: the beads
-others wait for, and why a project's could not be read. It words no rule of
-why a bead holds another: it shows what docket sends.
+others wait for, what waits behind each, and why a project's could not be read.
+It words no rule of why a bead holds another: it shows what docket sends.
 -}
 
-import Html exposing (Html, h2, li, p, section, span, text, ul)
-import Html.Attributes exposing (attribute)
+import Html exposing (Html, button, h2, li, p, section, span, text, ul)
+import Html.Attributes exposing (attribute, type_)
+import Html.Events exposing (onClick)
+import Kit.Controls as Controls
 import Kit.RichView as RichView
 import State.Snapshot.Backlog as Backlog
 
 
 {-| The list, drawn from the backlog's projects and what docket sent as holding
-them back; nothing when the backlog has no project or docket sent no list.
+them back; nothing when the backlog has no project or docket sent no list. An entry
+in unfolded shows the beads behind it, and onToggle is a press on its number.
 -}
 view :
     { projects : List Backlog.Project
     , holding : Maybe (List Backlog.Entry)
+    , unfolded : List Backlog.Ref
+    , onToggle : Backlog.Ref -> msg
     , onBead : String -> String -> msg
     , onBeadHover : String -> String -> RichView.Anchor -> msg
     , onBeadLeave : msg
@@ -33,6 +38,8 @@ view config =
 viewList :
     { a
         | projects : List Backlog.Project
+        , unfolded : List Backlog.Ref
+        , onToggle : Backlog.Ref -> msg
         , onBead : String -> String -> msg
         , onBeadHover : String -> String -> RichView.Anchor -> msg
         , onBeadLeave : msg
@@ -83,6 +90,8 @@ failure named project =
 viewEntries :
     { a
         | projects : List Backlog.Project
+        , unfolded : List Backlog.Ref
+        , onToggle : Backlog.Ref -> msg
         , onBead : String -> String -> msg
         , onBeadHover : String -> String -> RichView.Anchor -> msg
         , onBeadLeave : msg
@@ -106,6 +115,8 @@ viewEntries config entries =
 viewEntry :
     { a
         | projects : List Backlog.Project
+        , unfolded : List Backlog.Ref
+        , onToggle : Backlog.Ref -> msg
         , onBead : String -> String -> msg
         , onBeadHover : String -> String -> RichView.Anchor -> msg
         , onBeadLeave : msg
@@ -124,18 +135,101 @@ viewEntry config named entry =
 
             else
                 []
+
+        ref : Backlog.Ref
+        ref =
+            { project = entry.project, id = entry.id }
+
+        open : Bool
+        open =
+            List.member ref config.unfolded
+
+        number : Html msg
+        number =
+            span [ attribute "data-part" "behind" ]
+                [ text "· "
+                , button
+                    [ type_ "button"
+                    , attribute "data-part" "unfold"
+                    , attribute "aria-expanded" (Controls.boolText open)
+                    , onClick (config.onToggle ref)
+                    ]
+                    [ text (String.fromInt (List.length entry.behind) ++ " behind") ]
+                ]
     in
-    li [ attribute "data-part" "entry" ]
-        (span [ attribute "data-part" "id" ]
-            [ RichView.beadLink
-                { onBead = \id -> config.onBead id entry.project
-                , onBeadHover = \id anchor -> config.onBeadHover id entry.project anchor
-                , onBeadLeave = config.onBeadLeave
-                }
-                entry.id
-                [ text entry.id ]
-            ]
-            :: span [ attribute "data-part" "title" ] [ text entry.title ]
+    li [ attribute "data-part" "entry", attribute "data-bead" entry.id ]
+        (viewId config entry.project entry.id
+            :: viewTitle entry.title
             :: projectName
-            ++ [ span [ attribute "data-part" "behind" ] [ text ("· " ++ String.fromInt (List.length entry.behind) ++ " behind") ] ]
+            ++ number
+            :: Controls.ifElse open (viewRows config entry entry.id) []
         )
+
+
+{-| The list of the rows under the bead, each with those under it; nothing when
+there are none. A row is reached from the entry by what it stands under, so this
+ends whatever the rows name.
+-}
+viewRows :
+    { a
+        | onBead : String -> String -> msg
+        , onBeadHover : String -> String -> RichView.Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> Backlog.Entry
+    -> String
+    -> List (Html msg)
+viewRows config entry above =
+    case List.filter (\row -> row.under == above) entry.behind of
+        [] ->
+            []
+
+        rows ->
+            [ ul [ attribute "data-part" "rows" ] (List.map (viewRow config entry) rows) ]
+
+
+{-| A bead behind the entry, over the rows under it.
+-}
+viewRow :
+    { a
+        | onBead : String -> String -> msg
+        , onBeadHover : String -> String -> RichView.Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> Backlog.Entry
+    -> Backlog.Behind
+    -> Html msg
+viewRow config entry row =
+    li [ attribute "data-part" "row", attribute "data-bead" row.id ]
+        (viewId config entry.project row.id
+            :: viewTitle row.title
+            :: viewRows config entry row.id
+        )
+
+
+{-| A bead's id, which opens it.
+-}
+viewId :
+    { a
+        | onBead : String -> String -> msg
+        , onBeadHover : String -> String -> RichView.Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> String
+    -> String
+    -> Html msg
+viewId config project beadId =
+    span [ attribute "data-part" "id" ]
+        [ RichView.beadLink
+            { onBead = \id -> config.onBead id project
+            , onBeadHover = \id anchor -> config.onBeadHover id project anchor
+            , onBeadLeave = config.onBeadLeave
+            }
+            beadId
+            [ text beadId ]
+        ]
+
+
+viewTitle : String -> Html msg
+viewTitle title =
+    span [ attribute "data-part" "title" ] [ text title ]

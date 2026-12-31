@@ -432,10 +432,11 @@ backlogSamples noop =
     , captioned "nothing found" (BacklogSection.nothingFound "cart")
     , captioned "nothing selected" (selection 0)
     , captioned "selected" (flowing (selection 2))
-    , captioned "holding list" (sampleHolding noop [ "shop" ] [ ( "shop", "sh-1", 2 ), ( "shop", "sh-2", 1 ) ] [])
+    , captioned "holding list" (sampleHolding noop [ "shop" ] [ ( "shop", "sh-1", 2 ), ( "shop", "sh-2", 1 ) ] [] [])
     , captioned "holding list, more than one project, not all read"
-        (sampleHolding noop [ "shop", "docs", "tools" ] [ ( "shop", "sh-1", 2 ), ( "docs", "do-4", 1 ) ] [ "tools" ])
-    , captioned "holding list, nothing held" (sampleHolding noop [ "shop" ] [] [])
+        (sampleHolding noop [ "shop", "docs", "tools" ] [ ( "shop", "sh-1", 2 ), ( "docs", "do-4", 1 ) ] [ "tools" ] [])
+    , captioned "holding list, nothing held" (sampleHolding noop [ "shop" ] [] [] [])
+    , captioned "holding list, unfolded" (sampleHolding noop [ "shop" ] [ ( "shop", "sh-1", 2 ) ] [] [ "sh-1" ])
     , project "backlog project" base
     , project "backlog project, folded" { base | beads = [ sampleEpic, sampleEpicBead, sampleLooseBead ], count = "3 beads, 1 ready", folded = True }
     , project "backlog project, no beads" { base | beads = [], count = "no beads" }
@@ -455,10 +456,11 @@ backlogSamples noop =
 
 
 {-| The list of what holds the backlog back over the projects named, with an
-entry of each project, id and number behind, and a project of unread not read.
+entry of each project, id and number behind, a project of unread not read, and
+the entry of an id in open unfolded. The rows of an entry hang in one chain.
 -}
-sampleHolding : msg -> List String -> List ( String, String, Int ) -> List String -> Html msg
-sampleHolding noop names entries unread =
+sampleHolding : msg -> List String -> List ( String, String, Int ) -> List String -> List String -> Html msg
+sampleHolding noop names entries unread open =
     let
         project : String -> Backlog.Project
         project name =
@@ -480,12 +482,30 @@ sampleHolding noop names entries unread =
             { project = "/work/" ++ name
             , id = beadId
             , title = "Icons"
-            , behind = List.repeat behind { id = beadId ++ ".1", title = "Draw them", under = beadId }
+            , behind =
+                List.map
+                    (\n ->
+                        { id = beadId ++ "." ++ String.fromInt n
+                        , title = "Draw them"
+                        , under =
+                            if n == 1 then
+                                beadId
+
+                            else
+                                beadId ++ "." ++ String.fromInt (n - 1)
+                        }
+                    )
+                    (List.range 1 behind)
             }
     in
     HoldingList.view
         { projects = List.map project names
         , holding = Just (List.map entry entries)
+        , unfolded =
+            entries
+                |> List.filter (\( _, beadId, _ ) -> List.member beadId open)
+                |> List.map (\( name, beadId, _ ) -> { project = "/work/" ++ name, id = beadId })
+        , onToggle = \_ -> noop
         , onBead = \_ _ -> noop
         , onBeadHover = \_ _ _ -> noop
         , onBeadLeave = noop

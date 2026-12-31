@@ -329,8 +329,25 @@ input[data-part="find"] {
 }
 
 /* The line's parts run on as text, so that a long title wraps under the id. */
-[data-piece="holding"] [data-part="entry"] > span {
+[data-piece="holding"] [data-part="entry"] > span,
+[data-piece="holding"] [data-part="row"] > span {
   margin-right: 0.5em;
+}
+
+/* The number is a button that reads as part of the line. */
+[data-piece="holding"] [data-part="unfold"] {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* Each row is one step further in than the bead it waits for. */
+[data-piece="holding"] [data-part="rows"] {
+  padding-left: 24px;
 }
 
 [data-piece="holding"] [data-part="failure"] {

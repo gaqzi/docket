@@ -28,6 +28,7 @@ captions =
     , "holding list"
     , "holding list, more than one project, not all read"
     , "holding list, nothing held"
+    , "holding list, unfolded"
     , "backlog project"
     , "backlog project, folded"
     , "backlog project, no beads"
@@ -216,7 +217,7 @@ suite =
                     |> Expect.all
                         [ Query.has [ dataState "listed" ]
                         , Query.find [ tag "h2" ] >> Query.has [ exactText "Holding the backlog back" ]
-                        , Query.findAll [ dataPart "behind" ] >> linesRead [ "· 2 behind", "· 1 behind" ]
+                        , Query.findAll [ dataPart "unfold" ] >> linesRead [ "2 behind", "1 behind" ]
                         , Query.hasNot [ dataPart "project" ]
                         ]
         , test "the holding list, more than one project sample names each entry's project and says why one was not read" <|
@@ -227,6 +228,14 @@ suite =
                     |> Expect.all
                         [ Query.findAll [ dataPart "project" ] >> linesRead [ "· shop", "· docs" ]
                         , Query.findAll [ dataPart "failure" ] >> linesRead [ "tools: docket is stopping" ]
+                        ]
+        , test "the holding list, unfolded sample shows the chain behind its entry" <|
+            \_ ->
+                shown
+                    |> byCaption "holding list, unfolded"
+                    |> Expect.all
+                        [ Query.find [ dataPart "unfold" ] >> Query.has [ expanded "true" ]
+                        , Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal 2)
                         ]
         , test "the holding list, nothing held sample is its one line" <|
             \_ ->

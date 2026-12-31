@@ -63,6 +63,7 @@ type alias State =
     , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the threads'
     , choosing : Maybe Backlog.Ref -- the bead whose priority choices are open
     , ticked : List Backlog.Ref -- the backlog's selection, in the order it shows them
+    , unfolded : List Backlog.Ref -- the entries of the holding list that show what waits behind them
     , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
     , backlogLabels : String -- the text of the field "Find by label"
     , slotsTyped : Maybe String -- the text of the field "Slots" that is not set
@@ -77,6 +78,7 @@ initial =
     , focusedBead = Nothing
     , choosing = Nothing
     , ticked = []
+    , unfolded = []
     , foldedBacklogProjects = Set.empty
     , backlogLabels = ""
     , slotsTyped = Nothing
@@ -96,6 +98,7 @@ type Msg
     | BacklogProjectToggled String
     | BacklogLabelsTyped String
     | BeadTicked Backlog.Ref
+    | HoldingToggled Backlog.Ref
     | SelectionStartPressed
     | SlotsTyped String
     | SlotsSet Int String -- the cores and the text of the field
@@ -160,6 +163,9 @@ update context msg state =
 
         BeadTicked bead ->
             ( { state | ticked = toggled bead state.ticked }, [] )
+
+        HoldingToggled bead ->
+            ( { state | unfolded = toggled bead state.unfolded }, [] )
 
         SelectionStartPressed ->
             ( state, Maybe.withDefault [] (Maybe.map (StartOn >> List.singleton) (selectionOf state)) )
@@ -255,6 +261,9 @@ reportStep context msg state =
 
         BeadTicked _ ->
             ReportStep.Listed "BeadTicked"
+
+        HoldingToggled _ ->
+            ReportStep.Listed "HoldingToggled"
 
         SelectionStartPressed ->
             ReportStep.Listed "SelectionStartPressed"
@@ -515,7 +524,21 @@ untickStarted confirmed state =
 -}
 takeBacklog : UnsentPriorities.Queue -> Backlog -> State -> State
 takeBacklog priorities backlog state =
-    dropUnlisted priorities { state | backlog = Just backlog }
+    dropUnlisted priorities { state | backlog = Just backlog, unfolded = stillHolding backlog state.unfolded }
+
+
+{-| The unfolded entries that are still on the holding list; one that left it is
+forgotten.
+-}
+stillHolding : Backlog -> List Backlog.Ref -> List Backlog.Ref
+stillHolding backlog unfolded =
+    let
+        entries : List Backlog.Ref
+        entries =
+            Maybe.withDefault [] backlog.holding
+                |> List.map (\entry -> { project = entry.project, id = entry.id })
+    in
+    List.filter (\bead -> List.member bead entries) unfolded
 
 
 {-| Takes the focus and the open choices from a bead the backlog no longer lists.
@@ -549,6 +572,7 @@ encode state =
         ++ encodeBeadRef "choosing" state.choosing
         ++ encodeBacklog state.backlog
         ++ encodeTicked state.ticked
+        ++ encodeUnfolded state.unfolded
 
 
 {-| Reads what encode wrote from the page's saved state; a field left out, as in
@@ -556,11 +580,12 @@ a page saved before it, is empty.
 -}
 decoder : Decoder State
 decoder =
-    Decode.map6 State
+    Decode.map7 State
         (Decode.oneOf [ Decode.field "backlog" (Decode.map Just Backlog.decoder), Decode.succeed Nothing ])
         (Decode.oneOf [ Decode.field "focusedBead" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         (Decode.oneOf [ Decode.field "choosing" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
+        (Decode.oneOf [ Decode.field "unfoldedHolding" (Decode.list beadRefDecoder), Decode.succeed [] ])
         (SavedFields.foldedProjectsDecoder "foldedBacklogProjects")
         (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
         -- neither typed text nor what the page says of it is kept over a reload
@@ -680,7 +705,8 @@ searched for or folded.
 -}
 holdingList :
     { a
-        | onBead : String -> String -> msg
+        | toMsg : Msg -> msg
+        , onBead : String -> String -> msg
         , onBeadHover : String -> String -> RichView.Anchor -> msg
         , onBeadLeave : msg
     }
@@ -690,6 +716,8 @@ holdingList config state =
     HoldingList.view
         { projects = projectsOf state.backlog
         , holding = Maybe.andThen .holding state.backlog
+        , unfolded = state.unfolded
+        , onToggle = HoldingToggled >> config.toMsg
         , onBead = config.onBead
         , onBeadHover = config.onBeadHover
         , onBeadLeave = config.onBeadLeave
@@ -1444,3 +1472,15 @@ priorityButton attributes onPress label_ =
 noUnclosedBeads : List (Attribute msg) -> Html msg
 noUnclosedBeads attributes =
     p attributes [ text "No unclosed beads" ]
+
+
+{-| The unfolded entries of the holding list; nothing when none, as a page saved
+before them.
+-}
+encodeUnfolded : List Backlog.Ref -> List ( String, Encode.Value )
+encodeUnfolded unfolded =
+    if List.isEmpty unfolded then
+        []
+
+    else
+        [ ( "unfoldedHolding", Encode.list (beadRefFields >> Encode.object) unfolded ) ]

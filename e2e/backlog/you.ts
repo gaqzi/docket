@@ -96,3 +96,20 @@ const slots = (page: Page) => scheduler(page).locator('[data-part="slots"]');
 export const slotsField = (page: Page) => slots(page).getByRole("spinbutton", { name: "Slots" });
 export const slotsUnsent = (page: Page) => slots(page).locator('[data-part="unsent"]');
 export const slotsRefused = (page: Page) => slots(page).locator('[data-part="refused"]');
+
+// The list of what holds the backlog back: an entry's number behind it, the
+// button that unfolds it, and each bead unfolded, with the bead it stands under.
+const holding = (page: Page) => page.locator('section[data-piece="holding"]');
+
+export const unfoldButton = (page: Page, behind: string) =>
+  holding(page).getByRole("button", { name: behind, exact: true });
+
+export const unfoldedRows = (page: Page) =>
+  holding(page)
+    .locator('[data-part="row"]')
+    .evaluateAll((rows) =>
+      rows.map((row) => ({
+        id: row.getAttribute("data-bead"),
+        under: row.parentElement?.closest("[data-bead]")?.getAttribute("data-bead"),
+      })),
+    );

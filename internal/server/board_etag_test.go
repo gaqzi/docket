@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -146,4 +147,17 @@ func TestServer_a_poll_matches_on_star_or_on_any_tag_of_a_list_and_not_on_anothe
 			require.Equal(t, tt.want, got.status, "expected the status for If-None-Match "+tt.match)
 		})
 	}
+}
+
+func TestServer_answers_500_with_the_error_for_a_board_it_cannot_encode(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	// The time of the run is in the year 10000 in UTC, which JSON cannot write.
+	writeFile(t, path, `{"seq":1,"at":"9999-12-31T23:00:00-02:00","session":"scheduler","action":"scheduler.started","data":{"epic":"dk-1","project":"/work/shop","token":"dk-1","window":"window:w1"}}`+"\n")
+	e := start(t, path)
+
+	got := e.do("GET", "/api/snapshot", "", "")
+
+	require.Equal(t, 500, got.status, "expected the board refused, got %s", got.body)
+	require.Contains(t, decodeMap(t, got.body)["error"], "cannot encode the tag of the board", "expected the error told as {\"error\": …}")
 }

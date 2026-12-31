@@ -813,7 +813,7 @@ func (s *server) getSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	etag, err := snapshotTag(lineID, body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		s.failures.Write(w, err)
 		return
 	}
 	w.Header().Set("ETag", etag)
@@ -824,21 +824,16 @@ func (s *server) getSnapshot(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	data, err := request.Encode(body)
-	if err != nil {
-		http.Error(w, fmt.Sprintf("encode board: %v", err), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(data) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	request.Answer(w, http.StatusOK, body)
 }
 
 // snapshotTag is the ETag of the state a page holds after the reply: lineID, the
 // log line at the reply's seq, then the hash of the reply with no cards. A load
-// and a changes reply of one state therefore share it.
+// and a changes reply of one state therefore share it. The keys of a map are
+// sorted for the hash, so that one state has one tag.
 func snapshotTag(lineID string, reply snapshotReply) (string, error) {
 	reply.Sessions, reply.Whole = []things.SessionPart{}, false
-	data, err := request.Encode(reply)
+	data, err := request.Encode(reply, json.Deterministic(true))
 	if err != nil {
 		return "", fmt.Errorf("cannot encode the tag of the board at seq %d: %w", reply.Seq, err)
 	}

@@ -239,7 +239,7 @@ func TestServer_ignores_a_failed_write_of_a_response(t *testing.T) {
 		{"the manifest", "GET", "/manifest.webmanifest", "", nil},
 		{"the service worker", "GET", "/sw.js", "", nil},
 		{"an icon", "GET", "/icon-180.png", "", nil},
-		{"the board", "GET", "/api/snapshot", "", nil},
+		{"the board", "GET", "/api/snapshot", "", []int{200}},
 		{"the metrics", "GET", "/metrics", "", nil},
 		{"a file's text", "GET", filesURL("s1", "web/cart.go"), "", []int{200}},
 		{"a change's reply", "POST", "/api/asks", asks, []int{200}},

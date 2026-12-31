@@ -1,4 +1,4 @@
-module Work.SchedulerRuns exposing (anyUnderWay, listed, stuckWords, view)
+module Work.SchedulerRuns exposing (anyUnderWay, listed, stalledWords, view)
 
 {-| The scheduler's runs at the top of the Work section: which are listed, in
 what order, and what the line of each says.
@@ -67,21 +67,21 @@ view connection runs =
 
 
 {-| "<id> <title>: <standing>, started <time>", with why it ended, and the flag
-of a run that is stuck.
+of a run that is stalled.
 -}
 viewRun : Connection.State -> Snapshot.Run -> Html msg
 viewRun connection run =
     let
-        ( standing, stuck ) =
+        ( standing, stalled ) =
             case run.flag of
                 Just (Ended why) ->
                     ( String.join ": " (List.filter ((/=) "") [ "ended", why ]), Nothing )
 
                 Just (IdleAfterNudge at) ->
-                    ( run.standing, Just (stuckWords connection at) )
+                    ( run.standing, Just (stalledWords connection at) )
 
                 Just (StoppedAfterResume at) ->
-                    ( run.standing, Just ("stuck: dispatcher stopped, resumed at " ++ Connection.timeOrDate connection at) )
+                    ( run.standing, Just ("stalled: dispatcher stopped, resumed at " ++ Connection.timeOrDate connection at) )
 
                 Nothing ->
                     ( run.standing, Nothing )
@@ -97,7 +97,7 @@ viewRun connection run =
             run.epic ++ " " ++ run.title ++ ": " ++ standing ++ started
     in
     li [ attribute "data-part" "run" ]
-        (case stuck of
+        (case stalled of
             Just words ->
                 [ text (line ++ "; "), span [ attribute "data-part" "flag" ] [ text words ] ]
 
@@ -108,6 +108,6 @@ viewRun connection run =
 
 {-| What the page says of a run idle after its nudge since that instant.
 -}
-stuckWords : Connection.State -> Time.Posix -> String
-stuckWords connection at =
-    "stuck: idle since " ++ Connection.timeSince connection at ++ " after a nudge"
+stalledWords : Connection.State -> Time.Posix -> String
+stalledWords connection at =
+    "stalled: idle since " ++ Connection.timeSince connection at ++ " after a nudge"

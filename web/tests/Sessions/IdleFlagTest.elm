@@ -29,7 +29,7 @@ suite =
     describe "the flag of an idle session"
         [ flagged
         , zoned
-        , stuck
+        , stalled
         ]
 
 
@@ -92,13 +92,13 @@ zoned =
 
 
 
--- A RUN STUCK AFTER ITS NUDGE
+-- A RUN STALLED AFTER ITS NUDGE
 
 
-stuck : Test
-stuck =
+stalled : Test
+stalled =
     describe "of a scheduled session whose run is idle after its nudge"
-        [ stuckTimes
+        [ stalledTimes
         , test "keeps the messages, Remove, the project's header and the tab count of an idle session" <|
             \_ ->
                 let
@@ -106,9 +106,9 @@ stuck =
                     base =
                         scheduled
                 in
-                loadedBoard (runsBoard 1 [ stuckRun "al-e" ] [] [ { base | lastPrompt = Just "Fix the footer" } ])
+                loadedBoard (runsBoard 1 [ stalledRun "al-e" ] [] [ { base | lastPrompt = Just "Fix the footer" } ])
                     |> Expect.all
-                        [ statusReads "stuck: idle since 11:02 after a nudge"
+                        [ statusReads "stalled: idle since 11:02 after a nudge"
                         , viewing >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "status" ] >> Query.has [ marked ]
                         , viewing >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "idle since 10:42" ]
                         , viewing >> Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "last-prompt" ] >> Query.has [ Selector.text "Fix the footer" ]
@@ -118,14 +118,14 @@ stuck =
                         ]
         , test "stands right after the status of a session waiting in its terminal, both shown and marked" <|
             \_ ->
-                loadedBoard (runsBoard 1 [ stuckRun "al-e" ] [ waitingInTerminal ] [ scheduled ])
+                loadedBoard (runsBoard 1 [ stalledRun "al-e" ] [ waitingInTerminal ] [ scheduled ])
                     |> viewing
                     |> Query.find [ dataPiece "work-session" ]
                     |> Query.find [ Selector.class "session-line" ]
                     |> Query.children []
                     |> Expect.all
                         [ Query.index 1 >> Query.has [ dataPart "status", marked, Selector.exactText "waiting: permission prompt" ]
-                        , Query.index 2 >> Query.has [ marked, Selector.exactText "stuck: idle since 11:02 after a nudge" ]
+                        , Query.index 2 >> Query.has [ marked, Selector.exactText "stalled: idle since 11:02 after a nudge" ]
                         ]
         , describe "leaves the line as it is without a flag of its own"
             (List.map
@@ -135,30 +135,30 @@ stuck =
                             loadedBoard (runsBoard 1 row.runs row.running [ row.session ])
                                 |> Expect.all
                                     [ statusReads row.want
-                                    , viewing >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "stuck:" ]
+                                    , viewing >> Query.find [ dataPiece "work-session" ] >> Query.hasNot [ Selector.text "stalled:" ]
                                     ]
                 )
                 [ { name = "when its run has no flag", runs = [ unflaggedRun "al-e" ], running = [], session = scheduled, want = "idle since 10:42" }
-                , { name = "when the flagged run is another bead's", runs = [ stuckRun "al-x", unflaggedRun "al-e" ], running = [], session = scheduled, want = "idle since 10:42" }
-                , { name = "when it is not idle, as a replaced session of the same bead", runs = [ stuckRun "al-e" ], running = [ Fixtures.running "s1" ], session = replacedScheduled, want = "idle" }
+                , { name = "when the flagged run is another bead's", runs = [ stalledRun "al-x", unflaggedRun "al-e" ], running = [], session = scheduled, want = "idle since 10:42" }
+                , { name = "when it is not idle, as a replaced session of the same bead", runs = [ stalledRun "al-e" ], running = [ Fixtures.running "s1" ], session = replacedScheduled, want = "idle" }
                 , { name = "when it waits in its terminal and its run has no flag", runs = [ unflaggedRun "al-e" ], running = [ waitingInTerminal ], session = scheduled, want = "waiting: permission prompt" }
                 ]
             )
         , test "is shown when a whole reply differs from the page's board in the flag alone" <|
             \_ ->
                 loadedBoard (runsBoard 1 [ unflaggedRun "al-e" ] [] [ scheduled ])
-                    |> apply [ TestPage.boardLoaded (runsBoard 1 [ stuckRun "al-e" ] [] [ scheduled ]) ]
-                    |> statusReads "stuck: idle since 11:02 after a nudge"
+                    |> apply [ TestPage.boardLoaded (runsBoard 1 [ stalledRun "al-e" ] [] [ scheduled ]) ]
+                    |> statusReads "stalled: idle since 11:02 after a nudge"
         , test "gives way to idle since after a changes reply without the flag" <|
             \_ ->
                 let
                     flaggedPage : Page.Model
                     flaggedPage =
-                        loadedBoard (runsBoard 1 [ stuckRun "al-e" ] [] [ scheduled ])
+                        loadedBoard (runsBoard 1 [ stalledRun "al-e" ] [] [ scheduled ])
                 in
                 flaggedPage
                     |> Expect.all
-                        [ statusReads "stuck: idle since 11:02 after a nudge"
+                        [ statusReads "stalled: idle since 11:02 after a nudge"
                         , apply [ TestPage.boardChanged (runsBoard 2 [ unflaggedRun "al-e" ] [] []) ]
                             >> statusReads "idle since 10:42"
                         ]
@@ -168,8 +168,8 @@ stuck =
 {-| The flag's own time, with its day and in the page's zone as "idle since" has
 them.
 -}
-stuckTimes : Test
-stuckTimes =
+stalledTimes : Test
+stalledTimes =
     describe "says since when by the flag's time, with the day and zone of idle since"
         (List.map
             (\row ->
@@ -184,13 +184,13 @@ stuckTimes =
                             TestPage.fresh
                             |> statusReads row.want
             )
-            [ { name = "the same day, without its seconds", offset = 0, at = "2026-12-25T11:02:59Z", replied = at 19 44, want = "stuck: idle since 11:02 after a nudge" }
-            , { name = "the day before", offset = 0, at = "2026-12-24T23:59:00Z", replied = at 0 0, want = "stuck: idle since yesterday 23:59 after a nudge" }
-            , { name = "two days back", offset = 0, at = "2026-12-23T23:59:00Z", replied = at 0 0, want = "stuck: idle since 23 Dec 23:59 after a nudge" }
-            , { name = "a zone ahead of UTC, on the next day there", offset = 120, at = "2026-12-24T23:30:00Z", replied = at 8 0, want = "stuck: idle since 01:30 after a nudge" }
-            , { name = "a zone behind UTC, on the day before there", offset = -300, at = "2026-12-25T02:00:00Z", replied = at 15 0, want = "stuck: idle since yesterday 21:00 after a nudge" }
-            , { name = "the same day in January", offset = 0, at = "2026-01-05T11:02:00Z", replied = on -354 14 30, want = "stuck: idle since 11:02 after a nudge" }
-            , { name = "the same day in February", offset = 0, at = "2026-02-05T11:02:00Z", replied = on -323 14 30, want = "stuck: idle since 11:02 after a nudge" }
+            [ { name = "the same day, without its seconds", offset = 0, at = "2026-12-25T11:02:59Z", replied = at 19 44, want = "stalled: idle since 11:02 after a nudge" }
+            , { name = "the day before", offset = 0, at = "2026-12-24T23:59:00Z", replied = at 0 0, want = "stalled: idle since yesterday 23:59 after a nudge" }
+            , { name = "two days back", offset = 0, at = "2026-12-23T23:59:00Z", replied = at 0 0, want = "stalled: idle since 23 Dec 23:59 after a nudge" }
+            , { name = "a zone ahead of UTC, on the next day there", offset = 120, at = "2026-12-24T23:30:00Z", replied = at 8 0, want = "stalled: idle since 01:30 after a nudge" }
+            , { name = "a zone behind UTC, on the day before there", offset = -300, at = "2026-12-25T02:00:00Z", replied = at 15 0, want = "stalled: idle since yesterday 21:00 after a nudge" }
+            , { name = "the same day in January", offset = 0, at = "2026-01-05T11:02:00Z", replied = on -354 14 30, want = "stalled: idle since 11:02 after a nudge" }
+            , { name = "the same day in February", offset = 0, at = "2026-02-05T11:02:00Z", replied = on -323 14 30, want = "stalled: idle since 11:02 after a nudge" }
             ]
         )
 
@@ -235,8 +235,8 @@ waitingInTerminal =
 
 {-| The bead's run, flagged idle after its nudge since 11:02 UTC on 25 December.
 -}
-stuckRun : String -> Snapshot.Run
-stuckRun epic =
+stalledRun : String -> Snapshot.Run
+stalledRun epic =
     let
         run : Snapshot.Run
         run =

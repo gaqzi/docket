@@ -56,7 +56,7 @@ suite =
                   }
                 ]
             )
-        , describe "mark after the start that one is stuck"
+        , describe "mark after the start that one is stalled"
             (List.map
                 (\row ->
                     test row.name <|
@@ -69,8 +69,8 @@ suite =
                                     , Query.find [ dataPart "flag" ] >> Query.has [ Selector.exactText row.want ]
                                     ]
                 )
-                [ { name = "idle after its nudge", flag = Snapshot.IdleAfterNudge (at 0 10 20), want = "stuck: idle since 10:20 after a nudge" }
-                , { name = "its dispatcher stopped after a resume", flag = Snapshot.StoppedAfterResume (at 0 10 20), want = "stuck: dispatcher stopped, resumed at 10:20" }
+                [ { name = "idle after its nudge", flag = Snapshot.IdleAfterNudge (at 0 10 20), want = "stalled: idle since 10:20 after a nudge" }
+                , { name = "its dispatcher stopped after a resume", flag = Snapshot.StoppedAfterResume (at 0 10 20), want = "stalled: dispatcher stopped, resumed at 10:20" }
                 ]
             )
         , test "say their times in the page's zone" <|

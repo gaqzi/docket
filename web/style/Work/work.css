@@ -12,7 +12,7 @@
   padding: 0 0.5em;
 }
 
-/* A stuck run is marked as the flag on a session's line is. */
+/* A stalled run is marked as the flag on a session's line is. */
 [data-piece="scheduler-runs"] [data-part="flag"] {
   color: var(--error-ink);
   font-weight: bold;

@@ -1226,8 +1226,8 @@ workSamples noop =
             { naming | box = Just { text = String.repeat 101 "x", onType = \_ -> noop, onSave = noop, onCancel = noop, shift = Nothing } }
             base
         )
-    , captioned "stuck"
-        (WorkSection.flaggedWorkSession [] "stuck: idle since 10:42 after a nudge" naming { base | status = "busy" })
+    , captioned "stalled"
+        (WorkSection.flaggedWorkSession [] "stalled: idle since 10:42 after a nudge" naming { base | status = "busy" })
     , captioned "last messages, folded" (lastMessages False)
     , captioned "last messages, open" (lastMessages True)
     , captioned "close not sent yet"

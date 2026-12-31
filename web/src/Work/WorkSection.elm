@@ -635,8 +635,8 @@ viewAbout config node held =
 {-| Since when the session's run has been flagged idle after its nudge; Nothing
 for a session that is not idle or has no such run.
 -}
-stuckSince : List Snapshot.Run -> Session -> Maybe Time.Posix
-stuckSince runs session =
+stalledSince : List Snapshot.Run -> Session -> Maybe Time.Posix
+stalledSince runs session =
     if session.idleSince == Nothing then
         Nothing
 
@@ -676,21 +676,21 @@ viewWorkSession config state projectName node =
                 |> Maybe.andThen .idleSince
                 |> Maybe.map (\since -> "idle since " ++ Connection.timeSince config.connection since)
 
-        stuckStatus : Maybe String
-        stuckStatus =
+        stalledStatus : Maybe String
+        stalledStatus =
             held
-                |> Maybe.andThen (stuckSince config.context.drawn.schedulerRuns)
-                |> Maybe.map (SchedulerRuns.stuckWords config.connection)
+                |> Maybe.andThen (stalledSince config.context.drawn.schedulerRuns)
+                |> Maybe.map (SchedulerRuns.stalledWords config.connection)
 
         -- The flag stands in the place of "idle since", or after the status of
         -- a line that does not say it.
         ( status, draw ) =
-            case ( idleStatus, stuckStatus ) of
-                ( Just _, Just stuck ) ->
-                    ( stuck, renamableWorkSession )
+            case ( idleStatus, stalledStatus ) of
+                ( Just _, Just stalled ) ->
+                    ( stalled, renamableWorkSession )
 
-                ( Nothing, Just stuck ) ->
-                    ( node.status, \attributes -> flaggedWorkSession attributes stuck )
+                ( Nothing, Just stalled ) ->
+                    ( node.status, \attributes -> flaggedWorkSession attributes stalled )
 
                 _ ->
                     ( Maybe.withDefault node.status idleStatus, renamableWorkSession )

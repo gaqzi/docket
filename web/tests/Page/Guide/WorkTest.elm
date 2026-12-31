@@ -16,7 +16,7 @@ captions =
     [ "tree"
     , "name not sent yet"
     , "name too long"
-    , "stuck"
+    , "stalled"
     , "last messages, folded"
     , "last messages, open"
     , "close not sent yet"
@@ -160,7 +160,7 @@ suite =
                 )
                 [ "name not sent yet"
                 , "name too long"
-                , "stuck"
+                , "stalled"
                 , "last messages, folded"
                 , "last messages, open"
                 , "close not sent yet"
@@ -188,12 +188,12 @@ suite =
                         , Query.has [ dataPart "cancel" ]
                         , Query.find [ dataPart "rename-limit" ] >> Query.has [ exactText "at most 100 characters" ]
                         ]
-        , test "the stuck sample flags its line as stuck, marked as a status" <|
+        , test "the stalled sample flags its line as stalled, marked as a status" <|
             \_ ->
                 shown
-                    |> byCaption "stuck"
+                    |> byCaption "stalled"
                     |> Query.findAll [ dataPart "status", attribute (Html.Attributes.attribute "data-marked" "true") ]
-                    |> Query.keep (exactText "stuck: idle since 10:42 after a nudge")
+                    |> Query.keep (exactText "stalled: idle since 10:42 after a nudge")
                     |> Query.count (Expect.equal 1)
         , describe "a last messages sample holds the owner's message and the session's, each of two lines, under a status marked as idle"
             (List.map
@@ -292,7 +292,7 @@ suite =
                         [ Query.find [ dataPiece "no-agents" ] >> Query.has [ exactText "No agents at work" ]
                         , Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "the scheduler runs sample has a run in each standing, and two that are stuck" <|
+        , test "the scheduler runs sample has a run in each standing, and two that are stalled" <|
             \_ ->
                 shown
                     |> byCaption "scheduler runs"

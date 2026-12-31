@@ -458,6 +458,7 @@ backlogSamples noop =
 {-| The list of what holds the backlog back over the projects named, with an
 entry of each project, id and number behind, a project of unread not read, and
 the entry of an id in open unfolded. The rows of an entry hang in one chain.
+The entry sh-1 has a standing, the others none.
 -}
 sampleHolding : msg -> List String -> List ( String, String, Int ) -> List String -> List String -> Html msg
 sampleHolding noop names entries unread open =
@@ -482,6 +483,12 @@ sampleHolding noop names entries unread open =
             { project = "/work/" ++ name
             , id = beadId
             , title = "Icons"
+            , standing =
+                if beadId == "sh-1" then
+                    Just { state = "stuck", reason = "blocked by hand" }
+
+                else
+                    Nothing
             , behind =
                 List.map
                     (\n ->

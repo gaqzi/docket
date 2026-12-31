@@ -135,7 +135,7 @@ row beadId title under =
 
 entry : String -> List Backlog.Behind -> Backlog.Entry
 entry beadId behind =
-    { project = "/w/alpha", id = beadId, title = "Fix fonts", behind = behind }
+    { project = "/w/alpha", id = beadId, title = "Fix fonts", standing = Nothing, behind = behind }
 
 
 loadedMsg : Maybe (List Backlog.Entry) -> Page.Msg

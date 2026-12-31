@@ -1,4 +1,4 @@
-module State.Snapshot.Backlog exposing (Backlog, Behind, Entry, Found, Group(..), Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
+module State.Snapshot.Backlog exposing (Backlog, Behind, Entry, Found, Group(..), Item, Node(..), Project, Ref, ReportBead, Standing, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
 
 {-| The beads that are not closed, by project, as docket sends them to the
 page.
@@ -25,12 +25,22 @@ type alias Backlog =
 
 
 {-| A bead that holds the backlog back, with the beads that wait for it.
+standing is Nothing when docket had none to say.
 -}
 type alias Entry =
     { project : String
     , id : String
     , title : String
+    , standing : Maybe Standing
     , behind : List Behind
+    }
+
+
+{-| A bead's state with its reason, in docket's words.
+-}
+type alias Standing =
+    { state : String
+    , reason : String
     }
 
 
@@ -497,10 +507,17 @@ decoder =
 
 entryDecoder : Decoder Entry
 entryDecoder =
-    Decode.map4 Entry
+    Decode.map5 Entry
         (Decode.field "project" Decode.string)
         (Decode.field "id" Decode.string)
         (Decode.field "title" Decode.string)
+        -- both left out when docket has none to say
+        (Decode.maybe
+            (Decode.map2 Standing
+                (Decode.field "state" Decode.string)
+                (Decode.field "reason" Decode.string)
+            )
+        )
         (Decode.field "behind" (Decode.list behindDecoder))
 
 
@@ -515,11 +532,14 @@ behindDecoder =
 encodeEntry : Entry -> Encode.Value
 encodeEntry entry =
     Encode.object
-        [ ( "project", Encode.string entry.project )
-        , ( "id", Encode.string entry.id )
-        , ( "title", Encode.string entry.title )
-        , ( "behind", Encode.list encodeBehind entry.behind )
-        ]
+        ([ ( "project", Encode.string entry.project )
+         , ( "id", Encode.string entry.id )
+         , ( "title", Encode.string entry.title )
+         , ( "behind", Encode.list encodeBehind entry.behind )
+         ]
+            ++ optionalString "state" (Maybe.map .state entry.standing)
+            ++ optionalString "reason" (Maybe.map .reason entry.standing)
+        )
 
 
 encodeBehind : Behind -> Encode.Value

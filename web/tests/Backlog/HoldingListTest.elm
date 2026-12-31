@@ -56,6 +56,17 @@ listing =
                         [ Query.index 0 >> lineReads [ "al-1", "Fix fonts", "2 behind" ]
                         , Query.index 1 >> lineReads [ "al-5", "Fix fonts", "1 behind" ]
                         ]
+        , test "an entry's line reads its state and reason after the number behind" <|
+            \_ ->
+                let
+                    stalled : Backlog.Entry
+                    stalled =
+                        entry "/w/alpha" "al-1" 2
+                in
+                drawn [ alpha ] (Just [ { stalled | standing = Just { state = "stuck", reason = "blocked by hand" } } ])
+                    |> viewing
+                    |> Query.find [ dataPart "entry" ]
+                    |> lineReads [ "al-1", "Fix fonts", "2 behind", "· stuck: blocked by hand" ]
         , test "with entries of more than one project each line names its project after the title" <|
             \_ ->
                 drawn [ alpha, shop ] (Just [ entry "/w/alpha" "al-1" 2, entry "/w/shop" "sh-1" 1 ])
@@ -160,11 +171,14 @@ kept =
                     read : Result Decode.Error Backlog.Backlog
                     read =
                         Decode.decodeString Backlog.decoder
-                            """{"projects":[],"holding":[{"project":"/w/alpha","id":"al-1","title":"Fix fonts","behind":[{"id":"al-2","title":"Pick a font","under":"al-1"}]}]}"""
+                            """{"projects":[],"holding":[{"project":"/w/alpha","id":"al-1","title":"Fix fonts","state":"stuck","reason":"blocked by hand","behind":[{"id":"al-2","title":"Pick a font","under":"al-1"}]},{"project":"/w/alpha","id":"al-3","title":"Ship it","behind":[]}]}"""
 
                     want : Maybe (List Backlog.Entry)
                     want =
-                        Just [ { project = "/w/alpha", id = "al-1", title = "Fix fonts", behind = [ { id = "al-2", title = "Pick a font", under = "al-1" } ] } ]
+                        Just
+                            [ { project = "/w/alpha", id = "al-1", title = "Fix fonts", standing = Just { state = "stuck", reason = "blocked by hand" }, behind = [ { id = "al-2", title = "Pick a font", under = "al-1" } ] }
+                            , { project = "/w/alpha", id = "al-3", title = "Ship it", standing = Nothing, behind = [] }
+                            ]
                 in
                 read
                     |> Result.map (\backlog -> ( backlog.holding, Decode.decodeValue Backlog.decoder (Backlog.encode backlog) |> Result.map .holding ))
@@ -201,6 +215,7 @@ entry project beadId count =
     { project = project
     , id = beadId
     , title = "Fix fonts"
+    , standing = Nothing
     , behind = List.repeat count { id = "al-9", title = "Ship it", under = beadId }
     }
 

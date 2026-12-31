@@ -1,8 +1,9 @@
 module Backlog.HoldingList exposing (view)
 
 {-| The list of what holds the backlog back, above the projects: the beads
-others wait for, what waits behind each, and why a project's could not be read.
-It words no rule of why a bead holds another: it shows what docket sends.
+others wait for, the standing of each, what waits behind it, and why a project's
+beads could not be read. It words no state and no reason: it shows what docket
+sends.
 -}
 
 import Html exposing (Html, button, h2, li, p, section, span, text, ul)
@@ -156,13 +157,23 @@ viewEntry config named entry =
                     ]
                     [ text (String.fromInt (List.length entry.behind) ++ " behind") ]
                 ]
+
+        standing : List (Html msg)
+        standing =
+            case entry.standing of
+                Just { state, reason } ->
+                    [ span [ attribute "data-part" "standing" ] [ text ("· " ++ state ++ ": " ++ reason) ] ]
+
+                Nothing ->
+                    []
     in
     li [ attribute "data-part" "entry", attribute "data-bead" entry.id ]
         (viewId config entry.project entry.id
             :: viewTitle entry.title
             :: projectName
             ++ number
-            :: Controls.ifElse open (viewRows config entry entry.id) []
+            :: standing
+            ++ Controls.ifElse open (viewRows config entry entry.id) []
         )
 
 

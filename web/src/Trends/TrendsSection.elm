@@ -525,7 +525,22 @@ noStories trends =
 
 viewBox : Events msg -> Bool -> Trends -> List (Html msg)
 viewBox events allListed trends =
-    Maybe.withDefault [] (Maybe.map (viewVerdict (viewDiscuss events trends ++ viewList events allListed trends) >> List.singleton) trends.verdict)
+    let
+        epicId : String -> Html msg
+        epicId id =
+            RichView.beadLink
+                { onBead = \bead -> events.onBead bead trends.folder
+                , onBeadHover = \bead -> events.onBeadHover bead trends.folder
+                , onBeadLeave = events.onBeadLeave
+                }
+                id
+                [ text id ]
+
+        after : List (Html msg)
+        after =
+            viewDiscuss events trends ++ viewList events allListed trends
+    in
+    Maybe.withDefault [] (Maybe.map (viewVerdict epicId trends.behind after >> List.singleton) trends.verdict)
 
 
 {-| The button that asks for a session on what the box says, off with why beside

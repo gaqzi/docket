@@ -1,4 +1,4 @@
-module State.Snapshot.Trends exposing (Comparison, Day, Discussed, DiscussedRole, Discussion, Kind, Line, Metric, Number, Range, Spread, Standout, Story, Trends, Verdict, decoder)
+module State.Snapshot.Trends exposing (Behind, Comparison, Day, Discussed, DiscussedRole, Discussion, Epic, Kind, Line, Metric, Number, Range, Rise, Spread, Standout, Story, Trends, Verdict, Work, decoder)
 
 {-| What GET /api/trends answers: one project's stories over the days shown, and
 how each day's spread.
@@ -16,7 +16,8 @@ discusses it is told of, startAs the name a session is started under, Nothing
 when none can be, workspace the folder sessions can be started in, "" when
 docket has none, standOut are the stories that took far more than usual, the
 one that stands out most first, standOutFactor how many times the typical one a
-story takes more than to stand out, and days are the days shown, oldest first, each
+story takes more than to stand out, behind is what may be behind the verdict,
+Nothing when nothing is compared, and days are the days shown, oldest first, each
 as "2026-03-02".
 -}
 type alias Trends =
@@ -32,6 +33,7 @@ type alias Trends =
     , startAs : Maybe String
     , workspace : String
     , standOut : List Standout
+    , behind : Maybe Behind
     , standOutFactor : Float
     }
 
@@ -193,6 +195,7 @@ decoder =
         |> Decode.map2 (|>) (presentOr Nothing "startAs" (Decode.map Just Decode.string))
         |> Decode.map2 (|>) (optional "workspace")
         |> Decode.map2 (|>) (presentOr [] "standOut" (Decode.list standoutDecoder))
+        |> Decode.map2 (|>) (presentOr Nothing "behind" (Decode.map Just behindDecoder))
         -- 2 in a report of an older page.
         |> Decode.map2 (|>) (presentOr 2 "standOutFactor" Decode.float)
 
@@ -381,3 +384,74 @@ numberDecoder =
         (Decode.field "value" Decode.float)
         (Decode.field "usual" Decode.float)
         (presentOr False "over" Decode.bool)
+
+
+{-| What may be behind the verdict: the work of the last group and of the one
+before, the epic many of the last are of, and the roles that rose most.
+-}
+type alias Behind =
+    { last : Work
+    , before : Work
+    , epic : Maybe Epic
+    , rose : List Rise
+    }
+
+
+{-| How many stories of each kind a group has.
+-}
+type alias Work =
+    { features : Int
+    , bugs : Int
+    , tasks : Int
+    }
+
+
+{-| stories is how many of the last group have it.
+-}
+type alias Epic =
+    { id : String
+    , title : String
+    , stories : Int
+    }
+
+
+{-| What a role took a story, as means of the group before and of the last.
+-}
+type alias Rise =
+    { role : String
+    , was : Float
+    , mean : Float
+    }
+
+
+behindDecoder : Decoder Behind
+behindDecoder =
+    let
+        work : Decoder Work
+        work =
+            Decode.map3 Work
+                (Decode.field "features" Decode.int)
+                (Decode.field "bugs" Decode.int)
+                (Decode.field "tasks" Decode.int)
+    in
+    Decode.map4 Behind
+        (Decode.field "last" work)
+        (Decode.field "before" work)
+        (presentOr Nothing "epic" (Decode.map Just epicDecoder))
+        (presentOr [] "rose" (Decode.list riseDecoder))
+
+
+epicDecoder : Decoder Epic
+epicDecoder =
+    Decode.map3 Epic
+        (Decode.field "id" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "stories" Decode.int)
+
+
+riseDecoder : Decoder Rise
+riseDecoder =
+    Decode.map3 Rise
+        (Decode.field "role" Decode.string)
+        (Decode.field "was" Decode.float)
+        (Decode.field "mean" Decode.float)

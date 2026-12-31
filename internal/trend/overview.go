@@ -46,6 +46,8 @@ type Overview struct {
 	// Stories are the project's stories of those days, in the order they closed
 	// and then by id.
 	Stories []Story `json:"stories"`
+	// Behind is what may be behind the verdict, nil when nothing is compared.
+	Behind *Behind `json:"behind,omitzero"`
 }
 
 // Series is one metric over the days shown.
@@ -128,6 +130,7 @@ func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) 
 	shown.Verdict = verdictOf(earlier)
 	shown.Discuss = discussionOf(shown.Verdict, earlier)
 	shown.StandOut = standOuts(shown.Verdict, earlier)
+	shown.Behind = behindOf(shown.Verdict, earlier)
 	if len(earlier) > 0 {
 		shown.Days = daysUpTo(shownDay, earlier[0].ClosedAt.In(zone))
 	}

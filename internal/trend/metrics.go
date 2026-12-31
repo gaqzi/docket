@@ -13,6 +13,9 @@ type metric struct {
 	unjudged bool
 	// standsOut is a metric by which one story can stand out.
 	standsOut bool
+	// byRoles is the metric of the agents, whose roles that rose most are named
+	// when it is worse.
+	byRoles bool
 	// kinds reads what a story that has the metric took of each of kindNames,
 	// nil for a metric that is not of tokens.
 	kinds func(Spent) []float64
@@ -21,7 +24,7 @@ type metric struct {
 // metrics are what Trends follows, in the order it shows them.
 var metrics = []metric{
 	{name: "Working time", unit: "minutes", standsOut: true, of: func(s Spent) (float64, bool) { return float64(s.WorkingMinutes), true }},
-	standingOut(tokenMetric("Agents' tokens", func(role string) bool { return role != mainRole })),
+	standingOut(agentsMetric(tokenMetric("Agents' tokens", func(role string) bool { return role != mainRole }))),
 	tokenMetric("Main session's tokens", func(role string) bool { return role == mainRole }),
 	// By chance alone delivery time would say worse about 12% of the time.
 	{name: "Delivery time", unit: "minutes", unjudged: true, of: func(s Spent) (float64, bool) {
@@ -75,5 +78,11 @@ func tokensRun(roles []roleCost, wanted func(role string) bool) (tokens, bool) {
 // standingOut is the metric, as one by which a story can stand out.
 func standingOut(m metric) metric {
 	m.standsOut = true
+	return m
+}
+
+// agentsMetric is the metric, as the one of the agents.
+func agentsMetric(m metric) metric {
+	m.byRoles = true
 	return m
 }

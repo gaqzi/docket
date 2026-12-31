@@ -170,6 +170,9 @@
 [data-piece="trends"] [data-part="mark"],
 [data-piece="trends"] [data-part="compared"],
 [data-piece="trends"] [data-part="kinds"],
+[data-piece="trends"] [data-part="work"],
+[data-piece="trends"] [data-part="epic"],
+[data-piece="trends"] [data-part="rose"],
 [data-piece="trends"] [data-part="ratios"] {
   color: var(--ink-muted);
 }

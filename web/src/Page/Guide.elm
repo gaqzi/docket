@@ -928,8 +928,8 @@ trendsSamples noop =
             drawn True
     in
     [ captioned "trends" (shown sampleTrends)
-    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "", standOut = [], standOutFactor = 2 })
-    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "", standOut = [], standOutFactor = 2 })
+    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "", standOut = [], behind = Nothing, standOutFactor = 2 })
+    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "", standOut = [], behind = Nothing, standOutFactor = 2 })
     , captioned "trends, with few stories" (shown { sampleTrends | verdict = Just sampleFewStories })
     , captioned "trends, too early to tell" (shown { sampleTrends | verdict = Just sampleTooEarly })
     , captioned "trends, with all that stand out" (opened { sampleTrends | standOut = sampleStandOut })
@@ -1007,6 +1007,13 @@ sampleTrends =
     , workspace = "~/workspace"
     , standOut = List.take 1 sampleStandOut
     , standOutFactor = 2
+    , behind =
+        Just
+            { last = { features = 4, bugs = 3, tasks = 23 }
+            , before = { features = 40, bugs = 20, tasks = 30 }
+            , epic = Just { id = "sh-20", title = "Rename the shelves", stories = 21 }
+            , rose = [ { role = "reviewer-spec", was = 1400000, mean = 8000000 } ]
+            }
     , day = Just { date = "2026-03-03", relative = "yesterday", partial = False, before = Just "2026-03-02", after = Just "now" }
     , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
     , metrics =

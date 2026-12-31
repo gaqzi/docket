@@ -4,21 +4,21 @@ module Trends.Prompt exposing (prompt, storyPrompt)
 from docket's reply alone.
 -}
 
-import State.Snapshot.Trends exposing (Day, Discussed, DiscussedRole, Discussion, Line, Number, Standout, Trends, Verdict)
+import State.Snapshot.Trends exposing (Behind, Day, Discussed, DiscussedRole, Discussion, Epic, Line, Number, Standout, Trends, Verdict)
 import Trends.Amount exposing (amount)
 import Trends.Dates exposing (writtenDay)
-import Trends.VerdictBox exposing (changeOf, comparedOf, kindsLine, partOf, tooFew)
+import Trends.VerdictBox exposing (changeOf, comparedOf, epicParts, kindsLine, partOf, roseLine, tooFew, workLine)
 
 
 {-| Nothing for a reply with nothing to discuss.
 -}
 prompt : Trends -> Maybe String
 prompt trends =
-    Maybe.map3 (written trends.project) trends.day trends.verdict trends.discuss
+    Maybe.map3 (written trends.project trends.behind) trends.day trends.verdict trends.discuss
 
 
-written : String -> Day -> Verdict -> Discussion -> String
-written project day verdict discussion =
+written : String -> Maybe Behind -> Day -> Verdict -> Discussion -> String
+written project behind day verdict discussion =
     let
         numbers : List (List String)
         numbers =
@@ -27,7 +27,7 @@ written project day verdict discussion =
 
             else
                 [ List.map (lineOf verdict) verdict.lines
-                , comparedOf verdict :: List.filterMap kindsLine verdict.lines
+                , comparedOf verdict :: List.filterMap kindsLine verdict.lines ++ behindLines verdict behind
                 ]
 
         listed : String
@@ -169,3 +169,28 @@ storyPrompt trends story =
                 |> String.join "\n\n"
     in
     Maybe.map onDay trends.day
+
+
+{-| The lines of what may be behind it, as the box has them.
+-}
+behindLines : Verdict -> Maybe Behind -> List String
+behindLines verdict behind =
+    case behind of
+        Just found ->
+            workLine verdict found
+                :: List.filterMap identity
+                    [ Maybe.map (epicLine verdict) found.epic
+                    , roseLine found
+                    ]
+
+        Nothing ->
+            []
+
+
+epicLine : Verdict -> Epic -> String
+epicLine verdict epic =
+    let
+        ( before, after ) =
+            epicParts verdict epic
+    in
+    before ++ epic.id ++ after

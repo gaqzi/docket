@@ -1,4 +1,4 @@
-module Trends.DiscussTest exposing (suite)
+module Trends.DiscussTest exposing (formOf, press, showing, suite, with, worse, worsePrompt)
 
 {-| Discuss on Trends: the start form it opens, with a first prompt put together
 from what the section shows, and what it leaves of a start being written.

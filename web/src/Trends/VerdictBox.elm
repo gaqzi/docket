@@ -1,4 +1,4 @@
-module Trends.VerdictBox exposing (changeOf, comparedOf, kindsLine, partOf, tooFew, viewVerdict)
+module Trends.VerdictBox exposing (changeOf, comparedOf, epicParts, kindsLine, partOf, roseLine, tooFew, viewVerdict, workLine)
 
 {-| The box over the charts: whether the work got worse, as docket judged it. It
 judges nothing and works out no number but how one is written.
@@ -6,14 +6,15 @@ judges nothing and works out no number but how one is written.
 
 import Html exposing (Html, b, div, h2, p, table, td, text, tr)
 import Html.Attributes exposing (attribute, colspan)
-import State.Snapshot.Trends exposing (Comparison, Kind, Line, Verdict)
+import State.Snapshot.Trends exposing (Behind, Comparison, Epic, Kind, Line, Rise, Verdict, Work)
 import Trends.Amount exposing (amount)
 
 
-{-| after stands last in the box.
+{-| epicId draws the id of the epic in its line, and after stands last in the
+box.
 -}
-viewVerdict : List (Html msg) -> Verdict -> Html msg
-viewVerdict after verdict =
+viewVerdict : (String -> Html msg) -> Maybe Behind -> List (Html msg) -> Verdict -> Html msg
+viewVerdict epicId behind after verdict =
     let
         kinds : List (Html msg)
         kinds =
@@ -24,8 +25,10 @@ viewVerdict after verdict =
          , table [] (List.map (viewLine verdict) verdict.lines)
          , p [ attribute "data-part" "compared" ] [ text (comparedOf verdict) ]
          ]
+            ++ viewWork epicId verdict behind
             ++ kinds
             ++ viewRatios kinds
+            ++ viewRose behind
             ++ viewWarning verdict
             ++ after
         )
@@ -172,3 +175,90 @@ viewWarning verdict =
 
     else
         []
+
+
+{-| The kinds of work of the two groups, and the epic many of the last are of.
+-}
+viewWork : (String -> Html msg) -> Verdict -> Maybe Behind -> List (Html msg)
+viewWork epicId verdict behind =
+    let
+        epicLine : Epic -> Html msg
+        epicLine epic =
+            let
+                ( before, after ) =
+                    epicParts verdict epic
+            in
+            p [ attribute "data-part" "epic" ] [ text before, epicId epic.id, text after ]
+    in
+    case behind of
+        Just found ->
+            p [ attribute "data-part" "work" ] [ text (workLine verdict found) ]
+                :: List.filterMap (Maybe.map epicLine) [ found.epic ]
+
+        Nothing ->
+            []
+
+
+viewRose : Maybe Behind -> List (Html msg)
+viewRose behind =
+    case Maybe.andThen roseLine behind of
+        Just written ->
+            [ p [ attribute "data-part" "rose" ] [ text written ] ]
+
+        Nothing ->
+            []
+
+
+workLine : Verdict -> Behind -> String
+workLine verdict behind =
+    let
+        counted : Int -> String -> String
+        counted n one =
+            String.fromInt n
+                ++ " "
+                ++ one
+                ++ (if n == 1 then
+                        ""
+
+                    else
+                        "s"
+                   )
+
+        written : Work -> String
+        written work =
+            String.join ", " [ counted work.features "feature", counted work.bugs "bug", counted work.tasks "task" ]
+    in
+    "Last "
+        ++ String.fromInt verdict.last
+        ++ ": "
+        ++ written behind.last
+        ++ ". The "
+        ++ String.fromInt verdict.before
+        ++ " before: "
+        ++ written behind.before
+        ++ "."
+
+
+{-| The line of the epic, as what stands before its id and what after.
+-}
+epicParts : Verdict -> Epic -> ( String, String )
+epicParts verdict epic =
+    ( String.fromInt epic.stories ++ " of the last " ++ String.fromInt verdict.last ++ " stories are of "
+    , " (" ++ epic.title ++ ")."
+    )
+
+
+{-| Nothing when no role rose.
+-}
+roseLine : Behind -> Maybe String
+roseLine behind =
+    let
+        written : Rise -> String
+        written rise =
+            rise.role ++ " " ++ amount "tokens" rise.was ++ " to " ++ amount "tokens" rise.mean
+    in
+    if List.isEmpty behind.rose then
+        Nothing
+
+    else
+        Just ("Rose most, a story: " ++ String.join ", " (List.map written behind.rose) ++ ".")

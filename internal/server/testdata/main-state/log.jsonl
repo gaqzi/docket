@@ -1,0 +1,2 @@
+{"seq":7,"at":"2027-01-02T14:37:02.72648791Z","session":"","action":"log.opened","data":{}}
+{"seq":8,"at":"2026-12-31T14:37:02.734885861Z","session":"s2","action":"asks.posted","data":{"format":"kind","project":"/work/shop","source":"story-2","kind":"story","briefing":"the server story; the docs carry on","asks":[{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}

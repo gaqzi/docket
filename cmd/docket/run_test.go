@@ -750,6 +750,44 @@ func TestRun_on_a_line_the_board_refuses_leaves_a_cut_off_last_line_in_place(t *
 	require.Equal(t, refused+cutOffLine, string(kept), "expected the log as it was")
 }
 
+func TestRun_after_the_update_builds_the_state_files_again_and_shows_the_board(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	// What the docket from before lines had a version wrote.
+	err := os.CopyFS(folder, os.DirFS(filepath.Join("..", "..", "internal", "server", "testdata", "main-state")))
+	require.NoError(t, err, "setup: copy the state an older docket wrote")
+	r := startOnLog(t, filepath.Join(folder, "log.jsonl"))
+
+	port := r.waitForPort(t)
+	lines := r.stderr.lines()
+	res, getErr := http.Get("http://127.0.0.1:" + port + "/api/snapshot")
+	require.NoError(t, getErr, "expected docket to answer")
+	defer func() { _ = res.Body.Close() }()
+	board, readErr := io.ReadAll(res.Body)
+	stopErr := r.stop(t)
+
+	require.Contains(t, lines, "docket built its state files again from the log: sessions.json is of format 5", "expected the older format told")
+	require.NoError(t, readErr, "expected to read the board")
+	require.Contains(t, string(board), `"question":"Which host?"`, "expected the open card")
+	require.NoError(t, stopErr, "expected nil on cancel")
+}
+
+func TestRun_does_not_start_on_a_line_of_a_version_it_does_not_take(t *testing.T) {
+	t.Parallel()
+	content := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle"}}` + "\n" +
+		`{"v":3,"seq":2,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"busy"}}` + "\n"
+	logFile := logHolding(t, content)
+	r := startOnLog(t, logFile)
+
+	err := finish(t, r)
+
+	require.Error(t, err, "expected run to refuse the line")
+	require.Regexp(t, `^cannot read log line 2: .*version 3`, err.Error(), "expected the line and its version named")
+	kept, readErr := os.ReadFile(logFile)
+	require.NoError(t, readErr, "expected to read the log")
+	require.Equal(t, content, string(kept), "expected the log as it was")
+}
+
 // startLanded runs docket with the stand-in rex, starts a session, links it as
 // claude-1 and lands it. It returns docket and the stand-in's directory.
 func startLanded(t *testing.T) (*running, string) {

@@ -142,6 +142,18 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 		})
 	}
 
+	t.Run("a folder whose name is not UTF-8 is named with U+FFFD", func(t *testing.T) {
+		t.Parallel()
+		s, root := newDirenv(t), folder(t, "")
+		dir := filepath.Join(root, "a\xff")
+		require.NoError(t, os.Mkdir(dir, 0o700), "setup: the folder")
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".envrc"), []byte(envrc), 0o600), "setup: the .envrc")
+
+		_, err := s.program.Within(t.Context(), dir, printing)
+
+		require.ErrorContains(t, err, filepath.Join(root, "a\uFFFD"), "expected the refusal to name the folder")
+	})
+
 	for name, spoil := range map[string]func(t *testing.T, s subject, dir string){
 		"never allowed": func(*testing.T, subject, string) {},
 		"edited since it was allowed": func(t *testing.T, s subject, dir string) {

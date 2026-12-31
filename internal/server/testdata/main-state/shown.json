@@ -1,0 +1,90 @@
+{
+  "feed": [],
+  "home": "/home/you",
+  "prefixes": [],
+  "reports": [
+    {
+      "at": 1798727822724,
+      "id": "r1",
+      "text": "cards jump"
+    }
+  ],
+  "running": [],
+  "scheduler": {
+    "on": false,
+    "runs": [],
+    "slots": {
+      "cores": 16,
+      "of": 8
+    }
+  },
+  "sessions": [
+    {
+      "cards": [],
+      "project": "/work/shop",
+      "session": "s1"
+    },
+    {
+      "cards": [
+        {
+          "answer": "",
+          "briefing": "the server story; the docs carry on",
+          "briefingDoc": [
+            {
+              "inlines": [
+                {
+                  "kind": "text",
+                  "text": "the server story; the docs carry on"
+                }
+              ],
+              "kind": "paragraph"
+            }
+          ],
+          "details": [
+            {
+              "body": "We log everything at info.",
+              "bodyDoc": [
+                {
+                  "inlines": [
+                    {
+                      "kind": "text",
+                      "text": "We log everything at info."
+                    }
+                  ],
+                  "kind": "paragraph"
+                }
+              ],
+              "title": "Today"
+            }
+          ],
+          "id": "c2",
+          "kind": "story",
+          "options": [
+            "8080",
+            "9090"
+          ],
+          "question": "Which host?",
+          "recommendation": "Use 8080",
+          "source": "story-2",
+          "status": "open",
+          "why": "It is free on every machine.",
+          "whyDoc": [
+            {
+              "inlines": [
+                {
+                  "kind": "text",
+                  "text": "It is free on every machine."
+                }
+              ],
+              "kind": "paragraph"
+            }
+          ]
+        }
+      ],
+      "project": "/work/shop",
+      "session": "s2"
+    }
+  ],
+  "units": [],
+  "whole": true
+}

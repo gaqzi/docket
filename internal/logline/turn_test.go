@@ -2,10 +2,12 @@ package logline_test
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -87,6 +89,32 @@ func TestTurn_refuses_an_older_line_of_a_format_it_cannot_read(t *testing.T) {
 			_, err := logline.Turn(tt.action, jsontext.Value(tt.data))
 
 			require.ErrorContains(t, err, tt.want, "expected the line refused")
+		})
+	}
+}
+
+func TestRemoved_keeps_no_cards_and_an_empty_list_of_them_apart(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, written string
+		cards         []string
+	}{
+		{"one that names every card", `{"session":"s1"}`, nil},
+		{"one that names none", `{"session":"s1","cards":[]}`, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			older, err := logline.Turn(logline.ActionRemoved, jsontext.Value(tt.written))
+			require.NoError(t, err, "expected the older line to be turned")
+			var read logline.Removed
+			require.NoError(t, json.Unmarshal(older, &read), "expected the line to be read")
+
+			got, err := json.Marshal(read, logjson.Writing)
+
+			require.NoError(t, err, "expected the line to be written")
+			require.Equal(t, tt.cards, read.Threads, "expected the cards read")
+			require.Equal(t, tt.written, string(got), "expected it written as it was")
 		})
 	}
 }

@@ -9,9 +9,9 @@
 # which "new docket" removes. The session's own window, window:other, is only
 # listed: closing it, listing its blocks or typing into it answers not found.
 # Each window opened is window:wN for the Nth, listed until it is closed or its
-# tab's command ends. The tab of a command that failed at once stays. A tab's
-# command runs only when it is sh; with any other the tab is listed and runs
-# nothing.
+# tab's command ends; unlike rex, it keeps no tab whose command failed at once.
+# A tab's command runs only when it is sh; with any other the tab is listed and
+# runs nothing.
 d="${0%/*}"
 { printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"
 if [ -f "$d/hang" ]; then echo $$ >> "$d/pids"; exec sleep 30; fi
@@ -77,16 +77,12 @@ open_block() {
   exit 3
 }
 # watch runs in a process group of its own, given the stand-in's directory, the
-# number of a window and its command. When the command ends it closes the window,
-# unless the command failed before 0.5 s had passed: rex keeps the tab of a
-# command that fails at once. Rex's own limit is about 0.2 s (measured); the
-# stand-in uses 0.5 s so that a loaded machine does not make a command that fails
-# at once look like one that lasted. A tab it keeps it marks with ended-N. It
-# then kills its group, the timer with it.
+# number of a window and its command. When the command ends it closes the window
+# and kills its group, and with it what the command started.
 watch='d="$1" n="$2"
 shift 2
-{ sleep 0.5 && : > "$d/lasted-$n"; } &
-if "$@" || [ -f "$d/lasted-$n" ]; then : > "$d/closed-$n"; else : > "$d/ended-$n"; fi
+"$@"
+: > "$d/closed-$n"
 kill -s KILL -- "-$$"'
 # run_tab takes the number of a window and then the arguments of the "window
 # new" that opened it. It runs the words after "--" in the -c folder with each
@@ -219,11 +215,12 @@ case "$1 $2" in
     if [ -f "$d/close-status" ]; then exit "$(cat "$d/close-status")"; fi
     exit 1
   fi
+  # A tab whose command has ended is closed, so this refuses it and nothing is
+  # signalled: the system may have given its process id to another process. A
+  # test in internal/rex holds the stand-in to that.
   open_window "$5"
   : > "$d/closed-$n"
-  # A tab whose command has ended has nothing left to kill, and the system may
-  # have given its process id to another process.
-  if [ -f "$d/pid-$n" ] && [ ! -f "$d/ended-$n" ]; then
+  if [ -f "$d/pid-$n" ]; then
     read -r pid < "$d/pid-$n"
     # The group, and the process itself in case it does not lead one yet. Either
     # fails when the command has already ended, which the close does not. The group

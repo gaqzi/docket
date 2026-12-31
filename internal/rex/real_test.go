@@ -72,11 +72,11 @@ func realRex(t *testing.T, dir string) rex.Program {
 	})
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), patience)
 		defer cancel()
 		out, err := exec.CommandContext(ctx, wrapper, "ls").CombinedOutput()
 		require.NoError(c, err, "expected the server to answer: %s", out)
-	}, 10*time.Second, 10*time.Millisecond)
+	}, patience, 10*time.Millisecond)
 	return rex.Program{Path: wrapper}
 }
 
@@ -87,7 +87,7 @@ func stopServer(t *testing.T, server *exec.Cmd, exited <-chan error) {
 	select {
 	case err := <-exited:
 		require.NoError(t, err, "cleanup: the rex server's end")
-	case <-time.After(10 * time.Second):
+	case <-time.After(patience):
 		require.NoError(t, server.Process.Kill(), "cleanup: kill the rex server")
 		ended := <-exited
 		require.FailNow(t, "cleanup: the rex server did not stop when told to", "killed, it ended with: %v", ended)

@@ -142,12 +142,18 @@ func ByID(beads []Listed) map[string]Listed {
 	return byID
 }
 
+// isNote reports whether the bead is a feedback or a ruling one, which keeps
+// what was said and is no work of its own.
+func (l Listed) isNote() bool {
+	return slices.Contains(l.Labels, "feedback") || slices.Contains(l.Labels, "ruling")
+}
+
 // Unclosed returns the listed beads the backlog shows, ordered by priority,
 // then id.
 func Unclosed(listed []Listed) []Bead {
 	beads := []Bead{}
 	for _, b := range listed {
-		if b.Status == statusClosed || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
+		if b.Status == statusClosed || b.isNote() {
 			continue
 		}
 		labels := b.Labels

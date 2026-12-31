@@ -25,6 +25,9 @@ captions =
     , "nothing found"
     , "nothing selected"
     , "selected"
+    , "holding list"
+    , "holding list, more than one project, not all read"
+    , "holding list, nothing held"
     , "backlog project"
     , "backlog project, folded"
     , "backlog project, no beads"
@@ -205,6 +208,32 @@ suite =
                         [ Query.findAll [ dataPart "unsent" ] >> linesRead [ "Not sent yet" ]
                         , Query.findAll [ dataPart "refused" ] >> linesRead [ "Not applied: docket is stopping" ]
                         ]
+        , test "the holding list sample is its heading over entries with their numbers behind" <|
+            \_ ->
+                shown
+                    |> byCaption "holding list"
+                    |> Query.find [ dataPiece "holding" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "listed" ]
+                        , Query.find [ tag "h2" ] >> Query.has [ exactText "Holding the backlog back" ]
+                        , Query.findAll [ dataPart "behind" ] >> linesRead [ "· 2 behind", "· 1 behind" ]
+                        , Query.hasNot [ dataPart "project" ]
+                        ]
+        , test "the holding list, more than one project sample names each entry's project and says why one was not read" <|
+            \_ ->
+                shown
+                    |> byCaption "holding list, more than one project, not all read"
+                    |> Query.find [ dataPiece "holding" ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "project" ] >> linesRead [ "· shop", "· docs" ]
+                        , Query.findAll [ dataPart "failure" ] >> linesRead [ "tools: docket is stopping" ]
+                        ]
+        , test "the holding list, nothing held sample is its one line" <|
+            \_ ->
+                shown
+                    |> byCaption "holding list, nothing held"
+                    |> Query.find [ dataPiece "holding" ]
+                    |> Query.has [ dataState "empty" ]
         , test "the backlog project, folded sample is its name and count alone" <|
             \_ ->
                 shown

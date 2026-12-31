@@ -305,3 +305,41 @@ input[data-part="find"] {
     padding-left: 16px;
   }
 }
+
+[data-piece="holding"] {
+  max-width: 800px;
+  margin: 0.5em 0 1em;
+}
+
+[data-piece="holding"] h2 {
+  font-size: 1em;
+  margin: 0 0 0.3em;
+}
+
+[data-piece="holding"] ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+[data-piece="holding"] [data-part="entry"] {
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  padding: 0.2em 0;
+}
+
+/* The line's parts run on as text, so that a long title wraps under the id. */
+[data-piece="holding"] [data-part="entry"] > span {
+  margin-right: 0.5em;
+}
+
+[data-piece="holding"] [data-part="failure"] {
+  color: var(--error-ink);
+  margin: 0 0 0.3em;
+  overflow-wrap: anywhere;
+}
+
+[data-piece="holding"] [data-part="nothing"] {
+  color: var(--ink-muted);
+  margin: 0;
+}

@@ -36,6 +36,7 @@ reads and what else a message needs from outside the section are returned as
 effects.
 -}
 
+import Backlog.HoldingList as HoldingList
 import Connection.Effect exposing (Effect(..))
 import Connection.Requests as Requests
 import Html exposing (Attribute, Html, button, div, h2, h3, input, label, li, p, section, span, text, ul)
@@ -219,8 +220,8 @@ reportStep context msg state =
         BacklogLoaded (Ok backlog) ->
             -- A read whose seq alone moved is kept only when it settles a change.
             if
-                Just ( backlog.projects, backlog.reportBeads )
-                    /= Maybe.map (\held -> ( held.projects, held.reportBeads )) state.backlog
+                Just ( backlog.projects, backlog.reportBeads, backlog.holding )
+                    /= Maybe.map (\held -> ( held.projects, held.reportBeads, held.holding )) state.backlog
                     || UnsentPriorities.settles backlog.seq context.priorities
             then
                 ReportStep.Listed "BacklogLoaded"
@@ -669,8 +670,32 @@ viewBacklog config state =
         findField { words = state.backlogLabels, onType = BacklogLabelsTyped >> config.toMsg }
             :: selectionButton { count = List.length state.ticked, onStart = config.toMsg SelectionStartPressed }
             :: config.scheduler
-            :: List.map (viewBacklogProject config state) searched
+            :: holdingList config state
+            ++ List.map (viewBacklogProject config state) searched
             ++ nothing
+
+
+{-| The list of what holds the backlog back, of every project whatever is
+searched for or folded.
+-}
+holdingList :
+    { a
+        | onBead : String -> String -> msg
+        , onBeadHover : String -> String -> RichView.Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> State
+    -> List (Html msg)
+holdingList config state =
+    HoldingList.view
+        { projects = projectsOf state.backlog
+        , holding = Maybe.andThen .holding state.backlog
+        , onBead = config.onBead
+        , onBeadHover = config.onBeadHover
+        , onBeadLeave = config.onBeadLeave
+        }
+        |> Maybe.map List.singleton
+        |> Maybe.withDefault []
 
 
 viewBacklogProject :

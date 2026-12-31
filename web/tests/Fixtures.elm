@@ -127,6 +127,7 @@ emptyBacklog =
     , workspace = ""
     , projects = []
     , reportBeads = []
+    , holding = Nothing
     }
 
 

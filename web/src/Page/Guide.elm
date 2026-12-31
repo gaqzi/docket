@@ -5,6 +5,7 @@ its own.
 -}
 
 import Backlog.BacklogSection as BacklogSection
+import Backlog.HoldingList as HoldingList
 import Backlog.SlotsLine as SlotsLine
 import Connection.Connection as Connection
 import Feed.FeedSection as FeedSection
@@ -431,6 +432,10 @@ backlogSamples noop =
     , captioned "nothing found" (BacklogSection.nothingFound "cart")
     , captioned "nothing selected" (selection 0)
     , captioned "selected" (flowing (selection 2))
+    , captioned "holding list" (sampleHolding noop [ "shop" ] [ ( "shop", "sh-1", 2 ), ( "shop", "sh-2", 1 ) ] [])
+    , captioned "holding list, more than one project, not all read"
+        (sampleHolding noop [ "shop", "docs", "tools" ] [ ( "shop", "sh-1", 2 ), ( "docs", "do-4", 1 ) ] [ "tools" ])
+    , captioned "holding list, nothing held" (sampleHolding noop [ "shop" ] [] [])
     , project "backlog project" base
     , project "backlog project, folded" { base | beads = [ sampleEpic, sampleEpicBead, sampleLooseBead ], count = "3 beads, 1 ready", folded = True }
     , project "backlog project, no beads" { base | beads = [], count = "no beads" }
@@ -447,6 +452,45 @@ backlogSamples noop =
             , count = "1 of 11 beads"
         }
     ]
+
+
+{-| The list of what holds the backlog back over the projects named, with an
+entry of each project, id and number behind, and a project of unread not read.
+-}
+sampleHolding : msg -> List String -> List ( String, String, Int ) -> List String -> Html msg
+sampleHolding noop names entries unread =
+    let
+        project : String -> Backlog.Project
+        project name =
+            { project = "/work/" ++ name
+            , name = name
+            , startAs = Nothing
+            , beads = []
+            , error =
+                if List.member name unread then
+                    Just "docket is stopping"
+
+                else
+                    Nothing
+            , readyError = Nothing
+            }
+
+        entry : ( String, String, Int ) -> Backlog.Entry
+        entry ( name, beadId, behind ) =
+            { project = "/work/" ++ name
+            , id = beadId
+            , title = "Icons"
+            , behind = List.repeat behind { id = beadId ++ ".1", title = "Draw them", under = beadId }
+            }
+    in
+    HoldingList.view
+        { projects = List.map project names
+        , holding = Just (List.map entry entries)
+        , onBead = \_ _ -> noop
+        , onBeadHover = \_ _ _ -> noop
+        , onBeadLeave = noop
+        }
+        |> Maybe.withDefault (text "")
 
 
 {-| What one backlog project sample differs from another in.

@@ -1,4 +1,4 @@
-module State.Snapshot.Backlog exposing (Backlog, Found, Group(..), Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
+module State.Snapshot.Backlog exposing (Backlog, Behind, Entry, Found, Group(..), Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
 
 {-| The beads that are not closed, by project, as docket sends them to the
 page.
@@ -13,12 +13,34 @@ import Set exposing (Set)
 {-| The unclosed beads of the projects docket knows, as the server lists them.
 seq is the log seq the reply holds every change up to; 0 when it named none.
 workspace is the folder sessions can be started in, "" when docket has none.
+holding is what holds the backlog back, Nothing when docket sent none.
 -}
 type alias Backlog =
     { seq : Int
     , workspace : String
     , projects : List Project
     , reportBeads : List ReportBead
+    , holding : Maybe (List Entry)
+    }
+
+
+{-| A bead that holds the backlog back, with the beads that wait for it.
+-}
+type alias Entry =
+    { project : String
+    , id : String
+    , title : String
+    , behind : List Behind
+    }
+
+
+{-| A bead that waits for an entry, directly or through others; under is the
+bead it is shown below.
+-}
+type alias Behind =
+    { id : String
+    , title : String
+    , under : String
     }
 
 
@@ -460,7 +482,7 @@ awaitsUse item =
 -}
 decoder : Decoder Backlog
 decoder =
-    Decode.map4 Backlog
+    Decode.map5 Backlog
         (Decode.oneOf [ Decode.field "seq" Decode.int, Decode.succeed 0 ])
         (Decode.oneOf [ Decode.field "workspace" Decode.string, Decode.succeed "" ])
         (Decode.field "projects" (Decode.list projectDecoder))
@@ -469,6 +491,44 @@ decoder =
             , Decode.succeed [] -- a backlog saved before reports were listed
             ]
         )
+        -- left out while docket cannot tell, and by a backlog saved before it
+        (Decode.maybe (Decode.field "holding" (Decode.list entryDecoder)))
+
+
+entryDecoder : Decoder Entry
+entryDecoder =
+    Decode.map4 Entry
+        (Decode.field "project" Decode.string)
+        (Decode.field "id" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "behind" (Decode.list behindDecoder))
+
+
+behindDecoder : Decoder Behind
+behindDecoder =
+    Decode.map3 Behind
+        (Decode.field "id" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "under" Decode.string)
+
+
+encodeEntry : Entry -> Encode.Value
+encodeEntry entry =
+    Encode.object
+        [ ( "project", Encode.string entry.project )
+        , ( "id", Encode.string entry.id )
+        , ( "title", Encode.string entry.title )
+        , ( "behind", Encode.list encodeBehind entry.behind )
+        ]
+
+
+encodeBehind : Behind -> Encode.Value
+encodeBehind row =
+    Encode.object
+        [ ( "id", Encode.string row.id )
+        , ( "title", Encode.string row.title )
+        , ( "under", Encode.string row.under )
+        ]
 
 
 reportBeadDecoder : Decoder ReportBead
@@ -524,11 +584,19 @@ itemDecoder =
 encode : Backlog -> Encode.Value
 encode backlog =
     Encode.object
-        [ ( "seq", Encode.int backlog.seq )
-        , ( "workspace", Encode.string backlog.workspace )
-        , ( "projects", Encode.list encodeProject backlog.projects )
-        , ( "reportBeads", Encode.list encodeReportBead backlog.reportBeads )
-        ]
+        ([ ( "seq", Encode.int backlog.seq )
+         , ( "workspace", Encode.string backlog.workspace )
+         , ( "projects", Encode.list encodeProject backlog.projects )
+         , ( "reportBeads", Encode.list encodeReportBead backlog.reportBeads )
+         ]
+            ++ (case backlog.holding of
+                    Just entries ->
+                        [ ( "holding", Encode.list encodeEntry entries ) ]
+
+                    Nothing ->
+                        []
+               )
+        )
 
 
 encodeProject : Project -> Encode.Value

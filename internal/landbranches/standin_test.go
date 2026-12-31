@@ -89,6 +89,8 @@ func TestProgram_Land_returns_what_came_of_the_branch_by_the_outcome_line_alone(
 			want: landbranches.Outcome{Returned: landbranches.Conflict, Onto: "c0ffee", Files: []string{"a", "docs/b"}}},
 		{name: "failed checks", behave: `echo '{"outcome":"failed","branch":"fonts","onto":"c0ffee","log":"/c/logs/1.log","tests":2}'` + "\nexit 1",
 			want: landbranches.Outcome{Returned: landbranches.Failed, Onto: "c0ffee", Log: "/c/logs/1.log", Tests: 2}},
+		{name: "a line with a character cut in two", behave: `printf '%s\n' '{"outcome":"failed","branch":"fonts","log":"/c/\ud83d.log"}'` + "\nexit 1",
+			want: landbranches.Outcome{Returned: landbranches.Failed, Log: "/c/\ufffd.log"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

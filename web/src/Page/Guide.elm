@@ -951,6 +951,7 @@ trendsSamples noop =
 
 {-| Six made-up stories that stand out, one more than the list has at first: the
 first of them has a dot in the sample's chart of working time.
+The id of "sh 7" is one docket can't send to a session.
 -}
 sampleStandOut : List Trends.Standout
 sampleStandOut =
@@ -971,7 +972,7 @@ sampleStandOut =
     [ stands "sh-2" "Fix the totals" 2.5
     , stands "sh-5" "Move each shelf into a module of its own" 2.4
     , stands "sh-6" "Count the carts" 2.3
-    , stands "sh-7" "Show what a cart holds" 2.3
+    , stands "sh 7" "Show what a cart holds" 2.3
     , stands "sh-8" "Say why a payment failed" 2.2
     , stands "sh-9" "Keep the order of the shelves" 2.1
     ]

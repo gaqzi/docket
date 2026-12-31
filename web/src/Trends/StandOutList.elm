@@ -5,9 +5,10 @@ orders them, and the list has the first of them until the rest are asked for.
 -}
 
 import Html exposing (Html, button, div, h3, table, td, text, tr)
-import Html.Attributes exposing (attribute, disabled, type_)
+import Html.Attributes exposing (attribute, disabled, title, type_)
 import Html.Events exposing (onClick)
 import Kit.RichView as RichView
+import State.Changes.Start exposing (canSend)
 import State.Snapshot.Trends exposing (Number, Standout)
 import Trends.Amount exposing (amount, tenths)
 
@@ -88,14 +89,18 @@ viewRow events story =
         number n =
             cell "number" [ text (amount n.unit n.value) ]
 
-        discuss : Html.Attribute msg
+        discuss : List (Html.Attribute msg)
         discuss =
-            case events.onDiscuss of
-                Just ask ->
-                    onClick (ask story)
+            if not (canSend story.id) then
+                [ disabled True, title "docket can't send this id to a session" ]
 
-                Nothing ->
-                    disabled True
+            else
+                case events.onDiscuss of
+                    Just ask ->
+                        [ onClick (ask story) ]
+
+                    Nothing ->
+                        [ disabled True ]
     in
     tr [ attribute "data-part" "outlier" ]
         (cell "id" [ RichView.beadLink events story.id [ text story.id ] ]
@@ -103,6 +108,6 @@ viewRow events story =
             :: List.map number story.numbers
             ++ [ cell "times" [ text (tenths story.times ++ " times the usual " ++ String.toLower story.by) ]
                , cell "ask"
-                    [ button [ type_ "button", attribute "data-part" "discuss", attribute "aria-label" ("Discuss " ++ story.id), discuss ] [ text "Discuss" ] ]
+                    [ button ([ type_ "button", attribute "data-part" "discuss", attribute "aria-label" ("Discuss " ++ story.id) ] ++ discuss) [ text "Discuss" ] ]
                ]
         )

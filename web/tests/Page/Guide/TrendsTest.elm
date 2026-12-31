@@ -1,10 +1,11 @@
 module Page.Guide.TrendsTest exposing (captions, suite)
 
 import Expect exposing (Expectation)
+import Html.Attributes
 import Page.Guide.Samples exposing (sample, sampleNamed, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, class, containing, exactText, tag)
+import Test.Html.Selector exposing (Selector, attribute, class, containing, disabled, exactText, tag)
 import TestQuery exposing (dataPart)
 
 
@@ -65,6 +66,12 @@ suite =
                         [ Query.has [ exactText "No finished stories of gone yet" ]
                         , Query.findAll [ tag "option" ] >> Query.count (Expect.equal 3)
                         ]
+        , test "a sample that stands out has Discuss off for an id docket can't send, and says why" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "trends, with all that stand out" ]
+                    |> Query.find [ tag "button", attribute (Html.Attributes.attribute "aria-label" "Discuss sh 7") ]
+                    |> Query.has [ disabled True, attribute (Html.Attributes.title "docket can't send this id to a session") ]
         , test "the samples of the box show each heading, each mark and each thing it can say" <|
             \_ ->
                 let

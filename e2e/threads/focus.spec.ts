@@ -215,6 +215,8 @@ test("an answered or parked thread keeps its look, and a press in it counts", { 
     await page.setViewportSize({ width: 1280, height: 2000 });
     await park(theme);
     await expect(buttons(theme)).toHaveCount(0);
+    // Its "not sent" line going would move the font under the pointer.
+    await expect(notSentLine(theme)).toHaveCount(0);
     await questionLine(theme).click();
     await expect(options(theme)).toHaveCount(2);
     await expect(whileOn(theme)).toHaveCount(1);
@@ -320,6 +322,8 @@ test("an answered or parked thread keeps its look, and a press in it counts", { 
     await firstOption(paper).focus();
     await expect(whileOn(paper)).toHaveCount(1);
     await expect(parkButton(paper)).toBeVisible();
+    // Its "not sent" line going would move the ink under the pointer.
+    await expect(notSentLine(paper)).toHaveCount(0);
     const option = firstOption(ink);
     const full = (await paper.boundingBox())!;
     const box = (await option.boundingBox())!;

@@ -1,4 +1,4 @@
-module State.Snapshot exposing (Card, Detail, Entry, ListedReport, Message, Next, Notifications, Progress, Quote, Run, RunFlag(..), Running, Session, Slots, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module State.Snapshot exposing (Card, Counts, Detail, Entry, Held(..), ListedReport, Message, Next, Notifications, Progress, Quote, Refusal, Run, RunFlag(..), Running, Session, Slots, Snapshot, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 {-| The snapshot: everything open, for all projects, as docket last sent it to
 the page, and how it is read and saved.
@@ -58,11 +58,49 @@ type alias Next =
 
 
 {-| How many runs of the scheduler may be unfinished at once: the number that
-holds, and the cores docket sees, the highest that can be set.
+holds, and the cores docket sees, the highest that can be set. `taken` is how
+many are, and `held` what docket's last pass found to keep the free ones empty;
+a snapshot saved before docket sent them has neither.
 -}
 type alias Slots =
     { number : Int
     , cores : Int
+    , taken : Maybe Int
+    , held : Maybe Held
+    }
+
+
+{-| What keeps the free slots empty: the counts of the last pass, or why it
+stopped early.
+-}
+type Held
+    = Counted Counts
+    | Stopped String
+
+
+{-| The beads that take no slot, by why, the projects whose beads could not be
+read and the first start that was refused.
+-}
+type alias Counts =
+    { waiting : Int
+    , startedBefore : Int
+    , workedOn : Int
+    , onHold : Int
+    , inUnmarkedEpic : Int
+    , noMarkedSubEpic : Int
+    , storyBesideSubEpics : Int
+    , emptyEpic : Int
+    , startable : Int
+    , unreadable : List String
+    , refused : Maybe Refusal
+    }
+
+
+{-| A start that was refused: of which bead, and why.
+-}
+type alias Refusal =
+    { id : String
+    , why : String
     }
 
 
@@ -558,7 +596,40 @@ nextDecoder =
 
 slotsDecoder : Decoder Slots
 slotsDecoder =
-    Decode.map2 Slots (Decode.field "of" Decode.int) (Decode.field "cores" Decode.int)
+    Decode.map4 Slots
+        (Decode.field "of" Decode.int)
+        (Decode.field "cores" Decode.int)
+        (presentOr Nothing "taken" (Decode.map Just Decode.int))
+        (presentOr Nothing "held" (Decode.map Just heldDecoder))
+
+
+heldDecoder : Decoder Held
+heldDecoder =
+    Decode.oneOf
+        [ Decode.map Stopped (Decode.field "failed" Decode.string)
+        , Decode.map Counted countsDecoder
+        ]
+
+
+countsDecoder : Decoder Counts
+countsDecoder =
+    Decode.succeed Counts
+        |> andMap (Decode.field "waiting" Decode.int)
+        |> andMap (Decode.field "startedBefore" Decode.int)
+        |> andMap (Decode.field "workedOn" Decode.int)
+        |> andMap (Decode.field "onHold" Decode.int)
+        |> andMap (Decode.field "inUnmarkedEpic" Decode.int)
+        |> andMap (Decode.field "noMarkedSubEpic" Decode.int)
+        |> andMap (Decode.field "storyBesideSubEpics" Decode.int)
+        |> andMap (Decode.field "emptyEpic" Decode.int)
+        |> andMap (Decode.field "startable" Decode.int)
+        |> andMap (Decode.field "unreadable" (Decode.list Decode.string))
+        |> andMap (presentOr Nothing "refused" (Decode.map Just refusalDecoder))
+
+
+refusalDecoder : Decoder Refusal
+refusalDecoder =
+    Decode.map2 Refusal (Decode.field "id" Decode.string) (Decode.field "why" Decode.string)
 
 
 runDecoder : Decoder Run
@@ -1064,7 +1135,39 @@ encodeNext next =
 
 encodeSlots : Slots -> Encode.Value
 encodeSlots slots =
-    Encode.object [ ( "of", Encode.int slots.number ), ( "cores", Encode.int slots.cores ) ]
+    Encode.object
+        ([ ( "of", Encode.int slots.number ), ( "cores", Encode.int slots.cores ) ]
+            ++ (slots.taken |> Maybe.map (\taken -> [ ( "taken", Encode.int taken ) ]) |> Maybe.withDefault [])
+            ++ (slots.held |> Maybe.map (\held -> [ ( "held", encodeHeld held ) ]) |> Maybe.withDefault [])
+        )
+
+
+encodeHeld : Held -> Encode.Value
+encodeHeld held =
+    case held of
+        Stopped failed ->
+            Encode.object [ ( "failed", Encode.string failed ) ]
+
+        Counted counts ->
+            Encode.object
+                ([ ( "waiting", Encode.int counts.waiting )
+                 , ( "startedBefore", Encode.int counts.startedBefore )
+                 , ( "workedOn", Encode.int counts.workedOn )
+                 , ( "onHold", Encode.int counts.onHold )
+                 , ( "inUnmarkedEpic", Encode.int counts.inUnmarkedEpic )
+                 , ( "noMarkedSubEpic", Encode.int counts.noMarkedSubEpic )
+                 , ( "storyBesideSubEpics", Encode.int counts.storyBesideSubEpics )
+                 , ( "emptyEpic", Encode.int counts.emptyEpic )
+                 , ( "startable", Encode.int counts.startable )
+                 , ( "unreadable", Encode.list Encode.string counts.unreadable )
+                 ]
+                    ++ (counts.refused |> Maybe.map (\refused -> [ ( "refused", encodeRefusal refused ) ]) |> Maybe.withDefault [])
+                )
+
+
+encodeRefusal : Refusal -> Encode.Value
+encodeRefusal refused =
+    Encode.object [ ( "id", Encode.string refused.id ), ( "why", Encode.string refused.why ) ]
 
 
 encodeRun : Run -> Encode.Value

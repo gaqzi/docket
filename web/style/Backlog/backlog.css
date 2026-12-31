@@ -60,6 +60,13 @@ html:has(#selection-bar:not(.guide-flow *)) {
   padding: 4px 10px;
 }
 
+[data-part="slots-line"] {
+  flex-basis: 100%;
+  /* What an .envrc that did not load printed comes in lines. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 [data-part="slots"] {
   flex-basis: 100%;
   display: flex;

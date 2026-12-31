@@ -16,6 +16,8 @@ captions =
     [ "scheduler, not sent yet"
     , "scheduler refused"
     , "scheduler on, with the next bead"
+    , "slots taken, with what keeps the free ones empty"
+    , "slots taken, after a pass that stopped early"
     , "slots"
     , "slots, not sent yet"
     , "slots, not applied"
@@ -62,6 +64,20 @@ suite =
                     |> byCaption "scheduler on, with the next bead"
                     |> Query.find [ dataPart "next" ]
                     |> Query.has [ exactText "Next: sh-14 Icons" ]
+        , describe "the slots taken samples say under the switch what keeps the free slots empty"
+            (List.map
+                (\( name, line ) ->
+                    test name <|
+                        \_ ->
+                            shown
+                                |> byCaption name
+                                |> Query.find [ dataPart "slots-line" ]
+                                |> Query.has [ exactText line ]
+                )
+                [ ( "slots taken, with what keeps the free ones empty", "5 of 8 slots taken. Of the beads marked ready, 14 wait for another bead, 2 were started before and 1 is being worked on. 1 more is ready and starts when docket looks next. al-g could not be started: no space left. The beads of shop could not be read." )
+                , ( "slots taken, after a pass that stopped early", "5 of 8 slots taken. Docket could not look for work: rex could not list the windows of session docket: no server running" )
+                ]
+            )
         , describe "the slots samples are the slots field with a number, sent or not"
             (List.map
                 (\( name, marks ) ->

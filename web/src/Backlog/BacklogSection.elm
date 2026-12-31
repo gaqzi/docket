@@ -809,9 +809,10 @@ selectionButton config =
 
 {-| Whether the scheduler is on, over one button for the other state, with the
 drawn field of the slots, the bead it starts next, shown only while it is on,
-the mark of a press not yet sent and why the last press was not applied.
+the mark of a press not yet sent, why the last press was not applied and, below
+them, the line of the slots taken.
 -}
-schedulerSwitch : { on : Bool, next : Maybe Snapshot.Next, slots : Maybe (Html msg), unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
+schedulerSwitch : { on : Bool, next : Maybe Snapshot.Next, slots : Maybe (Html msg), line : Maybe String, unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
 schedulerSwitch config =
     let
         ( state, press ) =
@@ -837,6 +838,7 @@ schedulerSwitch config =
               else
                 Nothing
             , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) config.refused
+            , Maybe.map (\line -> div [ attribute "data-part" "slots-line" ] [ text line ]) config.line
             ]
         )
 

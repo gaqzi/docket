@@ -5,6 +5,7 @@ its own.
 -}
 
 import Backlog.BacklogSection as BacklogSection
+import Backlog.SlotsLine as SlotsLine
 import Connection.Connection as Connection
 import Feed.FeedSection as FeedSection
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
@@ -121,8 +122,8 @@ view noop =
             , captioned "bead title error" (flowing (BeadTitles.beadTitle { anchor = Nothing, content = BeadTitles.TitleFailed "sh-99 was not found in /work/shop" }))
             , captioned "file shown" (flowing (Modals.filePanel { path = "notes.txt", content = FileContent.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
             , captioned "file error" (flowing (Modals.filePanel { path = "web/gone.go", content = FileContent.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
-            , captioned "scheduler off" (flowing (BacklogSection.schedulerSwitch { on = False, next = Nothing, slots = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop }))
-            , captioned "scheduler on" (flowing (BacklogSection.schedulerSwitch { on = True, next = Nothing, slots = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "scheduler off" (flowing (BacklogSection.schedulerSwitch { on = False, next = Nothing, slots = Nothing, line = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop }))
+            , captioned "scheduler on" (flowing (BacklogSection.schedulerSwitch { on = True, next = Nothing, slots = Nothing, line = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop }))
             , captioned "file image" (flowing (Modals.filePanel { path = "img/cart.png", content = FileContent.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
             , captioned "file coloured" (flowing (Modals.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
             , captioned "withdrawn while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
@@ -395,11 +396,23 @@ backlogSamples noop =
 
         scheduler : Bool -> Maybe String -> Html msg
         scheduler unsent refused =
-            BacklogSection.schedulerSwitch { on = False, next = Nothing, slots = Nothing, unsent = unsent, refused = refused, onPress = \_ -> noop }
+            BacklogSection.schedulerSwitch { on = False, next = Nothing, slots = Nothing, line = Nothing, unsent = unsent, refused = refused, onPress = \_ -> noop }
 
         slots : String -> Bool -> Maybe { why : String, holds : Int } -> Html msg
         slots number unsent refused =
             BacklogSection.slotsField { number = number, cores = 16, unsent = unsent, refused = refused, onType = \_ -> noop, onSet = \_ -> noop }
+
+        slotsLine : Snapshot.Held -> Html msg
+        slotsLine held =
+            BacklogSection.schedulerSwitch
+                { on = True
+                , next = Nothing
+                , slots = Nothing
+                , line = SlotsLine.words { on = True } { number = 8, cores = 16, taken = Just 5, held = Just held }
+                , unsent = False
+                , refused = Nothing
+                , onPress = \_ -> noop
+                }
 
         selection : Int -> Html msg
         selection count =
@@ -408,7 +421,9 @@ backlogSamples noop =
     [ captioned "scheduler, not sent yet" (scheduler True Nothing)
     , captioned "scheduler refused" (scheduler False (Just "docket is stopping"))
     , captioned "scheduler on, with the next bead"
-        (BacklogSection.schedulerSwitch { on = True, next = Just { id = "sh-14", title = "Icons" }, slots = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop })
+        (BacklogSection.schedulerSwitch { on = True, next = Just { id = "sh-14", title = "Icons" }, slots = Nothing, line = Nothing, unsent = False, refused = Nothing, onPress = \_ -> noop })
+    , captioned "slots taken, with what keeps the free ones empty" (slotsLine (Snapshot.Counted sampleHeld))
+    , captioned "slots taken, after a pass that stopped early" (slotsLine (Snapshot.Stopped "rex could not list the windows of session docket: no server running"))
     , captioned "slots" (slots "3" False Nothing)
     , captioned "slots, not sent yet" (slots "3" True Nothing)
     , captioned "slots, not applied" (slots "17" False (Just { why = "a whole number from 0 to 16", holds = 3 }))
@@ -1182,6 +1197,25 @@ workSamples noop =
     , captioned "no agents" WorkSection.noAgents
     , captioned "scheduler runs" (SchedulerRuns.view Connection.initial sampleRuns)
     ]
+
+
+{-| What a pass found, with beads under some of its counts, a project that
+cannot be read and a refused start.
+-}
+sampleHeld : Snapshot.Counts
+sampleHeld =
+    { waiting = 14
+    , startedBefore = 2
+    , workedOn = 1
+    , onHold = 0
+    , inUnmarkedEpic = 0
+    , noMarkedSubEpic = 0
+    , storyBesideSubEpics = 0
+    , emptyEpic = 0
+    , startable = 1
+    , unreadable = [ "shop" ]
+    , refused = Just { id = "al-g", why = "no space left" }
+    }
 
 
 {-| A run in each standing, and one with each flag.

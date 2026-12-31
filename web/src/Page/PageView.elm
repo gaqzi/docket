@@ -6,6 +6,7 @@ component is drawn is in its own module.
 -}
 
 import Backlog.BacklogSection as BacklogSection
+import Backlog.SlotsLine as SlotsLine
 import Browser
 import Feed.FeedSection as FeedSection
 import Html exposing (Html, div, text)
@@ -154,9 +155,13 @@ viewScheduler model =
             switching : { on : Maybe Bool, unsent : Bool }
             switching =
                 UnsentChanges.switching model.sync
+
+            on : Bool
+            on =
+                Maybe.withDefault model.board.schedulerOn switching.on
         in
         BacklogSection.schedulerSwitch
-            { on = Maybe.withDefault model.board.schedulerOn switching.on
+            { on = on
             , next = model.board.schedulerNext
             , slots =
                 BacklogSection.viewSlots
@@ -166,6 +171,7 @@ viewScheduler model =
                     , refused = Refusals.refusedSlots (UnsentChanges.refusals model.sync)
                     }
                     model.backlogSection
+            , line = Maybe.andThen (SlotsLine.words { on = on }) model.board.schedulerSlots
             , unsent = switching.unsent
             , refused = Refusals.why Change.OnScheduler (UnsentChanges.refusals model.sync)
             , onPress = SchedulerPressed

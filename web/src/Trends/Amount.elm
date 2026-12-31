@@ -16,16 +16,17 @@ amount unit value =
         else
             String.fromInt (round value) ++ " min"
 
-    else if value >= 1.0e9 then
+    else if value >= 9.995e8 then
+        -- Each unit starts where the one below would round up to it.
         tenths (value / 1.0e9) ++ "B"
 
-    else if value >= 1.0e8 then
+    else if value >= 9.995e7 then
         String.fromInt (round (value / 1.0e6)) ++ "M"
 
-    else if value >= 1.0e6 then
+    else if value >= 9.995e5 then
         tenths (value / 1.0e6) ++ "M"
 
-    else if value >= 1000 then
+    else if value >= 999.5 then
         String.fromInt (round (value / 1000)) ++ "k"
 
     else

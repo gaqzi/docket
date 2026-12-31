@@ -472,7 +472,7 @@ func TestServer_a_resent_start_gets_the_first_reply_and_asks_rex_for_nothing(t *
 			resent, resentSeq := e.sendWithSeq(tt.again)
 
 			require.Equal(t, 200, first.status, "the first start to succeed")
-			require.Equal(t, first, resent, "the first start's reply")
+			e.requireJSON(first.body, resent, 200)
 			require.Equal(t, []string{"1", "1"}, []string{firstSeq, resentSeq}, "Docket-Seq of the first start's line")
 			require.Equal(t, calls, e.rexCalls(), "no rex call for the resend")
 			require.Equal(t, lines, e.logged(), "nothing logged by the resend")
@@ -740,6 +740,17 @@ func TestServer_a_start_and_one_queued_behind_it_are_refused_before_the_page_giv
 	e.requireRefused(got, 400, "rex could not list the windows of session docket: ")
 	e.requireRefused(queued, 400, "rex could not ")
 	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
+}
+
+func TestServer_a_refusal_with_a_broken_character_still_reaches_the_page(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.standIn("ls.json", `{"sessions":[{"session_id":"session:2","label":"docket"}]}`)
+	e.standIn("fail-window", "no server\xff\n")
+
+	failed := e.exec(okStart())
+
+	require.Equal(t, "rex could not open the tab: no server\uFFFD", e.errorText(failed, 400), "expected the refusal with U+FFFD for the byte")
 }
 
 // stalledStart is the connection of a start whose body never finishes.

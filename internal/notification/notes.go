@@ -1,9 +1,9 @@
 package notification
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 )
 
@@ -41,14 +41,8 @@ func firstRunes(s string, n int) string {
 	return string(runes[:min(n, len(runes))])
 }
 
-// pushMessage encodes the fields of a message a device gets.
+// pushMessage encodes the fields of a message a device gets. <, > and & stand
+// as they are: escaped as six bytes each, they could overfill a push record.
 func pushMessage(fields map[string]string) ([]byte, error) {
-	var message bytes.Buffer
-	encoder := json.NewEncoder(&message)
-	// Escaped as six bytes each, <, > and & could overfill a push record.
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(fields); err != nil {
-		return nil, err
-	}
-	return message.Bytes(), nil
+	return json.Marshal(fields, jsontext.AllowInvalidUTF8(true))
 }

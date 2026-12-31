@@ -1131,7 +1131,7 @@ func TestScheduler_switch_sent_twice_with_one_change_id_is_logged_once(t *testin
 	first := e.exec(r)
 	second := e.exec(r)
 
-	require.Equal(t, []reply{{200, "{}\n"}, {200, "{}\n"}}, []reply{first, second}, "expected both answered as done")
+	require.Equal(t, []reply{{200, "{}"}, {200, "{}"}}, []reply{first, second}, "expected both answered as done")
 	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}}}, e.switchedLines(), "expected one line")
 	require.Equal(t, map[string]any{"on": true, "runs": []any{}, "slots": slotsShown(1, 16)}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
 }

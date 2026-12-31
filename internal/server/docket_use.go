@@ -31,7 +31,7 @@ type runningLine struct {
 
 	Docket string `json:"docket"`
 	// TakesMessages says that docket would take a message for the session now.
-	TakesMessages bool `json:"takesMessages,omitempty"`
+	TakesMessages bool `json:"takesMessages,omitzero"`
 }
 
 // markTakingMessages marks each line whose session held takes a message for.

@@ -383,7 +383,8 @@ func TestDocket_at_SIGTERM_answers_the_claim_it_has_not_answered_yet_and_exits(t
 	got, err := claim.answer()
 
 	require.NoError(t, err, "expected the claim to be answered")
-	require.Equal(t, httpAnswer{http.StatusOK, `{"batch":"b1","text":"c1: b\n"}`}, got, "expected the claim to get the session's answers")
+	require.Equal(t, http.StatusOK, got.status, "expected the claim answered 200, got %q", got.body)
+	require.JSONEq(t, `{"batch":"b1","text":"c1: b\n"}`, got.body, "expected the claim to get the session's answers")
 	d.awaitEnd(t, 5*time.Second)
 }
 

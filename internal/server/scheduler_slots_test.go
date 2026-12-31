@@ -323,7 +323,7 @@ func TestScheduler_number_of_slots_sent_twice_with_one_change_id_is_logged_once(
 	first := e.exec(r)
 	second := e.exec(r)
 
-	require.Equal(t, []reply{{200, "{}\n"}, {200, "{}\n"}}, []reply{first, second}, "expected both answered as done")
+	require.Equal(t, []reply{{200, "{}"}, {200, "{}"}}, []reply{first, second}, "expected both answered as done")
 	require.Len(t, e.slotsLines(), 1, "expected one line")
 }
 

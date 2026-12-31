@@ -567,7 +567,8 @@ func TestServer_after_a_new_file_a_restart_serves_reports_that_name_their_pages_
 
 	require.Contains(t, before[0].body, `"pageCommit":"abc123"`, "expected r1 served with its page's commit")
 	require.Contains(t, before[1].body, `"pageCommit":"abc123"`, "expected r2 served with its page's commit")
-	require.Equal(t, before, got, "expected both reports answered as before")
+	e.requireJSON(before[0].body, got[0], 200)
+	e.requireJSON(before[1].body, got[1], 200)
 }
 
 // startNewFiles starts that many new files, one after another.
@@ -860,7 +861,7 @@ func TestServer_after_every_action_a_new_file_and_a_restart_show_the_board_as_be
 	got := e.visible()
 
 	require.Equal(t, want, got, "expected the board of the restarted docket to be the running one's")
-	require.Equal(t, report, e.do("GET", "/api/reports/r1", "p1", ""), "expected the report as before")
+	e.requireJSON(report.body, e.do("GET", "/api/reports/r1", "p1", ""), report.status)
 	e.requireJSON(`{"batch":"b2","text":"c3: b\n"}`, e.claim("s2"), 200)
 	e.requireJSON(`{"batch":"b3","text":"Continue","kind":"message"}`, e.claim("s14"), 200)
 }

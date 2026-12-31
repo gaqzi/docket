@@ -3,7 +3,8 @@
 package request
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -71,5 +72,14 @@ func Refuse(w http.ResponseWriter, status int, text string) {
 func Answer(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	if data, err := Encode(body); err == nil {
+		_, _ = w.Write(data) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	}
+}
+
+// Encode is body as docket sends it in a reply: JSON as encoding/json/v2 writes
+// it by default, so a list that was never set is [], with U+FFFD for a byte
+// that is not UTF-8. It fails on a value JSON cannot hold.
+func Encode(body any) ([]byte, error) {
+	return json.Marshal(body, jsontext.AllowInvalidUTF8(true))
 }

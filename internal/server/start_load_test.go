@@ -82,7 +82,8 @@ func TestServer_tries_of_a_start_during_its_load_are_answered_by_it_and_hold_up_
 	require.Equal(t, 200, other.status, "expected the other start taken: %s", other.body)
 	require.Equal(t, 1, meanwhile, "expected the other start's tab alone while the load ran")
 	require.Equal(t, 200, got.status, "expected the start taken after the load: %s", got.body)
-	require.Equal(t, got, gotAgain, "expected both tries answered alike")
+	require.Equal(t, 200, gotAgain.status, "expected the second try taken: %s", gotAgain.body)
+	require.JSONEq(t, got.body, gotAgain.body, "expected both tries answered alike")
 	require.Equal(t, 2, e.claudeTabs(), "expected one tab more")
 	require.Equal(t, "load\n", loadsBegun(dir), "expected one load")
 }

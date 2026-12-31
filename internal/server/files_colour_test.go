@@ -39,7 +39,7 @@ const crlfCartText = "package cart\r\n\r\n// Crème 🛒\r\n"
 
 // callsText is a Go file of the given number of calls and a last comment of pad
 // letters. Without gzip its coloured reply, at web/cart.go, is 16384 bytes for
-// 500 calls and 163 letters, and a byte more for each further letter.
+// 500 calls and 164 letters, and a byte more for each further letter.
 func callsText(calls, pad int) string {
 	return "package cart\n\nfunc f() {\n" + strings.Repeat("\tg()\n", calls) + "}\n// " + strings.Repeat("a", pad) + "\n"
 }
@@ -179,7 +179,7 @@ func TestFiles_a_coloured_reply_of_16_KiB_keeps_its_tokens(t *testing.T) {
 	t.Parallel()
 	f := startFiles(t)
 	shop := f.project("shop")
-	f.put(shop, "web/cart.go", callsText(500, 163))
+	f.put(shop, "web/cart.go", callsText(500, 164))
 	f.ask("s1", shop)
 
 	got := f.openAccepting("s1", "web/cart.go", "")
@@ -198,7 +198,7 @@ func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testi
 		content string
 		accept  string
 	}{
-		{"a coloured reply of 16385 bytes", callsText(500, 164), ""},
+		{"a coloured reply of 16385 bytes", callsText(500, 165), ""},
 		{"a longer file for a request that refuses gzip", callsText(1000, 0), "gzip;q=0"},
 	}
 	for _, tt := range tests {
@@ -221,7 +221,7 @@ func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testi
 
 func TestFiles_a_go_file_that_takes_over_the_servers_colour_limit_is_answered_plain(t *testing.T) {
 	t.Parallel()
-	text := callsText(500, 163)
+	text := callsText(500, 164)
 	f := startFilesOn(t, httptest.NewTestServer(t, nil), 5*time.Second, nil, server.WithColourLimit(time.Nanosecond))
 	shop := f.project("shop")
 	f.put(shop, "web/cart.go", text)

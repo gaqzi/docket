@@ -3,12 +3,12 @@ package server
 import (
 	"bytes"
 	"compress/gzip"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"unicode/utf16"
 
+	"docket/internal/request"
 	"docket/internal/richtext"
 )
 
@@ -58,7 +58,7 @@ type encodedReply struct {
 func encodeTextReply(reply textReply, compress bool) (encodedReply, error) {
 	uncoloured := reply
 	uncoloured.Tokens = nil
-	plain, err := encodeJSON(uncoloured)
+	plain, err := request.Encode(uncoloured)
 	if err != nil {
 		return encodedReply{}, fmt.Errorf("cannot encode the reply for %s: %w", reply.Path, err)
 	}
@@ -79,9 +79,9 @@ func encodeTextReply(reply textReply, compress bool) (encodedReply, error) {
 	return encoded, nil
 }
 
-// encodeBody is encodeJSON, gzipped when compress is set.
+// encodeBody is request.Encode, gzipped when compress is set.
 func encodeBody(reply textReply, compress bool) (encodedReply, error) {
-	body, err := encodeJSON(reply)
+	body, err := request.Encode(reply)
 	if err != nil || !compress {
 		return encodedReply{body: body}, err
 	}
@@ -95,16 +95,6 @@ func encodeBody(reply textReply, compress bool) (encodedReply, error) {
 	}
 
 	return encodedReply{body: packed.Bytes(), gzipped: true}, nil
-}
-
-// encodeJSON encodes body as request.Answer does.
-func encodeJSON(body any) ([]byte, error) {
-	var out bytes.Buffer
-	if err := json.NewEncoder(&out).Encode(body); err != nil {
-		return nil, err
-	}
-
-	return out.Bytes(), nil
 }
 
 // writeTextReply writes an encoded text reply. A failed write is the reader's

@@ -1,7 +1,7 @@
 package change_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 
 	"docket/internal/change"
@@ -56,7 +56,7 @@ func TestAnswers_To_fails_on_data_that_is_no_Reply(t *testing.T) {
 
 			_, err := answers.To(line(7, c.action, `{"card":7}`))
 
-			var cause *json.UnmarshalTypeError
+			var cause *json.SemanticError
 			require.ErrorAs(t, err, &cause, "expected To to wrap the decoder's error")
 			require.ErrorContains(t, err, "cannot read the data of logged line 7: ", "expected the error to name the line")
 		})

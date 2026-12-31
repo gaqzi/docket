@@ -54,13 +54,13 @@ package server
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -677,8 +677,7 @@ func (s *server) serveFeedShell(w http.ResponseWriter, r *http.Request) {
 func (s *server) serveAppShell(w http.ResponseWriter, r *http.Request, view string) {
 	report := []byte("null")
 	if id := r.URL.Query().Get("report"); id != "" {
-		// json.Marshal escapes <, > and &, so the value cannot close the script.
-		report, _ = json.Marshal(id) //nolint:errcheck // a string always encodes
+		report = scriptValue(id)
 	}
 	writeShell(w, pageshell.BoardHead, s.build, report, view)
 }
@@ -691,18 +690,19 @@ func (s *server) serveGuideShell(w http.ResponseWriter, _ *http.Request) {
 }
 
 func writeShell(w http.ResponseWriter, head, commit string, report []byte, view string) {
-	page, err := json.Marshal(newPageID())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	// json.Marshal escapes <, > and &, so the value cannot close the script.
-	pageCommit, _ := json.Marshal(commit) //nolint:errcheck // a string always encodes
+	page, pageCommit := scriptValue(newPageID()), scriptValue(commit)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The ID is minted per response, so a cached shell would share one.
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Docket-Page-Build", currentPageBuild)
 	_, _ = fmt.Fprintf(w, pageshell.Template, head, page, report, pageCommit, currentPageBuild, view) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+}
+
+// scriptValue is value as a string of the shell's script. <, > and & are
+// escaped, which keeps the value from closing the script.
+func scriptValue(value string) []byte {
+	data, _ := json.Marshal(value, jsontext.EscapeForHTML(true), jsontext.AllowInvalidUTF8(true)) //nolint:errcheck // a string always encodes
+	return data
 }
 
 // newPageID returns a random UUIDv4. The page cannot mint its own: browsers
@@ -787,7 +787,7 @@ type snapshotReply struct {
 	Feed []feed.Entry `json:"feed"`
 	// Whole says the reply replaces the page's board; without it the reply
 	// holds changes to merge into it.
-	Whole bool `json:"whole,omitempty"`
+	Whole bool `json:"whole,omitzero"`
 	// Undo is the card an undo would take back, blank when there is none.
 	Undo string `json:"undo,omitempty"`
 	// Notifications is set only for a request at a name that notifies.
@@ -824,13 +824,13 @@ func (s *server) getSnapshot(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(body); err != nil {
+	data, err := request.Encode(body)
+	if err != nil {
 		http.Error(w, fmt.Sprintf("encode board: %v", err), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(buf.Bytes()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	_, _ = w.Write(data) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 // snapshotTag is the ETag of the state a page holds after the reply: lineID, the
@@ -838,11 +838,11 @@ func (s *server) getSnapshot(w http.ResponseWriter, r *http.Request) {
 // and a changes reply of one state therefore share it.
 func snapshotTag(lineID string, reply snapshotReply) (string, error) {
 	reply.Sessions, reply.Whole = []things.SessionPart{}, false
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(reply); err != nil {
+	data, err := request.Encode(reply)
+	if err != nil {
 		return "", fmt.Errorf("cannot encode the tag of the board at seq %d: %w", reply.Seq, err)
 	}
-	sum := sha256.Sum256(buf.Bytes())
+	sum := sha256.Sum256(data)
 	return fmt.Sprintf(`"%s%x"`, lineID, sum[:4]), nil
 }
 

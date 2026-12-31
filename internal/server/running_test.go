@@ -150,7 +150,7 @@ func TestClaim_says_whether_the_session_runs_with_docket_and_is_answered_as_with
 		e.send("s1")
 	}
 	unknown := func(*env) {}
-	const notFound, batch = `{"error":"unknown session s1"}` + "\n", `{"batch":"b1","text":"c1: a\n"}` + "\n"
+	const notFound, batch = `{"error":"unknown session s1"}`, `{"batch":"b1","text":"c1: a\n"}`
 	ofOneMiB := `{"on":true` + strings.Repeat(" ", 1<<20-len(`{"on":true}`)) + `}`
 	cases := []struct {
 		name     string
@@ -178,10 +178,23 @@ func TestClaim_says_whether_the_session_runs_with_docket_and_is_answered_as_with
 			answered := e.claimEach("s1", c.bodies...)
 			got := e.running()
 
-			require.Equal(t, c.want, answered, "expected the last claim answered as one with no body")
+			require.Equal(t, c.want, sortedNames(t, answered), "expected the last claim answered as one with no body")
 			require.Equal(t, c.wantLine, got, "expected what the claim said of docket, with no rescan")
 		})
 	}
+}
+
+// sortedNames is got with the names of its JSON body in order: a reply made from
+// a map has no order of its own.
+func sortedNames(t *testing.T, got reply) reply {
+	t.Helper()
+	if got.body == "" {
+		return got
+	}
+	var body any
+	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON body, got %q", got.body)
+	got.body = mustJSONString(body)
+	return got
 }
 
 func TestClaim_refuses_a_body_it_cannot_read_and_claims_and_changes_nothing(t *testing.T) {

@@ -1,4 +1,4 @@
-module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
+module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, tickWithoutDirenv, toSend, typePrompt, unlisted, writes)
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
@@ -24,6 +24,8 @@ the form shows: it stays stored as it was submitted, apart from what is typed
 since, until the form is submitted again or opened on the ticked beads. A
 refused plain start leaves storage once the form takes it back.
 
+withoutDirenv is the form's tick "Start without direnv".
+
 beads is Nothing for a plain start, else the ids of the beads the start is on,
 held apart from the prompt. blank says that such a start was submitted without a
 prompt.
@@ -34,6 +36,7 @@ type alias State =
     , project : String
     , mode : String
     , prompt : String
+    , withoutDirenv : Bool
     , projects : Result String (List String)
     , refused : Maybe String
     , made : Int
@@ -74,6 +77,7 @@ type alias Pending =
     , project : String
     , mode : String
     , prompt : String
+    , withoutDirenv : Bool
     , beads : Maybe (List String)
     }
 
@@ -94,6 +98,7 @@ empty =
     , project = ""
     , mode = ""
     , prompt = ""
+    , withoutDirenv = False
     , projects = Ok []
     , refused = Nothing
     , made = 0
@@ -171,6 +176,7 @@ waitingFor start state =
         | project = start.project
         , mode = start.mode
         , prompt = start.prompt
+        , withoutDirenv = start.withoutDirenv
         , beads = start.beads
         , blank = False
         , refused = Nothing
@@ -339,6 +345,7 @@ takeBack state =
                     , project = start.project
                     , mode = start.mode
                     , prompt = start.prompt
+                    , withoutDirenv = start.withoutDirenv
                     , beads = start.beads
                     , blank = False
                     , refused = Just why
@@ -424,6 +431,13 @@ pickMode mode state =
 typePrompt : String -> State -> State
 typePrompt prompt state =
     unlessWaiting { state | prompt = prompt, blank = False } state
+
+
+{-| Ticks or unticks "Start without direnv".
+-}
+tickWithoutDirenv : Bool -> State -> State
+tickWithoutDirenv ticked state =
+    unlessWaiting { state | withoutDirenv = ticked } state
 
 
 {-| Puts a first prompt that was kept ready on the form, in its project when
@@ -667,7 +681,7 @@ restored live saved =
 
 pending : Wait -> State -> Pending
 pending wait state =
-    { id = wait.id, project = state.project, mode = state.mode, prompt = state.prompt, beads = state.beads }
+    { id = wait.id, project = state.project, mode = state.mode, prompt = state.prompt, withoutDirenv = state.withoutDirenv, beads = state.beads }
 
 
 {-| Whether a bead id may go into a first prompt: an ASCII letter or digit, then
@@ -714,10 +728,30 @@ pendingFields start =
              , ( "mode", Encode.string start.mode )
              , ( "prompt", Encode.string start.prompt )
              ]
+                ++ withoutDirenvFields start.withoutDirenv
                 ++ beadsFields start.beads
             )
       )
     ]
+
+
+{-| The tick "Start without direnv" as stored; nothing when unticked.
+-}
+withoutDirenvFields : Bool -> List ( String, Encode.Value )
+withoutDirenvFields ticked =
+    if ticked then
+        [ ( "withoutDirenv", Encode.bool True ) ]
+
+    else
+        []
+
+
+{-| Reads what withoutDirenvFields wrote among the fields found by the decoder
+that at makes.
+-}
+withoutDirenvDecoder : (Decoder Bool -> Decoder Bool) -> Decoder Bool
+withoutDirenvDecoder at =
+    Decode.oneOf [ at Decode.bool, Decode.succeed False ]
 
 
 {-| The ids of a start on beads; nothing for a plain one.
@@ -750,11 +784,12 @@ encodeRefusal refusal =
 
 pendingDecoder : Decoder Pending
 pendingDecoder =
-    Decode.map5 Pending
+    Decode.map6 Pending
         (Decode.field "id" Decode.string)
         (Decode.at [ "start", "project" ] Decode.string)
         (Decode.at [ "start", "mode" ] Decode.string)
         (Decode.at [ "start", "prompt" ] Decode.string)
+        (withoutDirenvDecoder (Decode.at [ "start", "withoutDirenv" ]))
         (Decode.maybe (Decode.at [ "start", "beads" ] beadsDecoder))
 
 
@@ -810,6 +845,7 @@ encode state =
                             [ ( "held", Encode.list encodeRefusal state.held ) ]
                        )
                     ++ (state.onForm |> Maybe.map (\refusal -> [ ( "onForm", encodeRefusal refusal ) ]) |> Maybe.withDefault [])
+                    ++ withoutDirenvFields state.withoutDirenv
                     ++ beadsFields state.beads
                     ++ (if state.blank then
                             [ ( "blank", Encode.bool True ) ]
@@ -833,7 +869,7 @@ encodeWait wait =
 
 decoder : Decoder State
 decoder =
-    Decode.map8 State
+    Decode.map8 (\shown project mode prompt -> \projects refused made wait -> \withoutDirenv -> State shown project mode prompt withoutDirenv projects refused made wait)
         (Decode.field "shown" Decode.bool)
         (Decode.field "project" Decode.string)
         (Decode.field "mode" Decode.string)
@@ -846,6 +882,8 @@ decoder =
         (Decode.maybe (Decode.field "refused" Decode.string))
         (Decode.field "made" Decode.int)
         (Decode.maybe (Decode.field "wait" waitDecoder))
+        |> Decode.map2 (|>)
+            (withoutDirenvDecoder (Decode.field "withoutDirenv"))
         |> Decode.map2 (|>)
             (Decode.oneOf [ Decode.field "queued" (Decode.list pendingDecoder), Decode.succeed [] ])
         |> Decode.map2 (|>)

@@ -19,7 +19,7 @@ import Page.Modals as Modals
 import Page.Page as Page
 import Page.PageKeys as PageKeys
 import Reports.Reporter as Reporter
-import Sessions.StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, frozen, landed, listed, listedIn, prompt, refusal, refused, start, startPost, starts, ticksToStart, unreachable, valued, writesOf)
+import Sessions.StartFixtures exposing (Post, body, buttonMarked, buttonUnmarked, choices, editableWith, failed, filled, form, formTick, frozen, landed, listed, listedIn, prompt, refusal, refused, selected, sentTick, start, startPost, starts, tickDirenv, ticksToStart, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -37,6 +37,7 @@ suite =
         , theKey
         , theMode
         , posting
+        , withoutDirenv
         , waiting
         , hiding
         , replies
@@ -126,6 +127,7 @@ theForm =
                 [ ( "a project", [ valued "shop" ], ( Event.click, Page.StartFormMsg (StartForm.StartProjectPicked "shop") ) )
                 , ( "a mode", [ valued "bypassPermissions" ], ( Event.click, Page.StartFormMsg (StartForm.StartModePicked "bypassPermissions") ) )
                 , ( "the first prompt", [ id "start-prompt" ], ( Event.input "fix it", Page.StartFormMsg (StartForm.StartPromptTyped "fix it") ) )
+                , ( "the tick", [ attribute (Html.Attributes.type_ "checkbox") ], ( Event.check True, Page.StartFormMsg (StartForm.StartWithoutDirenvPicked True) ) )
                 , ( "Start", [ id "start-submit" ], ( Event.click, Page.StartFormMsg StartForm.StartSubmitted ) )
                 , ( "close", [ id "start-close" ], ( Event.click, Page.StartFormMsg StartForm.StartClosed ) )
                 ]
@@ -240,6 +242,35 @@ theForm =
                     |> Expect.all
                         [ apply [ Page.TabOpened "backlog" ] >> holdsIt
                         , apply [ Page.TabOpened "backlog", Page.TabOpened "board" ] >> holdsIt
+                        ]
+        , test "a card key on the tick Start without direnv does nothing" <|
+            \_ ->
+                let
+                    opened : Page.Model
+                    opened =
+                        apply [ Page.ThreadsMsg (Threads.CardFocused "c1"), Page.StartFormMsg StartForm.StartOpened, listed ] start
+
+                    onTheTick : Encode.Value
+                    onTheTick =
+                        Encode.object
+                            [ ( "key", Encode.string "u" )
+                            , ( "target"
+                              , Encode.object
+                                    [ ( "tagName", Encode.string "INPUT" )
+                                    , ( "type", Encode.string "checkbox" )
+                                    , ( "id", Encode.string "start-without-direnv" )
+                                    , ( "isContentEditable", Encode.bool False )
+                                    ]
+                              )
+                            ]
+                in
+                opened
+                    |> Expect.all
+                        [ form >> Query.find [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.has [ id "start-without-direnv" ]
+                        , \m ->
+                            Decode.decodeValue (PageKeys.cardKeyDecoder m) onTheTick
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
                         ]
         , describe "a card key typed in the form does nothing"
             (List.map
@@ -675,3 +706,50 @@ heard : Encode.Value -> Page.Model -> List Page.Msg
 heard event model =
     List.filterMap (\decoder -> Decode.decodeValue (decoder model) event |> Result.toMaybe)
         [ PageKeys.keyDecoder, PageKeys.cardKeyDecoder ]
+
+
+withoutDirenv : Test
+withoutDirenv =
+    describe "Start without direnv"
+        [ describe "is a checkbox below the first prompt, just above Start, unticked"
+            (List.map
+                (\( name, model ) ->
+                    test name <|
+                        \_ ->
+                            form model
+                                |> Expect.all
+                                    [ Query.children [] >> Query.index 3 >> Query.has [ id "start-prompt" ]
+                                    , Query.children []
+                                        >> Query.index 4
+                                        >> Expect.all
+                                            [ Query.has [ exactText "Start without direnv" ]
+                                            , Query.find [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.has [ checked False ]
+                                            ]
+                                    , Query.children [] >> Query.index 5 >> Query.has [ id "start-submit" ]
+                                    ]
+                )
+                [ ( "on a plain start", filled ), ( "on a start on beads", selected ) ]
+            )
+        , test "ticked, is shown ticked and sent as withoutDirenv" <|
+            \_ ->
+                apply [ tickDirenv ] filled
+                    |> Expect.all
+                        [ formTick True
+                        , sentTick (Page.StartFormMsg StartForm.StartSubmitted) >> Expect.equal [ Ok True ]
+                        ]
+        , test "cannot be changed while the start waits" <|
+            \_ ->
+                apply [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, Page.StartFormMsg (StartForm.StartWithoutDirenvPicked False) ] filled
+                    |> Expect.all
+                        [ formTick True
+                        , form >> Query.find [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.has [ disabled True ]
+                        ]
+        , test "stays with the unsent form through Close and reopening" <|
+            \_ ->
+                apply [ tickDirenv, Page.StartFormMsg StartForm.StartClosed, Page.StartFormMsg StartForm.StartOpened, listed ] filled
+                    |> formTick True
+        , test "is cleared once docket has taken the start" <|
+            \_ ->
+                apply [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, landed, Page.StartFormMsg StartForm.StartOpened, listed ] filled
+                    |> formTick False
+        ]

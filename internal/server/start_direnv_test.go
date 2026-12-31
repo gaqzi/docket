@@ -108,3 +108,76 @@ func TestServer_a_restart_whose_envrc_does_not_load_says_so_and_prints_why_on_st
 	require.Equal(t, note("restart failed: "+why), e.label("claude-1"), "expected no output on the page")
 	require.Equal(t, "cannot restart in "+dir+": "+why+":\\nfirst\\nsecond\n", stderr.String(), "expected why, on stderr")
 }
+
+// startWithoutDirenvRequest is okStart with the tick "Start without direnv".
+func startWithoutDirenvRequest() request {
+	return changed("p1:1", pageRequest("/api/sessions/start", mustJSONString(map[string]any{
+		"project": "docket", "mode": "auto", "prompt": firstPrompt, "withoutDirenv": true,
+	})))
+}
+
+func TestServer_runs_claude_directly_and_no_direnv_for_a_start_without_direnv(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, envrc, allowed string }{
+		{name: "an envrc that does not load", envrc: "exit 1\n", allowed: "exit 1\n"},
+		{name: "a blocked envrc", envrc: "exit 1\n", allowed: "true\n"},
+		// Where the tick changes nothing.
+		{name: "no envrc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ran := filepath.Join(t.TempDir(), "ran")
+			direnv := filepath.Join(t.TempDir(), "direnv")
+			testsetup.WriteScript(t, direnv, "#!/bin/sh\necho \"$@\" >>'"+ran+"'\nexit 1\n")
+			e := startRex(t, func(s *rexSetup) { s.opts = append(s.opts, server.WithDirenv(direnv)) })
+			dir := filepath.Join(e.workspace, "docket")
+			e.mkdir(dir)
+			writeEnvrc(t, dir, tc.envrc, tc.allowed)
+
+			got := e.exec(startWithoutDirenvRequest())
+
+			start := e.startReplyOf(got)
+			calls := e.rexCalls()
+			opened := calls[slices.IndexFunc(calls, func(c []string) bool { return slices.Contains(c, "claude") })]
+			require.Equal(t, []string{"--", "claude"}, opened[slices.Index(opened, "--"):][:2], "expected claude run directly")
+			require.NoFileExists(t, ran, "expected direnv not run")
+			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": start.TabLabel,
+				"window": "window:w1", "project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "expected nothing logged of the tick")
+		})
+	}
+}
+
+// writeEnvrc writes the .envrc in dir, and the text the stand-in direnv allows
+// there, none with envrc "".
+func writeEnvrc(t *testing.T, dir, envrc, allowed string) {
+	t.Helper()
+	if envrc == "" {
+		return
+	}
+	testsetup.WriteFile(t, filepath.Join(dir, ".envrc"), envrc)
+	testsetup.WriteFile(t, filepath.Join(dir, ".envrc.allowed"), allowed)
+}
+
+// The tick is kept nowhere, so the restart goes by the .envrc.
+func TestServer_loads_the_envrc_at_the_restart_of_a_session_started_without_direnv(t *testing.T) {
+	t.Parallel()
+	direnv := testsetup.LinkStandInDirenv(t, t.TempDir())
+	var logDir string
+	e := startRex(t, func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+		s.opts = append(s.opts, server.WithDirenv(direnv))
+	})
+	dir := filepath.Join(e.workspace, "docket")
+	e.mkdir(dir)
+	allow(t, dir, "exit 1\n")
+	start := e.startReplyOf(e.exec(startWithoutDirenvRequest()))
+	e.requireOK(e.reportIn("claude-1", start.TabLabel))
+	e.landed("claude-1")
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+
+	e.pollUntil("restart.failed")
+
+	require.Equal(t, note("restart failed: the .envrc in "+dir+" did not load"), e.label("claude-1"), "expected the .envrc loaded and checked")
+	require.Equal(t, 1, e.claudeTabs(), "expected no tab but the first")
+}

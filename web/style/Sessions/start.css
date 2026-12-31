@@ -34,7 +34,8 @@
   overflow-wrap: anywhere;
 }
 
-.start-box .preset {
+.start-box .preset,
+.start-box .without-direnv {
   margin-bottom: 8px;
 }
 

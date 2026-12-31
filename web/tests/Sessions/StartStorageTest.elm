@@ -10,7 +10,7 @@ import Http
 import Json.Encode as Encode
 import Main
 import Page.Page as Page
-import Sessions.StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, frozen, frozenHolding, landed, listed, listing, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, ticksToStart, unreachable, valued, writesOf)
+import Sessions.StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, formTick, frozen, frozenHolding, landed, listed, listing, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, selected, sentTick, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, tickDirenv, ticksToStart, unreachable, valued, writesOf)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -29,6 +29,7 @@ suite =
         , heldRefusals
         , restoredPages
         , heldLines
+        , theTick
         ]
 
 
@@ -617,3 +618,55 @@ offersBothProjects =
 secondGivenBack : Page.Model -> Expectation
 secondGivenBack =
     editableHolding "shop" "bypassPermissions" secondPrompt secondRefusal
+
+
+theTick : Test
+theTick =
+    let
+        sent : List Encode.Value
+        sent =
+            storageAfter [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted ] filled []
+
+        shown : Page.Model -> Page.Model
+        shown =
+            apply [ Page.StartFormMsg StartForm.StartOpened, listed ]
+    in
+    describe "the tick Start without direnv"
+        [ test "is kept by a refused start the form takes back" <|
+            \_ ->
+                apply [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, refused ] filled
+                    |> formTick True
+        , test "is kept by a waiting start restored after a reload, which sends it" <|
+            \_ ->
+                reload "page-2" sent
+                    |> Expect.all
+                        [ shown >> formTick True
+                        , sentTick Page.Started >> Expect.equal [ Ok True ]
+                        ]
+        , test "is kept by a refused start on beads restored after a reload" <|
+            \_ ->
+                storageAfter [ tickDirenv, Page.StartFormMsg StartForm.StartSubmitted, refused ] selected []
+                    |> reload "page-2"
+                    |> shown
+                    |> formTick True
+        , test "is unticked on a start stored without it" <|
+            \_ ->
+                reload "page-2"
+                    [ Encode.object
+                        [ ( "id", Encode.string "page-1:s1" )
+                        , ( "start"
+                          , Encode.object
+                                [ ( "project", Encode.string "docket" )
+                                , ( "mode", Encode.string "auto" )
+                                , ( "prompt", Encode.string prompt )
+                                ]
+                          )
+                        ]
+                    ]
+                    |> shown
+                    |> formTick False
+        , test "is on the form of a restored report" <|
+            \_ ->
+                restoredFrom (apply [ tickDirenv ] filled)
+                    |> formTick True
+        ]

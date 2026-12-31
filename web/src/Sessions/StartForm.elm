@@ -10,7 +10,7 @@ import Connection.Effect exposing (Effect(..))
 import Connection.Requests as Requests
 import Html exposing (Html, button, div, fieldset, input, label, legend, option, select, span, text, textarea)
 import Html.Attributes exposing (attribute, checked, class, disabled, id, name, placeholder, tabindex, type_, value)
-import Html.Events exposing (onClick, onInput)
+import Html.Events exposing (onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Controls exposing (keycapOf, unsentLabel)
@@ -48,6 +48,7 @@ type Msg
     | StartModePicked String
     | StartPromptTyped String
     | StartPresetPicked String
+    | StartWithoutDirenvPicked Bool
     | StartSubmitted
 
 
@@ -108,6 +109,9 @@ update context msg state =
         StartPromptTyped prompt ->
             ( with (Start.typePrompt prompt state.form), [] )
 
+        StartWithoutDirenvPicked ticked ->
+            ( with (Start.tickWithoutDirenv ticked state.form), [] )
+
         StartSubmitted ->
             let
                 ( submitted, pending ) =
@@ -141,6 +145,9 @@ reportStep msg =
 
         StartPromptTyped _ ->
             ReportStep.Typing "StartPromptTyped"
+
+        StartWithoutDirenvPicked _ ->
+            ReportStep.Listed "StartWithoutDirenvPicked"
 
         StartSubmitted ->
             ReportStep.Listed "StartSubmitted"
@@ -186,7 +193,7 @@ request under an id, by which its reply is told.
 -}
 startAsk : (String -> Requests.Request -> Effect msg) -> String -> Start.Pending -> Effect msg
 startAsk attempt page start =
-    attempt start.id (Requests.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start })
+    attempt start.id (Requests.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start, withoutDirenv = start.withoutDirenv })
 
 
 askProjects : String -> Effect Msg
@@ -194,15 +201,16 @@ askProjects page =
     Ask (Requests.projectsRequest page) (Requests.projectsResult >> ProjectsLoaded)
 
 
-{-| Succeeds only when the key event's target is not the start form itself,
-which holds the focus while its start waits.
+{-| Succeeds only when the key event's target is neither the start form itself,
+which holds the focus while its start waits, nor its checkbox, which
+Keys.outsideFields does not take for a field.
 -}
 outsideStartForm : Decoder ()
 outsideStartForm =
     Decode.oneOf [ Decode.at [ "target", "id" ] Decode.string, Decode.succeed "" ]
         |> Decode.andThen
             (\target ->
-                if target == "start-box" then
+                if List.member target [ "start-box", "start-without-direnv" ] then
                     Decode.fail "the start form has the focus"
 
                 else
@@ -279,6 +287,7 @@ viewStart toMsg state =
             , project = start.project
             , mode = start.mode
             , prompt = start.prompt
+            , withoutDirenv = start.withoutDirenv
             , beads = start.beads
             , waiting = start.wait /= Nothing
             , refused =
@@ -292,6 +301,7 @@ viewStart toMsg state =
             , onMode = StartModePicked >> toMsg
             , onPrompt = StartPromptTyped >> toMsg
             , onPreset = StartPresetPicked >> toMsg
+            , onWithoutDirenv = StartWithoutDirenvPicked >> toMsg
             , onSubmit = toMsg StartSubmitted
             , onClose = toMsg StartClosed
             }
@@ -312,6 +322,7 @@ startBox :
     , project : String
     , mode : String
     , prompt : String
+    , withoutDirenv : Bool
     , beads : Maybe (List String)
     , waiting : Bool
     , refused : Maybe String
@@ -320,6 +331,7 @@ startBox :
     , onMode : String -> msg
     , onPrompt : String -> msg
     , onPreset : String -> msg
+    , onWithoutDirenv : Bool -> msg
     , onSubmit : msg
     , onClose : msg
     }
@@ -395,6 +407,10 @@ startBox config =
             , onInput config.onPrompt
             ]
             []
+         , label [ class "without-direnv" ]
+            [ input [ id "start-without-direnv", type_ "checkbox", checked config.withoutDirenv, disabled config.waiting, onCheck config.onWithoutDirenv ] []
+            , text "Start without direnv"
+            ]
          , button [ id "start-submit", attribute "data-part" "submit", disabled (config.waiting || config.beads == Just []), onClick config.onSubmit ] [ text "Start" ]
          , button [ id "start-close", attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
          , if config.waiting then

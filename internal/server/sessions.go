@@ -51,6 +51,9 @@ type startRequest struct {
 	Project string `json:"project"`
 	Mode    string `json:"mode"`
 	Prompt  string `json:"prompt"`
+	// WithoutDirenv starts claude with no direnv at all, as to fix an .envrc that
+	// does not load.
+	WithoutDirenv bool `json:"withoutDirenv"`
 }
 
 // firstViolation returns the text of the first rule the start breaks, or "".
@@ -97,14 +100,14 @@ func (s *server) setReadDeadline(connection *http.ResponseController, deadline t
 }
 
 // postStart opens a tab running claude. Every failure after the headers is
-// answered 400, which the page shows on its form; a 5xx it would only retry. The
-// time limit on rex counts from here, so it includes reading the body and the
-// wait for a start ahead, and it counts anew after a load of the project's
+// answered 400, which the page shows on its form; a 5xx it would only retry.
+// The time limit on rex counts from here, so it includes reading the body and
+// the wait for a start ahead, and it counts anew after a load of the project's
 // environment, which is waited for before startMu is taken and though the
-// request's sender goes. The body is read before startMu is taken, so that one
-// that stalls holds up no other start. A start with a change id takes the tab an
-// earlier try of it left, if there is one, and gets the refusal of an earlier
-// try's load, if that failed.
+// request's sender goes. A start without direnv loads none. The body is read
+// before startMu is taken, so that one that stalls holds up no other start. A
+// start with a change id takes the tab an earlier try of it left, if there is
+// one, and gets the refusal of an earlier try's load, if that failed.
 func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -149,7 +152,10 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := filepath.Join(s.workspace, req.Project)
-	if !begun {
+	within := s.direnv.Within
+	if req.WithoutDirenv {
+		within = asItIs
+	} else if !begun {
 		if load, err = s.beginStartLoad(ctx, tabLabel, earlier, dir); err != nil {
 			s.refuseStart(w, err)
 			return
@@ -180,7 +186,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(tabLabel)()
-	started, err := s.openSessionTab(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt}, earlier)
+	started, err := s.openSessionTabWithin(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt}, earlier, within)
 	if err != nil {
 		s.refuseStart(w, err)
 		return
@@ -297,6 +303,9 @@ func (s *server) openingState(tabLabel string) (ended <-chan struct{}, pending b
 
 // environment returns command as it is to be run in the environment of dir.
 type environment func(ctx context.Context, dir string, command []string) ([]string, error)
+
+// asItIs is the environment of a tab that direnv has no part in.
+func asItIs(_ context.Context, _ string, command []string) ([]string, error) { return command, nil }
 
 // openSessionTab has rex open the tab of a new claude session, as the tab
 // label, directory, mode and prompt of start say, and returns start with its

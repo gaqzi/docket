@@ -335,6 +335,7 @@ type alias StartBox msg =
     , project : String
     , mode : String
     , prompt : String
+    , withoutDirenv : Bool
     , beads : Maybe (List String)
     , waiting : Bool
     , refused : Maybe String
@@ -343,6 +344,7 @@ type alias StartBox msg =
     , onMode : String -> msg
     , onPrompt : String -> msg
     , onPreset : String -> msg
+    , onWithoutDirenv : Bool -> msg
     , onSubmit : msg
     , onClose : msg
     }
@@ -357,6 +359,7 @@ sampleStartBox noop =
     , project = "docket"
     , mode = "auto"
     , prompt = "Fix the fonts"
+    , withoutDirenv = False
     , beads = Nothing
     , waiting = False
     , refused = Nothing
@@ -365,6 +368,7 @@ sampleStartBox noop =
     , onMode = \_ -> noop
     , onPrompt = \_ -> noop
     , onPreset = \_ -> noop
+    , onWithoutDirenv = \_ -> noop
     , onSubmit = noop
     , onClose = noop
     }

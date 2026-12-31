@@ -6,7 +6,7 @@ module Sessions.PresetTest exposing (suite)
 import Expect
 import Main
 import Page.Page as Page
-import Sessions.StartFixtures exposing (body, choices, filled, form, frozen, listed, listing, selected, start, starts, valued)
+import Sessions.StartFixtures exposing (body, choices, filled, form, formTick, frozen, listed, listing, selected, start, starts, tickDirenv, valued)
 import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -73,6 +73,10 @@ suite =
             \_ ->
                 Main.requestsFor filled picked
                     |> Expect.equal []
+        , test "leaves the tick Start without direnv as it was" <|
+            \_ ->
+                apply [ tickDirenv, picked ] filled
+                    |> formTick True
         , test "leaves the mode as it was picked" <|
             \_ ->
                 apply [ opened, listed, Page.StartFormMsg (StartForm.StartModePicked "bypassPermissions"), picked ] start

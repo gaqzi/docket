@@ -115,7 +115,7 @@ suite =
                     |> byCaption "start form, not sent yet"
                     |> Expect.all
                         [ Query.find [ dataPart "unsent" ] >> Query.has [ exactText "Not sent yet" ]
-                        , Query.findAll [ tag "input", disabledAttribute ] >> Query.count (Expect.equal 4)
+                        , Query.findAll [ tag "input", disabledAttribute ] >> Query.count (Expect.equal 5)
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Fix the fonts"), disabledAttribute ]
                         , Query.find [ dataPart "submit" ] >> Query.has [ disabledAttribute ]
                         , Query.find [ dataPart "close" ] >> Query.hasNot [ disabledAttribute ]

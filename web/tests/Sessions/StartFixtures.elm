@@ -1,4 +1,4 @@
-module Sessions.StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjects, box, boxIs, buttonMarked, buttonReads, buttonUnmarked, choices, editableHolding, editableWith, emptied, failed, filled, flagsHolding, form, frozen, frozenHolding, has, landed, listed, listedIn, listedProject, listing, movedOn, named, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, section, selectable, selected, selectionHolding, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tick, tickAlpha, ticked, ticksToStart, unreachable, valued, writesOf)
+module Sessions.StartFixtures exposing (Post, asStored, backlogOf, bead, body, bothProjects, box, boxIs, buttonMarked, buttonReads, buttonUnmarked, choices, editableHolding, editableWith, emptied, failed, filled, flagsHolding, form, formTick, frozen, frozenHolding, has, landed, listed, listedIn, listedProject, listing, movedOn, named, postOf, posted, projectOf, prompt, promptWithBoth, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, section, selectable, selected, selectionHolding, sentTick, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tick, tickAlpha, tickDirenv, ticked, ticksToStart, unreachable, valued, writesOf)
 
 {-| What two or more of the start's test files set up and check.
 -}
@@ -431,6 +431,31 @@ form =
 choices : String -> Query.Single msg -> Query.Multiple msg
 choices name =
     Query.findAll [ tag "input", attribute (Html.Attributes.type_ "radio"), attribute (Html.Attributes.name name) ]
+
+
+tickDirenv : Page.Msg
+tickDirenv =
+    Page.StartFormMsg (StartForm.StartWithoutDirenvPicked True)
+
+
+{-| The form's checkbox "Start without direnv" is ticked or not.
+-}
+formTick : Bool -> Page.Model -> Expectation
+formTick isTicked =
+    form
+        >> Query.find [ tag "input", attribute (Html.Attributes.type_ "checkbox") ]
+        >> Query.has [ checked isTicked ]
+
+
+{-| The field "withoutDirenv" of each start the message sets off; an error where
+it is absent.
+-}
+sentTick : Page.Msg -> Page.Model -> List (Result Decode.Error Bool)
+sentTick msg model =
+    Main.requestsFor model msg
+        |> List.filter (\r -> r.url == "/api/sessions/start")
+        |> List.filterMap .body
+        |> List.map (Decode.decodeValue (Decode.field "withoutDirenv" Decode.bool))
 
 
 valued : String -> Selector

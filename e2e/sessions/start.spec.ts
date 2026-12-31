@@ -472,6 +472,31 @@ test("you start a session in a project that is slow to load, and one tab opens o
   expect(readFileSync(join(project, "loads"), "utf8"), "the project should load once").toBe("load\n");
 });
 
+test("you start a session without direnv, to fix an .envrc that stops your starts", async ({ page }) => {
+  const project = join(workspace, "docket");
+  for (const file of [".envrc", ".envrc.allowed"]) {
+    writeFileSync(join(project, file), "exit 1\n");
+  }
+  const form = startForm(page);
+  const withoutDirenv = form.getByRole("checkbox", { name: "Start without direnv", exact: true });
+  const submit = form.getByRole("button", { name: "Start", exact: true });
+  const tabs = () => rexCalls(rexDir).filter((call) => call.includes("claude"));
+  await page.goto(`${server.url}/`);
+  await page.getByRole("button", { name: /^Start a session/ }).click();
+  await form.getByRole("radio", { name: "docket", exact: true }).check();
+  await form.getByRole("textbox", { name: "First prompt" }).fill(prompt);
+  await expect(withoutDirenv).not.toBeChecked();
+
+  await withoutDirenv.check();
+  await submit.click();
+
+  await expect(form).toHaveCount(0);
+  const opened = tabs();
+  expect(opened, "one tab should open").toHaveLength(1);
+  const command = opened[0].slice(opened[0].indexOf("--") + 1);
+  expect(command[0], "the tab should run claude directly").toBe("claude");
+});
+
 test("you press Shift+N, and the start form opens with the cursor in it", async ({ page }) => {
   const form = startForm(page);
   await page.goto(`${server.url}/`);

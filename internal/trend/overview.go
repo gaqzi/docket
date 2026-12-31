@@ -29,6 +29,9 @@ type Overview struct {
 	// Verdict is whether its work got worse, by all its stories up to the end of
 	// the day shown; nil when it has none.
 	Verdict *Verdict `json:"verdict,omitzero"`
+	// Discuss is what a session that discusses it is told of, nil with no
+	// story.
+	Discuss *Discussion `json:"discuss,omitzero"`
 	// Days are the days of the charts, oldest first and last the day shown, each
 	// as 2006-01-02; none before the first story.
 	Days []string `json:"days"`
@@ -117,6 +120,7 @@ func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) 
 	shown.ShownDay = shownDayOf(shownDay, now.In(zone), first)
 	earlier = slices.DeleteFunc(earlier, func(s storyKept) bool { return s.folder != shown.Folder })
 	shown.Verdict = verdictOf(earlier)
+	shown.Discuss = discussionOf(shown.Verdict, earlier)
 	if len(earlier) > 0 {
 		shown.Days = daysUpTo(shownDay, earlier[0].ClosedAt.In(zone))
 	}

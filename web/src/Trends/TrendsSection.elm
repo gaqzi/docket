@@ -12,11 +12,13 @@ import Html.Attributes exposing (attribute, disabled, selected, style, type_, va
 import Html.Events exposing (onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Kit.Controls exposing (cannotStartSentence)
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
 import State.Snapshot.Trends as Trends exposing (Day, Metric, Story, Trends)
 import Trends.Amount exposing (amount)
 import Trends.Dates exposing (writtenDate, writtenDay)
+import Trends.Prompt exposing (prompt)
 import Trends.VerdictBox exposing (viewVerdict)
 import VirtualDom
 
@@ -72,6 +74,7 @@ type Msg
     | DotPointed Dot
     | DotLeft
     | DotTapped Dot
+    | DiscussPressed
 
 
 {-| What the section reads and does not own.
@@ -142,6 +145,18 @@ update context msg state =
         DotTapped dot ->
             ( { state | pointed = Just dot, tapped = Just dot }, [] )
 
+        DiscussPressed ->
+            ( state, Maybe.withDefault [] (Maybe.map List.singleton (Maybe.andThen discussing state.held)) )
+
+
+{-| The start form asked for, on what is shown.
+-}
+discussing : Held -> Maybe (Effect Msg)
+discussing held =
+    Maybe.map2 (\project first -> StartWith { project = project, prompt = first })
+        held.trends.startAs
+        (prompt held.trends)
+
 
 loaded : Result TrendsFailure ( String, Trends ) -> State -> ( State, List (Effect Msg) )
 loaded result state =
@@ -202,6 +217,9 @@ reportStep msg state =
 
         DotTapped _ ->
             ReportStep.Listed "DotTapped"
+
+        DiscussPressed ->
+            ReportStep.Listed "DiscussPressed"
 
 
 {-| What is shown, for a report; nothing before a reply has come.
@@ -415,7 +433,7 @@ stories events state trends =
         [ p [] [ text (noStories trends) ] ]
 
     else
-        viewBox trends.verdict
+        viewBox events trends
             ++ p [ attribute "data-part" "legend" ]
                 [ text "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
             :: List.indexedMap (viewMetric events state trends) trends.metrics
@@ -459,9 +477,36 @@ noStories trends =
            )
 
 
-viewBox : Maybe Trends.Verdict -> List (Html msg)
-viewBox verdict =
-    Maybe.withDefault [] (Maybe.map (viewVerdict >> List.singleton) verdict)
+viewBox : Events msg -> Trends -> List (Html msg)
+viewBox events trends =
+    Maybe.withDefault [] (Maybe.map (viewVerdict (viewDiscuss events trends) >> List.singleton) trends.verdict)
+
+
+{-| The button that asks for a session on what the box says, off with why beside
+it when no session can be started on the project.
+-}
+viewDiscuss : Events msg -> Trends -> List (Html msg)
+viewDiscuss events trends =
+    let
+        pressed : Html.Attribute msg
+        pressed =
+            if trends.startAs == Nothing then
+                disabled True
+
+            else
+                onClick (events.toMsg DiscussPressed)
+
+        why : List (Html msg)
+        why =
+            if trends.startAs == Nothing && trends.workspace /= "" then
+                [ span [] [ text (cannotStartSentence (trends.workspace ++ "/")) ] ]
+
+            else
+                []
+    in
+    [ div [ attribute "data-part" "actions" ]
+        (button [ type_ "button", attribute "data-part" "discuss", pressed ] [ text "Discuss" ] :: why)
+    ]
 
 
 viewMetric : Events msg -> State -> Trends -> Int -> Metric -> Html msg

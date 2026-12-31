@@ -1,4 +1,4 @@
-module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, tickWithoutDirenv, toSend, typePrompt, unlisted, writes)
+module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, openWith, pickMode, pickProject, reply, restored, submit, tick, tickWithoutDirenv, toSend, typePrompt, unlisted, writes)
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
@@ -24,6 +24,9 @@ the form shows: it stays stored as it was submitted, apart from what is typed
 since, until the form is submitted again or opened on the ticked beads. A
 refused plain start leaves storage once the form takes it back.
 
+given is the prompt openWith last filled in, and kept that it has since shown
+the form as it was, for a start not sent yet.
+
 withoutDirenv is the form's tick "Start without direnv".
 
 beads is Nothing for a plain start, else the ids of the beads the start is on,
@@ -46,6 +49,8 @@ type alias State =
     , beads : Maybe (List String)
     , blank : Bool
     , onForm : Maybe Refusal
+    , given : String
+    , kept : Bool
     }
 
 
@@ -108,6 +113,8 @@ empty =
     , beads = Nothing
     , blank = False
     , onForm = Nothing
+    , given = ""
+    , kept = False
     }
 
 
@@ -179,6 +186,7 @@ waitingFor start state =
         , withoutDirenv = start.withoutDirenv
         , beads = start.beads
         , blank = False
+        , kept = False
         , refused = Nothing
         , onForm = Nothing
         , wait = Just (firstAttempt start.id)
@@ -265,7 +273,7 @@ open state =
     let
         shown : State
         shown =
-            { state | shown = True }
+            { state | shown = True, kept = False }
     in
     if state.wait /= Nothing || state.refused /= Nothing then
         shown
@@ -297,17 +305,48 @@ docket's refusal, whose start leaves storage. A waiting start is shown as it is.
 openOn : Selection -> State -> State
 openOn selection state =
     if state.wait /= Nothing then
-        { state | shown = True }
+        { state | shown = True, kept = False }
 
     else
         { state
             | shown = True
+            , kept = False
             , project = selection.project
             , beads = Just selection.beads
             , refused = Nothing
             , onForm = Nothing
             , blank = False
         }
+
+
+{-| Shows the form on a plain start in the project with this first prompt,
+keeping the mode. A start not sent yet is never overwritten: while one waits,
+is refused or is held the form is opened as open does, and one holding a prompt
+of the owner's is shown as it is.
+-}
+openWith : { project : String, prompt : String } -> State -> State
+openWith ready state =
+    if state.wait /= Nothing || state.refused /= Nothing || not (List.isEmpty state.held) then
+        keptAsItIs (open state)
+
+    else if not (isBlank state.prompt) && state.prompt /= state.given then
+        keptAsItIs { state | shown = True }
+
+    else
+        { state
+            | shown = True
+            , project = ready.project
+            , prompt = ready.prompt
+            , given = ready.prompt
+            , beads = Nothing
+            , blank = False
+            , kept = False
+        }
+
+
+keptAsItIs : State -> State
+keptAsItIs state =
+    { state | kept = True }
 
 
 {-| A form on beads takes the ones ticked now, and with none ticked keeps its
@@ -342,6 +381,7 @@ takeBack state =
             Just
                 { state
                     | shown = True
+                    , kept = False
                     , project = start.project
                     , mode = start.mode
                     , prompt = start.prompt
@@ -373,13 +413,14 @@ close state =
     if state.wait == Nothing && isBlank state.prompt && not (List.isEmpty state.held) then
         { state
             | shown = False
+            , kept = False
             , refused = Nothing
             , onForm = Nothing
             , held = state.held ++ Maybe.withDefault [] (Maybe.map List.singleton state.onForm)
         }
 
     else
-        { state | shown = False }
+        { state | shown = False, kept = False }
 
 
 {-| Takes the answer to asking for the projects; a failure keeps a list already
@@ -517,6 +558,7 @@ submit page state =
                     , refused = Nothing
                     , onForm = Nothing
                     , blank = False
+                    , kept = False
                     , wait = Just (firstAttempt (page ++ ":s" ++ String.fromInt made))
                 }
         in
@@ -845,6 +887,18 @@ encode state =
                             [ ( "held", Encode.list encodeRefusal state.held ) ]
                        )
                     ++ (state.onForm |> Maybe.map (\refusal -> [ ( "onForm", encodeRefusal refusal ) ]) |> Maybe.withDefault [])
+                    ++ (if state.given == "" then
+                            []
+
+                        else
+                            [ ( "given", Encode.string state.given ) ]
+                       )
+                    ++ (if state.kept then
+                            [ ( "kept", Encode.bool True ) ]
+
+                        else
+                            []
+                       )
                     ++ withoutDirenvFields state.withoutDirenv
                     ++ beadsFields state.beads
                     ++ (if state.blank then
@@ -894,6 +948,10 @@ decoder =
             (Decode.oneOf [ Decode.field "blank" Decode.bool, Decode.succeed False ])
         |> Decode.map2 (|>)
             (Decode.maybe (Decode.field "onForm" refusalDecoder))
+        |> Decode.map2 (|>)
+            (Decode.oneOf [ Decode.field "given" Decode.string, Decode.succeed "" ])
+        |> Decode.map2 (|>)
+            (Decode.oneOf [ Decode.field "kept" Decode.bool, Decode.succeed False ])
 
 
 waitDecoder : Decoder Wait

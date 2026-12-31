@@ -17,6 +17,7 @@ captions =
     [ "start button, not sent yet"
     , "start form"
     , "start form, not sent yet"
+    , "start form, kept as it was"
     , "start form, refused"
     , "start form, no projects"
     , "start form, on beads"
@@ -200,6 +201,7 @@ startForms : List String
 startForms =
     [ "start form"
     , "start form, not sent yet"
+    , "start form, kept as it was"
     , "start form, refused"
     , "start form, no projects"
     , "start form, on beads"

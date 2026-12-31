@@ -1,4 +1,4 @@
-module Trends.VerdictBox exposing (viewVerdict)
+module Trends.VerdictBox exposing (changeOf, comparedOf, kindsLine, partOf, tooFew, viewVerdict)
 
 {-| The box over the charts: whether the work got worse, as docket judged it. It
 judges nothing and works out no number but how one is written.
@@ -10,8 +10,10 @@ import State.Snapshot.Trends exposing (Comparison, Kind, Line, Verdict)
 import Trends.Amount exposing (amount)
 
 
-viewVerdict : Verdict -> Html msg
-viewVerdict verdict =
+{-| after stands last in the box.
+-}
+viewVerdict : List (Html msg) -> Verdict -> Html msg
+viewVerdict after verdict =
     let
         kinds : List (Html msg)
         kinds =
@@ -25,6 +27,7 @@ viewVerdict verdict =
             ++ kinds
             ++ viewRatios kinds
             ++ viewWarning verdict
+            ++ after
         )
 
 
@@ -55,8 +58,15 @@ viewLine verdict line =
             tr []
                 [ cell "name" line.name
                 , td [ attribute "data-part" "mark", colspan 4 ]
-                    [ text ("too early to tell, " ++ String.fromInt line.have ++ " of " ++ String.fromInt verdict.needed ++ " stories have it") ]
+                    [ text (tooFew verdict line) ]
                 ]
+
+
+{-| What a line says of a metric that too few stories have to compare.
+-}
+tooFew : Verdict -> Line -> String
+tooFew verdict line =
+    "too early to tell, " ++ String.fromInt line.have ++ " of " ++ String.fromInt verdict.needed ++ " stories have it"
 
 
 {-| The change in whole percent; nothing where docket gave none.

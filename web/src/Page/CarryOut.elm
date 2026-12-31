@@ -97,6 +97,17 @@ carry effect model =
             in
             ( { model | start = withForm opened model.start }, projects ++ [ StartForm.focusStartForm opened ] )
 
+        StartWith ready ->
+            let
+                opened : Start.State
+                opened =
+                    Start.openWith ready model.start.form
+            in
+            -- A focused button would keep the first field from taking the focus.
+            ( { model | start = withForm opened model.start }
+            , [ Effect.map StartFormMsg (StartForm.askProjects model.page), Do (Ports.releaseFocus ()), StartForm.focusStartForm opened ]
+            )
+
         SendStart pending ->
             ( model, [ StartForm.startAsk SendingChanges.attempt model.page pending ] )
 

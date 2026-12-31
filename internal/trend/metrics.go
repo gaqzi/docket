@@ -41,13 +41,16 @@ func tokenMetric(name string, wanted func(role string) bool) metric {
 	return metric{name: name, unit: "tokens",
 		of: func(s Spent) (float64, bool) {
 			taken, ran := tokensRun(s.Roles, wanted)
-			return float64(taken.NewInput + taken.WrittenInput + taken.CachedInput + taken.Output), ran
+			return float64(taken.total()), ran
 		},
 		kinds: func(s Spent) []float64 {
 			taken, _ := tokensRun(s.Roles, wanted)
 			return []float64{float64(taken.NewInput), float64(taken.WrittenInput), float64(taken.CachedInput), float64(taken.Output)}
 		}}
 }
+
+// total is the tokens of all kinds.
+func (t tokens) total() int64 { return t.NewInput + t.WrittenInput + t.CachedInput + t.Output }
 
 // tokensRun adds up the tokens of the roles wanted, kind by kind; false when
 // none of them has a run.

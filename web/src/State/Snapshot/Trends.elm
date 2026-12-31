@@ -1,4 +1,4 @@
-module State.Snapshot.Trends exposing (Comparison, Day, Kind, Line, Metric, Range, Spread, Story, Trends, Verdict, decoder)
+module State.Snapshot.Trends exposing (Comparison, Day, Discussed, DiscussedRole, Discussion, Kind, Line, Metric, Range, Spread, Story, Trends, Verdict, decoder)
 
 {-| What GET /api/trends answers: one project's stories over the days shown, and
 how each day's spread.
@@ -11,7 +11,10 @@ import State.Snapshot exposing (presentOr)
 {-| project is "" when no project is shown, and folder when the one shown has
 no story of the days shown. projects are the names of those with a story,
 verdict is whether the work got worse, Nothing with no story, day is the day
-shown, Nothing in a report of an older page, and days
+shown, Nothing in a report of an older page, discuss is what a session that
+discusses it is told of, startAs the name a session is started under, Nothing
+when none can be, workspace the folder sessions can be started in, "" when
+docket has none, and days
 are the days shown, oldest first, each as "2026-03-02".
 -}
 type alias Trends =
@@ -23,6 +26,9 @@ type alias Trends =
     , days : List String
     , metrics : List Metric
     , stories : List Story
+    , discuss : Maybe Discussion
+    , startAs : Maybe String
+    , workspace : String
     }
 
 
@@ -65,6 +71,68 @@ dayField =
             )
 
 
+{-| What a session that discusses the section is told of: with latest the
+latest stories, else those of the last group of so many whose agents took most
+tokens.
+-}
+type alias Discussion =
+    { latest : Bool
+    , of_ : Int
+    , stories : List Discussed
+    }
+
+
+{-| What one story took; agentsTokens and mainTokens are 0 for none.
+-}
+type alias Discussed =
+    { id : String
+    , title : String
+    , workingMinutes : Int
+    , agentsTokens : Float
+    , mainTokens : Float
+    , roles : List DiscussedRole
+    }
+
+
+type alias DiscussedRole =
+    { role : String
+    , runs : Int
+    , tokens : Float
+    }
+
+
+discussionDecoder : Decoder Discussion
+discussionDecoder =
+    Decode.map3 Discussion
+        (presentOr False "latest" Decode.bool)
+        (number "of")
+        (Decode.field "stories" (Decode.list discussedDecoder))
+
+
+discussedDecoder : Decoder Discussed
+discussedDecoder =
+    let
+        tokens : String -> Decoder Float
+        tokens name =
+            presentOr 0 name Decode.float
+    in
+    Decode.map6 Discussed
+        (Decode.field "id" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "workingMinutes" Decode.int)
+        (tokens "agentsTokens")
+        (tokens "mainTokens")
+        (presentOr [] "roles" (Decode.list roleDecoder))
+
+
+roleDecoder : Decoder DiscussedRole
+roleDecoder =
+    Decode.map3 DiscussedRole
+        (Decode.field "role" Decode.string)
+        (Decode.field "runs" Decode.int)
+        (Decode.field "tokens" Decode.float)
+
+
 {-| One thing followed over time: unit is "minutes" or "tokens", and spreads
 has one for each day shown, Nothing for a day with no value.
 -}
@@ -105,7 +173,10 @@ type alias Story =
 
 decoder : Decoder Trends
 decoder =
-    Decode.map8 Trends
+    Decode.map8
+        (\project folder projects verdict day days metrics stories ->
+            Trends project folder projects verdict day days metrics stories
+        )
         (optional "project")
         (optional "folder")
         (Decode.field "projects" (Decode.list Decode.string))
@@ -114,6 +185,9 @@ decoder =
         (Decode.field "days" (Decode.list Decode.string))
         (Decode.field "metrics" (Decode.list metricDecoder))
         (Decode.field "stories" (Decode.list storyDecoder))
+        |> Decode.map2 (|>) (presentOr Nothing "discuss" (Decode.map Just discussionDecoder))
+        |> Decode.map2 (|>) (presentOr Nothing "startAs" (Decode.map Just Decode.string))
+        |> Decode.map2 (|>) (optional "workspace")
 
 
 {-| A text docket leaves out when it is blank.

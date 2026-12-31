@@ -312,6 +312,7 @@ viewStart toMsg state =
             , withoutDirenv = start.withoutDirenv
             , beads = start.beads
             , waiting = start.wait /= Nothing
+            , kept = start.kept
             , refused =
                 if start.blank then
                     Just "a first prompt is needed"
@@ -352,6 +353,7 @@ startBox :
     , withoutDirenv : Bool
     , beads : Maybe (List String)
     , waiting : Bool
+    , kept : Bool
     , refused : Maybe String
     , held : List { project : String, why : String }
     , onProject : String -> msg
@@ -471,6 +473,11 @@ startBox config =
 
             Nothing ->
                 text ""
+         , if config.kept then
+            div [ attribute "data-part" "kept" ] [ text "Your unsent start is still here" ]
+
+           else
+            text ""
          ]
             ++ List.map
                 (\held -> div [ attribute "data-part" "held", class "refused" ] [ text ("A start in " ++ held.project ++ " was refused: " ++ held.why) ])

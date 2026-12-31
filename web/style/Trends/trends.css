@@ -15,7 +15,8 @@
 }
 
 [data-piece="trends"] select,
-[data-piece="trends"] [data-part="head"] button {
+[data-piece="trends"] [data-part="head"] button,
+[data-piece="trends"] [data-part="discuss"] {
   padding: 4px 10px;
   background: var(--card-ground);
   border: 1px solid var(--rule);
@@ -24,7 +25,8 @@
   font: inherit;
 }
 
-[data-piece="trends"] [data-part="head"] button:disabled {
+[data-piece="trends"] [data-part="head"] button:disabled,
+[data-piece="trends"] [data-part="discuss"]:disabled {
   color: var(--disabled-ink);
 }
 
@@ -168,6 +170,16 @@
 [data-piece="trends"] [data-part="compared"],
 [data-piece="trends"] [data-part="kinds"],
 [data-piece="trends"] [data-part="ratios"] {
+  color: var(--ink-muted);
+}
+
+/* Discuss, and beside it why it is off. */
+[data-piece="trends"] [data-part="actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
   color: var(--ink-muted);
 }
 

@@ -1,4 +1,4 @@
-module Sessions.StartStorageTest exposing (suite)
+module Sessions.StartStorageTest exposing (bothRefused, suite)
 
 {-| The starts that outlast a reload, and the order of several of them.
 -}

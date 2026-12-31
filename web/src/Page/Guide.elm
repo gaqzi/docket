@@ -326,6 +326,7 @@ startSamples noop =
     [ captioned "start button, not sent yet" (flowing (StartForm.startButton { unsent = True, onOpen = noop }))
     , captioned "start form" (form base)
     , captioned "start form, not sent yet" (form { base | waiting = True })
+    , captioned "start form, kept as it was" (form { base | kept = True })
     , captioned "start form, refused" (form { base | refused = Just "docket is stopping" })
     , captioned "start form, no projects" (form { base | projects = Err "docket is stopping", project = "" })
     , captioned "start form, on beads" (onBeads [ "dk-12" ])
@@ -347,6 +348,7 @@ type alias StartBox msg =
     , withoutDirenv : Bool
     , beads : Maybe (List String)
     , waiting : Bool
+    , kept : Bool
     , refused : Maybe String
     , held : List { project : String, why : String }
     , onProject : String -> msg
@@ -373,6 +375,7 @@ sampleStartBox noop =
     , withoutDirenv = False
     , beads = Nothing
     , waiting = False
+    , kept = False
     , refused = Nothing
     , held = []
     , onProject = \_ -> noop
@@ -915,10 +918,11 @@ trendsSamples noop =
                 }
     in
     [ captioned "trends" (shown sampleTrends)
-    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [] })
-    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [] })
+    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "" })
+    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [], discuss = Nothing, startAs = Nothing, workspace = "" })
     , captioned "trends, with few stories" (shown { sampleTrends | verdict = Just sampleFewStories })
     , captioned "trends, too early to tell" (shown { sampleTrends | verdict = Just sampleTooEarly })
+    , captioned "trends, of a project no session can be started in" (shown { sampleTrends | startAs = Nothing })
     , captioned "trends, today so far" (shown { sampleTrends | day = Just { date = "2026-03-03", relative = "today", partial = True, before = Just "", after = Nothing } })
     , captioned "trends, of a day there is not"
         (TrendsSection.viewTrends
@@ -957,6 +961,9 @@ sampleTrends =
     , folder = "/work/shop"
     , projects = [ "shop", "site" ]
     , verdict = Just sampleVerdict
+    , discuss = Nothing
+    , startAs = Just "shop"
+    , workspace = "~/workspace"
     , day = Just { date = "2026-03-03", relative = "yesterday", partial = False, before = Just "2026-03-02", after = Just "now" }
     , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
     , metrics =

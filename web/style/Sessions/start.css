@@ -89,7 +89,8 @@
   font-weight: 700;
 }
 
-.start-box [data-part="unsent"] {
+.start-box [data-part="unsent"],
+.start-box [data-part="kept"] {
   margin-top: 8px;
   color: var(--ink-muted);
 }

@@ -295,11 +295,20 @@ func (s *server) openingState(tabLabel string) (ended <-chan struct{}, pending b
 	return s.opening[tabLabel], s.board.Landing.RestartPending(tabLabel)
 }
 
+// environment returns command as it is to be run in the environment of dir.
+type environment func(ctx context.Context, dir string, command []string) ([]string, error)
+
 // openSessionTab has rex open the tab of a new claude session, as the tab
 // label, directory, mode and prompt of start say, and returns start with its
 // tab. A tab rex already has under the tab label earlier is returned in place
 // of a new one.
 func (s *server) openSessionTab(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
+	return s.openSessionTabWithin(ctx, start, earlier, s.direnv.Within)
+}
+
+// openSessionTabWithin is openSessionTab with the environment the session's
+// command runs in.
+func (s *server) openSessionTabWithin(ctx context.Context, start logline.Started, earlier string, within environment) (logline.Started, error) {
 	tab, err := s.findTab(ctx, earlier)
 	if err != nil {
 		return logline.Started{}, err
@@ -308,7 +317,7 @@ func (s *server) openSessionTab(ctx context.Context, start logline.Started, earl
 		start.Tab = tab
 		return start, nil
 	}
-	return s.openTab(ctx, start, "")
+	return s.openTabWithin(ctx, start, "", within)
 }
 
 // refusePromptsSettings are the Claude Code settings of every session docket
@@ -323,12 +332,17 @@ const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
 // called name, or by its tab label when name is "", and gets an id of its own at
 // every try, as claude can refuse one that was used before.
 func (s *server) openTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
+	return s.openTabWithin(ctx, start, name, s.direnv.Within)
+}
+
+// openTabWithin is openTab with the environment the session's command runs in.
+func (s *server) openTabWithin(ctx context.Context, start logline.Started, name string, within environment) (logline.Started, error) {
 	naming := []string{"-n", start.TabLabel}
 	if name != "" {
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
-	command, err := s.direnv.Within(ctx, start.Dir,
+	command, err := within(ctx, start.Dir,
 		append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...))
 	if err != nil {
 		return logline.Started{}, err

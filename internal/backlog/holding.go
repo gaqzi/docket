@@ -6,8 +6,11 @@ import (
 	"slices"
 )
 
-// Entry is a bead that holds the backlog back: others wait for it.
+// Entry is a bead that holds the backlog back: others wait for it, and it
+// waits for none or is in a loop of beads that wait for each other.
 type Entry struct {
+	Standing
+
 	Project string   `json:"project"`
 	ID      string   `json:"id"`
 	Title   string   `json:"title"`
@@ -31,10 +34,13 @@ func Holding(sections []Section, looking bool) []Entry {
 	for _, section := range sections {
 		w := whoWaits(section.Listed)
 		for id := range w.waiters {
-			if !w.waits(id) {
-				found = append(found, holder{priority: section.Listed[id].Priority, entry: Entry{Project: section.Project,
-					ID: id, Title: section.Listed[id].Title, Behind: w.behind(id)}})
+			loop := w.loop(id)
+			if loop == nil && w.waits(id) {
+				continue
 			}
+			bead := section.Listed[id]
+			found = append(found, holder{priority: bead.Priority, entry: Entry{Project: section.Project,
+				ID: id, Title: bead.Title, Standing: standingOf(bead, loop), Behind: w.behind(id)}})
 		}
 	}
 	slices.SortFunc(found, func(a, b holder) int {
@@ -140,6 +146,38 @@ func (w waiting) after(entry string) map[string]bool {
 	return found
 }
 
+// loop returns, by id, the other beads of the loop the bead is in: those it
+// waits for that wait for it too. In a loop of one they are the epics above it
+// that it blocks. It is nil when the bead does not wait for itself.
+func (w waiting) loop(id string) []string {
+	after := w.after(id)
+	if !after[id] {
+		return nil
+	}
+	others := []string{}
+	for _, other := range slices.Sorted(maps.Keys(after)) {
+		if other != id && w.after(other)[id] {
+			others = append(others, other)
+		}
+	}
+	if len(others) == 0 {
+		return w.epicsBlockedBy(id)
+	}
+	return others
+}
+
+// epicsBlockedBy returns, by id, the epics above the bead that it blocks.
+func (w waiting) epicsBlockedBy(id string) []string {
+	epics := []string{}
+	for _, above := range epicsAbove(w.listed, w.listed[id]) {
+		if slices.Contains(blockers(w.listed, above), id) {
+			epics = append(epics, above.ID)
+		}
+	}
+	slices.Sort(epics)
+	return epics
+}
+
 // behind returns the rows of the beads that wait for the entry, by depth, then
 // priority, then id. They are placed in rounds outward from the entry. A bead
 // with blockers of its own among the entry and those behind it is placed once
@@ -149,6 +187,7 @@ func (w waiting) after(entry string) map[string]bool {
 // its epics goes under it.
 func (w waiting) behind(entry string) []Behind {
 	after := w.after(entry)
+	delete(after, entry)
 	left := slices.SortedFunc(maps.Keys(after), w.compare)
 	// round and depth hold the placed beads: the round each was placed in,
 	// and how many stand above it.

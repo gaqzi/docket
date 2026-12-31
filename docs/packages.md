@@ -19,7 +19,7 @@ put the packages to use, and no package uses a command. A Go test,
 
 | Package | In one sentence | What does not belong and where it goes | May use |
 | -- | -- | -- | -- |
-| `backlog` | The beads that are not closed, by project. | Which project an id belongs to: `project`. Starting something: `backlog/scheduler`. Running bd: `server`, through `bd`. | nothing |
+| `backlog` | The beads that are not closed, by project, and it decides the standing of each: its state with the reason. | Which project an id belongs to: `project`. Starting something: `backlog/scheduler`. Running bd: `server`, through `bd`. | nothing |
 | `backlog/scheduler` | It keeps the slots filled with ready beads. | Opening the tab: `rex`, run by `server`. Whether the session is idle: `session`. | backlog, errout, log, log/projection, logline |
 | `bd` | Runs bd in a project, and says what came of it. | Why it is run: `server`. | process |
 | `change` | It takes a change once, however often it is sent. | What the change does: the thing. Reading the header it comes in: `request`. | log, log/projection, logline, logjson |

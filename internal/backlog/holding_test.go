@@ -43,9 +43,13 @@ func epic(bead backlog.Listed) backlog.Listed {
 	return bead
 }
 
-// entry is an entry of the project /w/shop, its beads titled by their ids.
+// unmarked is the standing of an open bead without labels that others wait for.
+var unmarked = backlog.Standing{State: "stuck", Reason: "nothing marks it ready"}
+
+// entry is an entry of the project /w/shop for an unmarked bead, its beads
+// titled by their ids.
 func entry(id string, behind ...backlog.Behind) backlog.Entry {
-	return backlog.Entry{Project: "/w/shop", ID: id, Title: id, Behind: behind}
+	return backlog.Entry{Project: "/w/shop", ID: id, Title: id, Standing: unmarked, Behind: behind}
 }
 
 func under(id, above string) backlog.Behind {
@@ -126,6 +130,12 @@ func TestHolding_places_each_bead_behind_an_entry_once_under_one_it_waits_for(t 
 		{name: "a story with its own blocker elsewhere stands under its epic's",
 			want:  []backlog.Entry{entry("al-1", under("al-e", "al-1"), under("al-e.1", "al-1")), entry("al-9", under("al-e.1", "al-9"))},
 			beads: []backlog.Listed{task("al-1"), task("al-9"), epic(task("al-e", "al-1")), in("al-e", task("al-e.1", "al-9"))}},
+		{name: "stories that block each other, under the epic's blocker placed first of two",
+			want: []backlog.Entry{
+				entry("al-1", under("al-2", "al-1"), under("al-e", "al-1"), under("al-e.1", "al-1"), under("al-e.2", "al-e.1")),
+				looped("al-e.1", "al-e.2", under("al-e.2", "al-e.1")), looped("al-e.2", "al-e.1", under("al-e.1", "al-e.2"))},
+			beads: []backlog.Listed{task("al-1"), urgent(task("al-2", "al-1"), 0), epic(task("al-e", "al-1", "al-2")),
+				in("al-e", task("al-e.1", "al-e.2")), in("al-e", task("al-e.2", "al-e.1"))}},
 		{name: "a story whose own blocker is elsewhere takes its epic's blocker in the first round",
 			want: []backlog.Entry{
 				entry("al-1", under("al-3", "al-1"), under("al-e", "al-1"), under("al-e.1", "al-1"),
@@ -134,12 +144,10 @@ func TestHolding_places_each_bead_behind_an_entry_once_under_one_it_waits_for(t 
 			beads: []backlog.Listed{task("al-1"), task("al-9"), epic(task("al-e", "al-1")), in("al-e", task("al-e.1", "al-9")),
 				task("al-3", "al-1"), task("al-4", "al-3"), task("al-6", "al-e.1", "al-4")}},
 		{name: "stories that block each other, the first under their epic's blocker",
-			want: []backlog.Entry{entry("al-1", under("al-e.2", "al-1"), under("al-e", "al-1"), under("al-e.1", "al-e.2"))},
+			want: []backlog.Entry{entry("al-1", under("al-e.2", "al-1"), under("al-e", "al-1"), under("al-e.1", "al-e.2")),
+				looped("al-e.2", "al-e.1", under("al-e.1", "al-e.2")), looped("al-e.1", "al-e.2", under("al-e.2", "al-e.1"))},
 			beads: []backlog.Listed{task("al-1"), epic(task("al-e", "al-1")),
 				in("al-e", task("al-e.1", "al-e.2")), in("al-e", urgent(task("al-e.2", "al-e.1"), 1))}},
-		{name: "a story that blocks its own epic",
-			want:  []backlog.Entry{},
-			beads: []backlog.Listed{epic(task("al-e", "al-e.1")), in("al-e", task("al-e.1"))}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := backlog.Holding(shop(tc.beads...), false)
@@ -152,7 +160,7 @@ func TestHolding_places_each_bead_behind_an_entry_once_under_one_it_waits_for(t 
 func TestHolding_orders_entries_by_the_number_behind_then_priority_id_and_project(t *testing.T) {
 	// tied is an entry of the folder with one bead behind it.
 	tied := func(folder, id string) backlog.Entry {
-		return backlog.Entry{Project: folder, ID: id, Title: id, Behind: []backlog.Behind{under(id+"-w", id)}}
+		return backlog.Entry{Project: folder, ID: id, Title: id, Standing: unmarked, Behind: []backlog.Behind{under(id+"-w", id)}}
 	}
 	sections := []backlog.Section{
 		{Project: "/w/zoo", Listed: backlog.ByID([]backlog.Listed{task("al-3"), task("al-3-w", "al-3")})},
@@ -167,7 +175,7 @@ func TestHolding_orders_entries_by_the_number_behind_then_priority_id_and_projec
 	got := backlog.Holding(sections, false)
 
 	require.Equal(t, []backlog.Entry{
-		{Project: "/w/shop", ID: "al-7", Title: "al-7", Behind: []backlog.Behind{under("al-7-w", "al-7"), under("al-7-x", "al-7")}},
+		{Project: "/w/shop", ID: "al-7", Title: "al-7", Standing: unmarked, Behind: []backlog.Behind{under("al-7-w", "al-7"), under("al-7-x", "al-7")}},
 		tied("/w/shop", "al-9"), tied("/w/shop", "al-2"), tied("/w/shop", "al-3"), tied("/w/zoo", "al-3"),
 	}, got, "expected the entries in their order")
 }

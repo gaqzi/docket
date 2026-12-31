@@ -117,7 +117,13 @@
         "run": "one bead the scheduler started a session for, to write its stories or to build it, until that is done or the run has ended",
         "slot": "a place for one run whose work is not done yet; you set how many there are",
         "missing": "a bead bd once said it does not have; docket does not ask for it again",
-        "awaiting use": "landed, and waiting for you to try it; such a bead has the label awaiting-use"
+        "awaiting use": "landed, and waiting for you to try it; such a bead has the label awaiting-use",
+        "standing": "a bead's state with its reason",
+        "running (a bead)": "a run or a session is on the bead",
+        "waiting": "the bead moves by itself",
+        "stuck": "nothing happens until the owner acts",
+        "put aside": "the owner chose not to do it now",
+        "idea": "a bead nobody has defined yet that holds no other bead back"
       },
       "borrows": ["session", "project", "start", "change", "modal"],
       "loads": ["docket"],

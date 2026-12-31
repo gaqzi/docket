@@ -46,7 +46,7 @@ func TestBacklog_the_end_of_a_chain_is_listed_with_all_that_waits_behind_it(t *t
 
 	b.requireJSON(holdingOf(
 		projectWith(alpha, repliedOpenBead("al-1"), repliedOpenBead("al-2"), repliedOpenBead("al-3")),
-		fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","behind":[
+		fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","state":"stuck","reason":"nothing marks it ready","behind":[
 			{"id":"al-2","title":"Bead al-2","under":"al-1"},
 			{"id":"al-3","title":"Bead al-3","under":"al-2"}]}]`, alpha),
 	), got, 200)
@@ -65,8 +65,23 @@ func TestBacklog_a_blocked_epics_stories_wait_behind_its_blocker(t *testing.T) {
 
 	got := b.backlog()
 
-	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","behind":[
+	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","state":"stuck","reason":"nothing marks it ready","behind":[
 		{"id":"al-e","title":"Bead al-e","under":"al-1"},
 		{"id":"al-e.1","title":"Bead al-e.1","under":"al-1"},
 		{"id":"al-2","title":"Bead al-2","under":"al-e.1"}]}]`, alpha), b.field("holding", got), "expected al-1 to hold the epic, its story and what waits for that")
+}
+
+func TestBacklog_an_entry_no_rule_fits_is_listed_without_a_state_or_reason(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	alpha := b.project("alpha", "al")
+	b.write(alpha, ".list.json", `[{"id":"al-1","title":"Bead al-1","status":"open","priority":2,"issue_type":"task","labels":["ready:dispatch"]},`+
+		openBead("al-2", "al-1")+`]`)
+	b.ask("s1", alpha)
+	b.awaitPrefixes("al")
+
+	got := b.backlog()
+
+	require.JSONEq(t, fmt.Sprintf(`[{"project":%q,"id":"al-1","title":"Bead al-1","behind":[{"id":"al-2","title":"Bead al-2","under":"al-1"}]}]`, alpha),
+		b.field("holding", got), "expected al-1 to be listed without a standing")
 }

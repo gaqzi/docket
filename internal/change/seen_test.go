@@ -1,7 +1,7 @@
 package change_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"testing"
 	"time"
 
@@ -30,7 +30,7 @@ func apply(t *testing.T, set *projection.Set, lines ...log.Line) {
 }
 
 func line(seq int, action, data string) log.Line {
-	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: action, Data: jsontext.Value(data)}
 }
 
 func answered(seq int, card, answer string) log.Line {

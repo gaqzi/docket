@@ -4,7 +4,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_
 
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(boardWith(1, map[string]any{
-		"sessions": json.RawMessage(`[{"session":"s1","project":"/work/shop","cards":[` +
+		"sessions": jsontext.Value(`[{"session":"s1","project":"/work/shop","cards":[` +
 			`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],` +
 			`"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",` +
 			`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[` +

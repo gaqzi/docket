@@ -27,7 +27,8 @@ package server_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"maps"
 	"net/http"
@@ -117,15 +118,15 @@ func writeRecord(t *testing.T, path, text string) {
 	require.NoError(t, os.WriteFile(path, []byte(text), 0o644), "setup: write %s", path)
 }
 
-func boardUnits(t *testing.T, srv *httptest.Server) json.RawMessage {
+func boardUnits(t *testing.T, srv *httptest.Server) jsontext.Value {
 	t.Helper()
 	res, err := srv.Client().Get(srv.URL + "/api/snapshot")
 	require.NoError(t, err, "expected GET /api/snapshot to be answered")
 	defer func() { _ = res.Body.Close() }()
 	var board struct {
-		Units json.RawMessage `json:"units"`
+		Units jsontext.Value `json:"units"`
 	}
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&board), "expected a JSON board")
+	require.NoError(t, json.UnmarshalRead(res.Body, &board), "expected a JSON board")
 	return board.Units
 }
 

@@ -13,7 +13,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +32,7 @@ import (
 func (e *env) field(name string, got reply) string {
 	e.t.Helper()
 	require.Equal(e.t, 200, got.status, "expected a reply holding %s, got %s", name, got.body)
-	var members map[string]json.RawMessage
+	var members map[string]jsontext.Value
 	require.NoError(e.t, json.Unmarshal([]byte(got.body), &members), "expected JSON, got %q", got.body)
 	require.Contains(e.t, members, name, "expected the reply to hold %s", name)
 	return string(members[name])

@@ -1,7 +1,7 @@
 package notification_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"testing"
 
 	"docket/internal/log"
@@ -22,7 +22,7 @@ func newDevices() (*notification.Devices, *projection.Set) {
 
 // line is the line of the seq with the action and data.
 func line(seq int, action, data string) log.Line {
-	return log.Line{Seq: seq, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Action: action, Data: jsontext.Value(data)}
 }
 
 func TestDevices_a_line_without_what_it_needs_is_refused_without_quoting_it(t *testing.T) {

@@ -6,7 +6,8 @@ package direnv
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -99,7 +100,7 @@ func (x Program) allowedEnvrc(ctx context.Context, dir string) (string, error) {
 			} `json:"foundRC"`
 		} `json:"state"`
 	}
-	if err := json.Unmarshal(stdout.Bytes(), &status); err != nil {
+	if err := json.Unmarshal(stdout.Bytes(), &status, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return "", fmt.Errorf("direnv cannot check %s: cannot read its status %q: %w", dir, stdout.String(), err)
 	}
 	found := status.State.Found

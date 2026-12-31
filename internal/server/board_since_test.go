@@ -8,7 +8,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"strings"
@@ -192,7 +193,7 @@ func TestServer_a_changes_reply_after_an_answer_carries_that_card_alone(t *testi
 	got := e.getBoard("?since=3", "")
 
 	e.requireJSON(boardWith(4, map[string]any{
-		"sessions": json.RawMessage(`[{"session":"s1","project":"/work/shop","cards":[` +
+		"sessions": jsontext.Value(`[{"session":"s1","project":"/work/shop","cards":[` +
 			shopCard("c1", "Which port?", "answered", "8080") + `]}]`),
 		"undo": "c1",
 	}),

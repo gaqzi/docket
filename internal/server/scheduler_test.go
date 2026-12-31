@@ -19,7 +19,7 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -167,7 +167,7 @@ var (
 // beads makes the beads what the project's bd lists, all of them ready.
 func (e *schedEnv) beads(project string, beads ...readyBead) {
 	e.t.Helper()
-	raw, err := json.Marshal(beads)
+	raw, err := json.Marshal(beads, json.FormatNilSliceAsNull(true))
 	require.NoError(e.t, err, "setup: marshal the beads")
 	e.put(filepath.Join(project, ".ready.json"), string(raw))
 	e.put(filepath.Join(project, ".list.json"), string(raw))

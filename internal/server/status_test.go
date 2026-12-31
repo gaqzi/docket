@@ -6,7 +6,7 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -55,7 +56,7 @@ func statusLines(t *testing.T, l *log.Log) []statusLine {
 			continue
 		}
 		var data map[string]string
-		require.NoError(t, json.Unmarshal(line.Data, &data), "expected status data to be a JSON object of strings, got %s", line.Data)
+		require.NoError(t, json.Unmarshal(line.Data, &data, logjson.Reading), "expected status data to be a JSON object of strings, got %s", line.Data)
 		got = append(got, statusLine{Session: line.Session, Data: data})
 	}
 	return got

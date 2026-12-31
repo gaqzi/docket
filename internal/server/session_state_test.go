@@ -8,7 +8,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"reflect"
 	"strings"
 	"testing"
@@ -55,9 +56,9 @@ func (e *env) flagged(got boardReply) []flaggedSession {
 }
 
 type waitingDoc struct {
-	WaitingFor string          `json:"waitingFor"`
-	Message    string          `json:"message"`
-	MessageDoc json.RawMessage `json:"messageDoc"`
+	WaitingFor string         `json:"waitingFor"`
+	Message    string         `json:"message"`
+	MessageDoc jsontext.Value `json:"messageDoc"`
 }
 
 // waiting is the flag of the board's only session.
@@ -87,7 +88,7 @@ func TestServer_a_waiting_session_is_flagged_on_the_board_with_its_last_message_
 	e.requireJSON(`{}`, posted, 200)
 	e.requireJSON(boardWith(3, map[string]any{
 		"whole": true,
-		"sessions": json.RawMessage(`[` +
+		"sessions": jsontext.Value(`[` +
 			`{"session":"s1","project":"/work/shop","cards":[` + shopCard("c1", "Which port?", "open", "") + `],` +
 			`"waiting":{"waitingFor":"permission prompt","message":"# Plan\n\nI'll run the **migration** now.","messageDoc":[` +
 			`{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]},` +

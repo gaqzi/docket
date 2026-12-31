@@ -11,7 +11,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -185,7 +186,7 @@ func TestFiles_a_coloured_reply_of_16_KiB_keeps_its_tokens(t *testing.T) {
 	got := f.openAccepting("s1", "web/cart.go", "")
 
 	var body struct {
-		Tokens []json.RawMessage `json:"tokens"`
+		Tokens []jsontext.Value `json:"tokens"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON reply")
 	require.Equal(t, []any{16384, true}, []any{len(got.body), len(body.Tokens) > 0}, "expected a reply of 16384 bytes, with tokens")
@@ -257,8 +258,8 @@ func TestFiles_a_large_go_file_keeps_its_tokens_when_gzipped_they_are_smaller_th
 	got := f.openAccepting("s1", "web/cart.go", "gzip")
 
 	var body struct {
-		Text   string            `json:"text"`
-		Tokens []json.RawMessage `json:"tokens"`
+		Text   string           `json:"text"`
+		Tokens []jsontext.Value `json:"tokens"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON reply")
 	require.Equal(t, []any{"gzip", true, true}, []any{got.encoding, body.Text == text, len(body.Tokens) > 0}, "expected gzip, the whole text and tokens")
@@ -362,8 +363,8 @@ func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *tes
 	wire := f.readSlowly("s1", "web/total.go", 8_000)
 
 	var got struct {
-		Text   string            `json:"text"`
-		Tokens []json.RawMessage `json:"tokens"`
+		Text   string           `json:"text"`
+		Tokens []jsontext.Value `json:"tokens"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(wire), &got), "expected a JSON reply")
 	require.Equal(t, []any{true, true}, []any{got.Text == text, len(got.Tokens) > 0}, "expected the whole text, with tokens")

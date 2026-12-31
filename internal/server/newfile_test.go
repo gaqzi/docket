@@ -7,7 +7,7 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -77,7 +78,7 @@ func TestServer_sending_the_last_answer_starts_the_new_file(t *testing.T) {
 	var data struct {
 		Answers []map[string]string `json:"answers"`
 	}
-	require.NoError(t, json.Unmarshal(last.Data, &data), "expected the data of the send to decode")
+	require.NoError(t, json.Unmarshal(last.Data, &data, logjson.Reading), "expected the data of the send to decode")
 	require.Equal(t, []map[string]string{{"card": "c12", "answer": "Port 8080", "reply": "Port 8080"}}, data.Answers, "expected the answers in the line")
 	require.Equal(t, []string{"log.opened"}, e.fileActions(), "expected the new file to hold its first line alone")
 	require.Equal(t, 42, e.logged()[0].Seq, "expected the seqs to run on")
@@ -315,7 +316,7 @@ func standings(t *testing.T, rows []logged) []string {
 			continue
 		}
 		var data unitStanding
-		require.NoError(t, json.Unmarshal(r.Data, &data), "expected the status data to decode")
+		require.NoError(t, json.Unmarshal(r.Data, &data, logjson.Reading), "expected the status data to decode")
 		got = append(got, data.Unit+" "+data.Standing)
 	}
 	return got

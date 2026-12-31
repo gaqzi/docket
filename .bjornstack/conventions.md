@@ -2,7 +2,7 @@
 
 ```text
 - old-form: encoding/json v1
-  packages: cmd/docket, internal/backlog, internal/change, internal/direnv, internal/notification, internal/report, internal/request, internal/rex, internal/server, internal/server/internal/askcall, test/script
+  packages: cmd/docket, test/script
   why: docket's log is its only state and is replayed by v1's rules, and v2 changes what is written and accepted
   trigger: a change of the log's line format that touches every action
   review-by: 2027-06-23

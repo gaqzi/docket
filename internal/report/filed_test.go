@@ -1,13 +1,15 @@
 package report_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/report"
 )
@@ -15,7 +17,7 @@ import (
 func unchanged(l log.Line) (log.Line, error) { return l, nil }
 
 func line(seq int, session, action, data string) log.Line {
-	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, Session: session, Action: action, Data: jsontext.Value(data)}
 }
 
 // apply returns the Reports told each of the lines.
@@ -50,7 +52,7 @@ func TestState_Report_returns_the_data_of_the_line_that_filed_it(t *testing.T) {
 
 	require.True(t, ok, "expected r2 to be held")
 	var want, have any
-	require.NoError(t, json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want), "expected the line's data to be JSON")
+	require.NoError(t, json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want, logjson.Reading), "expected the line's data to be JSON")
 	require.NoError(t, json.Unmarshal(got, &have), "expected report data to be JSON")
 	require.Equal(t, want, have, "expected the data of r2's line")
 }

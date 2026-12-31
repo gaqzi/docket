@@ -5,7 +5,7 @@ package server_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -22,6 +22,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -222,7 +223,7 @@ func idsAfter(t *testing.T, folder string) ids {
 					ID string `json:"id"`
 				} `json:"asks"`
 			}
-			require.NoError(t, json.Unmarshal(l.Data, &data), "expected the data of line %d to decode", l.Seq)
+			require.NoError(t, json.Unmarshal(l.Data, &data, logjson.Reading), "expected the data of line %d to decode", l.Seq)
 			for _, a := range data.Asks {
 				cards = append(cards, a.ID)
 			}
@@ -1051,6 +1052,6 @@ func (e *env) closedNow() string {
 	e.t.Helper()
 	var first log.Line
 	line, _, _ := strings.Cut(readText(e.t, e.path), "\n")
-	require.NoError(e.t, json.Unmarshal([]byte(line), &first), "expected a first line")
+	require.NoError(e.t, json.Unmarshal([]byte(line), &first, logjson.Reading), "expected a first line")
 	return fmt.Sprintf("log-%s.jsonl", first.At.UTC().Format("2006-01-02"))
 }

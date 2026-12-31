@@ -16,7 +16,7 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -38,6 +38,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -898,7 +899,7 @@ func privateStart(t *testing.T, data []byte) string {
 	var keys struct {
 		Private string `json:"private"`
 	}
-	require.NoError(t, json.Unmarshal(data, &keys), "expected the keys line to hold a private key, got %s", data)
+	require.NoError(t, json.Unmarshal(data, &keys, logjson.Reading), "expected the keys line to hold a private key, got %s", data)
 	require.GreaterOrEqual(t, len(keys.Private), 16, "expected the keys line to hold a private key, got %s", data)
 	return keys.Private[:16]
 }

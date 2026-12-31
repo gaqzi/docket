@@ -13,7 +13,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -94,10 +95,10 @@ func (e *rexEnv) stacks(path string) []stack {
 	got := e.do("GET", path, "", "")
 	var b struct {
 		Sessions []struct {
-			Session string          `json:"session"`
-			Removed bool            `json:"removed"`
-			Waiting json.RawMessage `json:"waiting"`
-			Cards   []sinceCard     `json:"cards"`
+			Session string         `json:"session"`
+			Removed bool           `json:"removed"`
+			Waiting jsontext.Value `json:"waiting"`
+			Cards   []sinceCard    `json:"cards"`
 		} `json:"sessions"`
 	}
 	if got.status != 200 || json.Unmarshal([]byte(got.body), &b) != nil {
@@ -141,7 +142,7 @@ func TestServer_a_remove_withdraws_the_unsent_cards_logs_one_line_and_hides_the_
 	sessionsSince := func() reply {
 		got := e.do("GET", since(lines), "", "")
 		var b struct {
-			Sessions json.RawMessage `json:"sessions"`
+			Sessions jsontext.Value `json:"sessions"`
 		}
 		if got.status != 200 || json.Unmarshal([]byte(got.body), &b) != nil {
 			t.Fatalf("expected a JSON board, got %d %q", got.status, got.body)

@@ -21,7 +21,8 @@ package server_test
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -42,6 +43,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -361,14 +363,14 @@ func (f *fileEnv) countOpened() (int, error) {
 	n := 0
 	for text := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var line logged
-		if err := json.Unmarshal([]byte(text), &line); err != nil {
+		if err := json.Unmarshal([]byte(text), &line, logjson.Reading); err != nil {
 			return n, fmt.Errorf("expected a JSON line, got %q: %w", text, err)
 		}
 		if line.Action != "file.opened" {
 			continue
 		}
 		var d openedData
-		if err := json.Unmarshal(line.Data, &d); err != nil {
+		if err := json.Unmarshal(line.Data, &d, logjson.Reading); err != nil {
 			return n, fmt.Errorf("expected file.opened data to be JSON, got %s: %w", line.Data, err)
 		}
 		n++
@@ -422,7 +424,7 @@ func (f *fileEnv) opened() []openedLine {
 			continue
 		}
 		var d openedData
-		require.NoError(f.t, json.Unmarshal(l.Data, &d), "expected file.opened data to be JSON, got %s", l.Data)
+		require.NoError(f.t, json.Unmarshal(l.Data, &d, logjson.Reading), "expected file.opened data to be JSON, got %s", l.Data)
 		out = append(out, openedLine{Session: l.Session, Data: d})
 	}
 	return out
@@ -1028,7 +1030,7 @@ func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
-	posted := json.RawMessage(`{"project":"/work/shop","source":"story-1","briefing":"` + briefing + `","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],` +
+	posted := jsontext.Value(`{"project":"/work/shop","source":"story-1","briefing":"` + briefing + `","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)
 	appendLines(t, l,
 		logEntry{"s1", "asks.posted", posted},
@@ -1039,7 +1041,7 @@ func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
 	e := start(t, path)
 
 	e.requireJSON(boardWith(3, map[string]any{
-		"sessions": json.RawMessage(`[{"session":"s1","project":"/work/shop","cards":[` +
+		"sessions": jsontext.Value(`[{"session":"s1","project":"/work/shop","cards":[` +
 			`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":` + para(briefing) + `,"kind":"","question":"Which port?","options":["8080","9090"],` +
 			`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
 			`"status":"answered","answer":"8080"}]}]`),

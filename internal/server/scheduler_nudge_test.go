@@ -15,7 +15,7 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 )
 
 var (
@@ -144,7 +145,7 @@ func (e *runEnv) nudgedAt() string {
 	require.NoError(e.t, err, "expected the log to be read")
 	for text := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var l log.Line
-		require.NoError(e.t, json.Unmarshal([]byte(text), &l), "expected a JSON line, got %q", text)
+		require.NoError(e.t, json.Unmarshal([]byte(text), &l, logjson.Reading), "expected a JSON line, got %q", text)
 		if l.Action == "scheduler.nudged" {
 			return l.At.UTC().Format(time.RFC3339)
 		}

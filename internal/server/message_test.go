@@ -13,7 +13,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -263,21 +265,21 @@ func asMainLeftIt(t *testing.T, path string) {
 // without the kind and change id of a waiting batch.
 func asFormat2(t *testing.T, path, field string) {
 	t.Helper()
-	var file, state map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal([]byte(readText(t, path)), &file), "setup: read %s", path)
-	require.NoError(t, json.Unmarshal(file["state"], &state), "setup: read the state of %s", path)
+	var file, state map[string]jsontext.Value
+	require.NoError(t, json.Unmarshal([]byte(readText(t, path)), &file, logjson.Reading), "setup: read %s", path)
+	require.NoError(t, json.Unmarshal(file["state"], &state, logjson.Reading), "setup: read the state of %s", path)
 	delete(state, field)
 	if waiting, ok := state["Waiting"]; ok {
-		var batches []map[string]json.RawMessage
-		require.NoError(t, json.Unmarshal(waiting, &batches), "setup: read the answers waiting in %s", path)
+		var batches []map[string]jsontext.Value
+		require.NoError(t, json.Unmarshal(waiting, &batches, logjson.Reading), "setup: read the answers waiting in %s", path)
 		for _, batch := range batches {
 			delete(batch, "Kind")
 			delete(batch, "Change")
 		}
-		state["Waiting"] = json.RawMessage(mustJSONString(batches))
+		state["Waiting"] = jsontext.Value(mustJSONString(batches))
 	}
-	file["format"] = json.RawMessage("2")
-	file["state"] = json.RawMessage(mustJSONString(state))
+	file["format"] = jsontext.Value("2")
+	file["state"] = jsontext.Value(mustJSONString(state))
 	writeFile(t, path, mustJSONString(file)+"\n")
 }
 

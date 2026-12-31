@@ -20,6 +20,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, style, tag, text)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Trends.Amount as Amount
 import Trends.TrendsSection as TrendsSection
 
 
@@ -525,7 +526,7 @@ amounts =
             (\( unit, value, written ) ->
                 test (unit ++ " " ++ String.fromFloat value ++ " as " ++ written) <|
                     \_ ->
-                        TrendsSection.amount unit value
+                        Amount.amount unit value
                             |> Expect.equal written
             )
             [ ( "minutes", 43.4, "43 min" )

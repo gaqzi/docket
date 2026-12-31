@@ -1,4 +1,4 @@
-module Trends.TrendsSection exposing (Context, Dot, Held, Msg(..), State, amount, atAddress, decoder, encode, initial, open, reportStep, update, viewTrends)
+module Trends.TrendsSection exposing (Context, Dot, Held, Msg(..), State, atAddress, decoder, encode, initial, open, reportStep, update, viewTrends)
 
 {-| The Trends section: the stories of one project, a chart for each metric
 docket replies with. It works out nothing of them but where to draw.
@@ -15,6 +15,7 @@ import Json.Encode as Encode
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
 import State.Snapshot.Trends as Trends exposing (Metric, Story, Trends)
+import Trends.Amount exposing (amount)
 import VirtualDom
 
 
@@ -197,46 +198,6 @@ decoder =
                                 )
                 }
             )
-
-
-{-| A number as the section writes it: minutes in whole minutes, from 600 in
-whole hours; tokens in thousands, millions or billions.
--}
-amount : String -> Float -> String
-amount unit value =
-    if unit == "minutes" then
-        if round value >= 600 then
-            String.fromInt (round (value / 60)) ++ " h"
-
-        else
-            String.fromInt (round value) ++ " min"
-
-    else if value >= 1.0e9 then
-        tenths (value / 1.0e9) ++ "B"
-
-    else if value >= 1.0e8 then
-        String.fromInt (round (value / 1.0e6)) ++ "M"
-
-    else if value >= 1.0e6 then
-        tenths (value / 1.0e6) ++ "M"
-
-    else if value >= 1000 then
-        String.fromInt (round (value / 1000)) ++ "k"
-
-    else
-        String.fromInt (round value)
-
-
-{-| The value with one decimal.
--}
-tenths : Float -> String
-tenths value =
-    let
-        counted : Int
-        counted =
-            round (value * 10)
-    in
-    String.fromInt (counted // 10) ++ "." ++ String.fromInt (modBy 10 counted)
 
 
 {-| What a story's dot sends: onBead takes its id and the project's folder.

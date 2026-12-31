@@ -2,7 +2,7 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/request"
 	"docket/internal/thread"
 )
@@ -98,7 +99,7 @@ func decodeLines(raw []byte) ([]log.Line, error) {
 	var lines []log.Line
 	for text := range bytes.Lines(raw) {
 		var line log.Line
-		if err := json.Unmarshal(text, &line); err != nil {
+		if err := json.Unmarshal(text, &line, logjson.Reading); err != nil {
 			return nil, fmt.Errorf("line %d: %w", len(lines)+1, err)
 		}
 		lines = append(lines, line)

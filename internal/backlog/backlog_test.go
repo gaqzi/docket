@@ -179,6 +179,19 @@ func TestParseListed_refuses_text_that_is_no_list(t *testing.T) {
 	require.ErrorContains(t, err, "parsing bd list output: ", "expected ParseListed() to refuse an object")
 }
 
+func TestParseListed_reads_a_title_that_is_not_UTF_8_and_passes_over_what_it_does_not_know(t *testing.T) {
+	got, err := backlog.ParseListed([]byte("[{\"id\":\"dk-a1\",\"title\":\"Mend\xffit\",\"owner\":\"you\"}]"))
+
+	require.NoError(t, err, "expected ParseListed() to read the list")
+	require.Equal(t, []backlog.Listed{{ID: "dk-a1", Title: "Mend\uFFFDit"}}, got, "expected U+FFFD for the byte")
+}
+
+func TestParseListed_refuses_a_bead_with_a_name_twice(t *testing.T) {
+	_, err := backlog.ParseListed([]byte(`[{"id":"dk-a1","id":"dk-b2"}]`))
+
+	require.ErrorContains(t, err, "parsing bd list output: ", "expected ParseListed() to refuse the list")
+}
+
 func TestByID(t *testing.T) {
 	for name, tc := range map[string]struct {
 		beads []backlog.Listed

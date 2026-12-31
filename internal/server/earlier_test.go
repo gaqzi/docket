@@ -164,6 +164,16 @@ func closedCard(id, question, kind, extra string) string {
 		`"question":"` + question + `","options":["8080","9090"],"recommendation":"r","why":"w","whyDoc":` + whyDoc + `,"details":[]` + extra + `}`
 }
 
+func TestServer_reads_a_card_from_a_closed_line_with_a_name_twice_and_a_byte_that_is_not_UTF_8(t *testing.T) {
+	t.Parallel()
+	line := strings.Replace(strings.Replace(postedLine, `"briefing":"b"`, `"briefing":"older","briefing":"b"`, 1), `"q1"`, "\"q\xff\"", 1)
+	e := startOnClosed(t, map[string]string{closedName: line})
+
+	got := e.earlier("c1")
+
+	e.requireJSON(closedCard("c1", "q\uFFFD", "", ""), got, 200)
+}
+
 func TestServer_reads_a_card_of_every_line_format_from_a_closed_file(t *testing.T) {
 	t.Parallel()
 	blocksLine := strings.Replace(postedLine, `"briefing":"b"`, `"blocks":"b"`, 1)

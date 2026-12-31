@@ -155,6 +155,19 @@ func TestServer_takes_a_report_as_reviewed_only_on_an_outcome_in_its_reviewed_fi
 	}
 }
 
+func TestServer_takes_a_report_as_reviewed_whose_line_has_a_name_twice_and_a_byte_that_is_not_UTF_8(t *testing.T) {
+	t.Parallel()
+	filed := reportRow("r1", "The total is off\xff")
+	filed.data = strings.Replace(filed.data, `"build":`, `"build":"older","build":`, 1)
+	path := datedLog(t, filed)
+	e := startDaily(t, path, heldAt(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), server.WithSessionsDir(t.TempDir()))
+	e.reviewedFile("r1", "dk-7\n")
+
+	e.listedReports()
+
+	require.JSONEq(t, `[{"id":"r1","format":"outcome","bead":"dk-7"}]`, e.dataOf("report.reviewed"), "expected the report.reviewed line")
+}
+
 func TestServer_lists_the_reports_of_a_log_with_old_and_new_lines_also_after_a_new_file(t *testing.T) {
 	t.Parallel()
 	path := datedLog(t,

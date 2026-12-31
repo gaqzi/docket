@@ -1,7 +1,6 @@
 package backlog
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 )
@@ -22,7 +21,7 @@ type Opened struct {
 // its id, its labels never nil. found is false when the answer holds none.
 func ReadOpened(text []byte) (opened Opened, found bool, err error) {
 	var beads []Opened
-	if err := json.Unmarshal(text, &beads); err != nil {
+	if err := decode(text, &beads); err != nil {
 		return Opened{}, false, fmt.Errorf("parsing bd show output: %w", err)
 	}
 	if len(beads) == 0 {
@@ -39,7 +38,7 @@ func ReadOpened(text []byte) (opened Opened, found bool, err error) {
 // itself counts.
 func ReadFound(id string, text []byte) (Found, error) {
 	var beads []Opened
-	if err := json.Unmarshal(text, &beads); err != nil {
+	if err := decode(text, &beads); err != nil {
 		return Found{}, fmt.Errorf("cannot parse what bd show answered for %s: %w", id, err)
 	}
 	i := slices.IndexFunc(beads, func(b Opened) bool { return b.ID == id })

@@ -74,14 +74,14 @@ func TestReadFound_names_the_bead_of_an_answer_it_cannot_parse(t *testing.T) {
 	for name, tc := range map[string]struct {
 		text, want string
 	}{
-		"cut off": {text: `[`, want: "cannot parse what bd show answered for dk-a1: unexpected end of JSON input"},
-		"no list": {text: `{"id":"dk-a1"}`,
-			want: "cannot parse what bd show answered for dk-a1: json: cannot unmarshal object into Go value of type []backlog.Opened"},
+		"cut off": {text: `[`, want: "jsontext: unexpected EOF after offset 1"},
+		"no list": {text: `{"id":"dk-a1"}`, want: "unmarshal JSON object into Go []backlog.Opened"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := backlog.ReadFound("dk-a1", []byte(tc.text))
 
-			require.ErrorContains(t, err, tc.want, "expected ReadFound() to refuse the answer")
+			require.ErrorContains(t, err, "cannot parse what bd show answered for dk-a1: ", "expected ReadFound() to name the bead")
+			require.ErrorContains(t, err, tc.want, "expected ReadFound() to say why")
 		})
 	}
 }

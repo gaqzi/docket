@@ -6,7 +6,8 @@ package rex
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -80,7 +81,7 @@ func (x Program) listsSession(ctx context.Context) (bool, error) {
 			Label string `json:"label"`
 		} `json:"sessions"`
 	}
-	if err := json.Unmarshal(out, &list); err != nil {
+	if err := decode(out, &list); err != nil {
 		return false, fmt.Errorf("cannot read the list %q: %w", out, err)
 	}
 	for _, s := range list.Sessions {
@@ -89,6 +90,12 @@ func (x Program) listsSession(ctx context.Context) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// decode reads what rex answered into into. A byte of it that is not UTF-8 is
+// read as U+FFFD.
+func decode(out []byte, into any) error {
+	return json.Unmarshal(out, into, jsontext.AllowInvalidUTF8(true))
 }
 
 // Tab is a tab to open: its label, directory, environment and command.
@@ -113,7 +120,7 @@ func (x Program) OpenTab(ctx context.Context, t Tab) (string, error) {
 	var window struct {
 		ID string `json:"window_id"`
 	}
-	if err := json.Unmarshal(out, &window); err != nil || window.ID == "" {
+	if err := decode(out, &window); err != nil || window.ID == "" {
 		return "", actionFailed(fmt.Errorf("open the tab: no window_id in %q", out))
 	}
 	return window.ID, nil
@@ -136,7 +143,7 @@ func (x Program) Tabs(ctx context.Context) ([]Window, error) {
 	var list struct {
 		Windows []Window `json:"windows"`
 	}
-	if err := json.Unmarshal(out, &list); err != nil {
+	if err := decode(out, &list); err != nil {
 		return nil, fmt.Errorf("cannot read the window list %q: %w", out, err)
 	}
 	if list.Windows == nil {
@@ -260,7 +267,7 @@ func (x Program) BlockCount(ctx context.Context, tab string) (int, error) {
 	var list struct {
 		Blocks []struct{} `json:"blocks"`
 	}
-	if err := json.Unmarshal(out, &list); err != nil || len(list.Blocks) == 0 {
+	if err := decode(out, &list); err != nil || len(list.Blocks) == 0 {
 		return 0, actionFailed(fmt.Errorf("list the blocks of the tab: no blocks in %q", out))
 	}
 	return len(list.Blocks), nil

@@ -10,7 +10,8 @@ package backlog
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -101,10 +102,16 @@ func NameStarts(sections []Section, canStart func(project string) bool) {
 // ParseListed parses bd list's output.
 func ParseListed(out []byte) ([]Listed, error) {
 	var listed []Listed
-	if err := json.Unmarshal(out, &listed); err != nil {
+	if err := decode(out, &listed); err != nil {
 		return nil, fmt.Errorf("parsing bd list output: %w", err)
 	}
 	return listed, nil
+}
+
+// decode reads what bd answered into into. A byte of it that is not UTF-8 is
+// read as U+FFFD.
+func decode(out []byte, into any) error {
+	return json.Unmarshal(out, into, jsontext.AllowInvalidUTF8(true))
 }
 
 // ByID returns the beads by id, never nil.
@@ -155,7 +162,7 @@ func ownLabelsCount(b Bead) bool {
 // label, and await their stories when they have the label ready:define.
 func MarkReady(beads []Bead, out []byte) ([]Bead, error) {
 	var listed []Listed
-	if err := json.Unmarshal(out, &listed); err != nil {
+	if err := decode(out, &listed); err != nil {
 		return nil, fmt.Errorf("parsing bd ready output: %w", err)
 	}
 	unblocked := make(map[string]bool, len(listed))

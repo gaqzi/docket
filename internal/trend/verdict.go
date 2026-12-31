@@ -109,16 +109,23 @@ func groupsOf(n int) (last, before int) {
 	return last, last * storiesBefore / lastStories
 }
 
-// lineFor compares the metric among the stories that have it.
-func lineFor(m metric, stories []storyKept) Line {
+// having are the stories that have the metric, with the value each has, as they
+// are ordered.
+func having(m metric, stories []storyKept) ([]storyKept, []float64) {
+	var have []storyKept
 	var values []float64
-	var have []Spent
 	for _, s := range stories {
 		if v, has := m.of(*s.Spent); has {
+			have = append(have, s)
 			values = append(values, v)
-			have = append(have, *s.Spent)
 		}
 	}
+	return have, values
+}
+
+// lineFor compares the metric among the stories that have it.
+func lineFor(m metric, stories []storyKept) Line {
+	have, values := having(m, stories)
 	line := Line{Name: m.name, Unit: m.unit, Have: len(values)}
 	last, before := groupsOf(len(values))
 	if last == 0 {
@@ -152,11 +159,11 @@ func isWorse(typical, was float64) bool {
 }
 
 // kindsOf compares each kind of the metric's tokens between the two groups.
-func kindsOf(m metric, last, before []Spent) []Kind {
-	typical := func(group []Spent, kind int) float64 {
+func kindsOf(m metric, last, before []storyKept) []Kind {
+	typical := func(group []storyKept, kind int) float64 {
 		values := make([]float64, len(group))
 		for i, s := range group {
-			values[i] = m.kinds(s)[kind]
+			values[i] = m.kinds(*s.Spent)[kind]
 		}
 		return median(values)
 	}

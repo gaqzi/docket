@@ -398,7 +398,7 @@ test("a turn's end starts the first prompt though the write of its answer has no
 // A session docket opened a tab for, which alone lands itself.
 
 const TAB_ON_PROMPT =
-  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. Once done, call the land tool. I will only see what\'s on the docket.'
+  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. After the landing, put the calls I might want changed on the feed. Once done, call the land tool. I will only see what\'s on the docket.'
 const TAB_ON_TURN = { text: TAB_ON_PROMPT, asUser: true }
 
 test('a session docket opened a tab for is told to land once done and offered the land tool, again after /docket off then on', async ($, on) => {

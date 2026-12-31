@@ -103,11 +103,11 @@ func TestOpen_refuses_a_line_it_cannot_read_and_leaves_the_file_as_it_was(t *tes
 		content string
 		want    string
 	}{
-		{name: "the 2nd line", content: logLine(1) + "\nnot json\n" + logLine(3) + "\n", want: `^cannot read log line 2: invalid character 'o' in literal null \(expecting 'u'\)$`},
-		{name: "a last line that has its newline", content: logLine(1) + "\n" + logLine(2) + "\n" + logLine(3)[:40] + "\n", want: "^cannot read log line 3: unexpected end of JSON input$"},
-		{name: "an earlier line before a cut-off last line", content: logLine(1) + "\nnot json\n" + logLine(3) + "\n" + cutOff, want: `^cannot read log line 2: invalid character 'o' in literal null \(expecting 'u'\)$`},
+		{name: "the 2nd line", content: logLine(1) + "\nnot json\n" + logLine(3) + "\n", want: `^cannot read log line 2: jsontext: invalid character 'o' in literal null \(expecting 'u'\) after offset 1$`},
+		{name: "a last line that has its newline", content: logLine(1) + "\n" + logLine(2) + "\n" + logLine(3)[:40] + "\n", want: "^cannot read log line 3: jsontext: unexpected EOF after offset 40$"},
+		{name: "an earlier line before a cut-off last line", content: logLine(1) + "\nnot json\n" + logLine(3) + "\n" + cutOff, want: `^cannot read log line 2: jsontext: invalid character 'o' in literal null \(expecting 'u'\) after offset 1$`},
 		{name: "a last line that is JSON and lacks its newline", content: threeLines + logLine(9), want: "^cannot read log line 4: seq is 9, want 4$"},
-		{name: "a last line that is JSON but not a log line and lacks its newline", content: threeLines + `{"seq":"four"}`, want: `^cannot read log line 4: json: cannot unmarshal string into Go struct field Line\.seq of type int$`},
+		{name: "a last line that is JSON but not a log line and lacks its newline", content: threeLines + `{"seq":"four"}`, want: `^cannot read log line 4: json: (cannot|unable to) unmarshal JSON string into Go int within "/seq"$`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

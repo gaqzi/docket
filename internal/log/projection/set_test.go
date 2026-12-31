@@ -2,6 +2,7 @@ package projection_test
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"testing"
 	"time"
@@ -375,7 +376,7 @@ func TestNothing_refuses_data_that_is_not_a_JSON_object(t *testing.T) {
 func notAnObject(t *testing.T, data string) string {
 	t.Helper()
 	var object map[string]any
-	err := json.Unmarshal([]byte(data), &object)
+	err := jsonv2.Unmarshal([]byte(data), &object)
 	require.Error(t, err, "expected %s not to decode into an object", data)
 	return "data of bell.rung is not valid: " + err.Error()
 }

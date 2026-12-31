@@ -1,7 +1,7 @@
 package logline
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"strconv"
 
 	"docket/internal/log"
@@ -80,7 +80,7 @@ func ClaimedOf(prompt, kind string) Claimed {
 // readClaimedMark is ReadPlainMark for a batch.claimed line, which has
 // a format of its own.
 func readClaimedMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}
@@ -167,14 +167,14 @@ type SessionStateLine struct {
 	SessionState
 
 	Format      string `json:"format,omitempty"`
-	SamePrompt  bool   `json:"samePrompt,omitempty"`
-	SameMessage bool   `json:"sameMessage,omitempty"`
+	SamePrompt  bool   `json:"samePrompt,omitzero"`
+	SameMessage bool   `json:"sameMessage,omitzero"`
 }
 
 // readStateMark is ReadPlainMark for a session.state line, which has a
 // format of its own.
 func readStateMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}
@@ -203,7 +203,7 @@ type RenameSettled struct {
 // readRenameSettledMark is ReadPlainMark for a session.rename-settled
 // line. Its change is that of the rename, so the line has no mark of its own.
 func readRenameSettledMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}
@@ -231,13 +231,13 @@ const FormatRemoved = "removed"
 // other has neither, as has every line from before this format.
 type SessionLeft struct {
 	Format  string `json:"format,omitempty"`
-	Removed bool   `json:"removed,omitempty"`
+	Removed bool   `json:"removed,omitzero"`
 }
 
 // readLeftMark is ReadPlainMark for a session.left line, which has a
 // format of its own.
 func readLeftMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}

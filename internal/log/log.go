@@ -9,7 +9,8 @@ package log
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,17 +19,18 @@ import (
 	"time"
 
 	"docket/internal/clock"
+	"docket/internal/logjson"
 )
 
 // Line is one action in the log. Seq is one past that of the line before it,
 // across closed files too, and starts at 1; At is UTC, Session is the Claude
 // session id for a session's action and the page id for the owner's.
 type Line struct {
-	Seq     int             `json:"seq"`
-	At      time.Time       `json:"at"`
-	Session string          `json:"session"`
-	Action  string          `json:"action"`
-	Data    json.RawMessage `json:"data"`
+	Seq     int            `json:"seq"`
+	At      time.Time      `json:"at"`
+	Session string         `json:"session"`
+	Action  string         `json:"action"`
+	Data    jsontext.Value `json:"data"`
 }
 
 // Log is an open log file holding every line read from it or appended to it.
@@ -126,7 +128,7 @@ func New(file File, raw []byte, now func() time.Time, dropped func(line, size in
 	}
 	for i, text := range bytes.Split(bytes.TrimSuffix(whole, []byte("\n")), []byte("\n")) {
 		var line Line
-		if err := json.Unmarshal(text, &line); err != nil {
+		if err := json.Unmarshal(text, &line, logjson.Reading); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
 		if err := l.checkNext(line); err != nil {
@@ -169,7 +171,7 @@ func unfinishedEnd(raw []byte) (cutOff int, unterminated bool) {
 	if len(last) == 0 {
 		return 0, false
 	}
-	if json.Valid(last) {
+	if jsontext.Value(last).IsValid(logjson.Reading) {
 		return 0, true
 	}
 	return len(last), false
@@ -291,7 +293,7 @@ func encodeLine(number, seq int, at time.Time, e Entry) (Line, []byte, error) {
 		return Line{}, nil, err
 	}
 	line := Line{Seq: seq, At: at.UTC(), Session: e.Session, Action: e.Action, Data: raw}
-	text, err := json.Marshal(line)
+	text, err := json.Marshal(line, logjson.Writing)
 	if err != nil {
 		return Line{}, nil, fmt.Errorf("cannot encode log line %d: %w", number, err)
 	}
@@ -299,8 +301,8 @@ func encodeLine(number, seq int, at time.Time, e Entry) (Line, []byte, error) {
 }
 
 // encodeData returns the data of a line of the action as it goes in the file.
-func encodeData(action string, data any) (json.RawMessage, error) {
-	raw, err := json.Marshal(data)
+func encodeData(action string, data any) (jsontext.Value, error) {
+	raw, err := json.Marshal(data, logjson.Writing)
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode %s data: %w", action, err)
 	}

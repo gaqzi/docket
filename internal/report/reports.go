@@ -7,7 +7,8 @@ package report
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -87,7 +89,7 @@ func (r *reports) planFiled(l log.Line) (func(), error) {
 	if d.ID == "" {
 		return nil, log.Refuse(log.Invalid, "report id is empty")
 	}
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := logline.Read(l, &keys); err != nil {
 		return nil, err
 	}
@@ -159,7 +161,7 @@ func (r *Reports) NextID() string {
 
 // Filed returns the data of the line that filed the report, until docket has
 // logged that it is reviewed.
-func (r *Reports) Filed(id string) (json.RawMessage, bool) {
+func (r *Reports) Filed(id string) (jsontext.Value, bool) {
 	l, ok := r.file.Open[id]
 	return l.Data, ok
 }
@@ -169,7 +171,7 @@ func (r *Reports) Filed(id string) (json.RawMessage, bool) {
 func (r *Reports) FiledWith(change string) (log.Line, bool) {
 	for _, l := range r.file.Open {
 		var mark logline.Mark
-		if change != "" && json.Unmarshal(l.Data, &mark) == nil && mark.Change == change {
+		if change != "" && json.Unmarshal(l.Data, &mark, logjson.Reading) == nil && mark.Change == change {
 			return l, true
 		}
 	}

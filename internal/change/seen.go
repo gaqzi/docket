@@ -4,11 +4,12 @@
 package change
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -107,7 +108,7 @@ func onlyReply(l log.Line) (log.Line, error) {
 	if err := logline.Read(l, &reply); err != nil {
 		return log.Line{}, err
 	}
-	data, err := json.Marshal(reply)
+	data, err := json.Marshal(reply, logjson.Writing)
 	if err != nil {
 		return log.Line{}, fmt.Errorf("cannot keep the reply to line %d: %w", l.Seq, err)
 	}

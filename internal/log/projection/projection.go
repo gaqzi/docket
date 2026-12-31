@@ -14,9 +14,10 @@
 package projection
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 )
 
 // Plan looks at a line and at what its projection knows, changes nothing, and
@@ -78,7 +79,7 @@ type Projection struct {
 // refuses data that is not a JSON object.
 func Nothing(l log.Line) (func(), error) {
 	var data map[string]any
-	if err := json.Unmarshal(l.Data, &data); err != nil {
+	if err := json.Unmarshal(l.Data, &data, logjson.Reading); err != nil {
 		return nil, log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
 	}
 	return func() {}, nil

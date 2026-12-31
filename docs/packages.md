@@ -22,7 +22,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `backlog` | The beads that are not closed, by project. | Which project an id belongs to: `project`. Starting something: `backlog/scheduler`. Running bd: `server`, through `bd`. | nothing |
 | `backlog/scheduler` | It keeps the slots filled with ready beads. | Opening the tab: `rex`, run by `server`. Whether the session is idle: `session`. | backlog, errout, log, log/projection, logline |
 | `bd` | Runs bd in a project, and says what came of it. | Why it is run: `server`. | process |
-| `change` | It takes a change once, however often it is sent. | What the change does: the thing. Reading the header it comes in: `request`. | log, log/projection, logline |
+| `change` | It takes a change once, however often it is sent. | What the change does: the thing. Reading the header it comes in: `request`. | log, log/projection, logline, logjson |
 | `clock` | Reads the system clock and measures elapsed time, so that code under test can be handed both instead. | When something is due: the thing that is due. | nothing |
 | `cmdline` | Parses docket's command line. | Doing what it asks for: `cmd/docket`. | nothing |
 | `cost` | What the Claude Code transcripts say a bead took in time and tokens, and what each transcript did. | Running bd for the beads: `cmd/cost`, and `server` for its cost looks. Printing: `cmd/cost`. The files in `~/.claude/sessions`: `sessionfile`. | nothing |
@@ -32,16 +32,17 @@ put the packages to use, and no package uses a command. A Go test,
 | `git` | Runs git in a folder, and says what came of it. | Why it is run: `server`. | process |
 | `landbranches` | Runs land-branches for one branch, and says what came of it. | Why it is run: `server`. When, and for which branch: `merge`. Testing and merging the branch: `cmd/land-branches`. | process |
 | `listen` | Chooses the addresses docket listens on, with the host names and the page address that go with them. | Opening them: `cmd/docket`. Refusing a request made to another host: `request`. | nothing |
-| `log` | Docket's session log: one JSON line per action, in a new file for a new day. All that can be asked of it is to write a line, to tell the lines again, and to be told each new one. | What a line means: the thing it is about. The state files: `log/projection`. | clock |
-| `log/projection` | It tells each projection the lines it asked for, again when docket starts, keeps on disk what it knows, so that a start need not read everything, and starts a new log file once no projection needs the current one; its `Keeper` is what the log asks and tells. | What is in the file: the thing it belongs to. | log |
-| `logline` | Every kind of line there is, what each holds, and the number in an id. | Rules about them: the things. Numbers, dates, files and the two kinds a log file starts with: `log`. | log |
+| `log` | Docket's session log: one JSON line per action, in a new file for a new day. All that can be asked of it is to write a line, to tell the lines again, and to be told each new one. | What a line means: the thing it is about. The state files: `log/projection`. | clock, logjson |
+| `log/projection` | It tells each projection the lines it asked for, again when docket starts, keeps on disk what it knows, so that a start need not read everything, and starts a new log file once no projection needs the current one; its `Keeper` is what the log asks and tells. | What is in the file: the thing it belongs to. | log, logjson |
+| `logline` | Every kind of line there is, what each holds, and the number in an id. | Rules about them: the things. Numbers, dates, files and the two kinds a log file starts with: `log`. | log, logjson |
+| `logjson` | How `encoding/json/v2` writes and reads the log and the state files, byte for byte as before. | What a line or a state file holds: the thing it is about. How a request, a reply or another program's file is read or written: the code that does it. | nothing |
 | `merge` | The branches handed to docket to land on main: which wait and in what order, the order of the steps that land them, and the texts a session is told. | No state of a session: `session` and `session/landing`. No running of a program: `server`, through `git` and `landbranches`. | errout, log, log/projection, logline |
 | `metrics` | Counts how long docket takes to serve requests and to look for work, and exposes the counts in the Prometheus text format. | Timing the request or the look: `server`. | nothing |
 | `notification` | Which phones and browsers to tell, and in what words. | Sending: `push`. Deciding that the owner must be told: the thing it is about. | log, log/projection, logline |
 | `process` | Starts a program so that docket can end all of it, and picks out why it failed. | Which program: the package that runs it. | nothing |
 | `project` | A folder of code that docket knows, and which beads are its. | The beads themselves: `backlog`. The units found in it: `work`. Running bd: `bd`. | nothing |
 | `push` | Sends web push messages, encrypted for the receiving device and signed by the sender. | Whom to tell and in what words: `notification`. | nothing |
-| `report` | What you file about docket itself. | Reading its bead: `bd`, run by `server`. How the page works inside: nowhere, it is kept as it came. Reading and storing an upload: `server`. | log, log/projection, logline |
+| `report` | What you file about docket itself. | Reading its bead: `bd`, run by `server`. How the page works inside: nowhere, it is kept as it came. Reading and storing an upload: `server`. | log, log/projection, logline, logjson |
 | `request` | Who may call, how a request is read, how a no is said, and "nothing new since you last asked". | What is asked for: the thing. What decides from more than the request: `server`. Decoding a body, and the words that refuse a wrong content type: each handler in `server`. | errout, log |
 | `rex` | Runs rex and says what came of it. | Why it is run: `server`, for a land, the request for its hand-off, its closes and its restart `session/landing`, or in the scheduler's round `backlog/scheduler`. | process |
 | `richtext` | Turns text into a tree of blocks and coloured tokens that a page can draw without parsing anything itself, and says which paths of a text the page links to files. | Which text is shown: the thing it is part of. Drawing it: the page, in `web/`. | nothing |
@@ -52,7 +53,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `smallfile` | Reads a file that another program owns, without getting stuck on it. | What it says: the package that asked. | nothing |
 | `testsetup` | Holds what the tests of more than one package share. | What the tests of one package need: beside those tests. Anything that docket itself runs. | nothing |
 | `things` | Every thing docket keeps, put together: who is told, in which order, and the page's parts joined. | Any rule: the thing it is about. Reading a file, running a program or answering a request: `server`. | backlog/scheduler, change, feed, log, log/projection, logline, merge, notification, report, richtext, session, session/landing, thread, trend, work |
-| `thread` | What a session asks the owner, and what the owner answers. | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`. | log, log/projection, logline, richtext |
+| `thread` | What a session asks the owner, and what the owner answers. | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`. | log, log/projection, logline, richtext, logjson |
 | `trend` | What docket keeps of how the work goes over time: what each closed bead took, which closed beads are due to be counted, what each transcript did, and what a session on no bead was for. | Reading what a bead took or a transcript did, and which transcripts are due: `cost`. Running bd, reading transcripts and the hourly cost look: `server`. | log, log/projection, logline |
 | `work` | What sessions have written down about their pieces of work, read from their work---status records. | Which runs a unit ends: `backlog/scheduler`. What Claude Code's session files say: `sessionfile`. | errout, log, log/projection, logline, sessionfile, smallfile |
 
@@ -78,6 +79,9 @@ This is the limit. What a package really uses of it is in its row under
 `## Packages`.
 
 - `log` may use `clock`; `logline` and `log/projection` may use `log`.
+- `logjson` uses nothing of docket. What encodes or decodes a line's
+  data, a line or a state file may use it: `log`, `logline`,
+  `log/projection`, the things, `change` and `server`.
 - A thing may use `log` (for what a line and a refusal are; only
   `server` holds the log itself), `logline`, `log/projection`,
   `richtext` and `errout`. It uses no other thing, and runs no program.

@@ -87,7 +87,7 @@ type beadCost struct {
 
 	ID       string    `json:"id"`
 	ClosedAt time.Time `json:"closedAt"`
-	None     bool      `json:"none,omitempty"`
+	None     bool      `json:"none,omitzero"`
 }
 
 // Spent is what a bead took. It is exported so that the state file can be read

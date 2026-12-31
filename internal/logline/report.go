@@ -1,7 +1,7 @@
 package logline
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"strconv"
 	"time"
@@ -64,22 +64,22 @@ const PageFolder = "folder"
 type Filed struct {
 	Mark
 
-	ID          string          `json:"id"`
-	Text        string          `json:"text"`
-	Build       string          `json:"build"`
-	PageCommit  string          `json:"pageCommit,omitempty"`
-	Attachments []string        `json:"attachments"`
-	Page        string          `json:"page,omitempty"`
-	Model       json.RawMessage `json:"model,omitempty"`
-	Messages    json.RawMessage `json:"messages,omitempty"`
-	Scroll      json.RawMessage `json:"scroll,omitempty"`
+	ID          string         `json:"id"`
+	Text        string         `json:"text"`
+	Build       string         `json:"build"`
+	PageCommit  string         `json:"pageCommit,omitempty"`
+	Attachments []string       `json:"attachments"`
+	Page        string         `json:"page,omitempty"`
+	Model       jsontext.Value `json:"model,omitzero"`
+	Messages    jsontext.Value `json:"messages,omitzero"`
+	Scroll      jsontext.Value `json:"scroll,omitzero"`
 }
 
 // readFiledMark returns the Mark of a report.filed line, refusing a format it
 // does not know, a line of the page-commit or page-commit-change format that has
 // no page commit and a line of the page-commit-change format that has no change.
 func readFiledMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}
@@ -133,7 +133,7 @@ type ReportRecovered struct {
 // readReviewedMark is ReadPlainMark for a report.reviewed line, which
 // has a format of its own.
 func readReviewedMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}

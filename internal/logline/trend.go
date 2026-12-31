@@ -22,11 +22,11 @@ type BeadCost struct {
 	Models          map[string]ModelTokens `json:"models"`
 	Roles           []RoleCost             `json:"roles"`
 	Project         string                 `json:"project"`
-	Rule            int                    `json:"rule,omitempty"`
+	Rule            int                    `json:"rule,omitzero"`
 	// Parent is nil for a bead without one.
 	Parent *ParentBead `json:"parent,omitempty"`
 	// None is read of a BeadNone.
-	None bool `json:"none,omitempty"`
+	None bool `json:"none,omitzero"`
 }
 
 // BeadNone is the data of the bead.cost line of a closed bead with no

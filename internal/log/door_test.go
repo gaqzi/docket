@@ -5,6 +5,7 @@ package log_test
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -101,8 +102,9 @@ func TestDoor_Write_asks_nothing_about_data_that_does_not_encode(t *testing.T) {
 
 	got, err := log.NewDoor(p, p).Write("s1", "bell.rung", make(chan int), p.gate)
 
-	require.ErrorContains(t, err, "cannot encode bell.rung data: json: unsupported type: chan int", "expected Write to fail on the data")
-	var unsupported *json.UnsupportedTypeError
+	// v2 says "cannot" or "unable to", picked at random in each process.
+	require.Regexp(t, `^cannot encode bell\.rung data: json: .+ from Go chan int$`, err, "expected Write to fail on the data")
+	var unsupported *jsonv2.SemanticError
 	require.ErrorAs(t, err, &unsupported, "expected the error of the encoding")
 	require.Equal(t, log.Line{}, got, "expected no line")
 	require.Empty(t, p.trace, "expected nothing asked and nothing written")

@@ -6,7 +6,7 @@
 package logline
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"strconv"
 	"strings"
@@ -146,7 +146,7 @@ func readPostedMark(l log.Line) (Mark, error) {
 // format that has no change, one of a follows format with no ask that follows,
 // and one of a topic format with no topic.
 func ReadPosted(l log.Line) (Posted, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Posted{}, err
 	}

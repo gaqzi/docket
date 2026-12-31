@@ -487,6 +487,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"one of a later docket", "reports", `{"format":4,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 4"},
 		{"answers of a later docket", "answers", `{"format":4,"seq":90,"state":{}}`, nil, "answers.json has the unknown format 4"},
 		{"one with a field docket does not know", "notifications", `{"format":2,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
+		{"one whose state is null", "answers", `{"format":3,"seq":` + at + `,"state":null}`, nil, "answers.json does not hold what docket keeps in it"},
 		{"the feed's empty", "feed", "", []string{"feed.json is missing or empty"}, ""},
 		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
 		{"the feed of a later docket", "feed", `{"format":3,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 3"},
@@ -1062,8 +1063,8 @@ func TestLoad_the_state_files_of_an_older_docket_take_the_lines_it_wrote_after_t
 	}
 }
 
-// fieldsOf adds to fields the path of each field encoding/json writes of a value
-// of the type, with its omitempty when it has one. seen holds the types the walk
+// fieldsOf adds to fields the path of each field docket writes of a value of the
+// type, with its omitempty or omitzero when it has one. seen holds the types the walk
 // is inside of.
 func fieldsOf(of reflect.Type, path string, seen []reflect.Type, fields *[]string) {
 	if of == reflect.TypeFor[json.RawMessage]() || of == reflect.TypeFor[time.Time]() || slices.Contains(seen, of) {
@@ -1099,8 +1100,10 @@ func fieldOf(field reflect.StructField, path string, seen []reflect.Type, fields
 	}
 	at := path + "." + cmp.Or(name, field.Name)
 	written := at
-	if strings.Contains(options, "omitempty") {
-		written += ",omitempty"
+	for _, option := range []string{"omitempty", "omitzero"} {
+		if strings.Contains(options, option) {
+			written += "," + option
+		}
 	}
 	*fields = append(*fields, written)
 	fieldsOf(field.Type, at, seen, fields)

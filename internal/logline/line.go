@@ -1,10 +1,12 @@
 package logline
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strconv"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 )
 
 // formatChange is the Mark.Format of a line that carries a change id.
@@ -28,7 +30,7 @@ func MarkOf(id string) Mark {
 // ReadPlainMark returns the Mark of the line's data, refusing a format it does not
 // know.
 func ReadPlainMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}
@@ -44,15 +46,17 @@ func ReadPlainMark(l log.Line) (Mark, error) {
 
 // Read puts the data of the line in into, refusing data that does not fit it.
 func Read(l log.Line, into any) error {
-	if err := json.Unmarshal(l.Data, into); err != nil {
+	if err := json.Unmarshal(l.Data, into, logjson.Reading); err != nil {
 		return log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
 	}
 	return nil
 }
 
-// Canonical returns the data as json.Marshal writes it, so that it is the same
-// once it was in a state file.
-func Canonical(data json.RawMessage) (json.RawMessage, error) { return json.Marshal(data) }
+// Canonical returns the data as it is written in a state file, so that it is the
+// same once it was in one.
+func Canonical(data jsontext.Value) (jsontext.Value, error) {
+	return json.Marshal(data, logjson.Writing)
+}
 
 // ReadMark returns the Mark of the line's data.
 func ReadMark(l log.Line) (Mark, error) {

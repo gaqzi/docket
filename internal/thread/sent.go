@@ -1,11 +1,12 @@
 package thread
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -20,7 +21,7 @@ func (c *current) FillIn(l log.Line) (log.Line, error) {
 		return l, err
 	}
 	d.Answers, d.Mark = c.Answers(d.Session), logline.SentMarkOf(d.Change)
-	if l.Data, err = json.Marshal(d); err != nil {
+	if l.Data, err = json.Marshal(d, logjson.Writing); err != nil {
 		return l, fmt.Errorf("cannot add the answers to line %d: %w", l.Seq, err)
 	}
 	return l, nil

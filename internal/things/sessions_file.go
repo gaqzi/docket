@@ -39,7 +39,7 @@ type keptSession struct {
 	// Changed is the larger of the session's and its landing's.
 	Changed              int
 	Removed, LastStopped int
-	MessageClaimed       int `json:",omitempty"`
+	MessageClaimed       int `json:",omitzero"`
 }
 
 // emptySessionsFile returns what the file holds before any line.

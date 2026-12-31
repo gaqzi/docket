@@ -11,7 +11,7 @@ costs.Projects{}.Beads
 costs.Projects{}.Beads{}.closedAt
 costs.Projects{}.Beads{}.deliveryMinutes
 costs.Projects{}.Beads{}.id
-costs.Projects{}.Beads{}.none,omitempty
+costs.Projects{}.Beads{}.none,omitzero
 costs.Projects{}.Beads{}.parent,omitempty
 costs.Projects{}.Beads{}.parent.id
 costs.Projects{}.Beads{}.parent.title
@@ -145,7 +145,7 @@ sessions.Board[].Land.TypedAt
 sessions.Board[].Land.Written
 sessions.Board[].LastStopped
 sessions.Board[].Linked
-sessions.Board[].MessageClaimed,omitempty
+sessions.Board[].MessageClaimed,omitzero
 sessions.Board[].Project
 sessions.Board[].Removed
 sessions.Board[].ReplacedTab

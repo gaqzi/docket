@@ -1,7 +1,7 @@
 package logline
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"strconv"
 
 	"docket/internal/log"
@@ -118,7 +118,7 @@ type CloseFailed struct {
 // readCalledOffMark is ReadPlainMark for a land.called-off line, which has
 // formats of its own and no change id.
 func readCalledOffMark(l log.Line) (Mark, error) {
-	var keys map[string]json.RawMessage
+	var keys map[string]jsontext.Value
 	if err := Read(l, &keys); err != nil {
 		return Mark{}, err
 	}

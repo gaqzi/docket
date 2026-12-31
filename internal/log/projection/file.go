@@ -1,11 +1,13 @@
 package projection
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
+
+	"docket/internal/logjson"
 )
 
 // firstFormat is the format of the first state files, which lack fields added
@@ -14,9 +16,9 @@ import (
 const firstFormat = 1
 
 type envelope struct {
-	Format int             `json:"format"`
-	Seq    int             `json:"seq"`
-	State  json.RawMessage `json:"state"`
+	Format int            `json:"format"`
+	Seq    int            `json:"seq"`
+	State  jsontext.Value `json:"state"`
 }
 
 // Contents is what one state file is to hold: Seq is that of the last line that
@@ -31,11 +33,11 @@ type Contents struct {
 
 // Text returns the text of the file.
 func (f Contents) Text() ([]byte, error) {
-	state, err := json.Marshal(f.holds)
+	state, err := json.Marshal(f.holds, logjson.Writing)
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode the state file %s.json: %w", f.Name, err)
 	}
-	text, err := json.Marshal(envelope{Format: f.format, Seq: f.Seq, State: state})
+	text, err := json.Marshal(envelope{Format: f.format, Seq: f.Seq, State: state}, logjson.Writing)
 	return append(text, '\n'), err
 }
 
@@ -82,14 +84,15 @@ func (s *Set) Load(texts map[string][]byte, from, last int) (usable bool, damage
 		case len(text) == 0:
 			damaged = append(damaged, f.Name+".json is missing or empty")
 			continue
-		case json.Unmarshal(text, &e) != nil:
+		case json.Unmarshal(text, &e, logjson.Reading) != nil:
 			damaged = append(damaged, f.Name+".json is not whole JSON")
 			continue
 		case e.Format < firstFormat || e.Format > f.Format:
 			return false, nil, fmt.Errorf("%s.json has the unknown format %d", f.Name, e.Format)
 		case e.Seq > last:
 			return false, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", f.Name, e.Seq, last)
-		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, read) != nil:
+		// v2 reads a state of null as one with nothing in it, its maps gone.
+		case e.State.Kind() == jsontext.KindNull, decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, read) != nil:
 			return false, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", f.Name)
 		}
 		f.Deal(read)
@@ -111,9 +114,7 @@ func (s *Set) Load(texts map[string][]byte, from, last int) (usable bool, damage
 
 // decodeKnown decodes the text into v, and fails on a field v does not have.
 func decodeKnown(text []byte, v any) error {
-	decoder := json.NewDecoder(bytes.NewReader(text))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode(v)
+	return json.Unmarshal(text, v, logjson.Reading, json.RejectUnknownMembers(true))
 }
 
 // CheckSame fails unless each state file of other, a Set of the same projections,

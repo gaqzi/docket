@@ -3,7 +3,7 @@ package log
 import (
 	"bufio"
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"docket/internal/log/internal/datedname"
+	"docket/internal/logjson"
 )
 
 // ClosedFiles returns one path for each closed file beside the log at path: the
@@ -177,7 +178,7 @@ func readStart(path string) (closedStart, error) {
 	var first Line
 	// The errors of the decoder and of readStarted are left out, as they may
 	// quote the line.
-	if json.Unmarshal(text, &first) != nil {
+	if json.Unmarshal(text, &first, logjson.Reading) != nil {
 		return closedStart{}, errors.New("it is not a log line")
 	}
 	if _, err := readStarted(first); err != nil {

@@ -2,6 +2,7 @@ package things_test
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"strconv"
 	"strings"
 	"testing"
@@ -406,7 +407,7 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 func wrongShape(t *testing.T, action string) string {
 	t.Helper()
 	var keys map[string]json.RawMessage
-	err := json.Unmarshal([]byte(`[1]`), &keys)
+	err := jsonv2.Unmarshal([]byte(`[1]`), &keys)
 	require.Error(t, err, "expected a list not to decode into an object")
 	return "data of " + action + " is not valid: " + err.Error()
 }

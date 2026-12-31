@@ -3,12 +3,14 @@ package log
 import (
 	"bytes"
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+
+	"docket/internal/logjson"
 )
 
 // The actions of the first line of a file that follows a closed one.
@@ -68,7 +70,7 @@ func readStarted(first Line) (Started, error) {
 		return started, nil
 	}
 	if first.Action == ActionStarted {
-		if err := json.Unmarshal(first.Data, &started); err != nil {
+		if err := json.Unmarshal(first.Data, &started, logjson.Reading); err != nil {
 			return Started{}, fmt.Errorf("data of %s is not valid: %w", ActionStarted, err)
 		}
 	}
@@ -132,7 +134,7 @@ func readClosedFile(folder, name string) (closedFile, error) {
 	texts := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
 	var first Line
 	// The decoder's error is left out here and in line, as it may quote a row.
-	if json.Unmarshal(texts[0], &first) != nil {
+	if json.Unmarshal(texts[0], &first, logjson.Reading) != nil {
 		return closedFile{}, errors.New("the file's first line is not a log line")
 	}
 	return closedFile{texts: texts, first: first.Seq}, nil
@@ -145,7 +147,7 @@ func (f closedFile) line(seq int) (Line, error) {
 		return Line{}, errors.New("the file has no line with that seq")
 	}
 	var line Line
-	if json.Unmarshal(f.texts[place], &line) != nil {
+	if json.Unmarshal(f.texts[place], &line, logjson.Reading) != nil {
 		return Line{}, errors.New("the line is not a log line")
 	}
 	if line.Seq != seq {

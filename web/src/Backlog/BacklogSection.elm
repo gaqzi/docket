@@ -1086,7 +1086,7 @@ backlogProject config =
         cannotStart =
             case config.cannotStartOutside of
                 Just folder ->
-                    [ p [ attribute "data-part" "cannot-start" ] [ text ("docket can start sessions only in a directory in " ++ folder) ] ]
+                    [ p [ attribute "data-part" "cannot-start" ] [ text (Controls.cannotStartSentence folder) ] ]
 
                 Nothing ->
                     []

@@ -107,6 +107,14 @@ comparedOf verdict =
 
 viewKinds : Line -> Maybe (Html msg)
 viewKinds line =
+    Maybe.map (\written -> p [ attribute "data-part" "kinds" ] [ text written ]) (kindsLine line)
+
+
+{-| The tokens of a metric by kind, as a sentence; Nothing for a metric without
+kinds or one not compared.
+-}
+kindsLine : Line -> Maybe String
+kindsLine line =
     let
         written : Kind -> String
         written kind =
@@ -124,7 +132,7 @@ viewKinds line =
     in
     case Maybe.map .kinds line.compared of
         Just (first :: more) ->
-            Just (p [ attribute "data-part" "kinds" ] [ text (line.name ++ " by kind: " ++ String.join ", " (List.map written (first :: more)) ++ ".") ])
+            Just (line.name ++ " by kind: " ++ String.join ", " (List.map written (first :: more)) ++ ".")
 
         _ ->
             Nothing

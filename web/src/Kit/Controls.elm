@@ -1,4 +1,4 @@
-module Kit.Controls exposing (ShiftKey, boolText, ifElse, keycap, keycapIf, keycapOf, onEnterOrEsc, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel, viewHint)
+module Kit.Controls exposing (ShiftKey, boolText, cannotStartSentence, ifElse, keycap, keycapIf, keycapOf, onEnterOrEsc, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel, viewHint)
 
 {-| Keycaps, folds, the keys of a text box and the like, which many components
 of the page draw with.
@@ -30,6 +30,14 @@ unsentLabel sending =
 
     else
         "Not sent yet"
+
+
+{-| Why docket starts no session for a project: folder is the one a project has
+to be in.
+-}
+cannotStartSentence : String -> String
+cannotStartSentence folder =
+    "docket can start sessions only in a directory in " ++ folder
 
 
 {-| A key drawn as a keycap, for the keys that work where the owner is.

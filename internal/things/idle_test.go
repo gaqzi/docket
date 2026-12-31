@@ -412,12 +412,12 @@ func TestState_a_branch_that_waits_hides_that_its_session_is_idle(t *testing.T) 
 	s := apply(t, linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), idles("s1"))...)
 	applyNext(t, s, handingIn(0, "s1", "cart"))
 
-	shown, stuckRuns := s.Shown().Sessions, idleRuns(t, s, scheduler.LiveUnit{})
+	shown, stalledRuns := s.Shown().Sessions, idleRuns(t, s, scheduler.LiveUnit{})
 	lookedFor := s.Flagged()
 
 	require.Equal(t, []string{"s9"}, sessionsOf(shown), "expected s9 alone listed, s1 having nothing but the mark")
 	require.Zero(t, shown[0].IdleSince, "expected s9 not marked idle")
-	require.Empty(t, stuckRuns, "expected the run of s9 not stuck")
+	require.Empty(t, stalledRuns, "expected the run of s9 not stalled")
 	require.ElementsMatch(t, []string{"s9", "s1"}, lookedFor, "expected both still looked for")
 }
 

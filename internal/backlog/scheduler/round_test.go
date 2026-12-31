@@ -141,7 +141,7 @@ func (m *madeUp) PressEnter(_ context.Context, block string) error {
 	return nil
 }
 
-func TestRound_NudgeStuckRuns_presses_Enter_alone_later_for_a_nudge_held_back_after_the_paste(t *testing.T) {
+func TestRound_NudgeStalledRuns_presses_Enter_alone_later_for_a_nudge_held_back_after_the_paste(t *testing.T) {
 	m := newMadeUp(t)
 	m.afterPaste = func() { m.held = true }
 	round := m.round()
@@ -154,7 +154,7 @@ func TestRound_NudgeStuckRuns_presses_Enter_alone_later_for_a_nudge_held_back_af
 		m.did, "expected the paste to be written down and Enter alone to follow")
 }
 
-func TestRound_NudgeStuckRuns_does_not_type_again_a_nudge_whose_line_could_not_be_written(t *testing.T) {
+func TestRound_NudgeStalledRuns_does_not_type_again_a_nudge_whose_line_could_not_be_written(t *testing.T) {
 	m := newMadeUp(t)
 	m.writeErr = errors.New("disk full")
 	round := m.round()
@@ -166,7 +166,7 @@ func TestRound_NudgeStuckRuns_does_not_type_again_a_nudge_whose_line_could_not_b
 		m.did, "expected the nudge to be typed once")
 }
 
-func TestRound_NudgeStuckRuns_writes_nothing_for_a_nudge_held_back_before_the_paste(t *testing.T) {
+func TestRound_NudgeStalledRuns_writes_nothing_for_a_nudge_held_back_before_the_paste(t *testing.T) {
 	m := newMadeUp(t)
 	m.held = true
 
@@ -176,7 +176,7 @@ func TestRound_NudgeStuckRuns_writes_nothing_for_a_nudge_held_back_before_the_pa
 	require.Empty(t, m.stderr.String(), "expected nothing on stderr")
 }
 
-func TestRound_NudgeStuckRuns_tries_a_nudge_Rex_refuses_at_the_next_round(t *testing.T) {
+func TestRound_NudgeStalledRuns_tries_a_nudge_Rex_refuses_at_the_next_round(t *testing.T) {
 	m := newMadeUp(t)
 	m.refusal = errors.New("no such window")
 	round := m.round()

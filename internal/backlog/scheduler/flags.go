@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-// NudgeText is what docket types into the tab of a stuck run.
+// NudgeText is what docket types into the tab of a stalled run.
 const NudgeText = "continue"
 
-// Flags returns, by bead, since when the flag of each stuck run that is to be
+// Flags returns, by bead, since when the flag of each stalled run that is to be
 // flagged at now stands.
-func Flags(stuck []StuckRun, now time.Time) map[string]time.Time {
+func Flags(stalled []StalledRun, now time.Time) map[string]time.Time {
 	flags := map[string]time.Time{}
-	for _, r := range stuck {
+	for _, r := range stalled {
 		if at, due := r.FlagDue(now); due {
 			flags[r.Bead] = at
 		}
@@ -21,12 +21,12 @@ func Flags(stuck []StuckRun, now time.Time) map[string]time.Time {
 }
 
 // Shown returns runs, each with its flag of raised, by bead, while what raised
-// it still holds, as stuck tells. It writes the flags into runs.
-func Shown(runs []Run, raised map[string]time.Time, stuck []StuckRun) []Run {
-	for _, idle := range stuck {
+// it still holds, as stalled tells. It writes the flags into runs.
+func Shown(runs []Run, raised map[string]time.Time, stalled []StalledRun) []Run {
+	for _, idle := range stalled {
 		since, flagged := raised[idle.Bead]
 		// Whether the flag is due was settled when it was raised; only its
-		// instant tells whether it is still of this stuck run.
+		// instant tells whether it is still of this stalled run.
 		at, _ := idle.FlagDue(since)
 		if !flagged || !at.Equal(since) {
 			continue

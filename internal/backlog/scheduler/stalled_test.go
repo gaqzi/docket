@@ -1,4 +1,4 @@
-// When a stuck run is nudged and when it is flagged.
+// When a stalled run is nudged and when it is flagged.
 
 package scheduler_test
 
@@ -26,7 +26,7 @@ func TestIdleRun_NudgeDue_waits_20_minutes_from_the_idle_state_and_nudges_once(t
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			run := scheduler.StuckRun{Since: since, Nudged: tt.nudged}
+			run := scheduler.StalledRun{Since: since, Nudged: tt.nudged}
 
 			got := run.NudgeDue(tt.now)
 
@@ -36,7 +36,7 @@ func TestIdleRun_NudgeDue_waits_20_minutes_from_the_idle_state_and_nudges_once(t
 }
 
 // flagAt is when FlagDue says the flag stands from, zero when it is not due.
-func flagAt(run scheduler.StuckRun, now time.Time) time.Time {
+func flagAt(run scheduler.StalledRun, now time.Time) time.Time {
 	at, due := run.FlagDue(now)
 	if !due {
 		return time.Time{}
@@ -62,7 +62,7 @@ func TestIdleRun_FlagDue_waits_20_minutes_from_the_later_of_the_nudge_and_the_id
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			run := scheduler.StuckRun{Since: tt.since, Nudged: tt.nudged}
+			run := scheduler.StalledRun{Since: tt.since, Nudged: tt.nudged}
 
 			got := flagAt(run, tt.now)
 

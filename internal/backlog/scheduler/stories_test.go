@@ -241,15 +241,15 @@ func TestRuns_SuccessorEnding_of_a_tab_of_a_story_run_is_that_of_the_stories(t *
 
 // The run of dk-2, a build, is of the same made-up idle session as the story run
 // of al-e.1.
-func TestRuns_Stuck_judges_a_story_run_without_the_unit_of_its_bead(t *testing.T) {
+func TestRuns_Stalled_judges_a_story_run_without_the_unit_of_its_bead(t *testing.T) {
 	m := newMadeUp(t)
 	m.apply(storiesStarted(3, "al-e.1", "stories-al-e.1", "s2"))
 	recorded := func(string, string) scheduler.LiveUnit { return scheduler.LiveUnit{Found: true} }
 
-	got := m.runs.Stuck(recorded)
+	got := m.runs.Stalled(recorded)
 
-	require.Equal(t, []scheduler.StuckRun{{Bead: "al-e.1", Session: "s1", TabLabel: "stories-al-e.1", Tab: "window:w1", Since: minute(2)}},
-		got, "expected the story run stuck, and the build not, as its unit is under way")
+	require.Equal(t, []scheduler.StalledRun{{Bead: "al-e.1", Session: "s1", TabLabel: "stories-al-e.1", Tab: "window:w1", Since: minute(2)}},
+		got, "expected the story run stalled, and the build not, as its unit is under way")
 }
 
 func TestLoad_takes_the_scheduler_file_of_a_log_with_two_builds_of_one_bead(t *testing.T) {
@@ -431,12 +431,12 @@ func TestRuns_takes_a_finished_story_run_as_over(t *testing.T) {
 	noUnit := func(string, string) scheduler.LiveUnit { return scheduler.LiveUnit{} }
 	weekOn := minute(3).Add(7*24*time.Hour + time.Second)
 
-	stuck := m.runs.Stuck(noUnit)
+	stalled := m.runs.Stalled(noUnit)
 	unfinished := m.runs.Unfinished()
 	leaving := m.runs.LongOver(weekOn, func(string) bool { return false })
 
-	require.Equal(t, []string{"dk-2"}, []string{stuck[0].Bead}, "expected no nudge or flag for al-e.1")
-	require.Len(t, stuck, 1, "expected dk-2 alone to be stuck")
+	require.Equal(t, []string{"dk-2"}, []string{stalled[0].Bead}, "expected no nudge or flag for al-e.1")
+	require.Len(t, stalled, 1, "expected dk-2 alone to be stalled")
 	require.Equal(t, []scheduler.UnfinishedRun{{Bead: "dk-2", Tab: "window:w1"}}, unfinished, "expected al-e.1 to take no slot")
 	require.Equal(t, []log.Entry{{Session: "scheduler", Action: logline.ActionSchedulerLeft, Data: logline.SchedulerLeft{Bead: "al-e.1"}}}, leaving, "expected al-e.1 to leave a week after its start")
 }

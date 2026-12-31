@@ -1,7 +1,7 @@
 // Package scheduler keeps the slots filled with ready beads, each run writing a
 // bead's stories or building it: on or off, the number of slots the owner set,
 // the runs, which bead is next, what keeps a free slot empty, when a run is over
-// or stuck, when it is nudged or flagged, what is typed or said to its session,
+// or stalled, when it is nudged or flagged, what is typed or said to its session,
 // and a round: the order of its steps, with Rex and bd handed in. Reading the
 // beads is not of it. Opening the tab of a run is not of it, and neither is
 // telling whether a session is idle, or whether something else holds back a

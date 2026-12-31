@@ -160,7 +160,7 @@ These name a rule. A rule belongs with the thing it is about.
 | stopped | While the session was landing, it ended with no finished hand---off, or the owner asked to remove it, even when a thread not named in that remove kept it on the page. | `session/landing` | the same; in `work` it is a unit whose session no longer runs |
 | closable | The owner may close the tab of a session that has landed or been replaced. | `session/landing` | the same, and `MayClose` |
 | due to close | Docket closes the tab itself now. | `session/landing` | `Due` |
-| stuck | A run's session is idle, and nothing is on its way that would move the run on. | `backlog/scheduler` | `Runs.Stuck`, and `StuckRun` |
+| stalled | A run's session is idle, and nothing is on its way that would move the run on. | `backlog/scheduler` | `Runs.Stalled`, and `StalledRun` |
 | next | The bead that is started when a slot is free. | `backlog/scheduler` | `Runs.Next` |
 | taken | Someone works on this bead already: it has a unit that has not landed. | `backlog` | `Taken`, over the standings of the units `server` found |
 | missing | A bead bd once said it does not have; docket does not ask for it again. | `backlog` | `Missing` |

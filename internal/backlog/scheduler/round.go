@@ -193,7 +193,7 @@ func (rd *Round) run(ctx context.Context, now time.Time, asked bool) {
 		}
 		return
 	}
-	rd.nudgeStuckRuns(ctx, now)
+	rd.nudgeStalledRuns(ctx, now)
 	if !rd.on() {
 		rd.keepCandidates(nil)
 		// A failed one no longer holds a slot, and is kept as one found with the
@@ -234,7 +234,7 @@ func (rd *Round) run(ctx context.Context, now time.Time, asked bool) {
 // and drops the other flags. It takes a look.
 func (rd *Round) raiseIdleFlags(now time.Time) {
 	rd.Look(func(held Held) {
-		rd.idleFlags = Flags(held.Runs.Stuck(held.Unit), now)
+		rd.idleFlags = Flags(held.Runs.Stalled(held.Unit), now)
 	})
 }
 
@@ -245,7 +245,7 @@ func (rd *Round) ShownRuns(held Held) []Run {
 	if len(rd.idleFlags) == 0 {
 		return runs
 	}
-	return Shown(runs, rd.idleFlags, held.Runs.Stuck(held.Unit))
+	return Shown(runs, rd.idleFlags, held.Runs.Stalled(held.Unit))
 }
 
 // keepCandidates remembers the candidates for ShownNext. It takes a look.
@@ -278,8 +278,8 @@ func (rd *Round) slots(held Held) int {
 	return held.Runs.Slots(rd.UnsetSlots, rd.Cores)
 }
 
-// nudgeStuckRuns nudges each run due for it at now.
-func (rd *Round) nudgeStuckRuns(ctx context.Context, now time.Time) {
+// nudgeStalledRuns nudges each run due for it at now.
+func (rd *Round) nudgeStalledRuns(ctx context.Context, now time.Time) {
 	for _, r := range rd.dueNudges(now) {
 		// A nudge that could not be logged was typed all the same.
 		if !rd.unloggedNudges[r.TabLabel] {
@@ -288,18 +288,18 @@ func (rd *Round) nudgeStuckRuns(ctx context.Context, now time.Time) {
 	}
 }
 
-// dueNudges returns the stuck runs due for their nudge at now. It takes a look.
-func (rd *Round) dueNudges(now time.Time) []StuckRun {
-	var due []StuckRun
+// dueNudges returns the stalled runs due for their nudge at now. It takes a look.
+func (rd *Round) dueNudges(now time.Time) []StalledRun {
+	var due []StalledRun
 	rd.Look(func(held Held) {
-		due = slices.DeleteFunc(held.Runs.Stuck(held.Unit), func(r StuckRun) bool { return !r.NudgeDue(now) })
+		due = slices.DeleteFunc(held.Runs.Stalled(held.Unit), func(r StalledRun) bool { return !r.NudgeDue(now) })
 	})
 	return due
 }
 
 // nudge types the nudge of the run and logs what came of it. A failure to type
 // is written to stderr, and the next pass tries again.
-func (rd *Round) nudge(ctx context.Context, now time.Time, r StuckRun) {
+func (rd *Round) nudge(ctx context.Context, now time.Time, r StalledRun) {
 	ctx, cancel := rd.Limited(ctx, "a nudge")
 	defer cancel()
 	if err := rd.RefuseStep(); err != nil {
@@ -321,7 +321,7 @@ func (rd *Round) nudge(ctx context.Context, now time.Time, r StuckRun) {
 
 // enterNudge presses Enter in the block the nudge of the run was pasted into,
 // unless the nudge is no longer to be made.
-func (rd *Round) enterNudge(ctx context.Context, now time.Time, r StuckRun, block string) error {
+func (rd *Round) enterNudge(ctx context.Context, now time.Time, r StalledRun, block string) error {
 	if err := rd.nudgeStillDue(now, r); err != nil {
 		return err
 	}
@@ -331,7 +331,7 @@ func (rd *Round) enterNudge(ctx context.Context, now time.Time, r StuckRun, bloc
 // typeNudge types the nudge into the tab of the run, unless it is no longer to
 // be made before it is pasted, or is held back before Enter. A text it pasted and
 // did not submit, held back or with Enter refused by rex, is logged.
-func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StuckRun) error {
+func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StalledRun) error {
 	block, err := rd.Typist.FocusedBlock(ctx, r.Tab)
 	if err != nil {
 		return err
@@ -349,13 +349,13 @@ func (rd *Round) typeNudge(ctx context.Context, now time.Time, r StuckRun) error
 
 // nudgeStillDue is Hold, and ErrHeld too when the run is no longer due for its
 // nudge at now. It takes a look after Hold.
-func (rd *Round) nudgeStillDue(now time.Time, r StuckRun) error {
+func (rd *Round) nudgeStillDue(now time.Time, r StalledRun) error {
 	if err := rd.Hold(r.Session, r.TabLabel); err != nil {
 		return err
 	}
-	due := func(idle StuckRun) bool { return idle.TabLabel == r.TabLabel && idle.NudgeDue(now) }
+	due := func(idle StalledRun) bool { return idle.TabLabel == r.TabLabel && idle.NudgeDue(now) }
 	var still bool
-	rd.Look(func(held Held) { still = slices.ContainsFunc(held.Runs.Stuck(held.Unit), due) })
+	rd.Look(func(held Held) { still = slices.ContainsFunc(held.Runs.Stalled(held.Unit), due) })
 	if !still {
 		return ErrHeld
 	}
@@ -365,7 +365,7 @@ func (rd *Round) nudgeStillDue(now time.Time, r StuckRun) error {
 // recordPastedNudge logs that the nudge of the run sits in the block,
 // pasted and not submitted, and remembers the block in case the line cannot be
 // written.
-func (rd *Round) recordPastedNudge(r StuckRun, block string) {
+func (rd *Round) recordPastedNudge(r StalledRun, block string) {
 	if rd.heldNudges == nil {
 		rd.heldNudges = map[string]string{}
 	}
@@ -380,7 +380,7 @@ func (rd *Round) recordPastedNudge(r StuckRun, block string) {
 
 // recordNudge logs that the run was nudged. A run whose line cannot be written
 // is not typed into again.
-func (rd *Round) recordNudge(r StuckRun) {
+func (rd *Round) recordNudge(r StalledRun) {
 	delete(rd.heldNudges, r.TabLabel)
 	err := rd.recordBegun(logline.ActionSchedulerNudged,
 		logline.SchedulerNudged{Bead: r.Bead, TabLabel: r.TabLabel})

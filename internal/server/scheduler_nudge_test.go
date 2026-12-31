@@ -4,7 +4,7 @@
 // is a test or a few: the scheduler switched off, what the live scan says of the
 // run's unit, a card posted before any scan, what holds the typing back, a land
 // being typed and a tab that is gone, a stop, a line that cannot be written, the
-// flag and when it goes, and a restart. Which runs are idle-stuck, and when each is
+// flag and when it goes, and a restart. Which runs are stalled, and when each is
 // nudged and flagged, are rules of internal/backlog/scheduler. schedEnv is
 // that of scheduler_test.go.
 //
@@ -133,7 +133,7 @@ func (e *runEnv) flag() any {
 	return run["flag"]
 }
 
-func stuckFlag(at string) map[string]any {
+func stalledFlag(at string) map[string]any {
 	return map[string]any{"kind": "idle after nudge", "at": at}
 }
 
@@ -231,7 +231,7 @@ func TestScheduler_switched_off_still_nudges_and_flags(t *testing.T) {
 	e.settleAt(fortyPast)
 
 	require.Equal(t, []loggedLine{e.nudgedLine()}, e.nudgeLines(), "expected the run nudged")
-	require.Equal(t, stuckFlag("2020-01-01T10:20:00Z"), e.flag(), "expected the run flagged")
+	require.Equal(t, stalledFlag("2020-01-01T10:20:00Z"), e.flag(), "expected the run flagged")
 }
 
 func TestScheduler_nudges_by_what_the_scan_says_of_the_runs_unit(t *testing.T) {
@@ -489,7 +489,7 @@ func TestScheduler_after_a_restart_on_a_new_log_file_does_not_nudge_again_and_fl
 
 	require.Equal(t, []loggedLine{e.nudgedLine()}, before, "expected the run nudged")
 	require.Empty(t, e.typedAfter(calls), "expected nothing typed")
-	require.Equal(t, stuckFlag(nudgedAt), e.flag(), "expected the run flagged from its nudge")
+	require.Equal(t, stalledFlag(nudgedAt), e.flag(), "expected the run flagged from its nudge")
 }
 
 func TestScheduler_after_a_restart_on_a_new_log_file_does_not_nudge_or_flag_a_done_unit_whose_card_was_answered(t *testing.T) {
@@ -643,7 +643,7 @@ func TestScheduler_flags_a_run_idle_again_20_minutes_after_its_nudge_and_types_n
 	shown["slots"] = ofAndCores(shown["slots"])
 	require.Equal(t, map[string]any{"on": true, "runs": []any{map[string]any{
 		"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": e.tabLabel, "startedAt": "2020-01-01T10:00:00Z",
-		"standing": "starting", "flag": stuckFlag("2020-01-01T10:20:00Z"),
+		"standing": "starting", "flag": stalledFlag("2020-01-01T10:20:00Z"),
 	}}, "slots": ofAndCores(slotsShown(1, 16))}, shown, "expected the run flagged on the board")
 }
 
@@ -670,7 +670,7 @@ func TestScheduler_leaves_the_flag_out_of_the_board_as_soon_as_its_cause_is_gone
 
 			tt.act(e)
 
-			require.Equal(t, stuckFlag("2020-01-01T10:20:00Z"), before, "expected the run flagged")
+			require.Equal(t, stalledFlag("2020-01-01T10:20:00Z"), before, "expected the run flagged")
 			require.Nil(t, e.flag(), "expected no flag, with no pass in between")
 		})
 	}
@@ -686,5 +686,5 @@ func TestScheduler_flags_a_run_while_rex_cannot_list_its_windows(t *testing.T) {
 
 	e.settleAt(fortyPast)
 
-	require.Equal(t, stuckFlag("2020-01-01T10:20:00Z"), e.flag(), "expected the run flagged")
+	require.Equal(t, stalledFlag("2020-01-01T10:20:00Z"), e.flag(), "expected the run flagged")
 }

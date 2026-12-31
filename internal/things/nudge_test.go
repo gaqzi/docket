@@ -1,4 +1,4 @@
-// Which runs are idle-stuck, and what the board says of every run.
+// Which runs are stalled, and what the board says of every run.
 
 package things_test
 
@@ -43,17 +43,17 @@ func unitStatus(standing, state string) log.Line {
 	return line(0, "docket", logline.ActionStatus, `{"unit":"dk-2","project":"/work/shop","standing":"`+standing+`","state":"`+state+`"}`)
 }
 
-// idleRuns is Scheduler.Stuck where the live scan says live of the unit of
+// idleRuns is Scheduler.Stalled where the live scan says live of the unit of
 // dk-2, with its times in UTC and nil when there is none.
-func idleRuns(t *testing.T, s *things.Things, live scheduler.LiveUnit) []scheduler.StuckRun {
+func idleRuns(t *testing.T, s *things.Things, live scheduler.LiveUnit) []scheduler.StalledRun {
 	t.Helper()
-	runs := s.Scheduler.Stuck(func(project, epic string) scheduler.LiveUnit {
+	runs := s.Scheduler.Stalled(func(project, epic string) scheduler.LiveUnit {
 		if project != "/work/shop" || epic != "dk-2" {
 			t.Errorf("expected the unit of dk-2 in /work/shop looked up, got %s in %s", epic, project)
 		}
 		return live
 	})
-	var got []scheduler.StuckRun
+	var got []scheduler.StalledRun
 	for _, r := range runs {
 		r.Since = r.Since.UTC()
 		if !r.Nudged.IsZero() {
@@ -64,9 +64,9 @@ func idleRuns(t *testing.T, s *things.Things, live scheduler.LiveUnit) []schedul
 	return got
 }
 
-// stuck is the run of dk-2 in its first tab, idle since the minute.
-func stuck(since int) scheduler.StuckRun {
-	return scheduler.StuckRun{Bead: "dk-2", Session: "s9", TabLabel: "dk-30", Tab: "window:w1", Since: minute(since)}
+// stalled is the run of dk-2 in its first tab, idle since the minute.
+func stalled(since int) scheduler.StalledRun {
+	return scheduler.StalledRun{Bead: "dk-2", Session: "s9", TabLabel: "dk-30", Tab: "window:w1", Since: minute(since)}
 }
 
 func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_nothing_on_the_docket(t *testing.T) {
@@ -77,7 +77,7 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		aTime   = "2026-12-25T15:00:00Z"
 		another = "dk-9"
 	)
-	stuckSince := func(since int) []scheduler.StuckRun { return []scheduler.StuckRun{stuck(since)} }
+	stalledSince := func(since int) []scheduler.StalledRun { return []scheduler.StalledRun{stalled(since)} }
 	noUnit := scheduler.LiveUnit{}
 	unit := func(waitingOn string) scheduler.LiveUnit {
 		return scheduler.LiveUnit{Found: true, WaitingOn: waitingOn}
@@ -92,19 +92,19 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		name  string
 		lines []log.Line
 		live  scheduler.LiveUnit
-		want  []scheduler.StuckRun
+		want  []scheduler.StalledRun
 	}{
-		{"no unit", linkedRun(idles("s9")), noUnit, stuckSince(4)},
+		{"no unit", linkedRun(idles("s9")), noUnit, stalledSince(4)},
 		{"only a record from before the run", linkedRun(idles("s9")), unit(none), nil},
 		{"a working unit", linkedRun(unitStatus("working", ""), idles("s9")), unit(none), nil},
-		{"a unit blocked waiting on human", linkedRun(unitStatus("blocked", "waiting on human"), idles("s9")), unit(human), stuckSince(5)},
+		{"a unit blocked waiting on human", linkedRun(unitStatus("blocked", "waiting on human"), idles("s9")), unit(human), stalledSince(5)},
 		{"a unit blocked on a time", linkedRun(unitStatus("blocked", ""), idles("s9")), unit(aTime), nil},
 		{"a unit waiting on other work", linkedRun(unitStatus("blocked", ""), idles("s9")), unit(another), nil},
 		{"a failed unit", linkedRun(unitStatus("blocked", "failed"), idles("s9")), unit(human), nil},
-		{"a done unit", linkedRun(unitStatus("done", ""), idles("s9")), unit(none), stuckSince(5)},
+		{"a done unit", linkedRun(unitStatus("done", ""), idles("s9")), unit(none), stalledSince(5)},
 		{"a landed unit", linkedRun(unitStatus("landed", ""), idles("s9")), unit(none), nil},
 		{"a done unit, a card posted since", linkedRun(unitStatus("done", ""), card, withdrawnCard, idles("s9")), unit(none), nil},
-		{"a done unit, its only card posted before", linkedRun(card, withdrawnCard, unitStatus("done", ""), idles("s9")), unit(none), stuckSince(7)},
+		{"a done unit, its only card posted before", linkedRun(card, withdrawnCard, unitStatus("done", ""), idles("s9")), unit(none), stalledSince(7)},
 		{"an ended run", linkedRun(runEnded(0, "dk-2", "tab gone"), idles("s9")), noUnit, nil},
 		{"an idle state after the session ended, its unit done", linkedRun(unitStatus("done", ""), ended(0, "s9"), idles("s9")), unit(none), nil},
 		{"an idle state after the session ended", linkedRun(ended(0, "s9"), idles("s9")), noUnit, nil},
@@ -112,24 +112,24 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 		{"an open card", linkedRun(card, idles("s9")), noUnit, nil},
 		{"landing", linkedRun(requested(0, "s9"), typed(0, "s9"), idles("s9")), noUnit, nil},
 		{"docket turned off", linkedRun(idles("s9"), turnedOff(0, "s9")), noUnit, nil},
-		{"docket off and on again", linkedRun(idles("s9"), turnedOff(0, "s9"), idles("s9")), noUnit, stuckSince(6)},
+		{"docket off and on again", linkedRun(idles("s9"), turnedOff(0, "s9"), idles("s9")), noUnit, stalledSince(6)},
 		{"busy", linkedRun(idles("s9"), said(0, "s9", busyState)), noUnit, nil},
-		{"a second idle state", linkedRun(idles("s9"), idles("s9")), noUnit, stuckSince(4)},
+		{"a second idle state", linkedRun(idles("s9"), idles("s9")), noUnit, stalledSince(4)},
 		{"an answer not picked up", after(send, idles("s9")), noUnit, nil},
 		{"an answer picked up, nothing said since", after(send, idles("s9"), claimed(0, "s9", "b1")), noUnit, nil},
-		{"an answer picked up, idle said since", after(send, idles("s9"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(9)},
-		{"a returned branch picked up, idle said since", linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), returning(0, "s9", "fonts", "b1", "gone"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(8)},
-		{"a landed branch picked up after an idle said since it was told", linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), finishing(0, "s9", "fonts", "b1", "landed"), idles("s9"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(9)},
+		{"an answer picked up, idle said since", after(send, idles("s9"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stalledSince(9)},
+		{"a returned branch picked up, idle said since", linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), returning(0, "s9", "fonts", "b1", "gone"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stalledSince(8)},
+		{"a landed branch picked up after an idle said since it was told", linkedRun(idles("s9"), handingIn(0, "s9", "fonts"), finishing(0, "s9", "fonts", "b1", "landed"), idles("s9"), claimed(0, "s9", "b1"), idles("s9")), noUnit, stalledSince(9)},
 		{"a message not picked up", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on")), noUnit, nil},
 		{"a message picked up, nothing said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1")), noUnit, nil},
-		{"a message picked up, idle said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1"), idles("s9")), noUnit, stuckSince(7)},
+		{"a message picked up, idle said since", linkedRun(idles("s9"), messaged(0, "s9", "b1", "go on"), claimedMessage(0, "s9", "b1"), idles("s9")), noUnit, stalledSince(7)},
 		{"the successor of its session", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s15")), noUnit,
-			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s15", TabLabel: "dk-31", Tab: "window:w1", Since: minute(6)}}},
+			[]scheduler.StalledRun{{Bead: "dk-2", Session: "s15", TabLabel: "dk-31", Tab: "window:w1", Since: minute(6)}}},
 		{"the replaced session idle, its successor yet to say anything", linkedRun(opened(0, "s9", "dk-31"), linked(0, "s15", "dk-31"), idles("s9")), noUnit, nil},
 		{"a paste with its Enter held back", linkedRun(idles("s9"), pasted(0, "dk-2")), noUnit,
-			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s9", TabLabel: "dk-30", Tab: "window:w1", Since: minute(4), Block: "block:b1"}}},
+			[]scheduler.StalledRun{{Bead: "dk-2", Session: "s9", TabLabel: "dk-30", Tab: "window:w1", Since: minute(4), Block: "block:b1"}}},
 		{"nudged", linkedRun(idles("s9"), line(0, "scheduler", logline.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`)), noUnit,
-			[]scheduler.StuckRun{{Bead: "dk-2", Session: "s9", TabLabel: "dk-30", Tab: "window:w1", Since: minute(4), Nudged: minute(5)}}},
+			[]scheduler.StalledRun{{Bead: "dk-2", Session: "s9", TabLabel: "dk-30", Tab: "window:w1", Since: minute(4), Nudged: minute(5)}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,7 +137,7 @@ func TestState_IdleRuns_lists_an_idle_run_only_with_no_dispatcher_working_and_no
 
 			got := idleRuns(t, s, tt.live)
 
-			require.Equal(t, tt.want, got, "expected these runs idle-stuck")
+			require.Equal(t, tt.want, got, "expected these runs stalled")
 		})
 	}
 }

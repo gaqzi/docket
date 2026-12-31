@@ -692,7 +692,7 @@ one thing to look at, and the code that knows old forms stands in one place.
 
 #### How it was decided
 
-Decided by the owner on 2026-12-31, docket cards c2072 (remove the old-data handling the real data never needs) and c2096 (replace dk-fvoj with a corrected decision). The new words are version 3 (dk-q0cp, dk-13jp).
+Decided by the owner on 2026-12-31, docket cards c2072 (remove the old-data handling the real data never needs) and c2096 (replace dk-fvoj with a corrected decision). The new words are version 4 (dk-q0cp, dk-13jp): version 3 is the start's withoutDirenv field (dk-e2uw, docket thread c2137).
 
 ## To decide
 

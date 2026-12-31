@@ -186,10 +186,10 @@ func openOn(t *testing.T, content string, dropped func(line, size int)) (l *log.
 }
 
 // line1 is the line appendLine4 writes to an empty log.
-const line1 = `{"v":2,"seq":1,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
+const line1 = `{"v":3,"seq":1,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
 
 // line4 is the line appendLine4 writes to a log of three lines.
-const line4 = `{"v":2,"seq":4,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
+const line4 = `{"v":3,"seq":4,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
 
 func appendLine4(l *log.Log) error {
 	_, err := l.Append("s1", "asks.posted", map[string]string{"source": "story-1"})
@@ -457,7 +457,7 @@ func TestLog_Append_dates_the_line_with_the_time_handed_in(t *testing.T) {
 
 			require.NoError(t, err, "expected Append to succeed")
 			require.Equal(t,
-				[]string{`{"v":2,"seq":1,"at":"2026-12-17T10:00:00.123456789Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}`},
+				[]string{`{"v":3,"seq":1,"at":"2026-12-17T10:00:00.123456789Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}`},
 				rawLines(t, path), "expected the line on disk to hold the time handed in, in UTC")
 			require.NoError(t, file.Close(), "expected the log file to close")
 		})

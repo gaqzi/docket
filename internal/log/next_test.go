@@ -59,7 +59,7 @@ const (
 var newAt = time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC).In(time.FixedZone("", 2*60*60))
 
 // The line of the file that follows threeLines, started at newAt.
-const newLines = `{"v":2,"seq":4,"at":"2026-12-18T09:00:00Z","session":"","action":"log.opened","data":{}}` + "\n"
+const newLines = `{"v":3,"seq":4,"at":"2026-12-18T09:00:00Z","session":"","action":"log.opened","data":{}}` + "\n"
 
 func openLog(t *testing.T, path string) *log.Log {
 	t.Helper()
@@ -86,7 +86,7 @@ func appendedText(t *testing.T, l *log.Log) (log.Line, string) {
 	require.NoError(t, err, "expected Append to succeed")
 	text, err := json.Marshal(line, logjson.Writing)
 	require.NoError(t, err, "expected the line to encode")
-	return line, `{"v":2,` + string(text[1:]) + "\n"
+	return line, `{"v":3,` + string(text[1:]) + "\n"
 }
 
 func requireOwnerOnly(t *testing.T, path string) {

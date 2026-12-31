@@ -23,10 +23,10 @@ func TestRun_prints_older_and_new_lines_before_a_report_as_they_stand(t *testing
 
 func TestRun_fails_on_a_line_of_an_unknown_version_and_names_it(t *testing.T) {
 	logFile := filepath.Join(t.TempDir(), "log.jsonl")
-	writeLog(t, logFile, `{"v":3,"seq":1,"at":"2026-12-20T11:00:01Z","session":"s1","action":"step","data":{}}`)
+	writeLog(t, logFile, `{"v":4,"seq":1,"at":"2026-12-20T11:00:01Z","session":"s1","action":"step","data":{}}`)
 
 	got := run(t, bareEnv(t.TempDir()), "--log", logFile)
 
 	require.NotEqual(t, 0, got.status, "expected it to fail")
-	requireContains(t, "stderr", got.stderr, "line 1", "unknown version 3")
+	requireContains(t, "stderr", got.stderr, "line 1", "unknown version 4")
 }

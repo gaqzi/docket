@@ -1,2 +1,2 @@
-{"v":2,"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"file.opened","data":{"session":"a <b> & c d�","project":"a <b> & c d�","path":"a <b> & c d�","status":502,"git_error":"a <b> & c d�"}}
-{"v":2,"seq":2,"at":"2026-12-25T10:00:00Z","session":"p1","action":"file.opened","data":{"session":"","project":"","path":"","status":0}}
+{"v":3,"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"file.opened","data":{"session":"a <b> & c d�","project":"a <b> & c d�","path":"a <b> & c d�","status":502,"git_error":"a <b> & c d�"}}
+{"v":3,"seq":2,"at":"2026-12-25T10:00:00Z","session":"p1","action":"file.opened","data":{"session":"","project":"","path":"","status":0}}

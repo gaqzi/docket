@@ -159,8 +159,8 @@ func TestOpen_refuses_seqs_that_do_not_run_on_from_a_started_line(t *testing.T) 
 
 func TestLog_Append_goes_on_from_the_seqs_of_a_started_file(t *testing.T) {
 	first := startedLine(41, 40, "[]", "[]") + "\n"
-	line42 := `{"v":2,"seq":42,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
-	line43 := `{"v":2,"seq":43,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
+	line42 := `{"v":3,"seq":42,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
+	line43 := `{"v":3,"seq":43,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
 	tests := []struct {
 		name        string
 		content     string

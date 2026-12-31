@@ -272,7 +272,7 @@ func ofEachType() []filledLine {
 			Status: "idle", WaitingFor: odd, LastMessage: odd, LastPrompt: odd, Project: "/work/<shop>",
 			SamePrompt: true, SameMessage: true}},
 		{"p1", logline.ActionStarted, logline.Started{Mark: marked("k11"), TabLabel: "dk-1", Tab: "window:w1", Project: odd, Dir: "/work/<shop>",
-			Mode: "auto", Prompt: odd}},
+			Mode: "auto", Prompt: odd, WithoutDirenv: true}},
 		{"s2", logline.ActionLinked, logline.Linked{TabLabel: "dk-1"}},
 		{"s2", logline.ActionSessionNamed, logline.Named{Name: odd}},
 		{"p1", logline.ActionRenamed, logline.Renamed{Mark: marked("k12"), Session: "s2", Name: odd}},

@@ -709,7 +709,7 @@ func TestRun_on_a_log_with_a_cut_off_last_line_drops_it_says_so_and_serves(t *te
 		wantAdded string
 	}{
 		{name: "with no name that notifies", flags: nil, at: "2026-12-17T10:00:00Z", wantAdded: `^$`},
-		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, at: "2999-12-17T10:00:00Z", wantAdded: `^\{"v":2,"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
+		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, at: "2999-12-17T10:00:00Z", wantAdded: `^\{"v":3,"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -775,14 +775,14 @@ func TestRun_after_the_update_builds_the_state_files_again_and_shows_the_board(t
 func TestRun_does_not_start_on_a_line_of_a_version_it_does_not_take(t *testing.T) {
 	t.Parallel()
 	content := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle"}}` + "\n" +
-		`{"v":3,"seq":2,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"busy"}}` + "\n"
+		`{"v":4,"seq":2,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"busy"}}` + "\n"
 	logFile := logHolding(t, content)
 	r := startOnLog(t, logFile)
 
 	err := finish(t, r)
 
 	require.Error(t, err, "expected run to refuse the line")
-	require.Regexp(t, `^cannot read log line 2: .*version 3`, err.Error(), "expected the line and its version named")
+	require.Regexp(t, `^cannot read log line 2: .*version 4`, err.Error(), "expected the line and its version named")
 	kept, readErr := os.ReadFile(logFile)
 	require.NoError(t, readErr, "expected to read the log")
 	require.Equal(t, content, string(kept), "expected the log as it was")

@@ -181,7 +181,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(tabLabel)()
-	started, err := s.openSessionTabWithin(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt}, earlier, within)
+	started, err := s.openSessionTabWithin(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt, WithoutDirenv: req.WithoutDirenv}, earlier, within)
 	if err != nil {
 		s.refuseStart(w, err)
 		return

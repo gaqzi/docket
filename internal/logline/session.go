@@ -80,6 +80,8 @@ type Messaged struct {
 
 // Started is the data of a session.started line: the tab and its tab label,
 // the project by name and directory, and how claude was run in it.
+// WithoutDirenv says that the owner asked for a start without direnv; a line of
+// a version before 3 never says it.
 type Started struct {
 	Mark
 
@@ -89,6 +91,8 @@ type Started struct {
 	Dir      string `json:"dir"`
 	Mode     string `json:"mode"`
 	Prompt   string `json:"prompt"`
+
+	WithoutDirenv bool `json:"withoutDirenv,omitzero"`
 }
 
 // Linked is the data of a session.linked line, logged under the Claude session

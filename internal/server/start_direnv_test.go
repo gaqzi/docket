@@ -142,7 +142,7 @@ func TestServer_runs_claude_directly_and_no_direnv_for_a_start_without_direnv(t 
 			require.Equal(t, []string{"--", "claude"}, opened[slices.Index(opened, "--"):][:2], "expected claude run directly")
 			require.NoFileExists(t, ran, "expected direnv not run")
 			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "token": start.TabLabel,
-				"window": "window:w1", "project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "expected nothing logged of the tick")
+				"window": "window:w1", "project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt, "withoutDirenv": true}}}, e.lines(), "expected the line to say so")
 		})
 	}
 }
@@ -158,7 +158,7 @@ func writeEnvrc(t *testing.T, dir, envrc, allowed string) {
 	testsetup.WriteFile(t, filepath.Join(dir, ".envrc.allowed"), allowed)
 }
 
-// The tick is kept nowhere, so the restart goes by the .envrc.
+// A restart takes nothing of the tick, so it goes by the .envrc.
 func TestServer_loads_the_envrc_at_the_restart_of_a_session_started_without_direnv(t *testing.T) {
 	t.Parallel()
 	direnv := testsetup.LinkStandInDirenv(t, t.TempDir())

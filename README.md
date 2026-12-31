@@ -223,8 +223,8 @@ line, so it can only be read beside them.)
      rm -f /tmp/r1/reports/r1/reviewed
      seq=$(cat /tmp/r1/reports/r1/seq)
      cd ~/.local/state/docket
-     # A line starts with its seq, after "v":2 where it has a version.
-    start='^{\("v":2,\)\{0,1\}"seq":'
+     # A line starts with its seq, after "v" where it has a version.
+    start='^{\("v":[23],\)\{0,1\}"seq":'
     # The report's file starts at the highest seq that is not past its line.
      file=$(for f in log.jsonl log-????-??-??*.jsonl; do
          [ -f "$f" ] && echo "$(head -n 1 "$f" | sed "s/$start\([0-9]*\).*/\2/") $f"

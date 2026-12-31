@@ -3,6 +3,7 @@
 package server_test
 
 import (
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,7 @@ func TestServer_does_not_start_on_a_line_it_does_not_take_and_leaves_the_log(t *
 		name, line string
 	}{
 		{"version 0", second(`"v":0,`, answer)},
-		{"version 3", second(`"v":3,`, answer)},
+		{"version 4", second(`"v":4,`, answer)},
 		{"a version that is a text", second(`"v":"2",`, answer)},
 		{"a name twice on an older line", second("", `{"card":"c1","answer":"9090","answer":"8080"}`)},
 		{"a byte that is not UTF-8 on an older line", second("", "{\"card\":\"c1\",\"answer\":\"a\xff\"}")},
@@ -97,11 +98,43 @@ func TestServer_writes_new_lines_as_v2_does(t *testing.T) {
 	e.requireJSON(`{"id":"r1"}`, e.fileReport(text("cut \xff"), page(pageJSON)), 200)
 
 	got := readText(t, e.path)
-	require.True(t, strings.HasPrefix(got, `{"v":2,"seq":1,`), "expected v first, got %q", got)
+	require.True(t, strings.HasPrefix(got, `{"v":3,"seq":1,`), "expected v first, got %q", got)
 	require.Contains(t, got, "a <b> & c\u2028d", "expected the text as it is")
 	require.Contains(t, got, `"details":[]`, "expected an empty list, not null")
 	require.Contains(t, got, "cut \uFFFD", "expected U+FFFD for the bad byte")
 	require.NotContains(t, got, `"format"`, "expected no format")
+}
+
+// The line of version 2 does not say whether its start was made without direnv.
+func TestServer_starts_on_a_log_of_older_and_new_start_lines(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	writeFile(t, path, postedLine+
+		`{"v":2,"seq":2,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-1","window":"window:w1","project":"shop","dir":"/w/shop","mode":"auto","prompt":"Build it"}}`+"\n"+
+		`{"v":3,"seq":3,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-2","window":"window:w2","project":"tools","dir":"/w/tools","mode":"auto","prompt":"Fix it","withoutDirenv":true}}`+"\n")
+	e := start(t, path)
+
+	e.requireOK(e.do("POST", "/api/sessions/claude-1/started", "", `{"tab":"dk-1"}`))
+	e.requireOK(e.do("POST", "/api/sessions/claude-2/started", "", `{"tab":"dk-2"}`))
+
+	require.ElementsMatch(t, []string{"/work/shop", "/w/shop", "/w/tools"}, e.projectsOnBoard(),
+		"expected each session on the board in the folder of its line")
+}
+
+// projectsOnBoard is the folder of each session the board shows.
+func (e *env) projectsOnBoard() []string {
+	e.t.Helper()
+	var shown struct {
+		Sessions []struct {
+			Project string `json:"project"`
+		} `json:"sessions"`
+	}
+	require.NoError(e.t, json.Unmarshal([]byte(e.board().body), &shown), "expected the board to decode")
+	var projects []string
+	for _, session := range shown.Sessions {
+		projects = append(projects, session.Project)
+	}
+	return projects
 }
 
 func TestServer_starts_a_new_log_file_over_older_lines(t *testing.T) {
@@ -149,7 +182,7 @@ func TestServer_builds_the_state_files_an_older_docket_wrote_again_from_the_log_
 	require.Contains(t, stderr, "docket built its state files again from the log: sessions.json is of format 5\n", "expected the older format told")
 	require.Empty(t, again, "expected them built again only once")
 	require.Equal(t, kept(want), kept(shown), "expected the board main showed")
-	require.Contains(t, projectionOf(t, folder)["sessions"], `{"format":6,`, "expected today's format")
+	require.Contains(t, projectionOf(t, folder)["sessions"], `{"format":7,`, "expected today's format")
 	require.Equal(t, copies, copiesIn(t, folder), "expected the copies as they were")
 }
 

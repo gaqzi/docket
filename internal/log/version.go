@@ -11,7 +11,7 @@ import (
 
 // version is the version of the lines docket writes. A line with no version is of
 // version 1.
-const version = "2"
+const version = "3"
 
 // stored is a Line as it is read from a log file.
 type stored struct {
@@ -22,16 +22,19 @@ type stored struct {
 
 // ReadLine returns the line stored as text, which may end in its newline, with
 // its data as it stands. Every line docket stores on its own is read here. It
-// refuses a version other than 1 and 2, a name twice, anything that is not UTF-8,
-// and a line of version 2 that has a format in its data. The error may quote the
-// text.
+// refuses a version other than 1, 2 and 3, a name twice, anything that is not
+// UTF-8, and a line of version 2 or 3 that has a format in its data. The error
+// may quote the text.
+//
+// A line of version 2 lacks only what version 3 added, the withoutDirenv of
+// session.started, so it is returned as it stands.
 func ReadLine(text []byte) (Line, error) {
 	var found stored
 	if err := json.Unmarshal(text, &found); err != nil {
 		return Line{}, err
 	}
 	switch string(found.V) {
-	case version:
+	case "2", version:
 		return found.Line, checkNoFormat(found.Line)
 	case "", "1":
 		return found.Line, nil
@@ -46,7 +49,7 @@ func checkNoFormat(l Line) error {
 		Format jsontext.Value `json:"format"`
 	}
 	if json.Unmarshal(l.Data, &holds) == nil && holds.Format != nil {
-		return errors.New("data of " + l.Action + " has a format, which a line of version " + version + " has not")
+		return errors.New("data of " + l.Action + " has a format, which only a line of version 1 has")
 	}
 	return nil
 }

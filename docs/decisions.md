@@ -457,7 +457,7 @@ a batch claimed, a report filed. Each line is {v, seq, at, session, action,
 data}:
 
 \- `v` is the version of how the log's lines are written: what the actions and
-  the fields of their data are called, and what they hold (dk-fvoj). A line without
+  the fields of their data are called, and what they hold (dk-qk3n). A line without
   it is of version 1.
 \- `seq` counts from 1 and runs on from file to file.
 \- `at` is RFC 3339 UTC.
@@ -515,7 +515,7 @@ next, and one that filed a report until the report is reviewed.
 This limits dk-sp8's "applies an action id once", as the owner chose ("One
 more file").
 
-dk-fvoj holds for every line and every state file the server reads. A log
+dk-qk3n holds for every line and every state file the server reads. A log
 from before this decision, whose first line points to rows of older files,
 is still read with those rows, and the state files are made from it.
 

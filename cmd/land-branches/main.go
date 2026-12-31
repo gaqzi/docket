@@ -127,10 +127,18 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 	if err != nil {
 		return status, err
 	}
-	if err := json.NewEncoder(stdout).Encode(got); err != nil {
-		return statusStopped, fmt.Errorf("write that %s %s: %w", got.Branch, got.Outcome, err)
+	if err := writeOutcome(stdout, got); err != nil {
+		return statusStopped, err
 	}
 	return exitStatus(got), nil
+}
+
+// writeOutcome writes to stdout the line that says what came of a branch.
+func writeOutcome(stdout io.Writer, got outcome) error {
+	if err := json.NewEncoder(stdout).Encode(got); err != nil {
+		return fmt.Errorf("write that %s %s: %w", got.Branch, got.Outcome, err)
+	}
+	return nil
 }
 
 // landAsked lands what the command line args asks for. With an error it also

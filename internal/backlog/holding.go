@@ -33,7 +33,7 @@ type Behind struct {
 func Holding(sections []Section, looking bool) []Entry {
 	var found []holder
 	for _, section := range sections {
-		w := whoWaits(section.Listed)
+		w := whoWaits(section)
 		for id, bead := range section.Listed {
 			if bead.Status == statusClosed {
 				continue
@@ -70,15 +70,20 @@ type holder struct {
 
 // waiting is who waits for whom among the beads of one project's bd list that
 // are not closed. own holds, by bead, the blockers of its own, epic those of
-// the epics above it, and waiters, by blocker, the beads that wait for it
-// either way.
+// the epics above it and the epic that holds it, and waiters, by blocker, the
+// beads that wait for it either way. noRun is that of the section, and notReady holds the beads that bd
+// ready does not list.
 type waiting struct {
 	listed             map[string]Listed
 	own, epic, waiters map[string][]string
+	noRun              map[string]NoRun
+	notReady           map[string]bool
 }
 
-func whoWaits(listed map[string]Listed) waiting {
-	w := waiting{listed: listed, own: map[string][]string{}, epic: map[string][]string{}, waiters: map[string][]string{}}
+func whoWaits(section Section) waiting {
+	listed := section.Listed
+	w := waiting{listed: listed, own: map[string][]string{}, epic: map[string][]string{}, waiters: map[string][]string{},
+		noRun: section.NoRun, notReady: notListedReady(section)}
 	for id, bead := range listed {
 		if bead.Status == statusClosed {
 			continue
@@ -90,7 +95,39 @@ func whoWaits(listed map[string]Listed) waiting {
 			w.waiters[blocker] = append(w.waiters[blocker], id)
 		}
 	}
+	w.holdStories()
 	return w
+}
+
+// holdStories makes each story of a marked epic that is stuck or put aside wait
+// for the epic, unless a rule of its own says what it does. That the stories go
+// with the epic holds only while the epic runs or waits, also when nothing says
+// so of it yet. No new loop comes of it, as a story waits for all its epic
+// waits for already.
+func (w waiting) holdStories() {
+	for id, bead := range w.listed {
+		if w.noRun[id] != GoesWithEpic || w.firstStanding(id, w.loop(id)) != (Standing{}) {
+			continue
+		}
+		switch w.standing(bead.Parent, w.loop(bead.Parent)).State {
+		case stateStuck, statePutAside:
+			w.epic[id] = append(w.epic[id], bead.Parent)
+			w.waiters[bead.Parent] = append(w.waiters[bead.Parent], id)
+		}
+	}
+}
+
+// notListedReady returns the beads of the section that are neither ready nor
+// await their stories, and none when bd ready failed. A marked epic or bead
+// with no parent is one of them only if bd ready does not list it.
+func notListedReady(section Section) map[string]bool {
+	notReady := map[string]bool{}
+	for _, bead := range section.Beads {
+		if section.ReadyError == "" && !bead.Ready && !bead.AwaitsStories {
+			notReady[bead.ID] = true
+		}
+	}
+	return notReady
 }
 
 // waits reports whether the bead waits for any.

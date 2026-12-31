@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/backlog"
+	"docket/internal/backlog/scheduler"
 )
 
 // task is an open P2 task, titled by its id, that the beads named block.
@@ -56,8 +57,21 @@ func under(id, above string) backlog.Behind {
 	return backlog.Behind{ID: id, Title: id, Under: above}
 }
 
+// shop is the project /w/shop with these beads in bd list, as the server hands
+// it over: bd ready lists every one.
 func shop(beads ...backlog.Listed) []backlog.Section {
-	return []backlog.Section{{Project: "/w/shop", Listed: backlog.ByID(beads)}}
+	return shopUnready("", beads...)
+}
+
+// shopUnready is shop with one bead that bd ready does not list.
+func shopUnready(unready string, listed ...backlog.Listed) []backlog.Section {
+	beads := backlog.Unclosed(listed)
+	for i := range beads {
+		beads[i].Ready = beads[i].ID != unready
+	}
+	sections := []backlog.Section{{Project: "/w/shop", Beads: beads, Listed: backlog.ByID(listed)}}
+	scheduler.FillNoRuns(sections)
+	return sections
 }
 
 func TestHolding_lists_each_bead_that_others_wait_for_and_that_waits_for_none(t *testing.T) {

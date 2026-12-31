@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"docket/internal/backlog"
+	"docket/internal/backlog/scheduler"
 	"docket/internal/bd"
 	"docket/internal/errout"
 	"docket/internal/project"
@@ -65,6 +66,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	looking := lookups.PrefixPending(scanned)
 	index := newIndex(sections, lookups.Prefixes, looking)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
+	scheduler.FillNoRuns(sections)
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads, Holding: backlog.Holding(sections, looking)})
 	s.closeReports(r.Context(), backlog.Closed(reportBeads))
 }

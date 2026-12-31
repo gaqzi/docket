@@ -91,6 +91,9 @@ type Section struct {
 	ReadyError string `json:"readyError,omitempty"`
 	// Listed holds, by id, every bead bd list gave, nil when it failed.
 	Listed map[string]Listed `json:"-"`
+	// NoRun holds, by id, why docket starts no run of the kind of each of Beads
+	// and of NotesWithParent.
+	NoRun map[string]NoRun `json:"-"`
 }
 
 // Projects returns the distinct known projects that have a prefix or a failed
@@ -146,6 +149,19 @@ func ByID(beads []Listed) map[string]Listed {
 // what was said and is no work of its own.
 func (l Listed) isNote() bool {
 	return slices.Contains(l.Labels, "feedback") || slices.Contains(l.Labels, "ruling")
+}
+
+// NotesWithParent returns the unclosed feedback and ruling beads that are no
+// epic and have a parent, in no order. The backlog does not show them, and yet
+// the epic tree holds them as it holds a story.
+func NotesWithParent(listed map[string]Listed) []Bead {
+	var notes []Bead
+	for _, b := range listed {
+		if b.isNote() && b.Type != TypeEpic && b.Parent != "" && b.Status != statusClosed {
+			notes = append(notes, Bead{ID: b.ID, Status: b.Status, Type: b.Type, Parent: b.Parent, Labels: b.Labels})
+		}
+	}
+	return notes
 }
 
 // Unclosed returns the listed beads the backlog shows, ordered by priority,

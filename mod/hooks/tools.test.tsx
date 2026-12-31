@@ -9,6 +9,7 @@ import {
   docket,
   FEED,
   LAND,
+  MERGE,
   POLL_MS,
   prompting,
   reply,
@@ -262,6 +263,30 @@ test('the land tool is registered with its description and no input fields', asy
   })
 })
 
+test('the merge tool is registered with its description, requiring a branch', async ($, on) => {
+  const registered: unknown[] = []
+  serve(on)
+  mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_, e) => {
+    registered.push((e as unknown as { spec?: unknown }).spec ?? e)
+
+    return { value: { tool: TOOL } }
+  })
+  on('command.register', () => ({ value: { command: 'docket' } }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  const merge = registered.find(spec => (spec as { name: string }).name === 'merge') as
+    | { description: string; inputSchema: unknown }
+    | undefined
+  expect({ description: merge?.description, inputSchema: merge?.inputSchema }).toEqual({
+    description:
+      "Lands a finished branch on the project's main. Docket rebases it, runs script/test on it, moves main and pushes. Use it instead of merging to main yourself, once the owner's yes to landing the branch holds, its reviews are clean and its commits are final. Do not rebase it or run the full script/test for the landing first. The call returns at once; the outcome arrives as a message. branch: the branch's name.",
+    inputSchema: { type: 'object', properties: { branch: { type: 'string' } }, required: ['branch'] },
+  })
+})
+
 test('the feed tool is registered with its description, requiring a title and a text', async ($, on) => {
   const registered: unknown[] = []
   serve(on)
@@ -361,6 +386,28 @@ test("the withdraw tool posts the session's cards and returns what was withdrawn
     result: 'Withdrew c1, c2. The owner no longer sees them, and their answers never arrive.',
     posted: { cards: ['c1', 'c2'] },
   })
+})
+
+// A merge post is given longer than the server can take to answer: it asks git
+// up to five times, each given 5 s and 1 s more for its output.
+const mergeRequest = {
+  method: 'POST',
+  url: `${BASE}api/sessions/s1/merge`,
+  body: { dir: '/work/shop', branch: 'fonts' },
+  timeoutMs: 35000,
+}
+const mergeRoute = { 'POST api/sessions/s1/merge': () => reply(200, {}) }
+const QUEUED = 'Queued. The outcome arrives as a message.'
+
+test("a merge call posts the branch with the session's root folder and says the outcome comes as a message", async ($, on) => {
+  const seen: Request[] = []
+  serve(on, { seen, routes: mergeRoute })
+  mock.clock(on)
+
+  const result = answer(await $.tool.call({ tool: MERGE, branch: 'fonts' }))
+
+  expect({ result, seen }).toEqual({ result: QUEUED, seen: [{ ...mergeRequest, change: seen[0]?.change }] })
+  expect(seen[0]?.change, 'the post should carry a Docket-Change id the docket accepts').toMatch(CHANGE)
 })
 
 test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
@@ -515,12 +562,19 @@ const restarts = [
     request: feedRequest,
     result: ON_FEED,
   },
+  {
+    name: 'a merge call that gets no answer once goes through 5 s later with the same change id',
+    input: { tool: MERGE, branch: 'fonts' },
+    failures: 1,
+    request: mergeRequest,
+    result: QUEUED,
+  },
 ]
 
 for (const { name, input, failures, request, result } of restarts) {
   test(name, async ($, on) => {
     const seen: Request[] = []
-    serve(on, { seen, fetching: silent(failures), routes: { ...feedRoute, ...withdrawRoute } })
+    serve(on, { seen, fetching: silent(failures), routes: { ...feedRoute, ...withdrawRoute, ...mergeRoute } })
     mock.clock(on)
 
     const got = answer(await $.tool.call(input))
@@ -564,6 +618,14 @@ const downs = [
     base: 'http://127.0.0.1:5959/',
     request: { ...askRequest, url: 'http://127.0.0.1:5959/api/asks' },
     denial: 'docket is not running at http://127.0.0.1:5959/. Start it with `docket`, then call ask again.',
+  },
+  {
+    name: 'a merge call to a docket that stays down is denied after the third retry, telling how to start it',
+    input: { tool: MERGE, branch: 'fonts' },
+    env: {},
+    base: BASE,
+    request: mergeRequest,
+    denial: 'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call merge again.',
   },
 ]
 
@@ -628,6 +690,14 @@ const refusals = [
     status: 400,
     body: { error: 'title is 201 bytes; the limit is 200.' },
     denial: 'title is 201 bytes; the limit is 200.',
+  },
+  {
+    name: "a merge call answered 400 is denied with the docket's message and not retried",
+    input: { tool: MERGE, branch: 'fonts' },
+    path: 'api/sessions/s1/merge',
+    status: 400,
+    body: { error: 'there is no branch fonts' },
+    denial: 'there is no branch fonts',
   },
 ]
 

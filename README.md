@@ -52,26 +52,6 @@ After the development setup:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.
 
-A session can hand docket a finished branch. Docket lands it on its
-repository's main with `land-branches`, one branch at a time, pushes
-main to its upstream if it has one, and tells the session once it has
-landed, also when the push failed. A branch that conflicts with main,
-whose `script/test` fails on top of it or that is gone goes back to its
-session with why. A session that hands in a branch while it is being
-landed is told to wait for the outcome, then rebase it on main and hand
-it in again. While a branch of a session waits, docket does not mark the
-session idle or nudge it, and does not type "land the plane" into it:
-the Land button and the land tool are refused with which branches wait.
-A branch handed in by a session that is landing calls that landing off.
-A branch whose landing broke, as on a full disk, stays in the queue and
-is tried again at the next hand-in in its project, also when its own
-session hands it in again. Docket takes the `land-branches` beside its
-own program, else the one on PATH (`go run` leaves none beside docket).
-A stop of docket ends the run or push under way, and the next start
-tries every branch that waits, in order; one that had already landed is
-only pushed, and its session told. With `-no-merge` docket lands and
-pushes none of the branches that wait.
-
 A session with docket on refuses permission prompts. In one you started
 by hand, `/docket off` brings them back; in a tab docket opened it does
 not.
@@ -90,6 +70,44 @@ when a source file is saved: a Go file that is not a test, `go.mod`,
 `web/manifest.webmanifest`, `web/sw.js` or `web/icon-*.png`. A build
 that fails leaves the previous docket serving. An open page offers to
 reload itself after a restart that changed the page files.
+
+## How work is landed
+
+A session with docket on has the merge tool, which hands docket a
+finished branch of its repository; the call returns at once. Docket
+lands one branch at a time over all projects, in the order they were
+handed in, so that no two landings run their tests beside each other. It
+runs `land-branches` ([what it does](cmd/land-branches/README.md)),
+which rebases the branch on main in a worktree of its own, runs the
+project's `script/test` there and moves main to exactly the commit that
+was tested. Docket then pushes main to its upstream, if it has one, and
+tells the session, in a message, that the branch has landed, also when
+the push failed. A branch that conflicts with main, whose `script/test`
+fails on top of it or that is gone goes back to its session with why. A
+session that hands in a branch while it is being landed, or once it has
+landed and before the session is told, is told to wait for the outcome,
+then rebase it on main and hand it in again, and to write down why it
+handed it in again.
+
+While a branch of a session waits, docket does not mark the session idle
+or nudge it, and does not type "land the plane" into it: the Land button
+and the land tool are refused with which branches wait. A branch handed
+in by a session that is landing calls that landing off.
+
+A branch whose landing broke, as on a full disk, stays in the queue and
+is tried again at the next hand-in in its project, also when its own
+session hands it in again. A stop of docket ends the run or push under
+way, and the next start tries every branch that waits, in order; one
+that had already landed is only pushed, and its session told. With
+`-no-merge` docket lands and pushes none of the branches that wait.
+
+Docket takes the `land-branches` beside its own program, else the one on
+PATH. `script/server` and `script/dev` build it beside docket; `go run`
+leaves none there. What `script/test` printed in each run of a landing
+is kept in
+`<cache folder>/land-branches/<main checkout's name>-<8 hex digits>/logs/`,
+where the cache folder is `$XDG_CACHE_HOME`, else `~/.cache` (on macOS
+`~/Library/Caches`). A session whose branch failed is told the file.
 
 ## Report what is wrong with what you see
 

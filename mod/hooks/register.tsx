@@ -14,6 +14,7 @@ const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
 const LAND = 'mcp__docket__land'
 const FEED = 'mcp__docket__feed'
+const MERGE = 'mcp__docket__merge'
 // How often answers and messages are claimed and an unanswered state or off post
 // is sent again. Docket holds its reminder longer than this after its start:
 // reminderGrace in internal/session/landing.
@@ -24,6 +25,9 @@ const POST_TIMEOUT_MS = 5000
 // The docket answers a started or land post only once it is done with the tab,
 // which it limits to 8 seconds.
 const TAB_TIMEOUT_MS = 10000
+// The docket answers a merge post only once it has asked git about the branch:
+// up to five times, each limited to 5 seconds and 1 more for its output.
+const MERGE_TIMEOUT_MS = 35000
 // The engine gives session.end 1.5 seconds.
 const END_TIMEOUT_MS = 1000
 // How long a wait for a permission prompt is held before docket is told: a
@@ -129,6 +133,14 @@ const FEED_SPEC = {
     properties: { title: text, text },
     required: ['title', 'text'],
   },
+  isDeferred: false,
+} as const
+
+const MERGE_SPEC = {
+  name: 'merge',
+  description:
+    "Lands a finished branch on the project's main. Docket rebases it, runs script/test on it, moves main and pushes. Use it instead of merging to main yourself, once the owner's yes to landing the branch holds, its reviews are clean and its commits are final. Do not rebase it or run the full script/test for the landing first. The call returns at once; the outcome arrives as a message. branch: the branch's name.",
+  inputSchema: { type: 'object', properties: { branch: text }, required: ['branch'] },
   isDeferred: false,
 } as const
 
@@ -740,6 +752,7 @@ export const register: Register = on => {
     await $.tool.register(WITHDRAW_SPEC)
     await $.tool.register(LAND_SPEC)
     await $.tool.register(FEED_SPEC)
+    await $.tool.register(MERGE_SPEC)
     watch($)
     await $.command.register({
       name: 'docket',
@@ -833,7 +846,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  for (const tool of [TOOL, WITHDRAW, FEED]) {
+  for (const tool of [TOOL, WITHDRAW, FEED, MERGE]) {
     on('tool.offer', { tool }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
   }
   on('tool.offer', { tool: LAND }, async $ => ({
@@ -919,4 +932,17 @@ export const register: Register = on => {
       { timeoutMs: TAB_TIMEOUT_MS, isSentOnce: true },
     ),
   )
+
+  on('tool.call', { tool: MERGE }, async ($, e) => {
+    const { branch } = e as unknown as { branch?: unknown }
+
+    return relay(
+      $,
+      'merge',
+      `api/sessions/${encodeURIComponent(await $.session.id())}/merge`,
+      async () => ({ dir: await $.session.root(), branch }),
+      () => 'Queued. The outcome arrives as a message.',
+      { timeoutMs: MERGE_TIMEOUT_MS },
+    )
+  })
 }

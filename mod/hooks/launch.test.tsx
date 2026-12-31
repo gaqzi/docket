@@ -413,10 +413,10 @@ test('a session docket opened a tab for is told to land once done and offered th
   await run($, 'on')
   await clock.settle()
 
-  const all = { ask: OFFERED, withdraw: OFFERED, land: OFFERED, feed: OFFERED }
+  const all = { ask: OFFERED, withdraw: OFFERED, land: OFFERED, feed: OFFERED, merge: OFFERED }
   expect({ atStart, turnedOff, again: { started: prompts, offers: await allOffers($) } }).toEqual({
     atStart: { started: [TAB_ON_TURN], offers: all },
-    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN, merge: WITHDRAWN },
     again: { started: [TAB_ON_TURN], offers: all },
   })
 })

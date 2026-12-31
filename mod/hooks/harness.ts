@@ -15,6 +15,7 @@ export const TOOL = 'mcp__docket__ask' as const
 export const WITHDRAW = 'mcp__docket__withdraw' as const
 export const LAND = 'mcp__docket__land' as const
 export const FEED = 'mcp__docket__feed' as const
+export const MERGE = 'mcp__docket__merge' as const
 export const BASE = 'http://127.0.0.1:4747/'
 export const POLL_MS = 3000
 export const ANSWERS = 'c1: 8080\n'
@@ -337,7 +338,7 @@ export function toasting(on: Hooked) {
   return toasts
 }
 
-const offerOf = ($: Mod, tool: typeof WITHDRAW | typeof LAND | typeof FEED) =>
+const offerOf = ($: Mod, tool: typeof WITHDRAW | typeof LAND | typeof FEED | typeof MERGE) =>
   $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
 
 export const allOffers = async ($: Mod) => ({
@@ -345,6 +346,7 @@ export const allOffers = async ($: Mod) => ({
   withdraw: await offerOf($, WITHDRAW),
   land: await offerOf($, LAND),
   feed: await offerOf($, FEED),
+  merge: await offerOf($, MERGE),
 })
 
 export const stateIs = (input: SessionState) => ({ event: 'session.state' as const, input })

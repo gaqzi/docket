@@ -1,14 +1,16 @@
 // Landing through the binary: a handed-in branch lands with the real
 // land-branches beside it, started without the marks of the dev shell, and one
 // whose tests fail goes back to its session with neither main moved. A docket
-// killed over a run tells of the landing without testing again. These are the
-// black-box tests of the landing. The rules are tested in internal/merge,
-// internal/landbranches and internal/server.
+// killed over a run tells of the landing without testing again, and two
+// repositories take their turns. These are the black-box tests of the landing.
+// The rules are tested in internal/merge, internal/landbranches and
+// internal/server.
 package main_test
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -258,4 +260,52 @@ func TestDocket_killed_before_it_read_the_outcome_tells_the_session_without_test
 	ran, err := os.ReadFile(runs)
 	require.NoError(t, err, "expected the runs noted")
 	require.Equal(t, "run\n", string(ran), "expected script/test run before the kill alone")
+}
+
+func TestDocket_lands_the_branches_of_two_repositories_one_after_the_other_and_pushes_both(t *testing.T) {
+	t.Parallel()
+	first, second := newShop(t), newShop(t)
+	events, release := filepath.Join(first.root, "events"), filepath.Join(first.root, "go")
+	firstRemote, secondRemote := first.addRemote(t), second.addRemote(t)
+	first.testFontsWith(t, notedTests(events, release, "first"))
+	second.testFontsWith(t, notedTests(events, release, "second"))
+	firstCommit, secondCommit := first.git(t, first.main, "rev-parse", "fonts"), second.git(t, second.main, "rev-parse", "fonts")
+	base, logFile, _ := startLanding(t, first)
+
+	handInFonts(t, base, "claude-1", first)
+	handInFonts(t, base, "claude-2", second)
+	require.NoError(t, os.WriteFile(release, nil, 0o600), "setup: let the tests pass")
+	claimed(t, base, "claude-1")
+	claimed(t, base, "claude-2")
+
+	ran, err := os.ReadFile(events)
+	require.NoError(t, err, "expected the runs of script/test noted")
+	require.Equal(t, "start first\nend first\nstart second\nend second\n", string(ran), "expected one script/test at a time")
+	require.Equal(t, []string{
+		"claude-1 merge.requested " + first.main,
+		"claude-2 merge.requested " + second.main,
+		"claude-1 merge.landed " + first.main,
+		"claude-1 merge.finished " + first.main,
+		"claude-2 merge.landed " + second.main,
+		"claude-2 merge.finished " + second.main,
+	}, lineNames(mergeLines(t, logFile)), "expected both hand-ins, then one landing after the other")
+	require.Equal(t, firstCommit, first.git(t, firstRemote, "rev-parse", "main"), "expected the first remote's main to have its branch")
+	require.Equal(t, secondCommit, second.git(t, secondRemote, "rev-parse", "main"), "expected the second remote's main to have its branch")
+}
+
+// notedTests is a script/test that notes in events when it starts and ends as
+// name, and passes once release is there. It takes a moment more, so that a run
+// beside it would start before it ends. The limit ends a test gone wrong.
+func notedTests(events, release, name string) string {
+	return "#!/bin/sh\necho 'start " + name + "' >>'" + events + "'\ni=0\nwhile [ ! -f '" + release +
+		"' ] && [ \"$i\" -lt 600 ]; do sleep 0.05; i=$((i+1)); done\nsleep 0.3\necho 'end " + name + "' >>'" + events + "'\n"
+}
+
+// lineNames says of each line whose it is, what happened, and in which project.
+func lineNames(lines []mergeLine) []string {
+	names := make([]string, len(lines))
+	for i, l := range lines {
+		names[i] = fmt.Sprint(l.Session, " ", l.Action, " ", l.Data["project"])
+	}
+	return names
 }

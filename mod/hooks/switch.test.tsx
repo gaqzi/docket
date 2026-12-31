@@ -65,7 +65,7 @@ test('turning the docket off withdraws the tool and submits no prompt', async ($
   })
 })
 
-test('in a session started by hand, the withdraw and feed tools are offered exactly when the ask tool is, and the land tool never', async ($, on) => {
+test('in a session started by hand, the withdraw, feed and merge tools are offered exactly when the ask tool is, and the land tool never', async ($, on) => {
   const { clock } = await session($, on)
   const off = await allOffers($)
   await run($, 'on')
@@ -76,9 +76,9 @@ test('in a session started by hand, the withdraw and feed tools are offered exac
   const turnedOff = await allOffers($)
 
   expect({ off, turnedOn, turnedOff }).toEqual({
-    off: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN },
-    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: WITHDRAWN, feed: OFFERED },
-    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN },
+    off: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN, merge: WITHDRAWN },
+    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: WITHDRAWN, feed: OFFERED, merge: OFFERED },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN, merge: WITHDRAWN },
   })
 })
 

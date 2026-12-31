@@ -4,9 +4,9 @@
 // The cases: the Elm and Go tests of sessions.
 
 import { test, expect } from "@playwright/test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { loseReply, outOfReach } from "../helpers/connection";
 import { restartServer, Server, startServer } from "../helpers/docket";
 import { rexCalls, rexStandIn } from "../helpers/rex";
@@ -34,7 +34,9 @@ test.beforeEach(async () => {
   // or claude.
   rexDir = join(tmp, "rex");
   const rex = rexStandIn(rexDir);
-  flags = ["-rex", rex, "-workspace", workspace];
+  // The stand-in direnv, which only a project with an .envrc has run.
+  const direnv = resolve("internal/server/testdata/direnv");
+  flags = ["-rex", rex, "-workspace", workspace, "-direnv", direnv];
   // Outside the server's own directory, which stop removes, so that a restarted
   // server reads it.
   log = join(tmp, "log.jsonl");
@@ -433,6 +435,41 @@ test("you start a session from a first prompt docket keeps ready", async ({ page
   const start = (await sent).postDataJSON();
   expect(start, "the start that is sent").toEqual({ project: "docket", mode: "auto", prompt: ready });
   await expect(form).toHaveCount(0);
+});
+
+// Longer than the 10 s the page waits for a reply and the second more before it
+// sends the start again, so that the try comes while the project loads.
+const slowLoad = "echo load >>loads\nsleep 13\n";
+
+test("you start a session in a project that is slow to load, and one tab opens once it has loaded", { tag: "@long" }, async ({
+  page,
+}) => {
+  const project = join(workspace, "docket");
+  for (const file of [".envrc", ".envrc.allowed"]) {
+    writeFileSync(join(project, file), slowLoad);
+  }
+  const sent: (string | undefined)[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/sessions/start")) {
+      sent.push(request.headers()["docket-change"]);
+    }
+  });
+  const form = startForm(page);
+  const tabs = () => rexCalls(rexDir).filter((call) => call.includes("claude")).length;
+  await page.goto(`${server.url}/`);
+  await page.getByRole("button", { name: /^Start a session/ }).click();
+  await form.getByRole("radio", { name: "docket", exact: true }).check();
+  await form.getByRole("textbox", { name: "First prompt" }).fill(prompt);
+
+  await form.getByRole("button", { name: "Start", exact: true }).click();
+
+  await expect(form).toContainText("Not sent yet");
+  expect(tabs(), "no tab should open before the load is done").toBe(0);
+  await expect.poll(tabs, { timeout: 20_000, message: "the tab should open" }).toBe(1);
+  await expect.poll(() => keptChanges(page), { message: "the start should be taken" }).toEqual([]);
+  expect(sent.length, "the page should have sent the start again").toBeGreaterThan(1);
+  expect(new Set(sent).size, "every try should carry the same change id").toBe(1);
+  expect(readFileSync(join(project, "loads"), "utf8"), "the project should load once").toBe("load\n");
 });
 
 test("you press Shift+N, and the start form opens with the cursor in it", async ({ page }) => {

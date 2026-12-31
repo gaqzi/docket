@@ -83,6 +83,16 @@ func (s *server) askForPass() {
 	}
 }
 
+// askForLoadedPass has the scheduler's loop pass soon, for a load that has ended.
+// It never waits.
+func (s *server) askForLoadedPass() {
+	select {
+	case s.loaded <- struct{}{}:
+	default:
+		// A pass is already asked for.
+	}
+}
+
 // schedule runs the scheduler's passes, one at a time, until ctx ends.
 func (s *server) schedule(ctx context.Context) {
 	passes := s.passes
@@ -93,14 +103,18 @@ func (s *server) schedule(ctx context.Context) {
 	}
 	for {
 		var now time.Time
+		run := s.round.Run
 		select {
 		case <-ctx.Done():
 			return
 		case now = <-passes:
 		case <-s.kick:
+			// Only what the owner does to the scheduler kicks.
+			now, run = s.clock.Now(), s.round.RunAsked
+		case <-s.loaded:
 			now = s.clock.Now()
 		}
-		s.round.Run(ctx, now)
+		run(ctx, now)
 	}
 }
 

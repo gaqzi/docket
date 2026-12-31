@@ -8,6 +8,7 @@ package server_test
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,10 +21,10 @@ import (
 // startWithDirenv starts a server with the stand-in direnv, whose project
 // "docket" has an .envrc, and returns it with the project's folder and the
 // stand-in's path.
-func startWithDirenv(t *testing.T) (e *rexEnv, dir, direnv string) {
+func startWithDirenv(t *testing.T, change ...func(*rexSetup)) (e *rexEnv, dir, direnv string) {
 	t.Helper()
 	direnv = testsetup.LinkStandInDirenv(t, t.TempDir())
-	e = startRex(t, func(s *rexSetup) { s.opts = append(s.opts, server.WithDirenv(direnv)) })
+	e = startRex(t, append(change, func(s *rexSetup) { s.opts = append(s.opts, server.WithDirenv(direnv)) })...)
 	dir = filepath.Join(e.workspace, "docket")
 	testsetup.WriteFile(t, filepath.Join(dir, ".envrc"), "true\n")
 	return e, dir, direnv
@@ -81,9 +82,9 @@ func TestScheduler_opens_no_tab_for_a_run_whose_envrc_does_not_load(t *testing.T
 	e.knowProjects("al")
 
 	e.switchOn()
-	e.settle()
 
-	require.Contains(t, e.stderr.String(), "scheduler cannot start al-e: the .envrc in "+e.alpha+" did not load:\\nfirst\\nsecond\n", "expected why, on one line")
+	why := "scheduler cannot start al-e: the .envrc in " + e.alpha + " did not load:\\nfirst\\nsecond\n"
+	require.Eventually(t, func() bool { return strings.Contains(e.stderr.String(), why) }, 10*time.Second, 10*time.Millisecond, "expected why, on one line")
 	require.Empty(t, e.windowsAsked(), "expected no tab asked for")
 }
 
@@ -100,10 +101,10 @@ func TestServer_a_restart_whose_envrc_does_not_load_says_so_and_prints_why_on_st
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	lines := len(e.lines())
 
-	e.poll(4 * time.Minute)
+	e.pollUntil("restart.failed")
 
 	why := "the .envrc in " + dir + " did not load"
-	require.Equal(t, []string{"handoff.complete", "restart.opening", "restart.failed"}, e.newActions(lines), "expected the lines of the restart")
+	require.Equal(t, []string{"handoff.complete", "restart.failed"}, e.newActions(lines), "expected the lines of the restart")
 	require.Equal(t, note("restart failed: "+why), e.label("claude-1"), "expected no output on the page")
 	require.Equal(t, "cannot restart in "+dir+": "+why+":\\nfirst\\nsecond\n", stderr.String(), "expected why, on stderr")
 }

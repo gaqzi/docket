@@ -5,37 +5,195 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
+	"time"
 
 	"docket/internal/errout"
 	"docket/internal/logline"
 )
 
+// The delay before a failed load is tried again, after the first failure and at
+// most. A run whose tab could not be opened after its load was waited for waits
+// out the first of them.
+const (
+	retryDelay    = 30 * time.Second
+	maxRetryDelay = 15 * time.Minute
+)
+
+// failedLoad is a load that failed at, and how long from then it is not tried
+// again.
+type failedLoad struct {
+	at    time.Time
+	delay time.Duration
+}
+
 // startRuns starts runs of the candidates, in their order, until no slot is
-// free, and writes to stderr each that cannot start. A start that fails can
-// leave its tab open, so the runs of open tabs are logged again, of all the
-// beads, before the next candidate: an open tab takes its slot, and a start that
-// opened none leaves it free. No further run is started when that cannot be
-// done, nor after a start Rex did not answer in time: Rex may still open its
-// tab.
-func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead) {
+// free, and writes to stderr each that cannot start. A run whose environment is
+// still loading takes a slot, and its tab is opened in the round that finds it
+// loaded. A load that ends for a run that may not start by then is dropped. A
+// start that fails can leave its tab open, so the runs of open tabs are logged
+// again, of all the beads, before the next candidate: an open tab takes its
+// slot, and a start that opened none leaves it free. No further run is started
+// when that cannot be done, nor after a start Rex did not answer in time: Rex
+// may still open its tab.
+func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now time.Time, asked bool) {
+	defer rd.keepLoadingNext(candidates)
+	// Only these are dropped when not opened: one that ends from here on asks for
+	// a round of its own.
+	loaded := rd.endedLoads(ctx)
+	rest := candidates
 	for {
-		next, later, ok := rd.nextCandidate(candidates)
+		next, later, ok := rd.startable(rest)
 		if !ok {
-			return
+			break
 		}
-		candidates = later
-		err := rd.startRun(ctx, next)
+		rest = later
+		start := rd.Start(next)
+		if !rd.readyToOpen(ctx, next, start, now, asked) {
+			continue
+		}
+		err := rd.startRun(ctx, next, start)
+		_, waited := rd.loading[start.TabLabel]
+		rd.dropLoad(start.TabLabel)
 		if errors.Is(err, rd.Stopping) {
 			return
 		}
 		if err == nil {
 			continue
 		}
+		if waited {
+			rd.failOpen(start.TabLabel, now)
+		}
 		rd.reportStartFailure(next, err)
 		if !rd.logOpenedRunsOrReport(ctx, beads, later) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
 	}
+	for _, key := range loaded {
+		if _, held := rd.loading[key]; held {
+			rd.dropLoad(key)
+		}
+	}
+}
+
+// readyToOpen reports whether the tab of the run of b, which start is the start
+// of, can be opened now: a slot is free for it and its environment has loaded.
+// It begins the load when there is a slot and none is held, but of a run that
+// waits out a delay at now only when asked.
+func (rd *Round) readyToOpen(ctx context.Context, b Bead, start logline.Started, now time.Time, asked bool) bool {
+	key := start.TabLabel
+	_, loading := rd.loading[key]
+	if !rd.mayStart(ctx, key) || !loading && !asked && rd.delayed(key, now) {
+		return false
+	}
+	ended, err := rd.Load(ctx, key, start.Dir)
+	switch {
+	case !ended:
+		if rd.loading == nil {
+			rd.loading = map[string]Bead{}
+		}
+		rd.loading[key] = b
+		return false
+	case err != nil:
+		rd.failLoad(b, key, now, err)
+		return false
+	}
+	delete(rd.failedLoads, key)
+	return true
+}
+
+// delayed reports whether a delay keeps the run of the tab label key from
+// starting at now, after a load of it that failed or a tab that could not be
+// opened.
+func (rd *Round) delayed(key string, now time.Time) bool {
+	failed := rd.failedLoads[key]
+	return now.Before(failed.at.Add(failed.delay)) || now.Before(rd.failedOpens[key].Add(retryDelay))
+}
+
+// failOpen keeps when the tab of key, whose load was waited for, could not be
+// opened, at now. Else the round that another load's end asks for would load its
+// run again at once, and two such runs would load each other again without
+// pause.
+func (rd *Round) failOpen(key string, now time.Time) {
+	if rd.failedOpens == nil {
+		rd.failedOpens = map[string]time.Time{}
+	}
+	rd.failedOpens[key] = now
+}
+
+// failLoad reports that the run of b cannot start as its load failed with err,
+// found at now, unless docket's stop ended it, and drops the load.
+func (rd *Round) failLoad(b Bead, key string, now time.Time, err error) {
+	rd.dropLoad(key)
+	if errors.Is(err, rd.Stopping) {
+		return
+	}
+	if rd.failedLoads == nil {
+		rd.failedLoads = map[string]failedLoad{}
+	}
+	delay := max(retryDelay, min(2*rd.failedLoads[key].delay, maxRetryDelay))
+	rd.failedLoads[key] = failedLoad{at: now, delay: delay}
+	rd.reportStartFailure(b, err)
+}
+
+// dropLoad forgets the load held for the tab label key, if there is one.
+func (rd *Round) dropLoad(key string) {
+	delete(rd.loading, key)
+	rd.Forget(key)
+}
+
+// takeFailedLoads reports each load that has failed since it was begun.
+func (rd *Round) takeFailedLoads(ctx context.Context, now time.Time) {
+	for _, key := range slices.Sorted(maps.Keys(rd.loading)) {
+		b := rd.loading[key]
+		if ended, err := rd.Load(ctx, key, rd.Start(b).Dir); ended && err != nil {
+			rd.failLoad(b, key, now, err)
+		}
+	}
+}
+
+// endedLoads returns the tab labels of the loads under way that have ended with
+// nothing failing. A failed one is left for takeFailedLoads to report.
+func (rd *Round) endedLoads(ctx context.Context) []string {
+	var ended []string
+	for _, key := range slices.Sorted(maps.Keys(rd.loading)) {
+		if done, err := rd.Load(ctx, key, rd.Start(rd.loading[key]).Dir); done && err == nil {
+			ended = append(ended, key)
+			delete(rd.failedLoads, key)
+		}
+	}
+	return ended
+}
+
+// failedLast returns candidates with those whose last load failed after the
+// others, which keep their order, the one that failed longest ago first.
+func (rd *Round) failedLast(candidates []Bead) []Bead {
+	// The zero time of a run with no failure is before every failure.
+	failedAt := func(b Bead) time.Time { return rd.failedLoads[rd.Start(b).TabLabel].at }
+	ordered := slices.Clone(candidates)
+	slices.SortStableFunc(ordered, func(a, b Bead) int { return failedAt(a).Compare(failedAt(b)) })
+	return ordered
+}
+
+// keepLoadingNext remembers for ShownNext the first of candidates that loads. It
+// takes a look.
+func (rd *Round) keepLoadingNext(candidates []Bead) {
+	var next *Bead
+	for _, b := range candidates {
+		if _, loading := rd.loading[rd.Start(b).TabLabel]; loading {
+			next = &b
+			break
+		}
+	}
+	rd.Look(func(Held) { rd.loadingNext = next })
+}
+
+// startable returns the first of candidates the scheduler may still start, slots
+// aside, and the candidates after it. It takes a look.
+func (rd *Round) startable(candidates []Bead) (next Bead, later []Bead, ok bool) {
+	rd.Look(func(held Held) { next, later, ok = held.Runs.firstToStart(candidates, held.Taken) })
+	return next, later, ok
 }
 
 // logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
@@ -79,17 +237,28 @@ func (rd *Round) on() (on bool) {
 	return on
 }
 
-// mayStart reports whether the scheduler is on and has a slot free. It takes a
-// look.
-func (rd *Round) mayStart() (may bool) {
-	rd.Look(func(held Held) { may = held.Runs.On() && held.Runs.hasFreeSlot(rd.slots(held)) })
+// mayStart reports whether the scheduler is on and has a slot free for the run
+// of the tab label key, of which each other run that loads takes one. Of two
+// that have loaded neither takes one from the other, so that the first in order
+// gets the slot. It takes a look.
+func (rd *Round) mayStart(ctx context.Context, key string) (may bool) {
+	loaded := rd.endedLoads(ctx)
+	others := 0
+	for other := range rd.loading {
+		if other != key && (!slices.Contains(loaded, key) || !slices.Contains(loaded, other)) {
+			others++
+		}
+	}
+	rd.Look(func(held Held) { may = held.Runs.On() && held.Runs.hasFreeSlot(rd.slots(held)-others) })
 	return may
 }
 
-// nextCandidate is Runs.Next with the slots and the units that work. It takes a
-// look.
+// nextCandidate is Runs.Next with the slots no load takes and the units that
+// work. It takes a look.
 func (rd *Round) nextCandidate(candidates []Bead) (next Bead, later []Bead, ok bool) {
-	rd.Look(func(held Held) { next, later, ok = held.Runs.Next(candidates, rd.slots(held), held.Taken) })
+	rd.Look(func(held Held) {
+		next, later, ok = held.Runs.Next(candidates, rd.slots(held)-len(rd.loading), held.Taken)
+	})
 	return next, later, ok
 }
 
@@ -196,10 +365,10 @@ func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) 
 // scheduler is off or no slot is free by the time its turn comes. The caller has
 // found that Rex has no tab for the run. It fails with the error of RefuseStep
 // once the server is stopping.
-func (rd *Round) startRun(ctx context.Context, b Bead) error {
+func (rd *Round) startRun(ctx context.Context, b Bead, start logline.Started) error {
 	rd.StartLock.Lock()
 	defer rd.StartLock.Unlock()
-	if !rd.mayStart() {
+	if !rd.mayStart(ctx, start.TabLabel) {
 		return nil
 	}
 	ctx, cancel := rd.Limited(ctx, "a start")
@@ -207,7 +376,6 @@ func (rd *Round) startRun(ctx context.Context, b Bead) error {
 	if err := rd.RefuseStep(); err != nil {
 		return err
 	}
-	start := rd.Start(b)
 	// Deferred before the look, so that it runs once the lines are logged.
 	defer rd.MarkOpening(start.TabLabel)()
 	started, err := rd.Open(ctx, start, "")

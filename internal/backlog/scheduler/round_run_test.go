@@ -106,6 +106,9 @@ func (m *madeUp) startingRound(beads []string, open map[string]string, failures 
 		return logline.Started{TabLabel: "tab-" + b.Bead.ID}
 	}
 	round.MarkOpening = func(string) func() { return func() {} }
+	// Every run's folder has loaded.
+	round.Load = func(context.Context, string, string) (bool, error) { return true, nil }
+	round.Forget = func(string) {}
 	round.Open = func(_ context.Context, start logline.Started, _ string) (logline.Started, error) {
 		m.did = append(m.did, "opened "+start.TabLabel)
 		start.Tab = "window:w2"

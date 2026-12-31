@@ -22,6 +22,7 @@ import (
 	"docket/internal/project"
 	"docket/internal/request"
 	"docket/internal/rex"
+	"docket/internal/server/internal/envload"
 	"docket/internal/session"
 )
 
@@ -98,24 +99,37 @@ func (s *server) setReadDeadline(connection *http.ResponseController, deadline t
 // postStart opens a tab running claude. Every failure after the headers is
 // answered 400, which the page shows on its form; a 5xx it would only retry. The
 // time limit on rex counts from here, so it includes reading the body and the
-// wait for a start ahead. The body is read before startMu is taken, so that one
+// wait for a start ahead, and it counts anew after a load of the project's
+// environment, which is waited for before startMu is taken and though the
+// request's sender goes. The body is read before startMu is taken, so that one
 // that stalls holds up no other start. A start with a change id takes the tab an
-// earlier try of it left, if there is one.
+// earlier try of it left, if there is one, and gets the refusal of an earlier
+// try's load, if that failed.
 func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	if !request.IsJSON(r) {
 		request.Refuse(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	ctx, cancel := s.rex.Limited(r.Context(), "a start")
-	defer cancel()
+	defer func() { cancel() }()
 	// A resent start gets its first answer whatever its body holds, so bodyErr
 	// waits for the change id check.
 	req, bodyErr := s.readStartRequest(w, r)
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
+	}
+	tabLabel, earlier := newTabLabel(), ""
+	if mark.Change != "" {
+		tabLabel = session.TabLabelOf(mark.Change)
+		earlier = tabLabel
+	}
+	load, begun := s.loads.Find(tabLabel)
+	if begun {
+		if ended, err := load.Ended(); ended && err != nil {
+			s.refuseStart(w, err)
+			return
+		}
 	}
 	if err := s.refuseStep(); err != nil {
 		s.failures.Write(w, err)
@@ -134,16 +148,41 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
-	tabLabel, earlier := newTabLabel(), ""
-	if mark.Change != "" {
-		tabLabel = session.TabLabelOf(mark.Change)
-		earlier = tabLabel
+	dir := filepath.Join(s.workspace, req.Project)
+	if !begun {
+		if load, err = s.beginStartLoad(ctx, tabLabel, earlier, dir); err != nil {
+			s.refuseStart(w, err)
+			return
+		}
+	}
+	if load != nil {
+		if err := load.Wait(); err != nil {
+			if mark.Change == "" {
+				s.loads.Forget(tabLabel)
+			}
+			s.refuseStart(w, err)
+			return
+		}
+		// Once the start's line is logged, as a later try is answered by that.
+		defer s.loads.Forget(tabLabel)
+		cancel()
+		ctx, cancel = s.rex.Limited(r.Context(), "a start")
+	}
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	// Another try of this start may have been logged by now.
+	if s.answerResentUnlocked(w, mark.Change) {
+		return
+	}
+	if err := s.refuseStep(); err != nil {
+		s.failures.Write(w, err)
+		return
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(tabLabel)()
-	started, err := s.openSessionTab(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
+	started, err := s.openSessionTab(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt}, earlier)
 	if err != nil {
-		request.Refuse(w, http.StatusBadRequest, rex.Text(err))
+		s.refuseStart(w, err)
 		return
 	}
 	started.Mark = mark
@@ -155,6 +194,38 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeChangeReply(w, line)
+}
+
+// beginStartLoad begins the load a start in dir waits for, nil when it needs
+// none: the folder has no .envrc, or rex has the tab an earlier try of the start
+// left under the tab label earlier.
+func (s *server) beginStartLoad(ctx context.Context, tabLabel, earlier, dir string) (*envload.Pending, error) {
+	if !direnv.HasEnvrc(dir) {
+		return nil, nil
+	}
+	tab, err := s.findTabInTurn(ctx, earlier)
+	if err != nil || tab != "" {
+		return nil, err
+	}
+	return s.loads.Begin(ctx, tabLabel, dir, nil), nil
+}
+
+// findTabInTurn is findTab under startMu, as two starts that found no Rex
+// session would each create one.
+func (s *server) findTabInTurn(ctx context.Context, tabLabel string) (string, error) {
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	return s.findTab(ctx, tabLabel)
+}
+
+// refuseStart answers a start that opened no tab. One docket's stop ended gets
+// no answer, so that the page sends it again.
+func (s *server) refuseStart(w http.ResponseWriter, err error) {
+	if errors.Is(err, errStopping) {
+		s.failures.Write(w, err)
+		return
+	}
+	request.Refuse(w, http.StatusBadRequest, rex.Text(err))
 }
 
 // startedAnswer names the tab label of the session started and its tab.
@@ -247,7 +318,8 @@ const refusePromptsSettings = `{"permissions":{"denyInsteadOfPrompting":true}}`
 
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
 // session known to exist. Its session runs in the direnv environment of its
-// folder, and no tab is opened when direnv does not allow that. The session is
+// folder, which the caller has waited to load, and no tab is opened when direnv
+// no longer allows that. The session is
 // called name, or by its tab label when name is "", and gets an id of its own at
 // every try, as claude can refuse one that was used before.
 func (s *server) openTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
@@ -255,9 +327,6 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 	if name != "" {
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
-	}
-	if err := s.direnv.Load(ctx, start.Dir); err != nil {
-		return logline.Started{}, err
 	}
 	command, err := s.direnv.Within(ctx, start.Dir,
 		append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...))
@@ -277,16 +346,22 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 	return start, nil
 }
 
-// openSuccessorTab is openTab for the session that takes over at a landing. The
-// landing's line, which the page shows, says of an .envrc that did not load only
-// that: what was printed goes to stderr.
-func (s *server) openSuccessorTab(ctx context.Context, start logline.Started, name string) (logline.Started, error) {
-	started, err := s.openTab(ctx, start, name)
+// loadRestart is the load a restart waits for, begun unless one is held under
+// key. The restart's line, which the page shows, says of an .envrc that did not
+// load only that: what was printed goes to stderr.
+func (s *server) loadRestart(ctx context.Context, key, dir string) (bool, error) {
+	ended, err := s.loads.Begin(ctx, key, dir, nil).Ended()
 	if failed, ok := errors.AsType[*direnv.LoadError](err); ok {
-		errout.Printf(s.stderr, "cannot restart in %s: %s\n", errout.OneLine(start.Dir), errout.OneLine(failed.Error()))
-		return logline.Started{}, errors.New(failed.Summary())
+		errout.Printf(s.stderr, "cannot restart in %s: %s\n", errout.OneLine(dir), errout.OneLine(failed.Error()))
+		return true, errors.New(failed.Summary())
 	}
-	return started, err
+	return ended, err
+}
+
+// loadRun is the load a run of the scheduler waits for, begun unless one is held
+// under key. Its end asks for a round.
+func (s *server) loadRun(ctx context.Context, key, dir string) (bool, error) {
+	return s.loads.Begin(ctx, key, dir, s.askForLoadedPass).Ended()
 }
 
 // successorEnding is what ends the first prompt of the session that replaces

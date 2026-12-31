@@ -499,6 +499,7 @@ replies =
                 )
                 [ ( "with the form shown", [ Page.StartFormMsg StartForm.StartSubmitted ] )
                 , ( "opening a hidden form", [ Page.StartFormMsg StartForm.StartSubmitted, Page.EscapePressed ] )
+                , ( "answering a later try, the first unanswered", [ Page.StartFormMsg StartForm.StartSubmitted, failed, Page.RetryTicked ] )
                 ]
             )
         , test "a refused start edited and submitted again posts the new text and drops the refusal" <|

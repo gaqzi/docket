@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 
 	"docket/internal/logline"
 )
@@ -36,13 +37,21 @@ func (s Steps) restart(ctx context.Context, l InProgress) error {
 }
 
 // openSuccessor has the tab of a new session that starts from the hand-off
-// opened and logged, once, and returns its tab label, "" when there is no tab.
-// A tab label logged before a docket restart is used again, for the tab rex has
-// under it if there is one.
+// opened and logged, once, and returns its tab label, "" when there is no tab,
+// as also while the environment of its folder loads. A tab label logged before a
+// docket restart is used again, for the tab rex has under it if there is one.
 func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) {
 	step := openStep(l)
 	if s.Memory.taken[step] {
 		return "", nil
+	}
+	key := fmt.Sprintf("restart %s %d", l.Session, l.Seq)
+	// Rex is asked for a tab only once its tab label is logged, so only then can
+	// it have one already, which is taken with no load.
+	if l.Opening == "" {
+		if ready, err := s.loadSuccessor(ctx, l, step, key); !ready {
+			return "", err
+		}
 	}
 	// Before the time limit starts, so that a start ahead does not use it up.
 	s.StartMu.Lock()
@@ -59,8 +68,14 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 	if err != nil && l.Opening != "" {
 		return "", err
 	}
+	if err == nil && tab == "" && l.Opening != "" {
+		if ready, err := s.loadSuccessor(ctx, l, step, key); !ready {
+			return "", err
+		}
+	}
 	s.Memory.markTaken(step)
 	if err != nil {
+		s.Forget(key)
 		return "", s.failRestart(l, err)
 	}
 	old := l.Started
@@ -74,7 +89,9 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 			}
 			return "", err
 		}
-		if start, err = s.OpenTab(ctx, start, s.successorName(l.Session, old.TabLabel)); err != nil {
+		start, err = s.OpenTab(ctx, start, s.successorName(l.Session, old.TabLabel))
+		s.Forget(key)
+		if err != nil {
 			return "", s.failRestart(l, err)
 		}
 	}
@@ -82,6 +99,26 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 		return "", err
 	}
 	return tabLabel, nil
+}
+
+// loadSuccessor reports whether the successor's folder has loaded, so that its
+// tab can be asked for. It begins the load and does not wait for it, and records
+// a load that failed as the restart's failure.
+func (s Steps) loadSuccessor(ctx context.Context, l InProgress, step landStep, key string) (ready bool, err error) {
+	ended, err := s.Load(ctx, key, l.Started.Dir)
+	if !ended {
+		return false, nil
+	}
+	if err == nil {
+		return true, nil
+	}
+	// A load docket's stop ended is begun again at the next start of docket.
+	if err := s.RefuseStep(); err != nil {
+		return false, err
+	}
+	s.Memory.markTaken(step)
+	s.Forget(key)
+	return false, s.failRestart(l, err)
 }
 
 // successorName is the name the session that takes over from session id, which

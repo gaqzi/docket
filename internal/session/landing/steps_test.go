@@ -84,6 +84,8 @@ func (m *madeUp) steps() landing.Steps {
 		StartMu:       &sync.Mutex{},
 		FindTab:       m.findTab,
 		OpenTab:       m.openTab,
+		Load:          func(context.Context, string, string) (bool, error) { return true, nil },
+		Forget:        func(string) {},
 		MarkOpening:   func(string) func() { return func() {} },
 		NewTabLabel:   func() string { return "dk-2" },
 		Ending:        func(string) string { return "" },

@@ -97,6 +97,7 @@ import (
 	"docket/internal/rex"
 	"docket/internal/richtext"
 	"docket/internal/server/internal/askcall"
+	"docket/internal/server/internal/envload"
 	"docket/internal/server/internal/pageshell"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/session"
@@ -316,6 +317,8 @@ type server struct {
 	workspace string
 	rex       rex.Program
 	direnv    direnv.Program
+	// loads holds the loads of environments that starts wait for.
+	loads *envload.Loads
 	// steps takes the steps of a landing.
 	steps landing.Steps
 	// merges lands the branches that wait, nil without WithLandBranches.
@@ -358,6 +361,8 @@ type server struct {
 	costLooks <-chan time.Time
 	// kick asks for a pass at once; it holds one, so that asking never waits.
 	kick chan struct{}
+	// loaded asks for the pass after a load, and holds one as kick does.
+	loaded chan struct{}
 	// round takes the scheduler's rounds.
 	round scheduler.Round
 	// goos is the operating system, which sets the mode of a scheduled session
@@ -382,9 +387,12 @@ type Server struct {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 
 // Stopping tells the server that its connections are about to be cut. From
-// then on a request leaves no log line and prints nothing, and no rex step
-// begins. A rex step already begun is finished and its lines are logged.
-func (s *Server) Stopping() { s.stopping.Store(true) }
+// then on a request leaves no log line and prints nothing, no rex step
+// begins, and each load of an environment is ended. A rex step already begun is finished and its lines are logged.
+func (s *Server) Stopping() {
+	s.stopping.Store(true)
+	s.server.loads.Stop()
+}
 
 // Close ends the prefix lookups, every other bd run, the landing watcher, the
 // scheduler, the sends to push devices and the colouring of files still running
@@ -487,10 +495,12 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		transcripts:  set.transcripts,
 		zone:         cmp.Or(set.zone, time.Local),
 		kick:         make(chan struct{}, 1),
+		loaded:       make(chan struct{}, 1),
 		mergeKick:    make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),
 		maxRuns:      cmp.Or(set.maxRuns, scheduler.MaxRuns(cores)),
 	}
+	s.loads = &envload.Loads{Needed: direnv.HasEnvrc, Load: s.direnv.Load, Start: owner.start, Stopped: errStopping}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.git.Run)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.failures = request.Failures{Stderr: s.stderr, Stopping: errStopping}
@@ -498,13 +508,13 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 		Closer: s.rex, CloseMu: &s.closeMu,
 		ReadHandOff: func(session string) (string, error) { return readHandOff(landing.HandOffPath(s.logDir, session)) },
 		Stderr:      s.stderr, Now: s.clock.Now, SinceStart: func() time.Duration { return s.clock.Since(s.started) },
-		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openSuccessorTab, MarkOpening: s.markOpening, NewTabLabel: newTabLabel,
+		StartMu: &s.startMu, FindTab: s.findTab, OpenTab: s.openTab, Load: s.loadRestart, Forget: s.loads.Forget, MarkOpening: s.markOpening, NewTabLabel: newTabLabel,
 		Ending: s.successorEnding, Memory: &landing.Memory{},
 		Limited: s.rex.Limited, RexText: rex.Text, RexReason: rex.Reason, CouldNot: rex.CouldNot}
 	s.round = scheduler.Round{Typist: s.rex, Look: s.roundLook, Limited: s.rex.Limited, RefuseStep: s.refuseStep,
 		Hold: s.holdNudge, RexText: rex.Text, Stderr: s.stderr,
 		Tabs: s.tabIDs, NoSession: rex.NotFound, StartLock: &s.startMu,
-		LabelledTabs: s.rex.LabelledTabs, Start: s.runStart, Open: s.openSessionTab, MarkOpening: s.markOpening,
+		LabelledTabs: s.rex.LabelledTabs, Start: s.runStart, Open: s.openSessionTab, Load: s.loadRun, Forget: s.loads.Forget, MarkOpening: s.markOpening,
 		UnsetSlots: s.maxRuns, Cores: cores, Stopping: errStopping, Observe: s.observeUnits, Beads: s.readProjectBeads}
 	s.merges = s.mergeSteps(set.land)
 	s.unitsScanned.Store(set.sessionsDir == "")

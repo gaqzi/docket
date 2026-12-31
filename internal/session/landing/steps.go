@@ -106,6 +106,12 @@ type Steps struct {
 	// OpenTab has Rex open the tab start describes, its session called name, or
 	// by its tab label when name is "", and returns start with its tab.
 	OpenTab func(ctx context.Context, start logline.Started, name string) (logline.Started, error)
+	// Load begins the load of the environment of dir under key, unless one is
+	// held for it, and reports whether that one has ended, and then what it failed
+	// with. It does not wait.
+	Load func(ctx context.Context, key, dir string) (ended bool, err error)
+	// Forget drops the load held under key.
+	Forget func(key string)
 	// MarkOpening says that tabLabel's tab is being opened, until done is called.
 	MarkOpening func(tabLabel string) (done func())
 	// NewTabLabel returns the tab label of a new tab.

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -52,9 +54,9 @@ func TestProgram_keeps_the_end_of_what_a_failed_load_printed_without_colours(t *
 	}
 }
 
-func TestProgram_says_that_it_could_not_check_when_its_context_ends_during_the_load(t *testing.T) {
+func TestProgram_ends_all_of_a_load_when_its_context_ends(t *testing.T) {
 	t.Parallel()
-	program, dir := allowedStandIn(t, "touch began\nsleep 60\n")
+	program, dir := allowedStandIn(t, "sleep 60 &\necho $! >began.new\nmv began.new began\nwait\n")
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 	tooSlow := errors.New("too slow")
@@ -72,6 +74,21 @@ func TestProgram_says_that_it_could_not_check_when_its_context_ends_during_the_l
 	err := program.Load(ctx, dir)
 
 	require.ErrorIs(t, err, tooSlow, "expected why the context ended")
-	_, didNotLoad := errors.AsType[*direnv.LoadError](err)
-	require.False(t, didNotLoad, "expected no LoadError")
+	unfinished, ok := errors.AsType[*direnv.UnfinishedError](err)
+	require.True(t, ok, "expected an UnfinishedError, got %v", err)
+	require.Equal(t, dir, unfinished.Dir, "expected the folder of the .envrc")
+	require.Eventually(t, func() bool { return !alive(t, filepath.Join(dir, "began")) }, 10*time.Second, 10*time.Millisecond,
+		"expected the .envrc's own process ended")
+}
+
+// alive reports whether the process whose id is in the file at path runs.
+func alive(t *testing.T, path string) bool {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	require.NoError(t, err, "expected the process id written")
+	pid, err := strconv.Atoi(strings.TrimSpace(string(text)))
+	require.NoError(t, err, "expected a process id")
+	stat, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	// Gone, or a zombie that only waits to be reaped.
+	return err == nil && !strings.Contains(string(stat), ") Z ")
 }

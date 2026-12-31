@@ -31,6 +31,20 @@ func (e *LoadError) Error() string { return e.Summary() + ":\n" + e.Printed }
 // Summary is Error without what was printed.
 func (e *LoadError) Summary() string { return "the .envrc in " + e.Dir + " did not load" }
 
+// UnfinishedError is a load of the .envrc in the folder Dir that its context
+// ended, with Cause.
+type UnfinishedError struct {
+	Dir   string
+	Cause error
+}
+
+func (e *UnfinishedError) Error() string {
+	return "the .envrc in " + e.Dir + " was not loaded: " + e.Cause.Error()
+}
+
+// Unwrap returns Cause.
+func (e *UnfinishedError) Unwrap() error { return e.Cause }
+
 // Within returns command as it is to be run so that it has the direnv
 // environment of dir, an absolute path: command itself when neither dir nor a
 // folder above it has an .envrc, and then direnv is not run. It runs nothing of
@@ -130,7 +144,7 @@ func (x Program) load(ctx context.Context, dir, rc string) (failed error) {
 	case err == nil || errors.Is(err, exec.ErrWaitDelay):
 		return nil
 	case ctx.Err() != nil:
-		return fmt.Errorf("direnv cannot check %s: %w", dir, context.Cause(ctx))
+		return &UnfinishedError{Dir: rc, Cause: context.Cause(ctx)}
 	}
 	said := end(printed.String())
 	if said == "" {

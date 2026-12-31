@@ -92,6 +92,13 @@ type Round struct {
 	// Open opens the tab of start and returns start with its tab. A tab open
 	// under the tab label earlier is taken in place of a new one; a run has none.
 	Open func(ctx context.Context, start logline.Started, earlier string) (logline.Started, error)
+	// Load begins the load of the environment of dir, a run's folder, for the tab
+	// label of its tab, unless one is held for it, and reports whether that one
+	// has ended, and then what it failed with. It does not wait. A round is to be
+	// asked for, with Run, when a load it began ends.
+	Load func(ctx context.Context, tabLabel, dir string) (ended bool, err error)
+	// Forget drops the load held for tabLabel.
+	Forget func(tabLabel string)
 	// MarkOpening records that the start of the tab of tabLabel is running,
 	// until the returned func is called. Neither is called in a look.
 	MarkOpening func(tabLabel string) (done func())
@@ -122,6 +129,16 @@ type Round struct {
 	// scheduler.nudged line could not be. Only the scheduler's loop touches them.
 	heldNudges     map[string]string
 	unloggedNudges map[string]bool
+	// loading holds, by tab label, each run whose load was begun and not yet
+	// acted on, failedLoads, by tab label, each run whose last load failed, and
+	// failedOpens when the tab of a run last could not be opened after its load
+	// was waited for. Only the scheduler's loop touches them.
+	loading     map[string]Bead
+	failedLoads map[string]failedLoad
+	failedOpens map[string]time.Time
+	// loadingNext is the first candidate that loads, nil when none does. It is
+	// written and read with the state locked.
+	loadingNext *Bead
 }
 
 // Run logs what the units now show, flags the runs that stayed idle after their
@@ -132,11 +149,26 @@ type Round struct {
 // does no more than the first two of these when it cannot check the tabs of the
 // runs.
 //
-// The order is for these reasons. Ended runs free their slots before any start.
+// A run whose load failed is started after those whose load has not, the one
+// that failed longest ago first, and is not tried again until a delay is over,
+// which doubles with each failure from retryDelay up to maxRetryDelay. A run
+// whose load was waited for and whose tab then could not be opened is not tried
+// again for retryDelay. The order is for these reasons. Ended runs free their slots before any start.
 // Tabs that are open already are written down before any start, so that no run is
 // opened twice, and once more after a start that failed. No further start is made
 // when that cannot be done, or when Rex did not answer a start in time.
 func (rd *Round) Run(ctx context.Context, now time.Time) {
+	rd.run(ctx, now, false)
+}
+
+// RunAsked is Run for something the owner did to the scheduler. It tries failed
+// loads again at once, their delays not over.
+func (rd *Round) RunAsked(ctx context.Context, now time.Time) {
+	rd.run(ctx, now, true)
+}
+
+// run is Run, waiting out no delay of a failed load when asked.
+func (rd *Round) run(ctx context.Context, now time.Time, asked bool) {
 	rd.Observe(ctx)
 	// Before Rex is asked anything, so that its failures do not stop the flags.
 	rd.raiseIdleFlags(now)
@@ -149,6 +181,10 @@ func (rd *Round) Run(ctx context.Context, now time.Time) {
 	rd.nudgeStuckRuns(ctx, now)
 	if !rd.on() {
 		rd.keepCandidates(nil)
+		for _, key := range rd.endedLoads(ctx) {
+			rd.dropLoad(key)
+		}
+		rd.keepLoadingNext(nil)
 		return
 	}
 	beads := rd.Beads(ctx)
@@ -157,15 +193,17 @@ func (rd *Round) Run(ctx context.Context, now time.Time) {
 		return
 	}
 	rd.finishStoryRuns(beads)
+	// Before the order, which puts a failed load last.
+	rd.takeFailedLoads(ctx, now)
 	// Asked once, of all the beads: the starts and the line that names the bead
 	// held back take what is left of it.
-	candidates := Candidates(beads)
+	candidates := rd.failedLast(Candidates(beads))
 	rd.keepCandidates(candidates)
 	// A start past a tab that cannot be looked for could open its run twice.
 	if !rd.logOpenedRunsOrReport(ctx, beads, candidates) {
 		return
 	}
-	rd.startRuns(ctx, beads, candidates)
+	rd.startRuns(ctx, beads, candidates, now, asked)
 }
 
 // raiseIdleFlags flags, as of now, each run that stayed idle after its nudge,
@@ -197,6 +235,9 @@ func (rd *Round) keepCandidates(candidates []Bead) {
 func (rd *Round) ShownNext(held Held) (Bead, bool) {
 	if !held.Runs.On() {
 		return Bead{}, false
+	}
+	if rd.loadingNext != nil && !held.Runs.startedBefore(*rd.loadingNext) {
+		return *rd.loadingNext, true
 	}
 	return held.Runs.Upcoming(rd.candidates, rd.slots(held), held.Taken)
 }

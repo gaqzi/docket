@@ -4,7 +4,9 @@
 package landing_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -29,7 +31,13 @@ func TestSteps_Follow_logs_the_tab_open_under_the_tab_label_of_a_restart_docket_
 	m.handedOver(opening(6, "s1", "dk-7"))
 	m.tabs["dk-7"] = "window:w2"
 
-	err := m.steps().Follow(t.Context(), m.listed())
+	steps := m.steps()
+	steps.Load = func(context.Context, string, string) (bool, error) {
+		t.Error("expected no load for a tab rex has")
+		return false, nil
+	}
+
+	err := steps.Follow(t.Context(), m.listed())
 
 	require.NoError(t, err, "expected the restart of s1 to go on")
 	require.Equal(t, []string{`looked for the tab "dk-7"`, "wrote session.started", "listed the blocks of window:w1",
@@ -37,6 +45,41 @@ func TestSteps_Follow_logs_the_tab_open_under_the_tab_label_of_a_restart_docket_
 		m.did, "expected the open tab to be logged and no second one asked for")
 	require.JSONEq(t, `{"token":"dk-7","window":"window:w2","project":"shop","dir":"/work/shop","mode":"auto","prompt":"go on"}`,
 		m.data[logline.ActionStarted], "expected the tab found under the tab label to be logged")
+}
+
+func TestSteps_Follow_a_restart_announced_before_a_docket_stop_waits_for_its_load_when_rex_has_no_tab(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		failed error
+		then   []string
+	}{
+		{name: "and opens the tab once loaded", then: []string{`looked for the tab "dk-7"`, "wrote restart.opening", "asked to open dk-7",
+			"wrote session.started", "listed the blocks of window:w1", "asked to close window:w1", "wrote session.closed", "wrote session.replaced"}},
+		{name: "and fails when the load does", failed: errors.New("broken"), then: []string{`looked for the tab "dk-7"`, "wrote restart.failed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMadeUp(t)
+			m.handedOver(opening(6, "s1", "dk-7"))
+			loaded := false
+			steps := m.steps()
+			steps.Load = func(context.Context, string, string) (bool, error) {
+				if !loaded {
+					return false, nil
+				}
+				return true, tc.failed
+			}
+
+			require.NoError(t, steps.Follow(t.Context(), m.listed()), "expected the restart of s1 to wait")
+			waiting := m.did
+			m.did = nil
+			loaded = true
+			err := steps.Follow(t.Context(), m.listed())
+
+			require.NoError(t, err, "expected the restart of s1 to go on")
+			require.Equal(t, []string{`looked for the tab "dk-7"`}, waiting, "expected no tab while it loads")
+			require.Equal(t, tc.then, m.did, "expected what follows the load")
+		})
+	}
 }
 
 func TestSteps_Follow_calls_the_landing_off_for_a_card_posted_while_the_successor_opens(t *testing.T) {

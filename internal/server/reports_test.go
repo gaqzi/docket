@@ -58,13 +58,27 @@ func TestServer_a_filed_report_is_one_log_line_and_a_folder_holding_its_files_pa
 }
 
 func TestServer_a_report_keeps_the_restoreFrom_marker_of_its_page_as_sent(t *testing.T) {
-	e := fresh(t)
-	marked := `{"model":{"page":"p1"},"messages":[],"scroll":{"x":0,"y":0},"restoreFrom":"model"}`
+	t.Parallel()
+	tests := []struct {
+		name   string
+		marker string
+	}{
+		{"a text", `"model"`},
+		{"null", `null`},
+		{"an empty object", `{}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := fresh(t)
+			marked := `{"model":{"page":"p1"},"messages":[],"scroll":{"x":0,"y":0},"restoreFrom":` + tt.marker + `}`
 
-	got := e.fileReport(text("marked"), page(marked))
+			got := e.fileReport(text("marked"), page(marked))
 
-	e.requireJSON(`{"id":"r1"}`, got, 200)
-	require.Equal(t, decodeMap(t, marked), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "expected r1's page.json to hold restoreFrom model beside the model, messages and scroll")
+			e.requireJSON(`{"id":"r1"}`, got, 200)
+			require.Equal(t, decodeMap(t, marked), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "expected r1's page.json to hold restoreFrom beside the model, messages and scroll")
+		})
+	}
 }
 
 func TestServer_a_report_posted_without_the_marker_stores_none(t *testing.T) {
@@ -150,6 +164,38 @@ func TestServer_a_report_line_naming_the_folder_format_with_an_escaped_spelling_
 	want := wantFiled("r1", "look")
 	want.Attachments = []string{}
 	require.Equal(t, want, decodeFiled(t, got.body), "expected the line merged with its page.json though its page value is spelled with an escape")
+}
+
+// A report stored before docket refused a name twice may hold one, which only
+// a hand-made upload could make.
+func TestServer_a_stored_report_with_a_name_twice_or_a_cut_character_is_served_as_stored(t *testing.T) {
+	t.Parallel()
+	const held = `{"typed":"a","typed":"cut \ud83d"}`
+	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"` + reportBuild + `","attachments":[]`
+	tests := []struct {
+		name string
+		log  string
+		page string
+	}{
+		{"in its page.json", line + `,"page":"folder"}}` + "\n", `{"model":` + held + `,"messages":[],"scroll":{}}`},
+		{"in its line, which holds the page", line + `,"model":` + held + `,"messages":[],"scroll":{}}}` + "\n", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "log.jsonl")
+			writeFile(t, path, tt.log)
+			writeFile(t, filepath.Join(dir, "reports", "r1", "page.json"), tt.page)
+			e := start(t, path)
+
+			got := e.do("GET", "/api/reports/r1", "p1", "")
+
+			require.Equal(t, 200, got.status, "expected the report to be found, got %q", got.body)
+			require.Contains(t, got.body, `"model":`+held, "expected the model as stored")
+			require.Equal(t, "look", decodeFiled(t, got.body).Text, "expected the line's text beside it")
+		})
+	}
 }
 
 func TestServer_a_report_posted_with_extra_keys_in_its_page_keeps_only_model_messages_and_scroll(t *testing.T) {
@@ -261,6 +307,7 @@ func TestServer_refuses_a_report_with_400_and_leaves_nothing_logged_or_written(t
 		{"no page part", "p1", []part{text("look")}, "page is not valid: "},
 		{"page that is not JSON", "p1", []part{text("look"), page("{")}, "page is not valid: "},
 		{"page that is not an object", "p1", []part{text("look"), page("[1]")}, "page is not valid: "},
+		{"page with a name twice", "p1", []part{text("look"), page(`{"model":{"page":"p1","page":"p2"},"messages":[],"scroll":{}}`)}, "page is not valid: "},
 		{"page whose messages are not an array", "p1", []part{text("look"), page(`{"model":{},"messages":{},"scroll":{}}`)}, "page is not valid: "},
 		{"page without messages", "p1", []part{text("look"), page(`{"model":{},"scroll":{}}`)}, "page is not valid: "},
 		{"page without a model", "p1", []part{text("look"), page(`{"messages":[],"scroll":{}}`)}, "page is not valid: "},

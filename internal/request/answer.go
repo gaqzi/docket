@@ -68,18 +68,19 @@ func Refuse(w http.ResponseWriter, status int, text string) {
 	Answer(w, status, map[string]string{"error": text})
 }
 
-// Answer answers the status with body as JSON.
-func Answer(w http.ResponseWriter, status int, body any) {
+// Answer answers the status with body as JSON. The options are those of Encode.
+func Answer(w http.ResponseWriter, status int, body any, options ...json.Options) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if data, err := Encode(body); err == nil {
+	if data, err := Encode(body, options...); err == nil {
 		_, _ = w.Write(data) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 }
 
 // Encode is body as docket sends it in a reply: JSON as encoding/json/v2 writes
 // it by default, so a list that was never set is [], with U+FFFD for a byte
-// that is not UTF-8. It fails on a value JSON cannot hold.
-func Encode(body any) ([]byte, error) {
-	return json.Marshal(body, jsontext.AllowInvalidUTF8(true))
+// that is not UTF-8. The options change that for a body that holds what was
+// stored before. It fails on a value JSON cannot hold.
+func Encode(body any, options ...json.Options) ([]byte, error) {
+	return json.Marshal(body, jsontext.AllowInvalidUTF8(true), json.JoinOptions(options...))
 }

@@ -2,7 +2,8 @@ package server
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/report"
 	"docket/internal/request"
@@ -73,14 +75,27 @@ type upload struct {
 	staging    string
 }
 
+// pageReading and pageWriting read and write a page, and a part of one, so that
+// it is kept as the page sent it: the text of a string stands as it is, half of a
+// character included, and a null stays null.
+var (
+	pageReading = jsontext.AllowInvalidUTF8(true)
+	pageWriting = json.JoinOptions(pageReading,
+		json.FormatNilMapAsNull(true), json.FormatNilSliceAsNull(true), jsontext.PreserveRawStrings(true))
+)
+
+// storedNames lets a name stand twice in a report already stored. Docket refuses
+// such a page now, and served one it stored before.
+var storedNames = jsontext.AllowDuplicateNames(true)
+
 type pageParts struct {
-	Model    json.RawMessage `json:"model"`
-	Messages json.RawMessage `json:"messages"`
-	Scroll   json.RawMessage `json:"scroll"`
+	Model    jsontext.Value `json:"model"`
+	Messages jsontext.Value `json:"messages"`
+	Scroll   jsontext.Value `json:"scroll"`
 	// Connection is the page's record of its connection, kept as sent.
-	Connection json.RawMessage `json:"connection,omitempty"`
+	Connection jsontext.Value `json:"connection,omitzero"`
 	// RestoreFrom marks how the page is restored; it is kept exactly as sent.
-	RestoreFrom json.RawMessage `json:"restoreFrom,omitempty"`
+	RestoreFrom jsontext.Value `json:"restoreFrom,omitzero"`
 	// Commit is recorded in the report's line, and not kept in page.json.
 	Commit string `json:"commit,omitempty"`
 }
@@ -193,7 +208,7 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 
 // storePage writes the page as page.json in the folder.
 func storePage(folder string, page pageParts) error {
-	pageJSON, err := json.Marshal(page)
+	pageJSON, err := json.Marshal(page, pageWriting)
 	if err != nil {
 		return &request.PublicError{Text: "cannot encode the page of the report", Cause: err}
 	}
@@ -268,7 +283,7 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 		return upload{}, refused("%s", v)
 	}
 	var page pageParts
-	if err := json.Unmarshal(pageRaw, &page); err != nil {
+	if err := json.Unmarshal(pageRaw, &page, pageReading); err != nil {
 		return upload{}, refused("page is not valid: %v", err)
 	}
 	if v := page.violation(); v != "" {
@@ -322,26 +337,26 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusNotFound, "No report "+id)
 		return
 	}
-	var line map[string]json.RawMessage
+	var line map[string]jsontext.Value
 	var d logline.Filed
-	if err := json.Unmarshal(data, &line); err != nil {
+	if err := json.Unmarshal(data, &line, logjson.Reading); err != nil {
 		s.failures.Write(w, &request.PublicError{Text: "cannot read report " + id, Cause: err})
 		return
 	}
-	if err := json.Unmarshal(data, &d); err != nil {
+	if err := json.Unmarshal(data, &d, logjson.Reading); err != nil {
 		s.failures.Write(w, &request.PublicError{Text: "cannot read report " + id, Cause: err})
 		return
 	}
 	if d.Page != logline.PageFolder {
-		request.Answer(w, http.StatusOK, data)
+		request.Answer(w, http.StatusOK, data, pageWriting, storedNames)
 		return
 	}
 	raw, err := os.ReadFile(filepath.Join(s.reportsDir, id, report.PageFile))
 	if err == nil {
-		var page map[string]json.RawMessage
-		if err = json.Unmarshal(raw, &page); err == nil {
+		var page map[string]jsontext.Value
+		if err = json.Unmarshal(raw, &page, pageReading, storedNames); err == nil {
 			maps.Copy(line, page)
-			request.Answer(w, http.StatusOK, line)
+			request.Answer(w, http.StatusOK, line, pageWriting, storedNames)
 			return
 		}
 	}

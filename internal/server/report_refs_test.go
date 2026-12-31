@@ -227,9 +227,9 @@ func TestServer_a_report_with_a_card_reference_docket_cannot_use_gets_400_and_fi
 		facts []string
 	}{
 		{"a status that does not decode", boardOf(1, `{"cardRef":"c1","status":7}`),
-			[]string{`page is not valid: cannot decode the reference to thread \"c1\": `, "status of type string"}},
+			[]string{`page is not valid: cannot decode the reference to thread \"c1\": `, `into Go string within \"/status\"`}},
 		{"an answer that does not decode", boardOf(1, `{"cardRef":"c1","status":"open","answer":7}`),
-			[]string{`page is not valid: cannot decode the reference to thread \"c1\": `, "answer of type string"}},
+			[]string{`page is not valid: cannot decode the reference to thread \"c1\": `, `into Go string within \"/answer\"`}},
 		{"a status no card has", boardOf(1, `{"cardRef":"c1","status":"done"}`), []string{`page is not valid: cannot use the reference to thread \"c1\", status sent: \"done\"`}},
 		{"no status", boardOf(1, `{"cardRef":"c1"}`), []string{"c1"}},
 		{"a board with no seq", `{"sessions":[{"session":"s1","project":"/work/shop","cards":[{"cardRef":"c1","status":"open","answer":""}]}],"units":[],"prefixes":[]}`,
@@ -356,7 +356,7 @@ func TestServer_sessions_and_cards_docket_cannot_decode_are_stored_as_sent_besid
 	t.Parallel()
 	e := withPortAsked(t)
 	board := func(card string) string {
-		return `{"seq":1,"sessions":[null,{"session":"s2"},{"session":"s3","cards":"none"},{"session":"s4","cards":{"cardRef":"c1"}},` +
+		return `{"seq":1,"sessions":[null,{"session":"s2"},{"session":"s3","cards":"none"},{"session":"s4","cards":{"cardRef":"c1"}},{"session":"s5","cards":null},` +
 			`{"session":"s1","cards":[7,"c1",["c1"],` + card + `]}]}`
 	}
 	sent := modelPage(t, e.getBoard("", "").etag, board(`{"cardRef":"c1","status":"open","answer":""}`), "")
@@ -366,4 +366,21 @@ func TestServer_sessions_and_cards_docket_cannot_decode_are_stored_as_sent_besid
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	want := `{"model":{"page":"p1","board":` + board(shopCard("c1", "Which port?", "open", "")) + `},"restoreFrom":"model","messages":[],"scroll":{"x":0,"y":0}}`
 	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with docket's c1 and every other session and card as sent")
+}
+
+func TestServer_a_page_with_a_character_cut_in_two_is_filed_and_served_with_it_as_sent(t *testing.T) {
+	t.Parallel()
+	e := withPortAsked(t)
+	board := func(card string) string { return boardOf(1, card, `{"id":"c99","question":"cut \ud83d"}`) }
+	sent := modelPage(t, e.getBoard("", "").etag, board(`{"cardRef":"c1","status":"open","answer":""}`), "")
+
+	got := e.fileReport(text("look"), page(sent))
+	served := e.do("GET", "/api/reports/r1", "p1", "")
+
+	e.requireJSON(`{"id":"r1"}`, got, 200)
+	stored := e.readFile(filepath.Join(e.reports, "r1", "page.json"))
+	require.Contains(t, stored, `"question":"cut \ud83d"`, "expected page.json to hold the cut text as sent")
+	want := `{"model":{"page":"p1","board":` + board(shopCard("c1", "Which port?", "open", "")) + `},"restoreFrom":"model","messages":[],"scroll":{"x":0,"y":0}}`
+	require.Equal(t, decodeMap(t, want), decodeMap(t, stored), "expected page.json with docket's c1 where the page named it")
+	require.Contains(t, served.body, `"question":"cut \ud83d"`, "expected the served report to hold the cut text as sent")
 }

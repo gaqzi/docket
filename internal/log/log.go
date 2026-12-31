@@ -33,6 +33,16 @@ type Line struct {
 	Data    jsontext.Value `json:"data"`
 }
 
+// ReadLine returns the line stored as text, which may end in its newline. Every
+// line docket stores on its own is read here. One kept inside a state file is
+// decoded with that file, by Line's fields alone. The error is the decoder's,
+// which may quote the text.
+func ReadLine(text []byte) (Line, error) {
+	var line Line
+	err := json.Unmarshal(text, &line, logjson.Reading)
+	return line, err
+}
+
 // Log is an open log file holding every line read from it or appended to it.
 // After Start that is the new file, and the lines are the new file's. Before it
 // removes or ends anything in the file it checks that the file still ends as it
@@ -127,8 +137,8 @@ func New(file File, raw []byte, now func() time.Time, dropped func(line, size in
 		return l, nil
 	}
 	for i, text := range bytes.Split(bytes.TrimSuffix(whole, []byte("\n")), []byte("\n")) {
-		var line Line
-		if err := json.Unmarshal(text, &line, logjson.Reading); err != nil {
+		line, err := ReadLine(text)
+		if err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
 		if err := l.checkNext(line); err != nil {

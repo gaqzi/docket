@@ -2,7 +2,6 @@ package server
 
 import (
 	"bytes"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,7 +11,6 @@ import (
 	"slices"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/request"
 	"docket/internal/thread"
 )
@@ -98,8 +96,8 @@ func threadInFile(path, id string) (thread.View, bool, error) {
 func decodeLines(raw []byte) ([]log.Line, error) {
 	var lines []log.Line
 	for text := range bytes.Lines(raw) {
-		var line log.Line
-		if err := json.Unmarshal(text, &line, logjson.Reading); err != nil {
+		line, err := log.ReadLine(text)
+		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", len(lines)+1, err)
 		}
 		lines = append(lines, line)

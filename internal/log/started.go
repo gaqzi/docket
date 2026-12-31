@@ -132,9 +132,9 @@ func readClosedFile(folder, name string) (closedFile, error) {
 		return closedFile{}, err
 	}
 	texts := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
-	var first Line
 	// The decoder's error is left out here and in line, as it may quote a row.
-	if json.Unmarshal(texts[0], &first, logjson.Reading) != nil {
+	first, err := ReadLine(texts[0])
+	if err != nil {
 		return closedFile{}, errors.New("the file's first line is not a log line")
 	}
 	return closedFile{texts: texts, first: first.Seq}, nil
@@ -146,8 +146,8 @@ func (f closedFile) line(seq int) (Line, error) {
 	if place < 0 || place >= len(f.texts) {
 		return Line{}, errors.New("the file has no line with that seq")
 	}
-	var line Line
-	if json.Unmarshal(f.texts[place], &line, logjson.Reading) != nil {
+	line, err := ReadLine(f.texts[place])
+	if err != nil {
 		return Line{}, errors.New("the line is not a log line")
 	}
 	if line.Seq != seq {

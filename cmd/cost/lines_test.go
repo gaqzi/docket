@@ -49,6 +49,11 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errWrite }
 
+// bare is the line of a bead with nothing but its id, as it reads back.
+func bare(id string) cost.Line {
+	return cost.Line{Bead: id, Models: map[string]cost.Tokens{}, Roles: []cost.Role{}}
+}
+
 // writtenLines decodes the JSON lines written.
 func writtenLines(t *testing.T, written string) []cost.Line {
 	t.Helper()
@@ -69,7 +74,7 @@ func TestWriteLines_writes_a_line_for_each_bead_picked_that_has_one(t *testing.T
 	err := writeLines(&stdout, &stderr, transcripts, selection{ids: []string{"al-1", "al-2", ""}, changedAfter: after})
 
 	require.NoError(t, err, "expected writeLines to succeed")
-	require.Equal(t, []cost.Line{{Bead: "al-1"}, {Bead: ""}}, writtenLines(t, stdout.String()), "expected no line for al-2")
+	require.Equal(t, []cost.Line{bare("al-1"), bare("")}, writtenLines(t, stdout.String()), "expected no line for al-2")
 	require.Equal(t, map[string]time.Time{"al-1": after, "al-2": after, "": after}, transcripts.asked, "expected each bead picked to be read from the time picked")
 	require.Empty(t, stderr.String(), "expected nothing on stderr")
 }
@@ -94,7 +99,7 @@ func TestWriteLines_writes_the_other_lines_when_a_bead_cannot_be_read(t *testing
 	err := writeLines(&stdout, &stderr, transcripts, selection{ids: []string{"al-1", "al-2"}})
 
 	require.ErrorIs(t, err, errUnreadable, "expected the failed read in the error")
-	require.Equal(t, []cost.Line{{Bead: "al-2"}}, writtenLines(t, stdout.String()), "expected the line of al-2")
+	require.Equal(t, []cost.Line{bare("al-2")}, writtenLines(t, stdout.String()), "expected the line of al-2")
 }
 
 func TestWriteLines_ends_at_a_write_that_fails(t *testing.T) {

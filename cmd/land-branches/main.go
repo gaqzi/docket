@@ -134,9 +134,9 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 	return exitStatus(got), nil
 }
 
-// printed keeps what is read of the outcome line in the bytes it always had: <,
-// >, & and U+2028 escaped, and U+FFFD for a byte of a name that is not UTF-8.
-var printed = json.JoinOptions(jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true), jsontext.AllowInvalidUTF8(true))
+// printed prints a byte of a name that is not UTF-8 as U+FFFD, and the outcome
+// line otherwise in the standard form of encoding/json/v2.
+var printed = jsontext.AllowInvalidUTF8(true)
 
 // writeOutcome writes to stdout the line that says what came of a branch, in one
 // write.

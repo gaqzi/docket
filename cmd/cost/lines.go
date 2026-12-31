@@ -16,13 +16,9 @@ type reader interface {
 	Line(id string, changedAfter time.Time) (cost.Line, bool, []cost.Skipped, error)
 }
 
-// printed keeps what scripts read of a line in the bytes it always had: <, >, &
-// and U+2028 escaped, the names of a map sorted and null for a list or a map
-// that was never set.
-var printed = json.JoinOptions(
-	jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true),
-	json.Deterministic(true), json.FormatNilSliceAsNull(true), json.FormatNilMapAsNull(true),
-)
+// printed prints a byte that is not UTF-8 as U+FFFD, and a line otherwise in the
+// standard form of encoding/json/v2.
+var printed = jsontext.AllowInvalidUTF8(true)
 
 // writeLines writes to stdout a JSON line for each bead picked that has one,
 // and to stderr the transcripts with rows that were passed over. A bead whose

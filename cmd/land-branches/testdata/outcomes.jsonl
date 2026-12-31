@@ -1,3 +1,0 @@
-{"outcome":"landed","branch":"fix/a\u0026b","commit":"c0ffee","tests":1}
-{"outcome":"conflict","branch":"\u003ca\u003e\u2028�","onto":"c0ffee","files":["a\u0026b.txt","cut �"],"tests":0}
-{"outcome":"failed","branch":"fonts","onto":"c0ffee","log":"/c/logs/1.log","tests":2}

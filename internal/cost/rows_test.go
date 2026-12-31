@@ -94,6 +94,16 @@ func TestLine_counts_what_it_can_read_of_a_row(t *testing.T) {
 			want: counted{outputTokens: 1, skippedRows: 1},
 		},
 		{
+			name: "a name twice is a row that is not JSON",
+			row:  oddReply(`{"id":"m2","model":"opus","usage":{"output_tokens":7,"output_tokens":9}}`),
+			want: counted{outputTokens: 1, skippedRows: 1},
+		},
+		{
+			name: "a byte that is not UTF-8 in the text does not lose the row",
+			row:  oddReply(`{"id":"m2","model":"opus","content":"cut ` + "\xff" + `","usage":{"output_tokens":7}}`),
+			want: counted{outputTokens: 8, workingMinutes: 4},
+		},
+		{
 			name: "a character cut in two does not lose the row",
 			row:  oddReply(`{"id":"m2","model":"opus","content":"cut \ud83d","usage":{"output_tokens":7}}`),
 			want: counted{outputTokens: 8, workingMinutes: 4},

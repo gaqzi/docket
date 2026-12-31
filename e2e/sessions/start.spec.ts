@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { loseReply, outOfReach } from "../helpers/connection";
 import { restartServer, Server, startServer } from "../helpers/docket";
 import { rexCalls, rexStandIn } from "../helpers/rex";
-import { frames, startForm } from "../helpers/screen";
+import { frames, sectionLinks, startForm } from "../helpers/screen";
 import { session, writeSessionFile } from "../helpers/session";
 import { keptChanges, putChanges } from "../state/you";
 import { detailToggle, stacksUnder, thread, underProject, whileOn, whileOpen } from "../threads/you";
@@ -432,4 +432,19 @@ test("you start a session from a first prompt docket keeps ready", async ({ page
   const start = (await sent).postDataJSON();
   expect(start, "the start that is sent").toEqual({ project: "docket", mode: "auto", prompt: ready });
   await expect(form).toHaveCount(0);
+});
+
+test("you press Shift+N, and the start form opens with the cursor in it", async ({ page }) => {
+  const form = startForm(page);
+  await page.goto(`${server.url}/`);
+  // A clicked section link keeps the browser's focus, and no field has the cursor.
+  const threads = sectionLinks(page).first();
+  await threads.click();
+  await expect(threads).toBeFocused();
+  await expect(form).toHaveCount(0);
+
+  await page.keyboard.press("Shift+N");
+
+  await expect(form).toBeVisible();
+  await expect(form.getByRole("radio", { name: "docket", exact: true })).toBeFocused();
 });

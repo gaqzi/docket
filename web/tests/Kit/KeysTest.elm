@@ -120,6 +120,7 @@ suite =
                             , { scope = Page, keys = [ "u" ], shown = Each, meaning = "go back" }
                             , { scope = Page, keys = [ "S-s" ], shown = Each, meaning = "send" }
                             , { scope = Page, keys = [ "~" ], shown = Each, meaning = "report" }
+                            , { scope = Page, keys = [ "S-n" ], shown = Each, meaning = "start a session" }
                             , { scope = Page, keys = [ "?" ], shown = Each, meaning = "keys" }
                             , { scope = Page, keys = [ "Esc" ], shown = Each, meaning = "close" }
                             , { scope = Card, keys = [ "a", "b", "c", "d", "e", "f", "g" ], shown = Range, meaning = "pick an option" }

@@ -84,6 +84,11 @@ suite =
                     [ "j", "a", "?", "~", "Enter", " ", "u", "b" ]
                         |> List.concatMap (pressed (settled lostModel))
                         |> Expect.equal []
+            , test "Shift+N does not open the start form" <|
+                \_ ->
+                    settled lostModel
+                        |> keyed (( "shiftKey", Encode.bool True ) :: keyFields "N")
+                        |> Expect.equal []
             , test "Esc does nothing before it has been open for its first 500 ms" <|
                 \_ ->
                     pressed lostModel "Escape" |> Expect.equal []

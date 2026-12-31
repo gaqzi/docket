@@ -13,7 +13,8 @@ import Html.Attributes exposing (attribute, checked, class, disabled, id, name, 
 import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
-import Kit.Controls exposing (unsentLabel)
+import Kit.Controls exposing (keycapOf, unsentLabel)
+import Kit.Keys as Keys
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
 import Sessions.Presets as Presets
@@ -78,7 +79,9 @@ update context msg state =
                 opened =
                     Start.open state.form
             in
-            ( with opened, [ askProjects context.page, focusStartForm opened ] )
+            -- A focused link or button would keep the first field, drawn once the
+            -- projects arrive, from taking the focus.
+            ( with opened, [ askProjects context.page, Do (Ports.releaseFocus ()), focusStartForm opened ] )
 
         StartClosed ->
             ( with (Start.close state.form), [] )
@@ -244,7 +247,8 @@ startButton config =
         , onClick config.onOpen
         ]
         (text "Start a session"
-            :: (if config.unsent then
+            :: keycapOf Keys.StartSession
+            ++ (if config.unsent then
                     [ span [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ] ]
 
                 else

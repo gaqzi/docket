@@ -85,7 +85,7 @@ suite =
 
 onThePageWithoutThreads : ( String, List ( String, String ) )
 onThePageWithoutThreads =
-    ( "On the page", [ ( "~", "report" ), ( "?", "keys" ), ( "Esc", "close" ) ] )
+    ( "On the page", [ ( "~", "report" ), ( "S-n", "start a session" ), ( "?", "keys" ), ( "Esc", "close" ) ] )
 
 
 {-| A key list's group: its heading, then a row for each key and its meaning.

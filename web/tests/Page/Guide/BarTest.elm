@@ -4,7 +4,7 @@ import Expect
 import Page.Guide.Samples exposing (byCaption, linesRead, shown)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (class, exactText, tag)
+import Test.Html.Selector exposing (class, exactText, tag, text)
 import TestQuery exposing (dataPart, dataPiece)
 
 
@@ -43,7 +43,7 @@ suite =
                             >> Query.findAll [ tag "a" ]
                             >> linesRead [ "Threads", "Work", "Backlog", "Feed" ]
                         , Query.has [ dataPart "keys-hint" ]
-                        , Query.find [ dataPiece "start-button" ] >> Query.has [ exactText "Start a session" ]
+                        , Query.find [ dataPiece "start-button" ] >> Query.has [ text "Start a session" ]
                         , Query.find [ dataPiece "start-button" ] >> Query.hasNot [ dataPart "unsent" ]
                         , Query.has [ dataPiece "report-button" ]
                         , Query.find [ dataPiece "reports-button" ] >> Query.has [ exactText "Reports" ]

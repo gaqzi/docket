@@ -19,10 +19,10 @@ import Threads.ThreadKeys as ThreadKeys
 
 
 {-| Opens the reporter on the key left of 1 (code Backquote, whatever the
-layout) or on a typed ~, and toggles the key list on ?, outside a field and, for
-?, not on a held key; Escape asks to close what is open, except while an answer
-field has the cursor and no report box is open, when the card's Escape only
-leaves the field. An event without a code still decodes by its key. The dialog
+layout) or on a typed ~, opens the start form on Shift+N and toggles the key
+list on ?, outside a field and, for Shift+N and ?, not on a held key; Escape asks
+to close what is open, except while an answer field has the cursor and no report
+box is open, when the card's Escape only leaves the field. An event without a code still decodes by its key. The dialog
 of a lost thread takes every key.
 -}
 keyDecoder : Model -> Decoder Msg
@@ -61,6 +61,9 @@ pageKeyDecoder model =
                 case named |> Maybe.andThen (Keys.lookup Keys.Page) of
                     Just Keys.OpenReport ->
                         Keys.outsideFields |> Decode.map (\() -> ReporterMsg Reporter.ReportOpened)
+
+                    Just Keys.StartSession ->
+                        Keys.keyedOnce |> Decode.map (\() -> StartFormMsg StartForm.StartOpened)
 
                     Just Keys.ToggleKeyList ->
                         Keys.keyedOnce |> Decode.map (\() -> KeyListMsg KeyList.KeyListToggled)

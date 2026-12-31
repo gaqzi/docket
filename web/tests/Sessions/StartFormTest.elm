@@ -24,7 +24,7 @@ import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, checked, class, containing, disabled, exactText, id, tag)
+import Test.Html.Selector exposing (attribute, checked, class, containing, disabled, exactText, id, tag, text)
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (dataPart, dataPiece)
 import Threads.Threads as Threads
@@ -34,6 +34,7 @@ suite : Test
 suite =
     describe "StartForm"
         [ theForm
+        , theKey
         , theMode
         , posting
         , waiting
@@ -49,7 +50,11 @@ theForm =
             \_ ->
                 viewing start
                     |> Expect.all
-                        [ Query.find [ id "start-button" ] >> Query.has [ exactText "Start a session" ]
+                        [ Query.find [ id "start-button" ]
+                            >> Expect.all
+                                [ Query.has [ text "Start a session" ]
+                                , Query.find [ class "k" ] >> Query.has [ exactText "S-n" ]
+                                ]
                         , Query.hasNot [ id "start-box" ]
                         , buttonUnmarked
                         ]
@@ -595,3 +600,77 @@ keyIn key tagName =
           , Encode.object [ ( "tagName", Encode.string tagName ), ( "isContentEditable", Encode.bool False ) ]
           )
         ]
+
+
+theKey : Test
+theKey =
+    describe "Shift+N"
+        [ describe "opens the form in every section, and over the key list or a bead"
+            (List.map
+                (\( name, section ) ->
+                    test name <|
+                        \_ ->
+                            apply section start
+                                |> heard shiftN
+                                |> Expect.equal [ Page.StartFormMsg StartForm.StartOpened ]
+                )
+                [ ( "on Threads", [] )
+                , ( "on Work", [ Page.TabOpened "work" ] )
+                , ( "on Backlog", [ Page.TabOpened "backlog" ] )
+                , ( "on Feed", [ Page.TabOpened "feed" ] )
+                , ( "with the key list open", [ Page.KeyListMsg KeyList.KeyListToggled ] )
+                , ( "with a bead open", [ Page.ModalsMsg (Modals.BeadOpened "sh-12" "/work/shop") ] )
+                ]
+            )
+        , describe "opens nothing"
+            (List.map
+                (\( name, event ) ->
+                    test name <|
+                        \_ ->
+                            heard event start
+                                |> Expect.equal []
+                )
+                [ ( "typed in a field, where it is a capital N", keydown { pressedN | tag = "TEXTAREA" } )
+                , ( "held down", keydown { pressedN | repeat = True } )
+                , ( "without Shift", keydown { pressedN | key = "n", shift = False } )
+                , ( "with Ctrl", keydown { pressedN | ctrl = True } )
+                , ( "with Alt", keydown { pressedN | alt = True } )
+                , ( "with Meta", keydown { pressedN | meta = True } )
+                ]
+            )
+        ]
+
+
+type alias Pressed =
+    { key : String, tag : String, shift : Bool, ctrl : Bool, alt : Bool, meta : Bool, repeat : Bool }
+
+
+pressedN : Pressed
+pressedN =
+    { key = "N", tag = "BODY", shift = True, ctrl = False, alt = False, meta = False, repeat = False }
+
+
+shiftN : Encode.Value
+shiftN =
+    keydown pressedN
+
+
+keydown : Pressed -> Encode.Value
+keydown pressed =
+    Encode.object
+        [ ( "key", Encode.string pressed.key )
+        , ( "shiftKey", Encode.bool pressed.shift )
+        , ( "ctrlKey", Encode.bool pressed.ctrl )
+        , ( "altKey", Encode.bool pressed.alt )
+        , ( "metaKey", Encode.bool pressed.meta )
+        , ( "repeat", Encode.bool pressed.repeat )
+        , ( "target", Encode.object [ ( "tagName", Encode.string pressed.tag ), ( "isContentEditable", Encode.bool False ) ] )
+        ]
+
+
+{-| The messages a keydown gives the page, from both of its key listeners.
+-}
+heard : Encode.Value -> Page.Model -> List Page.Msg
+heard event model =
+    List.filterMap (\decoder -> Decode.decodeValue (decoder model) event |> Result.toMaybe)
+        [ PageKeys.keyDecoder, PageKeys.cardKeyDecoder ]

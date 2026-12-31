@@ -99,11 +99,17 @@ body:has(> div > [data-piece="bar"]) {
   align-items: center;
 }
 
-/* A waiting start's mark goes under the button's words, so the bar is no wider
-   for it. */
+/* A waiting start's mark goes under the button's words and keycap, so the bar is
+   no wider for it. */
 .start-button {
-  flex-direction: column;
-  justify-content: center;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  place-content: center;
+  place-items: center;
+}
+
+.start-button [data-part="unsent"] {
+  grid-column: 1 / -1;
 }
 
 .start-button:has([data-part="unsent"]) {
@@ -272,10 +278,10 @@ body {
   }
 }
 
-/* With a mouse the keys hint and the Report button's keycap show too, so up to
-   450px the bar can take three rows and is higher for them. Above that the
-   buttons share the heading's row, and the bar is as high as where the owner
-   touches. */
+/* With a mouse the keys hint and the keycaps of the start and Report buttons
+   show too, so up to 450px the bar can take three rows and is higher for them.
+   Above that the buttons share the heading's row, and the bar is as high as
+   where the owner touches. */
 @media (max-width: 450px) and (hover: hover) and (pointer: fine) {
   :root {
     --top-bar-height: 104px;
@@ -360,5 +366,31 @@ body {
 @media (max-width: 359px) {
   :root:has(.reload-bar:not(.guide-flow *)) {
     --reload-bar-height: 93px;
+  }
+}
+
+/* The start button hides its keycap where, for some report count, it would give
+   the bar another row or put a part outside it. Up to 800px the buttons have a
+   row apart from the section links, so these widths hold for any names. They
+   take in widths where only some counts, or the keys hint's absence while the
+   owner types, make it too wide. */
+@media (max-width: 479px), (min-width: 601px) and (max-width: 613px) {
+  [data-piece="bar"] .start-button .k {
+    display: none;
+  }
+}
+
+/* Above 800px the names share the row, and the widths follow their length.
+   Measured with a mouse, for up to 99 reports and section counts up to three
+   digits. */
+@media (min-width: 801px) and (max-width: 812px) {
+  [data-piece="bar"]:has([data-names="full"]) .start-button .k {
+    display: none;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 953px), (min-width: 1160px) and (max-width: 1231px) {
+  [data-piece="bar"]:has([data-names="long"]) .start-button .k {
+    display: none;
   }
 }

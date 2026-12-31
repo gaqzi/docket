@@ -87,10 +87,22 @@ export const outsideBar = (page: Page) =>
       .map((part) => part.textContent?.slice(0, 40));
   });
 
+// How many rows the bar's children stand on: children whose middles are within a
+// few pixels of each other share one.
+export const barRows = (page: Page) =>
+  bar(page).evaluate((el) => {
+    const middles = [...el.children]
+      .map((part) => part.getBoundingClientRect())
+      .filter((r) => r.height > 0)
+      .map((r) => (r.top + r.bottom) / 2)
+      .sort((a, b) => a - b);
+    return middles.filter((middle, i) => i === 0 || middle - middles[i - 1] > 10).length;
+  });
+
 // The boxes of Docket, the start button, Report and the links to the sections,
 // each with its lines, counted by its height: a flex item is one box however its
-// text wraps. The start button also gives the lines of its words and of its
-// mark. A section's link also gives where its text ends, which the box does not
+// text wraps. The start button also gives the lines of its words, its keycap and
+// its mark. A section's link also gives where its text ends, which the box does not
 // show when the text runs out of it, and where the text has to end: the next
 // link, or the bar's padding.
 export async function barBoxes(page: Page) {

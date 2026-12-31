@@ -12,7 +12,7 @@ import {
 import { session } from "../helpers/session";
 import { putChanges } from "../state/you";
 import { questionLine, thread } from "../threads/you";
-import { barBoxes, liesOverText, longNamesFit, outsideBar, type SectionBox, sectionsDrawn } from "./you";
+import { barBoxes, barRows, liesOverText, longNamesFit, outsideBar, type SectionBox, sectionsDrawn } from "./you";
 
 const question =
   "Which port should the proxy listen on while the old one is still bound?";
@@ -91,13 +91,14 @@ async function expectButtonsOnFirstRow(page: Page) {
   await expectNoSidewaysScroll(page);
 }
 
-// The start button's words and its mark, one entry each, take as many lines as
-// startLines says: the mark is a second line of the button, and neither wraps.
+// The start button's words, its keycap and its mark, one entry each, take as many
+// lines as startLines says: the mark is a second line of the button, and none
+// wraps. A keycap that is not shown takes none.
 async function expectOneRow(page: Page, startLines: number[]) {
   const { title, start, links, report } = await barBoxes(page);
   for (const link of links) expectTextFits(link);
   expect
-    .soft(start.textLines, "neither the start button's words nor its mark should wrap")
+    .soft(start.textLines, "nothing in the start button should wrap")
     .toEqual(startLines);
   for (const part of [...links, report]) {
     expect.soft(part.lines, "nothing in the bar should wrap").toBe(1);
@@ -173,14 +174,14 @@ test("the bar holds its names and buttons on a phone and in any window", async (
     await expectSectionNames(mouse);
 
     await test.step("801", async () => {
-      await expectOneRow(mouse, [1]);
+      await expectOneRow(mouse, [1, 0]);
     });
 
     await test.step("801 with the start button marked as not sent", async () => {
       await reloadWithUnsentStart(mouse);
 
       await expectSectionNames(mouse);
-      await expectOneRow(mouse, [1, 1]);
+      await expectOneRow(mouse, [1, 0, 1]);
     });
 
     await test.step("800", async () => {
@@ -198,9 +199,15 @@ test("the bar holds its names and buttons on a phone and in any window", async (
         await longest.setViewportSize({ width, height: 800 });
 
         expect.soft(await outsideBar(longest), "each part should be inside the bar").toEqual([]);
-        await expectOneRow(longest, [1]);
+        await expectOneRow(longest, [1, 1]);
       });
     }
+
+    await test.step("1160 with the longest names and 99 reports, where the start button shows no keycap", async () => {
+      const counted = await openWithNames(browser, 1160, longestNames, 99);
+
+      await expectOneRow(counted, [1, 0]);
+    });
   });
 
   // Last, as the entries stay on the server and give Feed a count.
@@ -252,19 +259,23 @@ test("the bar holds its names and buttons on a phone and in any window", async (
     }
   });
 
-  await test.step("with a mouse the bar holds its rows on both sides of 450", async () => {
-    for (const { names, label, heights } of [
-      { names: usualNames, label: "the usual names", heights: [[437, 104], [451, 68]] },
-      { names: longNames, label: "long names", heights: [[437, 138], [451, 102], [481, 68]] },
-      { names: longestNames, label: "the longest names", heights: [[451, 102]] },
+  await test.step("with a mouse the bar holds its rows and heights, whatever it counts", async () => {
+    // Each width with the bar's height and rows there.
+    for (const { names, label, reports, sizes } of [
+      { names: usualNames, label: "the usual names", reports: 12, sizes: [[437, 104, 3], [451, 68, 2]] },
+      { names: usualNames, label: "the usual names and no reports", reports: 0, sizes: [[420, 104, 2]] },
+      { names: shortNames, label: "short names", reports: 12, sizes: [[460, 68, 2], [607, 68, 2]] },
+      { names: longNames, label: "long names", reports: 12, sizes: [[437, 138, 3], [451, 102, 2], [481, 68, 2]] },
+      { names: longestNames, label: "the longest names", reports: 12, sizes: [[451, 102, 2]] },
     ]) {
-      const sized = await openWithNames(browser, heights[0][0], names);
-      for (const [width, height] of heights) {
+      const sized = await openWithNames(browser, sizes[0][0], names, reports);
+      for (const [width, height, rows] of sizes) {
         await test.step(`${width} with ${label}`, async () => {
           await sized.setViewportSize({ width, height: 800 });
 
           expect.soft(await outsideBar(sized), `at ${width} with ${label} each part should be inside the bar`).toEqual([]);
           expect.soft(await barBottom(sized), `at ${width} with ${label} the bar's height`).toBe(height);
+          await expect.soft.poll(() => barRows(sized), { message: `at ${width} with ${label} the bar's rows` }).toBe(rows);
         });
       }
     }
@@ -279,33 +290,45 @@ test("the bar holds its names and buttons on a phone and in any window", async (
   }
 });
 
-type Names = { sections: string[]; size: string; unread: number; idle: number };
+type Names = { sections: string[]; size: string; blocked: number; unread: number; idle: number };
 
 const usualNames: Names = {
   sections: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed"],
   size: "full",
+  blocked: 12,
+  unread: 0,
+  idle: 0,
+};
+const shortNames: Names = {
+  sections: ["Threads (12)", "Work", "Backlog (123 ready)", "Feed"],
+  size: "short",
+  blocked: 0,
   unread: 0,
   idle: 0,
 };
 const longNames: Names = {
   sections: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed (10)"],
   size: "long",
+  blocked: 12,
   unread: 10,
   idle: 0,
 };
 const longestNames: Names = {
   sections: ["Threads (12)", "Work (12 blocked, 3 idle)", "Backlog (123 ready)", "Feed (10)"],
   size: "long",
+  blocked: 12,
   unread: 10,
   idle: 3,
 };
 
 // A page with a mouse, in a context of its own so that it has nothing from
-// docket yet, whose sections read these names and whose Reports button counts twelve.
-async function openWithNames(browser: Browser, width: number, names: Names) {
+// docket yet, whose sections read these names and whose Reports button counts
+// reports.
+async function openWithNames(browser: Browser, width: number, names: Names, reports = 12) {
   const page = await (await browser.newContext()).newPage();
   await showLongSectionNames(page, (reply) => {
-    reply.reports = Array.from({ length: 12 }, (_, i) => ({ id: `r${i + 1}` }));
+    reply.reports = Array.from({ length: reports }, (_, i) => ({ id: `r${i + 1}` }));
+    reply.units = reply.units.slice(0, names.blocked);
     reply.feed = Array.from({ length: names.unread }, (_, i) => ({
       id: `f${i}`,
       at: 0,
@@ -330,7 +353,7 @@ async function openWithNames(browser: Browser, width: number, names: Names) {
 
   await expect(sectionLinks(page)).toHaveText(names.sections);
   await expect(sectionsDrawn(page, names.size)).toHaveCount(1);
-  await expect(reportsButton(page)).toHaveText("Reports (12)");
+  await expect(reportsButton(page)).toHaveText(reports === 0 ? "Reports" : `Reports (${reports})`);
   return page;
 }
 

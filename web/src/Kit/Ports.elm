@@ -1,4 +1,4 @@
-port module Kit.Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, holdFeed, leaveBox, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
+port module Kit.Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, holdFeed, leaveBox, pageEventSeen, push, pushReported, releaseFocus, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
 
 {-| What the page asks of its shell.
 -}
@@ -34,6 +34,12 @@ port leaveBox : () -> Cmd msg
 moved the focus since opening the start form.
 -}
 port focusUnmoved : String -> Cmd msg
+
+
+{-| Takes the focus off whatever has it, so that a later focusUnmoved sees only
+focus the owner moved after this.
+-}
+port releaseFocus : () -> Cmd msg
 
 
 {-| Focuses the field with this id once it is drawn, with its text selected.

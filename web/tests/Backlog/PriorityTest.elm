@@ -342,7 +342,13 @@ focusing =
 startForm : Test
 startForm =
     describe "bead keys and the start form on the backlog"
-        [ describe "typed in the start form, a key does there what it does with no choices open, and nothing to the beads"
+        [ test "Shift+N with choices open closes them and opens no start form" <|
+            \_ ->
+                three
+                    |> openOn "al-2"
+                    |> heard (chord [ "shiftKey" ] "N" "BODY" False)
+                    |> Expect.equal [ Page.BacklogSectionMsg BacklogSection.ChoicesClosed ]
+        , describe "typed in the start form, a key does there what it does with no choices open, and nothing to the beads"
             (List.map
                 (\attempt ->
                     test attempt.name <|

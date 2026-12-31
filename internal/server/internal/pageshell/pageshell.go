@@ -273,13 +273,17 @@ async function turnOffPush() {
   await held.unsubscribe();
   return {turnedOff: ended};
 }
+// Lets go of the focus, so that focus found later is one the owner moved.
+function releaseFocus() {
+  document.activeElement.blur();
+}
 // Focus for what is drawn after the page asked: Elm draws in the next animation
-// frame, which it asks for before this runs. Focus that has left the start
-// button and the page's body is the owner's, and stays.
+// frame, which it asks for before this runs. Focus that has left the page's body
+// is the owner's, and stays.
 function focusUnmoved(id) {
   requestAnimationFrame(() => {
     const held = document.activeElement;
-    if (held !== document.body && held.id !== "start-button") return;
+    if (held !== document.body) return;
     const wanted = document.getElementById(id);
     if (wanted) wanted.focus();
   });
@@ -480,6 +484,7 @@ app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);
 app.ports.focusUnmoved.subscribe(focusUnmoved);
+app.ports.releaseFocus.subscribe(releaseFocus);
 app.ports.selectFocus.subscribe(selectFocus);
 app.ports.leaveBox.subscribe(leaveBox);
 app.ports.holdFeed.subscribe(holdFeed);

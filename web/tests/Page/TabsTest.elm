@@ -589,7 +589,7 @@ keyListed ( key, meaning ) =
 
 pageKeys : List ( String, String )
 pageKeys =
-    [ ( "~", "report" ), ( "?", "keys" ), ( "Esc", "close" ) ]
+    [ ( "~", "report" ), ( "S-n", "start a session" ), ( "?", "keys" ), ( "Esc", "close" ) ]
 
 
 reports : Test

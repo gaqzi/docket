@@ -72,6 +72,9 @@ actionKeyed threads action =
         Keys.PickOption index ->
             optionKeyed threads index
 
+        Keys.StartSession ->
+            Decode.fail "keyDecoder takes this key"
+
         Keys.OpenReport ->
             Decode.fail "keyDecoder takes this key"
 

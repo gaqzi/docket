@@ -89,7 +89,8 @@
   }
 }
 
-.report-button .k {
+.report-button .k,
+.start-button .k {
   margin-right: 0;
   margin-left: 8px;
 }
@@ -144,9 +145,11 @@
   overflow-wrap: anywhere;
 }
 
-/* The Report button's keycap stands closer in the one-row bar's narrow form. */
+/* The keycaps of the start and Report buttons stand closer in the one-row bar's
+   narrow form. */
 @media (min-width: 801px) and (max-width: 1159px) {
-  [data-piece="bar"] .report-button .k {
+  [data-piece="bar"] .report-button .k,
+  [data-piece="bar"] .start-button .k {
     margin-left: 4px;
   }
 }

@@ -106,7 +106,7 @@ keyList config =
         ]
 
 
-{-| The key list of a section that shows no thread: only the report, key
+{-| The key list of a section that shows no thread: only the report, start, key
 list and close keys work there, and a bead's keys where beads are listed.
 -}
 threadlessKeyList : { onClose : msg, beads : Bool } -> Html msg
@@ -114,7 +114,7 @@ threadlessKeyList config =
     let
         works : Keys.Row -> Bool
         works row =
-            List.member (row.action 0) [ Keys.OpenReport, Keys.ToggleKeyList, Keys.Close ]
+            List.member (row.action 0) [ Keys.OpenReport, Keys.StartSession, Keys.ToggleKeyList, Keys.Close ]
     in
     keyPanel config.onClose
         (keyGroup "On the page" (List.filter works (rowsIn Keys.Page))

@@ -51,8 +51,8 @@ keyListSuite =
                         [ Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Page)))
                         , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Card)))
                         , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next thread or briefing" ]
-                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 7 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
-                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
+                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
+                        , Query.index 0 >> Query.findAll [ dataPart "row" ] >> Query.index 9 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
                         , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
                         , Query.index 1 >> Query.findAll [ dataPart "row" ] >> Query.index 6 >> Query.has [ containing [ keycapLabelled "Esc" ], text "leave" ]
                         ]
@@ -86,7 +86,7 @@ keyListSuite =
                         ]
         , test "the pick row reads a to g pick an option, two keycaps with to between" <|
             \_ ->
-                rowAt 9
+                rowAt 10
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ keycapPiece ] >> Query.index 0 >> Query.has [ exactText "a" ]
@@ -96,7 +96,7 @@ keyListSuite =
                         ]
         , test "the option details row has six keycaps, S-a to S-g without S-d, and reads that option's details" <|
             \_ ->
-                rowAt 10
+                rowAt 11
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 6)
                         , Query.findAll [ keycapPiece ] >> Query.index 0 >> Query.has [ exactText "S-a" ]

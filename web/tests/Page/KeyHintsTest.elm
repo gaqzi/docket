@@ -66,15 +66,16 @@ suite =
                         , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "with no card focused the Start here card and its stack header show no keycap, only the keys hint and the Report button do" <|
+        , test "with no card focused the Start here card and its stack header show no keycap, only the keys hint and the start and Report buttons do" <|
             \_ ->
                 viewingSessions
                     [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
                     , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
+                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 3)
                         , Query.find [ dataPart "keys-hint" ] >> Query.has [ containing [ keycapOf "?" ] ]
+                        , Query.find [ id "start-button" ] >> Query.has [ containing [ keycapOf "S-n" ] ]
                         , Query.find [ id "report-button" ] >> Query.has [ containing [ keycapOf "~" ] ]
                         , Query.find [ id "card-c1" ] >> Query.hasNot [ dataPart "move-keys" ]
                         , Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)

@@ -36,6 +36,7 @@ type Action
     | GoBack
     | Send
     | OpenReport
+    | StartSession
     | ToggleKeyList
     | Close
     | PickOption Int
@@ -73,6 +74,7 @@ table =
     , single Page "u" "go back" GoBack
     , single Page "S-s" "send" Send
     , single Page "~" "report" OpenReport
+    , single Page "S-n" "start a session" StartSession
     , single Page "?" "keys" ToggleKeyList
     , single Page "Esc" "close" Close
     , { keys = [ "a", "b", "c", "d", "e", "f", "g" ]

@@ -1,4 +1,4 @@
-module Connection.Requests exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, trendsQuery, trendsRequest, trendsResult, undoRequest, uploadReport)
+module Connection.Requests exposing (Request, TrendsFailure(..), Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, trendsQuery, trendsRequest, trendsResult, undoRequest, uploadReport)
 
 {-| The requests the page sends docket, and how the replies are read, except a
 snapshot's and a report's.
@@ -318,48 +318,64 @@ backlogRequest page =
     }
 
 
-{-| What follows the path to name the project of Trends, in the page's address as
-in a request: "" when none is named.
+{-| What follows the path to name the project and the day of Trends, in the
+page's address as in a request: "" when neither is named.
 -}
-trendsQuery : Maybe String -> String
-trendsQuery project =
-    Maybe.withDefault "" (Maybe.map (\name -> "?project=" ++ Url.percentEncode name) project)
+trendsQuery : { a | project : Maybe String, day : Maybe String } -> String
+trendsQuery asked =
+    case
+        List.filterMap (\( name, value ) -> Maybe.map (\text -> name ++ "=" ++ Url.percentEncode text) value)
+            [ ( "project", asked.project ), ( "day", asked.day ) ]
+    of
+        [] ->
+            ""
+
+        named ->
+            "?" ++ String.join "&" named
 
 
-{-| Reads what Trends shows, of the project named if one is.
+{-| Reads what Trends shows, of the project and for the day named, if they are.
 -}
-trendsRequest : String -> Maybe String -> Request
-trendsRequest page project =
+trendsRequest : String -> { a | project : Maybe String, day : Maybe String } -> Request
+trendsRequest page asked =
     { method = "GET"
-    , url = "/api/trends" ++ trendsQuery project
+    , url = "/api/trends" ++ trendsQuery asked
     , headers = pageHeaders page
     , body = Nothing
     , timeout = Just 30000
     }
 
 
-{-| Reads the server's answer to a trends request: Ok the body and what it
-holds, Err why there is neither.
+{-| Why a read of Trends brought nothing to show: docket has no such day, or
+anything else.
 -}
-trendsResult : Decoder a -> Http.Response String -> Result String ( String, a )
+type TrendsFailure
+    = NoSuchDay
+    | NoTrends
+
+
+{-| Reads the server's answer to a trends request: Ok the body and what it
+holds.
+-}
+trendsResult : Decoder a -> Http.Response String -> Result TrendsFailure ( String, a )
 trendsResult decoder response =
     case response of
         Http.GoodStatus_ _ body ->
             Decode.decodeString decoder body
                 |> Result.map (Tuple.pair body)
-                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+                |> Result.mapError (\_ -> NoTrends)
 
         Http.BadStatus_ metadata _ ->
-            Err ("The server refused the trends (status " ++ String.fromInt metadata.statusCode ++ ")")
+            Err
+                (if metadata.statusCode == 400 then
+                    NoSuchDay
 
-        Http.BadUrl_ url ->
-            Err ("Bad url " ++ url)
+                 else
+                    NoTrends
+                )
 
-        Http.Timeout_ ->
-            Err "The server did not answer in time"
-
-        Http.NetworkError_ ->
-            Err "Cannot reach the server"
+        _ ->
+            Err NoTrends
 
 
 {-| Reads a bead from the project that holds it.

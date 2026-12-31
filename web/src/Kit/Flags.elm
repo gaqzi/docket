@@ -7,8 +7,8 @@ module Kit.Flags exposing (Flags, startsFromStorage)
 {-| What the page's shell starts it with: unsent is what storage holds of the
 changes not yet sent, and touch that the device has a touch screen and no mouse.
 connection is what the connection record starts from: the loads storage kept, and
-when, how and from where this one was loaded. project is the one the address
-names, if it names one.
+when, how and from where this one was loaded. project and day are those the
+address names, if it names them.
 -}
 type alias Flags =
     { page : String
@@ -17,6 +17,7 @@ type alias Flags =
     , report : Maybe String
     , view : String
     , project : Maybe String
+    , day : Maybe String
     , unsent : Maybe String
     , touch : Bool
     , connection : { kept : Maybe String, at : Int, how : String, served : String }

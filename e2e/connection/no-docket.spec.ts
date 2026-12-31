@@ -110,7 +110,7 @@ const hide = (page: Page, before: Before, seed?: Load[]) =>
       const keep = (loads: Load[]) => localStorage.setItem("docket.connection", JSON.stringify(loads));
       if (seed) keep(seed);
       if (before === "just updated") {
-        app.ports.screenAsked.send({ screen: "board", project: null });
+        app.ports.screenAsked.send({ screen: "board", project: null, day: null });
         app.ports.connectionTested.send({ run: 1, worker: true });
       }
       Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
@@ -144,14 +144,14 @@ const pressReload = (page: Page, before: Before | "hidden and overwritten") =>
     .getByRole("button", { name: "Reload" })
     .evaluate((button: HTMLElement, before) => {
       if (before === "just updated") {
-        app.ports.screenAsked.send({ screen: "board", project: null });
+        app.ports.screenAsked.send({ screen: "board", project: null, day: null });
         app.ports.connectionTested.send({ run: 1, worker: true });
       }
       if (before === "hidden and overwritten") {
         const older = localStorage.getItem("docket.connection")!;
         // Keeps Elm's port busy, so that it cannot write the hide's entry, and
         // so end the guard on it, before Reload is pressed.
-        app.ports.screenAsked.send({ screen: "board", project: null });
+        app.ports.screenAsked.send({ screen: "board", project: null, day: null });
         document.dispatchEvent(new Event("visibilitychange"));
         localStorage.setItem("docket.connection", older);
       }

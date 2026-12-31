@@ -1,4 +1,4 @@
-module State.Snapshot.Trends exposing (Comparison, Kind, Line, Metric, Range, Spread, Story, Trends, Verdict, decoder)
+module State.Snapshot.Trends exposing (Comparison, Day, Kind, Line, Metric, Range, Spread, Story, Trends, Verdict, decoder)
 
 {-| What GET /api/trends answers: one project's stories over the days shown, and
 how each day's spread.
@@ -10,7 +10,8 @@ import State.Snapshot exposing (presentOr)
 
 {-| project is "" when no project is shown, and folder when the one shown has
 no story of the days shown. projects are the names of those with a story,
-verdict is whether the work got worse, Nothing with no story, and days
+verdict is whether the work got worse, Nothing with no story, day is the day
+shown, Nothing in a report of an older page, and days
 are the days shown, oldest first, each as "2026-03-02".
 -}
 type alias Trends =
@@ -18,10 +19,50 @@ type alias Trends =
     , folder : String
     , projects : List String
     , verdict : Maybe Verdict
+    , day : Maybe Day
     , days : List String
     , metrics : List Metric
     , stories : List Story
     }
+
+
+{-| The day shown, as "2026-03-02": relative is "today", "yesterday" or "",
+partial is that the costs of its last hour or two are not logged yet, and before
+and after ask for the days that lead from it, "" for yesterday, Nothing where
+there is none.
+-}
+type alias Day =
+    { date : String
+    , relative : String
+    , partial : Bool
+    , before : Maybe String
+    , after : Maybe String
+    }
+
+
+dayDecoder : Decoder Day
+dayDecoder =
+    Decode.map5 Day
+        (Decode.field "day" Decode.string)
+        (optional "relative")
+        (presentOr False "partial" Decode.bool)
+        (presentOr Nothing "before" (Decode.map Just Decode.string))
+        (presentOr Nothing "after" (Decode.map Just Decode.string))
+
+
+{-| The day shown, which a report of an older page lacks.
+-}
+dayField : Decoder (Maybe Day)
+dayField =
+    presentOr False "day" (Decode.succeed True)
+        |> Decode.andThen
+            (\present ->
+                if present then
+                    Decode.map Just dayDecoder
+
+                else
+                    Decode.succeed Nothing
+            )
 
 
 {-| One thing followed over time: unit is "minutes" or "tokens", and spreads
@@ -64,11 +105,12 @@ type alias Story =
 
 decoder : Decoder Trends
 decoder =
-    Decode.map7 Trends
+    Decode.map8 Trends
         (optional "project")
         (optional "folder")
         (Decode.field "projects" (Decode.list Decode.string))
         verdictField
+        dayField
         (Decode.field "days" (Decode.list Decode.string))
         (Decode.field "metrics" (Decode.list metricDecoder))
         (Decode.field "stories" (Decode.list storyDecoder))

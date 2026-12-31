@@ -5,7 +5,7 @@
 // a bead holds only what was counted by the rule of logline.CostRule.
 //
 // What the Trends section shows is of it too: the metrics it follows, and the
-// days, stories and spreads of one project.
+// days, stories and spreads of one project for the day asked.
 package trend
 
 import (

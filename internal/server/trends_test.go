@@ -1,7 +1,8 @@
 // GET /api/trends, which the Trends section reads. It answers from the state
 // docket keeps and has nothing of its own that can fail, so one test drives it,
-// over costs a cost look logged. Which project, days, stories and spreads it
-// answers with are rules of internal/trend.
+// over costs a cost look logged, and one the refusal. Which project, days,
+// stories and spreads it answers with, and which days it refuses, are rules of
+// internal/trend.
 
 package server_test
 
@@ -34,7 +35,8 @@ func TestTrends_answers_with_the_stories_of_the_project_asked_without_running_bd
 	got := e.do(http.MethodGet, "/api/trends?project=alpha", "page-1", "")
 
 	require.Equal(t, http.StatusOK, got.status, "expected the trends: %s", got.body)
-	require.JSONEq(t, `{"project":"alpha","folder":`+mustJSONString(alpha)+`,"projects":["alpha","beta"],"days":["2026-12-21"],
+	require.JSONEq(t, `{"day":"2026-12-21","relative":"yesterday","after":"now",
+		"project":"alpha","folder":`+mustJSONString(alpha)+`,"projects":["alpha","beta"],"days":["2026-12-21"],
 		"metrics":[
 			{"name":"Working time","unit":"minutes","days":[{"typical":4}]},
 			{"name":"Agents' tokens","unit":"tokens","days":[null]},
@@ -48,6 +50,16 @@ func TestTrends_answers_with_the_stories_of_the_project_asked_without_running_bd
 			{"name":"Delivery time","unit":"minutes","have":1}]}}`,
 		got.body, "expected alpha's")
 	require.Len(t, e.calls(), bdRuns, "expected no run of bd")
+}
+
+func TestTrends_refuses_a_day_there_is_none_to_show_of(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+
+	got := e.do(http.MethodGet, "/api/trends?day=soon", "page-1", "")
+
+	require.Equal(t, http.StatusBadRequest, got.status, "expected a refusal: %s", got.body)
+	require.JSONEq(t, `{"error":"day must be now or a date up to today as 2006-01-02, got \"soon\""}`, got.body, "expected why")
 }
 
 func TestServer_the_page_at_trends_is_the_board_shell_with_the_trends_view(t *testing.T) {

@@ -1,32 +1,50 @@
-module Trends.TrendsSection exposing (Context, Dot, Held, Msg(..), State, atAddress, decoder, encode, initial, open, reportStep, update, viewTrends)
+module Trends.TrendsSection exposing (Address, Context, Dot, Held, Msg(..), State, atAddress, decoder, encode, initial, open, plainAddress, reportStep, update, viewTrends)
 
-{-| The Trends section: the stories of one project, a chart for each metric
-docket replies with. It works out nothing of them but where to draw.
+{-| The Trends section: the stories of one project up to one day, a chart for
+each metric docket replies with. It works out nothing of them but where to draw.
 -}
 
 import Connection.Effect exposing (Effect(..))
-import Connection.Requests as Requests
+import Connection.Requests as Requests exposing (TrendsFailure(..))
 import Dict exposing (Dict)
-import Html exposing (Html, div, h3, option, p, select, text)
-import Html.Attributes exposing (attribute, disabled, selected, style, value)
+import Html exposing (Html, button, div, h3, option, p, select, span, text)
+import Html.Attributes exposing (attribute, disabled, selected, style, type_, value)
 import Html.Events exposing (onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Ports as Ports
 import Kit.ReportStep as ReportStep
-import State.Snapshot.Trends as Trends exposing (Metric, Story, Trends)
+import State.Snapshot.Trends as Trends exposing (Day, Metric, Story, Trends)
 import Trends.Amount exposing (amount)
 import Trends.VerdictBox exposing (viewVerdict)
 import VirtualDom
 
 
-{-| held is the reply shown, with its body as it came, for a report to keep.
-project is the one the reads name, and opening counts how often the section has
-been opened, so that a reply to a read of an earlier opening is not taken.
+{-| What the page's address names of the section: the project and the day,
+each Nothing when it names none. A day is "now" or as "2026-03-02", and none is
+yesterday.
+-}
+type alias Address =
+    { project : Maybe String
+    , day : Maybe String
+    }
+
+
+plainAddress : Address
+plainAddress =
+    { project = Nothing, day = Nothing }
+
+
+{-| held is the reply shown, with its body as it came, for a report to keep,
+and noSuchDay that docket has refused the day instead. project and day are the
+ones the reads name, and opening counts how often the section has been opened,
+so that a reply to a read of an earlier opening is not taken.
 -}
 type alias State =
     { held : Maybe Held
+    , noSuchDay : Bool
     , project : Maybe String
+    , day : Maybe String
     , opening : Int
     , pointed : Maybe Dot
     , tapped : Maybe Dot -- shown by a tap on a touch screen, so that the next one opens its bead
@@ -49,7 +67,7 @@ type alias Dot =
 
 type Msg
     = TrendsTick
-    | TrendsLoaded Int (Result String ( String, Trends )) -- the opening whose read it answers
+    | TrendsLoaded Int (Result TrendsFailure ( String, Trends )) -- the opening whose read it answers
     | DotPointed Dot
     | DotLeft
     | DotTapped Dot
@@ -66,33 +84,32 @@ type alias Context =
 
 initial : State
 initial =
-    { held = Nothing, project = Nothing, opening = 0, pointed = Nothing, tapped = Nothing }
+    { held = Nothing, noSuchDay = False, project = Nothing, day = Nothing, opening = 0, pointed = Nothing, tapped = Nothing }
 
 
-{-| The section as a page starts it, at the project its address names, if it
-names one.
+{-| The section as a page starts it, at what its address names.
 -}
-atAddress : Maybe String -> State
-atAddress project =
-    { initial | project = project }
+atAddress : Address -> State
+atAddress address =
+    { initial | project = address.project, day = address.day }
 
 
-{-| Opens the section at the project, or at none for docket to choose: what it
-shows stays until the reply to that read has come.
+{-| Opens the section at the address: what it shows stays until the reply to
+that read has come.
 -}
-open : String -> Maybe String -> State -> ( State, List (Effect Msg) )
-open page project state =
+open : String -> Address -> State -> ( State, List (Effect Msg) )
+open page address state =
     let
         opened : State
         opened =
-            { state | project = project, opening = state.opening + 1, pointed = Nothing, tapped = Nothing }
+            { state | noSuchDay = False, project = address.project, day = address.day, opening = state.opening + 1, pointed = Nothing, tapped = Nothing }
     in
     ( opened, [ read page opened ] )
 
 
 read : String -> State -> Effect Msg
 read page state =
-    Ask (Requests.trendsRequest page state.project)
+    Ask (Requests.trendsRequest page state)
         (Requests.trendsResult Trends.decoder >> TrendsLoaded state.opening)
 
 
@@ -108,18 +125,12 @@ update context msg state =
                 []
             )
 
-        TrendsLoaded opening (Ok ( body, trends )) ->
+        TrendsLoaded opening result ->
             if opening == state.opening then
-                ( { state | held = Just { body = body, trends = trends }, project = named trends }
-                , [ Do (Ports.screenRead "trends") ]
-                )
+                loaded result state
 
             else
                 ( state, [] )
-
-        TrendsLoaded _ (Err _) ->
-            -- What is shown stays, and the next tick reads again.
-            ( state, [] )
 
         DotPointed dot ->
             ( { state | pointed = Just dot }, [] )
@@ -129,6 +140,22 @@ update context msg state =
 
         DotTapped dot ->
             ( { state | pointed = Just dot, tapped = Just dot }, [] )
+
+
+loaded : Result TrendsFailure ( String, Trends ) -> State -> ( State, List (Effect Msg) )
+loaded result state =
+    case result of
+        Ok ( body, trends ) ->
+            ( { state | held = Just { body = body, trends = trends }, noSuchDay = False, project = named trends }
+            , [ Do (Ports.screenRead "trends") ]
+            )
+
+        Err NoSuchDay ->
+            ( { state | held = Nothing, noSuchDay = True }, [ Do (Ports.screenRead "trends") ] )
+
+        Err NoTrends ->
+            -- What is shown stays, and the next tick reads again.
+            ( state, [] )
 
 
 named : Trends -> Maybe String
@@ -141,7 +168,7 @@ named trends =
 
 
 {-| How a report lists the message. A tick is left out, and so are a failed
-read and one that brings what is held.
+read and one that brings what is shown.
 -}
 reportStep : Msg -> State -> ReportStep.Step
 reportStep msg state =
@@ -156,7 +183,14 @@ reportStep msg state =
             else
                 ReportStep.Listed "TrendsLoaded"
 
-        TrendsLoaded _ (Err _) ->
+        TrendsLoaded _ (Err NoSuchDay) ->
+            if state.noSuchDay then
+                ReportStep.Unlisted "TrendsLoaded"
+
+            else
+                ReportStep.Listed "TrendsLoaded"
+
+        TrendsLoaded _ (Err NoTrends) ->
             ReportStep.Unlisted "TrendsLoaded"
 
         DotPointed _ ->
@@ -169,36 +203,45 @@ reportStep msg state =
             ReportStep.Listed "DotTapped"
 
 
-{-| The reply held, for a report; nothing before one has come.
+{-| What is shown, for a report; nothing before a reply has come.
 -}
 encode : State -> List ( String, Encode.Value )
 encode state =
-    case state.held of
+    (case state.held of
         Just held ->
             [ ( "trends", Encode.string held.body ) ]
 
         Nothing ->
             []
+    )
+        ++ (if state.noSuchDay then
+                [ ( "trendsNoSuchDay", Encode.bool True ) ]
+
+            else
+                []
+           )
 
 
 {-| Reads back what encode wrote among the fields of a saved page.
 -}
 decoder : Decoder State
 decoder =
-    Decode.maybe (Decode.field "trends" Decode.string)
-        |> Decode.map
-            (\kept ->
-                { initial
-                    | held =
-                        kept
-                            |> Maybe.andThen
-                                (\body ->
-                                    Decode.decodeString Trends.decoder body
-                                        |> Result.toMaybe
-                                        |> Maybe.map (Held body)
-                                )
-                }
-            )
+    Decode.map2
+        (\kept refused ->
+            { initial
+                | held =
+                    kept
+                        |> Maybe.andThen
+                            (\body ->
+                                Decode.decodeString Trends.decoder body
+                                    |> Result.toMaybe
+                                    |> Maybe.map (Held body)
+                            )
+                , noSuchDay = refused /= Nothing
+            }
+        )
+        (Decode.maybe (Decode.field "trends" Decode.string))
+        (Decode.maybe (Decode.field "trendsNoSuchDay" Decode.bool))
 
 
 {-| What a story's dot sends: onBead takes its id and the project's folder.
@@ -213,61 +256,206 @@ type alias Events msg =
 
 
 {-| The section as docket's last reply has it; nothing in it before the first.
-onPick takes the name of a picked project.
+onAddress takes the address a pick or a button asks for.
 -}
-viewTrends : { toMsg : Msg -> msg, onPick : String -> msg, onBead : String -> String -> msg, touch : Bool, state : State } -> Html msg
+viewTrends : { toMsg : Msg -> msg, onAddress : Address -> msg, onBead : String -> String -> msg, touch : Bool, state : State } -> Html msg
 viewTrends config =
     Html.section [ attribute "data-piece" "trends" ]
-        (case config.state.held of
-            Just held ->
-                viewPicker config.onPick held.trends
-                    ++ stories { toMsg = config.toMsg, onBead = config.onBead, touch = config.touch } config.state held.trends
+        (if config.state.noSuchDay then
+            viewNoSuchDay config.onAddress config.state.project
 
-            Nothing ->
-                []
+         else
+            case config.state.held of
+                Just held ->
+                    viewHead config.onAddress config.state held.trends
+                        ++ viewMissing held.trends
+                        ++ stories { toMsg = config.toMsg, onBead = config.onBead, touch = config.touch } config.state held.trends
+
+                Nothing ->
+                    []
         )
 
 
-{-| The projects to pick from, with the one of what is shown picked, which is
-listed, and cannot be picked, when it has no story. Nothing when none has one.
+viewNoSuchDay : (Address -> msg) -> Maybe String -> List (Html msg)
+viewNoSuchDay onAddress project =
+    let
+        offered : String -> Maybe String -> Html msg
+        offered name day =
+            button [ type_ "button", attribute "aria-label" name, onClick (onAddress { project = project, day = day }) ] [ text name ]
+    in
+    [ p [] [ text "There is no such day to show" ]
+    , div [ attribute "data-part" "head" ] [ offered "Yesterday" Nothing, offered "Now" (Just "now") ]
+    ]
+
+
+{-| The row over the section: the projects to pick from, the day shown and the
+buttons to others. Nothing when no project has a story.
 -}
-viewPicker : (String -> msg) -> Trends -> List (Html msg)
-viewPicker onPick trends =
+viewHead : (Address -> msg) -> State -> Trends -> List (Html msg)
+viewHead onAddress state trends =
     if List.isEmpty trends.projects then
         []
 
     else
-        let
-            unlisted : List (Html msg)
-            unlisted =
-                if List.member trends.project trends.projects then
-                    []
+        [ div [ attribute "data-part" "head" ]
+            (viewPicker (\name -> onAddress { project = Just name, day = state.day }) trends
+                :: (Maybe.withDefault [] <|
+                        Maybe.map (viewDays (\day -> onAddress { project = shownProject state trends, day = day })) trends.day
+                   )
+            )
+        ]
 
-                else
-                    [ option [ disabled True, selected True ] [ text trends.project ] ]
 
-            listed : List (Html msg)
-            listed =
-                List.map (\name -> option [ selected (name == trends.project) ] [ text name ]) trends.projects
-        in
-        -- The value puts the picker back after a pick whose read failed; the
-        -- options' selected sets it when it is first drawn.
-        [ select [ attribute "aria-label" "Project", value trends.project, onInput onPick ] (unlisted ++ listed) ]
+{-| The project of what is shown, which the buttons keep.
+-}
+shownProject : State -> Trends -> Maybe String
+shownProject state trends =
+    case named trends of
+        Just name ->
+            Just name
+
+        Nothing ->
+            state.project
+
+
+{-| The projects, with the one of what is shown picked, which is listed, and
+cannot be picked, when it has no story.
+-}
+viewPicker : (String -> msg) -> Trends -> Html msg
+viewPicker onPick trends =
+    let
+        unlisted : List (Html msg)
+        unlisted =
+            if List.member trends.project trends.projects then
+                []
+
+            else
+                [ option [ disabled True, selected True ] [ text trends.project ] ]
+
+        listed : List (Html msg)
+        listed =
+            List.map (\name -> option [ selected (name == trends.project) ] [ text name ]) trends.projects
+    in
+    -- The value puts the picker back after a pick whose read failed; the
+    -- options' selected sets it when it is first drawn.
+    select [ attribute "aria-label" "Project", value trends.project, onInput onPick ] (unlisted ++ listed)
+
+
+{-| The day shown between the buttons for the days before and after it, and the
+button for today. onDay takes the day a button asks for.
+-}
+viewDays : (Maybe String -> msg) -> Day -> List (Html msg)
+viewDays onDay day =
+    let
+        to : String -> String -> Maybe String -> Html msg
+        to name written asked =
+            button
+                (type_ "button"
+                    :: attribute "aria-label" name
+                    :: (case asked of
+                            Just found ->
+                                [ onClick
+                                    (onDay
+                                        (if found == "" then
+                                            Nothing
+
+                                         else
+                                            Just found
+                                        )
+                                    )
+                                ]
+
+                            Nothing ->
+                                [ disabled True ]
+                       )
+                )
+                [ text written ]
+
+        now : Maybe String
+        now =
+            if day.relative == "today" then
+                Nothing
+
+            else
+                Just "now"
+    in
+    [ to "The day before" "←" day.before
+    , span [ attribute "data-part" "day" ] [ text (dayName day) ]
+    , to "The day after" "→" day.after
+    , to "Now" "Now" now
+    ]
+
+
+dayName : Day -> String
+dayName day =
+    case day.relative of
+        "today" ->
+            "Today so far, " ++ writtenDay day.date
+
+        "yesterday" ->
+            "Yesterday, " ++ writtenDay day.date
+
+        _ ->
+            writtenDay day.date
+
+
+viewMissing : Trends -> List (Html msg)
+viewMissing trends =
+    if Maybe.map .partial trends.day == Just True then
+        [ p [ attribute "data-part" "missing" ] [ text "A cost is logged an hour or more after its story closed, so the last hour or two are missing." ] ]
+
+    else
+        []
 
 
 stories : Events msg -> State -> Trends -> List (Html msg)
 stories events state trends =
-    if trends.project == "" then
-        [ p [] [ text "No finished stories yet" ] ]
-
-    else if List.isEmpty trends.days then
-        [ p [] [ text ("No finished stories of " ++ trends.project ++ " yet") ] ]
+    if List.isEmpty trends.days then
+        [ p [] [ text (noStories trends) ] ]
 
     else
         viewBox trends.verdict
             ++ p [ attribute "data-part" "legend" ]
                 [ text "A dot is one story. The thick line is the typical one of the day, the box the middle half, the thin line all but the top and bottom tenth." ]
             :: List.indexedMap (viewMetric events state trends) trends.metrics
+
+
+{-| What is said with no story to chart: a project with stories on other days
+has none by the day shown.
+-}
+noStories : Trends -> String
+noStories trends =
+    let
+        ofProject : String
+        ofProject =
+            if trends.project == "" then
+                ""
+
+            else
+                " of " ++ trends.project
+    in
+    "No finished stories"
+        ++ ofProject
+        ++ (case trends.day of
+                Just day ->
+                    let
+                        later : Bool
+                        later =
+                            if trends.project == "" then
+                                not (List.isEmpty trends.projects)
+
+                            else
+                                List.member trends.project trends.projects
+                    in
+                    if later then
+                        " by " ++ writtenDay day.date
+
+                    else
+                        " yet"
+
+                Nothing ->
+                    " yet"
+           )
 
 
 viewBox : Maybe Trends.Verdict -> List (Html msg)
@@ -554,22 +742,29 @@ months =
     [ "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" ]
 
 
+{-| A day as "2026-03-02" as it is written: "2 March".
+-}
+writtenDay : String -> String
+writtenDay day =
+    let
+        ( dayOfMonth, month ) =
+            writtenDate day
+    in
+    dayOfMonth ++ " " ++ month
+
+
 {-| What a dot says of its story: the id, the title, each number it has and when
 it closed.
 -}
 linesOf : Trends -> Story -> List String
 linesOf trends story =
-    let
-        ( dayOfMonth, month ) =
-            writtenDate story.day
-    in
     [ story.id, story.title ]
         ++ List.filterMap identity
             (List.map2 (\metric -> Maybe.map (\value -> metric.name ++ " " ++ amount metric.unit value))
                 trends.metrics
                 story.values
             )
-        ++ [ dayOfMonth ++ " " ++ month ++ " " ++ story.time ]
+        ++ [ writtenDay story.day ++ " " ++ story.time ]
 
 
 viewDot : Events msg -> Maybe Dot -> Trends -> Metric -> List Float -> Point -> Html msg

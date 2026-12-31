@@ -92,10 +92,10 @@ port screenRead : String -> Cmd msg
 
 
 {-| The screen the shell asks for: the address after Back or Forward, or the
-Threads section after a pressed notification, with the project the address
-names, if it names one.
+Threads section after a pressed notification, with the project and the day the
+address names, if it names them.
 -}
-port screenAsked : ({ screen : String, project : Maybe String } -> msg) -> Sub msg
+port screenAsked : ({ screen : String, project : Maybe String, day : Maybe String } -> msg) -> Sub msg
 
 
 {-| Has the shell write this page's load into the connection record, as

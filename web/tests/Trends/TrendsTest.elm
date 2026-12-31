@@ -1,7 +1,8 @@
 module Trends.TrendsTest exposing (suite)
 
 {-| The Trends section: its link in the bar, when it reads GET /api/trends, the
-charts it draws of a reply, what a dot says and opens, and a report of it.
+charts it draws of a reply, what a dot says and opens, the day shown and the
+ways to others, and a report of it.
 -}
 
 import Connection.Effect as Effect
@@ -38,6 +39,7 @@ suite =
         , picker
         , addresses
         , verdicts
+        , shownDays
         ]
 
 
@@ -135,7 +137,7 @@ addresses =
                     |> Expect.equal [ "/api/trends?project=beta" ]
         , test "going back to an address naming one reads it" <|
             \_ ->
-                asked (showing twoDays) (Page.TrendsOpened (Just "beta"))
+                asked (showing twoDays) (Page.TrendsOpened { project = Just "beta", day = Nothing })
                     |> Expect.equal [ "/api/trends?project=beta" ]
         , test "a name with a character the query gives a meaning of its own is read as one name" <|
             \_ ->
@@ -143,7 +145,7 @@ addresses =
                     |> Expect.equal [ "/api/trends?project=a%26b" ]
         , test "going back to the plain address names none" <|
             \_ ->
-                asked (showing twoDays) (Page.TrendsOpened Nothing)
+                asked (showing twoDays) (Page.TrendsOpened { project = Nothing, day = Nothing })
                     |> Expect.equal [ "/api/trends" ]
         ]
 
@@ -750,6 +752,226 @@ saved =
                             Err error ->
                                 Expect.fail error
                    )
+
+
+
+-- THE DAY SHOWN
+
+
+{-| twoDays as the reply for the day, with what leads from it.
+-}
+onDayReply : List ( String, Encode.Value ) -> Encode.Value
+onDayReply fields =
+    replyWith fields { days = [ "2026-03-02" ], metrics = [], stories = [] }
+
+
+theDay : String -> String -> List ( String, Encode.Value ) -> Encode.Value
+theDay date relative more =
+    onDayReply (( "day", Encode.string date ) :: ( "relative", Encode.string relative ) :: more)
+
+
+{-| The page at Trends opened at the day, answered with the reply.
+-}
+openedAt : Maybe String -> String -> Encode.Value -> Page.Model
+openedAt project date value =
+    let
+        open : Page.Msg
+        open =
+            Page.TrendsOpened { project = project, day = Just date }
+    in
+    apply [ open, replyTo TestPage.fresh open (good value) ] TestPage.fresh
+
+
+button : String -> Page.Model -> Query.Single Page.Msg
+button name model =
+    section model |> Query.find [ tag "button", attribute (Html.Attributes.attribute "aria-label" name) ]
+
+
+{-| The addresses read after a press of the button.
+-}
+pressing : String -> Page.Model -> List String
+pressing name model =
+    button name model
+        |> Event.simulate Event.click
+        |> Event.toResult
+        |> Result.map (asked model)
+        |> Result.withDefault []
+
+
+refused : Http.Response String
+refused =
+    Http.BadStatus_ { url = "/api/trends", statusCode = 400, statusText = "Bad Request", headers = Dict.empty } """{"error":"there is no such day to show"}"""
+
+
+{-| The page at Trends at a day docket refuses.
+-}
+atNoDay : Page.Model
+atNoDay =
+    let
+        open : Page.Msg
+        open =
+            Page.TrendsOpened { project = Just "alpha", day = Just "soon" }
+    in
+    apply [ open, replyTo TestPage.fresh open refused ] TestPage.fresh
+
+
+shownDays : Test
+shownDays =
+    describe "the day shown"
+        [ test "a page opened at an address with a day reads that day" <|
+            \_ ->
+                asked (Main.init { flags | view = "trends", project = Just "beta", day = Just "2026-03-02" } |> Tuple.first) Page.Started
+                    |> Expect.equal [ "/api/trends?project=beta&day=2026-03-02" ]
+        , test "a later read names the day of the address" <|
+            \_ ->
+                asked (openedAt Nothing "now" (theDay "2026-03-05" "today" [])) tick
+                    |> Expect.equal [ "/api/trends?project=alpha&day=now" ]
+        , test "the bar's link reads no day" <|
+            \_ ->
+                asked (openedAt (Just "alpha") "now" (theDay "2026-03-05" "today" [])) toTrends
+                    |> Expect.equal [ "/api/trends" ]
+        , test "a tick on yesterday asks for no day, so that it stays yesterday after midnight" <|
+            \_ ->
+                asked (showing (theDay "2026-03-04" "yesterday" [])) tick
+                    |> Expect.equal [ "/api/trends?project=alpha" ]
+        , test "a refused day that a later read answers is shown" <|
+            \_ ->
+                apply [ tick, replyTo atNoDay tick (good (theDay "2026-03-04" "yesterday" [])) ] atNoDay
+                    |> section
+                    |> Expect.all
+                        [ only "day" [ exactText "Yesterday, 4 March" ]
+                        , Query.hasNot [ text "There is no such day to show" ]
+                        ]
+        , test "today is so named" <|
+            \_ ->
+                openedAt Nothing "now" (theDay "2026-03-05" "today" [])
+                    |> section
+                    |> only "day" [ exactText "Today so far, 5 March" ]
+        , test "yesterday is so named" <|
+            \_ ->
+                openedAt Nothing "2026-03-04" (theDay "2026-03-04" "yesterday" [])
+                    |> section
+                    |> only "day" [ exactText "Yesterday, 4 March" ]
+        , test "another day is its date" <|
+            \_ ->
+                showing (onDayReply [ ( "day", Encode.string "2026-03-02" ) ])
+                    |> section
+                    |> only "day" [ exactText "2 March" ]
+        , test "a day whose last costs are not logged yet says so" <|
+            \_ ->
+                showing (theDay "2026-03-04" "yesterday" [ ( "partial", Encode.bool True ) ])
+                    |> section
+                    |> only "missing" [ exactText "A cost is logged an hour or more after its story closed, so the last hour or two are missing." ]
+        , test "a day with all its costs says nothing of them" <|
+            \_ ->
+                showing (theDay "2026-03-04" "yesterday" [])
+                    |> section
+                    |> none "missing"
+        , test "the button for the day before reads it, naming the project shown" <|
+            \_ ->
+                showing (theDay "2026-03-04" "yesterday" [ ( "before", Encode.string "2026-03-03" ) ])
+                    |> pressing "The day before"
+                    |> Expect.equal [ "/api/trends?project=alpha&day=2026-03-03" ]
+        , test "the button for the day after leads to yesterday without a date" <|
+            \_ ->
+                openedAt (Just "alpha") "2026-03-03" (theDay "2026-03-03" "" [ ( "after", Encode.string "" ) ])
+                    |> pressing "The day after"
+                    |> Expect.equal [ "/api/trends?project=alpha" ]
+        , test "Now reads today" <|
+            \_ ->
+                showing (theDay "2026-03-04" "yesterday" [])
+                    |> pressing "Now"
+                    |> Expect.equal [ "/api/trends?project=alpha&day=now" ]
+        , test "without a day before or after their buttons are off, and on today so is Now" <|
+            \_ ->
+                openedAt Nothing "now" (theDay "2026-03-05" "today" [])
+                    |> Expect.all
+                        (List.map (\name -> button name >> Query.has [ attribute (Html.Attributes.disabled True) ])
+                            [ "The day before", "The day after", "Now" ]
+                        )
+        , test "picking a project keeps the day" <|
+            \_ ->
+                let
+                    model : Page.Model
+                    model =
+                        openedAt (Just "alpha") "2026-03-02" (theDay "2026-03-02" "" [])
+                in
+                asked model (picking "beta" model)
+                    |> Expect.equal [ "/api/trends?project=beta&day=2026-03-02" ]
+        , test "a project with stories, but none by the day, has none by it" <|
+            \_ ->
+                showing
+                    (Encode.object
+                        [ ( "project", Encode.string "alpha" )
+                        , ( "projects", Encode.list Encode.string [ "alpha" ] )
+                        , ( "day", Encode.string "2026-02-27" )
+                        , ( "days", Encode.list identity [] )
+                        , ( "metrics", Encode.list identity [] )
+                        , ( "stories", Encode.list identity [] )
+                        ]
+                    )
+                    |> section
+                    |> Query.has [ text "No finished stories of alpha by 27 February" ]
+        , test "with no project that has a story by the day, there are none by it" <|
+            \_ ->
+                showing
+                    (Encode.object
+                        [ ( "projects", Encode.list Encode.string [ "alpha" ] )
+                        , ( "day", Encode.string "2026-02-27" )
+                        , ( "days", Encode.list identity [] )
+                        , ( "metrics", Encode.list identity [] )
+                        , ( "stories", Encode.list identity [] )
+                        ]
+                    )
+                    |> section
+                    |> Query.has [ text "No finished stories by 27 February" ]
+        , test "a failed read keeps what is shown, under its day" <|
+            \_ ->
+                let
+                    before : Page.Model
+                    before =
+                        openedAt (Just "alpha") "2026-03-02" (theDay "2026-03-02" "" [ ( "before", Encode.string "2026-03-01" ) ])
+
+                    press : Page.Msg
+                    press =
+                        button "The day before" before
+                            |> Event.simulate Event.click
+                            |> Event.toResult
+                            |> Result.withDefault Page.NoOp
+                in
+                apply [ press, replyTo before press Http.NetworkError_ ] before
+                    |> section
+                    |> only "day" [ exactText "2 March" ]
+        , test "a day docket refuses is said not to be there, and nothing else is shown" <|
+            \_ ->
+                atNoDay
+                    |> section
+                    |> Expect.all
+                        [ Query.has [ text "There is no such day to show" ]
+                        , Query.findAll [ tag "button" ] >> Query.count (Expect.equal 2)
+                        , none "metric"
+                        ]
+        , test "from a refused day Yesterday reads yesterday" <|
+            \_ ->
+                pressing "Yesterday" atNoDay
+                    |> Expect.equal [ "/api/trends?project=alpha" ]
+        , test "from a refused day Now reads today" <|
+            \_ ->
+                pressing "Now" atNoDay
+                    |> Expect.equal [ "/api/trends?project=alpha&day=now" ]
+        , test "leaving a refused day drops what was said of it" <|
+            \_ ->
+                apply [ toTrends ] atNoDay
+                    |> section
+                    |> Query.hasNot [ text "There is no such day to show" ]
+        , test "a report's saved page of a refused day says so" <|
+            \_ ->
+                atNoDay
+                    |> Page.encodeModel
+                    |> Decode.decodeValue Page.modelDecoder
+                    |> Result.map (PageView.view >> Query.fromHtml >> Query.has [ text "There is no such day to show" ])
+                    |> Result.withDefault (Expect.fail "expected the saved page to be read")
+        ]
 
 
 

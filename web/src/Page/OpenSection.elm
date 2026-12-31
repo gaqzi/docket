@@ -23,25 +23,25 @@ not where it was left.
 -}
 openSection : { screen : String, fromTop : Bool } -> Model -> ( Model, List (Effect Msg) )
 openSection { screen, fromTop } =
-    open { screen = screen, fromTop = fromTop, project = Nothing }
+    open { screen = screen, fromTop = fromTop, address = TrendsSection.plainAddress }
 
 
-{-| Opens Trends at the project an address or a pick names, or at its plain
+{-| Opens Trends at what an address, a pick or a button names, or at its plain
 address.
 -}
-openTrends : Maybe String -> Model -> ( Model, List (Effect Msg) )
-openTrends project =
-    open { screen = "trends", fromTop = False, project = project }
+openTrends : TrendsSection.Address -> Model -> ( Model, List (Effect Msg) )
+openTrends address =
+    open { screen = "trends", fromTop = False, address = address }
 
 
-{-| project is the one Trends is opened at.
+{-| address is what Trends is opened at.
 -}
-open : { screen : String, fromTop : Bool, project : Maybe String } -> Model -> ( Model, List (Effect Msg) )
-open { screen, fromTop, project } model =
+open : { screen : String, fromTop : Bool, address : TrendsSection.Address } -> Model -> ( Model, List (Effect Msg) )
+open { screen, fromTop, address } model =
     let
         query : String
         query =
-            Requests.trendsQuery project
+            Requests.trendsQuery address
 
         shown : Model
         shown =
@@ -57,7 +57,7 @@ open { screen, fromTop, project } model =
                     ( shown, [ Effect.map BacklogSectionMsg (BacklogSection.read model.page) ] )
 
                 "trends" ->
-                    TrendsSection.open model.page project shown.trendsSection
+                    TrendsSection.open model.page address shown.trendsSection
                         |> Tuple.mapBoth (\trends -> { shown | trendsSection = trends }) (List.map (Effect.map TrendsSectionMsg))
 
                 _ ->

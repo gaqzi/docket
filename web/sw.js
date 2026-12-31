@@ -12,10 +12,10 @@ const patience = 3000;
 const silence = 10000;
 // How long one set is given to be written to the cache.
 const writeLimit = 10000;
-// Whether a load of the address is a load of the page. The project Trends shows
-// stands in its address, and the page reads it there itself.
+// Whether a load of the address is a load of the page. The project and the day
+// Trends shows stand in its address, and the page reads them there itself.
 const isPage = (url) => Object.hasOwn(views, url.pathname) &&
-  (!url.search || (url.pathname === "/trends" && url.searchParams.has("project")));
+  (!url.search || (url.pathname === "/trends" && ["project", "day"].some((name) => url.searchParams.has(name))));
 // The page as loaded from the address given, and its files.
 const pathsAt = (address) => [address, "/app.js", "/style.css"];
 

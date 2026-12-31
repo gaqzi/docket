@@ -477,7 +477,7 @@ const onReport = () => Boolean(new URLSearchParams(location.search).get("report"
 // startsFromStorage in Flags.elm: a page that keeps a record but is given no kept
 // text here starts without its earlier loads, and nothing says so.
 const keepsRecord = !onReport() && location.pathname !== "/_internal/style-guide/";
-const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageCommit: %s, pageBuild: "%s", view: "%s", project: projectAsked(), connection: {kept: keepsRecord ? readConnection() : null, at: Date.now(), how: navigationType(), served: "docket"}, unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
+const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageCommit: %s, pageBuild: "%s", view: "%s", project: trendsAsked().project, day: trendsAsked().day, connection: {kept: keepsRecord ? readConnection() : null, at: Date.now(), how: navigationType(), served: "docket"}, unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
 app.ports.storeConnection.subscribe(storeConnection);
 app.ports.testConnection.subscribe(testConnection);
 app.ports.storeUnsent.subscribe(writeUnsent);
@@ -497,9 +497,10 @@ const scrollStoreName = "docket-scroll";
 const screenPaths = {board: "/", work: "/work", backlog: "/backlog", feed: "/feed", trends: "/trends"};
 const screenAt = () => (history.state && history.state.screen) ||
   Object.keys(screenPaths).find((screen) => screenPaths[screen] === location.pathname) || "board";
-// The project the address names, which Trends shows.
-function projectAsked() {
-  return new URLSearchParams(location.search).get("project") || null;
+// The project and the day the address names, which Trends shows.
+function trendsAsked() {
+  const query = new URLSearchParams(location.search);
+  return {project: query.get("project") || null, day: query.get("day") || null};
 }
 function readScroll() {
   try {
@@ -567,11 +568,11 @@ app.ports.showScreen.subscribe(({from, to, fromTop, query}) => {
 window.addEventListener("popstate", () => {
   popping = true;
   // Elm runs showScreen before send returns.
-  app.ports.screenAsked.send({screen: screenAt(), project: projectAsked()});
+  app.ports.screenAsked.send({screen: screenAt(), ...trendsAsked()});
   popping = false;
 });
 // The service worker posts only for a pressed notification: "work" or "threads".
-if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (event) => app.ports.screenAsked.send({screen: event.data === "work" ? "work" : "board", project: null}));
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (event) => app.ports.screenAsked.send({screen: event.data === "work" ? "work" : "board", project: null, day: null}));
 </script>
 </body>
 </html>

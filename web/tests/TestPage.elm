@@ -51,7 +51,7 @@ connection =
 -}
 flags : Flags.Flags
 flags =
-    { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, project = Nothing, view = "board", unsent = Nothing, touch = False, connection = connection }
+    { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, project = Nothing, day = Nothing, view = "board", unsent = Nothing, touch = False, connection = connection }
 
 
 fresh : Page.Model

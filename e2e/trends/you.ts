@@ -9,3 +9,9 @@ export const storyDot = (page: Page, id: string) => page.getByRole("button", { n
 
 // The box over the charts, which says whether the work got worse.
 export const verdict = (page: Page) => page.locator('[data-piece="trends"] [data-part="verdict"]');
+
+export const trendsSection = (page: Page) => page.locator('[data-piece="trends"]');
+
+export const shownDay = (page: Page) => trendsSection(page).locator('[data-part="day"]');
+
+export const dayButton = (page: Page, name: string) => trendsSection(page).getByRole("button", { name, exact: true });

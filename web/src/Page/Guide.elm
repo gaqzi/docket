@@ -895,26 +895,40 @@ sampleUnit standing waitingOn until stopped =
 trendsSamples : msg -> List (Html msg)
 trendsSamples noop =
     let
+        initial : TrendsSection.State
+        initial =
+            TrendsSection.initial
+
         shown : Trends.Trends -> Html msg
         shown trends =
             let
                 state : TrendsSection.State
                 state =
-                    TrendsSection.initial
+                    initial
             in
             TrendsSection.viewTrends
                 { toMsg = \_ -> noop
                 , onBead = \_ _ -> noop
                 , touch = False
-                , onPick = \_ -> noop
+                , onAddress = \_ -> noop
                 , state = { state | held = Just { body = "", trends = trends } }
                 }
     in
     [ captioned "trends" (shown sampleTrends)
-    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, days = [], metrics = [], stories = [] })
-    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, days = [], metrics = [], stories = [] })
+    , captioned "trends, without any story" (shown { project = "", folder = "", projects = [], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [] })
+    , captioned "trends, of a project without any story" (shown { project = "gone", folder = "", projects = [ "shop", "site" ], verdict = Nothing, day = Nothing, days = [], metrics = [], stories = [] })
     , captioned "trends, with few stories" (shown { sampleTrends | verdict = Just sampleFewStories })
     , captioned "trends, too early to tell" (shown { sampleTrends | verdict = Just sampleTooEarly })
+    , captioned "trends, today so far" (shown { sampleTrends | day = Just { date = "2026-03-03", relative = "today", partial = True, before = Just "", after = Nothing } })
+    , captioned "trends, of a day there is not"
+        (TrendsSection.viewTrends
+            { toMsg = \_ -> noop
+            , onBead = \_ _ -> noop
+            , touch = False
+            , onAddress = \_ -> noop
+            , state = { initial | noSuchDay = True }
+            }
+        )
     ]
 
 
@@ -943,6 +957,7 @@ sampleTrends =
     , folder = "/work/shop"
     , projects = [ "shop", "site" ]
     , verdict = Just sampleVerdict
+    , day = Just { date = "2026-03-03", relative = "yesterday", partial = False, before = Just "2026-03-02", after = Just "now" }
     , days = [ "2026-03-01", "2026-03-02", "2026-03-03" ]
     , metrics =
         [ metric "Working time" "minutes" 12 35 80

@@ -94,7 +94,7 @@ type Msg
     | RemovingMsg Removing.Msg
     | BacklogSectionMsg BacklogSection.Msg
     | TabOpened String
-    | TrendsOpened (Maybe String) -- at the project an address or a pick names
+    | TrendsOpened TrendsSection.Address -- at what an address, a pick or a button names
     | LastMessagesMsg LastMessages.Msg
     | WorkSectionMsg WorkSection.Msg
     | WorkSessionPressed String String
@@ -141,7 +141,7 @@ starting flags =
     , screen = flags.view
     , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], schedulerNext = Nothing, schedulerSlots = Nothing, feed = [], reports = [] }
     , backlogSection = BacklogSection.initial
-    , trendsSection = TrendsSection.atAddress flags.project
+    , trendsSection = TrendsSection.atAddress { project = flags.project, day = flags.day }
     , threads = Threads.initial
     , workSection = WorkSection.initial
     , renameBox = Rename.initial

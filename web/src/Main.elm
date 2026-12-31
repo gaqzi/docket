@@ -509,8 +509,8 @@ step msg model =
         TabOpened screen ->
             openSection { screen = screen, fromTop = False } model
 
-        TrendsOpened project ->
-            openTrends project model
+        TrendsOpened address ->
+            openTrends address model
 
         WorkSessionPressed project session ->
             openWorkAt project session model
@@ -664,10 +664,10 @@ pageEventHeardMsg value =
 
 {-| What the shell asks to be shown, as a message.
 -}
-screenAskedMsg : { screen : String, project : Maybe String } -> Msg
+screenAskedMsg : { screen : String, project : Maybe String, day : Maybe String } -> Msg
 screenAskedMsg asked =
     if asked.screen == "trends" then
-        TrendsOpened asked.project
+        TrendsOpened { project = asked.project, day = asked.day }
 
     else
         TabOpened asked.screen

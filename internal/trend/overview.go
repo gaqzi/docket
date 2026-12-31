@@ -1,5 +1,6 @@
 // What the Trends section shows of the stories kept, as of a time: one project,
-// its days up to yesterday, its stories on them and how each day's spread.
+// its days up to the one asked, its stories on them and how each of those days
+// spread.
 
 package trend
 
@@ -16,6 +17,8 @@ const shownDays = 14
 
 // Overview is what the Trends section shows.
 type Overview struct {
+	ShownDay
+
 	// Project is the name of the project shown, the last part of Folder; blank
 	// when no project has a story.
 	Project string `json:"project,omitzero"`
@@ -24,9 +27,10 @@ type Overview struct {
 	// once, in order.
 	Projects []string `json:"projects"`
 	// Verdict is whether its work got worse, by all its stories up to the end of
-	// yesterday; nil when it has none.
+	// the day shown; nil when it has none.
 	Verdict *Verdict `json:"verdict,omitzero"`
-	// Days are the days shown, oldest first, each as 2006-01-02.
+	// Days are the days of the charts, oldest first and last the day shown, each
+	// as 2006-01-02; none before the first story.
 	Days []string `json:"days"`
 	// Metrics are all that Trends follows, in order.
 	Metrics []Series `json:"metrics"`
@@ -78,17 +82,23 @@ type storyKept struct {
 	folder string
 }
 
-// Overview returns what is shown at now of the project of the name, with the
-// days those of zone. With no name it is the project whose story closed last by
-// the end of yesterday, and of two of one name too.
-func (t *Trends) Overview(name string, now time.Time, zone *time.Location) Overview {
-	today := now.In(zone).Format(time.DateOnly)
+// Overview returns what is shown at now of the project of the name for the day
+// asked, with the days those of zone: its stories closed up to the end of that
+// day. With no name it is the project whose story closed last by then, and of
+// two of one name too.
+func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) (Overview, error) {
+	shownDay, err := dayAsked(day, now.In(zone))
+	if err != nil {
+		return Overview{}, err
+	}
+	last := shownDay.Format(time.DateOnly)
 	// Oldest first, so that the last is the one that closed last.
 	var earlier []storyKept
 	var names []string
-	for _, s := range t.stories() {
+	all := t.stories()
+	for _, s := range all {
 		names = append(names, filepath.Base(s.folder))
-		if s.ClosedAt.In(zone).Format(time.DateOnly) < today {
+		if s.ClosedAt.In(zone).Format(time.DateOnly) <= last {
 			earlier = append(earlier, s)
 		}
 	}
@@ -100,10 +110,15 @@ func (t *Trends) Overview(name string, now time.Time, zone *time.Location) Overv
 			break
 		}
 	}
+	var first time.Time
+	if i := slices.IndexFunc(all, func(s storyKept) bool { return s.folder == shown.Folder }); i >= 0 {
+		first = all[i].ClosedAt.In(zone)
+	}
+	shown.ShownDay = shownDayOf(shownDay, now.In(zone), first)
 	earlier = slices.DeleteFunc(earlier, func(s storyKept) bool { return s.folder != shown.Folder })
 	shown.Verdict = verdictOf(earlier)
 	if len(earlier) > 0 {
-		shown.Days = daysUpTo(now.In(zone), earlier[0].ClosedAt.In(zone))
+		shown.Days = daysUpTo(shownDay, earlier[0].ClosedAt.In(zone))
 	}
 	for _, s := range earlier {
 		closed := s.ClosedAt.In(zone)
@@ -115,7 +130,7 @@ func (t *Trends) Overview(name string, now time.Time, zone *time.Location) Overv
 	for i, m := range metrics {
 		shown.Metrics = append(shown.Metrics, seriesOf(m, i, shown.Days, shown.Stories))
 	}
-	return shown
+	return shown, nil
 }
 
 // stories are the stories of all projects, by closing, then id, then folder.
@@ -134,21 +149,15 @@ func (t *Trends) stories() []storyKept {
 	return all
 }
 
-// daysUpTo are the days from that of first up to the one before now's, at most
-// the last shownDays.
-func daysUpTo(now, first time.Time) []string {
-	// Calendar days are counted at noon UTC, where each is 24 hours long.
-	noon := func(t time.Time) time.Time {
-		y, m, d := t.Date()
-		return time.Date(y, m, d, 12, 0, 0, 0, time.UTC)
-	}
-	yesterday := noon(now).AddDate(0, 0, -1)
-	from := noon(first)
-	if oldest := yesterday.AddDate(0, 0, 1-shownDays); from.Before(oldest) {
+// daysUpTo are the days from that of first up to last, a calendar day, at most
+// shownDays.
+func daysUpTo(last, first time.Time) []string {
+	from := noonOf(first)
+	if oldest := last.AddDate(0, 0, 1-shownDays); from.Before(oldest) {
 		from = oldest
 	}
 	var days []string
-	for day := from; !day.After(yesterday); day = day.AddDate(0, 0, 1) {
+	for day := from; !day.After(last); day = day.AddDate(0, 0, 1) {
 		days = append(days, day.Format(time.DateOnly))
 	}
 	return days

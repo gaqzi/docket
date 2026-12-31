@@ -5,9 +5,18 @@
   padding: 0 10px;
 }
 
-[data-piece="trends"] select {
+/* The row over the section: the project, the day and the buttons to others. */
+[data-piece="trends"] [data-part="head"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-top: 10px;
-  padding: 4px 6px;
+}
+
+[data-piece="trends"] select,
+[data-piece="trends"] [data-part="head"] button {
+  padding: 4px 10px;
   background: var(--card-ground);
   border: 1px solid var(--rule);
   border-radius: 2px;
@@ -15,7 +24,16 @@
   font: inherit;
 }
 
-[data-piece="trends"] [data-part="legend"] {
+[data-piece="trends"] [data-part="head"] button:disabled {
+  color: var(--disabled-ink);
+}
+
+[data-piece="trends"] [data-part="day"] {
+  font-weight: 700;
+}
+
+[data-piece="trends"] [data-part="legend"],
+[data-piece="trends"] [data-part="missing"] {
   color: var(--ink-muted);
 }
 
@@ -104,6 +122,13 @@
 
   [data-piece="trends"] .value.odd {
     transform: translateY(-13px);
+  }
+
+  /* The day is wider than what is left beside the buttons, so it stands over
+     the row. */
+  [data-piece="trends"] [data-part="day"] {
+    order: -1;
+    width: 100%;
   }
 }
 

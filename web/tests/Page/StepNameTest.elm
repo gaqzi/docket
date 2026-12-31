@@ -61,7 +61,7 @@ suite =
                 , ( Page.BacklogSectionMsg BacklogSection.ChoicesClosed, "ChoicesClosed" )
                 , ( Page.BacklogSectionMsg (BacklogSection.PriorityChosen bead 1), "PriorityChosen" )
                 , ( Page.TabOpened "backlog", "TabOpened" )
-                , ( Page.TrendsOpened (Just "alpha"), "TrendsOpened" )
+                , ( Page.TrendsOpened { project = Just "alpha", day = Nothing }, "TrendsOpened" )
                 , ( Page.SnapshotReadsMsg (SnapshotReads.ClockRead 60), "ClockRead" )
                 , ( Page.SnapshotReadsMsg (SnapshotReads.ReplyTimed (Time.millisToPosix 1)), "ReplyTimed" )
                 , ( Page.ThreadsMsg (Threads.DetailToggled "c1" "Today" True), "DetailToggled" )

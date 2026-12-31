@@ -44,7 +44,7 @@ func (s *server) useBoard(kept *things.Things) {
 	s.board = kept
 	s.lastSeq.Store(int64(kept.Seq()))
 	s.beaded.set(kept.Report.InBeads())
-	s.scheduled.set(kept.Scheduler.Known())
+	s.keepStandingFacts()
 }
 
 // goOnInNewFile does what follows the start of a new log file dated now. last is

@@ -258,9 +258,9 @@ type server struct {
 	known projectSnapshot
 	// beaded is what the board last held of the reports in beads, for the backlog.
 	beaded reportSnapshot
-	// scheduled is what the board last held of the scheduler's runs, for the
+	// standings is what docket last held of the work on the beads, for the
 	// backlog.
-	scheduled schedulerSnapshot
+	standings standingSnapshot
 	// missingBeads holds the beads of reports that bd said it does not have.
 	missingBeads backlog.Missing
 	// unreadBeads holds why beads of reports could not be read, as far as
@@ -531,7 +531,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, gitRuns G
 	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Session.Projects()))
 	s.beaded.set(s.board.Report.InBeads())
-	s.scheduled.set(s.board.Scheduler.Known())
+	s.keepStandingFacts()
 	if len(s.names) > 0 {
 		signer, err := s.signingKey()
 		if err != nil {

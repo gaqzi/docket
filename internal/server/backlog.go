@@ -12,7 +12,6 @@ import (
 	"sync"
 
 	"docket/internal/backlog"
-	"docket/internal/backlog/scheduler"
 	"docket/internal/bd"
 	"docket/internal/errout"
 	"docket/internal/project"
@@ -37,26 +36,6 @@ func (p *projectSnapshot) get() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.projects)
-}
-
-// schedulerSnapshot holds what the standing of a bead takes of the scheduler's
-// runs, as the last line told to the board left them, so that the backlog reads
-// it without s.mu. It is safe for concurrent use.
-type schedulerSnapshot struct {
-	mu    sync.Mutex
-	known scheduler.Known
-}
-
-func (p *schedulerSnapshot) set(known scheduler.Known) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.known = known
-}
-
-func (p *schedulerSnapshot) get() scheduler.Known {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.known
 }
 
 // backlogReply's Workspace is the -workspace folder as the page shows it, without
@@ -89,7 +68,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	// The tries first: a run is logged before its load is dropped, so that one
 	// read is of the load or of the run.
 	tries := s.round.Tries()
-	s.scheduled.get().Fill(sections, tries)
+	s.standings.get().fill(sections, tries)
 	unseeForeign(sections, lookups.Prefixes)
 	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads, Holding: backlog.Holding(sections, looking)})
 	s.closeReports(r.Context(), backlog.Closed(reportBeads))

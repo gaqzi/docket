@@ -64,7 +64,7 @@ func (x Index) Find(id string) (found Found, ask string) {
 func Closed(beads []Found) map[string]bool {
 	closed := map[string]bool{}
 	for _, b := range beads {
-		if b.Status == "closed" {
+		if b.Status == statusClosed {
 			closed[b.ID] = true
 		}
 	}

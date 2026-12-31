@@ -44,6 +44,9 @@ type backlogReply struct {
 	Projects  []backlog.Section `json:"projects"`
 	// ReportBeads are the beads of the reports listed, by id.
 	ReportBeads []backlog.Found `json:"reportBeads"`
+	// Holding is what holds the backlog back, left out while that cannot be
+	// told.
+	Holding []backlog.Entry `json:"holding,omitzero"`
 }
 
 // getBacklog must not take s.mu, which is held across a units scan. Its
@@ -62,7 +65,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	looking := lookups.PrefixPending(scanned)
 	index := newIndex(sections, lookups.Prefixes, looking)
 	reportBeads := s.readReportBeads(r.Context(), index, report.Beads(s.beaded.get()))
-	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
+	request.Answer(w, http.StatusOK, backlogReply{Workspace: project.ShownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads, Holding: backlog.Holding(sections, looking)})
 	s.closeReports(r.Context(), backlog.Closed(reportBeads))
 }
 

@@ -8,6 +8,7 @@ package server_test
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -466,7 +467,8 @@ func TestBacklog_after_a_new_file_and_a_restart_lists_the_folder_of_a_session_th
 	restarted := serveBeadWith(t, root, sessions, nil, bdLimit, []server.Option{daily(path)})
 
 	require.Contains(t, actionsLogged(left), "session.left", "expected s1 to have left")
-	restarted.awaitBacklog(backlogOf(listedProject(shop)))
+	// With no units scan yet, the reply leaves holding out.
+	restarted.awaitBacklog(fmt.Sprintf(`{"projects":[%s],"reportBeads":[]}`, listedProject(shop)))
 }
 
 func dailyNotifying(path string) func(*notifySetup) {

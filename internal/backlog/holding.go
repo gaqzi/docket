@@ -1,0 +1,193 @@
+package backlog
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+)
+
+// Entry is a bead that holds the backlog back: others wait for it.
+type Entry struct {
+	Project string   `json:"project"`
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Behind  []Behind `json:"behind"`
+}
+
+// Behind is a bead that waits for an entry, directly or through others. Under
+// is the bead it is shown below.
+type Behind struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Under string `json:"under"`
+}
+
+// Holding returns what holds back the backlog of the sections, in the order the
+// page lists it. looking says that a project may still get its prefix: with no
+// entry and no error it then returns nil, as nothing can be said to hold the
+// backlog while a project is not read, and otherwise never nil.
+func Holding(sections []Section, looking bool) []Entry {
+	var found []holder
+	for _, section := range sections {
+		w := whoWaits(section.Listed)
+		for id := range w.waiters {
+			if !w.waits(id) {
+				found = append(found, holder{priority: section.Listed[id].Priority, entry: Entry{Project: section.Project,
+					ID: id, Title: section.Listed[id].Title, Behind: w.behind(id)}})
+			}
+		}
+	}
+	slices.SortFunc(found, func(a, b holder) int {
+		return cmp.Or(cmp.Compare(len(b.entry.Behind), len(a.entry.Behind)), cmp.Compare(a.priority, b.priority),
+			cmp.Compare(a.entry.ID, b.entry.ID), cmp.Compare(a.entry.Project, b.entry.Project))
+	})
+	failed := slices.ContainsFunc(sections, func(s Section) bool { return s.Error != "" || s.ReadyError != "" })
+	if looking && len(found) == 0 && !failed {
+		return nil
+	}
+	entries := []Entry{}
+	for _, h := range found {
+		entries = append(entries, h.entry)
+	}
+	return entries
+}
+
+// holder is an entry with the priority it is ordered by.
+type holder struct {
+	entry    Entry
+	priority int
+}
+
+// waiting is who waits for whom among the beads of one project's bd list that
+// are not closed. own holds, by bead, the blockers of its own, epic those of
+// the epics above it, and waiters, by blocker, the beads that wait for it
+// either way.
+type waiting struct {
+	listed             map[string]Listed
+	own, epic, waiters map[string][]string
+}
+
+func whoWaits(listed map[string]Listed) waiting {
+	w := waiting{listed: listed, own: map[string][]string{}, epic: map[string][]string{}, waiters: map[string][]string{}}
+	for id, bead := range listed {
+		if bead.Status == statusClosed {
+			continue
+		}
+		w.own[id], w.epic[id] = blockers(listed, bead), epicBlockers(listed, bead)
+		on := slices.Concat(w.own[id], w.epic[id])
+		slices.Sort(on)
+		for _, blocker := range slices.Compact(on) {
+			w.waiters[blocker] = append(w.waiters[blocker], id)
+		}
+	}
+	return w
+}
+
+// waits reports whether the bead waits for any.
+func (w waiting) waits(id string) bool {
+	return len(w.own[id]) > 0 || len(w.epic[id]) > 0
+}
+
+// blockers returns the unclosed beads of the list that the bead's "blocks"
+// dependencies are on.
+func blockers(listed map[string]Listed, bead Listed) []string {
+	var on []string
+	for _, dependency := range bead.Dependencies {
+		blocker, held := listed[dependency.On]
+		if dependency.Type == "blocks" && held && blocker.Status != statusClosed {
+			on = append(on, dependency.On)
+		}
+	}
+	return on
+}
+
+// epicBlockers returns the blockers of every epic above the bead.
+func epicBlockers(listed map[string]Listed, bead Listed) []string {
+	var on []string
+	passed := map[string]bool{}
+	for id := bead.Parent; !passed[id]; id = listed[id].Parent {
+		passed[id] = true
+		if above := listed[id]; above.Type == TypeEpic {
+			on = append(on, blockers(listed, above)...)
+		}
+	}
+	return on
+}
+
+// after returns the beads that wait for the entry, directly or through others.
+func (w waiting) after(entry string) map[string]bool {
+	found := map[string]bool{}
+	for next := []string{entry}; len(next) > 0; {
+		last := next[len(next)-1]
+		next = next[:len(next)-1]
+		for _, id := range w.waiters[last] {
+			if !found[id] {
+				found[id] = true
+				next = append(next, id)
+			}
+		}
+	}
+	return found
+}
+
+// behind returns the rows of the beads that wait for the entry, by depth, then
+// priority, then id. They are placed in rounds outward from the entry. A bead
+// with blockers of its own among the entry and those behind it is placed once
+// one of those was placed in an earlier round, any other once a blocker of its
+// epics was. Where own blockers hang in a loop, a round places nothing by that:
+// then the first bead left, by priority and id, that has a placed blocker of
+// its epics goes under it.
+func (w waiting) behind(entry string) []Behind {
+	after := w.after(entry)
+	left := slices.SortedFunc(maps.Keys(after), w.compare)
+	// round and depth hold the placed beads: the round each was placed in,
+	// and how many stand above it.
+	round, depth := map[string]int{entry: 0}, map[string]int{entry: 0}
+	var rows []Behind
+	for n := 1; len(left) > 0; n++ {
+		under := map[string]string{}
+		for _, id := range left {
+			on := slices.DeleteFunc(slices.Clone(w.own[id]), func(b string) bool { return b != entry && !after[b] })
+			if len(on) == 0 {
+				on = w.epic[id]
+			}
+			if above, ok := w.earliest(on, round); ok {
+				under[id] = above
+			}
+		}
+		if len(under) == 0 {
+			for _, id := range left {
+				if above, ok := w.earliest(w.epic[id], round); ok {
+					under[id] = above
+					break
+				}
+			}
+		}
+		for id, above := range under {
+			round[id], depth[id] = n, depth[above]+1
+			rows = append(rows, Behind{ID: id, Title: w.listed[id].Title, Under: above})
+		}
+		left = slices.DeleteFunc(left, func(id string) bool { return under[id] != "" })
+	}
+	slices.SortFunc(rows, func(a, b Behind) int {
+		return cmp.Or(cmp.Compare(depth[a.ID], depth[b.ID]), w.compare(a.ID, b.ID))
+	})
+	return rows
+}
+
+// compare orders beads by priority, then id.
+func (w waiting) compare(a, b string) int {
+	return cmp.Or(cmp.Compare(w.listed[a].Priority, w.listed[b].Priority), cmp.Compare(a, b))
+}
+
+// earliest returns the placed one of the beads that was placed first, of those
+// of one round the first by priority and id; ok is false when none is placed.
+func (w waiting) earliest(beads []string, round map[string]int) (first string, ok bool) {
+	for _, id := range beads {
+		n, placed := round[id]
+		if placed && (!ok || cmp.Or(cmp.Compare(n, round[first]), w.compare(id, first)) < 0) {
+			first, ok = id, true
+		}
+	}
+	return first, ok
+}

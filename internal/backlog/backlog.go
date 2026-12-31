@@ -1,6 +1,7 @@
 // Package backlog is the beads that are not closed, by project: which of them
 // are shown, in what order, which are ready or taken, and the priority and epic
-// of each. It also finds a report's bead among them, reads one opened bead, holds
+// of each. It tells which beads hold the backlog back, as others wait for them.
+// It also finds a report's bead among them, reads one opened bead, holds
 // the reasons told why one could not be read and the beads bd said it does not
 // have, and says which priority one can be set to.
 //
@@ -16,6 +17,9 @@ import (
 	"path/filepath"
 	"slices"
 )
+
+// statusClosed is the status of a bead that is closed.
+const statusClosed = "closed"
 
 // TypeEpic is the type of a bead that is an epic.
 const TypeEpic = "epic"
@@ -36,6 +40,14 @@ type Listed struct {
 	Type     string   `json:"issue_type"`
 	Parent   string   `json:"parent"`
 	Labels   []string `json:"labels"`
+	// Dependencies are those the bead has on others.
+	Dependencies []Dependency `json:"dependencies"`
+}
+
+// Dependency is one bead's dependency on another, as bd list gives it.
+type Dependency struct {
+	On   string `json:"depends_on_id"`
+	Type string `json:"type"`
 }
 
 // Bead is a bead as the backlog shows it.
@@ -134,7 +146,7 @@ func ByID(beads []Listed) map[string]Listed {
 func Unclosed(listed []Listed) []Bead {
 	beads := []Bead{}
 	for _, b := range listed {
-		if b.Status == "closed" || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
+		if b.Status == statusClosed || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
 			continue
 		}
 		labels := b.Labels

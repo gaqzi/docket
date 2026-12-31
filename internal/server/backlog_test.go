@@ -177,7 +177,7 @@ func listedProject(dir string) string {
 }
 
 func backlogOf(projects ...string) string {
-	return `{"projects":[` + strings.Join(projects, ",") + `],"reportBeads":[]}`
+	return `{"projects":[` + strings.Join(projects, ",") + `],"reportBeads":[],"holding":[]}`
 }
 
 func TestBacklog_lists_a_projects_unclosed_beads_by_priority_then_id_without_feedback_and_rulings(t *testing.T) {
@@ -203,7 +203,7 @@ func TestBacklog_lists_a_projects_unclosed_beads_by_priority_then_id_without_fee
 		{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"bug","labels":[],"ready":false},
 		{"id":"al-10","title":"Name the tabs","status":"blocked","priority":2,"type":"feature","labels":["area:docket","ui"],"ready":false},
 		{"id":"al-2","title":"Pick a font","status":"in_progress","priority":2,"type":"task","parent":"al-9","labels":[],"ready":false}
-	]}],"reportBeads":[]}`, alpha), got, 200)
+	]}],"reportBeads":[],"holding":[]}`, alpha), got, 200)
 }
 
 func TestBacklog_shows_a_failed_bd_list_on_its_project_only(t *testing.T) {
@@ -231,7 +231,7 @@ func TestBacklog_answers_an_empty_list_of_projects_when_none_is_known(t *testing
 
 	got := b.backlog()
 
-	b.requireJSON(`{"projects":[],"reportBeads":[]}`, got, 200)
+	b.requireJSON(`{"projects":[],"reportBeads":[],"holding":[]}`, got, 200)
 }
 
 func TestBacklog_sorts_projects_by_directory_name_and_lists_one_with_no_unclosed_beads(t *testing.T) {

@@ -122,22 +122,23 @@ func isOpen(status string) bool {
 // run holds a slot while it loads, is not counted as one that starts next.
 func (rs *Runs) tally(beads []Bead, unreadable []string, refused map[beadKey]string, loading map[beadKey]bool, worked func(project, bead string) bool) *Tally {
 	t := &Tally{Unreadable: append([]string{}, unreadable...)}
-	children, epics := openChildren(beads), epicsByKey(beads)
+	tree := TreeOf(beads)
 	for _, b := range beads {
 		// Also of a bead bd ready does not list, so that its story run counts.
 		b.ForStories = b.Bead.HasDefineLabel()
 		key := beadKey{b.Project, b.Bead.ID}
-		if inUnmarkedEpic(b, epics, worked) {
+		noRun := tree.NoRun(b)
+		// A story of an unmarked epic is not built, though it is marked and idle.
+		if noRun == EpicUnmarked && isMarkedAndIdle(b, worked) {
 			t.InUnmarkedEpic++
 		}
 		why, isRefused := refused[key]
 		counted := 0
-		if b.Bead.HasReadyLabel() && canBuild(b.Bead, children[key]) ||
-			b.Bead.HasDefineLabel() && canWriteStories(b.Bead, children[key]) {
+		if noRun == RunOfItsKind && isMarked(b.Bead) {
 			counted = 1
 		}
 		if counted == 0 && isMarked(b.Bead) && !rs.hasUnfinishedRunOf(b.Bead.ID) {
-			t.countNeverStartable(b, children, epics, worked)
+			t.countNeverStartable(b, noRun, worked)
 		}
 		switch {
 		case rs.hasUnfinishedRunOf(b.Bead.ID):
@@ -161,39 +162,33 @@ func (rs *Runs) tally(beads []Bead, unreadable []string, refused map[beadKey]str
 	return t
 }
 
-// countNeverStartable counts b, a marked bead that no run is started of, if it
-// is one of the three cases that keep it so: an epic in progress or worked on as
-// that, another bead under why when it is open and not worked on, and an epic
-// that is put aside as on hold. children and epics are those of all the beads.
-func (t *Tally) countNeverStartable(b Bead, children map[beadKey][]backlog.Bead, epics map[beadKey]backlog.Bead, worked func(project, bead string) bool) {
-	why := t.whyNeverStarts(b, children, epics)
+// countNeverStartable counts b, a marked bead that no run is started of, if
+// noRun is one of the three cases that are counted: an epic in progress or
+// worked on as that, another bead under its case when it is open and not worked
+// on, and an epic that is put aside as on hold.
+func (t *Tally) countNeverStartable(b Bead, noRun NoRun, worked func(project, bead string) bool) {
+	count := t.neverStartCount(b, noRun)
 	isEpic := b.Bead.Type == backlog.TypeEpic
 	switch {
-	case why == nil:
+	case count == nil:
 	case isEpic && (b.Bead.Status == "in_progress" || worked(b.Project, b.Bead.ID)):
 		t.WorkedOn++
 	case isIdle(b, worked):
-		*why++
+		*count++
 	case isEpic && isOnHold(b.Bead.Status):
 		t.OnHold++
 	}
 }
 
-// whyNeverStarts returns the count of the case b, a marked bead no run is
-// started of, is one of, nil for none. A story is one only when marked ready.
-func (t *Tally) whyNeverStarts(b Bead, children map[beadKey][]backlog.Bead, epics map[beadKey]backlog.Bead) *int {
-	key, parentKey := beadKey{b.Project, b.Bead.ID}, beadKey{b.Project, b.Bead.Parent}
-	own := children[key]
-	// The zero Bead, which is not marked, for a parent that is no epic.
-	parent := epics[parentKey]
+// neverStartCount returns the count of the case of b, a marked bead, nil when it
+// is not counted. A story is one only when marked ready.
+func (t *Tally) neverStartCount(b Bead, noRun NoRun) *int {
 	switch {
-	case b.Bead.Type != backlog.TypeEpic:
-		if b.Bead.HasReadyLabel() && isMarked(parent) && !oneRunTakes(parent, children[parentKey]) {
-			return &t.StoryBesideSubEpic
-		}
-	case len(own) == 0:
+	case noRun == BesideSubEpics && b.Bead.HasReadyLabel():
+		return &t.StoryBesideSubEpic
+	case noRun == NothingOpen:
 		return &t.EmptyEpic
-	case !oneRunTakes(b.Bead, own) && !hasMarkedSubEpic(key, children, map[beadKey]bool{}):
+	case noRun == NoMarkedSubEpic:
 		return &t.NoMarkedSubEpic
 	}
 	return nil
@@ -235,13 +230,6 @@ func epicsByKey(beads []Bead) map[beadKey]backlog.Bead {
 		}
 	}
 	return epics
-}
-
-// inUnmarkedEpic reports whether b is a marked open story that nobody works on,
-// in an epic that is not marked, which keeps the story from being built.
-func inUnmarkedEpic(b Bead, epics map[beadKey]backlog.Bead, worked func(project, bead string) bool) bool {
-	epic, found := epics[beadKey{b.Project, b.Bead.Parent}]
-	return found && !isMarked(epic) && b.Bead.Type != backlog.TypeEpic && isMarkedAndIdle(b, worked)
 }
 
 // isOnHold reports whether a bead of the status is put aside.

@@ -9,7 +9,7 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +22,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/logjson"
 	"docket/internal/testsetup"
 )
 
@@ -99,7 +100,7 @@ func (e *rexEnv) typedAt(session string) time.Time {
 			Session string    `json:"session"`
 			Action  string    `json:"action"`
 		}
-		if err := json.Unmarshal([]byte(text), &l); err != nil {
+		if err := json.Unmarshal([]byte(text), &l, logjson.Reading); err != nil {
 			e.t.Fatalf("expected a log line, got %q: %v", text, err)
 		}
 		if l.Session == session && l.Action == "land.typed" {
@@ -312,7 +313,7 @@ func (e *rexEnv) awaitLine(session, action string) {
 		seen.Set("%s (%v)", raw, err)
 		return slices.ContainsFunc(strings.Split(string(raw), "\n"), func(text string) bool {
 			var l logged
-			return json.Unmarshal([]byte(text), &l) == nil && l.Session == session && l.Action == action
+			return json.Unmarshal([]byte(text), &l, logjson.Reading) == nil && l.Session == session && l.Action == action
 		})
 	}, 10*time.Second, 10*time.Millisecond, "expected a %s line of %s, got %v", action, session, &seen)
 }

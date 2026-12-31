@@ -5,7 +5,7 @@ package server_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/logjson"
 )
 
 const reportBuild = "abc123"
@@ -109,7 +111,7 @@ type filedData struct {
 func decodeFiled(t *testing.T, raw string) filedData {
 	t.Helper()
 	var d filedData
-	require.NoError(t, json.Unmarshal([]byte(raw), &d), "expected the report data to be JSON, got %q", raw)
+	require.NoError(t, json.Unmarshal([]byte(raw), &d, logjson.Reading), "expected the report data to be JSON, got %q", raw)
 	return d
 }
 

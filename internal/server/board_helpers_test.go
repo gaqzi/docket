@@ -1,7 +1,7 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"maps"
 	"runtime"
 	"strings"
@@ -49,7 +49,7 @@ func withUndo(board, card string) string {
 // boardOf is the board JSON for one session holding the cards, at the seq. A
 // card argument may be several cards with commas between them.
 func boardOf(seq int, cards ...string) string {
-	held := json.RawMessage("[" + strings.Join(cards, ",") + "]")
+	held := jsontext.Value("[" + strings.Join(cards, ",") + "]")
 	return boardWith(seq, map[string]any{"sessions": []any{map[string]any{"session": "s1", "project": "/work/shop", "cards": held}}})
 }
 

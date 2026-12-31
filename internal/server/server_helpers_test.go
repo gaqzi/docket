@@ -4,7 +4,8 @@
 package server_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -304,7 +306,7 @@ type call struct {
 	Source  string `json:"source"`
 	Topic   string `json:"topic,omitempty"`
 	// Kind nil is left out of the call; "" is sent as it is.
-	Kind     any    `json:"kind,omitempty"`
+	Kind     any    `json:"kind,omitzero"`
 	Briefing string `json:"briefing"`
 	Blocks   string `json:"blocks,omitempty"`
 	Asks     []ask  `json:"asks"`
@@ -338,7 +340,7 @@ func (c call) with(change func(*call)) call {
 
 // tryPostCall is postCall for a goroutine.
 func (e *env) tryPostCall(c call) (reply, error) {
-	body, err := json.Marshal(c)
+	body, err := json.Marshal(c, logjson.Writing)
 	if err != nil {
 		return reply{}, err
 	}
@@ -370,10 +372,10 @@ func (e *env) later(card string) reply {
 }
 
 type logged struct {
-	Seq     int             `json:"seq"`
-	Session string          `json:"session"`
-	Action  string          `json:"action"`
-	Data    json.RawMessage `json:"data"`
+	Seq     int            `json:"seq"`
+	Session string         `json:"session"`
+	Action  string         `json:"action"`
+	Data    jsontext.Value `json:"data"`
 }
 
 func (e *env) logged() []logged {
@@ -395,7 +397,7 @@ func loggedIn(t *testing.T, path string) []logged {
 	var lines []logged
 	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w logged
-		require.NoError(t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
+		require.NoError(t, json.Unmarshal([]byte(l), &w, logjson.Reading), "expected a JSON line, got %q", l)
 		lines = append(lines, w)
 	}
 	return lines
@@ -447,7 +449,7 @@ func (e *env) wireLines() []wireLine {
 	var lines []wireLine
 	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w wireLine
-		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
+		require.NoError(e.t, json.Unmarshal([]byte(l), &w, logjson.Reading), "expected a JSON line, got %q", l)
 		at, err := time.Parse(time.RFC3339, w.At)
 		require.NoError(e.t, err, "expected at in RFC 3339 UTC, got %q", w.At)
 		require.True(e.t, strings.HasSuffix(w.At, "Z"), "expected at in RFC 3339 UTC, got %q", w.At)
@@ -459,9 +461,10 @@ func (e *env) wireLines() []wireLine {
 }
 
 // mustJSON has no test to fail, as doubles and request builders call it, so it
-// panics on a value it cannot marshal.
+// panics on a value it cannot marshal. It writes as logjson does, as some of
+// what it writes is a line or a state file of the log.
 func mustJSON(v any) []byte {
-	b, err := json.Marshal(v)
+	b, err := json.Marshal(v, logjson.Writing)
 	if err != nil {
 		panic("invariant: mustJSON is given only values it can marshal")
 	}
@@ -471,7 +474,7 @@ func mustJSON(v any) []byte {
 func decodeMap(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var m map[string]any
-	require.NoError(t, json.Unmarshal([]byte(raw), &m), "expected JSON, got %q", raw)
+	require.NoError(t, json.Unmarshal([]byte(raw), &m, logjson.Reading), "expected JSON, got %q", raw)
 	return m
 }
 

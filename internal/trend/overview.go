@@ -51,6 +51,9 @@ type Overview struct {
 	// BuiltAsOne are the epics built as one that closed on the days shown, the
 	// last closed first. No metric takes them in.
 	BuiltAsOne []BuiltEpic `json:"builtAsOne,omitzero"`
+	// OthersWorse are the names of the other projects that got worse by the end
+	// of the day shown, in order.
+	OthersWorse []string `json:"othersWorse,omitzero"`
 }
 
 // Series is one metric over the days shown.
@@ -129,6 +132,8 @@ func (t *Trends) Overview(name, day string, now time.Time, zone *time.Location) 
 		first = all[i].ClosedAt.In(zone)
 	}
 	shown.ShownDay = shownDayOf(shownDay, now.In(zone), first)
+	// Before the others are left out of earlier.
+	shown.OthersWorse = othersWorse(shown.Project, earlier)
 	earlier = slices.DeleteFunc(earlier, func(s storyKept) bool { return s.folder != shown.Folder })
 	shown.Verdict = verdictOf(earlier)
 	shown.Discuss = discussionOf(shown.Verdict, earlier)

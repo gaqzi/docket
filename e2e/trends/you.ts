@@ -1,6 +1,7 @@
 // What you do on Trends, and what you see of it there.
 
 import { Page } from "@playwright/test";
+import { dirname, join } from "node:path";
 
 export const projectPicker = (page: Page) => page.getByRole("combobox", { name: "Project" });
 
@@ -34,4 +35,21 @@ export function worseStoryLines(project: string, minutesOfLast = 40): string {
     };
     return `${JSON.stringify({ seq: i + 1, at: closedAt, session: "", action: "bead.cost", data: cost })}\n`;
   }).join("");
+}
+
+// The log lines of a Trends with all its parts: the shop's stories, one of
+// which stands out, another project whose work got worse, and an epic of the
+// shop built as one. The long title is one a phone has to wrap, and the other
+// project's name sorts before the shop's, so that the shop is the one shown.
+export function fullPageLines(shop: string): string {
+  const other = join(dirname(shop), "annex-with-a-much-longer-name");
+  const lines = (worseStoryLines(shop, 100) + worseStoryLines(other))
+    .trimEnd().split("\n").map((line) => JSON.parse(line));
+  const closedAt = lines[119].data.closedAt;
+  const epic = {
+    project: shop, bead: "sh-900", title: "Open one package for one change in the server", type: "epic", closedAt,
+    rule: 2, deliveryMinutes: 60, workingMinutes: 962, models: {}, roles: [],
+  };
+  lines.push({ at: closedAt, session: "", action: "bead.cost", data: epic });
+  return lines.map((line, i) => `${JSON.stringify({ ...line, seq: i + 1 })}\n`).join("");
 }

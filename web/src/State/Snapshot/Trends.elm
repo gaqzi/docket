@@ -17,7 +17,8 @@ when none can be, workspace the folder sessions can be started in, "" when
 docket has none, standOut are the stories that took far more than usual, the
 one that stands out most first, standOutFactor how many times the typical one a
 story takes more than to stand out, behind is what may be behind the verdict,
-Nothing when nothing is compared, builtAsOne are the epics built as one that
+Nothing when nothing is compared, othersWorse are the names of the other
+projects that got worse, builtAsOne are the epics built as one that
 closed on the days shown, and days are the days shown, oldest first, each
 as "2026-03-02".
 -}
@@ -36,6 +37,7 @@ type alias Trends =
     , standOut : List Standout
     , behind : Maybe Behind
     , builtAsOne : List BuiltEpic
+    , othersWorse : List String
     , standOutFactor : Float
     }
 
@@ -199,6 +201,7 @@ decoder =
         |> Decode.map2 (|>) (presentOr [] "standOut" (Decode.list standoutDecoder))
         |> Decode.map2 (|>) (presentOr Nothing "behind" (Decode.map Just behindDecoder))
         |> Decode.map2 (|>) (presentOr [] "builtAsOne" (Decode.list builtDecoder))
+        |> Decode.map2 (|>) (presentOr [] "othersWorse" (Decode.list Decode.string))
         -- 2 in a report of an older page.
         |> Decode.map2 (|>) (presentOr 2 "standOutFactor" Decode.float)
 

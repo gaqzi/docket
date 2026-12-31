@@ -277,3 +277,15 @@
 [data-piece="trends"] [data-part="built"] {
   margin: 4px 0;
 }
+
+/* The other projects that got worse, each a line that leads there. */
+[data-piece="trends"] [data-part="other"] {
+  display: block;
+  margin: 4px 0;
+  padding: 4px 10px;
+  background: var(--card-ground);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: var(--ink);
+  font: inherit;
+}

@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "../helpers/docket";
 import { rexCalls, rexStandIn } from "../helpers/rex";
-import { pressSection, startForm } from "../helpers/screen";
-import { trendsSection, worseStoryLines } from "./you";
+import { pressSection, sidewaysBy, startForm } from "../helpers/screen";
+import { fullPageLines, trendsSection, verdict, worseStoryLines } from "./you";
 
 let server: Server;
 let tmp: string;
@@ -55,8 +55,16 @@ test("you discuss what got worse in a new session", async ({ page }) => {
   });
 });
 
-test("you discuss one story that stands out", async ({ page }) => {
-  await openTrends(page, (shop) => worseStoryLines(shop, 100));
+test("you discuss one story that stands out, on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openTrends(page, fullPageLines);
+
+  await test.step("nothing scrolls sideways, with all the parts there", async () => {
+    await expect(trendsSection(page).getByRole("button", { name: /got worse too$/ })).toBeVisible();
+    await expect(verdict(page)).toContainText("Rose most, a story:");
+    await expect(trendsSection(page).getByText("Built as one:")).toBeVisible();
+    await expect.poll(() => sidewaysBy(page), { message: "the page should not scroll sideways" }).toBeLessThanOrEqual(0);
+  });
 
   await trendsSection(page).getByRole("button", { name: "Discuss sh-119", exact: true }).click();
 

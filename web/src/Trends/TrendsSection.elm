@@ -335,6 +335,7 @@ viewTrends config =
                 Just held ->
                     viewHead config.onAddress config.state held.trends
                         ++ viewMissing held.trends
+                        ++ viewOthersWorse config.onAddress config.state held.trends
                         ++ stories { toMsg = config.toMsg, onBead = config.onBead, onBeadHover = config.onBeadHover, onBeadLeave = config.onBeadLeave, touch = config.touch } config.state held.trends
 
                 Nothing ->
@@ -463,6 +464,28 @@ dayName day =
 
         _ ->
             writtenDay day.date
+
+
+{-| A line for each other project that got worse, which leads there, on the day
+shown.
+-}
+viewOthersWorse : (Address -> msg) -> State -> Trends -> List (Html msg)
+viewOthersWorse onAddress state trends =
+    let
+        too : String
+        too =
+            if Maybe.map .heading trends.verdict == Just "Got worse" then
+                " too"
+
+            else
+                ""
+
+        line : String -> Html msg
+        line name =
+            button [ type_ "button", attribute "data-part" "other", onClick (onAddress { project = Just name, day = state.day }) ]
+                [ text (name ++ " got worse" ++ too) ]
+    in
+    List.map line trends.othersWorse
 
 
 viewMissing : Trends -> List (Html msg)

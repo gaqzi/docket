@@ -1,4 +1,4 @@
-module Trends.TrendsTest exposing (showing, suite)
+module Trends.TrendsTest exposing (openedAt, showing, suite)
 
 {-| The Trends section: its link in the bar, when it reads GET /api/trends, the
 charts it draws of a reply, what a dot says and opens, the day shown and the

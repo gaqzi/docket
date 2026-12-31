@@ -26,6 +26,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-4k0k | The log is the source of truth, and what is still open is kept in state files that only its lines change | server |
 | dk-fvoj | A change to the log's lines raises the version each line carries, and every older line is still read | server, state |
 | dk-pjds | Work reaches main by rebase and fast-forward, and a branch with a merge commit is refused | docket, harness |
+| dk-ttob | JSON is read and written by encoding/json/v2's standard behaviour, and old v1 data is translated as it is read | harness, server, state |
 
 ## Accepted
 
@@ -629,6 +630,7 @@ one thing to look at, and the code that knows old forms stands in one place.
 #### How it was decided
 
 Replaces dk-2c9. Decided by the owner on 2026-12-29 on docket threads c1694 (the text) and c1695: 'v covers the action+data and when either change it get sa new version. and then in code it's responsible for knowing how to transform the old ones to the new equivalents.' The code still writes version 1, with formats, until the epic that moves the old words has landed; until then a change to a kind of line gives it a new format value, as the code does today.
+2026-12-31: dk-ttob's change is made in dk-ifu0 (dk-ifu0.1), before the epic that moves the old words. It raises v to 2: lines of version 2 keep today's actions and field names and have no format. This ends the note that docket writes version 1 with formats until that epic has landed; the new words are version 3 (dk-q0cp, dk-13jp).
 
 ### dk-pjds: Work reaches main by rebase and fast-forward, and a branch with a merge commit is refused
 
@@ -656,6 +658,34 @@ Main moves only by fast-forward to commits that were rebased on it. A branch tha
 #### How it was decided
 
 Decided by the owner on 2026-12-29: the rule in the answer to c1799, the text approved on c1801.
+
+### dk-ttob: JSON is read and written by encoding/json/v2's standard behaviour, and old v1 data is translated as it is read
+
+Areas: harness, server, state
+
+\## Context
+
+The move to encoding/json/v2 (dk-ifu0) was first built to keep v1's behaviour through v2's options: the log, the state files, stored report pages and what cost and land-branches print stayed byte for byte as v1 wrote them. Before it landed, the owner said: "overall my directuon is that i want to use standard v2 behavior going forward and handle any old v1 and translate when possible. so i only have the new behavior in code".
+
+\## Decision
+
+JSON is read and written by encoding/json/v2's standard behaviour, and old v1 data is translated as it is read.
+
+An option stays only where something other than v1's habit needs it: bytes that are not UTF-8 in what other programs and pages hand docket are taken as U+FFFD (a name twice is refused), the state files have their names in a fixed order, and a value put in the page's script tag has its HTML characters escaped.
+
+\## Rationale
+
+The code then has one behaviour, the new one. Old data is handled where it is read, and is not a reason to go on writing the old way.
+
+\## Alternatives Considered
+
+\- Keep v1's behaviour with v2's options: what was first built. It keeps the old behaviour in the code for good.
+\- Land that and follow up: compatibility code and its tests would reach main only to be removed.
+\- Refuse bytes that are not UTF-8 too: one title cut in the middle of a character would empty a project's backlog.
+
+#### How it was decided
+
+Decided by the owner, 2026-12-31: in chat, then docket card c2050 (record it: yes). Bounds on options: docket cards c2048 and c2047.
 
 ## To decide
 

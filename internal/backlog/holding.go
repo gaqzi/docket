@@ -104,14 +104,24 @@ func blockers(listed map[string]Listed, bead Listed) []string {
 // epicBlockers returns the blockers of every epic above the bead.
 func epicBlockers(listed map[string]Listed, bead Listed) []string {
 	var on []string
+	for _, above := range epicsAbove(listed, bead) {
+		on = append(on, blockers(listed, above)...)
+	}
+	return on
+}
+
+// epicsAbove returns the epics of the list above the bead, at any depth, each
+// once.
+func epicsAbove(listed map[string]Listed, bead Listed) []Listed {
+	var epics []Listed
 	passed := map[string]bool{}
 	for id := bead.Parent; !passed[id]; id = listed[id].Parent {
 		passed[id] = true
 		if above := listed[id]; above.Type == TypeEpic {
-			on = append(on, blockers(listed, above)...)
+			epics = append(epics, above)
 		}
 	}
-	return on
+	return epics
 }
 
 // after returns the beads that wait for the entry, directly or through others.

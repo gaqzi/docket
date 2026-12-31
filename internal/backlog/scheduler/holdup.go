@@ -46,6 +46,16 @@ func (rd *Round) keepHoldup(holdup *Holdup) {
 	})
 }
 
+// loadingBeads returns the beads the runs that load are of. The caller is in a
+// look or the scheduler's loop.
+func (rd *Round) loadingBeads() map[beadKey]bool {
+	loading := map[beadKey]bool{}
+	for _, b := range rd.loading {
+		loading[beadKey{b.Project, b.Bead.ID}] = true
+	}
+	return loading
+}
+
 // ForgetHoldup drops what the last round found to keep the free slots empty.
 // The caller is in a look, and calls it at a switch off.
 func (rd *Round) ForgetHoldup() {
@@ -62,10 +72,7 @@ func (rd *Round) holdupOf(beads []Bead, unreadable []string, refused map[beadKey
 	if incomplete != nil {
 		return &Holdup{Failed: incomplete.Error()}
 	}
-	loading := map[beadKey]bool{}
-	for _, b := range rd.loading {
-		loading[beadKey{b.Project, b.Bead.ID}] = true
-	}
+	loading := rd.loadingBeads()
 	rd.Look(func(held Held) {
 		holdup = &Holdup{Tally: held.Runs.tally(beads, unreadable, refused, loading, held.Taken)}
 	})

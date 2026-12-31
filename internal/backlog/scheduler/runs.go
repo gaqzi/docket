@@ -213,7 +213,12 @@ func (rs *Runs) Scheduled(bead string) bool {
 // be: each bead is started once to have its stories written and once to be
 // built, and never for its stories once its build has been.
 func (rs *Runs) startedBefore(b Bead) bool {
-	return rs.Scheduled(b.Bead.ID) || b.ForStories && slices.Contains(rs.kept.Stories, b.Bead.ID)
+	return rs.kept.startedBefore(b)
+}
+
+// startedBefore is Runs.startedBefore.
+func (s *kept) startedBefore(b Bead) bool {
+	return slices.Contains(s.Started, b.Bead.ID) || b.ForStories && slices.Contains(s.Stories, b.Bead.ID)
 }
 
 // ScheduledFor returns the bead of the run the scheduler holds that the tab of

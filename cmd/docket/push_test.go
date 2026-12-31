@@ -4,7 +4,7 @@ package main
 // push service that only this machine has.
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net"
 	"net/http"

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,7 +33,7 @@ func TestRun_with_a_sessions_flag_shows_the_working_unit_of_a_live_session_on_th
 	var board struct {
 		Units []map[string]string `json:"units"`
 	}
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&board), "expected a JSON board")
+	require.NoError(t, json.UnmarshalRead(res.Body, &board), "expected a JSON board")
 	want := []map[string]string{{"unit": "worker-scan", "project": "docket", "title": "Scan sessions", "standing": "working", "step": "reading", "session": "s-live", "sessionName": ""}}
 	require.Equal(t, want, board.Units, "expected the unit found through -sessions")
 }

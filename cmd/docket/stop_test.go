@@ -12,7 +12,7 @@ package main_test
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -32,6 +32,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/clock"
+	"docket/internal/logjson"
 	"docket/internal/testsetup"
 )
 
@@ -668,7 +669,7 @@ func stepLines(t *testing.T, log string, skip int) []stepLine {
 				CloseError string `json:"closeError"`
 			} `json:"data"`
 		}
-		require.NoError(t, json.Unmarshal([]byte(text), &line), "expected a log line, got %q", text)
+		require.NoError(t, json.Unmarshal([]byte(text), &line, logjson.Reading), "expected a log line, got %q", text)
 		lines = append(lines, stepLine{line.Action, line.Data.Error, line.Data.CloseError})
 	}
 	return lines[skip:]

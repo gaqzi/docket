@@ -7,7 +7,7 @@
 package main_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"os"
@@ -85,7 +85,7 @@ func awaitBacklog(t *testing.T, base string, want []backlogSection) {
 		var got struct {
 			Projects []backlogSection `json:"projects"`
 		}
-		err = json.NewDecoder(res.Body).Decode(&got)
+		err = json.UnmarshalRead(res.Body, &got)
 		last.Set("%+v (%v)", got.Projects, err)
 		return err == nil && slices.EqualFunc(want, got.Projects, func(a, b backlogSection) bool {
 			return a.Project == b.Project && a.Name == b.Name && slices.Equal(a.Beads, b.Beads)

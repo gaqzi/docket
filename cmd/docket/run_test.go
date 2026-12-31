@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"maps"
@@ -273,7 +273,7 @@ func TestRun_tells_a_session_posting_to_any_address_the_first_listeners_url(t *t
 	var answer struct {
 		URL string `json:"url"`
 	}
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&answer), "expected a JSON answer (status %d)", res.StatusCode)
+	require.NoError(t, json.UnmarshalRead(res.Body, &answer), "expected a JSON answer (status %d)", res.StatusCode)
 	require.Equal(t, "http://127.0.0.1:"+first[2]+"/", answer.URL, "expected the answer's url to be the first listener's")
 }
 
@@ -622,7 +622,7 @@ func TestRun_tells_a_session_the_url_of_the_address_its_page_is_reached_on(t *te
 			var answer struct {
 				URL string `json:"url"`
 			}
-			require.NoError(t, json.NewDecoder(res.Body).Decode(&answer), "expected a JSON answer (status %d)", res.StatusCode)
+			require.NoError(t, json.UnmarshalRead(res.Body, &answer), "expected a JSON answer (status %d)", res.StatusCode)
 			require.Equal(t, "http://"+tt.wantHost+":"+port+"/", answer.URL, "expected this url in the answer")
 		})
 	}

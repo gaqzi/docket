@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"regexp"
 	"testing"
@@ -31,7 +31,7 @@ func boardAt(t *testing.T, address, host string) boardAnswer {
 			Key string `json:"key"`
 		} `json:"notifications"`
 	}
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&got), "expected a JSON board for Host %s, got status %d", host, res.StatusCode)
+	require.NoError(t, json.UnmarshalRead(res.Body, &got), "expected a JSON board for Host %s, got status %d", host, res.StatusCode)
 	return boardAnswer{res.StatusCode, publicKey.ReplaceAllString(got.Notifications.Key, "a public key")}
 }
 

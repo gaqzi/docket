@@ -6,7 +6,7 @@
 package main_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"testing"
 
@@ -26,7 +26,7 @@ func getHome(t *testing.T, url string) homeReply {
 	require.NoError(t, err, "expected GET %s to be served", url)
 	defer func() { _ = res.Body.Close() }()
 	var got homeReply
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&got), "expected a JSON board from GET %s, got status %d", url, res.StatusCode)
+	require.NoError(t, json.UnmarshalRead(res.Body, &got), "expected a JSON board from GET %s, got status %d", url, res.StatusCode)
 	return got
 }
 

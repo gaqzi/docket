@@ -9,7 +9,7 @@ package main_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +22,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"docket/internal/logjson"
 	"docket/internal/testsetup"
 )
 
@@ -128,7 +129,7 @@ func mergeLines(t *testing.T, logFile string) []mergeLine {
 	var lines []mergeLine
 	for _, text := range readLogLines(t, logFile) {
 		var l mergeLine
-		require.NoError(t, json.Unmarshal([]byte(text), &l), "expected a JSON line, got %q", text)
+		require.NoError(t, json.Unmarshal([]byte(text), &l, logjson.Reading), "expected a JSON line, got %q", text)
 		lines = appendIfMerge(lines, l)
 	}
 	return lines

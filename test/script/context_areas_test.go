@@ -11,7 +11,7 @@ package script_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"os"
@@ -59,7 +59,7 @@ func contextRepo(t *testing.T) (root, bin string) {
 // giveBead makes the bead with these labels the one record bd exports.
 func giveBead(t *testing.T, bin string, labels ...string) {
 	t.Helper()
-	record, err := json.Marshal(map[string]any{"id": beadID, "title": "A bead", "status": "open", "labels": labels})
+	record, err := json.Marshal(map[string]any{"id": beadID, "title": "A bead", "status": "open", "labels": labels}, json.FormatNilSliceAsNull(true))
 	require.NoError(t, err, "setup: encode the bead")
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "records"), append(record, '\n'), 0o644), "setup: write the bead")
 }
@@ -227,7 +227,7 @@ func sessionsFolders(t *testing.T, root string, internal ...string) {
 		dirs = append(dirs, d)
 	}
 	sessions["dirs"] = dirs
-	changed, err := json.Marshal(file)
+	changed, err := json.Marshal(file, json.Deterministic(true))
 	require.NoError(t, err, "setup: encode the areas file")
 	require.NoError(t, os.WriteFile(path, changed, 0o644), "setup: write the areas file")
 }
@@ -283,7 +283,7 @@ func TestContext_a_side_without_a_folder_is_printed_without_the_line_for_folders
 	var file map[string]map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(realFile(t, path)), &file), "setup: read the areas file")
 	file["areas"]["harness"]["dirs"] = []string{}
-	changed, err := json.Marshal(file)
+	changed, err := json.Marshal(file, json.Deterministic(true))
 	require.NoError(t, err, "setup: encode the areas file")
 	require.NoError(t, os.WriteFile(path, changed, 0o644), "setup: write the areas file")
 	giveBead(t, bin, "area:sessions", "area:harness")

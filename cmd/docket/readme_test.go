@@ -6,7 +6,8 @@ package main_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"io/fs"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/things"
 )
@@ -212,7 +214,7 @@ func reportInAClosedFile() map[string]string {
 func reportAfterStateFiles(t *testing.T) map[string]string {
 	t.Helper()
 	earlier := things.New()
-	require.NoError(t, earlier.Apply(log.Line{Seq: 40, Session: "docket", Action: logline.ActionKeys, Data: json.RawMessage(keysLine()[2])}), "setup: apply the key")
+	require.NoError(t, earlier.Apply(log.Line{Seq: 40, Session: "docket", Action: logline.ActionKeys, Data: jsontext.Value(keysLine()[2])}), "setup: apply the key")
 	files := map[string]string{"log.jsonl": logText(41, [3]string{"", "log.opened", "{}"}, others(1)[0], filedLine("r1", "The list jumps"), filedLine("r2", "Filed later"))}
 	for _, file := range earlier.Set().Files() {
 		text, err := file.Text()
@@ -254,7 +256,7 @@ func namedFiles(t *testing.T, text string) []string {
 			Repeats []rows `json:"repeats"`
 		} `json:"data"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(first), &line), "expected the copied log.jsonl to start with a log line, got %q", first)
+	require.NoError(t, json.Unmarshal([]byte(first), &line, logjson.Reading), "expected the copied log.jsonl to start with a log line, got %q", first)
 	var names []string
 	for _, r := range slices.Concat(line.Data.Apply, line.Data.Repeats) {
 		names = append(names, r.File)

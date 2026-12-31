@@ -36,7 +36,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -54,6 +54,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
 
+	"docket/internal/logjson"
 	"docket/internal/testsetup"
 )
 
@@ -472,7 +473,7 @@ func cardStates(t *testing.T, base string) []cardState {
 			} `json:"cards"`
 		} `json:"sessions"`
 	}
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&b), "expected a JSON board")
+	require.NoError(t, json.UnmarshalRead(res.Body, &b), "expected a JSON board")
 	var got []cardState
 	for _, s := range b.Sessions {
 		for _, c := range s.Cards {
@@ -520,7 +521,7 @@ func TestDocket_a_session_withdraws_its_own_card_and_the_board_shows_it_withdraw
 		Action  string              `json:"action"`
 		Data    map[string][]string `json:"data"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(lines[1]), &last), "expected a JSON line, got %q", lines[1])
+	require.NoError(t, json.Unmarshal([]byte(lines[1]), &last, logjson.Reading), "expected a JSON line, got %q", lines[1])
 	require.Equal(t, "2 s1 cards.withdrawn [c1]", fmt.Sprint(last.Seq, " ", last.Session, " ", last.Action, " ", last.Data["cards"]), "expected this logged line")
 }
 

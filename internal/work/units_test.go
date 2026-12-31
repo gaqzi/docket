@@ -1,7 +1,8 @@
 package work_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func newUnits() (*work.Units, *projection.Set) {
 }
 
 func unitsLine(seq int, action, data string) log.Line {
-	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: action, Data: json.RawMessage(data)}
+	return log.Line{Seq: seq, At: time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC), Session: "s1", Action: action, Data: jsontext.Value(data)}
 }
 
 // told returns a Units that was told a line of the action for each data, in
@@ -106,6 +107,15 @@ func TestUnits_a_unit_left_line_takes_out_the_unit_of_its_project_alone(t *testi
 	require.NoError(t, set.Apply(unitsLine(4, logline.ActionUnitLeft, `{"project":"/work/tides","unit":"dk-1"}`)), "expected Apply to take the line")
 
 	require.Equal(t, []log.Entry{left("/work/moon", "dk-1"), left("/work/tides", "dk-2")}, u.Over(noneFound), "expected the other two units")
+}
+
+func TestUnits_Standings_reads_a_status_logged_with_a_name_twice(t *testing.T) {
+	u, _ := told(t, logline.ActionStatus, `{"unit":"dk-1","project":"/work/tides","standing":"working","standing":"done"}`)
+
+	got := u.Standings()
+
+	require.Equal(t, map[[2]string]work.Standing{{"/work/tides", "dk-1"}: {Unit: "dk-1", Project: "/work/tides", Standing: "done"}}, got,
+		"expected the last of the two to count")
 }
 
 func TestUnits_keep_no_project_in_their_state_file_once_its_last_unit_has_left(t *testing.T) {

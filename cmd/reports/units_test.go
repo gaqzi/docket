@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -23,7 +23,7 @@ func errText(err error) string {
 }
 
 func step(seq int, action string) entry {
-	return entry{Seq: seq, At: "T", Session: "s1", Action: action, Data: json.RawMessage(`{"n":1}`)}
+	return entry{Seq: seq, At: "T", Session: "s1", Action: action, Data: jsontext.Value(`{"n":1}`)}
 }
 
 func reportAt(index int, text string) filedReport {
@@ -174,19 +174,19 @@ func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *test
 		{
 			name:    "an action session holding a newline is quoted",
 			r:       reportAt(1, "t"),
-			entries: []entry{{Seq: 1, At: "T", Session: "s\nr9 forged", Action: "step", Data: json.RawMessage(`{"n":1}`)}, step(2, "report.filed")},
+			entries: []entry{{Seq: 1, At: "T", Session: "s\nr9 forged", Action: "step", Data: jsontext.Value(`{"n":1}`)}, step(2, "report.filed")},
 			want:    "r1 A b t\npage commit: unknown\nconnection: not recorded\nactions before it:\n  1 T step \"s\\nr9 forged\" {\"n\":1}\n",
 		},
 		{
 			name:    "an action name holding a carriage return is quoted",
 			r:       reportAt(1, "t"),
-			entries: []entry{{Seq: 1, At: "T", Session: "s1", Action: "st\rep", Data: json.RawMessage(`{"n":1}`)}, step(2, "report.filed")},
+			entries: []entry{{Seq: 1, At: "T", Session: "s1", Action: "st\rep", Data: jsontext.Value(`{"n":1}`)}, step(2, "report.filed")},
 			want:    "r1 A b t\npage commit: unknown\nconnection: not recorded\nactions before it:\n  1 T \"st\\rep\" s1 {\"n\":1}\n",
 		},
 		{
 			name:    "an action at holding an escape sequence is quoted",
 			r:       reportAt(1, "t"),
-			entries: []entry{{Seq: 1, At: "T\x1b[2J", Session: "s1", Action: "step", Data: json.RawMessage(`{"n":1}`)}, step(2, "report.filed")},
+			entries: []entry{{Seq: 1, At: "T\x1b[2J", Session: "s1", Action: "step", Data: jsontext.Value(`{"n":1}`)}, step(2, "report.filed")},
 			want:    "r1 A b t\npage commit: unknown\nconnection: not recorded\nactions before it:\n  1 \"T\\x1b[2J\" step s1 {\"n\":1}\n",
 		},
 	}
@@ -225,9 +225,9 @@ func TestSummaryLine(t *testing.T) {
 func TestReportsIn(t *testing.T) {
 	entries := []entry{
 		step(1, "step.one"),
-		{Seq: 2, At: "T2", Session: "s1", Action: "report.filed", Data: json.RawMessage(`{"id":"r2","build":"b","text":"text two","attachments":[]}`)},
+		{Seq: 2, At: "T2", Session: "s1", Action: "report.filed", Data: jsontext.Value(`{"id":"r2","build":"b","text":"text two","attachments":[]}`)},
 		step(3, "step.three"),
-		{Seq: 4, At: "T4", Session: "s1", Action: "report.filed", Data: json.RawMessage(`{"id":"r10","build":"b","text":"text ten","attachments":[]}`)},
+		{Seq: 4, At: "T4", Session: "s1", Action: "report.filed", Data: jsontext.Value(`{"id":"r10","build":"b","text":"text ten","attachments":[]}`)},
 	}
 
 	got, err := reportsIn(entries)

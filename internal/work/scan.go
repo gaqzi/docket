@@ -32,7 +32,7 @@ type Unit struct {
 	Until     string `json:"until,omitempty"`
 	Why       string `json:"why,omitempty"`
 	// Stopped is set for a working or blocked unit whose session no longer runs.
-	Stopped bool `json:"stopped,omitempty"`
+	Stopped bool `json:"stopped,omitzero"`
 	// Branch and Land are the branch a done unit is ready to land from and the
 	// question to put to the owner.
 	Branch string `json:"branch,omitempty"`

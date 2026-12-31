@@ -1,12 +1,14 @@
 package work
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -18,7 +20,7 @@ type Units struct {
 
 // NewUnits returns an empty Units.
 func NewUnits() *Units {
-	return &Units{file: units{Statuses: map[string]map[string]json.RawMessage{}}}
+	return &Units{file: units{Statuses: map[string]map[string]jsontext.Value{}}}
 }
 
 // Projection returns what the Units take of the log, and their state file.
@@ -33,7 +35,7 @@ func (u *Units) Projection() projection.Projection {
 type units struct {
 	// Statuses holds the data of the last status line of each, by project and then
 	// unit.
-	Statuses map[string]map[string]json.RawMessage
+	Statuses map[string]map[string]jsontext.Value
 }
 
 func (u *units) planStatus(l log.Line) (func(), error) {
@@ -48,7 +50,7 @@ func (u *units) planStatus(l log.Line) (func(), error) {
 	return func() {
 		of := u.Statuses[d.Project]
 		if of == nil {
-			of = map[string]json.RawMessage{}
+			of = map[string]jsontext.Value{}
 			u.Statuses[d.Project] = of
 		}
 		of[d.Unit] = data
@@ -76,7 +78,7 @@ func (u *Units) Standings() map[[2]string]Standing {
 		for _, data := range of {
 			var st Standing
 			// A status whose fields are not text is no standing: its unit is logged anew.
-			if json.Unmarshal(data, &st) == nil {
+			if json.Unmarshal(data, &st, logjson.Reading) == nil {
 				standings[[2]string{st.Project, st.Unit}] = st
 			}
 		}

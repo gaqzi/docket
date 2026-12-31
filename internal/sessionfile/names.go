@@ -1,7 +1,7 @@
 package sessionfile
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"io/fs"
 	"strings"
 	"time"
@@ -50,7 +50,7 @@ func (f Files) Names() Names {
 	current, former := map[string]datedName{}, map[string]datedName{}
 	for _, data := range f.contents {
 		var file namingFile
-		if json.Unmarshal(data, &file) != nil {
+		if json.Unmarshal(data, &file, asWritten) != nil {
 			continue
 		}
 		keepLater(current, file.SessionID, datedName{file.Name, file.StatusUpdatedAt})

@@ -55,7 +55,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `things` | Every thing docket keeps, put together: who is told, in which order, and the page's parts joined. | Any rule: the thing it is about. Reading a file, running a program or answering a request: `server`. | backlog/scheduler, change, feed, log, log/projection, logline, merge, notification, report, richtext, session, session/landing, thread, trend, work |
 | `thread` | What a session asks the owner, and what the owner answers. | Giving the text of the answers to the session, and a session coming alive again by asking: `session`. The phone note: `notification`. | log, log/projection, logline, richtext, logjson |
 | `trend` | What docket keeps of how the work goes over time: what each closed bead took, which closed beads are due to be counted, what each transcript did, and what a session on no bead was for. | Reading what a bead took or a transcript did, and which transcripts are due: `cost`. Running bd, reading transcripts and the hourly cost look: `server`. | log, log/projection, logline |
-| `work` | What sessions have written down about their pieces of work, read from their work---status records. | Which runs a unit ends: `backlog/scheduler`. What Claude Code's session files say: `sessionfile`. | errout, log, log/projection, logline, sessionfile, smallfile |
+| `work` | What sessions have written down about their pieces of work, read from their work---status records. | Which runs a unit ends: `backlog/scheduler`. What Claude Code's session files say: `sessionfile`. | errout, log, log/projection, logline, logjson, sessionfile, smallfile |
 
 ## Who may use whom
 

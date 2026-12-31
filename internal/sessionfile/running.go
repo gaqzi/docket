@@ -2,7 +2,7 @@ package sessionfile
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -65,7 +65,7 @@ func runningFiles(files [][]byte) []runningFile {
 	var running []runningFile
 	for _, data := range files {
 		var f runningFile
-		if json.Unmarshal(data, &f) != nil {
+		if json.Unmarshal(data, &f, asWritten) != nil {
 			continue
 		}
 		if f.SessionID == "" || f.Cwd == "" || f.PID <= 0 || !pidRuns(f.PID) {

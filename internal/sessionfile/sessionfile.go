@@ -3,7 +3,8 @@
 package sessionfile
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"os"
@@ -14,6 +15,10 @@ import (
 
 	"docket/internal/smallfile"
 )
+
+// asWritten takes a session file with a byte that is not UTF-8, or half a
+// character, and reads U+FFFD in its place.
+var asWritten = jsontext.AllowInvalidUTF8(true)
 
 // Files is what the session files of one folder held when they were read.
 type Files struct {
@@ -86,7 +91,7 @@ func (f Files) NameOf(id string) string {
 		var s struct {
 			Name string `json:"name"`
 		}
-		if json.Unmarshal(data, &s) == nil {
+		if json.Unmarshal(data, &s, asWritten) == nil {
 			return s.Name
 		}
 	}
@@ -127,7 +132,7 @@ func cwdOf(data []byte) (string, error) {
 	var s struct {
 		Cwd string `json:"cwd"`
 	}
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err := json.Unmarshal(data, &s, asWritten); err != nil {
 		return "", err
 	}
 	if s.Cwd == "" {
@@ -161,7 +166,7 @@ func holdsSession(data []byte, id string) bool {
 // for a file that is not valid.
 func sessionIDs(data []byte) []string {
 	var s idFields
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err := json.Unmarshal(data, &s, asWritten); err != nil {
 		return nil
 	}
 	return s.ids()

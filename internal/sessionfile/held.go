@@ -1,7 +1,7 @@
 package sessionfile
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -60,7 +60,7 @@ func idsHeldBy(sessionsDir, name string) ([]string, bool) {
 
 		ProcStart any `json:"procStart"`
 	}
-	if err := json.Unmarshal(data, &file); err != nil {
+	if err := json.Unmarshal(data, &file, asWritten); err != nil {
 		return nil, false
 	}
 	if procStart, _ := file.ProcStart.(string); isPidReused(pid, procStart) {

@@ -8,7 +8,8 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"docket/internal/log"
+	"docket/internal/logjson"
 	"docket/internal/report"
 )
 
@@ -34,11 +36,11 @@ const (
 
 // entry is one line of the log.
 type entry struct {
-	Seq     int             `json:"seq"`
-	At      string          `json:"at"`
-	Session string          `json:"session"`
-	Action  string          `json:"action"`
-	Data    json.RawMessage `json:"data"`
+	Seq     int            `json:"seq"`
+	At      string         `json:"at"`
+	Session string         `json:"session"`
+	Action  string         `json:"action"`
+	Data    jsontext.Value `json:"data"`
 }
 
 // filed is the data of a report.filed entry that the listing shows.
@@ -292,27 +294,27 @@ func compactData(e entry) string {
 	case "notifications.on", "notifications.off", "notifications.forgotten":
 		return hostOnly(e.Data)
 	}
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, e.Data); err != nil {
+	compact := slices.Clone(e.Data)
+	if err := compact.Compact(); err != nil {
 		return string(e.Data)
 	}
 	if e.Action != "report.filed" {
-		return compact.String()
+		return string(compact)
 	}
-	kept, err := withoutSavedPage(compact.Bytes())
+	kept, err := withoutSavedPage(compact)
 	if err != nil {
-		return compact.String()
+		return string(compact)
 	}
 	return kept
 }
 
 // hostOnly is a note of the host in the data of an entry about a device, or,
 // when it has no readable host, that the device is left out.
-func hostOnly(data json.RawMessage) string {
+func hostOnly(data jsontext.Value) string {
 	var device struct {
 		Host string `json:"host"`
 	}
-	if err := json.Unmarshal(data, &device); err != nil || device.Host == "" {
+	if err := json.Unmarshal(data, &device, logjson.Reading); err != nil || device.Host == "" {
 		return "(device left out)"
 	}
 	return "(host " + device.Host + ")"
@@ -321,23 +323,23 @@ func hostOnly(data json.RawMessage) string {
 // withoutSavedPage rebuilds a JSON object without the saved page's keys (model,
 // messages, scroll), keeping the other keys in the order they had.
 func withoutSavedPage(object []byte) (string, error) {
-	dec := json.NewDecoder(bytes.NewReader(object))
-	if _, err := dec.Token(); err != nil {
+	dec := jsontext.NewDecoder(bytes.NewReader(object), logjson.Reading)
+	if _, err := dec.ReadToken(); err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	b.WriteByte('{')
-	for dec.More() {
-		keyToken, err := dec.Token()
+	for dec.PeekKind() != '}' {
+		keyToken, err := dec.ReadToken()
 		if err != nil {
 			return "", err
 		}
-		key, ok := keyToken.(string)
-		if !ok {
+		if keyToken.Kind() != '"' {
 			return "", fmt.Errorf("expected a key, got %v", keyToken)
 		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
+		key := keyToken.String()
+		value, err := dec.ReadValue()
+		if err != nil {
 			return "", err
 		}
 		if key == "model" || key == "messages" || key == "scroll" {
@@ -387,7 +389,7 @@ func reportsIn(entries []entry) ([]filedReport, error) {
 
 			Attachments []string `json:"attachments"`
 		}
-		if err := json.Unmarshal(e.Data, &f); err != nil {
+		if err := json.Unmarshal(e.Data, &f, logjson.Reading); err != nil {
 			return nil, fmt.Errorf("report.filed on line %d: %w", i+1, err)
 		}
 		reports = append(reports, filedReport{filed: f.filed, at: e.At, index: i, reviewHidden: report.HidesReview(f.Attachments)})
@@ -451,7 +453,7 @@ func readLog(path string) ([]entry, error) {
 			continue
 		}
 		var e entry
-		if err := json.Unmarshal(scanner.Bytes(), &e); err != nil {
+		if err := json.Unmarshal(scanner.Bytes(), &e, logjson.Reading); err != nil {
 			return nil, fmt.Errorf("read log %s line %d: %w", path, line, err)
 		}
 		entries = append(entries, e)

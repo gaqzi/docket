@@ -200,10 +200,9 @@ feedEntry config =
     article [ attribute "data-piece" "feed-entry", attribute "data-state" "default" ]
         [ div [ attribute "data-part" "title" ] [ Html.map Followed (richText config.links config.titleDoc) ]
         , div [ attribute "data-part" "about" ]
-            [ span [] [ text config.session ]
-            , span [] [ text config.project ]
-            , span [] [ text config.time ]
-            ]
+            (List.map (\said -> span [] [ text said ])
+                (List.filter (\said -> said /= "") [ config.session, config.project, config.time ])
+            )
         , Html.map Followed (richText config.links config.doc)
         , case config.refused of
             Just why ->

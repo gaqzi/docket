@@ -30,7 +30,9 @@
 //     trend.
 //   - The scheduler: when a round runs, the reads of the beads and the start of a
 //     run, in scheduler.go; what the scan says of a run's unit, in nudge.go.
-//   - The feed: whether an entry a session posts is complete, in feed.go.
+//   - The feed: whether an entry a session posts is complete, and, for each
+//     line written, what docket knew as it was about to be and the lines that
+//     follow it on the feed, in feed.go. Which lines those are is of feed.
 //   - The merge queue: asking git of a branch a session hands in, taking it in,
 //     and handing the steps that land what waits their lock, log, git and
 //     land-branches, in merge.go. The reasons git gives for refusing a hand-in,
@@ -1438,13 +1440,28 @@ func (a changeAnswer) write(w http.ResponseWriter) {
 // The line of a step already taken goes through recordStep instead. The
 // caller holds s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
-	return s.door.Write(session, action, data, s.refuseStep)
+	return s.write(session, action, data, s.refuseStep)
 }
 
 // recordStep checks the line of a step already taken and logs it, though the
 // server is stopping: Close waits for the step. The step is a rex step, whose
-// caller is between rex.Limited and the call of its func, or one of a branch
-// handed in: that it landed, is finished or came back. The caller holds s.mu.
+// caller is between rex.Limited and the call of its func, one of a branch
+// handed in: that it landed, is finished or came back, or a send that the push
+// service answered that it no longer knows the device. The caller holds s.mu.
 func (s *server) recordStep(session, action string, data any) (log.Line, error) {
-	return s.door.Write(session, action, data, nil)
+	return s.write(session, action, data, nil)
+}
+
+// write logs a line, as Write of a log.Door does, and right after it what the
+// line puts on the feed or takes off it. The caller holds s.mu, so that no other
+// request's line comes between; the opening lines of a new log file can.
+func (s *server) write(session, action string, data any, gate func() error) (log.Line, error) {
+	// Asked first: the line can start a new log file, which lets go of a session.
+	known := s.knownBefore(session, data)
+	line, err := s.door.Write(session, action, data, gate)
+	if err != nil {
+		return log.Line{}, err
+	}
+	s.followOnFeed(session, action, data, known)
+	return line, nil
 }

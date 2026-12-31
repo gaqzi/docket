@@ -1,7 +1,7 @@
 {"v":2,"seq":1,"at":"2026-12-25T10:01:00Z","session":"","action":"log.opened","data":{}}
   answers.json ce3d50ed3c2574405a7a37c1971cd69e8f8a5e0957c8bcef39a2e1c29a714da8
   costs.json c93d8a5e3d0cfecaca6b45a2d703ce9a6daf982cdab756e0c6fdb6d294795142
-  feed.json 83fc98aa4c1bfebe3c7540e328da15f0b5d25e9f0dfcc07858ff8a7dbba30369
+  feed.json 99378cd11869074150cdde4e6076d69701ffd2468a6d237938b8d8d18329874d
   merge.json c7758cfaa4a94fc509270d3ae47684f4624d5ad1111f5d7b0b4a48eff325454a
   notifications.json cbf6820f239ca4b58e08b919fa17aff6354d1b628a69f8bdfeb972164e674893
   reports.json 9de320065dc21b3e8ce4c59ec4419b1d66fb273f6788b79ee1a76c81a001be81
@@ -180,13 +180,13 @@
 {"v":2,"seq":86,"at":"2026-12-25T11:26:00Z","session":"p1","action":"bead.prioritized","data":{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5"}}
   resends.json ceebf6d1e67fddb933efa6e6ceb0f76dc52098bcdec8b7a5c22e9f6c1dfd9604
 {"v":2,"seq":87,"at":"2026-12-25T11:27:00Z","session":"s1","action":"feed.posted","data":{"id":"f1","project":"/work/shop","name":"","title":"Landed shop-12 on main","text":"All green."}}
-  feed.json 089563db933f0dd3b32600d1e3c4c547b3dbb51f6f50f8b9735049e8d827a803
+  feed.json d201ace517eba0016fbac7addbbff82c547557d6918c4918c55fe5c0c29211d8
   sessions.json cba2799dc5b0ffa763078f5addec3f6674e155d5d31fdfc11f3a981114355120
 {"v":2,"seq":88,"at":"2026-12-25T11:28:00Z","session":"s2","action":"feed.posted","data":{"id":"f2","project":"/work/shop","name":"Fix fonts","title":"Landed shop-13 on main","text":"All green."}}
-  feed.json 13e13b052267be9a7633a7e876d095d3f49b5139d57c7c2620112f80ef910893
+  feed.json e2108b4c655eea02bb700e616aa8730a3b21663c4d7bc4379d4d0741c74f9299
   sessions.json c70d8898cd9cc0a925f79fb6d407c9bd8f83bfce36e81ced7f5b8a4af5260db5
 {"v":2,"seq":89,"at":"2026-12-25T11:29:00Z","session":"p1","action":"feed.read","data":{"id":"f1"}}
-  feed.json 3d54395d1a04a989db1cf9e041f221f6a2ea5cb3d130d6f6123ee33876e9cd5b
+  feed.json 75b39675d39b3acd91a61a775ffdf7df9773cebcbad8fec7f54d71c4f34d003e
 {"v":2,"seq":90,"at":"2026-12-25T11:30:00Z","session":"","action":"bead.cost","data":{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-12-01T09:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}},"roles":[{"role":"main","runs":1,"workingMinutes":3,"purposes":[],"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}}}]}}
 {"v":2,"seq":91,"at":"2026-12-25T11:31:00Z","session":"","action":"transcripts.cost","data":{"project":"/work/shop","transcripts":[{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-12-02T08:00:00Z","endedAt":"2026-12-02T08:05:00Z","turns":3,"workingMinutes":5,"size":900,"days":[{"day":"2026-12-02","newInput":10,"writtenInput":40,"cachedInput":200,"output":30}],"purpose":"build"},{"id":"a1","session":"s1","bead":"al-1","role":"implementer","description":"Build al-1","startedAt":"2026-12-02T08:01:00Z","endedAt":"2026-12-02T08:03:00Z","turns":1,"workingMinutes":2,"size":300,"days":[{"day":"2026-12-02","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}]}]}}
   transcripts.json 63e7cd8a97f45e6b3c9dcf74d5a567b40672e57e276e9a1ddcbaff1d12a56cfc
@@ -209,7 +209,7 @@
 {"v":2,"seq":99,"at":"2026-12-25T11:39:00Z","session":"","action":"log.opened","data":{}}
   answers.json a5d7d9ef5f2b552ed994879c524502243ad2862adb84be55356dbea309cade53
   costs.json a2dd903199365aa8cd1f9c1866bdeb8d442ef9d2702134d2a9b901b6c0a10acc
-  feed.json a629ae918d443e496930e3ef9526d0db760d66ca843b72792654bd2130466008
+  feed.json 8c41814975657e17a703893e4ee8870509a4a41a414d498428bea40b663793f1
   merge.json 28c90d5643ddc7bf4f3dd4f00da9395f131f7ef897a4deb42362b4b712ee2a3d
   notifications.json c7fe59da3b608f5bfc82cfc19903c7153d3a154d0d6e584c3acda94d34b51fc5
   reports.json ae62c8508def417cf7e5af0291adcddee41e06cb882e7f459d8b02bdd9adc737
@@ -348,19 +348,25 @@
 {"v":2,"seq":159,"at":"2026-12-25T12:39:00Z","session":"s2","action":"session.rename-settled","data":{"change":"k11"}}
   sessions.json 96b012ab695551e5b97d6549f82872ac289eff79b3a29814005ca2fc7744d0d3
 {"v":2,"seq":160,"at":"2026-12-25T12:40:00Z","session":"s2","action":"feed.posted","data":{"id":"f3","project":"/work/shop","name":"Fix fonts","title":"Landed shop-14 on main","text":"All green."}}
-  feed.json 84f561e3f22159ff67c99a71899d8be5eb39340bb97eed8d1e6e6d1828a878a0
+  feed.json 11921ada01fef1683a000ea58240744442a7cbcec9821ff44a98392e6dc4cf18
   sessions.json 6d4540efa1e094770bb52fa9c85a763f2aa08098db4a60f50b4afce54303e8ef
 {"v":2,"seq":161,"at":"2026-12-25T12:41:00Z","session":"s7","action":"feed.posted","data":{"id":"f4","project":"/work/shop","name":"","title":"Landed shop-15 on main","text":"All green."}}
-  feed.json 034e11a1d5bb0998d13a052c929bd328b8e101f1c33ca3bef2d736982af3d10d
+  feed.json 6d4842e5ddd6f63ff00a1b7c25ae9a6be8f7df4aee7fe9fcc56c033dc83556a9
   sessions.json 6a1bea6cceaf791643ab11412476269d2b7d664df924c71fc6e0bbf0bc58b225
 {"v":2,"seq":162,"at":"2026-12-25T12:42:00Z","session":"p1","action":"feed.read","data":{"id":"f3"}}
-  feed.json 36d5a3b8596c4594b6182c38b5e3022e31dc0361b9b0a6d7fb72a355e1044084
+  feed.json 00e300209988d404f4ca65c27b47ff16e4e0b7b588ba46adbad256a9bceb664d
 {"v":2,"seq":163,"at":"2026-12-25T12:43:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":"dk-2"}}
   scheduler.json ca8222c7250b6c65497c4884a58ba86ab08e75361b3e7c7c69aa2d193b9a08f7
 {"v":2,"seq":164,"at":"2026-12-25T12:44:00Z","session":"","action":"bead.cost","data":{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-12-02T09:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}},"roles":[{"role":"main","runs":1,"workingMinutes":3,"purposes":[],"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}}}]}}
+{"v":2,"seq":165,"at":"2026-12-25T12:45:00Z","session":"s2","action":"feed.noted","data":{"event":"tab-open","id":"f30","project":"/work/shop","name":"Fix fonts","title":"The tab of Fix fonts is still open","text":"The session is done."}}
+  feed.json 537d83bf0b86de1e0b0d90b0d42d9bdbc51a58bc3b5b42b1c76781bd22be4c13
+{"v":2,"seq":166,"at":"2026-12-25T12:46:00Z","session":"s2","action":"feed.settled","data":{"id":"f30"}}
+  feed.json 23e3cafe53bb5b93dbe807288838a6b47291a21b8a91407f2f72d9b944cb355a
+{"v":2,"seq":167,"at":"2026-12-25T12:47:00Z","session":"s2","action":"feed.noted","data":{"event":"tab-open","id":"f31","project":"/work/shop","name":"Fix fonts","title":"The tab of Fix fonts is still open","text":"The session is done."}}
+  feed.json 8192b2e4df48b6ab23f66fb97a52435215cbafc2c05c36f3ed9e329674e80696
 answers.json {"format":4,"seq":134,"state":{"Last":9,"Waiting":[{"ID":"b8","Session":"s1","Text":"fonts landed","Kind":"","Change":""},{"ID":"b9","Session":"s1","Text":"menu is gone","Kind":"","Change":""},{"ID":"b3","Session":"s2","Text":"c7: a\n","Kind":"","Change":""},{"ID":"b4","Session":"s7","Text":"c9: Port 1\n","Kind":"","Change":""},{"ID":"b5","Session":"s14","Text":"Continue","Kind":"message","Change":"k9"}],"MessagesChanged":{"s10":133,"s14":129,"s3":131}}}
 costs.json {"format":3,"seq":99,"state":{"Projects":{}}}
-feed.json {"format":3,"seq":162,"state":{"Last":4,"Entries":[{"ID":"f2","At":"2026-12-25T11:28:00Z","Session":"s2","Name":"Fix fonts","Project":"/work/shop","Title":"Landed shop-13 on main","Text":"All green."},{"ID":"f4","At":"2026-12-25T12:41:00Z","Session":"s7","Name":"","Project":"/work/shop","Title":"Landed shop-15 on main","Text":"All green."}]}}
+feed.json {"format":4,"seq":167,"state":{"Last":6,"Entries":[{"ID":"f2","At":"2026-12-25T11:28:00Z","Session":"s2","Name":"Fix fonts","Project":"/work/shop","Title":"Landed shop-13 on main","Text":"All green."},{"ID":"f4","At":"2026-12-25T12:41:00Z","Session":"s7","Name":"","Project":"/work/shop","Title":"Landed shop-15 on main","Text":"All green."},{"ID":"f31","At":"2026-12-25T12:47:00Z","Session":"s2","Name":"Fix fonts","Project":"/work/shop","Title":"The tab of Fix fonts is still open","Text":"The session is done.","Event":"tab-open"}]}}
 merge.json {"format":5,"seq":99,"state":{"Waiting":[{"Session":"s2","Project":"/work/shop","Name":"cart"}]}}
 notifications.json {"format":3,"seq":99,"state":{"private":"abc","Devices":[]}}
 reports.json {"format":4,"seq":141,"state":{"Last":3,"Open":{},"InBead":{"r3":{"At":"2026-12-25T12:16:00Z","Text":"look","Files":["card.png"],"Bead":"dk-abc2"},"r9":{"At":"2026-12-01T09:00:00Z","Text":"Older","Bead":"dk-abc3"}},"Recovered":true}}

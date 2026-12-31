@@ -1,7 +1,7 @@
 {"v":2,"seq":1,"at":"2026-12-25T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle","lastMessage":"a <b> & c d�","lastPrompt":"a <b> & c d�"}}
   answers.json 3af56736cb2655eef8aa84c4e893009e4ea6ec30ff3309dca0ef09f5aebc9c0e
   costs.json 7bcee150fd9ae4b7593c8c18b3af97bb7ef97f20635b0ea925835aa10f783934
-  feed.json 5f421e2c81d0f596d3835ed90c4f8fdfa870a152ce32e367e4048530c5e444f6
+  feed.json a8aae43366c61393e04d85de6f03d0ca2c6bf494acb004fc058c5de55adfc95c
   merge.json 06cfdd2fc605a340e09094f7b98a8c8434bc6ab2f1fbfc2bc07fb0bbd096e9d7
   notifications.json 3543752691729b15bf4984d4edf0ca3e4c1a639a79dae685d4d91a6a0f9dc115
   reports.json 4cf7c146d7da88b304d4ef13c2ca32e37bd6c3ec76d039614fd0bb2c103ac0d2
@@ -177,110 +177,118 @@
 {"v":2,"seq":76,"at":"2026-12-25T11:21:00Z","session":"","action":"report.recovered","data":{"id":"","bead":""}}
   reports.json 0378d12fe7a7a160879dd39586b40d1e2e1ae47e97d4c13dae98646cd073b4e0
 {"v":2,"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"change":"k17","id":"f1","project":"/work/<shop>","name":"a <b> & c d�","title":"a <b> & c d�","text":"a <b> & c d�"}}
-  feed.json ccd631403eb535cbbff93bc283aacfc3112b698f5bac715b4b0849b89d95da2b
+  feed.json 4bdf1f8276752bda2377c706aba5fb54062b9429644a074b19fc52520708527e
   resends.json 1708516b8b0dbfd4b87a58c9d43318932589b6faa479cbe395d5d575a8af9638
   sessions.json e265d0ce24a75c43aed154f4e6f3b4fbb6d9fd519882288f077808ae19183b00
 {"v":2,"seq":78,"at":"2026-12-25T11:23:00Z","session":"s3","action":"feed.posted","data":{"id":"","project":"","name":"","title":"","text":""}}
   refused: entry id is empty
 {"v":2,"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"change":"k18","id":"f1"}}
-  feed.json 4a03a38b86d719b6aa3a9e3a12eee2ff6a037718969872f98b77d81027af17c6
+  feed.json 352d360800dea4f125463e144087816f9726b536a19bf594a748b735b409424a
   resends.json 680330aff0430a00f07cb965a9fe19943f37f3f21208ed105cc2a87fe8095ce7
 {"v":2,"seq":80,"at":"2026-12-25T11:25:00Z","session":"p1","action":"feed.read","data":{"id":""}}
   refused: unknown entry 
-{"v":2,"seq":81,"at":"2026-12-25T11:26:00Z","session":"docket","action":"status","data":{"unit":"dk-2","project":"/work/<shop>","standing":"working","state":"a <b> & c d�","why":"a <b> & c d�"}}
-  units.json 0606563324414be58461c757676e7953aab51be69c0a0ea9f10781fb82756404
-{"v":2,"seq":82,"at":"2026-12-25T11:27:00Z","session":"docket","action":"status","data":{"unit":""}}
-  units.json f58012a3956afa5e36deb81b5c754c875931234fc4b2bdce8da8517b8ffb8e45
-{"v":2,"seq":83,"at":"2026-12-25T11:28:00Z","session":"","action":"project.known","data":{"dir":"/work/<blog>"}}
-  sessions.json 371ccb0dcd9c4cca0d21860ec5f68ca5ade2d744e14027aa04c9f86226c46a43
-{"v":2,"seq":84,"at":"2026-12-25T11:29:00Z","session":"","action":"project.known","data":{"dir":""}}
-  sessions.json d6b8befbe49cc1344b3826a8871f1ba94dd6db6ac28a9dea9ec43b6075e5625e
-{"v":2,"seq":85,"at":"2026-12-25T11:30:00Z","session":"p1","action":"bead.prioritized","data":{"change":"k19","id":"dk-2","project":"a <b> & c d�","priority":1}}
-  resends.json 88456f48454c5f45ece9909c427b346d9cb7f4822182a1675f83bc3a98497ff5
-{"v":2,"seq":86,"at":"2026-12-25T11:31:00Z","session":"p1","action":"bead.prioritized","data":{"id":"","project":"","priority":0}}
-{"v":2,"seq":87,"at":"2026-12-25T11:32:00Z","session":"p1","action":"scheduler.switched","data":{"change":"k20","on":true}}
-  resends.json d44acc763e0a910c405644e3874b20543e4348ca679aad5d518c1b4661f7c4f2
-  scheduler.json b4723d2df39a647f245024e5a4d88eb5f1e2f9ae17d7dff7c77324a265be178b
-{"v":2,"seq":88,"at":"2026-12-25T11:33:00Z","session":"p1","action":"scheduler.switched","data":{"on":false}}
-  scheduler.json 31222ce5423e83317303147c98ffba796c81ae880b43cfb8fd0317a962279688
-{"v":2,"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"scheduler.slots","data":{"change":"k21","slots":3}}
-  resends.json 30108695b2dd4e921c221cd3140a5766ce59885d21165155978b1a32f96a58bc
-  scheduler.json fd4931ec82366e9b38636962f5fdf6d907a8a11a87000f90c9bea814940e905c
-{"v":2,"seq":90,"at":"2026-12-25T11:35:00Z","session":"p1","action":"scheduler.slots","data":{"slots":0}}
-  scheduler.json 23ccf9ed96d7e06de4a68366e65402e483ab86c9a930aaed6973e283a2349bfb
-{"v":2,"seq":91,"at":"2026-12-25T11:36:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"dk-2","title":"a <b> & c d�","project":"/work/<shop>","token":"dk-3","window":"window:w3","session":"s3","for":"stories"}}
-  scheduler.json fb19003f85db7ecd5173510917cae1d479a762efa4e12ef7abd38c0911a4389e
-{"v":2,"seq":92,"at":"2026-12-25T11:37:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"","title":"","project":"","token":"","window":""}}
+{"v":2,"seq":81,"at":"2026-12-25T11:26:00Z","session":"s3","action":"feed.noted","data":{"event":"tab-open","id":"f2","project":"/work/<shop>","name":"a <b> & c d�","title":"a <b> & c d�","text":"a <b> & c d�"}}
+  feed.json f42e8e6666c29dbd6d23a7a8a26813eececdc15b0b3a7360edb6149a78900557
+{"v":2,"seq":82,"at":"2026-12-25T11:27:00Z","session":"s3","action":"feed.noted","data":{"event":"","id":"","project":"","name":"","title":"","text":""}}
+  refused: entry id is empty
+{"v":2,"seq":83,"at":"2026-12-25T11:28:00Z","session":"s3","action":"feed.settled","data":{"id":"f2"}}
+  feed.json 4480f052e535e7d7c25d16496f577ba7675b2c85dd2062e82cd41e27ebe8c38e
+{"v":2,"seq":84,"at":"2026-12-25T11:29:00Z","session":"s3","action":"feed.settled","data":{"id":""}}
+  refused: unknown entry 
+{"v":2,"seq":85,"at":"2026-12-25T11:30:00Z","session":"docket","action":"status","data":{"unit":"dk-2","project":"/work/<shop>","standing":"working","state":"a <b> & c d�","why":"a <b> & c d�"}}
+  units.json 9562acda39128885cd4f3ce1db8725b85dd65427208b50323df79bc2e98709a9
+{"v":2,"seq":86,"at":"2026-12-25T11:31:00Z","session":"docket","action":"status","data":{"unit":""}}
+  units.json 02d1d3da8a3083168a800e88132d9f6618d81563467a1722193d773dcc15c12c
+{"v":2,"seq":87,"at":"2026-12-25T11:32:00Z","session":"","action":"project.known","data":{"dir":"/work/<blog>"}}
+  sessions.json 7a40b0c0b54743a139d52139dd9cc4fea8d1451721e868969096aacf48746f78
+{"v":2,"seq":88,"at":"2026-12-25T11:33:00Z","session":"","action":"project.known","data":{"dir":""}}
+  sessions.json bf971aed13622ada8bba004cebacdf8d0ae27e4516ac4603d3918b94f1bd0417
+{"v":2,"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"bead.prioritized","data":{"change":"k19","id":"dk-2","project":"a <b> & c d�","priority":1}}
+  resends.json 1dc1d83d190e491e03574ce2a6f21243a45b9b90bffb46b438a33a2f65ca6bbe
+{"v":2,"seq":90,"at":"2026-12-25T11:35:00Z","session":"p1","action":"bead.prioritized","data":{"id":"","project":"","priority":0}}
+{"v":2,"seq":91,"at":"2026-12-25T11:36:00Z","session":"p1","action":"scheduler.switched","data":{"change":"k20","on":true}}
+  resends.json eb5e3d315a1e212953b1a5594119d116b8734bee78b317275ae5f6c347eb1de0
+  scheduler.json 5295bdfe1226eee156b9b5f04d047ba3d2dd728c0ed5fd8867110bd13f86860a
+{"v":2,"seq":92,"at":"2026-12-25T11:37:00Z","session":"p1","action":"scheduler.switched","data":{"on":false}}
+  scheduler.json c603b88e6ca652a68c769e1339f7c04fd39bb4f74a8ed91d57f694841abb4979
+{"v":2,"seq":93,"at":"2026-12-25T11:38:00Z","session":"p1","action":"scheduler.slots","data":{"change":"k21","slots":3}}
+  resends.json 63c42a0f536d891701802f447cd11f381347bffec7badab6d1941c0670ed919a
+  scheduler.json 4d8d49855c7583818c9f990144f50bf00b07b79f1eee24cfcedd564a9026c21c
+{"v":2,"seq":94,"at":"2026-12-25T11:39:00Z","session":"p1","action":"scheduler.slots","data":{"slots":0}}
+  scheduler.json cf0b11a27f498914a2e35be7fd403d101c47156cad26bb13992a7c3889e7f874
+{"v":2,"seq":95,"at":"2026-12-25T11:40:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"dk-2","title":"a <b> & c d�","project":"/work/<shop>","token":"dk-3","window":"window:w3","session":"s3","for":"stories"}}
+  scheduler.json 3837fd3b8723960e6db060ffaf6493d0f6b90b90786da77f0568fefadba4b2ba
+{"v":2,"seq":96,"at":"2026-12-25T11:41:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"","title":"","project":"","token":"","window":""}}
   refused: data of scheduler.started needs an epic, a project and a token
-{"v":2,"seq":93,"at":"2026-12-25T11:38:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"dk-2","block":"a <b> & c d�","text":"a <b> & c d�"}}
-  scheduler.json aadb66455de7a2c53334b46c2f03f90b3a89d41e5652299ca4932c250cde307e
-{"v":2,"seq":94,"at":"2026-12-25T11:39:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"","block":"","text":""}}
+{"v":2,"seq":97,"at":"2026-12-25T11:42:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"dk-2","block":"a <b> & c d�","text":"a <b> & c d�"}}
+  scheduler.json 6e94c32b10ca3458e35416710e783ad5ffa6159e8ceda43248930409e32bac78
+{"v":2,"seq":98,"at":"2026-12-25T11:43:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"","block":"","text":""}}
   refused: data of scheduler.pasted needs an epic, a block and a text
-{"v":2,"seq":95,"at":"2026-12-25T11:40:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"dk-2","token":"dk-3"}}
-  scheduler.json b6e85b97bc9b20b35510a8a4bb9bda8f9fd130914fbc13db96ae48cdfc74e538
-{"v":2,"seq":96,"at":"2026-12-25T11:41:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"","token":""}}
-{"v":2,"seq":97,"at":"2026-12-25T11:42:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"dk-2","why":"a <b> & c d�"}}
-  scheduler.json d137cb18dba61a0a6d4c32e0de12e1fc84a1f2bad4f5b5e777ac003b495a5252
-{"v":2,"seq":98,"at":"2026-12-25T11:43:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"","why":""}}
-{"v":2,"seq":99,"at":"2026-12-25T11:44:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":"dk-2"}}
-  scheduler.json f46a538ba098629376bf53a7dc716583388accadab9a5f27cf0089d8bfd90a67
-{"v":2,"seq":100,"at":"2026-12-25T11:45:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":""}}
-{"v":2,"seq":101,"at":"2026-12-25T11:46:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":"dk-2"}}
-  scheduler.json 4e948ef6d2df78c643e1db8a466a0248e184d9ec3756aab6cc22e7cd0aa46a50
-{"v":2,"seq":102,"at":"2026-12-25T11:47:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":""}}
-  scheduler.json 1710e411629fd7cb03a3262e9810397926142d86a3ff928f4b3bb13244140f89
-{"v":2,"seq":103,"at":"2026-12-25T11:48:00Z","session":"docket","action":"unit.left","data":{"project":"/work/<shop>","unit":"dk-2"}}
-  units.json 536170d495a099bbeba7a0781dac1b0b4ea2b166919c03c12c04d05921cc7c6b
-{"v":2,"seq":104,"at":"2026-12-25T11:49:00Z","session":"docket","action":"unit.left","data":{"project":"","unit":""}}
-  units.json 907a1617565feedbf950ebef8d21056a400fb7edbfec4d13de6a1a58dfc53fdf
-{"v":2,"seq":105,"at":"2026-12-25T11:50:00Z","session":"s4","action":"merge.requested","data":{"change":"k22","project":"/work/<shop>","branch":"a&b","commit":"a <b> & c d�"}}
-  merge.json 57789620aa5a91151400292b54113f95aa7a9fbe4c063ace4d656dc73810053b
-  resends.json a6b7cc04f7abb7ef62e8cc6d732470f8082b94a554663ccfa3de1a245c036cc8
-{"v":2,"seq":106,"at":"2026-12-25T11:51:00Z","session":"s4","action":"merge.requested","data":{"project":"","branch":"","commit":""}}
+{"v":2,"seq":99,"at":"2026-12-25T11:44:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"dk-2","token":"dk-3"}}
+  scheduler.json db9d7104da113763b02c8e04aee77965e6e2f44d961d5723192642ab4cc84ec9
+{"v":2,"seq":100,"at":"2026-12-25T11:45:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"","token":""}}
+{"v":2,"seq":101,"at":"2026-12-25T11:46:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"dk-2","why":"a <b> & c d�"}}
+  scheduler.json 4878d2d681f7088a23b58deaf9a94bb9986f2f06e432f6c39fb313b837f50ba7
+{"v":2,"seq":102,"at":"2026-12-25T11:47:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"","why":""}}
+{"v":2,"seq":103,"at":"2026-12-25T11:48:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":"dk-2"}}
+  scheduler.json 09a1efd102f3542986ba4b70249bc5bcd2a4a8b717e9c8da09665f5e79defe75
+{"v":2,"seq":104,"at":"2026-12-25T11:49:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":""}}
+{"v":2,"seq":105,"at":"2026-12-25T11:50:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":"dk-2"}}
+  scheduler.json b005d0a4fe41aadad43a63019bd6a503b5a7e594931504d3fcadc78cfada2ba7
+{"v":2,"seq":106,"at":"2026-12-25T11:51:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":""}}
+  scheduler.json 2e901013f610e55c42a31078a5fbfb184c02e9f500c25d5902a237573fb0ef23
+{"v":2,"seq":107,"at":"2026-12-25T11:52:00Z","session":"docket","action":"unit.left","data":{"project":"/work/<shop>","unit":"dk-2"}}
+  units.json b7d12731a31019af6862466f577018e2742fde46e3b55a7039db261aef2b4453
+{"v":2,"seq":108,"at":"2026-12-25T11:53:00Z","session":"docket","action":"unit.left","data":{"project":"","unit":""}}
+  units.json f4e5938b6f7d7fbaf0e98430386131a832ae908fa555557d9c1674a63034bb21
+{"v":2,"seq":109,"at":"2026-12-25T11:54:00Z","session":"s4","action":"merge.requested","data":{"change":"k22","project":"/work/<shop>","branch":"a&b","commit":"a <b> & c d�"}}
+  merge.json f8243d3127213f1ceff545d1b633f5b275bcf7471fc56139776ad903eadf6127
+  resends.json a99a33a241474cc0a885e01086f3c15a6d123b95a1c23c2062df1dc54c56a2a8
+{"v":2,"seq":110,"at":"2026-12-25T11:55:00Z","session":"s4","action":"merge.requested","data":{"project":"","branch":"","commit":""}}
   refused: project is empty
-{"v":2,"seq":107,"at":"2026-12-25T11:52:00Z","session":"s4","action":"merge.landed","data":{"project":"/work/<shop>","branch":"a&b","commit":"a <b> & c d�","tests":1}}
-  merge.json 448537bcd3ee99a63a0604e2a856d14bbf0fdf075373b947d6b75fe16604ba05
-{"v":2,"seq":108,"at":"2026-12-25T11:53:00Z","session":"s4","action":"merge.landed","data":{"project":"","branch":"","commit":"","tests":0}}
+{"v":2,"seq":111,"at":"2026-12-25T11:56:00Z","session":"s4","action":"merge.landed","data":{"project":"/work/<shop>","branch":"a&b","commit":"a <b> & c d�","tests":1}}
+  merge.json 54f64d6f480b5fc4aee0bd52e781f1c19f4561f0802df6009bcf3716953b28e0
+{"v":2,"seq":112,"at":"2026-12-25T11:57:00Z","session":"s4","action":"merge.landed","data":{"project":"","branch":"","commit":"","tests":0}}
   refused: branch  of  does not wait
-{"v":2,"seq":109,"at":"2026-12-25T11:54:00Z","session":"s4","action":"merge.finished","data":{"project":"/work/<shop>","branch":"a&b","push":"a <b> & c d�","batch":"b3","text":"a <b> & c d�"}}
-  answers.json a9a0ff04ecfea5c707a0ca85c73b505fca67298e4479026796b5334628b3da9e
-  merge.json d58513aa6a70c6a520db8ebc9ae07fb94051cf031a065c03f6025be33f406b0d
-{"v":2,"seq":110,"at":"2026-12-25T11:55:00Z","session":"s4","action":"merge.finished","data":{"project":"","branch":"","push":"","batch":"","text":""}}
-  refused: branch  of  does not wait
-{"v":2,"seq":111,"at":"2026-12-25T11:56:00Z","session":"s4","action":"merge.requested","data":{"change":"k23","project":"/work/<shop>","branch":"c<d","commit":"a <b> & c d�"}}
-  merge.json 542e400a71576e24eab6ec145c69ad3fd905c621a27d511f7675396cda1adc81
-  resends.json 466d830f4104a9f0c88f85ad7a5f13fe65707e57a478185edda834002102cb86
-{"v":2,"seq":112,"at":"2026-12-25T11:57:00Z","session":"s4","action":"merge.requested","data":{"project":"","branch":"","commit":""}}
-  refused: project is empty
-{"v":2,"seq":113,"at":"2026-12-25T11:58:00Z","session":"s4","action":"merge.returned","data":{"project":"/work/<shop>","branch":"c<d","outcome":"conflict","onto":"a <b> & c d�","files":["a <b> & c d�"],"log":"a <b> & c d�","tests":2,"batch":"b4","text":"a <b> & c d�"}}
-  answers.json 1022cf61b1b87f66ffaf97e24a34139eb9269857ac3f34b7a9004c37a47d5d49
+{"v":2,"seq":113,"at":"2026-12-25T11:58:00Z","session":"s4","action":"merge.finished","data":{"project":"/work/<shop>","branch":"a&b","push":"a <b> & c d�","batch":"b3","text":"a <b> & c d�"}}
+  answers.json 4bc9c26a78808ad8db61455f2d1e738fbbcff311a73a384765d05898160e27b6
   merge.json 57d0c18a96fe0c2514d3f3207cb0c30206e925c17a14e858b2c128c35c5a1758
-{"v":2,"seq":114,"at":"2026-12-25T11:59:00Z","session":"s4","action":"merge.returned","data":{"project":"","branch":"","outcome":"","batch":"","text":""}}
+{"v":2,"seq":114,"at":"2026-12-25T11:59:00Z","session":"s4","action":"merge.finished","data":{"project":"","branch":"","push":"","batch":"","text":""}}
   refused: branch  of  does not wait
-{"v":2,"seq":115,"at":"2026-12-25T12:00:00Z","session":"","action":"bead.cost","data":{"bead":"dk-4","title":"a <b> & c d�","type":"a <b> & c d�","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"workingMinutes":3,"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}},"roles":[{"role":"a <b> & c d�","runs":1,"workingMinutes":2,"purposes":["a <b> & c d�"],"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}}}],"project":"/work/<shop>","rule":2,"parent":{"id":"dk-5","title":"a <b> & c d�"},"none":true}}
-  costs.json d35e07d322f8443957e743564d573ae52049b5b6831d82d85add21379613f960
-{"v":2,"seq":116,"at":"2026-12-25T12:01:00Z","session":"","action":"bead.cost","data":{"bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","deliveryMinutes":null,"workingMinutes":0,"models":{},"roles":[],"project":""}}
+{"v":2,"seq":115,"at":"2026-12-25T12:00:00Z","session":"s4","action":"merge.requested","data":{"change":"k23","project":"/work/<shop>","branch":"c<d","commit":"a <b> & c d�"}}
+  merge.json 06cc88aed18acf66d82de7e13a74ff2637b80594f006b3b64705a3b394662727
+  resends.json cae9a707888c8de6141c736c79eb40c6202edf4fc951e139e3940eb662fddb4f
+{"v":2,"seq":116,"at":"2026-12-25T12:01:00Z","session":"s4","action":"merge.requested","data":{"project":"","branch":"","commit":""}}
+  refused: project is empty
+{"v":2,"seq":117,"at":"2026-12-25T12:02:00Z","session":"s4","action":"merge.returned","data":{"project":"/work/<shop>","branch":"c<d","outcome":"conflict","onto":"a <b> & c d�","files":["a <b> & c d�"],"log":"a <b> & c d�","tests":2,"batch":"b4","text":"a <b> & c d�"}}
+  answers.json 9d908a1228c4ae27ff4156019d5002946e1f4d713b2ab55fd07f1adc90e18431
+  merge.json cd0fcd6e796e4785943ddd6362c8d247040127d7bac3a7a2f2f020ad5cdd3505
+{"v":2,"seq":118,"at":"2026-12-25T12:03:00Z","session":"s4","action":"merge.returned","data":{"project":"","branch":"","outcome":"","batch":"","text":""}}
+  refused: branch  of  does not wait
+{"v":2,"seq":119,"at":"2026-12-25T12:04:00Z","session":"","action":"bead.cost","data":{"bead":"dk-4","title":"a <b> & c d�","type":"a <b> & c d�","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"workingMinutes":3,"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}},"roles":[{"role":"a <b> & c d�","runs":1,"workingMinutes":2,"purposes":["a <b> & c d�"],"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}}}],"project":"/work/<shop>","rule":2,"parent":{"id":"dk-5","title":"a <b> & c d�"},"none":true}}
+  costs.json b3829043217801cb1026c9e1129d1b7995e31b051cd165361addf9b4cd92c8bd
+{"v":2,"seq":120,"at":"2026-12-25T12:05:00Z","session":"","action":"bead.cost","data":{"bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","deliveryMinutes":null,"workingMinutes":0,"models":{},"roles":[],"project":""}}
   refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
-{"v":2,"seq":117,"at":"2026-12-25T12:02:00Z","session":"","action":"bead.cost","data":{"bead":"dk-6","title":"a <b> & c d�","type":"a <b> & c d�","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"workingMinutes":3,"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}},"roles":[{"role":"a <b> & c d�","runs":1,"workingMinutes":2,"purposes":["a <b> & c d�"],"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}}}],"project":"/work/<shop>","rule":2,"parent":{"id":"dk-5","title":"a <b> & c d�"},"none":true}}
-  costs.json 0e908cdde3eea4f9edbe2406431c5e1cfeea008f0d8650628988f21872d5bd57
-{"v":2,"seq":118,"at":"2026-12-25T12:03:00Z","session":"","action":"bead.cost","data":{"bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","deliveryMinutes":null,"workingMinutes":0,"models":{},"roles":[],"project":""}}
+{"v":2,"seq":121,"at":"2026-12-25T12:06:00Z","session":"","action":"bead.cost","data":{"bead":"dk-6","title":"a <b> & c d�","type":"a <b> & c d�","closedAt":"2026-12-20T09:30:00.000001Z","deliveryMinutes":2,"workingMinutes":3,"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}},"roles":[{"role":"a <b> & c d�","runs":1,"workingMinutes":2,"purposes":["a <b> & c d�"],"models":{"a <model>":{"outputTokens":5,"freshInputTokens":6,"cachedInputTokens":7,"writtenInputTokens":8},"b <model>":{"outputTokens":1,"freshInputTokens":2,"cachedInputTokens":3,"writtenInputTokens":4}}}],"project":"/work/<shop>","rule":2,"parent":{"id":"dk-5","title":"a <b> & c d�"},"none":true}}
+  costs.json 2e4cfbcbe95edadebef4c9ac063863fd89eecd33d006f4e21d86970915e2cca9
+{"v":2,"seq":122,"at":"2026-12-25T12:07:00Z","session":"","action":"bead.cost","data":{"bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","deliveryMinutes":null,"workingMinutes":0,"models":{},"roles":[],"project":""}}
   refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
-{"v":2,"seq":119,"at":"2026-12-25T12:04:00Z","session":"","action":"bead.cost","data":{"project":"/work/<shop>","bead":"dk-7","title":"a <b> & c d�","type":"a <b> & c d�","closedAt":"2026-12-20T09:30:00.000001Z","rule":2,"none":true}}
-  costs.json f73fcfc96e4f6c1da842dbfb7834820c3b9516d797b75890b23d6b9e8d76adb7
-{"v":2,"seq":120,"at":"2026-12-25T12:05:00Z","session":"","action":"bead.cost","data":{"project":"","bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","rule":0,"none":false}}
+{"v":2,"seq":123,"at":"2026-12-25T12:08:00Z","session":"","action":"bead.cost","data":{"project":"/work/<shop>","bead":"dk-7","title":"a <b> & c d�","type":"a <b> & c d�","closedAt":"2026-12-20T09:30:00.000001Z","rule":2,"none":true}}
+  costs.json 59cb71783cfafdc21bd295faf8b3177d41a42809333abf52a2bcbc8fcc57ebcb
+{"v":2,"seq":124,"at":"2026-12-25T12:09:00Z","session":"","action":"bead.cost","data":{"project":"","bead":"","title":"","type":"","closedAt":"0001-01-01T00:00:00Z","rule":0,"none":false}}
   refused: data of bead.cost lacks a project, a bead or a closing: project "", bead "", closedAt 0001-01-01T00:00:00Z
-{"v":2,"seq":121,"at":"2026-12-25T12:06:00Z","session":"","action":"transcripts.cost","data":{"project":"/work/<shop>","transcripts":[{"id":"a1","session":"s1","bead":"dk-4","role":"a <b> & c d�","description":"a <b> & c d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}]}}
-  transcripts.json f55375a6268ac488d6cecff21d83b89341b543cddfe2f77717e986afed97ea0f
-{"v":2,"seq":122,"at":"2026-12-25T12:07:00Z","session":"","action":"transcripts.cost","data":{"project":"","transcripts":[]}}
+{"v":2,"seq":125,"at":"2026-12-25T12:10:00Z","session":"","action":"transcripts.cost","data":{"project":"/work/<shop>","transcripts":[{"id":"a1","session":"s1","bead":"dk-4","role":"a <b> & c d�","description":"a <b> & c d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}]}}
+  transcripts.json 8bed6111bdc5ba840fbc0d43637de1bdac0a9e14d2d59096a3f6de368890dc60
+{"v":2,"seq":126,"at":"2026-12-25T12:11:00Z","session":"","action":"transcripts.cost","data":{"project":"","transcripts":[]}}
   refused: data of transcripts.cost lacks a project
-answers.json {"format":4,"seq":113,"state":{"Last":5,"Waiting":[{"ID":"b2","Session":"s2","Text":"a <b> & c d�","Kind":"message","Change":"k13"},{"ID":"b3","Session":"s4","Text":"a <b> & c d�","Kind":"","Change":""},{"ID":"b4","Session":"s4","Text":"a <b> & c d�","Kind":"","Change":""}],"MessagesChanged":{"":66,"s2":38}}}
-costs.json {"format":3,"seq":119,"state":{"Projects":{"/work/<shop>":{"Beads":{"dk-4":{"id":"dk-4","closedAt":"2026-12-20T09:30:00.000001Z","none":true},"dk-6":{"id":"dk-6","closedAt":"2026-12-20T09:30:00.000001Z","none":true},"dk-7":{"id":"dk-7","closedAt":"2026-12-20T09:30:00.000001Z","none":true}}}}}}
-feed.json {"format":3,"seq":79,"state":{"Last":1,"Entries":[]}}
-merge.json {"format":5,"seq":113,"state":{"Waiting":[],"Changed":{"s4":113}}}
+answers.json {"format":4,"seq":117,"state":{"Last":5,"Waiting":[{"ID":"b2","Session":"s2","Text":"a <b> & c d�","Kind":"message","Change":"k13"},{"ID":"b3","Session":"s4","Text":"a <b> & c d�","Kind":"","Change":""},{"ID":"b4","Session":"s4","Text":"a <b> & c d�","Kind":"","Change":""}],"MessagesChanged":{"":66,"s2":38}}}
+costs.json {"format":3,"seq":123,"state":{"Projects":{"/work/<shop>":{"Beads":{"dk-4":{"id":"dk-4","closedAt":"2026-12-20T09:30:00.000001Z","none":true},"dk-6":{"id":"dk-6","closedAt":"2026-12-20T09:30:00.000001Z","none":true},"dk-7":{"id":"dk-7","closedAt":"2026-12-20T09:30:00.000001Z","none":true}}}}}}
+feed.json {"format":4,"seq":83,"state":{"Last":2,"Entries":[]}}
+merge.json {"format":5,"seq":117,"state":{"Waiting":[],"Changed":{"s4":117}}}
 notifications.json {"format":3,"seq":10,"state":{"private":"a <b> & c d�","Devices":[{"host":"docket","endpoint":"https://push.example/b","p256dh":"a <b> & c d�","auth":"a <b> & c d�"}]}}
 reports.json {"format":4,"seq":76,"state":{"Last":1,"Open":{},"InBead":{"":{"Bead":""},"r9":{"At":"2026-12-20T09:30:00.000001Z","Text":"a <b> & c d�","Files":["a <b> & c d�"],"Bead":"dk-abd"}},"Recovered":false}}
-resends.json {"format":3,"seq":111,"state":{"This":{"k10":{"seq":4,"at":"2026-12-25T10:02:00Z","session":"p1","action":"notifications.on","data":{}},"k11":{"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"token":"dk-1","window":"window:w1"}},"k12":{"seq":34,"at":"2026-12-25T10:32:00Z","session":"p1","action":"session.renamed","data":{}},"k13":{"seq":38,"at":"2026-12-25T10:36:00Z","session":"p1","action":"session.messaged","data":{"batch":"b2"}},"k14":{"seq":53,"at":"2026-12-25T10:54:00Z","session":"p1","action":"session.closed","data":{"window":"window:w1"}},"k15":{"seq":65,"at":"2026-12-25T11:10:00Z","session":"p1","action":"session.removed","data":{"cards":["c1"]}},"k16":{"seq":69,"at":"2026-12-25T11:14:00Z","session":"p1","action":"report.filed","data":{"id":"r1"}},"k17":{"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"id":"f1"}},"k18":{"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"id":"f1"}},"k19":{"seq":85,"at":"2026-12-25T11:30:00Z","session":"p1","action":"bead.prioritized","data":{"id":"dk-2"}},"k2":{"seq":6,"at":"2026-12-25T10:04:00Z","session":"p1","action":"notifications.on","data":{}},"k20":{"seq":87,"at":"2026-12-25T11:32:00Z","session":"p1","action":"scheduler.switched","data":{}},"k21":{"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"scheduler.slots","data":{}},"k22":{"seq":105,"at":"2026-12-25T11:50:00Z","session":"s4","action":"merge.requested","data":{}},"k23":{"seq":111,"at":"2026-12-25T11:56:00Z","session":"s4","action":"merge.requested","data":{}},"k3":{"seq":8,"at":"2026-12-25T10:06:00Z","session":"p1","action":"notifications.off","data":{}},"k4":{"seq":12,"at":"2026-12-25T10:10:00Z","session":"s1","action":"asks.posted","data":{"asks":[{"id":"c1"},{"id":"c2"}]}},"k5":{"seq":14,"at":"2026-12-25T10:12:00Z","session":"p1","action":"card.answered","data":{"card":"c1"}},"k6":{"seq":16,"at":"2026-12-25T10:14:00Z","session":"p1","action":"card.later","data":{"card":"c2"}},"k7":{"seq":18,"at":"2026-12-25T10:16:00Z","session":"p1","action":"card.undone","data":{"card":"c2"}},"k8":{"seq":20,"at":"2026-12-25T10:18:00Z","session":"p1","action":"session.sent","data":{"batch":"b1"}},"k9":{"seq":24,"at":"2026-12-25T10:22:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":["c2"]}}},"Last":{}}}
-scheduler.json {"format":5,"seq":102,"state":{"On":false,"Slots":0,"Started":[],"Stories":["dk-2"],"Runs":[]}}
-sessions.json {"format":6,"seq":84,"state":{"LastCard":2,"Board":[{"ID":"s2","Project":"/work/<shop>","Threads":[],"FirstAsk":"","Tab":"dk-1","FirstPrompt":"a <b> & c d�","Linked":30,"Land":{"Requested":40,"Typed":0,"TypedAt":"2026-12-25T10:40:00Z","Note":"landing called off: a <b> & c d� is to land first","Asked":true,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":true,"Over":true,"Failed":true,"CloseFailed":true,"Written":false,"Left":false},"Ended":true,"ReplacedTab":"","Changed":64,"Removed":0,"LastStopped":64}],"States":{},"Names":{"s2":{"Name":"a <b> & c d�","Changed":34,"At":"2026-12-25T10:32:00Z","Change":"k12","Unsettled":false}},"Stated":[{"ID":"p1","Project":"","Unflagged":0,"Removed":0,"Closed":true},{"ID":"","Project":"","Unflagged":0,"Removed":66,"Closed":false}],"Off":{"s2":true},"EndedAt":{"s2":64},"Tabs":{"dk-1":{"Started":{"change":"k11","token":"dk-1","window":"window:w1","project":"a <b> & c d�","dir":"/work/<shop>","mode":"auto","prompt":"a <b> & c d�"},"Unused":false}},"Folders":["/work/<shop>","/work/<blog>"],"LeftRemoved":{"s1":true}}}
-transcripts.json {"format":3,"seq":121,"state":{"Projects":{"/work/<shop>":{"Sessions":{"s1":{"a1":{"id":"a1","session":"s1","bead":"dk-4","role":"a <b> & c d�","description":"a <b> & c d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}}}}}}}
-units.json {"format":3,"seq":104,"state":{"Statuses":{}}}
+resends.json {"format":3,"seq":115,"state":{"This":{"k10":{"seq":4,"at":"2026-12-25T10:02:00Z","session":"p1","action":"notifications.on","data":{}},"k11":{"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"token":"dk-1","window":"window:w1"}},"k12":{"seq":34,"at":"2026-12-25T10:32:00Z","session":"p1","action":"session.renamed","data":{}},"k13":{"seq":38,"at":"2026-12-25T10:36:00Z","session":"p1","action":"session.messaged","data":{"batch":"b2"}},"k14":{"seq":53,"at":"2026-12-25T10:54:00Z","session":"p1","action":"session.closed","data":{"window":"window:w1"}},"k15":{"seq":65,"at":"2026-12-25T11:10:00Z","session":"p1","action":"session.removed","data":{"cards":["c1"]}},"k16":{"seq":69,"at":"2026-12-25T11:14:00Z","session":"p1","action":"report.filed","data":{"id":"r1"}},"k17":{"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"id":"f1"}},"k18":{"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"id":"f1"}},"k19":{"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"bead.prioritized","data":{"id":"dk-2"}},"k2":{"seq":6,"at":"2026-12-25T10:04:00Z","session":"p1","action":"notifications.on","data":{}},"k20":{"seq":91,"at":"2026-12-25T11:36:00Z","session":"p1","action":"scheduler.switched","data":{}},"k21":{"seq":93,"at":"2026-12-25T11:38:00Z","session":"p1","action":"scheduler.slots","data":{}},"k22":{"seq":109,"at":"2026-12-25T11:54:00Z","session":"s4","action":"merge.requested","data":{}},"k23":{"seq":115,"at":"2026-12-25T12:00:00Z","session":"s4","action":"merge.requested","data":{}},"k3":{"seq":8,"at":"2026-12-25T10:06:00Z","session":"p1","action":"notifications.off","data":{}},"k4":{"seq":12,"at":"2026-12-25T10:10:00Z","session":"s1","action":"asks.posted","data":{"asks":[{"id":"c1"},{"id":"c2"}]}},"k5":{"seq":14,"at":"2026-12-25T10:12:00Z","session":"p1","action":"card.answered","data":{"card":"c1"}},"k6":{"seq":16,"at":"2026-12-25T10:14:00Z","session":"p1","action":"card.later","data":{"card":"c2"}},"k7":{"seq":18,"at":"2026-12-25T10:16:00Z","session":"p1","action":"card.undone","data":{"card":"c2"}},"k8":{"seq":20,"at":"2026-12-25T10:18:00Z","session":"p1","action":"session.sent","data":{"batch":"b1"}},"k9":{"seq":24,"at":"2026-12-25T10:22:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":["c2"]}}},"Last":{}}}
+scheduler.json {"format":5,"seq":106,"state":{"On":false,"Slots":0,"Started":[],"Stories":["dk-2"],"Runs":[]}}
+sessions.json {"format":6,"seq":88,"state":{"LastCard":2,"Board":[{"ID":"s2","Project":"/work/<shop>","Threads":[],"FirstAsk":"","Tab":"dk-1","FirstPrompt":"a <b> & c d�","Linked":30,"Land":{"Requested":40,"Typed":0,"TypedAt":"2026-12-25T10:40:00Z","Note":"landing called off: a <b> & c d� is to land first","Asked":true,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":true,"Over":true,"Failed":true,"CloseFailed":true,"Written":false,"Left":false},"Ended":true,"ReplacedTab":"","Changed":64,"Removed":0,"LastStopped":64}],"States":{},"Names":{"s2":{"Name":"a <b> & c d�","Changed":34,"At":"2026-12-25T10:32:00Z","Change":"k12","Unsettled":false}},"Stated":[{"ID":"p1","Project":"","Unflagged":0,"Removed":0,"Closed":true},{"ID":"","Project":"","Unflagged":0,"Removed":66,"Closed":false}],"Off":{"s2":true},"EndedAt":{"s2":64},"Tabs":{"dk-1":{"Started":{"change":"k11","token":"dk-1","window":"window:w1","project":"a <b> & c d�","dir":"/work/<shop>","mode":"auto","prompt":"a <b> & c d�"},"Unused":false}},"Folders":["/work/<shop>","/work/<blog>"],"LeftRemoved":{"s1":true}}}
+transcripts.json {"format":3,"seq":125,"state":{"Projects":{"/work/<shop>":{"Sessions":{"s1":{"a1":{"id":"a1","session":"s1","bead":"dk-4","role":"a <b> & c d�","description":"a <b> & c d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}}}}}}}
+units.json {"format":3,"seq":108,"state":{"Statuses":{}}}

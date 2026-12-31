@@ -1,7 +1,7 @@
 {"v":2,"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"/ A <","build":"abc","attachments":[]}}
   answers.json 3af56736cb2655eef8aa84c4e893009e4ea6ec30ff3309dca0ef09f5aebc9c0e
   costs.json 7bcee150fd9ae4b7593c8c18b3af97bb7ef97f20635b0ea925835aa10f783934
-  feed.json 5f421e2c81d0f596d3835ed90c4f8fdfa870a152ce32e367e4048530c5e444f6
+  feed.json a8aae43366c61393e04d85de6f03d0ca2c6bf494acb004fc058c5de55adfc95c
   merge.json 06cfdd2fc605a340e09094f7b98a8c8434bc6ab2f1fbfc2bc07fb0bbd096e9d7
   notifications.json 3543752691729b15bf4984d4edf0ca3e4c1a639a79dae685d4d91a6a0f9dc115
   reports.json dbf15999499dc7d7b5e27f014a1f6d2ca9e0be0a666fb90039b4cb2e3b6448a8
@@ -12,7 +12,7 @@
   units.json 8467c7a8b21ca4c8ac484e11e410d10e2be199c3fee727487834ecd5a535e5fb
 answers.json {"format":4,"seq":0,"state":{"Last":0,"Waiting":[],"MessagesChanged":{}}}
 costs.json {"format":3,"seq":0,"state":{"Projects":{}}}
-feed.json {"format":3,"seq":0,"state":{"Last":0,"Entries":[]}}
+feed.json {"format":4,"seq":0,"state":{"Last":0,"Entries":[]}}
 merge.json {"format":5,"seq":0,"state":{"Waiting":[]}}
 notifications.json {"format":3,"seq":0,"state":{"private":"","Devices":[]}}
 reports.json {"format":4,"seq":1,"state":{"Last":1,"Open":{"r1":{"seq":1,"at":"2026-12-25T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"/ A <","build":"abc","attachments":[]}}},"InBead":{},"Recovered":false}}

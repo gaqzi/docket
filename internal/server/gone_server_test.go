@@ -305,6 +305,7 @@ func TestServer_the_end_of_a_gone_session_first_takes_the_hand_off_it_finished(t
 
 	require.Equal(t, []loggedLine{
 		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
+		{"claude-1", "feed.settled", map[string]any{"id": "f1"}},
 		endedLine("claude-1"),
 	}, e.newLines(lines), "expected the hand-off taken before the end of claude-1")
 }

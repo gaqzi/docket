@@ -84,3 +84,30 @@ func TestState_Landings_names_a_successor_s_tab_only_of_a_session_with_a_hand_of
 		})
 	}
 }
+
+func TestLandings_Unfinished_is_of_a_landing_with_no_finished_hand_off(t *testing.T) {
+	cases := []struct {
+		name string
+		// then follows the link of s1 to the tab of dk-1.
+		then []log.Line
+		want bool
+	}{
+		{"before any land", nil, false},
+		{"a land asked for and not typed yet", []log.Line{requested(3, "s1")}, false},
+		{"a typed land", []log.Line{requested(3, "s1"), typed(4, "s1")}, true},
+		{"a hand-off that is complete", []log.Line{requested(3, "s1"), typed(4, "s1"), complete(5, "s1", "go on")}, false},
+		{"a land with nothing to hand over", []log.Line{requested(3, "s1"), typed(4, "s1"), complete(5, "s1", "")}, false},
+		{"a landing the owner's remove stopped", []log.Line{requested(3, "s1"), typed(4, "s1"), line(5, "p1", logline.ActionRemoved, `{"session":"s1"}`)}, false},
+		{"a typed land after an end stopped one", []log.Line{requested(3, "s1"), typed(4, "s1"), line(5, "s1", logline.ActionEnded, `{}`), requested(6, "s1"), typed(7, "s1")}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := landable(t)
+			applyTo(t, s, c.then...)
+
+			got := s.Unfinished("s1")
+
+			require.Equal(t, c.want, got, "expected whether the landing of s1 is unfinished")
+		})
+	}
+}

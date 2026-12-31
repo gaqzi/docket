@@ -104,7 +104,7 @@ func TestServer_a_restart_whose_envrc_does_not_load_says_so_and_prints_why_on_st
 	e.pollUntil("restart.failed")
 
 	why := "the .envrc in " + dir + " did not load"
-	require.Equal(t, []string{"handoff.complete", "restart.failed"}, e.newActions(lines), "expected the lines of the restart")
+	require.Equal(t, []string{"handoff.complete", "restart.failed", "feed.noted"}, e.newActions(lines), "expected the lines of the restart")
 	require.Equal(t, note("restart failed: "+why), e.label("claude-1"), "expected no output on the page")
 	require.Equal(t, "cannot restart in "+dir+": "+why+":\\nfirst\\nsecond\n", stderr.String(), "expected why, on stderr")
 }

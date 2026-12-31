@@ -150,7 +150,7 @@ func (s *server) forget(session, endpoint string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Appended though the server is stopping: no request waits for this.
-	if _, err := s.door.Write(session, logline.ActionForgotten, logline.Forgotten{Endpoint: endpoint}, nil); err != nil {
+	if _, err := s.recordStep(session, logline.ActionForgotten, logline.Forgotten{Endpoint: endpoint}); err != nil {
 		return fmt.Errorf("cannot forget the device %s: %w", endpoint, err)
 	}
 	return nil

@@ -564,27 +564,29 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 	tests := []struct {
 		name  string
 		given func(e *rexEnv, logDir string)
-		// seq is that of the line that changes the label, the last one.
+		// seq is that of the line that changes the label. It is the last one,
+		// but for the lines of the noted entries of the feed after it.
 		seq   int
+		noted int
 		label map[string]any
 		// replacement is what the board says of the session's successor.
 		replacement func(e *rexEnv) marks
 	}{
-		{"landed", complete(nothingFile), 5, map[string]any{"landNote": "landed", "closable": true}, notReplaced},
-		{"waiting for hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, 5, note(waitingForHandOff), notReplaced},
+		{"landed", complete(nothingFile), 5, 0, map[string]any{"landNote": "landed", "closable": true}, notReplaced},
+		{"waiting for hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, 5, 0, note(waitingForHandOff), notReplaced},
 		{"called off", func(e *rexEnv, _ string) {
 			e.asks("claude-1", "Which port?")
 			e.poll(0)
-		}, 6, note("landing called off: new thread c1"), notReplaced},
+		}, 6, 0, note("landing called off: new thread c1"), notReplaced},
 		{"restart failed", func(e *rexEnv, logDir string) {
 			e.standIn("fail-window", "Error: no server\n")
 			complete(handOffFile)(e, logDir)
-		}, 7, note(openFailed), notReplaced},
+		}, 7, 1, note(openFailed), notReplaced},
 		{"close failed", func(e *rexEnv, logDir string) {
 			e.standIn("fail-close", "Error: no server\n")
 			complete(handOffFile)(e, logDir)
-		}, 8, map[string]any{"landNote": closeFailed, "closable": true}, (*rexEnv).replacedByTab},
-		{"replaced", complete(handOffFile), 9, noLabel, (*rexEnv).replacedByTab},
+		}, 8, 1, map[string]any{"landNote": closeFailed, "closable": true}, (*rexEnv).replacedByTab},
+		{"replaced", complete(handOffFile), 9, 0, noLabel, (*rexEnv).replacedByTab},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -595,7 +597,10 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 			maps.Copy(session, tt.label)
 			maps.Copy(session, tt.replacement(e))
 			changes := func(sessions ...map[string]any) string {
-				return boardWith(tt.seq, map[string]any{"sessions": append([]map[string]any{}, sessions...), "home": e.home})
+				// A failure has its entry on the feed, on the line after it.
+				feed := e.feedAt("/api/snapshot")
+				require.Len(t, feed, tt.noted, "expected the entries of the failure")
+				return boardWith(tt.seq+tt.noted, map[string]any{"sessions": append([]map[string]any{}, sessions...), "home": e.home, "feed": feed})
 			}
 
 			before := e.do("GET", "/api/snapshot?since="+strconv.Itoa(tt.seq-1), "", "")

@@ -303,6 +303,8 @@ func ofEachType() []filledLine {
 		{"", logline.ActionReportRecovered, logline.ReportRecovered{ID: "r9", At: &at, Text: odd, Files: []string{odd}, Bead: "dk-abd"}},
 		{"s3", logline.ActionFeedPosted, logline.FeedPosted{Mark: marked("k17"), ID: "f1", Project: "/work/<shop>", Name: odd, Title: odd, Text: odd}},
 		{"p1", logline.ActionFeedRead, logline.FeedRead{Mark: marked("k18"), ID: "f1"}},
+		{"s3", logline.ActionFeedNoted, logline.FeedNoted{Event: "tab-open", ID: "f2", Project: "/work/<shop>", Name: odd, Title: odd, Text: odd}},
+		{"s3", logline.ActionFeedSettled, logline.FeedSettled{ID: "f2"}},
 		{"docket", logline.ActionStatus, work.Standing{Unit: "dk-2", Project: "/work/<shop>", Standing: "working", State: odd, Why: odd}},
 		{"", logline.ActionProjectKnown, logline.ProjectKnown{Dir: "/work/<blog>"}},
 		{"p1", logline.ActionPrioritized, logline.Prioritized{Mark: marked("k19"), ID: "dk-2", Project: odd, Priority: 1}},

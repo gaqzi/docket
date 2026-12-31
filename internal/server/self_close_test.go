@@ -543,7 +543,7 @@ func TestServer_a_tab_docket_cannot_close_shows_why_stays_closable_and_is_not_tr
 			require.Equal(t, marks{"landNote": tt.want, "closable": true}, shown, "why, still closable and not flagged")
 			require.Equal(t, marks{"landNote": tt.want, "closable": true}, shownBack, "the same after a docket restart")
 			require.Equal(t, ownClose("window:w1"), polled, "rex asked once by docket")
-			require.Equal(t, []loggedLine{closeFailedLine("claude-1", tt.want)}, logged, "the failure logged once")
+			require.Equal(t, []loggedLine{closeFailedLine("claude-1", tt.want), e.tabOpenLine(tt.want)}, logged, "the failure logged once")
 			e.requireJSON(`{}`, closed, 200)
 		})
 	}
@@ -641,7 +641,7 @@ func TestServer_a_tab_whose_blocks_docket_cannot_list_is_not_closed_and_shows_wh
 			closed := e.close(closeChange, "claude-1")
 
 			require.Equal(t, [][]string{blockListArgs("window:w1")}, polled, "the blocks listed once and no close")
-			require.Equal(t, []loggedLine{closeFailedLine("claude-1", tt.want)}, logged, "the failure logged once")
+			require.Equal(t, []loggedLine{closeFailedLine("claude-1", tt.want), e.tabOpenLine(tt.want)}, logged, "the failure logged once")
 			require.Equal(t, marks{"landNote": tt.want, "closable": true}, shown, "why, still closable and not flagged")
 			require.Equal(t, marks{"landNote": tt.want, "closable": true}, shownBack, "the same after a docket restart")
 			e.requireJSON(`{}`, closed, 200)
@@ -748,7 +748,7 @@ func TestServer_docket_stopped_while_it_lists_the_blocks_of_a_tab_logs_the_outco
 		{"a split tab", "blocks.json", twoBlocks,
 			stopSeen{Actions: []string{"session.close-left"}, Commands: []string{"block ls"}}},
 		{"a list rex fails", "fail-block-ls", "no server running\n",
-			stopSeen{Actions: []string{"session.close-failed"}, Commands: []string{"block ls"}}},
+			stopSeen{Actions: []string{"session.close-failed", "feed.noted"}, Commands: []string{"block ls"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -780,6 +780,44 @@ func TestServer_a_stopping_server_begins_no_close_of_its_own(t *testing.T) {
 	e.poll(time.Minute)
 
 	require.Equal(t, stopSeen{Actions: []string{}, Commands: []string{}}, stopSeen{Actions: e.newActions(lines), Commands: e.newCommands(calls)}, "expected nothing asked or logged")
+}
+
+// The session has ended by the time the owner removes it, so it leaves with a new
+// log file that the remove starts, and the board then takes no line of it.
+func TestServer_no_entry_for_a_tab_docket_could_not_close_after_the_owner_removed_the_session(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// later is how long after the close began the owner removes the session.
+		later  time.Duration
+		logged []string
+	}{
+		{"removed in the same log file", 0, []string{"session.close-failed"}},
+		{"removed with a line that starts a new log file", aDayOn, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, _, _ := landedInTab(t, func(s *rexSetup) { s.opts = append(s.opts, daily(filepath.Join(s.logDir, "log.jsonl"))) })
+			e.says("claude-1", e.onLandMessage(idle))
+			e.standIn("hold-close", "")
+			e.standIn("fail-close", "no server running\n")
+			wait := e.pollInBackground(time.Minute)
+			e.awaitCommand("window close")
+			// The poll holds the clock, which goes on from here.
+			e.clock.hold(time.Time{})
+			e.ends("claude-1")
+			e.clock.advance(tt.later)
+			e.removed(removeChange, "claude-1")
+			lines := len(e.lines())
+
+			e.removeStandIn("hold-close")
+			wait()
+
+			require.Equal(t, tt.logged, e.newActions(lines), "expected no entry after the failure")
+			require.Empty(t, e.feedIDs(), "expected the feed empty")
+		})
+	}
 }
 
 func TestServer_the_owners_close_while_docket_closes_the_tab_asks_rex_once(t *testing.T) {

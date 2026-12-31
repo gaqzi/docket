@@ -235,10 +235,10 @@ func TestServer_an_end_with_no_finished_hand_off_calls_the_landing_off(t *testin
 			e.asks("claude-1", "Which port?")
 			back := e.marks("claude-1")
 			e.poll(2 * time.Hour)
-			afterAsk := e.newActions(lines + 1)
+			afterAsk := e.newActions(lines + 2)
 
 			require.Equal(t, calls, polledCalls, "nothing typed, opened or closed after the end")
-			require.Equal(t, []loggedLine{endedLine("claude-1")}, logged, "no step of the landing logged after the end")
+			require.Equal(t, []loggedLine{endedLine("claude-1"), e.cutShortLine()}, logged, "no step of the landing logged after the end")
 			require.Equal(t, marks{}, back, "no label of the landing under way")
 			require.Equal(t, []string{"asks.posted"}, afterAsk, "no landing left to call off")
 			e.landsAgain(logDir)
@@ -427,7 +427,7 @@ func TestServer_an_end_while_the_request_for_the_hand_off_is_under_way_presses_n
 			calls := len(e.commands())
 
 			require.Equal(t, tt.want, commands, "the rex calls up to the held one and none after it")
-			require.Equal(t, []string{"session.ended"}, without(actions, "session.state"), "no step of the landing logged after the end")
+			require.Equal(t, []string{"session.ended", "feed.noted"}, without(actions, "session.state"), "no step of the landing logged after the end")
 			require.Empty(t, stderr.String(), "no request reported as failed")
 			require.Equal(t, marks{}, back, "back with no label of the landing")
 			e.landsAgain(logDir)
@@ -545,7 +545,7 @@ func TestServer_an_end_with_a_hand_off_file_over_1_MiB_fails_the_restart_and_kee
 			e.restarted()
 			e.poll(10 * time.Minute)
 
-			require.Equal(t, []loggedLine{tooLargeLine("claude-1"), endedLine("claude-1")}, e.newLines(lines), "the failure and the end")
+			require.Equal(t, []loggedLine{tooLargeLine("claude-1"), e.tooLargeNotedLine(logDir), endedLine("claude-1")}, e.newLines(lines), "the failure and the end")
 			require.Equal(t, calls, e.commands(), "no tab opened, closed or typed into")
 			require.Equal(t, want, shown, "the failure shown after the end, and nothing offered to close")
 			require.Equal(t, want, e.marks("claude-1"), "the same after a docket restart")
@@ -621,7 +621,7 @@ func TestServer_an_end_with_a_hand_off_that_cannot_be_read_calls_the_landing_off
 			atEnd := stderr.String()
 			e.poll(10 * time.Minute)
 
-			require.Equal(t, []loggedLine{endedLine("claude-1")}, e.newLines(lines), "the end alone")
+			require.Equal(t, []loggedLine{endedLine("claude-1"), e.cutShortLine()}, e.newLines(lines), "the end alone")
 			require.Equal(t, calls, e.commands(), "nothing typed, opened or closed after the end")
 			require.Equal(t, endedMark, e.marks("claude-1"), "ended alone")
 			require.Contains(t, atEnd, "cannot take the last hand-off of session claude-1: ", "the failure on stderr")

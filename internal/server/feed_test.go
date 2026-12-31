@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -532,4 +534,199 @@ func damageFeed(t *testing.T, folder string, gone []string, text string) {
 		return
 	}
 	remove(t, folder, gone)
+}
+
+// entryShown is who the board says each entry is from, and its title.
+func (e *env) entryShown() [][]any {
+	e.t.Helper()
+	shown := [][]any{}
+	for _, entry := range e.feedAt("/api/snapshot") {
+		shown = append(shown, []any{entry["id"], entry["session"], entry["name"], entry["projectName"], entry["title"]})
+	}
+	return shown
+}
+
+// The words of each entry of docket's and the lines that take it off are in
+// internal/feed.
+func TestServer_a_landing_cut_short_is_on_the_feed_until_the_session_is_landed_again(t *testing.T) {
+	t.Parallel()
+	e, _ := landedEnv(t)
+	lines := len(e.lines())
+
+	e.ends("claude-1")
+	ended, entries := e.newActions(lines), e.entryShown()
+	e.reportsBack("claude-1")
+	lines = len(e.lines())
+	e.landed("claude-1")
+
+	require.Equal(t, []string{"session.ended", "feed.noted"}, ended, "expected the entry's line right after the end")
+	require.Equal(t, [][]any{{"f1", "claude-1", "", "docket", "claude-1 ended before its landing was finished"}}, entries, "expected the entry")
+	require.Equal(t, []string{"land.requested", "land.typed", "feed.settled"}, e.newActions(lines), "expected the entry taken off by the land typed")
+	require.Empty(t, e.feedIDs(), "expected the feed empty")
+}
+
+// firstAsk holds each send until both asks are on their way, and then has docket
+// stop before the push service says it no longer knows the device.
+type firstAsk struct {
+	next   http.RoundTripper
+	sent   *sync.WaitGroup
+	before func()
+}
+
+func (f firstAsk) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.sent.Done()
+	f.sent.Wait()
+	f.before()
+	return f.next.RoundTrip(r)
+}
+
+func TestServer_a_device_gone_for_two_asks_on_their_way_is_on_the_feed_once_though_docket_is_stopping(t *testing.T) {
+	t.Parallel()
+	p := newPushService(t)
+	sent := &sync.WaitGroup{}
+	// Each of the two asks goes to each of the two devices.
+	sent.Add(4)
+	ready, stop := make(chan struct{}), func() {}
+	client := &http.Client{Transport: firstAsk{p.srv.Client().Transport, sent, func() { <-ready; stop() }}}
+	e := startNotifying(t, filepath.Join(t.TempDir(), "log.jsonl"), p, withPush(client))
+	phone := p.device(t, "phone")
+	p.answer(phone, http.StatusGone)
+	e.turnOn("p1:1", phone)
+	e.turnOn("p1:2", p.device(t, "tablet"))
+	e.ask("s1", "story-1", "Which port?")
+	e.ask("s2", "story-2", "Which host?")
+
+	stop = sync.OnceFunc(e.stopping)
+	close(ready)
+
+	require.Eventually(t, func() bool { return len(e.lines("notifications.forgotten")) == 2 }, 5*time.Second, 10*time.Millisecond, "expected both sends answered")
+	require.Equal(t, [][]any{{"f1", "", "docket", "", "A device no longer gets notifications"}}, e.entryShown(), "expected one entry, of no session and no project")
+	noted := e.lines("feed.noted")
+	require.Len(t, noted, 1, "expected one line for the entry")
+	require.Empty(t, noted[0].Session, "expected no session for a device")
+}
+
+// The session leaves the board with the line that ends it, which starts the new
+// file.
+func TestServer_an_entry_of_a_session_that_ends_as_a_new_log_file_starts_has_its_name_and_project(t *testing.T) {
+	t.Parallel()
+	e := startDaily(t, datedLog(t,
+		row{"p1", "session.started", `{"token":"dk-1","window":"window:w1","project":"shop","dir":"/w/shop","mode":"auto","prompt":"Build it"}`},
+		row{"s1", "session.linked", `{"tab":"dk-1"}`},
+		row{"s1", "session.named", `{"name":"Fix fonts"}`},
+		row{"s1", "land.requested", `{}`},
+		row{"s1", "land.typed", `{}`},
+	), &testClock{})
+	e.clock.advance(aDayOn)
+
+	e.requireJSON(`{}`, e.exec(endedRequest("s1")), 200)
+
+	require.Contains(t, e.fileActions(), "log.opened", "expected a new log file")
+	require.Equal(t, [][]any{{"f1", "s1", "Fix fonts", "shop", "Fix fonts ended before its landing was finished"}}, e.entryShown(), "expected the entry")
+}
+
+func TestServer_an_entry_that_cannot_be_logged_is_told_on_stderr_and_the_end_goes_on(t *testing.T) {
+	t.Parallel()
+	stderr := &syncBuffer{}
+	e, _ := landedEnv(t, func(s *rexSetup) { s.stderr = stderr })
+	lines := len(e.lines())
+	e.log.onAppend = func() { e.log.fail, e.log.onAppend = true, nil }
+
+	got := e.exec(endedRequest("claude-1"))
+
+	e.requireJSON(`{}`, got, 200)
+	require.Equal(t, []string{"session.ended"}, e.newActions(lines), "expected the end logged")
+	require.Equal(t, "cannot log feed.noted: cannot write the log: disk full\n", stderr.String(), "expected one line on stderr")
+}
+
+// The owner's remove starts the new file, which the ended session does not go on
+// into, so the board of then holds no time of its removal.
+func TestServer_an_entry_is_off_the_feed_when_the_remove_of_its_session_starts_a_new_log_file(t *testing.T) {
+	t.Parallel()
+	e := startDaily(t, datedLog(t,
+		row{"p1", "session.started", `{"token":"dk-1","window":"window:w1","project":"shop","dir":"/w/shop","mode":"auto","prompt":"Build it"}`},
+		row{"s1", "session.linked", `{"tab":"dk-1"}`},
+		row{"s1", "land.requested", `{}`},
+		row{"s1", "land.typed", `{}`},
+	), heldAt(time.Date(2026, 3, 10, 11, 0, 0, 0, time.UTC)))
+	e.requireJSON(`{}`, e.exec(endedRequest("s1")), 200)
+	ended := e.feedIDs()
+	e.clock.hold(time.Date(2026, 3, 12, 11, 0, 0, 0, time.UTC))
+
+	e.requireJSON(`{}`, e.exec(removeRequest("p1:9", "s1")), 200)
+
+	require.Equal(t, []string{"f1"}, ended, "expected the entry of the end")
+	require.Equal(t, []string{"log.opened", "session.left", "feed.settled"}, e.fileActions(), "expected the entry taken off")
+	require.Empty(t, e.feedIDs(), "expected the feed empty")
+}
+
+// What feed.json and the log held before docket put entries on the feed itself.
+func TestServer_starts_on_a_log_from_before_its_own_entries_with_no_entry_for_it(t *testing.T) {
+	t.Parallel()
+	const before = `{"format":3,"seq":7,"state":{"Last":1,"Entries":[{"ID":"f1","At":"2026-03-10T10:00:00Z","Session":"s1","Name":"","Project":"/w/shop","Title":"Landed","Text":"All green."}]}}`
+	e := startDaily(t, datedLog(t,
+		row{"p1", "session.started", `{"token":"dk-1","window":"window:w1","project":"shop","dir":"/w/shop","mode":"auto","prompt":"Build it"}`},
+		row{"s1", "session.linked", `{"tab":"dk-1"}`},
+		row{"s1", "land.requested", `{}`},
+		row{"s1", "land.typed", `{}`},
+		row{"s1", "restart.failed", `{"error":"no tab"}`},
+		row{"docket", "notifications.forgotten", `{"endpoint":"https://push.example/a"}`},
+		row{"s1", "feed.posted", `{"id":"f1","project":"/w/shop","name":"","title":"Landed","text":"All green."}`},
+	), &testClock{})
+	e.srv.Close()
+	replaceState(t, filepath.Dir(e.path), "feed.json", before)
+	stderr := &syncBuffer{}
+
+	got := e.restartDaily(server.WithStderr(stderr))
+
+	require.Equal(t, []string{"f1"}, got.feedIDs(), "expected the one entry")
+	require.Equal(t, "docket built its state files again from the log: feed.json is of format 3\n", stderr.String(), "expected the feed.json taken as one of dk-5lb.142")
+}
+
+func TestServer_a_failed_restart_is_off_the_feed_when_the_owner_removes_the_session(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", tooLargeFile)
+	e.poll(0)
+	failed := e.entryShown()
+	lines := len(e.lines())
+
+	e.removed("p1:9", "claude-1")
+
+	require.Equal(t, [][]any{{"f1", "claude-1", "", "docket", "claude-1 was not restarted"}}, failed, "expected the entry")
+	require.Equal(t, []string{"session.removed", "feed.settled"}, e.newActions(lines), "expected the entry taken off")
+	require.Empty(t, e.feedIDs(), "expected the feed empty")
+}
+
+// notedLine is the line that puts docket's first entry, about claude-1, on the
+// feed.
+func (e *rexEnv) notedLine(event, title, text string) loggedLine {
+	return loggedLine{"claude-1", "feed.noted", map[string]any{"event": event, "id": "f1", "name": "",
+		"project": filepath.Join(e.workspace, "docket"), "title": title, "text": text}}
+}
+
+// tabOpenLine is that of a tab docket could not close, for reason.
+func (e *rexEnv) tabOpenLine(reason string) loggedLine {
+	return e.notedLine("tab-open", "The tab of claude-1 is still open", "The session is done, but docket could not close its tab:\n\n"+reason+
+		"\n\nPress \"Close tab\" on its line on the Work tab, or close the tab yourself.")
+}
+
+// tooLargeNotedLine is that of the hand-off over 1 MiB, with the log in logDir.
+func (e *rexEnv) tooLargeNotedLine(logDir string) loggedLine {
+	return e.notedLine("restart-failed", "claude-1 was not restarted", "Docket could not start the session that was to go on from its hand-off:\n\n"+
+		"the hand-off is larger than 1 MiB\n\nThe rest of its task is in "+handOffPath(logDir, "claude-1")+
+		". To go on with it, start a session in "+filepath.Join(e.workspace, "docket")+" and tell it to read that file.")
+}
+
+// cutShortLine is that of an end before the landing was finished.
+func (e *rexEnv) cutShortLine() loggedLine {
+	return e.notedLine("landing-cut-short", "claude-1 ended before its landing was finished", "It was landing when it ended, and it left no finished hand-off. "+
+		"Work you approved may not be on main, and what was left of its task is not written down. To look, run claude --resume claude-1 in "+
+		filepath.Join(e.workspace, "docket")+".")
+}
+
+// askFailedLine is that of a hand-off docket could not ask for, for reason.
+func (e *rexEnv) askFailedLine(reason string) loggedLine {
+	return e.notedLine("landing-stuck", "claude-1 is stuck in its landing", "It wrote no hand-off within 10 minutes, and docket could not ask it for one:\n\n"+
+		reason+"\n\nGo to its tab and tell it to finish its landing, or remove it on the Work tab.")
 }

@@ -30,17 +30,17 @@ func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_n
 		list   string
 		want   string
 		calls  []string
-		// actions are those logged, the last one restart.failed.
+		// actions are those logged, restart.failed and then its entry's line last.
 		actions []string
 	}{
 		{"the tab cannot be opened", "fail-window", noServer, docketListed, "rex could not open the tab: Error: no server",
-			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed"}},
+			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed", "feed.noted"}},
 		{"the sessions cannot be listed", "fail-ls", noServer, docketListed, "rex could not list its sessions: Error: no server",
-			[]string{"ls --json"}, []string{"handoff.complete", "restart.failed"}},
+			[]string{"ls --json"}, []string{"handoff.complete", "restart.failed", "feed.noted"}},
 		{"the session cannot be created", "fail-new", noServer, noSessions, "rex could not create session docket: Error: no server",
-			[]string{"ls --json", "new docket"}, []string{"handoff.complete", "restart.failed"}},
+			[]string{"ls --json", "new docket"}, []string{"handoff.complete", "restart.failed", "feed.noted"}},
 		{"rex fails to open the tab and says nothing", "fail-window", "", docketListed, "rex could not open the tab: exit status 1",
-			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed"}},
+			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed", "feed.noted"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,8 +59,17 @@ func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_n
 
 			require.Equal(t, tt.calls, e.newCommands(calls), "tried once and nothing closed")
 			require.Equal(t, tt.actions, e.newActions(lines), "the lines of the restart")
-			require.Equal(t, map[string]any{"error": tt.want}, e.lines()[len(e.lines())-1].Data, "the failure logged")
+			require.Equal(t, map[string]any{"error": tt.want}, e.lines()[len(e.lines())-2].Data, "the failure logged")
 			require.Equal(t, note("restart failed: "+tt.want), e.label("claude-1"), "the failure shown")
+
+			e.given(readRequest("p1:8", "f1"))
+			read := len(e.lines())
+			e.poll(2 * time.Hour)
+			e.restarted()
+			e.poll(3 * time.Hour)
+
+			require.Empty(t, e.newActions(read), "told once")
+			require.Empty(t, e.feedIDs(), "expected the feed empty")
 		})
 	}
 }
@@ -90,7 +99,7 @@ func TestServer_a_hand_off_file_over_1_MiB_fails_the_restart_for_good_and_is_not
 			e.poll(time.Hour)
 			shownBack, refusedBack := e.marks("claude-1"), e.close("p1:9", "claude-1")
 
-			require.Equal(t, []loggedLine{tooLargeLine("claude-1")}, e.newLines(lines), "the failure alone, logged once")
+			require.Equal(t, []loggedLine{tooLargeLine("claude-1"), e.tooLargeNotedLine(logDir)}, e.newLines(lines), "the failure alone, logged once")
 			require.Equal(t, calls, e.commands(), "no tab opened, closed or typed into")
 			require.Equal(t, marks{"landNote": tooLargeNote}, shown, "the failure shown, and nothing offered to close")
 			require.Equal(t, marks{"landNote": tooLargeNote}, shownBack, "the same after a docket restart")
@@ -320,7 +329,7 @@ func TestServer_a_tab_docket_cannot_list_or_close_at_a_restart_is_replaced_shows
 			calls, lines := len(e.commands()), len(e.lines())
 
 			e.poll(0)
-			replaced := e.lines()[len(e.lines())-1].Data
+			replaced := e.lines()[len(e.lines())-2].Data
 			e.removeStandIn(tt.fails)
 			e.says("claude-1", e.onLandMessage(idle))
 			e.poll(time.Minute)
@@ -332,7 +341,7 @@ func TestServer_a_tab_docket_cannot_list_or_close_at_a_restart_is_replaced_shows
 			closed := e.close(closeChange, "claude-1")
 
 			require.Equal(t, tt.commands, commands, "each tried once")
-			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.replaced", "session.state"}, actions, "replaced, neither closed nor left")
+			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.replaced", "feed.noted", "session.state"}, actions, "replaced, neither closed nor left")
 			require.Equal(t, map[string]any{"tab": e.openedTabLabel(), "closeError": tt.want}, replaced, "the replacement")
 			require.Equal(t, marks{"replacedBy": e.openedTabLabel(), "landNote": tt.want, "closable": true}, shown, "the failure shown, and the tab closable")
 			require.Equal(t, shown, shownBack, "the same after a docket restart")
@@ -496,7 +505,7 @@ func TestServer_the_list_and_the_close_of_a_restart_share_one_time_limit(t *test
 	e.poll(time.Minute)
 
 	require.Equal(t, []string{"block ls", "window close"}, e.newCommands(calls), "the list, then the close")
-	require.Equal(t, []string{"session.replaced"}, e.newActions(lines), "the close cut off by the limit the list used up")
+	require.Equal(t, []string{"session.replaced", "feed.noted"}, e.newActions(lines), "the close cut off by the limit the list used up")
 	require.Contains(t, e.label("claude-1")["landNote"], "rex could not close the tab: rex did not answer within", "the overrun shown")
 }
 

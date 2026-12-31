@@ -770,6 +770,8 @@ func everyRow() []row {
 		{"s1", "feed.posted", `{"id":"f1","project":"/work/shop","name":"","title":"Landed shop-12 on main","text":"All green."}`},
 		{"s2", "feed.posted", `{"id":"f2","project":"/work/shop","name":"Fix fonts","title":"Landed shop-13 on main","text":"All green."}`},
 		{"p1", "feed.read", `{"id":"f1"}`},
+		{"s2", "feed.noted", `{"event":"tab-open","id":"f3","project":"/work/shop","name":"Fix fonts","title":"The tab of Fix fonts is still open","text":"The session is done."}`},
+		{"s2", "feed.settled", `{"id":"f3"}`},
 		{"s1", "merge.requested", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}`},
 		{"s1", "merge.landed", `{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}`},
 		{"s1", "merge.finished", `{"project":"/work/shop","branch":"fonts","push":"none","batch":"b99","text":"fonts landed"}`},

@@ -299,6 +299,13 @@ func (ls *Landings) LandStoppedSince(id string, seq int) bool {
 	return ls.landingOf(id).LastStopped > seq
 }
 
+// Unfinished reports whether the session is landing and has no finished
+// hand-off, so that an end of it stops the landing.
+func (ls *Landings) Unfinished(id string) bool {
+	land := ls.landingOf(id).Land
+	return land.inProgress() && land.HandOff == ""
+}
+
 // planPosted takes an asks.posted line, which puts its session on the board.
 func (ls *Landings) planPosted(l log.Line) (func(), error) {
 	d, err := logline.ReadPosted(l)

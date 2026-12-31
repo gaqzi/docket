@@ -35,6 +35,7 @@ suite =
         , entries
         , times
         , names
+        , noProject
         , texts
         , marking
         , sending
@@ -200,6 +201,20 @@ names =
               }
             ]
         )
+
+
+noProject : Test
+noProject =
+    test "an entry of docket's about a device names docket and no project" <|
+        \_ ->
+            apply [ loaded [ { first | session = "", name = "docket", project = "", projectName = "" } ], toFeed ] TestPage.fresh
+                |> viewing
+                |> Query.find [ dataPiece "feed-entry" ]
+                |> Query.find [ dataPart "about" ]
+                |> Expect.all
+                    [ Query.has [ exactText "docket" ]
+                    , Query.findAll [ tag "span" ] >> Query.count (Expect.equal 2)
+                    ]
 
 
 texts : Test

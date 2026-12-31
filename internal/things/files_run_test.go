@@ -156,11 +156,21 @@ func beforeTheFeed() []log.Line {
 func nextDay() []log.Line {
 	lines := append(nextDayBeforeTrends(),
 		line(0, "scheduler", logline.ActionSchedulerDefined, `{"epic":"dk-2"}`),
-		costed("al-1", "2026-12-02T09:00:00Z"))
+		costed("al-1", "2026-12-02T09:00:00Z"),
+		notedOfTheTab(0, "s2", "f30"),
+		line(0, "s2", logline.ActionFeedSettled, `{"id":"f30"}`),
+		notedOfTheTab(0, "s2", "f31"))
 	for i := range lines {
 		lines[i].Seq = len(everyAction()) + 1 + i
 	}
 	return timed(lines...)
+}
+
+// notedOfTheTab is docket putting its entry about a tab of the session on the
+// feed, under the id.
+func notedOfTheTab(seq int, session, id string) log.Line {
+	return line(seq, session, logline.ActionFeedNoted, `{"event":"tab-open","id":"`+id+`","project":"/work/shop","name":"Fix fonts",`+
+		`"title":"The tab of Fix fonts is still open","text":"The session is done."}`)
 }
 
 // costed is docket logging what a bead took.

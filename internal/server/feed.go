@@ -2,12 +2,15 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"docket/internal/change"
+	"docket/internal/errout"
 	"docket/internal/feed"
 	"docket/internal/logline"
 	"docket/internal/request"
+	"docket/internal/session/landing"
 )
 
 type entryRequest struct {
@@ -88,4 +91,32 @@ func (s *server) postFeedRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyChange(w, page, logline.ActionFeedRead, logline.FeedRead{Mark: mark, ID: r.PathValue("id")})
+}
+
+// knownBefore is what the feed is told beside a line of session with the data,
+// as it is before the line is logged. The caller holds s.mu.
+func (s *server) knownBefore(session string, data any) feed.Known {
+	about := feed.About(session, data)
+	project, _ := s.board.Session.Project(about)
+	known := feed.Known{Name: s.board.Session.Name(about), Project: project, HandOffPath: landing.HandOffPath(s.logDir, about),
+		Landing: s.board.Landing.Unfinished(about)}
+	if gone, ok := data.(logline.Forgotten); ok {
+		known.Device = slices.ContainsFunc(s.board.Notification.List(), func(d logline.Device) bool { return d.Endpoint == gone.Endpoint })
+	}
+	return known
+}
+
+// followOnFeed logs the lines that follow the line just logged, though docket is
+// stopping, as what they tell of has happened. One that cannot be logged is
+// written to stderr and changes nothing else. The caller holds s.mu.
+func (s *server) followOnFeed(session, action string, data any, known feed.Known) {
+	about := feed.About(session, data)
+	// The remove may have started a new log file that the session left in.
+	_, removed := s.board.Session.RemovedAt(about)
+	known.Removed = removed || s.board.Session.LeftRemoved[about]
+	for _, next := range s.board.Feed.After(session, action, data, known) {
+		if _, err := s.door.Write(next.Session, next.Action, next.Data, nil); err != nil {
+			errout.Printf(s.stderr, "cannot log %s: %v\n", next.Action, err)
+		}
+	}
 }

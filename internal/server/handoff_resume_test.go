@@ -289,11 +289,12 @@ func TestServer_a_report_from_a_tab_whose_restart_ended_without_it_is_refused(t 
 		name string
 		// end ends the restart without a tab.
 		end func(e *rexEnv)
-		// last is the action that ended it.
+		// last is the action of the last line the end leaves, that of its entry on
+		// the feed for a failure.
 		last string
 	}{
 		{"called off", func(e *rexEnv) { e.asks("claude-1", "Which port?") }, "land.called-off"},
-		{"failed", func(e *rexEnv) { e.standIn("fail-window", "Error: no server\n") }, "restart.failed"},
+		{"failed", func(e *rexEnv) { e.standIn("fail-window", "Error: no server\n") }, "feed.noted"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

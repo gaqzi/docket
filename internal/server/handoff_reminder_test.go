@@ -134,7 +134,7 @@ func TestServer_a_request_for_the_hand_off_that_rex_cannot_type_shows_the_failur
 			e.poll(30 * time.Minute)
 
 			require.Equal(t, tt.calls, e.newCommands(calls), "tried once")
-			require.Equal(t, []loggedLine{{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}}, e.newLines(lines), "the failure logged")
+			require.Equal(t, []loggedLine{{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}, e.askFailedLine(askFailed)}, e.newLines(lines), "the failure logged")
 			require.Equal(t, note(askFailed), e.label("claude-1"), "the failure shown")
 			require.Equal(t, tt.stderr, stderr.String(), "the failure written to stderr")
 		})
@@ -308,11 +308,13 @@ func TestServer_a_request_whose_Enter_was_held_back_gets_only_Enter_once_the_ses
 		enter func(e *rexEnv)
 		line  loggedLine
 		label map[string]any
+		// noted is the action of the entry on the feed that follows, if any.
+		noted []string
 	}{
 		{"Enter is sent", func(*rexEnv) {},
-			loggedLine{"claude-1", "handoff.asked-again", map[string]any{}}, note(waitingForHandOff)},
+			loggedLine{"claude-1", "handoff.asked-again", map[string]any{}}, note(waitingForHandOff), nil},
 		{"Enter cannot be sent", func(e *rexEnv) { e.standIn("fail-send-key", "Error: no server\n") },
-			loggedLine{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}, note(askFailed)},
+			loggedLine{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}, note(askFailed), []string{"feed.noted"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -338,8 +340,8 @@ func TestServer_a_request_whose_Enter_was_held_back_gets_only_Enter_once_the_ses
 			require.Equal(t, []string{"session.state", "handoff.pasted"}, heldLines, "the paste alone logged, once, while waiting")
 			require.Equal(t, pastedLine("claude-1"), e.lines()[lines+1], "the line of the paste")
 			require.Equal(t, typing, e.rexCallsAfter(rexCalls), "pasted once, then Enter alone")
-			require.Equal(t, []string{"session.state", "handoff.pasted", "session.state", tt.line.Action}, e.newActions(lines), "logged after Enter")
-			require.Equal(t, tt.line, e.lines()[len(e.lines())-1], "the line of the request")
+			require.Equal(t, append([]string{"session.state", "handoff.pasted", "session.state", tt.line.Action}, tt.noted...), e.newActions(lines), "logged after Enter")
+			require.Equal(t, tt.line, e.lines()[lines+3], "the line of the request")
 			require.Equal(t, tt.label, e.label("claude-1"), "what the board shows")
 		})
 	}

@@ -28,7 +28,7 @@ put the packages to use, and no package uses a command. A Go test,
 | `cost` | What the Claude Code transcripts say a bead took in time and tokens, and what each transcript did. | Running bd for the beads: `cmd/cost`, and `server` for its cost looks. Printing: `cmd/cost`. The files in `~/.claude/sessions`: `sessionfile`. | nothing |
 | `direnv` | Runs direnv, to give a command a folder's environment. | Which command, and in which folder: `server`. | process |
 | `errout` | Writes the lines docket puts on its stderr, and keeps a text on one of them. | What a line says: the code that writes it. | nothing |
-| `feed` | What the owner is told that needs no answer. | Finding out that something went wrong: the thing it went wrong in. Reading the request that posts an entry: `server`. Keeping the folder of a session that posts one: `session`. | log, log/projection, logline, richtext |
+| `feed` | What the owner is told that needs no answer. | Finding out that something went wrong: the thing it went wrong in, though what docket then tells, and when that needs nothing more, is here. Reading the request that posts an entry: `server`. Keeping the folder of a session that posts one: `session`. | log, log/projection, logline, richtext |
 | `git` | Runs git in a folder, and says what came of it. | Why it is run: `server`. | process |
 | `landbranches` | Runs land-branches for one branch, and says what came of it. | Why it is run: `server`. When, and for which branch: `merge`. Testing and merging the branch: `cmd/land-branches`. | process |
 | `listen` | Chooses the addresses docket listens on, with the host names and the page address that go with them. | Opening them: `cmd/docket`. Refusing a request made to another host: `request`. | nothing |
